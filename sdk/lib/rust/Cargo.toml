@@ -1394,6 +1394,7 @@ members = [
     "shlwapi-rust",
     "d3dwine-rust",
     "crypt32-rust",
+    "msxml3-rust",
 ]
 resolver = "2"
 
