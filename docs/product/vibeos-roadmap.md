@@ -836,6 +836,20 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   4 of 6 deadlocked, always in the UNSANDBOXED Chrome runs. Inferred: the branch changes what
   Chrome does and so triggers the latent lock-holding more often; it does not create it.
   Evidence: `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`.
+  **Holder named 2026-11-29** (cpp-cluster's ApiLock diagnostic, master `25cee70023c`; run
+  20261129-034342-HtA1dL, 1 of 4 boots on trees with it). "DHCPCSVC: ApiLock stalled ... at
+  adapter.rs:783 (tid 0x270): held by tid 0x1e8 since dispatch.rs:83 ... activity
+  0x7FFB10297A0". The line is glued to a chrome log line, so grep unanchored. Observed: the
+  holder is dhcpcsvc's dispatch thread, inside the `send_discover` timeout (the activity
+  pointer is `dhclient::send_discover+0` in a dhcpcsvc.dll whose layout matches the guest's,
+  with ApiCriticalSection at .data+0x2F08). The address moved to `...F08` because the
+  diagnostic's statics are 0x28 bytes. Observed: its last traffic is a SEND_DATAGRAM to
+  255.255.255.255:67, and from there netstack prints nothing for the rest of the boot
+  (about 6000 lines), right after a busy chrome localhost CONNECT/LISTEN burst. Chrome stalls
+  at the same moment. **Inferred, unproven: the netstack tditrans worker wedges or stops
+  draining its inbox**. SEND_DATAGRAM is always pended and only the worker completes it
+  (tditrans.rs:684), so `sendto` never returns and dhcpcsvc is a victim holding ApiLock.
+  Next: a worker heartbeat or cmd taken/done trace in tditrans.
 
 - **Chrome payload: BUGCHECK 0x19 in sandboxed Run S (FIXED 2026-11-29, graviton lane,
   `7a2aade8e5d`).** Seen twice (runs 20261128-211030-hNd1rR, subtype 3 in nonpaged pool;
