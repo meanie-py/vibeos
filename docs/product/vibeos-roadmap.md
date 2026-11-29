@@ -5417,6 +5417,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   The two ExResource failures the baseline KEEPS (`:441`/`:488`, renumbered from 409/455 by the
   helper) are NT6 `ActiveCount` bookkeeping checked against the test's WS03 branch -- upstream
   semantics, accepted, not this race.
+  **2026-11-29, batch 236's gate:** `conformance:amd64` (`--smp 2`) failed once on
+  `ExResource.c:480` (`ExGetExclusiveWaiterCount(Res) = 0, expected 1`, 873/1) and went green on
+  retry. In that same boot `ExResourceBounded` passed 874/0, so the settled copy proves ERESOURCE
+  counts the waiter: this is the documented race, not an SMP bug. The ratchet had banked the
+  unsettled copy strict 874/0 although its source marks the three sites EXPECTED FLAKE. All six
+  native baselines now carry `assert? ExResource.c:480/:518/:620` with floor 870;
+  `ExResourceBounded` stays strict, pinned by a conformance.rs test over the real baseline files.
 - **`NpfsFileInfo.c:57` "bistable" — ROOT-CAUSED 2026-09-26: the conformance PARSER, not npfs.**
   npfs returns `Information = 158` (Windows: 154 -- it subtracts the padded
   `sizeof(FILE_NAME_INFORMATION)`, 8, where Windows uses `FIELD_OFFSET(.., FileName)`, 4; upstream
