@@ -8,6 +8,7 @@ use ntkrnl_sys::ddk::{CmpCompressedNameSize, CmpCopyCompressedName, HCELL_INDEX,
 use core::ffi::c_void;
 
 use ntkrnl_sys::opaque_ptr;
+use crate::inlines::{HvGetCell, HvReleaseCell};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -58,10 +59,6 @@ pub static mut HiveListValueName: _UNICODE_STRING = _UNICODE_STRING {
     Buffer: HIVELIST_NAME_BUF.as_ptr() as *mut u16,
 };
 
-extern "C" {
-    fn HvGetCell(Hive: *mut core::ffi::c_void, Cell: HCELL_INDEX) -> PCELL_DATA;
-    fn HvReleaseCell(Hive: *mut core::ffi::c_void, Cell: HCELL_INDEX);
-}
 
 #[no_mangle]
 pub unsafe extern "system" fn CmpGetHiveName(
@@ -86,7 +83,7 @@ pub unsafe extern "system" fn CmpGetHiveName(
     };
 
     RootCell = (*(*Hive).Hive.BaseBlock).RootCell;
-    RootData = HvGetCell(core::ptr::addr_of_mut!((*Hive).Hive) as *mut _, RootCell);
+    RootData = (HvGetCell(core::ptr::addr_of_mut!((*Hive).Hive) as *mut _, RootCell)).cast();
     if RootData.is_null() {
         return 0u8;
     }
@@ -94,14 +91,14 @@ pub unsafe extern "system" fn CmpGetHiveName(
     LinkCell = (*RootData).u.KeyNode.Parent;
     HvReleaseCell(core::ptr::addr_of_mut!((*Hive).Hive) as *mut _, RootCell);
 
-    LinkData = HvGetCell(core::ptr::addr_of_mut!((*CmiVolatileHive).Hive) as *mut _, LinkCell);
+    LinkData = (HvGetCell(core::ptr::addr_of_mut!((*CmiVolatileHive).Hive) as *mut _, LinkCell)).cast();
     if LinkData.is_null() {
         return 0u8;
     }
-    ParentData = HvGetCell(
+    ParentData = (HvGetCell(
         core::ptr::addr_of_mut!((*CmiVolatileHive).Hive) as *mut _,
         (*LinkData).u.KeyNode.Parent,
-    );
+    )).cast();
     if ParentData.is_null() {
         return 0u8;
     }

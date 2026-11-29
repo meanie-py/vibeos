@@ -27,6 +27,7 @@ use ntkrnl_sys::ddk::{
 
 use ntkrnl_sys::opaque_ptr;
 use ntkrnl_sys::ddk::KPROCESSOR_MODE;
+use crate::inlines::{HvGetCell, HvReleaseCell};
 // SECURITY_SYSTEM bugcheck code (bugcodes.mc: 0x29)
 const SECURITY_SYSTEM: u32 = 0x29;
 
@@ -60,10 +61,6 @@ const HCELL_NIL: u32 = 0xFFFF_FFFF;
 const CM_KEY_SECURITY_SIGNATURE: u16 = 0x6B73;
 const CM_KEY_NODE_SIGNATURE: u16 = 0x6B6E;
 
-extern "C" {
-    fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> *mut core::ffi::c_void;
-    fn HvReleaseCell(Hive: PHHIVE, Cell: HCELL_INDEX);
-}
 
 /// CM_KEY_SECURITY_CACHE ends in a variable-length SECURITY_DESCRIPTOR_RELATIVE, so a
 /// block is allocated as header + descriptor bytes and the descriptor starts here.

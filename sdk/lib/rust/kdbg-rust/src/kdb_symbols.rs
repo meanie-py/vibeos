@@ -3,6 +3,7 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ps::*;
+use crate::kdb::{_strnicmp};
 
 use ntkrnl_sys::ddk::{
     PLDR_DATA_TABLE_ENTRY,
@@ -62,7 +63,6 @@ extern "C" {
     fn RosSymDelete(info: PVOID);
     fn RosSymCreateFromMem(base: PVOID, size: ULONG, info: *mut PVOID) -> BOOLEAN;
     fn RosSymInitKernelMode();
-    fn _strnicmp(s1: PSTR, s2: PSTR, n: usize) -> i32;
     fn isspace(c: i32) -> i32;
     fn toupper(c: i32) -> i32;
 }

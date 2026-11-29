@@ -3,6 +3,7 @@
 //! cache before calling: after this succeeds, publishing that cache cannot fail.
 use ntkrnl_sys::base::{NTSTATUS, STATUS_INSUFFICIENT_RESOURCES, STATUS_SUCCESS};
 use ntkrnl_sys::constants::*;
+use crate::inlines::{HvGetCell, HvReleaseCell};
 use ntkrnl_sys::ddk::{
     CmpLockHiveFlusherShared, CmpUnlockHiveFlusher, ExAcquirePushLockExclusive,
     ExReleasePushLockExclusive, KeEnterCriticalRegion, KeLeaveCriticalRegion, CM_KEY_SECURITY,
@@ -15,10 +16,6 @@ const SK: u16 = 0x6b73;
 // sdk/include/psdk/ntstatus.h; absent from the current ntkrnl-sys constants island.
 const STATUS_REGISTRY_CORRUPT: NTSTATUS = 0xc000014cu32 as i32;
 
-extern "C" {
-    fn HvGetCell(hive: PHHIVE, cell: u32) -> *mut core::ffi::c_void;
-    fn HvReleaseCell(hive: PHHIVE, cell: u32);
-}
 extern "system" {
     fn HvAllocateCell(hive: PHHIVE, size: u32, storage: u32, vicinity: u32) -> u32;
     fn HvFreeCell(hive: PHHIVE, cell: u32);
