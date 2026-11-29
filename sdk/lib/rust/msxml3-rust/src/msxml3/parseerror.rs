@@ -19,7 +19,7 @@ static mut parseError_dispex: dispex_static_data_t = unsafe {
 
 // #define COBJMACROS (flag only, no Rust equivalent needed)
 
-pub static __WINE_DBCH_DEFAULT: [u8; 7] = *b"msxml\0";
+pub static __WINE_DBCH_DEFAULT: [u8; 6] = *b"msxml\0";
 
 #[repr(C)]
 pub struct parse_error_t {

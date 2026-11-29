@@ -450,8 +450,8 @@ pub unsafe extern "system" fn DllGetClassObject(
         );
     } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXXMLReader))) != 0)
         || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXXMLReader30))) != 0)
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXXMLReader40))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXXMLReader60))
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXXMLReader40))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXXMLReader60))) != 0)
     {
         return DOMClassFactory_Create(
             rclsid,
@@ -459,31 +459,31 @@ pub unsafe extern "system" fn DllGetClassObject(
             ppv,
             Some(SAXXMLReader_create as unsafe extern "C" fn(MSXML_VERSION, *mut *mut core::ffi::c_void) -> HRESULT),
         );
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLHTTPRequest))
-        || IsEqualCLSID!(rclsid, &CLSID_XMLHTTP)
-        || IsEqualCLSID!(rclsid, &CLSID_XMLHTTP26)
-        || IsEqualCLSID!(rclsid, &CLSID_XMLHTTP30)
-        || IsEqualCLSID!(rclsid, &CLSID_XMLHTTP40)
-        || IsEqualCLSID!(rclsid, &CLSID_XMLHTTP60)
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLHTTPRequest))) != 0)
+        || ((IsEqualCLSID!(rclsid, &CLSID_XMLHTTP)) != 0)
+        || ((IsEqualCLSID!(rclsid, &CLSID_XMLHTTP26)) != 0)
+        || ((IsEqualCLSID!(rclsid, &CLSID_XMLHTTP30)) != 0)
+        || ((IsEqualCLSID!(rclsid, &CLSID_XMLHTTP40)) != 0)
+        || ((IsEqualCLSID!(rclsid, &CLSID_XMLHTTP60)) != 0)
     {
         cf = core::ptr::addr_of_mut!(httpreqcf.IClassFactory_iface);
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP30))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP40))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP60))
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP30))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP40))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_ServerXMLHTTP60))) != 0)
     {
         cf = core::ptr::addr_of_mut!(serverhttp.IClassFactory_iface);
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate26))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate30))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate40))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate60))
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate26))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate30))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate40))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XSLTemplate60))) != 0)
     {
         cf = core::ptr::addr_of_mut!(xsltemplatecf.IClassFactory_iface);
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter30))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter40))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter60))
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter30))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter40))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXXMLWriter60))) != 0)
     {
         return DOMClassFactory_Create(
             rclsid,
@@ -491,10 +491,10 @@ pub unsafe extern "system" fn DllGetClassObject(
             ppv,
             Some(MXWriter_create as unsafe extern "C" fn(MSXML_VERSION, *mut *mut core::ffi::c_void) -> HRESULT),
         );
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes30))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes40))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes60))
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes30))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes40))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_SAXAttributes60))) != 0)
     {
         return DOMClassFactory_Create(
             rclsid,
@@ -502,17 +502,17 @@ pub unsafe extern "system" fn DllGetClassObject(
             ppv,
             Some(SAXAttributes_create as unsafe extern "C" fn(MSXML_VERSION, *mut *mut core::ffi::c_void) -> HRESULT),
         );
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXNamespaceManager))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXNamespaceManager40))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXNamespaceManager60))
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXNamespaceManager))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXNamespaceManager40))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_MXNamespaceManager60))) != 0)
     {
         cf = core::ptr::addr_of_mut!(mxnsmanagercf.IClassFactory_iface);
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLParser))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLParser26))
-        || IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLParser30))
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLParser))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLParser26))) != 0)
+        || ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLParser30))) != 0)
     {
         cf = core::ptr::addr_of_mut!(xmlparsercf.IClassFactory_iface);
-    } else if IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLView)) {
+    } else if ((IsEqualCLSID!(rclsid, core::ptr::addr_of!(CLSID_XMLView))) != 0) {
         cf = core::ptr::addr_of_mut!(xmlviewcf.IClassFactory_iface);
     }
 

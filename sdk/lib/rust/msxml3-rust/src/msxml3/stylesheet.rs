@@ -562,7 +562,7 @@ unsafe extern "system" fn xslprocessor_put_output(
             _ => {
                 FIXME!(
                     "output type %d not handled\n",
-                    V_VT!(&raw mut var)
+                    V_VT!(&raw mut var) as c_int
                 );
                 hr = E_FAIL;
             }
@@ -686,7 +686,7 @@ unsafe extern "system" fn xslprocessor_transform(
 
                 V_VT!(&raw mut bin) =
                     (VT_ARRAY | VT_UI1) as VARTYPE;
-                *V_ARRAY!(&raw mut bin) = array;
+                V_ARRAY!(&raw mut bin) = array;
 
                 hr = SafeArrayAccessData(array, &raw mut dest);
                 if hr == S_OK {
@@ -745,7 +745,7 @@ unsafe extern "C" fn xslprocessor_set_parvalue(var: *const VARIANT, par: *mut xs
             // break;
         }
         _ => {
-            FIXME!("value type %d not handled\n", V_VT!(var));
+            FIXME!("value type %d not handled\n", V_VT!(var) as c_int);
             hr = E_NOTIMPL;
         }
     }

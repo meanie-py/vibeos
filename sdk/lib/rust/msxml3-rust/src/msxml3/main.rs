@@ -137,11 +137,11 @@ unsafe extern "C" fn wineXmlFileCloseCallback(context: *mut core::ffi::c_void) -
 
 unsafe extern "C" fn init_libxslt() {
     xsltInit();
-    xsltSetLoaderFunc(xslt_doc_default_loader as unsafe extern "C" fn(*const xmlChar, xmlDictPtr, ::core::ffi::c_int, *mut ::core::ffi::c_void, xsltLoadType) -> xmlDocPtr);
+    xsltSetLoaderFunc(Some(xslt_doc_default_loader as unsafe extern "C" fn(*const xmlChar, xmlDictPtr, ::core::ffi::c_int, *mut ::core::ffi::c_void, xsltLoadType) -> xmlDocPtr));
     xsltRegisterExtModuleFunction(
         b"node-set\0".as_ptr() as *const xmlChar,
         b"urn:schemas-microsoft-com:xslt\0".as_ptr() as *const xmlChar,
-        xsltFunctionNodeSet as unsafe extern "C" fn(xmlXPathParserContextPtr, ::core::ffi::c_int),
+        Some(xsltFunctionNodeSet as unsafe extern "C" fn(xmlXPathParserContextPtr, ::core::ffi::c_int)),
     );
 }
 
@@ -384,6 +384,14 @@ unsafe extern "C" fn utf8_to_win1258(
 }
 
 unsafe extern "C" fn init_char_encoders() {
+    // main.c's function-local anonymous `struct { encoding; input; output; } encoder[]`.
+    #[repr(C)]
+    struct C2RustUnnamed_18 {
+        encoding: *const ::core::ffi::c_char,
+        input: xmlCharEncodingInputFunc,
+        output: xmlCharEncodingOutputFunc,
+    }
+    unsafe impl Sync for C2RustUnnamed_18 {}
     static encoder: [C2RustUnnamed_18; 11] = [
         C2RustUnnamed_18 {
             encoding: b"gbk\0" as *const u8 as *const ::core::ffi::c_char,
@@ -473,7 +481,7 @@ pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, res
 
             /* Set the default indent character to a single tab,
                for this thread and as default for new threads */
-            xmlTreeIndentString = b"\t\0".as_ptr() as *const core::ffi::c_char;
+            *__xmlTreeIndentString() = b"\t\0".as_ptr() as *const core::ffi::c_char;
             xmlThrDefTreeIndentString(b"\t\0".as_ptr() as *const core::ffi::c_char);
 
             /* Register callbacks for loading XML files */

@@ -171,7 +171,7 @@ unsafe extern "C" fn XMLView_Binding_Create(binding: *mut IBinding, ret: *mut *m
         return E_OUTOFMEMORY;
     }
 
-    (*bind).IBinding_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_BindingVtbl);
+    (*bind).IBinding_iface.lpVtbl = core::ptr::addr_of!(XMLView_BindingVtbl) as _;
     (*bind).ref_ = 1;
 
     (*bind).binding = binding;
@@ -665,7 +665,7 @@ unsafe extern "C" fn XMLView_BindStatusCallback_Create(
     if bsc.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*bsc).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_BindStatusCallbackVtbl);
+    (*bsc).IBindStatusCallback_iface.lpVtbl = core::ptr::addr_of!(XMLView_BindStatusCallbackVtbl) as _;
     (*bsc).ref_ = 1 as LONG;
     (*bsc).bsc = bsc_html;
     IBindStatusCallback_AddRef(bsc_html);
@@ -924,7 +924,7 @@ unsafe extern "C" fn XMLView_Moniker_Create(
     if wrap.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*wrap).IMoniker_iface.lpVtbl = &raw mut XMLView_MonikerVtbl;
+    (*wrap).IMoniker_iface.lpVtbl = core::ptr::addr_of!(XMLView_MonikerVtbl) as _;
     (*wrap).ref_ = 1 as LONG;
     (*wrap).mon = mon;
     IMoniker_AddRef(mon);
@@ -1379,7 +1379,7 @@ pub unsafe extern "system" fn XMLView_OleObject_EnumVerbs(
         & (1i32 << __WINE_DBCL_FIXME)
         != 0
     {
-        let __dbch: *mut __wine_debug_channel = core::ptr::addr_of_mut!(__wine_dbch___default);
+        let __dbch: *mut __wine_debug_channel = __wine_dbch___default;
         let __dbcl: i32 = __WINE_DBCL_FIXME;
         ros_dbg_log(
             (__dbcl) as __wine_debug_class,
@@ -1490,10 +1490,10 @@ pub unsafe extern "C" fn XMLView_create(ppObj: *mut *mut ::core::ffi::c_void) ->
     if This.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*This).IPersistMoniker_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_PersistMonikerVtbl);
-    (*This).IPersistHistory_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_PersistHistoryVtbl);
-    (*This).IOleCommandTarget_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_OleCommandTargetVtbl);
-    (*This).IOleObject_iface.lpVtbl = core::ptr::addr_of_mut!(XMLView_OleObjectVtbl);
+    (*This).IPersistMoniker_iface.lpVtbl = core::ptr::addr_of!(XMLView_PersistMonikerVtbl) as _;
+    (*This).IPersistHistory_iface.lpVtbl = core::ptr::addr_of!(XMLView_PersistHistoryVtbl) as _;
+    (*This).IOleCommandTarget_iface.lpVtbl = core::ptr::addr_of!(XMLView_OleCommandTargetVtbl) as _;
+    (*This).IOleObject_iface.lpVtbl = core::ptr::addr_of!(XMLView_OleObjectVtbl) as _;
     (*This).ref_ = 1 as LONG;
 
     hres = CoCreateInstance(

@@ -225,7 +225,7 @@ unsafe extern "system" fn domelem_get_nodeValue(
     }
 
     V_VT!(value) = VT_NULL as VARTYPE;
-    *V_BSTR!(value) = core::ptr::null_mut(); /* tests show that we should do this */
+    V_BSTR!(value) = core::ptr::null_mut(); /* tests show that we should do this */
     return S_FALSE;
 }
 
@@ -748,7 +748,6 @@ unsafe extern "C" fn element_get_dt(node: xmlNodePtr) -> XDR_DT {
     {
         dt = str_to_dt((*node).name, -1);
     } else {
-        { BAD_CAST };
         let mut pVal: *mut xmlChar = xmlGetNsProp(
             node as *const xmlNode,
             b"dt\0" as *const u8 as *const ::core::ffi::c_char as *mut xmlChar,
@@ -1183,7 +1182,7 @@ unsafe extern "system" fn domelem_put_dataType(
     let mut str: *mut xmlChar;
     let mut dt: XDR_DT;
 
-    TRACE!("(%p)->(%s)\n", This, __RUSTCONV_CALL_0018_PLACEHOLDER__);
+    TRACE!("(%p)->(%s)\n", This, debugstr_w(dtName));
 
     if dtName.is_null() {
         return E_INVALIDARG;
@@ -1420,7 +1419,6 @@ unsafe extern "system" fn domelem_getAttribute(
     } else {
         local = xmlSplitQName2(xml_name, core::ptr::addr_of_mut!(prefix));
         if !local.is_null() {
-            let _fact5 = BAD_CAST;
             if xmlStrEqual(prefix, b"xmlns\0".as_ptr() as *const xmlChar) != 0 {
                 ns = xmlSearchNs((*element).doc as xmlDocPtr, element, local);
                 if !ns.is_null() {
@@ -2021,15 +2019,12 @@ unsafe extern "C" fn domelem_get_item(
     }
     if (*ns).prefix.is_null() {
         xmlns = ::core::ptr::null_mut::<xmlNs>();
-        let _ = BAD_CAST;
         curr = xmlNewProp(
             ::core::ptr::null_mut::<xmlNode>(),
             b"xmlns\0" as *const u8 as *const ::core::ffi::c_char as *mut xmlChar,
             (*ns).href,
         );
     } else {
-        let _ = BAD_CAST;
-        let _ = BAD_CAST;
         xmlns = xmlNewNs(
             ::core::ptr::null_mut::<xmlNode>(),
             b"http://www.w3.org/2000/xmlns/\0" as *const u8 as *const ::core::ffi::c_char

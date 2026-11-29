@@ -1595,12 +1595,8 @@ pub unsafe extern "C" fn dt_validate(dt: XDR_DT, content: *const xmlChar) -> HRE
         | DT_URI
         | DT_UUID => {
             if datatypes_schema.is_null() {
-                ERR!(concat!(
-                    "failed to load schema for urn:schemas-microsoft-com:datatypes, ",
-                    "you're probably using an old version of libxml2: ",
-                    LIBXML_DOTTED_VERSION,
-                    "\n"
-                ));
+                // "2.13.9" is LIBXML_DOTTED_VERSION (xmlversion.h), pasted into the C literal.
+                ERR!("failed to load schema for urn:schemas-microsoft-com:datatypes, you're probably using an old version of libxml2: 2.13.9\n");
 
                 /* Hopefully they don't need much in the way of XDR datatypes support... */
                 return S_OK;
@@ -1617,7 +1613,7 @@ pub unsafe extern "C" fn dt_validate(dt: XDR_DT, content: *const xmlChar) -> HRE
                 ns = xmlNewNs(
                     node,
                     core::ptr::addr_of!(DT_nsURI) as *const xmlChar,
-                    concat!(BAD_CAST, "dt\0").as_ptr() as *mut xmlChar,
+                    "dt\0".as_ptr() as *mut xmlChar,
                 );
                 xmlSetNs(node, ns);
                 xmlDocSetRootElement(tmp_doc, node);
@@ -1650,7 +1646,6 @@ unsafe extern "C" fn get_entry(
     mut nsURI: *const xmlChar,
 ) -> *mut cache_entry {
     return (if nsURI.is_null() {
-        let _empty_prefix = BAD_CAST;
         xmlHashLookup(
             (*This).cache,
             b"\0" as *const u8 as *const ::core::ffi::c_char as *mut xmlChar,
@@ -1820,14 +1815,14 @@ unsafe extern "C" fn cache_type_from_xmlDocPtr(mut schema: xmlDocPtr) -> CacheEn
         if xmlStrEqual((*root).name, core::ptr::addr_of!(XDR_schema) as *const xmlChar) != 0
             && xmlStrEqual((*(*root).ns).href, core::ptr::addr_of!(XDR_nsURI) as *const xmlChar) != 0
         {
-            return CacheEntryType_CacheEntryType_XDR;
+            return CacheEntryType_XDR;
         } else if xmlStrEqual((*root).name, core::ptr::addr_of!(XSD_schema) as *const xmlChar) != 0
             && xmlStrEqual((*(*root).ns).href, core::ptr::addr_of!(XSD_nsURI) as *const xmlChar) != 0
         {
-            return CacheEntryType_CacheEntryType_XSD;
+            return CacheEntryType_XSD;
         }
     }
-    return CacheEntryType_CacheEntryType_Invalid;
+    return CacheEntryType_Invalid;
 }
 
 unsafe extern "C" fn link_datatypes(mut schema: xmlDocPtr) -> BOOL {
@@ -1865,7 +1860,6 @@ unsafe extern "C" fn link_datatypes(mut schema: xmlDocPtr) -> BOOL {
         root,
         ::core::ptr::null_mut::<xmlNs>(),
         {
-            let _fact = BAD_CAST;
             b"import\0".as_ptr() as *const ::core::ffi::c_char as *mut xmlChar
         },
         ::core::ptr::null::<xmlChar>(),
@@ -1876,7 +1870,6 @@ unsafe extern "C" fn link_datatypes(mut schema: xmlDocPtr) -> BOOL {
     xmlSetProp(
         child,
         {
-            let _fact = BAD_CAST;
             b"namespace\0".as_ptr() as *const ::core::ffi::c_char as *mut xmlChar
         },
         &raw const DT_nsURI as *const xmlChar,
@@ -1884,7 +1877,6 @@ unsafe extern "C" fn link_datatypes(mut schema: xmlDocPtr) -> BOOL {
     xmlSetProp(
         child,
         {
-            let _fact = BAD_CAST;
             b"schemaLocation\0".as_ptr() as *const ::core::ffi::c_char as *mut xmlChar
         },
         &raw const DT_nsURI as *const xmlChar,
@@ -2192,7 +2184,7 @@ unsafe extern "system" fn schema_cache_Release(iface: *mut IXMLDOMSchemaCollecti
             i += 1;
         }
         free((*This).uris as *mut core::ffi::c_void);
-        xmlHashFree((*This).cache, cache_free as *mut core::ffi::c_void);
+        xmlHashFree((*This).cache, Some(cache_free));
         free(This as *mut core::ffi::c_void);
     }
 
@@ -2630,7 +2622,7 @@ pub unsafe extern "C" fn SchemaCache_get_node_dt(
         let mut schema_node: xmlNodePtr = lookup_schema_element(schema, node);
         str = xmlGetNsProp(
             schema_node as *const xmlNode,
-            concat!(BAD_CAST, "dt\0").as_ptr() as *mut xmlChar,
+            "dt\0".as_ptr() as *mut xmlChar,
             core::ptr::addr_of!(DT_nsURI) as *const xmlChar,
         );
         if !str.is_null() {

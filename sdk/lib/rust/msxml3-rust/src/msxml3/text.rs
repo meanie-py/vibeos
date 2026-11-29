@@ -459,7 +459,7 @@ unsafe extern "system" fn domtext_get_dataType(
         IXMLDOMNode_Release(parent);
     } else {
         V_VT!(dtName) = VT_NULL as VARTYPE;
-        *V_BSTR!(dtName) = core::ptr::null_mut();
+        V_BSTR!(dtName) = core::ptr::null_mut();
         hr = S_FALSE;
     }
     return hr;

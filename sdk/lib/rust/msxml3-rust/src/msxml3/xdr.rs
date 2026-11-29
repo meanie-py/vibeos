@@ -191,7 +191,6 @@ pub const ORDER_ONE: ORDER_TYPE = 2;
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml): debug channel is handled by the crate's DPRINT/WARN/ERR macros.
 // FOREACH_CHILD / FOREACH_ATTR / FOREACH_NS are function-like macros; they are inlined by the functions.
 
-static_assertions_placeholder_removed!();
 
 unsafe extern "C" fn get_schema(node: xmlNodePtr) -> xmlNodePtr {
     return xmlDocGetRootElement((*node).doc);
@@ -288,7 +287,6 @@ unsafe extern "C" fn add_any_child(mut parent: xmlNodePtr, mut set_occurs: BOOL)
         ::core::ptr::null::<xmlChar>(),
     );
     if set_occurs != 0 {
-        let _ = BAD_CAST;
         xmlSetProp(
             child,
             &raw const xs_minOccurs as *const xmlChar,
@@ -326,7 +324,7 @@ unsafe extern "C" fn add_anyAttribute_child(parent: xmlNodePtr) -> xmlNodePtr {
 unsafe extern "C" fn copy_prop_ignore_ns(mut xdr_attr: xmlAttrPtr, mut node: xmlNodePtr) -> xmlAttrPtr {
     let mut str: *mut xmlChar = get_attr_val(xdr_attr);
     let mut attr: xmlAttrPtr = xmlSetProp(node, (*xdr_attr).name, str);
-    xmlFree(str);
+    xmlFree((str).cast());
     return attr;
 }
 
@@ -356,7 +354,6 @@ unsafe extern "C" fn XDR_A_dt_type(mut xdr_attr: xmlAttrPtr, mut node: xmlNodePt
 unsafe extern "C" fn XDR_A_maxOccurs(xdr_attr: xmlAttrPtr, node: xmlNodePtr) -> xmlAttrPtr {
     let mut str: *mut xmlChar = get_attr_val(xdr_attr);
     let mut attr: xmlAttrPtr;
-    let _ = BAD_CAST;
 
     if xmlStrEqual(str, b"*\0".as_ptr() as *mut xmlChar) != 0 {
         attr = xmlSetProp(
@@ -368,7 +365,7 @@ unsafe extern "C" fn XDR_A_maxOccurs(xdr_attr: xmlAttrPtr, node: xmlNodePtr) -> 
         attr = copy_prop_ignore_ns(xdr_attr, node);
     }
 
-    xmlFree(str);
+    xmlFree((str).cast());
     return attr;
 }
 
@@ -516,7 +513,6 @@ unsafe extern "C" fn XDR_E_AttributeType(mut xdr: xmlNodePtr, mut parent: xmlNod
         }
         xmlFree(str as *mut core::ffi::c_void);
     } else if !type_0.is_null() {
-        let _fact0 = BAD_CAST;
         str = xmlStrdup(&raw const DT_prefix as *const xmlChar);
         str = xmlStrcat(
             str,
@@ -946,7 +942,7 @@ unsafe extern "C" fn XDR_E_ElementType(mut xdr: xmlNodePtr, mut parent: xmlNodeP
                     str = xmlStrdup(&raw const DT_prefix as *const xmlChar);
                     str = xmlStrcat(
                         str,
-                        concat!(BAD_CAST, ":\0").as_ptr() as *mut xmlChar,
+                        ":\0".as_ptr() as *mut xmlChar,
                     );
                     str = xmlStrcat(str, type_0);
                     xmlSetProp(xsd_child, &raw const xs_base as *const xmlChar, str);
@@ -973,7 +969,7 @@ unsafe extern "C" fn XDR_E_ElementType(mut xdr: xmlNodePtr, mut parent: xmlNodeP
                     xmlSetProp(
                         xsd_child,
                         &raw const xs_minOccurs as *const xmlChar,
-                        concat!(BAD_CAST, "0\0").as_ptr() as *mut xmlChar,
+                        "0\0".as_ptr() as *mut xmlChar,
                     );
                     xmlSetProp(
                         xsd_child,
@@ -984,7 +980,7 @@ unsafe extern "C" fn XDR_E_ElementType(mut xdr: xmlNodePtr, mut parent: xmlNodeP
                     xmlSetProp(
                         xsd_child,
                         &raw const xs_namespace as *const xmlChar,
-                        concat!(BAD_CAST, "##other\0").as_ptr() as *mut xmlChar,
+                        "##other\0".as_ptr() as *mut xmlChar,
                     );
                     xsd_child = xsd_type;
                 }
@@ -1014,7 +1010,7 @@ unsafe extern "C" fn XDR_E_ElementType(mut xdr: xmlNodePtr, mut parent: xmlNodeP
                     str = xmlStrdup(&raw const DT_prefix as *const xmlChar);
                     str = xmlStrcat(
                         str,
-                        concat!(BAD_CAST, ":\0").as_ptr() as *mut xmlChar,
+                        ":\0".as_ptr() as *mut xmlChar,
                     );
                     str = xmlStrcat(str, type_0);
                     xmlSetProp(xsd_node, &raw const xs_type as *const xmlChar, str);
@@ -1118,7 +1114,7 @@ unsafe extern "C" fn XDR_E_ElementType(mut xdr: xmlNodePtr, mut parent: xmlNodeP
                 xmlSetProp(
                     xsd_child,
                     &raw const xs_value as *const xmlChar,
-                    concat!(BAD_CAST, "0\0").as_ptr() as *mut xmlChar,
+                    "0\0".as_ptr() as *mut xmlChar,
                 );
             }
         }

@@ -999,12 +999,12 @@ unsafe extern "system" fn PersistStreamInit_IsDirty(iface: *mut IPersistStreamIn
 }
 
 unsafe extern "C" fn domdoc_load_from_stream(doc: *mut domdoc, stream: *mut ISequentialStream) -> HRESULT {
-    let mut read: DWORD;
-    let mut written: DWORD;
+    let mut read: DWORD = 0;
+    let mut written: DWORD = 0;
     let mut len: DWORD;
     let mut xmldoc: xmlDocPtr = core::ptr::null_mut();
     let mut hstream: *mut IStream;
-    let mut hglobal: HGLOBAL;
+    let mut hglobal: HGLOBAL = core::ptr::null_mut();
     let mut buf: [BYTE; 4096] = [0; 4096];
     let mut hr: HRESULT;
     let mut ptr: *mut core::ffi::c_char;
@@ -1770,7 +1770,7 @@ unsafe extern "system" fn domdoc_transformNodeToObject(
             }
         }
         _ => {
-            FIXME!("Output type %d not handled.\n", V_VT!(&raw mut output));
+            FIXME!("Output type %d not handled.\n", V_VT!(&raw mut output) as c_int);
             return E_NOTIMPL;
         }
     }
@@ -2265,7 +2265,6 @@ pub unsafe extern "C" fn tagName_to_XPath(tagName: BSTR) -> *mut xmlChar {
     while !tokBegin.is_null() && *tokBegin as core::ffi::c_int != 0 {
         match *tokBegin as core::ffi::c_int {
             47 => {
-                let _fact0 = BAD_CAST;
                 query = xmlStrcat(
                     query,
                     b"/\0".as_ptr() as *const xmlChar,
@@ -2273,7 +2272,6 @@ pub unsafe extern "C" fn tagName_to_XPath(tagName: BSTR) -> *mut xmlChar {
                 tokBegin = tokBegin.offset(1);
             }
             42 => {
-                let _fact1 = BAD_CAST;
                 query = xmlStrcat(
                     query,
                     b"*\0".as_ptr() as *const xmlChar,
@@ -2857,7 +2855,7 @@ unsafe extern "system" fn domdoc_loadXML(
     let mut hr: HRESULT = S_FALSE;
     let mut hr2: HRESULT;
 
-    assert!(core::ptr::addr_of_mut!((*This).node));
+    assert!(!core::ptr::addr_of_mut!((*This).node).is_null());
 
     if !isSuccessful.is_null() {
         *isSuccessful = VARIANT_FALSE;
@@ -3310,7 +3308,7 @@ unsafe extern "system" fn domdoc_putref_schemas(
             at = 3;
         }
         _ => {
-            WARN!("Can't get schema from vt %x\n", V_VT!(&raw mut schema));
+            WARN!("Can't get schema from vt %x\n", V_VT!(&raw mut schema) as c_uint);
             at = 4;
         }
     }
@@ -3485,8 +3483,8 @@ unsafe extern "system" fn domdoc_validateNode(
         || !(*get_doc(This)).extSubset.is_null()
     {
         let vctx: xmlValidCtxtPtr = xmlNewValidCtxt();
-        (*vctx).error = validate_error;
-        (*vctx).warning = validate_warning;
+        (*vctx).error = Some(validate_error);
+        (*vctx).warning = Some(validate_warning);
         validated += 1;
 
         if (if node == iface as *mut IXMLDOMNode {
@@ -4106,11 +4104,11 @@ unsafe extern "system" fn ConnectionPoint_Advise(iface: *mut IConnectionPoint, u
             (*This).sinks_size = (*This).sinks_size.wrapping_add(1);
             (*This).sinks = realloc(
                 (*This).sinks as *mut core::ffi::c_void,
-                ((*This).sinks_size as usize).wrapping_mul(core::mem::size_of::<C2RustUnnamed_20>()),
-            ) as *mut C2RustUnnamed_20;
+                ((*This).sinks_size as usize).wrapping_mul(core::mem::size_of::<ConnectionPoint_sinks>()),
+            ) as *mut ConnectionPoint_sinks;
         }
     } else {
-        (*This).sinks = malloc(core::mem::size_of::<C2RustUnnamed_20>()) as *mut C2RustUnnamed_20;
+        (*This).sinks = malloc(core::mem::size_of::<ConnectionPoint_sinks>()) as *mut ConnectionPoint_sinks;
         (*This).sinks_size = 1;
         i = 0;
     }
@@ -4224,6 +4222,9 @@ unsafe extern "system" fn domdoc_Safety_Release(iface: *mut IObjectSafety) -> UL
     let This: *mut domdoc = impl_from_IObjectSafety(iface);
     return IXMLDOMDocument3_Release(core::ptr::addr_of_mut!((*This).IXMLDOMDocument3_iface));
 }
+
+// domdoc.c: #define SAFETY_SUPPORTED_OPTIONS (..UNTRUSTED_CALLER|..UNTRUSTED_DATA|..USES_SECURITY_MANAGER)
+const SAFETY_SUPPORTED_OPTIONS: DWORD = (INTERFACESAFE_FOR_UNTRUSTED_CALLER | INTERFACESAFE_FOR_UNTRUSTED_DATA | INTERFACE_USES_SECURITY_MANAGER) as DWORD;
 
 unsafe extern "system" fn domdoc_Safety_GetInterfaceSafetyOptions(
     iface: *mut IObjectSafety,

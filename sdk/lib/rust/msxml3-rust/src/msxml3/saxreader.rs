@@ -884,7 +884,7 @@ unsafe extern "C" fn get_saxreader_feature(name: *const WCHAR) -> saxreader_feat
 unsafe extern "C" fn saxreader_put_handler(reader: *mut saxreader, type_: saxhandler_type, ptr: *mut core::ffi::c_void, vb: BOOL) -> HRESULT {
     let iface: *mut saxanyhandler_iface = core::ptr::addr_of_mut!(
         (*(core::ptr::addr_of_mut!((*reader).saxhandlers) as *mut saxhandler_iface).offset(type_ as isize)).u.anyhandler
-    );
+    ) as *mut saxanyhandler_iface;
     let unk: *mut IUnknown = ptr as *mut IUnknown;
 
     if !unk.is_null() {
@@ -905,7 +905,7 @@ unsafe extern "C" fn saxreader_put_handler(reader: *mut saxreader, type_: saxhan
 }
 
 unsafe extern "C" fn saxreader_get_handler(reader: *const saxreader, type_: saxhandler_type, vb: BOOL, ret: *mut *mut ::core::ffi::c_void) -> HRESULT {
-    let iface: *const saxanyhandler_iface = core::ptr::addr_of!((*reader).saxhandlers[type_ as usize].u.anyhandler);
+    let iface: *const saxanyhandler_iface = core::ptr::addr_of!((*reader).saxhandlers[type_ as usize].u.anyhandler) as *const saxanyhandler_iface;
 
     if ret.is_null() { return E_POINTER; }
 
@@ -924,15 +924,15 @@ unsafe extern "C" fn saxreader_get_handler(reader: *const saxreader, type_: saxh
 }
 
 unsafe extern "C" fn saxreader_get_contenthandler(reader: *mut saxreader) -> *mut saxcontenthandler_iface {
-    return core::ptr::addr_of_mut!((*reader).saxhandlers[SAXContentHandler as usize].u.content);
+    return core::ptr::addr_of_mut!((*reader).saxhandlers[SAXContentHandler as usize].u.content) as *mut saxcontenthandler_iface;
 }
 
 unsafe extern "C" fn saxreader_get_errorhandler(reader: *mut saxreader) -> *mut saxerrorhandler_iface {
-    return &raw mut (*reader).saxhandlers[SAXErrorHandler as usize].u.error;
+    return &raw mut (*reader).saxhandlers[SAXErrorHandler as usize].u.error as *mut saxerrorhandler_iface;
 }
 
 unsafe extern "C" fn saxreader_get_lexicalhandler(reader: *mut saxreader) -> *mut saxlexicalhandler_iface {
-    return core::ptr::addr_of_mut!((*reader).saxhandlers[SAXLexicalHandler as usize].u.lexical);
+    return core::ptr::addr_of_mut!((*reader).saxhandlers[SAXLexicalHandler as usize].u.lexical) as *mut _;
 }
 
 unsafe extern "C" fn impl_from_IVBSAXXMLReader(mut iface: *mut IVBSAXXMLReader) -> *mut saxreader {
@@ -966,7 +966,7 @@ unsafe extern "C" fn impl_from_ISAXAttributes(mut iface: *mut ISAXAttributes) ->
 
 unsafe extern "C" fn saxreader_has_handler(locator: *const saxlocator, type_: saxhandler_type) -> BOOL {
     let mut iface: *mut saxanyhandler_iface =
-        core::ptr::addr_of_mut!((*(*locator).saxreader).saxhandlers[type_ as usize].u.anyhandler);
+        core::ptr::addr_of_mut!((*(*locator).saxreader).saxhandlers[type_ as usize].u.anyhandler) as *mut saxanyhandler_iface;
     return ((*locator).vbInterface != 0 && !(*iface).vbhandler.is_null()
         || (*locator).vbInterface == 0 && !(*iface).handler.is_null()) as i32;
 }
@@ -1483,7 +1483,7 @@ unsafe extern "system" fn ivbsaxattributes_getURI(
     let This: *mut saxlocator = impl_from_IVBSAXAttributes(iface);
     let mut uriW: *const WCHAR = core::ptr::null();
     let mut hr: HRESULT;
-    let mut len: i32;
+    let mut len: i32 = core::mem::zeroed();
 
     if uri.is_null() {
         return E_POINTER;
@@ -1511,7 +1511,7 @@ unsafe extern "system" fn ivbsaxattributes_getLocalName(
     let This: *mut saxlocator = impl_from_IVBSAXAttributes(iface);
     let mut nameW: *const WCHAR = core::ptr::null::<WCHAR>();
     let mut hr: HRESULT;
-    let mut len: core::ffi::c_int;
+    let mut len: core::ffi::c_int = core::mem::zeroed();
 
     if name.is_null() {
         return E_POINTER;
@@ -1646,7 +1646,7 @@ unsafe extern "system" fn ivbsaxattributes_getTypeFromQName(
     let This: *mut saxlocator = impl_from_IVBSAXAttributes(iface);
     let mut typeW: *const WCHAR = core::ptr::null();
     let mut hr: HRESULT;
-    let mut len: i32;
+    let mut len: i32 = core::mem::zeroed();
 
     if type_.is_null() {
         return E_POINTER;
@@ -1704,7 +1704,7 @@ unsafe extern "system" fn ivbsaxattributes_getValueFromName(
     let This: *mut saxlocator = impl_from_IVBSAXAttributes(iface);
     let mut valueW: *const WCHAR = core::ptr::null();
     let mut hr: HRESULT;
-    let mut len: i32;
+    let mut len: i32 = core::mem::zeroed();
 
     TRACE!(
         "(%p)->(%s %s %p)\n",
@@ -2924,7 +2924,7 @@ unsafe extern "C" fn saxreader_get_cdata_chunk(str: *const xmlChar, mut len: c_i
                 memmove(
                     ptr as *mut c_void,
                     ptr.offset(1 as isize) as *const c_void,
-                    (fresh15 as c_longlong - ptr.offset_from(bstr) as c_longlong) as usize,
+                    (fresh15 as i64 - ptr.offset_from(bstr) as i64) as usize,
                 );
             } else {
                 *ptr = '\n' as WCHAR;
@@ -3667,7 +3667,7 @@ unsafe extern "C" fn internal_parse(
                 hr = E_INVALIDARG;
             }
         } else {
-            WARN!("vt %d not implemented\n", V_VT!(&raw mut varInput));
+            WARN!("vt %d not implemented\n", V_VT!(&raw mut varInput) as c_int);
             hr = E_INVALIDARG;
         }
     }
@@ -4021,7 +4021,7 @@ unsafe extern "system" fn saxxmlreader_Release(iface: *mut IVBSAXXMLReader) -> U
                     .offset(i as isize)))
                 .u
                 .anyhandler
-            );
+            ) as *mut saxanyhandler_iface;
 
             if !(*saxiface).handler.is_null() {
                 IUnknown_Release((*saxiface).handler);

@@ -944,7 +944,7 @@ pub unsafe extern "C" fn dispex_query_interface(mut This: *mut DispatchEx, riid:
 }
 #[no_mangle]
 pub unsafe extern "C" fn init_dispex(dispex: *mut DispatchEx, outer: *mut IUnknown, data: *mut dispex_static_data_t) {
-    (*dispex).IDispatchEx_iface.lpVtbl = core::ptr::addr_of_mut!(DispatchExVtbl);
+    (*dispex).IDispatchEx_iface.lpVtbl = core::ptr::addr_of!(DispatchExVtbl) as _;
     (*dispex).outer = outer;
     (*dispex).data = data;
 }

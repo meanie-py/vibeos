@@ -60,6 +60,52 @@ extern "C" {
     pub fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> c_int;
 }
 
+// ================= libxml2 per-thread globals =================================================
+// xmlversion.h defines LIBXML_THREAD_ENABLED, so xmlexports.h makes every XML_OP global an
+// accessor: `xmlFree` is `(*__xmlFree())`, a per-thread slot holding the function pointer
+// (XML_DECLARE_GLOBAL / XML_GLOBAL_MACRO). bindgen sees neither the macro nor, since nothing
+// allowlists them, the accessors. Calling through an empty slot faults in the C; here it
+// panics, which is the same crash with a name.
+pub type xmlMallocFunc_ = Option<unsafe extern "C" fn(size: usize) -> *mut c_void>;
+extern "C" {
+    pub fn __xmlFree() -> *mut xmlFreeFunc;
+    pub fn __xmlMalloc() -> *mut xmlMallocFunc_;
+    pub fn __xmlTreeIndentString() -> *mut *const c_char;
+}
+#[inline(always)]
+pub unsafe fn xmlFree(mem: *mut c_void) {
+    ((*__xmlFree()).expect("xmlFree slot is empty"))(mem)
+}
+#[inline(always)]
+pub unsafe fn xmlMalloc(size: usize) -> *mut c_void {
+    ((*__xmlMalloc()).expect("xmlMalloc slot is empty"))(size)
+}
+
+// xpathInternals.h `xmlXPathSetArityError(ctxt)` is xmlXPathSetError: a STATEMENT macro that
+// reports through xmlXPatherror with the caller's __FILE__/__LINE__, then latches ctxt->error.
+// `port macros` refuses it (the __FILE__ literal), so it is ported here, as a macro so the
+// file and line stay the caller's.
+#[macro_export] macro_rules! xmlXPathSetArityError {
+    ($ctxt:expr $(,)?) => {{
+        let __ctxt: xmlXPathParserContextPtr = $ctxt;
+        xmlXPatherror(
+            __ctxt,
+            concat!(file!(), "\0").as_ptr() as *const c_char,
+            line!() as c_int,
+            XPATH_INVALID_ARITY as c_int,
+        );
+        if !__ctxt.is_null() {
+            (*__ctxt).error = XPATH_INVALID_ARITY as c_int;
+        }
+    }};
+}
+pub use crate::xmlXPathSetArityError;
+
+// Windows' va_list is a `char *` on every target, so this declares on stable (msiexec's copy).
+extern "C" {
+    pub fn vsnprintf(buf: *mut c_char, count: usize, format: *const c_char, args: va_list) -> c_int;
+}
+
 // bindgen does not emit NULL (a macro) nor NT_SUCCESS (an inline).
 pub const NULL: *mut c_void = core::ptr::null_mut();
 #[inline(always)]
@@ -209,6 +255,7 @@ pub const IXMLDOMSchemaCollection2_tid: tid_t = tid_t_IXMLDOMSchemaCollection2_t
 pub const IXMLDOMSchemaCollection_tid: tid_t = tid_t_IXMLDOMSchemaCollection_tid; // island enum // gen:8bba0ad1d83c
 pub const IXMLDOMSelection_tid: tid_t = tid_t_IXMLDOMSelection_tid; // island enum // gen:58ca69a42171
 pub const IXMLDOMText_tid: tid_t = tid_t_IXMLDOMText_tid; // island enum // gen:79a39a7f5c3e
+pub const IXMLDocument_tid: tid_t = tid_t_IXMLDocument_tid; // island enum // gen:88ab39d630d3
 pub const IXMLElement_tid: tid_t = tid_t_IXMLElement_tid; // island enum // gen:11b817b3b82f
 pub const IXMLHTTPRequest_tid: tid_t = tid_t_IXMLHTTPRequest_tid; // island enum // gen:d471407211fe
 pub const IXSLProcessor_tid: tid_t = tid_t_IXSLProcessor_tid; // island enum // gen:a4d1deceb372
@@ -242,6 +289,7 @@ pub const STREAM_SEEK_CUR: DWORD = 1; // comctl32-rust/src/prelude.rs // gen:fb3
 pub const STREAM_SEEK_SET: DWORD = 0; // comctl32-rust/src/prelude.rs // gen:7efdff3b6280
 pub const TYMED_HGLOBAL: tagTYMED = tagTYMED_TYMED_HGLOBAL; // island enum // gen:5566862d27f7
 pub const TYMED_ISTREAM: tagTYMED = tagTYMED_TYMED_ISTREAM; // island enum // gen:949fee98a491
+pub const Uri_PROPERTY_ABSOLUTE_URI: __WIDL_urlmon_generated_name_0000001A = __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_ABSOLUTE_URI; // island enum // gen:a88557dd4d1c
 pub const VT_BOOL: u16 = 11; // mi-rust/src/sys.rs // gen:4b8e78df36cd
 pub const VT_CY: u16 = 6; // oleaut32-rust/src/consts.rs // gen:1ca7e773c168
 pub const VT_DATE: DWORD = 7; // cabview-rust/src/prelude.rs // gen:b4ba3c57c58f
@@ -284,6 +332,9 @@ pub const XML_ERR_WARNING: xmlErrorLevel = xmlErrorLevel_XML_ERR_WARNING; // isl
 pub const XML_HTML_DOCUMENT_NODE: xmlElementType = xmlElementType_XML_HTML_DOCUMENT_NODE; // island enum // gen:b5b7477d3495
 pub const XML_NAMESPACE_DECL: xmlElementType = xmlElementType_XML_NAMESPACE_DECL; // island enum // gen:3a3a3b68132f
 pub const XML_NOTATION_NODE: xmlElementType = xmlElementType_XML_NOTATION_NODE; // island enum // gen:43ac1f26b3a3
+pub const XML_PARSE_NOBLANKS: xmlParserOption = xmlParserOption_XML_PARSE_NOBLANKS; // island enum // gen:c02ccbf0f768
+pub const XML_PARSE_NOERROR: xmlParserOption = xmlParserOption_XML_PARSE_NOERROR; // island enum // gen:0ca4153f1158
+pub const XML_PARSE_NOWARNING: xmlParserOption = xmlParserOption_XML_PARSE_NOWARNING; // island enum // gen:ca8f34b1acc8
 pub const XML_PI_NODE: xmlElementType = xmlElementType_XML_PI_NODE; // island enum // gen:b1e32324b749
 pub const XML_SAVE_FORMAT: xmlSaveOption = xmlSaveOption_XML_SAVE_FORMAT; // island enum // gen:a4bb5b845bde
 pub const XML_SAVE_NO_DECL: xmlSaveOption = xmlSaveOption_XML_SAVE_NO_DECL; // island enum // gen:7d0198fa8cff
@@ -292,6 +343,8 @@ pub const XPATH_INVALID_ARITY: xmlXPathError = xmlXPathError_XPATH_INVALID_ARITY
 pub const XPATH_NODESET: xmlXPathObjectType = xmlXPathObjectType_XPATH_NODESET; // island enum // gen:d56409b48986
 pub const XSLT_LOAD_STYLESHEET: xsltLoadType = xsltLoadType_XSLT_LOAD_STYLESHEET; // island enum // gen:32acefdd9899
 pub const __WINE_DBCL_ERR: __wine_debug_class = 1; // appwiz-rust/src/prelude.rs // gen:dac17581090a
+pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelude.rs // gen:2780c6213b17
+pub const __WINE_DBCL_TRACE: __wine_debug_class = 3; // activeds-rust/src/prelude.rs // gen:845fcd2ce5ae
 pub const __WINE_DBCL_WARN: __wine_debug_class = 2; // appwiz-rust/src/prelude.rs // gen:c0e447c40572
 pub type __tagVARIANT = tagVARIANT__bindgen_ty_1___tagVARIANT; // island nested // gen:55ad3a256248
 extern "C" {
@@ -322,6 +375,7 @@ extern "system" {
     pub fn CreateBindCtx(reserved: DWORD, ppbc: *mut LPBC) -> HRESULT; // aclui-rust/src/types_i386.rs // gen:1679e744220f
     pub fn CreateFileW( arg1: LPCWSTR, arg2: DWORD, arg3: DWORD, arg4: LPSECURITY_ATTRIBUTES, arg5: DWORD, arg6: DWORD, arg7: HANDLE, ) -> HANDLE; // aclui-rust/src/types_i386.rs // gen:90b2fdf62411
     pub fn CreateStreamOnHGlobal( hGlobal: HGLOBAL, fDeleteOnRelease: BOOL, ppstm: *mut LPSTREAM, ) -> HRESULT; // aclui-rust/src/types_i386.rs // gen:d826b33f324f
+    pub fn CreateURLMoniker( pMkCtx: *mut IMoniker, szURL: *const u16, ppmk: *mut *mut IMoniker, ) -> HRESULT; // hlink-rust/src/prelude.rs // gen:71fbeb681ff6
     pub fn DeleteCriticalSection(arg1: PCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:7893eb6ab4e4
     pub fn DisableThreadLibraryCalls(arg1: HMODULE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:111127023c7f
     pub fn EnterCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:b4d73724c7aa
@@ -333,8 +387,6 @@ extern "system" {
     pub fn GlobalLock(arg1: HGLOBAL) -> LPVOID; // aclui-rust/src/types_i386.rs // gen:d2174921f32f
     pub fn GlobalSize(arg1: HGLOBAL) -> SIZE_T; // aclui-rust/src/types_i386.rs // gen:fd5f06ab96e4
     pub fn GlobalUnlock(arg1: HGLOBAL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:004d9f695d6d
-    pub fn IStream_Read(arg1: *mut IStream, arg2: *mut ::core::ffi::c_void, arg3: ULONG) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:88df2cca5282
-    pub fn IStream_Write( arg1: *mut IStream, arg2: *const ::core::ffi::c_void, arg3: ULONG, ) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:bb7cb547d104
     pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:d32c25758174
     pub fn LoadRegTypeLib( arg1: *const GUID, arg2: WORD, arg3: WORD, arg4: LCID, arg5: *mut *mut ITypeLib, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:ebb4b88a684c
     pub fn LoadResource(arg1: HINSTANCE, arg2: HRSRC) -> HGLOBAL; // aclui-rust/src/types_i386.rs // gen:d8e6509045a9
@@ -361,6 +413,7 @@ extern "system" {
     pub fn SysStringLen(pbstr: BSTR) -> UINT; // msctf-rust/src/types_i386.rs // gen:3187d3f98618
     pub fn SystemTimeToVariantTime(arg1: LPSYSTEMTIME, arg2: *mut f64) -> INT; // msctf-rust/src/types_i386.rs // gen:bbace311c434
     pub fn UrlApplySchemeW(arg1: LPCWSTR, arg2: LPWSTR, pcchOut: LPDWORD, arg3: DWORD) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:3fed874ed944
+    pub fn UrlCreateFromPathW( arg1: LPCWSTR, arg2: LPWSTR, pcchUrl: LPDWORD, arg3: DWORD, ) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:f2d6e3d35e2f
     pub fn UrlUnescapeW(arg1: LPWSTR, arg2: LPWSTR, pcchUnescaped: LPDWORD, arg3: DWORD) -> HRESULT; // acppage-rust/src/types_i386.rs // gen:c60a469dfff6
     pub fn VariantChangeType( arg1: *mut VARIANTARG, arg2: *const VARIANTARG, arg3: USHORT, arg4: ::core::ffi::c_ushort, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:2b9e75060127
     pub fn VariantChangeTypeEx( arg1: *mut VARIANTARG, arg2: *const VARIANTARG, arg3: LCID, arg4: USHORT, arg5: ::core::ffi::c_ushort, ) -> HRESULT; // msctf-rust/src/types_i386.rs // gen:deaca2e35318
@@ -387,6 +440,7 @@ pub use crate::msxml3::schema::SchemaCache_create;
 pub use crate::msxml3::schema::SchemaCache_get_node_dt;
 pub use crate::msxml3::schema::SchemaCache_validate_tree;
 pub use crate::msxml3::xdr::XDR_to_XSD_doc;
+pub use crate::msxml3::xmldoc::XMLDocument_create;
 pub use crate::msxml3::bsc::bsc_vtbl;
 pub use crate::msxml3::schema::bstr_to_dt;
 pub use crate::msxml3::schema::cache_from_doc_ns;
@@ -669,6 +723,7 @@ extern "C" {
         input: xmlParserInputBufferPtr,
         enc: xmlCharEncoding,
     ) -> xmlParserInputPtr; // node.c
+    pub fn xmlNewNode(ns: xmlNsPtr, name: *const xmlChar) -> xmlNodePtr; // xmldoc.c
     pub fn xmlNewNs(node: xmlNodePtr, href: *const xmlChar, prefix: *const xmlChar) -> xmlNsPtr; // domdoc.c
     pub fn xmlNewNsProp(
         node: xmlNodePtr,
@@ -736,6 +791,13 @@ extern "C" {
         ioctx: *mut ::core::ffi::c_void,
         enc: xmlCharEncoding,
     ) -> xmlParserInputBufferPtr; // node.c
+    pub fn xmlReadMemory(
+        buffer: *const ::core::ffi::c_char,
+        size: ::core::ffi::c_int,
+        URL: *const ::core::ffi::c_char,
+        encoding: *const ::core::ffi::c_char,
+        options: ::core::ffi::c_int,
+    ) -> xmlDocPtr; // xmldoc.c
     pub fn xmlRegisterDefaultInputCallbacks(); // main.c
     pub fn xmlRegisterInputCallbacks(
         matchFunc: xmlInputMatchCallback,
@@ -1020,6 +1082,12 @@ extern "system" {
         _: *mut *mut IUri,
         _: DWORD_PTR,
     ) -> HRESULT; // httprequest.c
+    pub fn CreateAsyncBindCtx(
+        _: DWORD,
+        _: *mut IBindStatusCallback,
+        _: *mut IEnumFORMATETC,
+        _: *mut *mut IBindCtx,
+    ) -> HRESULT; // xmldoc.c
     pub fn CreateIUriBuilder(_: *mut IUri, _: DWORD, _: DWORD_PTR, _: *mut *mut IUriBuilder)
         -> HRESULT; // httprequest.c
     pub fn CreateURLMonikerEx(_: *mut IMoniker, _: LPCWSTR, _: *mut *mut IMoniker, _: DWORD)
@@ -1204,9 +1272,20 @@ pub static IID_IXSLTemplate: GUID = GUID { Data1: 0x2933bf93, Data2: 0x7b36, Dat
 pub static LIBID_MSXML2: GUID = GUID { Data1: 0xf5078f18, Data2: 0xc551, Data3: 0x11d3, Data4: [0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21] };
 // ==== end INITGUID storage ====
 
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! InterlockedExchangeAdd { ($p0:expr, $p1:expr $(,)?) => { core::sync::atomic::AtomicI32::from_ptr(($p0) as *mut i32).fetch_add(($p1) as i32, core::sync::atomic::Ordering::SeqCst) as c_long }; }
+pub use crate::InterlockedExchangeAdd;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as *const _ as *const c_void), (($p1) as *const _ as *const c_void), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; }
+pub use crate::IsEqualCLSID;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! V_ISBYREF { ($p0:expr $(,)?) => { ((*$p0).n1.n2.vt & (VT_BYREF as VARTYPE)) }; }
+pub use crate::V_ISBYREF;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+#[macro_export] macro_rules! xmlXPathNodeSetItem { ($p0:expr, $p1:expr $(,)?) => { (if !($p0).is_null() && ($p1) >= 0 && ($p1) < (*$p0).nodeNr { *(*$p0).nodeTab.offset(($p1) as isize) } else { core::ptr::null_mut() }) }; }
+pub use crate::xmlXPathNodeSetItem;
+
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! InterlockedExchangeAdd { ($p0:expr, $p1:expr $(,)?) => { _InterlockedExchangeAdd((($p0) as *mut c_long), (($p1) as _)) }; } // gen:4a849e802033
-#[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
 #[macro_export] macro_rules! V_ARRAY { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.parray }; } // gen:3d65c5e7153c
 #[macro_export] macro_rules! V_BOOL { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.boolVal }; } // gen:10deecc53a7c
@@ -1215,14 +1294,12 @@ pub static LIBID_MSXML2: GUID = GUID { Data1: 0xf5078f18, Data2: 0xc551, Data3: 
 #[macro_export] macro_rules! V_DISPATCH { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.pdispVal }; } // gen:6140ee7924c5
 #[macro_export] macro_rules! V_I1 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.cVal }; } // gen:74fdc44e5de0
 #[macro_export] macro_rules! V_I4 { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.lVal }; } // gen:2acba8bc60fa
-#[macro_export] macro_rules! V_ISBYREF { ($p0:expr $(,)?) => { ((*$p0).n1.n2.vt & VT_BYREF) }; } // gen:40fef418c834
 #[macro_export] macro_rules! V_UNKNOWN { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.punkVal }; } // gen:79ae51ee2046
 #[macro_export] macro_rules! V_VARIANTREF { ($p0:expr $(,)?) => { (*$p0).n1.n2.n3.pvarVal }; } // gen:b322dad263ec
 #[macro_export] macro_rules! V_VT { ($p0:expr $(,)?) => { (*$p0).n1.n2.vt }; } // gen:bb0eb6ad6416
 #[macro_export] macro_rules! max { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 > $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:29bb71d79dfd
 #[macro_export] macro_rules! min { ($p0:expr, $p1:expr $(,)?) => { (if ((($p0 < $p1) as c_int)) as isize != 0 { $p0 } else { $p1 }) }; } // gen:fb1d8a90940a
 #[macro_export] macro_rules! xmlXPathNodeSetGetLength { ($p0:expr $(,)?) => { (if ($p0) as isize != 0 { (*$p0).nodeNr } else { 0 }) }; } // gen:435f9f6020b2
-#[macro_export] macro_rules! xmlXPathNodeSetItem { ($p0:expr, $p1:expr $(,)?) => { (if ((((((((((((($p0 != core::ptr::null_mut::<c_void>()) as c_int)) as isize) != 0) && ((((($p1 >= 0) as c_int)) as isize) != 0)) as c_int)) as isize) != 0) && ((((($p1 < (*$p0).nodeNr) as c_int)) as isize) != 0)) as c_int)) as isize != 0 { (*$p0).nodeTab[($p1) as usize] } else { core::ptr::null_mut::<c_void>() }) }; } // gen:4a008abbe7c7
 #[macro_export] macro_rules! xmlXPathReturnBoolean { ($p0:expr, $p1:expr $(,)?) => { valuePush((($p0) as _), ((xmlXPathNewBoolean((($p1) as _))) as _)) }; } // gen:dd0c88670294
 #[macro_export] macro_rules! xmlXPathReturnNumber { ($p0:expr, $p1:expr $(,)?) => { valuePush((($p0) as _), ((xmlXPathNewFloat((($p1) as _))) as _)) }; } // gen:bd2d1cb36c80
 pub const CLASS_E_CLASSNOTAVAILABLE: HRESULT = ((0x80040111u32) as HRESULT); // gen:1197fd83f980
@@ -1348,6 +1425,10 @@ pub unsafe fn IPersistMoniker_Load(This: *mut IPersistMoniker, fFullyAvailable: 
 pub unsafe fn IPersistMoniker_QueryInterface(This: *mut IPersistMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
 #[inline] // gen:60406537ed07
 pub unsafe fn IPersistMoniker_Release(This: *mut IPersistMoniker) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:a9c253da850c
+pub unsafe fn IPersistStreamInit_Load(This: *mut IPersistStreamInit, pStm: LPSTREAM) -> HRESULT { ((*(*This).lpVtbl).Load.unwrap_unchecked())(This, pStm) } // widl C wrapper
+#[inline] // gen:43d84d3dba3d
+pub unsafe fn IPersistStreamInit_Release(This: *mut IPersistStreamInit) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:13bcdecdceff
 pub unsafe fn IPersistStream_Load(This: *mut IPersistStream, pStm: *mut IStream) -> HRESULT { ((*(*This).lpVtbl).Load.unwrap_unchecked())(This, pStm) } // widl C wrapper
 #[inline] // gen:02bc077604a3
@@ -1470,6 +1551,18 @@ pub unsafe fn ISequentialStream_Write(This: *mut ISequentialStream, pv: *const :
 pub unsafe fn IServiceProvider_QueryService(This: *mut IServiceProvider, guidService: *const GUID, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryService.unwrap_unchecked())(This, guidService, riid, ppvObject) } // widl C wrapper
 #[inline] // gen:8748b95f2e30
 pub unsafe fn IServiceProvider_Release(This: *mut IServiceProvider) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:0a1347f446dd
+pub unsafe fn IStream_AddRef(This: *mut IStream) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:f65aad61261f
+pub unsafe fn IStream_Clone(This: *mut IStream, ppstm: *mut *mut IStream) -> HRESULT { ((*(*This).lpVtbl).Clone.unwrap_unchecked())(This, ppstm) } // widl C wrapper
+#[inline] // gen:57df1036880d
+pub unsafe fn IStream_Read(This: *mut IStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).Read.unwrap_unchecked())(This, pv, cb, pcbRead) } // widl C wrapper
+#[inline] // gen:41d6f1edc6ec
+pub unsafe fn IStream_Release(This: *mut IStream) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:74bd0263bdaf
+pub unsafe fn IStream_Seek(This: *mut IStream, dlibMove: LARGE_INTEGER, dwOrigin: DWORD, plibNewPosition: *mut ULARGE_INTEGER) -> HRESULT { ((*(*This).lpVtbl).Seek.unwrap_unchecked())(This, dlibMove, dwOrigin, plibNewPosition) } // widl C wrapper
+#[inline] // gen:79f3871c5a05
+pub unsafe fn IStream_Write(This: *mut IStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG) -> HRESULT { ((*(*This).lpVtbl).Write.unwrap_unchecked())(This, pv, cb, pcbWritten) } // widl C wrapper
 #[inline] // gen:91f93ee7e43d
 pub unsafe fn ISupportErrorInfo_AddRef(This: *mut ISupportErrorInfo) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:3bd05b3f957e
@@ -1764,6 +1857,12 @@ pub unsafe fn IXMLDOMText_insertData(This: *mut IXMLDOMText, offset: LONG, data:
 pub unsafe fn IXMLDOMText_put_data(This: *mut IXMLDOMText, data: BSTR) -> HRESULT { ((*(*This).lpVtbl).put_data.unwrap_unchecked())(This, data) } // widl C wrapper
 #[inline] // gen:061ad86be089
 pub unsafe fn IXMLDOMText_substringData(This: *mut IXMLDOMText, offset: LONG, count: LONG, data: *mut BSTR) -> HRESULT { ((*(*This).lpVtbl).substringData.unwrap_unchecked())(This, offset, count, data) } // widl C wrapper
+#[inline] // gen:9ec2ee9861f7
+pub unsafe fn IXMLDocument_AddRef(This: *mut IXMLDocument) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
+#[inline] // gen:15168663f13b
+pub unsafe fn IXMLDocument_QueryInterface(This: *mut IXMLDocument, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) } // widl C wrapper
+#[inline] // gen:84baf01d9a94
+pub unsafe fn IXMLDocument_Release(This: *mut IXMLDocument) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:7d54129974f9
 pub unsafe fn IXMLElementCollection_AddRef(This: *mut IXMLElementCollection) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) } // widl C wrapper
 #[inline] // gen:e660c35096b5
@@ -1793,33 +1892,11 @@ pub const S_FALSE: HRESULT = ((1) as HRESULT); // gen:b1b8213e7dac
 pub const S_OK: HRESULT = ((0) as HRESULT); // gen:9969a2c48b97
 pub const VARIANT_FALSE: VARIANT_BOOL = 0x0usize as VARIANT_BOOL; // gen:80e3b4c527b0
 pub const VARIANT_TRUE: VARIANT_BOOL = 0xffffusize as VARIANT_BOOL; // gen:80f078b25726
-pub use crate::{InterlockedExchangeAdd, IsEqualCLSID, IsEqualIID, V_ARRAY, V_BOOL, V_BSTR, V_BSTRREF, V_DISPATCH, V_I1, V_I4, V_ISBYREF, V_UNKNOWN, V_VARIANTREF, V_VT, max, min, xmlXPathNodeSetGetLength, xmlXPathNodeSetItem, xmlXPathReturnBoolean, xmlXPathReturnNumber};
+pub use crate::{IsEqualIID, V_ARRAY, V_BOOL, V_BSTR, V_BSTRREF, V_DISPATCH, V_I1, V_I4, V_UNKNOWN, V_VARIANTREF, V_VT, max, min, xmlXPathNodeSetGetLength, xmlXPathReturnBoolean, xmlXPathReturnNumber};
 // ==== end SDK header macros ====
 
-// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/msxml3/msxml_private.h:178: #define LIBXML2_CALLBACK_WARN(caller, msg, ap) wineXmlCallbackLog(#caller, XML_ERR_WARNING, msg, ap) // gen:974ba6ee398d
-#[allow(unused_macros)]
-macro_rules! LIBXML2_CALLBACK_WARN {
-    ($caller:expr, $msg:expr, $ap:expr $(,)?) => {
-        (wineXmlCallbackLog(stringify!($caller), XML_ERR_WARNING, $msg, $ap))
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use LIBXML2_CALLBACK_WARN;
-// dll/win32/msxml3/selection.c:653: #define XSLPATTERN_CHECK_ARGS(n) if (nargs != n) { FIXME("XSLPattern syntax error: Expected %i arguments, got %i\n", n, nargs); xmlXPathSetArityError(pctx); return; } // gen:2219183e6317
-#[allow(unused_macros)]
-macro_rules! XSLPATTERN_CHECK_ARGS {
-    ($n:expr $(,)?) => {{
-        if nargs != $n {
-            FIXME!("XSLPattern syntax error: Expected %i arguments, got %i\n", $n, nargs);
-            xmlXPathSetArityError(pctx);
-            return;
-        }
-    }};
-}
-#[allow(unused_imports)]
-pub(crate) use XSLPATTERN_CHECK_ARGS;
-// dll/win32/msxml3/msxml_private.h:249: header-inline `bstr_from_xmlChar` // gen:96d03d95d6ec
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_private.h:249: header-inline `bstr_from_xmlChar`
 #[allow(dead_code)]
 #[inline]
 pub unsafe fn bstr_from_xmlChar(str: *const xmlChar) -> BSTR {
@@ -1837,6 +1914,114 @@ pub unsafe fn bstr_from_xmlChar(str: *const xmlChar) -> BSTR {
 
     ret
 }
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_private.h:315: header-inline `return_null_var`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn return_null_var(p: *mut VARIANT) -> HRESULT {
+    if p.is_null() {
+        return E_INVALIDARG;
+    }
+
+    V_VT!(p) = (VT_NULL as u16);
+    S_FALSE
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_private.h:279: header-inline `xmlchar_from_wchar`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn xmlchar_from_wchar(str: *const WCHAR) -> *mut xmlChar {
+    xmlchar_from_wcharn(str, -1, (FALSE) as BOOL)
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_private.h:265: header-inline `xmlchar_from_wcharn`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn xmlchar_from_wcharn(str: *const WCHAR, nchars: c_int, use_xml_alloc: BOOL) -> *mut xmlChar {
+    let len: DWORD = (WideCharToMultiByte(CP_UTF8, 0, str, nchars, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as u32;
+
+    let xmlstr: *mut xmlChar = if use_xml_alloc != (FALSE as BOOL) {
+        xmlMalloc((len + 1) as usize) as *mut xmlChar
+    } else {
+        malloc((len + 1) as usize) as *mut xmlChar
+    };
+    if !xmlstr.is_null() {
+        WideCharToMultiByte(CP_UTF8, 0, str, nchars, xmlstr as LPSTR, (len + 1) as i32, core::ptr::null_mut(), core::ptr::null_mut());
+        *xmlstr.add(len as usize) = 0;
+    }
+    xmlstr
+}
+
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/selection.c:653: #define XSLPATTERN_CHECK_ARGS(n) if (nargs != n) { FIXME("XSLPattern syntax error: Expected %i arguments, got %i\n", n, nargs); xmlXPathSetArityError(pctx); return; }
+#[allow(unused_macros)]
+// The C names the CALLER's `nargs` and `pctx`; macro_rules hygiene cannot see a caller's
+// locals, so they are parameters here (call sites: `XSLPATTERN_CHECK_ARGS!(2, nargs, pctx)`).
+macro_rules! XSLPATTERN_CHECK_ARGS {
+    ($n:expr, $nargs:ident, $pctx:ident $(,)?) => {{
+        if $nargs != $n {
+            FIXME!("XSLPattern syntax error: Expected %i arguments, got %i\n", $n, $nargs);
+            xmlXPathSetArityError!($pctx);
+            return;
+        }
+    }};
+}
+#[allow(unused_imports)]
+pub(crate) use XSLPATTERN_CHECK_ARGS;
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_dispex.h:132: header-inline `return_bstrn`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn return_bstrn(value: *const WCHAR, len: c_int, p: *mut BSTR) -> HRESULT {
+    if !value.is_null() {
+        *p = SysAllocStringLen(value, (len) as UINT);
+        if (*p).is_null() {
+            return E_OUTOFMEMORY;
+        }
+    } else {
+        *p = core::ptr::null_mut();
+    }
+
+    S_OK
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_private.h:307: header-inline `return_null_ptr`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn return_null_ptr(p: *mut *mut c_void) -> HRESULT {
+    if p.is_null() {
+        return E_INVALIDARG;
+    }
+    *p = core::ptr::null_mut();
+    S_FALSE
+}
+// hand-edited, so kept out of the generated block below (generated_items.py); delete to regenerate
+// dll/win32/msxml3/msxml_private.h:284: header-inline `strdupxmlChar`
+#[allow(dead_code)]
+#[inline]
+pub unsafe fn strdupxmlChar(str: *const xmlChar) -> *mut xmlChar {
+    let mut ret: *mut xmlChar = core::ptr::null_mut();
+
+    if !str.is_null() {
+        let size: DWORD = ((xmlStrlen(str) + 1) as DWORD)
+            * (core::mem::size_of::<xmlChar>() as DWORD);
+        ret = malloc(size as usize) as *mut xmlChar;
+        memcpy(ret as *mut c_void, str as *const c_void, size as usize);
+    }
+
+    ret
+}
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// dll/win32/msxml3/msxml_private.h:178: #define LIBXML2_CALLBACK_WARN(caller, msg, ap) wineXmlCallbackLog(#caller, XML_ERR_WARNING, msg, ap) // gen:974ba6ee398d
+#[allow(unused_macros)]
+macro_rules! LIBXML2_CALLBACK_WARN {
+    ($caller:expr, $msg:expr, $ap:expr $(,)?) => {
+        (wineXmlCallbackLog(concat!(stringify!($caller), "\0").as_ptr() as *const c_char, XML_ERR_WARNING, $msg, $ap))
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use LIBXML2_CALLBACK_WARN;
 // dll/win32/msxml3/msxml_dispex.h:115: header-inline `return_bstr` // gen:426ef5a5236d
 #[allow(dead_code)]
 #[inline]
@@ -1847,21 +2032,6 @@ pub unsafe fn return_bstr(value: *const WCHAR, p: *mut BSTR) -> HRESULT {
 
     if !value.is_null() {
         *p = SysAllocString(value);
-        if (*p).is_null() {
-            return E_OUTOFMEMORY;
-        }
-    } else {
-        *p = core::ptr::null_mut();
-    }
-
-    S_OK
-}
-// dll/win32/msxml3/msxml_dispex.h:132: header-inline `return_bstrn` // gen:5188aa8220a9
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn return_bstrn(value: *const WCHAR, len: int, p: *mut BSTR) -> HRESULT {
-    if !value.is_null() {
-        *p = SysAllocStringLen(value, len);
         if (*p).is_null() {
             return E_OUTOFMEMORY;
         }
@@ -1892,27 +2062,6 @@ pub unsafe fn return_null_node(p: *mut *mut IXMLDOMNode) -> HRESULT {
     *p = core::ptr::null_mut();
     S_FALSE
 }
-// dll/win32/msxml3/msxml_private.h:307: header-inline `return_null_ptr` // gen:afa39cf2be6f
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn return_null_ptr(p: *mut *mut void) -> HRESULT {
-    if p.is_null() {
-        return E_INVALIDARG;
-    }
-    *p = core::ptr::null_mut();
-    S_FALSE
-}
-// dll/win32/msxml3/msxml_private.h:315: header-inline `return_null_var` // gen:de406a9824fc
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn return_null_var(p: *mut VARIANT) -> HRESULT {
-    if p.is_null() {
-        return E_INVALIDARG;
-    }
-
-    V_VT!(p) = (VT_NULL as u16);
-    S_FALSE
-}
 // dll/win32/msxml3/msxml_private.h:333: header-inline `return_var_false` // gen:a5c189070cbd
 #[allow(dead_code)]
 #[inline]
@@ -1923,43 +2072,5 @@ pub unsafe fn return_var_false(p: *mut VARIANT_BOOL) -> HRESULT {
 
     *p = VARIANT_FALSE;
     S_FALSE
-}
-// dll/win32/msxml3/msxml_private.h:284: header-inline `strdupxmlChar` // gen:cfb772fc84e8
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn strdupxmlChar(str: *const xmlChar) -> *mut xmlChar {
-    let mut ret: *mut xmlChar = core::ptr::null_mut();
-
-    if !str.is_null() {
-        let size: DWORD = ((xmlStrlen(str) + 1) as DWORD)
-            * (core::mem::size_of::<xmlChar>() as DWORD);
-        ret = malloc(size as usize) as *mut xmlChar;
-        memcpy(ret as *mut void, str as *const void, size as usize);
-    }
-
-    ret
-}
-// dll/win32/msxml3/msxml_private.h:279: header-inline `xmlchar_from_wchar` // gen:a27db65c5696
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn xmlchar_from_wchar(str: *const WCHAR) -> *mut xmlChar {
-    xmlchar_from_wcharn(str, -1, (FALSE) as BOOL)
-}
-// dll/win32/msxml3/msxml_private.h:265: header-inline `xmlchar_from_wcharn` // gen:fe5282b576da
-#[allow(dead_code)]
-#[inline]
-pub unsafe fn xmlchar_from_wcharn(str: *const WCHAR, nchars: int, use_xml_alloc: BOOL) -> *mut xmlChar {
-    let len: DWORD = (WideCharToMultiByte(CP_UTF8, 0, str, nchars, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut())) as u32;
-
-    let xmlstr: *mut xmlChar = if use_xml_alloc != (FALSE as BOOL) {
-        xmlMalloc((len + 1) as usize) as *mut xmlChar
-    } else {
-        malloc((len + 1) as usize) as *mut xmlChar
-    };
-    if !xmlstr.is_null() {
-        WideCharToMultiByte(CP_UTF8, 0, str, nchars, xmlstr as LPSTR, (len + 1) as i32, core::ptr::null_mut(), core::ptr::null_mut());
-        *xmlstr.add(len as usize) = 0;
-    }
-    xmlstr
 }
 // ==== end port macros ====

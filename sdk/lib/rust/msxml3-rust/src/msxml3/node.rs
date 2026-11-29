@@ -474,7 +474,7 @@ pub unsafe extern "C" fn node_insert_before(This: *mut xmlnode, new_child: *mut 
             }
         }
         _ => {
-            FIXME!("refChild var type %x\n", V_VT!(ref_child));
+            FIXME!("refChild var type %x\n", V_VT!(ref_child) as c_uint);
             return E_FAIL;
         }
     }
@@ -778,7 +778,6 @@ unsafe extern "C" fn do_get_text(node: xmlNodePtr, trim: BOOL, first: *mut DWORD
         let mut ig_ws: BOOL = FALSE as BOOL;
         let mut tmp: *mut xmlChar = ::core::ptr::null_mut::<xmlChar>();
         let mut pos: DWORD = 0 as DWORD;
-        let _fact_0005 = BAD_CAST;
         str = xmlStrdup(b"\0".as_ptr() as *const ::core::ffi::c_char as *mut xmlChar);
 
         if (*node).type_ as ::core::ffi::c_uint != XML_DOCUMENT_NODE as ::core::ffi::c_uint {
@@ -845,7 +844,6 @@ unsafe extern "C" fn do_get_text(node: xmlNodePtr, trim: BOOL, first: *mut DWORD
                 if ig_ws != 0
                     && *str.offset(0 as isize) as ::core::ffi::c_int != 0
                 {
-                    let _fact_0020 = BAD_CAST;
                     str = xmlStrcat(str, b" \0".as_ptr() as *const ::core::ffi::c_char as *mut xmlChar);
                     pos = pos.wrapping_add(1);
                 }
@@ -1946,7 +1944,6 @@ pub unsafe extern "C" fn node_get_base_name(This: *mut xmlnode, name: *mut BSTR)
         && xmlStrEqual(
             (*(*This).node).name,
             {
-                let _ = BAD_CAST;
                 b"xmlns\0".as_ptr() as *const xmlChar
             },
         ) != 0

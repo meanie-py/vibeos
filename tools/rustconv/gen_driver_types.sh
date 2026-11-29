@@ -10940,7 +10940,7 @@ case "$DRIVER" in
                   --allowlist-file '.*msxml3[/\\].*\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
-    UNBLOCK="IStream PIStream"
+    UNBLOCK="IStream PIStream IStreamVtbl tagSTATSTG STATSTG LPSTREAM"
     # wine/list.h: `struct list` and its helpers are winelist-rust's.
     EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
     EXTRA_BL_ITEMS=( list )

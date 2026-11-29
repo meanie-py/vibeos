@@ -605,7 +605,7 @@ unsafe extern "C" fn domselection_invoke(iface: *mut IUnknown, id: DISPID, lcid:
     TRACE!("%p, %ld, %lx, %x, %p, %p, %p.\n", iface, id, lcid, flags as i32, params, res, ei);
 
     V_VT!(res) = VT_DISPATCH as VARTYPE;
-    *V_DISPATCH!(res) = core::ptr::null_mut();
+    V_DISPATCH!(res) = core::ptr::null_mut();
 
     if id < (DISPID_DOM_COLLECTION_BASE as DISPID) || id > (DISPID_DOM_COLLECTION_MAX as DISPID) {
         return DISP_E_UNKNOWNNAME;
@@ -615,7 +615,7 @@ unsafe extern "C" fn domselection_invoke(iface: *mut IUnknown, id: DISPID, lcid:
         let mut disp: *mut IXMLDOMNode = core::ptr::null_mut();
 
         IXMLDOMSelection_get_item(core::ptr::addr_of_mut!((*This).IXMLDOMSelection_iface), id - (DISPID_DOM_COLLECTION_BASE as DISPID), core::ptr::addr_of_mut!(disp));
-        *V_DISPATCH!(res) = disp as *mut IDispatch;
+        V_DISPATCH!(res) = disp as *mut IDispatch;
     } else {
         FIXME!("unimplemented flags %x\n", flags as i32);
     }
@@ -626,7 +626,7 @@ unsafe extern "C" fn domselection_invoke(iface: *mut IUnknown, id: DISPID, lcid:
 }
 
 unsafe extern "C" fn XSLPattern_index(pctx: xmlXPathParserContextPtr, nargs: ::core::ffi::c_int) {
-    XSLPATTERN_CHECK_ARGS!(0);
+    XSLPATTERN_CHECK_ARGS!(0, nargs, pctx);
 
     xmlXPathPositionFunction(pctx, 0);
     xmlXPathReturnNumber!(pctx, xmlXPathPopNumber(pctx) - 1.0);
@@ -641,7 +641,7 @@ unsafe extern "C" fn XSLPattern_end(pctx: xmlXPathParserContextPtr, nargs: ::cor
             0,
             nargs
         );
-        xmlXPathSetArityError(pctx);
+        xmlXPathSetArityError!(pctx);
         return;
     }
 
@@ -655,7 +655,7 @@ unsafe extern "C" fn XSLPattern_end(pctx: xmlXPathParserContextPtr, nargs: ::cor
 unsafe extern "C" fn XSLPattern_nodeType(pctx: xmlXPathParserContextPtr, nargs: ::core::ffi::c_int) {
     if nargs != 0 {
         FIXME!("XSLPattern syntax error: Expected %i arguments, got %i\n", 0, nargs);
-        xmlXPathSetArityError(pctx);
+        xmlXPathSetArityError!(pctx);
         return;
     }
     xmlXPathReturnNumber!(pctx, (*(*(*pctx).context).node).type_ as ::core::ffi::c_double);
@@ -665,7 +665,7 @@ unsafe extern "C" fn XSLPattern_OP_IEq(mut pctx: xmlXPathParserContextPtr, mut n
     let mut arg1: *mut xmlChar = ::core::ptr::null_mut::<xmlChar>();
     let mut arg2: *mut xmlChar = ::core::ptr::null_mut::<xmlChar>();
     if nargs != 2 {
-        XSLPATTERN_CHECK_ARGS!(2);
+        XSLPATTERN_CHECK_ARGS!(2, nargs, pctx);
         return;
     }
     arg2 = xmlXPathPopString(pctx);
@@ -683,7 +683,7 @@ unsafe extern "C" fn XSLPattern_OP_INEq(mut pctx: xmlXPathParserContextPtr, mut 
     let mut arg2: *mut xmlChar = ::core::ptr::null_mut::<xmlChar>();
     if nargs != 2 {
         FIXME!("XSLPattern syntax error: Expected %i arguments, got %i\n", 2, nargs);
-        xmlXPathSetArityError(pctx);
+        xmlXPathSetArityError!(pctx);
         return;
     }
     arg2 = xmlXPathPopString(pctx);
@@ -705,7 +705,7 @@ unsafe extern "C" fn XSLPattern_OP_ILt(pctx: xmlXPathParserContextPtr, nargs: ::
             2,
             nargs
         );
-        xmlXPathSetArityError(pctx);
+        xmlXPathSetArityError!(pctx);
         return;
     }
     arg2 = xmlXPathPopString(pctx);
@@ -727,7 +727,7 @@ unsafe extern "C" fn XSLPattern_OP_ILEq(mut pctx: xmlXPathParserContextPtr, mut 
             2,
             nargs
         );
-        xmlXPathSetArityError(pctx);
+        xmlXPathSetArityError!(pctx);
         return;
     }
 
@@ -775,7 +775,7 @@ unsafe extern "C" fn XSLPattern_OP_IGt(mut pctx: xmlXPathParserContextPtr, mut n
 unsafe extern "C" fn XSLPattern_OP_IGEq(pctx: xmlXPathParserContextPtr, nargs: core::ffi::c_int) {
     let mut arg1: *mut xmlChar = core::ptr::null_mut();
     let mut arg2: *mut xmlChar = core::ptr::null_mut();
-    XSLPATTERN_CHECK_ARGS!(2);
+    XSLPATTERN_CHECK_ARGS!(2, nargs, pctx);
 
     arg2 = xmlXPathPopString(pctx);
     arg1 = xmlXPathPopString(pctx);

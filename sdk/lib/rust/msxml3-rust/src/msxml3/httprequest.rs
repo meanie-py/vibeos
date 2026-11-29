@@ -167,7 +167,7 @@ unsafe extern "C" fn httprequest_setreadystate(mut This: *mut httprequest, mut s
         IDispatch_Invoke(
             (*This).sink,
             0,
-            &raw const IID_NULL,
+            &raw const GUID_NULL, // guiddef.h: #define IID_NULL GUID_NULL
             LOCALE_SYSTEM_DEFAULT,
             DISPATCH_METHOD as WORD,
             &raw mut params,

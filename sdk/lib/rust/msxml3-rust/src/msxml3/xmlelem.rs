@@ -421,11 +421,7 @@ unsafe extern "system" fn xmlelem_removeChild(mut iface: *mut IXMLElement, mut p
     return S_OK;
 }
 #[no_mangle]
-pub unsafe extern "C" fn XMLElement_create(
-    mut node: xmlNodePtr,
-    mut ppObj: *mut LPVOID,
-    mut own: BOOL,
-) -> HRESULT {
+pub unsafe extern "C" fn XMLElement_create(mut node: xmlNodePtr, mut ppObj: *mut LPVOID, mut own: BOOL) -> HRESULT {
     let mut elem: *mut xmlelem = core::ptr::null_mut::<xmlelem>();
     WINE_TRACE!("(%p)\n", ppObj);
     if ppObj.is_null() {

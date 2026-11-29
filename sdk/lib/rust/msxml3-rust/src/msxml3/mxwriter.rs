@@ -1641,7 +1641,7 @@ unsafe extern "system" fn SAXContentHandler_startDocument(iface: *mut ISAXConten
     write_prolog_buffer(This);
 
     if !(*This).dest.is_null() && (*This).xml_enc as u32 == XmlEncoding_UTF16 as u32 {
-        static mut utf16BOM: [core::ffi::c_char; 2] = [0xff, 0xfe];
+        static mut utf16BOM: [core::ffi::c_char; 2] = [0xffu8 as core::ffi::c_char, 0xfeu8 as core::ffi::c_char];
 
         if (*This).props[MXWriter_BOM as usize] as i32 == (VARIANT_TRUE) as _ {
             /* Windows passes a NULL pointer as the pcbWritten parameter and
@@ -1902,7 +1902,7 @@ unsafe extern "system" fn SAXContentHandler_processingInstruction(
     write_output_buffer(
         This,
         core::ptr::addr_of!(openpiW) as *const u16,
-        ARRAY_SIZE!(core::ptr::addr_of!(openpiW) as *const u16),
+        (ARRAY_SIZE!(openpiW)) as i32,
     );
 
     if *target != 0 {
@@ -1921,7 +1921,7 @@ unsafe extern "system" fn SAXContentHandler_processingInstruction(
     write_output_buffer(
         This,
         core::ptr::addr_of!(closepiW) as *const u16,
-        ARRAY_SIZE!(core::ptr::addr_of!(closepiW) as *const u16),
+        ARRAY_SIZE!(closepiW) as c_int,
     );
     (*This).newline = (TRUE as i32);
 
@@ -3751,7 +3751,7 @@ unsafe extern "system" fn VBSAXAttributes_getLocalName(iface: *mut IVBSAXAttribu
     let mut This: *mut mxattributes = impl_from_IVBSAXAttributes(iface);
     let mut nameW: *const WCHAR = core::ptr::null::<WCHAR>();
     let mut hr: HRESULT;
-    let mut len: i32;
+    let mut len: i32 = 0;
 
     if name.is_null() {
         return E_POINTER;
@@ -3812,7 +3812,7 @@ unsafe extern "system" fn VBSAXAttributes_getType(
     let This: *mut mxattributes = impl_from_IVBSAXAttributes(iface);
     let mut typeW: *const WCHAR = core::ptr::null();
     let mut hr: HRESULT;
-    let mut len: i32;
+    let mut len: i32 = core::mem::zeroed();
 
     if type_.is_null() {
         return E_POINTER;

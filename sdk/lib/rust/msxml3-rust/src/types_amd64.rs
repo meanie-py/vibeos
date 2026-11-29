@@ -10858,7 +10858,40 @@ pub struct ISequentialStream {
     pub lpVtbl: *const ISequentialStreamVtbl,
 }
 pub type LPSTREAM = *mut IStream;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct tagSTATSTG {
+    pub pwcsName: LPOLESTR,
+    pub type_: DWORD,
+    pub cbSize: ULARGE_INTEGER,
+    pub mtime: FILETIME,
+    pub ctime: FILETIME,
+    pub atime: FILETIME,
+    pub grfMode: DWORD,
+    pub grfLocksSupported: DWORD,
+    pub clsid: CLSID,
+    pub grfStateBits: DWORD,
+    pub reserved: DWORD,
+}
 pub type STATSTG = tagSTATSTG;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct IStreamVtbl {
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> ULONG>,
+    pub Read: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG, ) -> HRESULT, >,
+    pub Write: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
+    pub Seek: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, dlibMove: LARGE_INTEGER, dwOrigin: DWORD, plibNewPosition: *mut ULARGE_INTEGER, ) -> HRESULT, >,
+    pub SetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, libNewSize: ULARGE_INTEGER) -> HRESULT, >,
+    pub CopyTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pstm: *mut IStream, cb: ULARGE_INTEGER, pcbRead: *mut ULARGE_INTEGER, pcbWritten: *mut ULARGE_INTEGER, ) -> HRESULT, >,
+    pub Commit: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, grfCommitFlags: DWORD) -> HRESULT, >,
+    pub Revert: ::core::option::Option<unsafe extern "system" fn(This: *mut IStream) -> HRESULT>,
+    pub LockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
+    pub UnlockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
+    pub Stat: ::core::option::Option< unsafe extern "system" fn( This: *mut IStream, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IStream, ppstm: *mut *mut IStream) -> HRESULT, >,
+}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IStream {
@@ -29473,7 +29506,7 @@ use crate::prelude::dispex_data_t; // whole in the TU that defines it (port reso
 #[derive(Debug, Copy, Clone)]
 pub struct dispex_static_data_vtbl_t {
     pub get_dispid: ::core::option::Option< unsafe extern "C" fn( arg1: *mut IUnknown, arg2: BSTR, arg3: DWORD, arg4: *mut DISPID, ) -> HRESULT, >,
-    pub invoke: ::core::option::Option< unsafe extern "system" fn( arg1: *mut IUnknown, arg2: DISPID, arg3: LCID, arg4: WORD, arg5: *mut DISPPARAMS, arg6: *mut VARIANT, arg7: *mut EXCEPINFO, ) -> HRESULT, >,
+    pub invoke: ::core::option::Option< unsafe extern "C" fn( arg1: *mut IUnknown, arg2: DISPID, arg3: LCID, arg4: WORD, arg5: *mut DISPPARAMS, arg6: *mut VARIANT, arg7: *mut EXCEPINFO, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -29562,8 +29595,8 @@ pub struct nodemap_funcs {
     pub get_named_item: ::core::option::Option< unsafe extern "C" fn(arg1: xmlNodePtr, arg2: BSTR, arg3: *mut *mut IXMLDOMNode) -> HRESULT, >,
     pub set_named_item: ::core::option::Option< unsafe extern "C" fn( arg1: xmlNodePtr, arg2: *mut IXMLDOMNode, arg3: *mut *mut IXMLDOMNode, ) -> HRESULT, >,
     pub remove_named_item: ::core::option::Option< unsafe extern "C" fn(arg1: xmlNodePtr, arg2: BSTR, arg3: *mut *mut IXMLDOMNode) -> HRESULT, >,
-    pub get_item: ::core::option::Option< unsafe extern "system" fn(arg1: xmlNodePtr, arg2: LONG, arg3: *mut *mut IXMLDOMNode) -> HRESULT, >,
-    pub get_length: ::core::option::Option<unsafe extern "system" fn(arg1: xmlNodePtr, arg2: *mut LONG) -> HRESULT>,
+    pub get_item: ::core::option::Option< unsafe extern "C" fn(arg1: xmlNodePtr, arg2: LONG, arg3: *mut *mut IXMLDOMNode) -> HRESULT, >,
+    pub get_length: ::core::option::Option<unsafe extern "C" fn(arg1: xmlNodePtr, arg2: *mut LONG) -> HRESULT>,
     pub get_qualified_item: ::core::option::Option< unsafe extern "C" fn( arg1: xmlNodePtr, arg2: BSTR, arg3: BSTR, arg4: *mut *mut IXMLDOMNode, ) -> HRESULT, >,
     pub remove_qualified_item: ::core::option::Option< unsafe extern "C" fn( arg1: xmlNodePtr, arg2: BSTR, arg3: BSTR, arg4: *mut *mut IXMLDOMNode, ) -> HRESULT, >,
     pub next_node: ::core::option::Option< unsafe extern "C" fn( arg1: xmlNodePtr, arg2: *mut LONG, arg3: *mut *mut IXMLDOMNode, ) -> HRESULT, >,
@@ -29571,8 +29604,8 @@ pub struct nodemap_funcs {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct enumvariant_funcs {
-    pub get_item: ::core::option::Option< unsafe extern "system" fn(arg1: *mut IUnknown, arg2: LONG, arg3: *mut VARIANT) -> HRESULT, >,
-    pub next: ::core::option::Option<unsafe extern "system" fn(arg1: *mut IUnknown) -> HRESULT>,
+    pub get_item: ::core::option::Option< unsafe extern "C" fn(arg1: *mut IUnknown, arg2: LONG, arg3: *mut VARIANT) -> HRESULT, >,
+    pub next: ::core::option::Option<unsafe extern "C" fn(arg1: *mut IUnknown) -> HRESULT>,
 }
 unsafe extern "C" {
     pub static IID_IRequestDictionary: GUID;
