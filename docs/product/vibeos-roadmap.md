@@ -615,9 +615,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     crashing thread.
   - That stage was not meant to boot kmtest. Its media took build-arm64's payload stamp, and
     in that tree the stamp named kmtest. `mkramdisk --fex-out-dir` now stages no payloads
-    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce. rpi-bringup filed a
-    nonpaged-pool 0x19 on amd64 Chrome the same day: possibly the same corruption, not
-    checked.
+    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce.
+  - Gate dir: `/tmp/vibeos-cli/20261129-054526-6rcqMg-gate-i386+amd64+arm64`
+    (`smoke-arm64-fex-a1/20261129-055218-PMLdGC-smoke-arm64/boot0/serial.log:6660`). The retry
+    (`smoke-arm64-fex-r1`, same media, `-smp 2`) ran 86 kmtest BEGINs and the ladder clean.
+  - NOT the amd64 Chrome 0x19 below. That one was fixed by `a4c156522d0` (batch 211), and batch
+    214's tree already contained the fix. It was also another shape: subtypes 3 and 5, a `Toke`
+    block overrunning into the next header, against subtype 8 here with a pointer into `.bss`.
+  - **Gate coverage gap (integrator, 2026-11-29):** no gate stage now runs the kmtest sweep on
+    arm64 at `-smp 2`. `conformance:arm64` runs all 105 tests, `IoDeviceProperty` included (653
+    pass), but its launch argv has no `-smp`, so one CPU
+    (`20261129-055045-qHAE4e-conformance-arm64/arm64_launch.json`). smoke:arm64 stages no
+    kmtest, and ladder:arm64-fex stopped doing so with `82a98a13a81`. The SMP case was visible
+    only by accident, and is invisible again until a stage runs it.
   - The gate saw it only because the ladder drain ignored the bugcheck and timed out
     (SMOKE_NO_SUMMARY, retried). Fixed by `776be2c3af4`: it now classifies BUGCHECK.
 - **arm64 FEX: every x64 guest that catches an exception jumped to pc 0 (FIXED on branch
