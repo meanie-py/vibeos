@@ -57,13 +57,18 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
    documented (the supported `PROCESS_CREATION_MITIGATION_POLICY_*` bits); kernel32 refused
    it. CreateProcess accepts `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` but applies none of
    it, so the mask is empty. `acgprobe` checks it.
-6. **Interception thunks** (open, next). Now the browser launches its sandboxed children
-   and the GPU process fails with ResultCode 40, `SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK`
-   (twice), then 18, `SBOX_ERROR_CREATE_PROCESS`; then `FATAL: GPU process isn't usable`
-   (run 20261128-225140-cHlhAG). The broker patches its interceptions into the suspended
-   child's ntdll from outside (VirtualProtectEx / WriteProcessMemory / VirtualAllocEx on
-   the child); find which call fails, with a probe. The one BUGCHECK 0x19 so far (registry)
-   came on this same ground.
+6. **Interception thunks** (fixed 2026-11-29). The GPU process failed with ResultCode 40,
+   `SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK`, then 18 (`SBOX_ERROR_CREATE_PROCESS`),
+   then `FATAL: GPU process isn't usable` (run 20261128-225140-cHlhAG). The broker patches
+   ntdll's Nt* stubs in the suspended child (`service_resolver_64.cc`): it reads 32 bytes,
+   requires `4C 8B D1 B8 <id> 0F 05 C3` and overwrites the first 16 with a jump. Ours were
+   `mov eax,id; mov r10,rcx` (`49 89 CA`), packed 11 bytes apart. `syscalls.inc` now emits
+   Windows' bytes in 32-byte slots (amd64 ntdll and win32u). arm64 has its own expected shape
+   (`svc #id; ret; 8 zero bytes`); ours differs, owed when Chrome runs there.
+   Getting this far also exposed a kernel pool overrun in token filtering (registry,
+   BUGCHECK 0x19, fixed `7a2aade8e5d`).
+7. **Next stop: not yet seen.** The boots since step 6 either hit that 0x19 (now fixed) or
+   the dhcpcsvc deadlock before reaching Run S.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

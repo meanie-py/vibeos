@@ -16,12 +16,12 @@
 > commits: summary, payload serial logs, hang CPU state). TEMP diagnostics (`[STARVE]`,
 > `[CTXWAIT]`, RQ5A stamps) stay parked on branch `graviton-diag-ctxwait` @ `a09f763602a`,
 > not for landing. Next, in order:
-> 1. **Sandbox step 6, interception thunks** ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md)):
->    steps 4 (integrity labels, NOT enforced) and 5 (mitigation options mask) landed
->    2026-11-28; the GPU process now fails with ResultCode 40. Also open from that ground:
->    one BUGCHECK 0x19 in Run S (registry), and the dhcpcsvc deadlock is back WITH network
->    (2 of 4 boots; rustconv-speedrun is instrumenting it). Owed: the access check's
->    no-write-up rule, so the labels mean something.
+> 1. **Sandbox step 7** ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md)): steps 4
+>    (integrity labels, NOT enforced), 5 (mitigation options mask), 6 (Windows-shaped syscall
+>    stubs) done 2026-11-28/29, plus the token-filtering pool overrun they exposed. The next
+>    stop is unseen: boot the payload on a master with batch 210 (rustconv-speedrun's
+>    dhcpcsvc ApiLock diagnostic) and read Run S; a dhcpcsvc deadlock there names its holder,
+>    send it to rustconv-speedrun. Owed: the access check's no-write-up rule.
 > 2. netstack BUGCHECK 0xA in the TCP receive bridge (registry entry; 1 in ~20 boots).
 > 3. RQ5A (smp-bringup's §9.56 guard): settle false positive vs. real double-link with a
 >    pre-`RemoveEntryList` neighbour check at the 9002 site; hand them a tested diff.
