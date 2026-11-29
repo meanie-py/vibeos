@@ -663,7 +663,17 @@ extends it from the boot spine to every fully-Rust module.
          Adding `diagnostics.jsonl` per action changes executor_source.sha256, so every
          action key misses once: do it only in a planned cold-rebuild window, like the next
          park's cold start.
-       - Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).
+       - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
+         Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
+         `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs
+         each convert actually compared against. Marker: a cell link's COFF symbol table carries
+         clang's private `.str.N` labels and a cmake link's carries none (cmake uxtheme and
+         crypt32: 0; their cells: 36+). 773 pre-fix PEs scanned. All 764 conversion baselines
+         have 0; the only 9 hits are `remap/`, which is cell-vs-cell BY DESIGN (the --remap
+         byte-identity proof), so the marker fires on known cells too.
+       - Found by `scan_dropped_shim_members` on the way: uxtheme's cell dropped buffer.o (the
+         BufferedPaint/BufferedAnimation code and its gdi32!SetWindowOrgEx import) that cmake
+         linked. It now links whole.
        - mmc_new's `libmmc_uuids.a` (baselined).
        - git prune: loose objects warn again (gc.log). Run it with the fleet parked.
      - **Lesson from batch 169:** a harness that PARSES a module's CMakeLists text
