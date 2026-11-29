@@ -834,7 +834,7 @@ unsafe extern "system" fn CsrInitCsrRootProcess() -> NTSTATUS {
     // panic-abort the process.
     let server_data_ptr = (*CsrRootProcess).ServerData.as_mut_ptr();
     for i in 0..CSR_SERVER_DLL_MAX {
-        ServerDll = *CsrLoadedServerDll.as_ptr().add(i as usize);
+        ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(i as usize);
         if !ServerDll.is_null() && (*ServerDll).SizeOfProcessData != 0 {
             *server_data_ptr.add(i as usize) = ProcessData;
             ProcessData = (ProcessData as usize + (*ServerDll).SizeOfProcessData as usize) as PVOID;
@@ -844,7 +844,7 @@ unsafe extern "system" fn CsrInitCsrRootProcess() -> NTSTATUS {
     }
 
     for i in 0..CSR_SERVER_DLL_MAX {
-        ServerDll = *CsrLoadedServerDll.as_ptr().add(i as usize);
+        ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(i as usize);
         if !ServerDll.is_null() && (*ServerDll).NewProcessCallback.is_some() {
             ((*ServerDll).NewProcessCallback.unwrap())(core::ptr::null_mut(), CsrRootProcess);
         }

@@ -159,7 +159,7 @@ pub unsafe extern "system" fn KiInitSystem() {
     RtlCopyMemory(
         core::ptr::addr_of_mut!(KeServiceDescriptorTableShadow) as PVOID,
         core::ptr::addr_of!(KeServiceDescriptorTable) as PVOID,
-        core::mem::size_of_val(&KeServiceDescriptorTable),
+        core::mem::size_of_val(&*&raw const KeServiceDescriptorTable),
     );
 }
 

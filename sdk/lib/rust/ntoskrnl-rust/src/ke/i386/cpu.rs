@@ -1345,8 +1345,8 @@ pub unsafe extern "system" fn KiIsNpxErrataPresent() -> BOOLEAN {
             "fld qword ptr [{0}]",
             "fsubp",
             "fistp dword ptr [{2}]",
-            in(reg) &VALUE1 as *const f64,
-            in(reg) &VALUE2 as *const f64,
+            in(reg) &raw const VALUE1 as *const f64,
+            in(reg) &raw const VALUE2 as *const f64,
             in(reg) &mut ErrataPresent as *mut i32,
             options(nostack)
         );

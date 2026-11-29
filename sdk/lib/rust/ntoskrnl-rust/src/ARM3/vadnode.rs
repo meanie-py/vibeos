@@ -279,11 +279,11 @@ pub unsafe extern "system" fn MiInsertBasedSection(Section: PSECTION) {
     let mut parent: PMMADDRESS_NODE = core::ptr::null_mut();
 
     result = RtlpFindAvlTableNodeOrParent(
-        &mut MmSectionBasedRoot,
+        &raw mut MmSectionBasedRoot,
         ((*Section).Address.StartingVpn as usize) as PVOID,
         &mut parent,
     );
-    MiInsertNode(&mut MmSectionBasedRoot, &mut (*Section).Address as PMMADDRESS_NODE, parent, result);
+    MiInsertNode(&raw mut MmSectionBasedRoot, &mut (*Section).Address as PMMADDRESS_NODE, parent, result);
 }
 
 #[no_mangle]

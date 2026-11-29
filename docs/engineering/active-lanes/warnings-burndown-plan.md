@@ -50,10 +50,21 @@ unsupported_calling_conventions 32, asm_sub_register 2, 23 UNATTRIBUTED (conime,
 ipconfig). **The rust_ub_deny gate reads only local units, so it cannot see these 115 UB
 sites** -- it, too, needs the store-served units (or the store's diagnostics.jsonl).
 Everything this file said about "UB 0" was about the locally built slice.
+**UB 115 -> 0 the same day (2a11b61e1b1 + f647a3966ae, batch 212).** Method, so the number
+survives: `python3 tools/rust_warning_census.py --recheck-store-hits --tier UB build-i386
+build-amd64 build-arm64` on warm builds of the tip -- before: 114 static_mut_refs + 1
+improper_ctypes_definitions (`~/vibeos-rust-staging/warnings-burndown/ub-2026-11-29.txt`);
+after: no site (`ub-after-2026-11-29.txt`, empty, rc 0). static_mut_refs were span-exact
+`&raw` rewrites (`smr_from_json.py`). mlang's one site was a real ABI bug family:
+SCRIPT_ID is a BYTE (was [u8;4] by value), CodePageToScriptID wrote 4 bytes into a 1-byte
+out-param, and all 130 COM methods were cdecl instead of WINAPI (i386 stack imbalance).
+conformance seeds the rust_ub_deny ratchet from master after batch 212; once its
+diagnostics.jsonl lands, the census needs `--cargo-recheck` on trees built before it.
 
 
-**Next on resume:** batch 210 LANDED (25cee70023c); check batch 211's verdict, then the UB
-tier above (static_mut_refs 114), make rust_ub_deny see store-served units, then LOGIC, then NOISE by volume (unused_unsafe 511, unused_imports 455,
+
+**Next on resume:** batch 210 LANDED (25cee70023c); check batch 211's verdict, then LOGIC
+(clashing_extern 415 across 31 crates first), then NOISE by volume (unused_unsafe 511, unused_imports 455,
 dead_code 123). Scratch tools for this weekend, in
 `~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
 externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from

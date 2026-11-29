@@ -205,7 +205,7 @@ static mut TuiVtbl: FRONTEND_VTBL = FRONTEND_VTBL {
 };
 
 pub(crate) unsafe fn InitTuiVtblIfNeeded() {
-    if TuiVtbl.InitFrontEnd.is_some() {
+    if (*&raw const TuiVtbl.InitFrontEnd).is_some() {
         return;
     }
     TuiVtbl = FRONTEND_VTBL {

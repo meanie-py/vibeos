@@ -203,8 +203,8 @@ pub unsafe extern "system" fn UserServerDllInitialization(
 
     (*LoadedServerDll).ApiBase = USERSRV_FIRST_API_NUMBER;
     (*LoadedServerDll).HighestApiSupported = UserpMaxApiNumber;
-    (*LoadedServerDll).DispatchTable = UserServerApiDispatchTable.as_mut_ptr() as *mut PCSR_API_ROUTINE;
-    (*LoadedServerDll).ValidTable = UserServerApiServerValidTable.as_mut_ptr();
+    (*LoadedServerDll).DispatchTable = (*&raw mut UserServerApiDispatchTable).as_mut_ptr() as *mut PCSR_API_ROUTINE;
+    (*LoadedServerDll).ValidTable = (*&raw mut UserServerApiServerValidTable).as_mut_ptr();
     #[cfg(feature = "CSR_DBG")]
     {
         (*LoadedServerDll).NameTable = UserServerApiNameTable.as_mut_ptr() as *mut *mut i8;

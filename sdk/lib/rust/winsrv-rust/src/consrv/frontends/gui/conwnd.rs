@@ -144,7 +144,7 @@ pub static mut GuiConsoleEditMenuItems: [GUICONSOLE_MENUITEM; 7] = [
 ];
 
 pub static mut GuiConsoleMainMenuItems: [GUICONSOLE_MENUITEM; 4] = [
-    GUICONSOLE_MENUITEM { uID: IDS_EDIT, SubMenu: unsafe { GuiConsoleEditMenuItems.as_ptr() }, wCmdID: 0 },
+    GUICONSOLE_MENUITEM { uID: IDS_EDIT, SubMenu: unsafe { (*&raw const GuiConsoleEditMenuItems).as_ptr() }, wCmdID: 0 },
     GUICONSOLE_MENUITEM { uID: IDS_DEFAULTS, SubMenu: core::ptr::null(), wCmdID: ID_SYSTEM_DEFAULTS as u16 },
     GUICONSOLE_MENUITEM { uID: IDS_PROPERTIES, SubMenu: core::ptr::null(), wCmdID: ID_SYSTEM_PROPERTIES as u16 },
     GUICONSOLE_MENUITEM { uID: 0, SubMenu: core::ptr::null(), wCmdID: 0 },
@@ -324,7 +324,7 @@ pub unsafe fn CreateSysMenu(hWnd: HWND) {
         SetMenuItemInfoW(hMenu, SC_CLOSE, 0, &mii);
     }
 
-    AppendMenuItems(hMenu, GuiConsoleMainMenuItems.as_ptr());
+    AppendMenuItems(hMenu, (*&raw const GuiConsoleMainMenuItems).as_ptr());
     DrawMenuBar(hWnd);
 }
 
@@ -2184,7 +2184,7 @@ pub unsafe extern "system" fn ConWndProc(hWnd: HWND, msg: u32, wParam: WPARAM, l
                 if DefWindowProcW(hWnd, WM_NCHITTEST, 0, lParam) == HTCLIENT as LRESULT {
                     let hMenu: HMENU = CreatePopupMenu();
                     if !hMenu.is_null() {
-                        AppendMenuItems(hMenu, GuiConsoleEditMenuItems.as_ptr());
+                        AppendMenuItems(hMenu, (*&raw const GuiConsoleEditMenuItems).as_ptr());
                         TrackPopupMenuEx(hMenu, TPM_RIGHTBUTTON, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), hWnd, core::ptr::null_mut());
                         DestroyMenu(hMenu);
                     }
