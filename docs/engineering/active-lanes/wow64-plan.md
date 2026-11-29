@@ -55,8 +55,21 @@ Next:
 - Caches with the image. The generator compiles from code maps that a run of the apps writes,
   and it is an arm64 Windows program. So this means a training boot (pass 1 plus the
   generator) whose `<SystemRoot>\fex-emu\cache` is carried out of the guest and staged into
-  the image, keyed to the guest binaries it was built from so a rebuild invalidates it. Then
-  an ordinary boot runs cached from its first process.
+  the image. Then an ordinary boot runs cached from its first process.
+  - **Way out of the guest:** the stortest stick, a FAT `VIBEUSB` image the guest writes and
+    the host reads with mtools (`tests/qemu/test_stortest.py`).
+  - **Blocker, fix before any cache persists across a build: FEX's cache key is not a content
+    key.**
+    - What it is: `ImageTracker.cpp` `ComputeCodeMapId` = XXH3(base name) ^
+      (SizeOfImage << 32 | TimeDateStamp). LoadCache checks only the magic and FEX's git hash.
+    - Why it collides: every guest PE of ours has TimeDateStamp 0 (`--no-insert-timestamp`),
+      and SizeOfImage is section-aligned. So a rebuilt DLL usually keeps its FileId, and a
+      stale cache would run on new code.
+    - Why it is safe today: caches are made and used within one boot, on the RAM disk.
+    - Fix: mix in the PE's CodeView GUID, which lld's build-id fills from the content. Every
+      guest PE has a `.buildid` section and a debug directory, and reading them from the
+      mapped headers is cheap. Make it a vendor patch to ImageTracker (both CPU layers and
+      the generator link it).
 - The libwow64fex (x86) cache loader: a port of wowx64fex's `CodeCacheFiles`, which the x86
   layer has no counterpart of, plus `Thread &&` in upstream `Common/JITGuardPage.h`
   (`WOW64/Module.cpp` calls it before its `if (Thread)`).

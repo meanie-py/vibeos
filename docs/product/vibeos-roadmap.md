@@ -655,6 +655,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     backtrace; the LR is stale.
   - Possibly related to the 0x19 entry above, whose bogus pool entry sat in ntoskrnl's `.bss`
     where KiProcessorBlock lives. Unsupported. The 0x19 did not recur in these 10 runs.
+- **arm64 SMP: guest time stops and an x64 AV storm crawls until the VM lifetime cap (OPEN,
+  fex lane; seen once).** Gate batch 217, `ladder:arm64-fex` first pass
+  (`20261129-071451-DFiYD9`, run `smoke-arm64-fex-a1/20261129-071958-aCOJnX`, `--smp 2`);
+  the retry was green. Classified LIFETIME_EXCEEDED.
+  - Observed: fault64 rung 3b's AV storm, which is bounded by 10 s of `GetTickCount` OR 5000
+    AVs, never ended. It got through about 3764 AVs in about 25 min (2.5/s; the green retry
+    did 5000 in 4.6 s). winlogon's 30 s fault64 timeout never fired, and the periodic
+    `[CENSUS]` scan printed nothing after the storm began (last at line 4242, storm from 5344).
+  - Inferred, not checked: guest time stopped advancing while one CPU kept running the storm,
+    i.e. the CPU that ticks the clock was wedged, and the AV path waited on it. The harness
+    sampled no CPU state, so which CPU was where is unknown.
+  - Possibly the same root as the 0x0A above (same SMP, fast x64 thread churn); unsupported.
+    `[RQRUNNING] queuing a RUNNING thread` lines appear in both the hung run and the green
+    retry, so they don't separate them.
+  - What would settle it: a vCPU sample when LIFETIME_EXCEEDED fires, as payload launch
+    timeouts already get (hang-cpustate.txt).
 - **arm64: a new thread was killed as a stack overflow with its stack barely used (FIXED on
   branch wow64-amd64 2026-11-22, landing; fex lane).** apc32 rung 5 under FEX, red since
   2026-11-08. Building an exception or APC frame, KiDispatchException and KiInitializeUserApc
