@@ -6999,7 +6999,8 @@ def test_conformance_lane_reports_the_failing_identities_not_the_whole_table(tmp
     in the gate summary, or the real signal drowns."""
     base = tmp_path / "tools" / "conformance-baseline" / "amd64"
     base.mkdir(parents=True)
-    (base / "kmtest.txt").write_text("IoDeviceObject 12 0\n")
+    (base / "kmtest-smp2.txt").write_text("IoDeviceObject 12 0\n")
+    argv = []
 
     class _CP:
         returncode = 1
@@ -7010,8 +7011,13 @@ def test_conformance_lane_reports_the_failing_identities_not_the_whole_table(tmp
         )
         stderr = ""
 
-    monkeypatch.setattr(gate_mod, "_execute", lambda *a, **k: _CP())
+    def execute(cmd, **k):
+        argv.append([str(c) for c in cmd])
+        return _CP()
+
+    monkeypatch.setattr(gate_mod, "_execute", execute)
     r = gate_mod._conformance_once(tmp_path, "amd64", tmp_path / "conf")
+    assert argv[0][-2:] == ["--smp", "2"], "the gate runs conformance at --smp 2, like smoke"
     assert r["ok"] is False
     assert r["classification"] == "CONFORMANCE_RED"
     assert r["retryable"] is True
