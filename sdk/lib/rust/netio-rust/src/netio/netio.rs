@@ -216,7 +216,7 @@ pub const DIR_SEND: i32 = 0;
 pub const DIR_RECEIVE: i32 = 1;
 
 unsafe extern "C" fn ReferenceSocket(mut Socket: PWSK_SOCKET_INTERNAL) {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     InterlockedIncrement(core::ptr::addr_of_mut!((*Socket).RefCount) as *mut ::core::ffi::c_long);
 }
@@ -224,7 +224,7 @@ unsafe extern "C" fn ReferenceSocket(mut Socket: PWSK_SOCKET_INTERNAL) {
 unsafe extern "C" fn SocketShutdown(mut Socket: PWSK_SOCKET_INTERNAL) {
     let mut status: NTSTATUS = 0;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     if !(*Socket).ListenSocket.is_null() {
         DereferenceSocket((*Socket).ListenSocket);
@@ -314,7 +314,7 @@ unsafe extern "system" fn DereferenceSocketsThread(p: *mut core::ffi::c_void) {
     let mut OldIrql: KIRQL = 0;
     let mut NumSocketDereferences: ULONG = 0;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     while DereferenceSocketsThreadShouldRun != 0 {
         status = KeWaitForSingleObject(
@@ -381,7 +381,7 @@ unsafe extern "C" fn StopSocketDereferenceThread() {
 unsafe extern "C" fn DereferenceSocket(Socket: PWSK_SOCKET_INTERNAL) {
     let mut OldIrql: KIRQL = 0;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     if KeGetCurrentIrql() as ::core::ffi::c_int > (PASSIVE_LEVEL as i32) {
         KeAcquireSpinLock(
@@ -416,7 +416,7 @@ pub unsafe extern "system" fn DriverEntry(
     DriverObject: PDRIVER_OBJECT,
     RegistryPath: PUNICODE_STRING,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     return STATUS_SUCCESS;
 }
@@ -476,7 +476,7 @@ unsafe extern "system" fn CompletionFireEvent(
 ) -> NTSTATUS {
     let mut Event: PKEVENT = Context as PKEVENT;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     KeSetEvent(Event as PRKEVENT, IO_NO_INCREMENT as KPRIORITY, FALSE as BOOLEAN);
 
@@ -494,7 +494,7 @@ unsafe extern "C" fn CreateSocket(
     let mut CompletionEvent: KEVENT = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     NewSocketIrp = IoAllocateIrp(1, FALSE);
     if NewSocketIrp.is_null() {
@@ -575,7 +575,7 @@ unsafe extern "system" fn ListenComplete(
     let mut AcceptSocketDispatch: *const WSK_CLIENT_CONNECTION_DISPATCH = core::ptr::null();
     let mut Status: NTSTATUS;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     if ((*ListenSocket).CallbackMask & WSK_EVENT_ACCEPT) != 0
         && (*ListenDispatch).WskAcceptEvent.is_some()
@@ -642,7 +642,7 @@ unsafe extern "C" fn StartListening(mut ListenSocket: PWSK_SOCKET_INTERNAL) -> N
     let mut lc: PLISTEN_CONTEXT = core::ptr::null_mut();
     let mut AcceptSocket: PWSK_SOCKET_INTERNAL = core::ptr::null_mut();
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     if (*ListenSocket).LocalAddressHandle.is_null() {
         DPRINT1!("LocalAddressHandle is not set, need to bind your socket before listening\n");
@@ -753,7 +753,7 @@ unsafe extern "system" fn RequeueListenThread(p: PVOID) {
     let ListenSocket: PWSK_SOCKET_INTERNAL = p as PWSK_SOCKET_INTERNAL;
     let mut status: NTSTATUS;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     while (*ListenSocket).ListenThreadShouldRun != 0 {
         status = KeWaitForSingleObject(
@@ -788,7 +788,7 @@ unsafe extern "system" fn WskControlSocket(
     let mut Socket: PWSK_SOCKET_INTERNAL = CONTAINING_RECORD!(SocketParam, WSK_SOCKET_INTERNAL, Socket);
     let mut status: NTSTATUS = STATUS_NOT_IMPLEMENTED;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     if Socket.is_null() {
         status = STATUS_INVALID_PARAMETER;
@@ -956,7 +956,7 @@ unsafe extern "system" fn WskBind(
 
     let ta: PTRANSPORT_ADDRESS = TdiTransportAddressFromSocketAddress(LocalAddress);
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
     IoSetNextIrpStackLocation(Irp);
 
     'err_out: {
@@ -1001,7 +1001,7 @@ unsafe extern "system" fn WskSendTo(
     let mut BufferData: *mut core::ffi::c_void = core::ptr::null_mut();
     let mut NetioContext: PNETIO_CONTEXT = core::ptr::null_mut();
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     IoSetNextIrpStackLocation(Irp);
 
@@ -1076,7 +1076,7 @@ unsafe extern "system" fn WskReceiveFrom(
     ControlFlags: PULONG,
     Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     UNIMPLEMENTED!();
     if !Irp.is_null() {
@@ -1090,7 +1090,7 @@ unsafe extern "system" fn WskReleaseUdp(
     mut SocketParam: PWSK_SOCKET,
     mut DatagramIndication: PWSK_DATAGRAM_INDICATION,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     UNIMPLEMENTED!();
 
@@ -1100,7 +1100,7 @@ unsafe extern "system" fn WskReleaseTcp(
     mut SocketParam: PWSK_SOCKET,
     mut DataIndication: PWSK_DATA_INDICATION,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     UNIMPLEMENTED!();
 
@@ -1111,7 +1111,7 @@ unsafe extern "system" fn WskGetLocalAddress(
     mut LocalAddress: PSOCKADDR,
     mut Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     UNIMPLEMENTED!();
     if !Irp.is_null() {
@@ -1125,7 +1125,7 @@ unsafe extern "system" fn WskGetRemoteAddress(
     RemoteAddress: PSOCKADDR,
     Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     let Socket: PWSK_SOCKET_INTERNAL = (SocketParam as ULONG_PTR).wrapping_sub(
         core::mem::offset_of!(WSK_SOCKET_INTERNAL, Socket) as ULONG_PTR,
@@ -1160,7 +1160,7 @@ unsafe extern "system" fn WskSocketConnect(
     SecurityDescriptor: PSECURITY_DESCRIPTOR,
     Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     UNIMPLEMENTED!();
     if !Irp.is_null() {
@@ -1179,7 +1179,7 @@ unsafe extern "system" fn WskControlClient(
     OutputSizeReturned: *mut SIZE_T,
     Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     UNIMPLEMENTED!();
     if !Irp.is_null() {
@@ -1203,7 +1203,7 @@ unsafe extern "system" fn WskConnect(
     let mut status2: NTSTATUS = 0;
     let mut NetioContext: PNETIO_CONTEXT = core::ptr::null_mut();
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     IoSetNextIrpStackLocation(Irp);
 
@@ -1315,7 +1315,7 @@ unsafe extern "system" fn WskStreamIo(
     let mut BufferData: *mut core::ffi::c_void;
     let mut NetioContext: PNETIO_CONTEXT;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     IoSetNextIrpStackLocation(Irp);
     status = STATUS_INSUFFICIENT_RESOURCES;
@@ -1400,7 +1400,7 @@ unsafe extern "system" fn WskSend(
     mut Flags: ULONG,
     mut Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     return WskStreamIo(SocketParam, Buffer, Flags, Irp, (DIR_SEND) as direction);
 }
@@ -1410,7 +1410,7 @@ unsafe extern "system" fn WskReceive(
     Flags: ULONG,
     Irp: PIRP,
 ) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     return WskStreamIo(SocketParam, Buffer, Flags, Irp, (DIR_RECEIVE) as direction);
 }
@@ -1423,7 +1423,7 @@ unsafe extern "system" fn WskDisconnect(
     let Socket: PWSK_SOCKET_INTERNAL = (SocketParam as *mut u8)
         .sub(core::mem::offset_of!(WSK_SOCKET_INTERNAL, Socket)) as PWSK_SOCKET_INTERNAL;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     SocketShutdown(Socket);
 
@@ -1450,7 +1450,7 @@ unsafe extern "system" fn WskSocket(
     let mut Socket: PWSK_SOCKET_INTERNAL = core::ptr::null_mut();
     let mut status: NTSTATUS = 0;
 
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     IoSetNextIrpStackLocation(Irp);
 
@@ -1597,7 +1597,7 @@ unsafe extern "system" fn WskSocket(
 }
 #[no_mangle]
 pub unsafe extern "system" fn WskRegister(client_npi: PWSK_CLIENT_NPI, reg: PWSK_REGISTRATION) -> NTSTATUS {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     (*reg).ReservedRegistrationState = 0;
     (*reg).ReservedRegistrationContext = core::ptr::null_mut();
@@ -1626,7 +1626,7 @@ pub unsafe extern "system" fn WskReleaseProviderNPI(reg: PWSK_REGISTRATION) {
 }
 #[no_mangle]
 pub unsafe extern "system" fn WskDeregister(reg: PWSK_REGISTRATION) {
-    FUNCTION_TRACE;
+    let _ = FUNCTION_TRACE; // netio.c: `do { } while (0)`
 
     (*reg).ReservedRegistrationState = 0;
     (*reg).ReservedRegistrationContext = core::ptr::null_mut();
