@@ -602,6 +602,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, unowned;
+  seen once).** Gate batch 214, `ladder:arm64-fex` first pass
+  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green.
+  - P1=8 (`POOL_HEADER_IS_ZERO`, `ex-rust/src/pool/expool.rs` `exp_check_pool_header`), P3=213
+    (its `line!()`). P4, the "pool entry", is `ntoskrnl.exe+0x2AA000`: a page of ntoskrnl's own
+    image, in what is `.bss` in a current build. So the pool code was handed a pointer into a
+    static, not a block of pool. LR=`0xFFFFF800421CE164` (ntoskrnl+0x3D164 by the same base).
+    It has not been symbolicated, since it needs that gate's binary.
+  - It hit as `[KMTEST:BEGIN IoDeviceProperty]` started. No FEX guest was running then (the
+    last guest line, fault64, came 640 lines earlier). FLIGHTREC has 0 events for the
+    crashing thread.
+  - That stage was not meant to boot kmtest. Its media took build-arm64's payload stamp, and
+    in that tree the stamp named kmtest. `mkramdisk --fex-out-dir` now stages no payloads
+    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce. rpi-bringup filed a
+    nonpaged-pool 0x19 on amd64 Chrome the same day: possibly the same corruption, not
+    checked.
+  - The gate saw it only because the ladder drain ignored the bugcheck and timed out
+    (SMOKE_NO_SUMMARY, retried). Fixed by `776be2c3af4`: it now classifies BUGCHECK.
 - **arm64 FEX: every x64 guest that catches an exception jumped to pc 0 (FIXED on branch
   wow64-amd64 2026-11-22, landing; fex lane).** Since `536a9761765` (OutputDebugStringA raises
   `DBG_PRINTEXCEPTION_C` for real, which is correct), every arm64 FEX x64 ladder guest that
