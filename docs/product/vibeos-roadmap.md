@@ -935,7 +935,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   the caller's thread: any user-mode `KsCreatePin` on a bridge pin wedged a kernel thread for
   good. Fix: portcls `PcValidateConnectRequest` refuses any pin other than a SINK flowing in or
   out, and the four pin `Init`s (wavecyclic, wavepci, wavert, dmus) return an error instead of
-  spinning or bugchecking. The `dsound.ks` modrun case now runs the path on every arch.
+  spinning or bugchecking. The `dsound.ks` modrun case now runs the path (PASS on i386 and amd64; arm64 has no
+  answering AC97).
   Evidence: the hang with prints at each step, `20261128-204057-kt5TAk-smoke-amd64` (pin 1
   passes validation, then nothing).
 - **Running out of memory while loading Mesa BUGCHECKed 0x1E (FIXED by 2026-11-22; found

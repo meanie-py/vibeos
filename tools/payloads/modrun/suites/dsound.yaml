@@ -51,6 +51,7 @@ cases:
   # KsCreatePin straight through ksuser -> ks -> portcls -> AC97 on each render filter pin,
   # including the bridge pin that once spun portcls forever and a refused bad format.
   - id: ks
+    arches: [i386, amd64]  # arm64: no answering codec, so no render filter (logic-nodevice above)
     args: ks
     expect: ['pin 0 bad-format create=', 'ks render filters', 'probe done']
     timeout: 120

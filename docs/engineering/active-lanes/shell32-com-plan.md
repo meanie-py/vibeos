@@ -5,7 +5,8 @@
 The KS hang is FIXED (roadmap "A KS pin create on an AC97 wave filter never returned"). It was
 never the refused create: the probe's next `KsCreatePin`, on the bridge pin, reached portcls'
 pin `Init` and its `while(TRUE)`. portcls `PcValidateConnectRequest` now refuses
-non-instantiable pins, and `dsound.ks` is a real modrun case on every arch.
+non-instantiable pins, and `dsound.ks` is a real modrun case (i386/amd64; arm64 has no
+answering AC97).
 Earlier work, all landed: the heap fix
 6f395eed157, the wined3d/ddraw offset fix a3d73c0af8b, sysfbprobe checks 09657ac1b49, and the KS
 narrowing d6de9cac1d2. `SetPixel` and `SetupDiGetClassDevs` are closed. The 512M Mesa OOM stall
