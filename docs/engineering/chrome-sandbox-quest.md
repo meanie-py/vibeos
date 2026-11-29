@@ -95,7 +95,7 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     DOES launch renderers and the storage service, over and over (flags 0x8040c: suspended,
     extended startup info), and each dies before it logs: `win32k clipboard.rs:192 Cannot
     open winsta`, then `DllMain(user32.dll) returned FALSE -> STATUS_DLL_INIT_FAILED`, then
-    chrome_elf's DllMain fails too (run 20261129-1x, see the archive). These children start
+    chrome_elf's DllMain fails too (run 20261129-105937-gTvK1S). These children start
     on Chrome's alternate window station and desktop (`STARTUPINFO.lpDesktop`) under the
     lockdown token. The GPU process and the unsandboxed network service live. Next: which
     `ClientThreadSetupHelper` step fails (NtUserProcessConnect, RegisterClientPFN, ...) and
