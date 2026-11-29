@@ -561,11 +561,9 @@ pub unsafe extern "C" fn getreply(mut expecteof: ::core::ffi::c_int) -> ::core::
             lostpeer();
         }
         if abrtflag != 0
-            && oldintr != Some(cmdabort as unsafe extern "C" fn(c_int))
-            && oldintr
-                != core::mem::transmute::<isize, Option<unsafe extern "C" fn(c_int)>>(
-                    SIG_IGN as isize,
-                )
+            // the C compares handler ADDRESSES (signal() return vs cmdabort / SIG_IGN)
+            && oldintr.map_or(0usize, |f| f as usize) != cmdabort as *const () as usize
+            && oldintr.map_or(0usize, |f| f as usize) != SIG_IGN as isize as usize
         {
             oldintr.unwrap_unchecked()((SIGINT as i32));
         }

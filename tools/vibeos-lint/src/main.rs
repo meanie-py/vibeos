@@ -22,6 +22,7 @@ fn run() -> Result<(), String> {
     let mut target = None;
     let mut packages = Vec::new();
     let mut include_declarations = false;
+    let mut update_baseline = false;
     let mut crates = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -37,6 +38,7 @@ fn run() -> Result<(), String> {
             "--target" => target = Some(args.next().ok_or("--target requires a triple")?),
             "--package" => packages.push(args.next().ok_or("--package requires a name")?),
             "--include-declarations" => include_declarations = true,
+            "--update-baseline" => update_baseline = true,
             "--explain" => {
                 binary_explain = Some(args.next().ok_or("--explain requires substring")?)
             }
@@ -112,6 +114,7 @@ fn run() -> Result<(), String> {
         }
         ctx.packages = packages;
         ctx.include_declarations = include_declarations;
+        ctx.update_baseline = update_baseline;
         ctx.crates = crates;
         let names = names.split(',').map(String::from).collect::<Vec<_>>();
         if let Some(substring) = binary_explain {
@@ -134,6 +137,7 @@ fn run() -> Result<(), String> {
         || target.is_some()
         || !packages.is_empty()
         || include_declarations
+        || update_baseline
         || binary_explain.is_some()
         || !crates.is_empty()
     {

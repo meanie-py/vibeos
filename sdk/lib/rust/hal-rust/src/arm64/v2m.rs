@@ -17,10 +17,8 @@ use ntkrnl_sys::ddk;
 
 use super::acpi::{for_each_table, rd, XSDT_PA};
 use super::bits::Bits;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 const MADT_RECORDS: usize = 44;
 const MADT_TYPE_GIC_MSI_FRAME: u8 = 0x0D;
@@ -110,7 +108,7 @@ unsafe fn probe() -> Option<u64> {
     SPI_COUNT.store(count, Ordering::Relaxed);
     FRAME_PA.store(pa, Ordering::Release);
     DbgPrint(
-        b"[HAL] GICv2m MSI frame at %p: INTIDs %u-%u\n\0".as_ptr(),
+        (b"[HAL] GICv2m MSI frame at %p: INTIDs %u-%u\n\0".as_ptr()).cast(),
         pa as ddk::PVOID,
         base,
         base + count - 1,
@@ -150,10 +148,10 @@ pub(crate) unsafe fn allocate_message_block(count: u32, requested: ddk::KAFFINIT
     }
     let intid = base + n;
     if count > 1 {
-        DbgPrint(b"[HAL] GICv2m: INTIDs %u-%u, an MSI block of %u\n\0".as_ptr(), intid, intid + count - 1, count);
+        DbgPrint((b"[HAL] GICv2m: INTIDs %u-%u, an MSI block of %u\n\0".as_ptr()).cast(), intid, intid + count - 1, count);
     }
     if requested & 1 == 0 {
-        DbgPrint(b"[HAL] GICv2m: INTID %u asked for CPUs %llx, but every SPI goes to CPU0\n\0".as_ptr(), intid, requested as u64);
+        DbgPrint((b"[HAL] GICv2m: INTID %u asked for CPUs %llx, but every SPI goes to CPU0\n\0".as_ptr()).cast(), intid, requested as u64);
     }
     // Every device SPI runs at the one DIRQL, as HalGetInterruptVector reports.
     Some((intid, super::clock::DEVICE_IRQL, 1))
@@ -179,7 +177,7 @@ pub(crate) unsafe fn release_message_vector(intid: u32) -> bool {
         BLOCKS[(n + k) as usize].store(0, Ordering::Relaxed);
         SPIS.release(n + k);
     }
-    DbgPrint(b"[HAL] GICv2m: INTIDs %u-%u released\n\0".as_ptr(), intid, intid + count - 1);
+    DbgPrint((b"[HAL] GICv2m: INTIDs %u-%u released\n\0".as_ptr()).cast(), intid, intid + count - 1);
     true
 }
 

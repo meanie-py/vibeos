@@ -1149,7 +1149,7 @@ unsafe extern "C" fn ParseCommandPart(RedirList: *mut *mut REDIRECTION) -> *mut 
 
         pHelp = _tcsstr(core::ptr::addr_of_mut!(CurrentToken) as *mut TCHAR, (&[0x002f, 0x003f, 0x0000u16]).as_ptr() /* _T "/?" */) as PTCHAR;
         if !pHelp.is_null()
-            && (if Func == ParseIf as unsafe extern "C" fn() -> *mut PARSED_COMMAND {
+            && (if Func as usize == ParseIf as *const () as usize {
                 *pHelp.offset(2 as isize) == ('/' as u16)
                     || *pHelp.offset(2 as isize) == 0 as TCHAR
             } else {
@@ -1171,8 +1171,8 @@ unsafe extern "C" fn ParseCommandPart(RedirList: *mut *mut REDIRECTION) -> *mut 
         /* Do actual parsing only if no help is present */
         if pHelp.is_null() {
             /* FOR and IF commands cannot have leading redirection, but REM can */
-            if !(*RedirList).is_null() && (Func == ParseFor as unsafe extern "C" fn() -> *mut PARSED_COMMAND
-                || Func == ParseIf as unsafe extern "C" fn() -> *mut PARSED_COMMAND)
+            if !(*RedirList).is_null() && (Func as usize == ParseFor as *const () as usize
+                || Func as usize == ParseIf as *const () as usize)
             {
                 /* Display the culprit command and fail */
                 ParseErrorEx(ParsedLine as PCTSTR);

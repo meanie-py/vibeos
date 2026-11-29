@@ -32,10 +32,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use ntkrnl_sys::ddk;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 // Registers, page 0 unless noted.
 const IDR0: usize = 0x00;
@@ -342,7 +340,7 @@ unsafe fn build_map(oas: u32) -> bool {
     let doorbells = map_doorbells(pool, root);
     ok &= doorbells.is_some();
     if !ok {
-        DbgPrint(b"[HAL] SMMUv3: the identity map did not fit its %u table pages\n\0".as_ptr(), POOL_PAGES as u32);
+        DbgPrint((b"[HAL] SMMUv3: the identity map did not fit its %u table pages\n\0".as_ptr()).cast(), POOL_PAGES as u32);
         return false;
     }
     let Some(cd_pa) = context_descriptor(root_pa, 1) else {
@@ -350,7 +348,7 @@ unsafe fn build_map(oas: u32) -> bool {
     };
     CD_PA.store(cd_pa, Ordering::Release);
     DbgPrint(
-        b"[HAL] SMMUv3: identity map of %llu MiB of RAM and %u MSI doorbell page(s), %u table pages\n\0".as_ptr(),
+        (b"[HAL] SMMUv3: identity map of %llu MiB of RAM and %u MSI doorbell page(s), %u table pages\n\0".as_ptr()).cast(),
         ram >> 20,
         doorbells.unwrap_or(0),
         pool.used as u32,
@@ -431,7 +429,7 @@ unsafe fn command(u: &mut Unit, words: [u64; 2]) -> bool {
         let cons = rd32(u.va + CMDQ_CONS);
         if (cons >> CONS_ERR_SHIFT) & 0x7F != 0 {
             DbgPrint(
-                b"[HAL] SMMUv3 at %p: command %llx refused (error %u)\n\0".as_ptr(),
+                (b"[HAL] SMMUv3 at %p: command %llx refused (error %u)\n\0".as_ptr()).cast(),
                 u.base as ddk::PVOID,
                 words[0],
                 (cons >> CONS_ERR_SHIFT) & 0x7F,
@@ -443,7 +441,7 @@ unsafe fn command(u: &mut Unit, words: [u64; 2]) -> bool {
         }
         core::hint::spin_loop();
     }
-    DbgPrint(b"[HAL] SMMUv3 at %p: command %llx never consumed\n\0".as_ptr(), u.base as ddk::PVOID, words[0]);
+    DbgPrint((b"[HAL] SMMUv3 at %p: command %llx never consumed\n\0".as_ptr()).cast(), u.base as ddk::PVOID, words[0]);
     false
 }
 
@@ -538,7 +536,7 @@ pub(crate) unsafe fn enable(base: u64) -> bool {
             let units = &raw mut UNITS;
             let n = UNIT_COUNT.fetch_add(1, Ordering::AcqRel);
             DbgPrint(
-                b"[HAL] SMMUv3 at %p: TRANSLATING - %u StreamID bits, identity map, unattached streams aborted\n\0".as_ptr(),
+                (b"[HAL] SMMUv3 at %p: TRANSLATING - %u StreamID bits, identity map, unattached streams aborted\n\0".as_ptr()).cast(),
                 base as ddk::PVOID,
                 u.sid_bits,
             );
@@ -547,7 +545,7 @@ pub(crate) unsafe fn enable(base: u64) -> bool {
             true
         }
         Err(why) => {
-            DbgPrint(b"[HAL] SMMUv3 at %p: not translating: %s\n\0".as_ptr(), base as ddk::PVOID, why.as_ptr());
+            DbgPrint((b"[HAL] SMMUv3 at %p: not translating: %s\n\0".as_ptr()).cast(), base as ddk::PVOID, why.as_ptr());
             false
         }
     }
@@ -571,7 +569,7 @@ unsafe fn attach_stream(base: u64, sid: u32, cd: u64, fresh: Option<(usize, u64)
         return true; // that SMMU is bypassing: nothing to attach
     };
     if sid >> u.sid_bits != 0 {
-        DbgPrint(b"[HAL] SMMUv3 at %p: StreamID %x is past its stream table\n\0".as_ptr(), base as ddk::PVOID, sid);
+        DbgPrint((b"[HAL] SMMUv3 at %p: StreamID %x is past its stream table\n\0".as_ptr()).cast(), base as ddk::PVOID, sid);
         return false;
     }
     let index = sid >> SPLIT;
@@ -579,11 +577,11 @@ unsafe fn attach_stream(base: u64, sid: u32, cd: u64, fresh: Option<(usize, u64)
         Some(s) => s.1,
         None => {
             if u.span_count == MAX_SPANS {
-                DbgPrint(b"[HAL] SMMUv3 at %p: no room for another stream table span\n\0".as_ptr(), base as ddk::PVOID);
+                DbgPrint((b"[HAL] SMMUv3 at %p: no room for another stream table span\n\0".as_ptr()).cast(), base as ddk::PVOID);
                 return false;
             }
             let Some((va, pa)) = fresh else {
-                DbgPrint(b"[HAL] SMMUv3 at %p: no memory for a stream table span\n\0".as_ptr(), base as ddk::PVOID);
+                DbgPrint((b"[HAL] SMMUv3 at %p: no memory for a stream table span\n\0".as_ptr()).cast(), base as ddk::PVOID);
                 return false;
             };
             // Level-1 descriptor: the span's address and Span = SPLIT + 1.
@@ -689,7 +687,7 @@ pub(crate) unsafe fn attach(requester: u32, mode: Attach) -> bool {
         ok
     });
     DbgPrint(
-        b"[HAL] SMMUv3 at %p: requester %04x is StreamID %x - %s\n\0".as_ptr(),
+        (b"[HAL] SMMUv3 at %p: requester %04x is StreamID %x - %s\n\0".as_ptr()).cast(),
         smmu.base as ddk::PVOID,
         requester,
         sid,
@@ -746,7 +744,7 @@ unsafe fn update(requester: u32, pa: u64, bytes: u64, mapping: bool) -> bool {
             if mapping {
                 ok = false;
                 DbgPrint(
-                    b"[HAL] SMMUv3: requester %04x's domain has no table page left to map %p\n\0".as_ptr(),
+                    (b"[HAL] SMMUv3: requester %04x's domain has no table page left to map %p\n\0".as_ptr()).cast(),
                     requester,
                     page as ddk::PVOID,
                 );
@@ -803,7 +801,7 @@ unsafe fn poll_events() {
             let (w0, w2) = (core::ptr::read_volatile(e as *const u64), core::ptr::read_volatile((e + 16) as *const u64));
             if EVENTS_REPORTED.fetch_add(1, Ordering::Relaxed) < 32 {
                 DbgPrint(
-                    b"[HAL] SMMUv3 at %p: FAULT type %x StreamID %x address %p\n\0".as_ptr(),
+                    (b"[HAL] SMMUv3 at %p: FAULT type %x StreamID %x address %p\n\0".as_ptr()).cast(),
                     u.base as ddk::PVOID,
                     (w0 & 0xFF) as u32,
                     (w0 >> 32) as u32,
@@ -814,7 +812,7 @@ unsafe fn poll_events() {
             wr32(u.va + EVENTQ_CONS, u.eventq_cons);
         }
         if gerror != 0 && EVENTS_REPORTED.fetch_add(1, Ordering::Relaxed) < 32 {
-            DbgPrint(b"[HAL] SMMUv3 at %p: global error %x\n\0".as_ptr(), u.base as ddk::PVOID, gerror);
+            DbgPrint((b"[HAL] SMMUv3 at %p: global error %x\n\0".as_ptr()).cast(), u.base as ddk::PVOID, gerror);
         }
     }
 }

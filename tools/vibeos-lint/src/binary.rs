@@ -85,6 +85,8 @@ pub struct BinaryContext {
     pub target: String,
     pub packages: Vec<String>,
     pub include_declarations: bool,
+    /// `lint --update-baseline`: a rule with its own baseline rewrites this arch's entries.
+    pub update_baseline: bool,
     pub crates: Vec<String>,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
@@ -222,6 +224,7 @@ impl BinaryContext {
             target: "x86_64-pc-windows-gnu".into(),
             packages: Vec::new(),
             include_declarations: false,
+            update_baseline: false,
             crates: Vec::new(),
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
@@ -502,10 +505,22 @@ fn checked_command(root: &Path, tool: &Path, args: &[String]) -> Result<String, 
     }
     Ok(String::from_utf8_lossy(&out).into())
 }
+/// The rules that keep their own baseline and implement `lint --update-baseline`. Any
+/// other rule refuses the flag rather than run a normal scan and leave the caller thinking
+/// a baseline was written.
+pub const UPDATES_BASELINE: &[&str] = &["scan_self_recursive"];
+
 pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
     for n in names {
         if !RULES.contains(&n.as_str()) {
             return Err(format!("unknown binary rule: {n}"));
+        }
+        if ctx.update_baseline && !UPDATES_BASELINE.contains(&n.as_str()) {
+            return Err(format!(
+                "{n} keeps no baseline of its own, so --update-baseline would do nothing \
+                 (rules that do: {})",
+                UPDATES_BASELINE.join(", ")
+            ));
         }
     }
     let mut result = serde_json::Map::new();

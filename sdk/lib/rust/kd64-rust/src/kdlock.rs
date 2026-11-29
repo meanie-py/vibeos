@@ -2,6 +2,7 @@ use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::*;
+use crate::kdapi::{KdReceivePacket};
 use ntkrnl_sys::ddk::{
     KD_CONTEXT,
     KeTryToAcquireSpinLockAtDpcLevel,
@@ -12,9 +13,6 @@ extern "system" {
     static mut KdDebuggerEnabled: BOOLEAN;
     static mut KdpContext: KD_CONTEXT;
     static mut KdpControlCPressed: BOOLEAN;
-    fn KdReceivePacket( packet_type: ULONG, message_header: PVOID, message_data: PVOID, data_length: *mut ULONG, context: PVOID, ) -> ULONG;
-}
-extern "C" {
 }
 unsafe extern "system" {
     fn KeRaiseIrql(NewIrql: KIRQL, OldIrql: *mut KIRQL);

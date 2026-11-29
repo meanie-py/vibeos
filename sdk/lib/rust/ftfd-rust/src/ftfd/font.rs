@@ -277,7 +277,7 @@ pub unsafe extern "system" fn FtfdQueryFont(dhpdev: DHPDEV, iFile: ULONG_PTR, iF
     (*pifi).wcDefaultChar = 0x1d as WCHAR;
     (*pifi).wcBreakChar = 0x1e as WCHAR;
 
-    *(core::ptr::addr_of_mut!((*pifi).achVendId) as *mut DWORD) = 0x30303030 as DWORD; // FIXME
+    *(core::ptr::addr_of_mut!((*pifi).achVendId) as *mut DWORD) = 0x30303030 as DWORD; // nolint: misaligned-cast achVendId follows RECTL rclFontBox, so 4-aligned (FIXME: the value)
     (*pifi).cKerningPairs = 0 as ULONG;
     (*pifi).ulPanoseCulture = FM_PANOSE_CULTURE_LATIN as ULONG;
     //    pifi->panose = panose;

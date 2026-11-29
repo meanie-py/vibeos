@@ -7,6 +7,7 @@ use ntkrnl_sys::ddk::{CmpFindControlSet, CmpFindSubKeyByName, CmpFindValueByName
 use core::ffi::c_void;
 
 use ntkrnl_sys::opaque_ptr;
+use crate::inlines::{HvGetCell, HvInitialize};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -30,7 +31,6 @@ macro_rules! w {
 const HCELL_NIL: HCELL_INDEX = 0xFFFFFFFF;
 
 extern "system" {
-    fn HvInitialize( RegistryHive: PHHIVE, OperationType: u32, HiveFlags: u32, FileType: u32, HiveData: *mut core::ffi::c_void, Allocate: *mut core::ffi::c_void, Free: *mut core::ffi::c_void, FileSetSize: *mut core::ffi::c_void, FileWrite: *mut core::ffi::c_void, FileRead: *mut core::ffi::c_void, FileFlush: *mut core::ffi::c_void, Cluster: u32, FileName: *mut core::ffi::c_void, ) -> u32;
     static mut CmControlHive: [u8; 4096];
     static mut CmDefaultLanguageIdType: u32;
     static mut CmDefaultLanguageId: [u16; 12];
@@ -44,7 +44,6 @@ extern "system" {
     static mut PsDefaultUILanguageId: u16;
 }
 extern "C" {
-    fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> *mut core::ffi::c_void;
     fn CmpIsKeyValueSmall(Length: *mut u32, DataLength: u32) -> u8;
     fn LANGIDFROMLCID(lcid: LCID) -> u16;
 }
@@ -145,7 +144,7 @@ pub unsafe extern "system" fn CmGetSystemControlValues(
     CmpInitHiveViewList(SystemHive as PCMHIVE);
     CmpInitSecurityCache(SystemHive as PCMHIVE);
     
-    Status = HvInitialize(
+    Status = (HvInitialize(
         SystemHive,
         HINIT_FLAT,
         HIVE_VOLATILE,
@@ -159,7 +158,7 @@ pub unsafe extern "system" fn CmGetSystemControlValues(
         core::ptr::null_mut(),
         1,
         core::ptr::null_mut(),
-    );
+    )) as u32;
     if !NT_SUCCESS(Status as i32) {
         KeBugCheckEx(BAD_SYSTEM_CONFIG_INFO, 1, 1, 0, 0);
     }

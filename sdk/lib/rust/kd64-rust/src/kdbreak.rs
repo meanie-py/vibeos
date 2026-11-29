@@ -17,9 +17,7 @@ extern "system" {
     // match the definition in kdapi.rs — ULONG_PTR here mis-sized the i386
     // stdcall arg (@24 vs the real @28) → undefined symbol at cold link.
     fn KdpCopyMemoryChunks( Address: u64, Buffer: PVOID, Size: ULONG, Unknown: ULONG, Flags: ULONG, ActualSize: *mut ULONG, ) -> NTSTATUS;
-    fn KdEnterDebugger(TrapFrame: PVOID, ExceptionFrame: PVOID) -> BOOLEAN;
     fn KdExitDebugger(Enable: BOOLEAN);
-    fn KeGetCurrentThread() -> PKTHREAD;
 }
 
 // Constants
@@ -30,6 +28,7 @@ const KD_BREAKPOINT_SUSPENDED: ULONG = 0x04;
 const KD_BREAKPOINT_EXPIRED: ULONG = 0x08;
 // mm.h's encoding, the one MmDbgCopyMemory reads (see kdapi.rs).
 use ntkrnl_sys::mm::{MMDBG_COPY_UNSAFE, MMDBG_COPY_WRITE};
+use crate::kdapi::{KdEnterDebugger, KeGetCurrentThread};
 
 // Breakpoint table entry structure
 #[repr(C)]
@@ -569,7 +568,7 @@ pub unsafe extern "system" fn KdpSuspendAllBreakPoints() {
 //     if (!KdpOweBreakpoint) return;
 //
 //     /* Enter the debugger */
-//     Enable = KdEnterDebugger(NULL, NULL);
+//     Enable = KdEnterDebugger(NULL.cast(), NULL.cast());
 //
 //     /*
 //      * Suppose we succeed in setting all the breakpoints.

@@ -66,6 +66,14 @@ DEFAULT_IRQCHIP = "on"
 # never touches the hypervisor, the same reason the smokes use it.
 DEFAULT_ACCEL = "tcg"
 INSTALL_TIMEOUT = 3 * 3600.0
+# An install refuses to start when the host's 5-minute load average is above this. The
+# 2026-11-29 reinstall ran at load ~25 on 24 CPUs, took 5 h instead of ~2, and came out
+# broken: user OOBE exited early (Panther: CloudExperienceHostBroker, Exit [1], where the
+# good October install ran monitor events 101-103 and exited [2]) and the first logon then
+# bugchecked 0x3B under TCG and dropped back to the lock screen under WHPX. That load is
+# the cause is an inference; the load samples an install now records are what will
+# confirm or kill it.
+INSTALL_MAX_LOAD = (os.cpu_count() or 3) / 3
 RUN_TIMEOUT = 1800.0
 SHOT_INTERVAL = float(os.environ.get("VIBEOS_WINREF_SHOT", "30"))
 
@@ -242,6 +250,7 @@ def _boot(
     finish: str | None = None,
     actions: list[tuple[float, Callable[[QmpClient], None]]] | None = None,
     no_reboot: bool = False,
+    load_samples: list[float] | None = None,
 ) -> tuple[str, list[str]]:
     """Boot, wait for QEMU to exit (the guest powers itself off), return (outcome, lines).
 
@@ -322,6 +331,8 @@ def _boot(
             if time.monotonic() >= next_shot:
                 _screenshot(qmp, uid, run.dir / "last-screen.ppm")
                 next_shot = time.monotonic() + SHOT_INTERVAL
+                if load_samples is not None:
+                    load_samples.append(round(os.getloadavg()[0], 1))
             time.sleep(5)  # the guest powers itself off; QEMU exits with it
         if proc.poll() is None:
             _screenshot(qmp, uid, run.dir / "last-screen.ppm")
@@ -341,6 +352,18 @@ def cmd_install(args, repo: Path) -> int:
     p = _paths()
     if args.adopt:
         return _adopt(run, Path(args.adopt), repo)
+    load = os.getloadavg()
+    run.extra["host_load_start"] = [round(x, 1) for x in load]
+    if load[1] > INSTALL_MAX_LOAD:
+        detail = (
+            f"host 5-min load {load[1]:.1f} > {INSTALL_MAX_LOAD:.0f}: an install under load "
+            "came out broken (2026-11-29); wait for a quiet host"
+        )
+        if not args.allow_busy:
+            run.add(artifacts.Stage("host-load", status="fail", detail=detail))
+            return run.finalize(repo)
+        run.log(f"WARNING --allow-busy: {detail}", header="winref host load")
+        print(f"winref install: WARNING --allow-busy: {detail}", flush=True)
     iso = Path(args.iso or "")
     if not args.iso or not iso.is_file():
         run.add(artifacts.Stage("iso", status="fail", detail=f"no ISO at {iso}"))
@@ -382,6 +405,7 @@ def cmd_install(args, repo: Path) -> int:
             detail=f"{'resuming ' if resume else ''}{disk} ({args.disk_size}), answer-file CD",
         )
     )
+    samples: list[float] = []
     outcome, lines = _boot(
         run,
         disk,
@@ -394,7 +418,11 @@ def cmd_install(args, repo: Path) -> int:
         press_keys=0 if resume else (90 if args.accel == "tcg" else 40),
         args=args,
         finish="WINREF-SETUP: done",
+        load_samples=samples,
     )
+    if samples:
+        run.extra["host_load_max"] = max(samples)
+        run.extra["host_load_mean"] = round(sum(samples) / len(samples), 1)
     got = _native("install_result", lines=lines, outcome=outcome)
     run.extra["setup_lines"] = got["setup_lines"]
     if got["stage"]:
@@ -1031,6 +1059,11 @@ def add_parser(sub) -> None:
     i.add_argument("--force", action="store_true", help="reinstall over an existing base")
     i.add_argument(
         "--resume", action="store_true", help="continue an interrupted install from its disk"
+    )
+    i.add_argument(
+        "--allow-busy",
+        action="store_true",
+        help="start even when the host load is above the install limit (warns, records it)",
     )
     vm_opts(i)
     r = verbs.add_parser("run", help="boot a throwaway overlay and run <payload>/run.cmd")

@@ -24,6 +24,7 @@ use ntkrnl_sys::ddk::{
 use core::ffi::c_void;
 
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
+use crate::inlines::{HvGetCell, HvReleaseCell};
 // C macros / constants used by this module — defined locally because they are
 // not part of the bindgen surface (cmdata.h / hivedata.h).
 const HCELL_NIL: HCELL_INDEX = 0xFFFFFFFF;
@@ -42,9 +43,7 @@ fn ALIGN_UP(value: ULONG, align: ULONG) -> ULONG {
 
 extern "C" {
     fn CmpIsKeyValueSmall(KeySize: *mut ULONG, DataLength: ULONG) -> BOOLEAN;
-    fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> *mut core::ffi::c_void;
     fn CmpIsKcbLockedExclusive(Kcb: PCM_KEY_CONTROL_BLOCK) -> u8;
-    fn HvReleaseCell(Hive: PHHIVE, Cell: HCELL_INDEX);
     fn CMP_IS_CELL_CACHED(list: HCELL_INDEX) -> u8;
 }
 

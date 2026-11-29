@@ -14,19 +14,17 @@ use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{BUS_INTERFACE_STANDARD, DEVICE_CAPABILITIES, DEVICE_DESCRIPTION, DEVICE_RELATIONS, _KWAIT_REASON_Executive, GUID, _IO_STATUS_BLOCK, IoAllocateIrp, IoBuildSynchronousFsdRequest, IoConnectInterrupt, IoCopyCurrentIrpStackLocationToNext, IoCreateDevice, IoCreateSymbolicLink, IoCsqInitialize, IoDeleteDevice, IoDetachDevice, IoDisconnectInterrupt, IoFreeIrp, IoGetAttachedDeviceReference, IoGetCurrentIrpStackLocation, IoGetDeviceProperty, IoGetDmaAdapter, IoGetNextIrpStackLocation, IoRegisterDeviceInterface, IoSetCompletionRoutine, IoSetDeviceInterfaceState, IoSkipCurrentIrpStackLocation, KEVENT, KeInitializeDpc, KeInitializeEvent, KeInitializeSpinLock, KeWaitForSingleObject, MmMapIoSpace, _EVENT_TYPE_NotificationEvent, PBUS_INTERFACE_STANDARD, PCI_COMMON_CONFIG, PCI_DEVICE_PRESENCE_PARAMETERS, PCI_DEVICE_PRESENT_INTERFACE, PCM_PARTIAL_RESOURCE_DESCRIPTOR, PCM_PARTIAL_RESOURCE_LIST, PCM_RESOURCE_LIST, PDEVICE_CAPABILITIES, PDEVICE_OBJECT, PDEVICE_RELATIONS, PDMA_ADAPTER, PINTERFACE, PIO_STACK_LOCATION, PIRP, PKEVENT, PNP_BUS_INFORMATION, PPNP_BUS_INFORMATION, PUNICODE_STRING, RTL_QUERY_REGISTRY_TABLE, _KWAIT_REASON_Suspended, _EVENT_TYPE_SynchronizationEvent};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::{RtlInitUnicodeString};
+use crate::usbport::{USBPORT_AllocateCommonBuffer, USBPORT_GetRegistryKeyValueFullInfo, USBPORT_SetRegistryKeyValue};
 
 extern "system" {
-    fn USBPORT_SetRegistryKeyValue(DeviceObject: PDEVICE_OBJECT, UseDeviceParameter: u32, Type: u32, ValueName: PWSTR, Data: *mut core::ffi::c_void, DataSize: u32) -> NTSTATUS;
     fn RtlFreeUnicodeString(UnicodeString: *mut _UNICODE_STRING);
     fn RtlQueryRegistryValues( RelativeTo: u32, Path: PWSTR, QueryTable: *mut RTL_QUERY_REGISTRY_TABLE, Context: *mut core::ffi::c_void, Environment: *mut core::ffi::c_void, ) -> NTSTATUS;
     fn USBPORT_DumpingCapabilities(Capabilities: PDEVICE_CAPABILITIES);
-    fn RtlInitUnicodeString(DestinationString: *mut _UNICODE_STRING, SourceString: PWSTR);
     fn USBPORT_AdjustDeviceCapabilities( FdoDevice: PDEVICE_OBJECT, PdoDevice: PDEVICE_OBJECT, );
     fn USBPORT_DumpingIDs(Buffer: PVOID);
-    fn USBPORT_AllocateCommonBuffer( FdoDevice: PDEVICE_OBJECT, BufferLength: SIZE_T, ) -> PUSBPORT_COMMON_BUFFER_HEADER;
     fn USBPORT_CreateWorkerThread(FdoDevice: PDEVICE_OBJECT) -> NTSTATUS;
     fn USBPORT_FreeCommonBuffer( FdoDevice: PDEVICE_OBJECT, HeaderBuffer: PUSBPORT_COMMON_BUFFER_HEADER, );
-    fn USBPORT_GetRegistryKeyValueFullInfo(FdoDevice: PDEVICE_OBJECT, PdoDevice: PDEVICE_OBJECT, UseHardwareKey: u32, KeyNameString: PWSTR, KeyNameStringLength: ULONG, Data: PVOID, DataLength: ULONG) -> NTSTATUS;
     fn USBPORT_MiniportInterrupts(FdoDevice: PDEVICE_OBJECT, IsEnable: BOOLEAN);
     pub fn USBPORT_StartTimer(FdoDevice: PDEVICE_OBJECT, Time: ULONG) -> BOOLEAN;
     fn USBPORT_StopWorkerThread(FdoDevice: PDEVICE_OBJECT);
@@ -40,7 +38,6 @@ unsafe extern "C" {
     fn RtlStringCbCopyW(pszDest: PWSTR, cbDest: usize, pszSrc: *const u16) -> NTSTATUS;
 }
 extern "C" {
-    fn RtlStringCbPrintfW(pszDest: PWSTR, cbDest: usize, pszFormat: PWSTR, ...) -> NTSTATUS;
     fn RtlStringCbPrintfExW( pszDest: PWSTR, cbDest: usize, ppszDestEnd: *mut PWSTR, pcbRemaining: *mut usize, dwFlags: u32, pszFormat: *const u16, ... ) -> i32;
 }
 

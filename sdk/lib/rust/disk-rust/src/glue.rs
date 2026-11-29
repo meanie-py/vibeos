@@ -83,3 +83,9 @@ pub const NonPagedPoolNx: i32 = 0;
 // harvested:
 pub const DO_VERIFY_VOLUME: u32 = 0x00000002;
 pub const STATUS_INVALID_LEVEL: i32 = 0xC0000148u32 as i32;
+
+// ONE declaration (drvtrace-shim defines it; storswtr.h: TracePrint(x) -> StorDebugPrint x).
+// disk.rs / diskwmi.rs / geometry.rs / pnp.rs each carried a copy (clashing_extern).
+extern "C" {
+    pub fn StorDebugPrint(Level: i32, Flags: u32, Format: *const i8, ...);
+}

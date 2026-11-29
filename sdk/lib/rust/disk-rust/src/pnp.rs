@@ -19,6 +19,8 @@ use crate::types::{_DISK_GEOMETRY_SOURCE_DiskGeometryFromNT4 as DiskGeometryFrom
 use ntkrnl_sys::ddk::{DEVICE_OBJECT, EVENT_TYPE, HANDLE, KPROCESSOR_MODE, KWAIT_REASON, POOL_TYPE, _UNICODE_STRING};
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{ExFreePool};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
+use crate::disk::{DiskSetCacheInformation};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -49,7 +51,6 @@ extern "C" {
 }
 
 extern "C" {
-    fn DbgPrint(format: *const i8, ...);
     fn __int2c();
     fn TracePrint(level: i32, flags: u32, format: *const i8, ...);
 }
@@ -58,15 +59,12 @@ extern "system" {
 }
 extern "C" {
     fn RtlStringCchPrintfW( pszDest: *mut u16, cchDest: usize, pszFormat: *const u16, ... ) -> i32;
-    fn StorDebugPrint(level: i32, flag: u32, format: PCCHAR, ...);
 }
 extern "system" {
     fn DiskGetCacheInformation(fdo: PFUNCTIONAL_DEVICE_EXTENSION, info: *mut DISK_CACHE_INFORMATION) -> NTSTATUS;
-    fn DiskSetCacheInformation(fdo: PFUNCTIONAL_DEVICE_EXTENSION, info: *mut DISK_CACHE_INFORMATION) -> u32;
     fn ClassGetDeviceParameter(fdo: PFUNCTIONAL_DEVICE_EXTENSION, subkey: *mut u16, value: *mut u16, out: *mut ULONG);
     fn ClassInitializeSrbLookasideList(Ext: PCOMMON_DEVICE_EXTENSION, ListSize: ULONG);
     fn ClassReadDriveCapacity(Fdo: PDEVICE_OBJECT) -> NTSTATUS;
-    fn ClassUpdateInformationInRegistry( Fdo: PDEVICE_OBJECT, Name: PCHAR, DeviceNumber: ULONG, InquiryData: PVOID, Len: ULONG, );
     fn ClassInitializeMediaChangeDetection(Ext: PFUNCTIONAL_DEVICE_EXTENSION, Name: PUCHAR);
 }
 // DiskDetectFailurePrediction is defined in diskwmi.rs (diskwmi.c); pnp only calls it.

@@ -2260,7 +2260,7 @@ flight is marked; in-flight lanes live in [`active-lanes/`](active-lanes/).*
   **`CMoveToMenu` + `CCopyToMenu`** (first uses of the concrete-local-base inherited-layout
   mapper — the shared `CCopyMoveToMenu` base is flattened into each translation). Per-class
   history + the reusable integration playbook live in
-  `docs/engineering/active-lanes/shell32-com-plan.md`. `CMenuBand` + `CMergedFolder` are
+  `docs/engineering/archive/shell32-com-plan.md`. `CMenuBand` + `CMergedFolder` are
   shared-infrastructure (the `menuband-rust` staticlib linked by both shell32 and rshell).
 
   **The `shellmenu/` cluster is DONE except `CMenuToolbars.cpp` (2026-09-20).**

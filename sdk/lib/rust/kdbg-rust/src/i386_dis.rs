@@ -15,9 +15,10 @@ use ntkrnl_sys::ddk::PCSTR;
 
 #[cfg(not(test))]
 extern "C" {
-    fn KdbpSafeReadMemory(dest: *mut c_void, src: *const c_void, size: usize) -> NTSTATUS;
+    // kdb.rs / kdb_symbols.rs define these; the types are the definitions' (clashing_extern).
+    fn KdbpSafeReadMemory(dest: *mut c_void, src: *mut c_void, size: u32) -> NTSTATUS;
     fn KdbPuts(s: PCSTR);
-    fn KdbSymPrintAddress(addr: *mut c_void, frame: *mut c_void) -> u8;
+    fn KdbSymPrintAddress(addr: *mut c_void, frame: *mut ntkrnl_sys::ddk::CONTEXT) -> u8;
 }
 
 #[cfg(test)]
@@ -26,7 +27,8 @@ static mut TEST_BYTES: &[u8] = &[];
 static mut TEST_PC: usize = 0;
 
 #[cfg(test)]
-unsafe extern "C" fn KdbpSafeReadMemory(dest: *mut c_void, src: *const c_void, size: usize) -> NTSTATUS {
+unsafe extern "C" fn KdbpSafeReadMemory(dest: *mut c_void, src: *mut c_void, size: u32) -> NTSTATUS {
+    let size = size as usize;
     let offset = src as usize - TEST_PC;
     if offset + size <= TEST_BYTES.len() {
         ptr::copy_nonoverlapping(TEST_BYTES.as_ptr().add(offset), dest as *mut u8, size);
@@ -46,7 +48,7 @@ unsafe extern "C" fn KdbPuts(s: PCSTR) {
 }
 
 #[cfg(test)]
-unsafe extern "C" fn KdbSymPrintAddress(_addr: *mut c_void, _frame: *mut c_void) -> u8 {
+unsafe extern "C" fn KdbSymPrintAddress(_addr: *mut c_void, _frame: *mut ntkrnl_sys::ddk::CONTEXT) -> u8 {
     0 // fallback to hex
 }
 
@@ -1848,8 +1850,8 @@ impl Disassembler {
         let status = unsafe {
             KdbpSafeReadMemory(
                 self.the_buffer.as_mut_ptr().add(self.max_fetched) as *mut c_void,
-                (self.start_pc + self.max_fetched) as *const c_void,
-                needed,
+                (self.start_pc + self.max_fetched) as *mut c_void,
+                needed as u32,
             )
         };
         if status != 0 {

@@ -12,6 +12,12 @@ use ntkrnl_sys::ddk::{_MOUNTMGR_AUTO_MOUNT_STATE_Enabled as Enabled_AutoMount, _
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{GUID, IO_STACK_LOCATION, IRP, KPROCESSOR_MODE, MOUNTMGR_AUTO_MOUNT_STATE, PRTL_QUERY_REGISTRY_ROUTINE, PRTL_QUERY_REGISTRY_TABLE, _FILE_NAME_INFORMATION, _FILE_OBJECT, _IO_STACK_LOCATION, _LARGE_INTEGER, _MOUNTMGR_QUERY_AUTO_MOUNT, _MOUNTMGR_VOLUME_MOUNT_POINT, _OBJECT_HANDLE_INFORMATION, _OBJECT_NAME_INFORMATION, _UNICODE_STRING};
+use ntkrnl_sys::ddk::{RtlAssert, RtlEqualUnicodeString};
+use crate::database::{CloseRemoteDatabase, QueryVolumeName};
+use crate::mountmgr::{FindDeviceInfo};
+use crate::notify::{PostOnlineNotification};
+use crate::point::{MountMgrCreatePointWorker};
+use crate::symlink::{GlobalDeleteSymbolicLink, IsDriveLetter};
 
 // IoFileObjectType — kernel DATA export (POBJECT_TYPE); raw-dylib import (i386 needs the
 // __imp_ thunk; works on all arches).
@@ -19,7 +25,6 @@ use ntkrnl_sys::ddk::{GUID, IO_STACK_LOCATION, IRP, KPROCESSOR_MODE, MOUNTMGR_AU
 extern "C" { static IoFileObjectType: *mut ntkrnl_sys::ddk::_OBJECT_TYPE; }
 
 extern "C" {
-    fn MountMgrCreatePointWorker( DeviceExtension: PDEVICE_EXTENSION, SymbolicName: *mut _UNICODE_STRING, TargetDeviceName: *mut _UNICODE_STRING, ) -> NTSTATUS;
     static DosDevices: _UNICODE_STRING;
     static DeviceFloppy: _UNICODE_STRING;
     static DeviceCdRom: _UNICODE_STRING;
@@ -34,7 +39,6 @@ extern "system" {
     fn RtlCompareMemory(Source1: *const core::ffi::c_void, Source2: *const core::ffi::c_void, Length: usize) -> usize;
     fn ExAllocatePoolWithTag(PoolType: u32, NumberOfBytes: usize, Tag: u32) -> *mut ::core::ffi::c_void;
     fn MOUNTMGR_IS_DRIVE_LETTER(name: *const _UNICODE_STRING) -> BOOLEAN;
-    fn RtlEqualUnicodeString( String1: *mut _UNICODE_STRING, String2: *mut _UNICODE_STRING, CaseInSensitive: BOOLEAN, ) -> BOOLEAN;
     fn ReconcileThisDatabaseWithMasterWorker(Context: *mut core::ffi::c_void);
 }
 unsafe extern "C" {
@@ -635,9 +639,9 @@ pub unsafe extern "C" fn MountMgrNextDriveLetterWorker(
                         {
                             RtlAssert(
                                 b"DeviceInformation->SuggestedDriveLetter != (UCHAR)-1\0".as_ptr()
-                                    as *const core::ffi::c_void,
+                                    as PVOID,
                                 b"drivers/storage/mountmgr/device.c\0".as_ptr()
-                                    as *const core::ffi::c_void,
+                                    as PVOID,
                                 551,
                                 core::ptr::null_mut(),
                             );
@@ -5936,7 +5940,6 @@ pub unsafe extern "system" fn MountMgrDeviceControl(
 // NTAPI exports moved to extern "system" (i386 stdcall).
 unsafe extern "system" {
     fn ExFreePoolWithTag(p: *mut core::ffi::c_void, tag: u32);
-    fn RtlAssert(condition: *const core::ffi::c_void, file: *const core::ffi::c_void, line: u32, msg: *mut i8);
 }
 
 // CRT cdecl moved to extern "C".
@@ -5957,23 +5960,17 @@ unsafe extern "C" {
     fn MountMgrMountedDeviceArrival( DeviceExtension: *mut DEVICE_EXTENSION, SymbolicName: *mut _UNICODE_STRING, ManuallyRegistered: BOOLEAN, ) -> NTSTATUS;
     fn MountMgrFreeDeadDeviceInfo( DeviceInformation: *mut DEVICE_INFORMATION, );
     fn HasDriveLetter(DeviceInformation: *mut DEVICE_INFORMATION) -> u8;
-    fn FindDeviceInfo( DeviceExtension: PDEVICE_EXTENSION, Name: PUNICODE_STRING, flag: BOOLEAN, Info: *mut PDEVICE_INFORMATION, ) -> NTSTATUS;
     fn ReconcileThisDatabaseWithMaster(DeviceExtension: PDEVICE_EXTENSION, DeviceInformation: PDEVICE_INFORMATION);
-    fn QueryVolumeName( hFile: HANDLE, ReparsePoint: *mut core::ffi::c_void, SourceDeviceName: *mut _UNICODE_STRING, LinkTarget: *mut _UNICODE_STRING, VolumeName: *mut _UNICODE_STRING, ) -> NTSTATUS;
     fn MountMgrQuerySymbolicLink( SourceDeviceName: *mut _UNICODE_STRING, LinkTarget: *mut _UNICODE_STRING, ) -> NTSTATUS;
-    fn PostOnlineNotification( DeviceExtension: PDEVICE_EXTENSION, SymbolicName: *mut _UNICODE_STRING, );
     fn OpenRemoteDatabase( DeviceInformation: PDEVICE_INFORMATION, Create: BOOLEAN, ) -> HANDLE;
     fn GetRemoteDatabaseEntry( RemoteDatabase: HANDLE, Offset: LONG, ) -> PDATABASE_ENTRY;
     fn WriteRemoteDatabaseEntry( RemoteDatabase: HANDLE, Offset: LONG, DatabaseEntry: PDATABASE_ENTRY, ) -> NTSTATUS;
     fn AddRemoteDatabaseEntry( RemoteDatabase: HANDLE, DatabaseEntry: PDATABASE_ENTRY, ) -> NTSTATUS;
-    fn CloseRemoteDatabase(RemoteDatabase: HANDLE) -> u32;
     fn DeleteRemoteDatabaseEntry(Handle: HANDLE, Offset: i32) -> NTSTATUS;
     fn QueryDeviceInformation( DeviceName: PUNICODE_STRING, TargetDeviceName: *mut _UNICODE_STRING, UniqueId: *mut PMOUNTDEV_UNIQUE_ID, Removable: *mut BOOLEAN, GptDriveLetter: *mut BOOLEAN, param5: *mut u8, param6: *mut GUID, param7: *mut u8, ) -> NTSTATUS;
-    fn IsDriveLetter(Name: *mut _UNICODE_STRING) -> BOOLEAN;
     fn HasNoDriveLetterEntry(UniqueId: PMOUNTDEV_UNIQUE_ID) -> BOOLEAN;
     fn CreateNoDriveLetterEntry(UniqueId: PMOUNTDEV_UNIQUE_ID);
     fn DeleteNoDriveLetterEntry(UniqueId: *mut MOUNTDEV_UNIQUE_ID);
-    fn GlobalDeleteSymbolicLink(SymbolicName: *mut _UNICODE_STRING) -> u32;
     fn MountMgrNotify(DeviceExtension: PDEVICE_EXTENSION);
     fn MountMgrNotifyNameChange(DeviceExtension: PDEVICE_EXTENSION, DeviceName: *mut _UNICODE_STRING, b: u8);
     fn ReleaseRemoteDatabaseSemaphore(DeviceExtension: PDEVICE_EXTENSION);

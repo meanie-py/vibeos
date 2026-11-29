@@ -81,6 +81,7 @@ extern "C" {
 // SeDeleteClientSecurity is the macro from sefuncs.h, exposed as Rust inline.
 use ntkrnl_sys::inline::tier1::SeDeleteClientSecurity;
 use ntkrnl_sys::ddk::RtlAssert;
+use crate::inlines::{CMP_ASSERT_FLUSH_LOCK, HvGetCell, HvReleaseCell, HvSyncHive};
 
 // UNIMPLEMENTED_DBGBREAK: debug-only no-op stub
 #[allow(non_snake_case)]
@@ -105,7 +106,6 @@ extern "system" {
     fn HvMarkCellDirty(Hive: PHHIVE, Cell: HCELL_INDEX, Shared: BOOLEAN) -> BOOLEAN;
     fn HvIsCellDirty(Hive: PHHIVE, Cell: HCELL_INDEX) -> BOOLEAN;
     fn HvHiveWillShrink(Hive: PHHIVE) -> u8;
-    fn HvSyncHive(Hive: PHHIVE) -> u8;
     fn HvTrackCellRef(CellReferences: *mut HV_TRACK_CELL_REF, Hive: PHHIVE, Cell: u32) -> u8;
     fn HvReleaseFreeCellRefArray(CellReferences: *mut HV_TRACK_CELL_REF);
     fn HvFree(Hive: PHHIVE);
@@ -120,11 +120,8 @@ extern "system" {
     fn HvWriteHive(Hive: PHHIVE);
 }
 extern "C" {
-    fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> PVOID;
-    fn HvReleaseCell(Hive: PHHIVE, Cell: HCELL_INDEX);
     fn HvGetCellType(Cell: HCELL_INDEX) -> u32;
     fn ASSERT_VALUE_BIG(Hive: PHHIVE, Length: u32);
-    fn CMP_ASSERT_FLUSH_LOCK(Hive: PHHIVE);
     fn CmpIsKeyValueSmall(Length: *mut u32, DataLength: u32) -> u8;
     fn CMP_ASSERT_KCB_LOCK(Kcb: PCM_KEY_CONTROL_BLOCK);
     fn CmpIsKcbLockedExclusive(Kcb: PCM_KEY_CONTROL_BLOCK) -> u8;

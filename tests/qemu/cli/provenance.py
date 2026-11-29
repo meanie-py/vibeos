@@ -205,6 +205,10 @@ class Stamp:
     head_sha: str = ""
     rust_tree_hash: str = ""
     build_tree_hash: str = ""
+    # Excluded files the build declares it reads, put back into the staleness check
+    # (tools/vibeos-build/src/provenance.rs Stamp, which owns the decision).
+    declared_excluded: list = field(default_factory=list)
+    declared_excluded_hash: str = ""
 
     def write(self, build_dir):
         return Path(_call("stamp_write", build_dir=build_dir, stamp=asdict(self)))

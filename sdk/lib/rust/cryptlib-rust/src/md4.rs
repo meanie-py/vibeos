@@ -118,9 +118,10 @@ pub unsafe extern "system" fn MD4Final(ctx: *mut MD4_CTX) {
 
     byteReverse(core::ptr::addr_of_mut!((*ctx).in_0) as *mut u8, 14);
 
-    *(core::ptr::addr_of_mut!((*ctx).in_0) as *mut u32)
+    // in_0 sits at offset 24 of repr(C) MD4_CTX, after u32 arrays: 4-aligned.
+    *(core::ptr::addr_of_mut!((*ctx).in_0) as *mut u32) // nolint: misaligned-cast in_0 is at offset 24 of a u32-aligned struct
         .add(14) = (*ctx).i[0];
-    *(core::ptr::addr_of_mut!((*ctx).in_0) as *mut u32)
+    *(core::ptr::addr_of_mut!((*ctx).in_0) as *mut u32) // nolint: misaligned-cast in_0 is at offset 24 of a u32-aligned struct
         .add(15) = (*ctx).i[1];
 
     MD4Transform(

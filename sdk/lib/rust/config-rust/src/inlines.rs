@@ -346,3 +346,26 @@ pub unsafe extern "C" fn CmpIsKeyValueSmall(real_length: *mut u32, length: u32) 
         0
     }
 }
+
+// cmlib-rust defines these (extern "system"; config links against it, no crate dep).
+// ONE declaration -- cmapi/cmcontrl/cminit/cmlazy/cmsysini each carried a copy
+// (clashing_extern; cmsysini's had HiveFlags/FileType in the wrong order, unused).
+// The callback slots stay untyped pointers here: ABI-identical to cmlib's fn types.
+extern "system" {
+    pub fn HvInitialize(
+        RegistryHive: *mut _HHIVE,
+        OperationType: u32,
+        HiveFlags: u32,
+        FileType: u32,
+        HiveData: *mut c_void,
+        Allocate: *mut c_void,
+        Free: *mut c_void,
+        FileSetSize: *mut c_void,
+        FileWrite: *mut c_void,
+        FileRead: *mut c_void,
+        FileFlush: *mut c_void,
+        Cluster: u32,
+        FileName: *const ntkrnl_sys::ddk::_UNICODE_STRING,
+    ) -> i32;
+    pub fn HvSyncHive(RegistryHive: *mut _HHIVE) -> u8;
+}

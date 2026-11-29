@@ -48,7 +48,8 @@ pub unsafe extern "C" fn ConSrvApplyUserSettings(
     (*ActiveBuffer).CursorInfo.bVisible = if (*ConsoleInfo).CursorSize != 0 { 1 } else { 0 };
     (*ActiveBuffer).CursorInfo.dwSize = {
         let size = (*ConsoleInfo).CursorSize;
-        if size < 0 { 0 } else if size > 100 { 100 } else { size as u32 }
+        // settings.c min(max(CursorSize, 0), 100): the max is a no-op on the unsigned field
+        if size > 100 { 100 } else { size as u32 }
     };
 
     if ((*Console).OutputCodePage != (*ConsoleInfo).CodePage) &&

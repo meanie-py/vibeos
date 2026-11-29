@@ -10,6 +10,7 @@ use ntkrnl_sys::opaque_ptr;
 // Constants not in ntkrnl_sys::constants
 const TAG_CM: u32 = u32::from_le_bytes(*b"CM  ");
 use crate::hiveflags::{HIVE_NOLAZYFLUSH, HIVE_VOLATILE};
+use crate::inlines::{HvSyncHive};
 const STATUS_NO_SUCH_USER: NTSTATUS = 0xC0000064_u32 as i32;
 const STATUS_WRONG_PASSWORD: NTSTATUS = 0xC000006A_u32 as i32;
 const STATUS_ACCOUNT_RESTRICTION: NTSTATUS = 0xC000006E_u32 as i32;
@@ -24,9 +25,6 @@ fn Int32x32To64(a: i32, b: i32) -> i64 {
 
 // HvSyncHive returns BOOLEAN in C; treat as NTSTATUS-compatible i32 for the
 // existing NT_SUCCESS check (mirrors original C: implicit BOOLEAN→NTSTATUS).
-extern "system" {
-    fn HvSyncHive(Hive: ntkrnl_sys::ddk::PHHIVE) -> u8;
-}
 extern "C" {
     fn ExInitializeWorkItem(
         Item: *mut WORK_QUEUE_ITEM,

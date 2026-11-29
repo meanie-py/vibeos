@@ -13,9 +13,9 @@ use core::ffi::c_void;
 use crate::types::{ACCESS_RANGE, CONFIGURATION_INFO, INQUIRYDATA, PSCSI_PORT_DEVICE_EXTENSION, PSCSI_PORT_LUN_EXTENSION, SCSI_PORT_DEVICE_EXTENSION, SCSI_PORT_DRIVER_EXTENSION};
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::driver_ddk::{UNICODE_NULL};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> i32;
     fn swprintf(buffer: *mut u16, format: *const u16, ...) -> i32;
     fn wcslen(s: *const wchar_t) -> usize;
 }
@@ -141,13 +141,13 @@ pub unsafe extern "C" fn RegistryInitAdapterKey(
 
     if DeviceExtension.is_null() {
         if DbgPrint(
-            b"(%s:%d) Invalid parameter\n\0".as_ptr(),
+            (b"(%s:%d) Invalid parameter\n\0".as_ptr()).cast(),
             b"drivers/storage/port/scsiport/registry.c\0".as_ptr() as *const i8,
             146i32,
         ) != 0
         {
             DbgPrint(
-                b"(%s:%d) DbgPrint() failed!\n\0".as_ptr(),
+                (b"(%s:%d) DbgPrint() failed!\n\0".as_ptr()).cast(),
                 b"drivers/storage/port/scsiport/registry.c\0".as_ptr() as *const i8,
                 146i32,
             );

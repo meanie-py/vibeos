@@ -617,9 +617,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `KiProcessorBlock` lands in ntoskrnl .bss, which may explain the arm64 0x19 below (fex is
   rechecking).
 
-- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, unowned;
-  seen once).** Gate batch 214, `ladder:arm64-fex` first pass
-  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green.
+- **vibeos-test: `publication::tests::warm_cache_hit_does_not_invoke_the_copy_path` overflows
+  its stack under `cargo test --release` only (OPEN, unowned; 2026-11-29).** Reproduced on
+  clean master b3ac4ce2ab8: `cargo test --lib <that test>` passes, and the same with
+  `--release` aborts "has overflowed its stack" (ulimit -s 8192, RUST_MIN_STACK unset). The
+  abort kills the whole crate's test run, so nothing after it reports. NOT yet checked: which
+  profile check-tooling's rust:vibeos-test stage uses (so whether the gate can hit it), and
+  whether the shipped release binary takes the same path on its 8 MiB main thread. Test
+  threads get 2 MiB, so it may be a test-thread-only overflow, but that is a hypothesis.
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, owner: fex
+  since 2026-11-29; seen once).** Gate batch 214, `ladder:arm64-fex` first pass
+  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green. Hit rate since:
+  `conformance --arch arm64 --smp 2 --repeat 5` gave 0/5 (5 full 105-test sweeps on SMP
+  ntkrnlmp, no bugcheck; `20261129-065459-qs8D1E-conformance-arm64`).
   - P1=8 (`POOL_HEADER_IS_ZERO`, `ex-rust/src/pool/expool.rs` `exp_check_pool_header`), P3=213
     (its `line!()`). P4, the "pool entry", is `ntoskrnl.exe+0x2AA000`: a page of ntoskrnl's own
     image, in what is `.bss` in a current build. So the pool code was handed a pointer into a
@@ -880,7 +890,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   stale union links. Under `--smp 4` the payload wedged on a different bug, fixed below.
 
 - **Chrome payload: the sweep never finishes after a Chrome hang; dhcpcsvc ApiCriticalSection
-  deadlock (FIX LANDING 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`; soak owed).**
+  deadlock (FIXED 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`, on master since `52663edb906`).**
   Root cause: not dhcpcsvc. AFD's getsockname holds the FCB lock and waits synchronously
   for TDI_QUERY_ADDRESS_INFO, which netstack queued to its single worker; the worker,
   completing another IRP of that socket, blocked on the same FCB lock inside AFD's
@@ -888,7 +898,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   Shown by rustconv-speedrun's ApiLock holder diagnostic (holder: dispatch thread in
   send_discover) and netstack's new worker watchdog (`worker STALLED ... in complete IRP`,
   run 20261129-060451-ghXo6F); ABBA identified by rustconv-speedrun. netstack now answers
-  the query in the dispatch. 0 of 2 boots since (was ~1 in 3); keep counting. History: Chrome's Run M sometimes leaves a
+  the query in the dispatch. Soak: 0 of 8 Chrome-payload boots since (was about 1 in 3; 0 of 8 by chance is about 4%): no ApiLock-stalled, worker-STALLED or Deadlock line, every sweep `done` (archived runs 20261129-071858-YsOQbY through 20261129-101452-wWV9eK in `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`). Both diagnostics stay as the tripwire. History: Chrome's Run M sometimes leaves a
   thread stuck on a critical section (`[CENSUS] STUCK chrome.exe ... WrKeyedEvent`); before
   2026-11-22 the sweep's 420 s timeout dumped it, killed the tree and went on (runs
   qsFxNa, E1HUIJ: 49 sightings each, sweep `done`). Since kernel32 loads kernelbase.dll
@@ -988,11 +998,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - setupapi's `SetupDiChangeState` writes ConfigFlags through `CM_DRP_CONFIGFLAGS`, instead
     of opening the driver key, which failed with error 0.
 
-  Proven by sysfbprobe step 3 on all three arches (`sysfb-pnp-design.md`). Still owed:
+  Proven by sysfbprobe step 3 on all three arches (`sysfb-pnp-design.md`). Since then:
   - The kernel-initiated path (`IopPrepareDeviceForRemoval`, used for failed starts and
-    ejects) still REMOVEs a node's children before its siblings are asked, so a veto there
-    leaves part of the subtree torn down.
-  - `CONFIGFLAG_DISABLED` honoured at boot is not yet proven by a reboot test.
+    surprise removals, and `IoRequestDeviceEject`) REMOVEd a node's children before its
+    siblings were asked, so a veto there left part of the subtree torn down. Since
+    2026-11-29 it shares the user-mode path's rule: collect the set, ask every started node,
+    leaves first, and remove nothing until all of them agree.
+  - `CONFIGFLAG_DISABLED` across a reboot is proven by the install smoke's persist stage
+    (2026-11-28, "Installed system never installed a device" above).
   - `SetupDiSetClassInstallParamsA` and `SetupDiGetClassInstallParamsA/W` were stubs (as in
     Wine/upstream); implemented 2026-11-21, and sysfbprobe's root enable now goes through the
     A entry point with a W readback (amd64 `20261121-202950-RndahK`, i386 `20261121-203902-TYmBQB`).
@@ -1050,7 +1063,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   now also run on i386. Field manual: "A user-mode heap that reserves a new segment for space
   it already freed". **Still owed:** when every attribs request fails, wined3d silently keeps
   a compatibility-profile bootstrap context it never asked for, and its legacy-only quirk
-  tests then fault in Mesa. It should fail the adapter init loudly instead.
+  tests then fault in Mesa. It should fail the adapter init loudly instead. **Owner: none, by decision (2026-11-29):** it
+  looks deliberate upstream (old drivers); reopen only on a real failure.
 - **arm64: PCI I/O-space BARs were never translated, so a port-I/O PCI device could not
   work (FIXED 2026-11-28; found 2026-11-05).** The AC97 bound and then failed START
   (`PrimaryCodecReady timed out!`): its port resources reached it untranslated (`0x500`), and
@@ -1249,12 +1263,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   fastfat's `FatCommonCreateCallout` has the C's try/except (still unreachable below
   WINTHRESHOLD). Known left as-is: fastfat's oplock stand-ins (`FsRtlOplockBreakH`
   SUCCESS, `FsRtlCheckOplockEx` ignoring Flags: ntoskrnl stubs them at 0xA00+),
-  cdfs's `FsRtlIsLeadDbcsCharacter` stand-in (always FALSE, DBCS OEM code pages),
-  `RtlOemStringToCountedUnicodeSize` (Length*2, SBCS-only), and the lost file/line in
+  and the lost file/line in
   `FatBugCheck`/`CdBugCheck` parameter 1. Fixed 2026-11-22: `rust_cohab_fat.c`'s
   `KeAcquireSpinLockRaiseToDpc` stand-in took no lock, and on amd64 and arm64 the DDK's
   KeAcquireSpinLock macro routed every fastfat spinlock through it, so none excluded another
-  CPU. It is now i386-only and calls the HAL's `KfAcquireSpinLock`.
+  CPU. It is now i386-only and calls the HAL's `KfAcquireSpinLock`. Fixed 2026-11-29: cdfs's `FsRtlIsLeadDbcsCharacter` stand-in
+  (always FALSE) and fastfat's `RtlOemStringToCountedUnicodeSize` (Length*2) now follow the
+  DDK macros, so DBCS OEM code pages (932/936/949/950) split and size names correctly.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
@@ -1486,7 +1501,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
   also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. (2) FIXED 2026-11-29: ndis published an adapter
+  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
+  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
   whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
   `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
   list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it

@@ -28,12 +28,11 @@ use ntkrnl_sys::ddk::{_DEVICE_OBJECT};
 use ntkrnl_sys::ddk::{POOL_TYPE};
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{DISPATCHER_HEADER, IO_STATUS_BLOCK, _EVENT_TYPE_NotificationEvent as NotificationEvent, _KWAIT_REASON_Executive as Executive};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 extern "C" {
     static DiskMediaTypesExclude: DISK_MEDIA_TYPES_LIST;
     static DiskMediaTypes: DISK_MEDIA_TYPES_LIST;
-    fn StorDebugPrint(level: i32, flags: u32, format: *const i8, ...);
-    fn DbgPrint(format: *const i8, ...);
     // NOT `-> !` — the in-crate definition (geometry.rs / ddk_shims.rs) RETURNS; a noreturn
     // decl poisons the merged LLVM symbol and folds callers' fall-through into ud2.
     fn __int2c();
@@ -46,7 +45,6 @@ extern "system" {
     fn ClassCompleteRequest(Fdo: PDEVICE_OBJECT, Irp: PIRP, priority: i8);
     fn KeGetCurrentIrql() -> u8; // KIRQL is UCHAR — the kernel only defines al; an i32 decl reads garbage upper bits
     fn ClassModeSense( DeviceObject: PDEVICE_OBJECT, buffer: *mut i8, bufferSize: u32, pageCode: u8, ) -> u32;
-    fn ClassFindModePage( buffer: *mut i8, bufferSize: u32, pageCode: u8, pageSavable: BOOLEAN, ) -> *mut MODE_CACHING_PAGE;
     fn ExFreePool(P: *mut core::ffi::c_void);
 }
 extern "C" {
@@ -65,13 +63,9 @@ unsafe extern "system" {
     fn _InterlockedExchange(Target: *mut i32, Value: i32) -> i32;
 }
 extern "system" {
-    fn ClassInitialize( DriverObject: PVOID, RegistryPath: PVOID, InitializationData: *mut CLASS_INIT_DATA, ) -> NTSTATUS;
-    fn ClassInitializeEx( DriverObject: PDRIVER_OBJECT, Guid: *mut GUID, Data: PVOID, ) -> NTSTATUS;
     fn IoAttachDeviceToDeviceStack( SourceDevice: *mut DEVICE_OBJECT, TargetDevice: *mut DEVICE_OBJECT, ) -> *mut DEVICE_OBJECT;
     fn IoDeleteDevice(DeviceObject: *mut DEVICE_OBJECT);
     fn IoGetAttachedDeviceReference(DeviceObject: *mut DEVICE_OBJECT) -> *mut DEVICE_OBJECT;
-    fn ClassClaimDevice(DeviceObject: *mut DEVICE_OBJECT, Exclusive: i32) -> i32;
-    fn ClassCreateDeviceObject( DriverObject: *mut DRIVER_OBJECT, DeviceName: *const i8, PhysicalDeviceObject: *mut DEVICE_OBJECT, Exclusive: i32, DeviceObject: *mut *mut DEVICE_OBJECT, ) -> i32;
     fn ZwMakeTemporaryObject(Handle: *mut core::ffi::c_void);
     fn ZwClose(Handle: *mut core::ffi::c_void);
     fn ZwCreateDirectoryObject( DirectoryHandle: *mut *mut core::ffi::c_void, DesiredAccess: u32, ObjectAttributes: *mut _OBJECT_ATTRIBUTES, ) -> i32;
@@ -79,12 +73,10 @@ extern "system" {
     fn ClassSendSrbSynchronous( Fdo: PDEVICE_OBJECT, srb: *mut SCSI_REQUEST_BLOCK, data: *mut ::core::ffi::c_void, length: ULONG, fWait: BOOLEAN, ) -> NTSTATUS;
     fn IoGetIoPriorityHint(Irp: PIRP) -> IO_PRIORITY_HINT;
     fn KeWaitForSingleObject(Object: *mut core::ffi::c_void, WaitReason: KWAIT_REASON, WaitMode: KPROCESSOR_MODE, Alertable: BOOLEAN, Timeout: *mut LARGE_INTEGER) -> NTSTATUS;
-    fn ClassAcquireRemoveLockEx(Fdo: PDEVICE_OBJECT, Irp: PIRP, File: *const i8, Line: u32);
     // ClassAsynchronousCompletion is declared below in extern "system" for correct i386 stdcall ABI
     fn DiskEnableInfoExceptions( fdoExtension: *mut FUNCTIONAL_DEVICE_EXTENSION, enable: u8, ) -> i32;
     fn ClassSendDeviceIoControlSynchronous( ioControlCode: u32, targetDevice: PDEVICE_OBJECT, inputBuffer: *mut core::ffi::c_void, inputBufferLength: u32, outputBufferLength: u32, override_: BOOLEAN, ioStatus: *mut _IO_STATUS_BLOCK, );
     fn ExAllocatePoolWithTag(PoolType: u32, NumberOfBytes: SIZE_T, Tag: u32) -> *mut core::ffi::c_void;
-    fn ClassSetDeviceParameter( fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, paramName: PWSTR, valueName: PWSTR, value: ULONG, );
     fn ClassDeviceControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS;
 }
 // ClassIoComplete and ClassAsynchronousCompletion use extern "system" so they get the correct
@@ -1029,7 +1021,7 @@ pub unsafe extern "C" fn DiskCreateFdo(
     }
     *DeviceCount = (*DeviceCount).wrapping_sub(1);
     lowerDevice = IoGetAttachedDeviceReference(PhysicalDeviceObject);
-    status = ClassClaimDevice(lowerDevice, 0i32);
+    status = ClassClaimDevice(lowerDevice, 0u8); // BOOLEAN Release
     if !(status >= 0) {
         ZwMakeTemporaryObject(handle);
         ZwClose(handle);
@@ -1047,9 +1039,9 @@ pub unsafe extern "C" fn DiskCreateFdo(
     } else {
         status = ClassCreateDeviceObject(
             DriverObject,
-            deviceName,
+            deviceName.cast_mut(), // PCCHAR ObjectNameBuffer: the header is non-const
             PhysicalDeviceObject,
-            1i32,
+            1u8, // BOOLEAN IsFdo
             &raw mut deviceObject,
         );
         if !(status >= 0) {
@@ -3095,7 +3087,7 @@ pub unsafe extern "C" fn ResetBus(Fdo: PDEVICE_OBJECT) {
         return;
     }
 
-    ClassAcquireRemoveLockEx(Fdo, irp, b"disk.c\0".as_ptr() as *const i8, 2817u32);
+    ClassAcquireRemoveLockEx(Fdo, irp.cast(), b"disk.c\0".as_ptr() as *const i8, 2817u32);
 
     IoSetCompletionRoutine(
         irp,
@@ -11011,7 +11003,6 @@ pub unsafe extern "C" fn DiskIoctlPredictFailure(
     extern "C" {
         // variadic — matches the crate's other decl and the drvtrace-shim contract
         fn TracePrint(level: i32, flag: u32, format: *const i8, ...);
-        fn DbgPrint(format: *const i8, ...) -> NTSTATUS;
         fn __int2c();
         // cdecl per types_i386 (no NTAPI in disk.h) — must match the extern "C" defs.
         fn DiskReadFailurePredictStatus(

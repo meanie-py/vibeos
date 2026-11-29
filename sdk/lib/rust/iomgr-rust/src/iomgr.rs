@@ -192,7 +192,7 @@ extern "C" {
 }
 
 #[cfg(target_arch = "aarch64")]
-extern "C" {
+extern "system" {
     static mut Arm64UartKernelBase: PVOID;
     fn Arm64UartPutChar(c: u8);
 }

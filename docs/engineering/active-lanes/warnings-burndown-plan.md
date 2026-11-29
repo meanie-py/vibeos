@@ -77,9 +77,20 @@ not(x86) block is "C". The 23 shadowed labels: imm32 win3.rs was a REAL fall-thr
 and ipconfig were harmless stacks, collapsed. The census now ranks shadowed_label,
 asm_sub_register and unsupported_calling_conventions as LOGIC. clashing_extern left: win32k 209
 (mostly width-equal type spellings), ntoskrnl 50 (64-bit ABI-string only: every i386 copy
-is correctly cfg'd fastcall), + 21 smaller crates.
+is correctly cfg'd fastcall), + ~17 smaller crates (winspool 6, config 6, kdbg 5, kd64 5, ...).
 
-**Next on resume:** check batches 216/217/218's verdicts, then LOGIC (clashing_extern, unused_assignments 371 -- C-faithful mostly, see weekend 1), then NOISE by volume (unused_unsafe 511, unused_imports 455,
+**Rest of 2026-11-29 (all sent; 210-219 LANDED, 224/225/226 queued at park).**
+path_statements 31 -> 0 (win32k: three stubs' UNIMPLEMENTED DbgPrint had been dropped);
+the small LOGIC lints (unused_comparisons, useless_ptr_null_checks, while_true,
+no_mangle_generic_items, fn-pointer compares) -> 0, all C-faithful; clashing_extern in
+disk + mountmgr (29) and usbport + iomgr (21) -> 0. Tools for the next crate, in
+`~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py src canon 'SYM=module,...'`
+(a home per symbol; placeholder homes like NTKDDK are sed'd to ntkrnl_sys paths after),
+`ptr_cast_fix.py` (pointer casts + same-width sign casts from rustc JSON),
+`crate_fix_loop.sh <worktree> <crate>`. Gotcha: a `#[cfg(..)]` line with a trailing
+`// comment` is invisible to scan_cc_mismatch's cfg capture -- comment above it.
+
+**Next on resume:** check batches 224/225/226's verdicts, then LOGIC (clashing_extern, unused_assignments 371 -- C-faithful mostly, see weekend 1), then NOISE by volume (unused_unsafe 511, unused_imports 455,
 dead_code 123). Scratch tools for this weekend, in
 `~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
 externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from

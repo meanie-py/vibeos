@@ -268,12 +268,19 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     r["arch"] = json!("arm64-fex");
     Ok(r)
 }
+/// CPUs the gate's conformance lanes boot with (the smoke lanes' `--smp 2`, gate_run.rs submit).
+pub const CONFORMANCE_SMP: &str = "2";
 pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
     let arch = s(a, "arch", "");
     let start = Instant::now();
-    let baseline = repo.join(format!("tools/conformance-baseline/{arch}/kmtest.txt"));
+    // The gate runs conformance at --smp 2 on every arch, like every smoke lane: at one CPU an
+    // arm64 0x19 under the kmtest sweep was invisible to every gate stage (batch 214), and an
+    // smp>1 run ratchets against kmtest-smp2.txt, not kmtest.txt.
+    let baseline = repo.join(format!(
+        "tools/conformance-baseline/{arch}/kmtest-smp{CONFORMANCE_SMP}.txt"
+    ));
     if !baseline.is_file() {
         return Ok(
             json!({"arch":format!("conf:{arch}"),"verdict":"FAIL","classification":"CONFORMANCE_NO_BASELINE","ok":false,"retryable":false,"seconds":0.,"run_dir":root,"salient":format!("no baseline at {}",baseline.display())}),
@@ -289,7 +296,9 @@ pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
             "--arch",
             arch,
             "--gate",
-            "--no-build"
+            "--no-build",
+            "--smp",
+            CONFORMANCE_SMP
         ]),
         env(a),
         Value::Null,
