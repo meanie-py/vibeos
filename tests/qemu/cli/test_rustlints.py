@@ -440,7 +440,7 @@ def test_native_binary_rechecks_baseline_without_reextracting(tmp_path):
     assert _native_binary(tmp_path, "scan_self_recursive")["returncode"] == 1
     baseline = tmp_path / "tools/lint-baseline/scan_self_recursive.txt"
     baseline.parent.mkdir(parents=True)
-    baseline.write_text("fixture.exe: loop\n")
+    baseline.write_text("amd64\tfixture.exe: loop\n")  # entries carry their arch
     assert _native_binary(tmp_path, "scan_self_recursive")["returncode"] == 0
     assert calls.read_text() == "x"
     baseline.write_text("")
