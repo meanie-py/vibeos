@@ -373,14 +373,19 @@ def test_a_com_class_virtual_dtor_without_a_vtable_of_ours_deletes_statically():
     assert "drop_in_place(p)" in delete and "__vtbl" not in delete
 
 
-def test_the_same_dtor_with_a_module_subclass_still_fails_loud():
+def test_the_same_dtor_with_a_module_subclass_dispatches_through_a_table_of_its_own():
+    # shlwapi's CBasePropertyBag (COM bases only, virtual dtor, `delete this`) under
+    # CMemPropertyBag/CRegPropertyBag: this used to fail loud. The base now owns a `__vtbl`
+    # holding only the destructor, and the subclass's delete dispatches through it.
     m = _with_virtual_dtor(_model())
     d = ClassModel("CY", "CY", "class", "x.cpp", polymorphic=True)
     d.bases = [Base("CX", "public")]
     _assign_names(d)
     m.classes[d.qualified] = d
-    with pytest.raises(cpp_app.CppAppError, match="virtual destructor but no vtable"):
-        cpp_app.render_classes(m, frozenset(), _ISLAND)
+    rs = cpp_app.render_classes(m, frozenset(), _ISLAND)
+    delete = next(ln for ln in rs.splitlines() if ln.startswith("pub unsafe fn CY__delete"))
+    assert "__vtbl" in delete
+    assert "pub static CY__VTBL_b0: CX__vtbl" in rs
 
 
 def test_pragma_pack_follows_pshpack_and_pragma_stacks():
@@ -500,3 +505,91 @@ def test_a_crtp_base_com_map_moves_to_the_class_it_names():
     m.classes = {"CCommonFolder_CX": base, "CX": derived}
     assert cpp_app.inherit_crtp_com_maps(m) == ["CX"]
     assert derived.com_map is not None and base.com_map is None
+
+
+_TWO_IFACE_ISLAND = """
+#[repr(C)]
+pub struct IAVtbl {
+    pub QueryInterface: ::core::option::Option<
+        unsafe extern "system" fn(
+            This: *mut IA,
+            riid: REFIID,
+            ppvObject: *mut *mut ::core::ffi::c_void,
+        ) -> HRESULT,
+    >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IA) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IA) -> ULONG>,
+    pub Read: ::core::option::Option<unsafe extern "system" fn(This: *mut IA, a: ULONG) -> HRESULT>,
+}
+#[repr(C)]
+pub struct IBVtbl {
+    pub QueryInterface: ::core::option::Option<
+        unsafe extern "system" fn(
+            This: *mut IB,
+            riid: REFIID,
+            ppvObject: *mut *mut ::core::ffi::c_void,
+        ) -> HRESULT,
+    >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IB) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IB) -> ULONG>,
+    pub Read: ::core::option::Option<
+        unsafe extern "system" fn(This: *mut IB, a: ULONG, b: ULONG) -> HRESULT,
+    >,
+}
+"""
+
+
+def _propbag_model():
+    """shlwapi's propbag.cpp shape: CBasePropertyBag implements IA (IPropertyBag, Read/1) and
+    IB (IPropertyBag2, Read/2) with a hand-written IUnknown, defines only IB's Read, and has
+    a virtual destructor; CMemPropertyBag derives from it and defines IA's Read."""
+    b = ClassModel("CB", "CB", "class", "x.cpp", polymorphic=True)
+    b.bases = [Base("IA", "public"), Base("IB", "public")]
+    body = {"body": ("x.cpp", 0, 1), "lowered": "{ 0 }"}
+    b.methods = [
+        Method(
+            "QueryInterface",
+            "method",
+            [Param("riid", "REFIID"), Param("ppvObject", "void **")],
+            "HRESULT",
+            virtual=True,
+            **body,
+        ),
+        Method("AddRef", "method", [], "ULONG", virtual=True, **body),
+        Method("Release", "method", [], "ULONG", virtual=True, **body),
+        Method(
+            "Read",
+            "method",
+            [Param("a", "ULONG"), Param("b", "ULONG")],
+            "HRESULT",
+            virtual=True,
+            **body,
+        ),
+        Method("~CB", "dtor", [], "", virtual=True, body=("x.cpp", 0, 1), lowered="{}"),
+    ]
+    _assign_names(b)
+    d = ClassModel("CD", "CD", "class", "x.cpp", polymorphic=True)
+    d.bases = [Base("CB", "public")]
+    d.methods = [Method("Read", "method", [Param("a", "ULONG")], "HRESULT", virtual=True, **body)]
+    _assign_names(d)
+    m = ModuleModel()
+    m.classes[b.qualified] = b
+    m.classes[d.qualified] = d
+    return m
+
+
+def test_an_overload_across_interfaces_goes_to_its_own_arity_and_derived_overrides_are_installed():
+    rs = cpp_app.render_classes(_propbag_model(), frozenset(), _TWO_IFACE_ISLAND)
+    thunk = {
+        ln.split("fn ", 1)[1].split("(", 1)[0]: ln
+        for ln in rs.splitlines()
+        if ln.startswith('unsafe extern "system" fn ')
+    }
+    # The base leaves IA::Read to its subclass: pure there, never its 2-arg Read.
+    assert "cpp_pure_virtual_call" in thunk["CB__IA_Read"]
+    assert ".Read(a, b)" in thunk["CB__IB_Read"]
+    # The subclass re-points the base subobject's IA table at its own 1-arg Read, and its IB
+    # table reaches the base's 2-arg Read rather than padding its own.
+    assert ".Read(a)" in thunk["CD____base0___base0_IA_Read"]
+    assert ".__base0.Read(a, b)" in thunk["CD____base0___base1_IB_Read"]
+    assert "(*this).__base0.__base0.lpVtbl = &CD____base0___base0_IA_VTBL" in rs
