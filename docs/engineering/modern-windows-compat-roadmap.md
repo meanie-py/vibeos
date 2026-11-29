@@ -964,7 +964,10 @@ Ruled out on the way, each by a probe measured against Windows 11:
 `CreateProcess` applies `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` (2026-11-22): a child
 inherits only the listed handles, and the list's error cases match Windows 11 (hostapps
 `inhlist`, `inhlist.win11.txt`; kernel32 stages the list, ob-rust `inherit_list.rs` filters
-inheritance). Still owed: `PARENT_PROCESS` (`kernel32-rust/src/proc_create.rs`).
+inheritance). `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is applied too (2026-11-29): the child
+records the given process as parent and inherits ITS handles (hostapps `ppid`). Still owed:
+the two combined, where the list should presumably be read in the parent's handle table, and
+the Windows columns `ppid.win11.txt` and inhlist's `same=` (winref is down, see winref.md).
 
 ### Rung 2 status (2026-11-06): pages over the network
 
