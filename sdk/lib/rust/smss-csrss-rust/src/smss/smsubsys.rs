@@ -948,22 +948,22 @@ pub unsafe extern "system" fn SmpLoadSubSystemsForMuSession(
             InitialCommand,
             DEBUGGER.as_ptr(),
             REG_SZ,
-            InitialCommandBuffer.as_mut_ptr() as PVOID,
+            (*&raw mut InitialCommandBuffer).as_mut_ptr() as PVOID,
             (core::mem::size_of::<[u16; 256]>() - (*InitialCommand).Length as usize) as ULONG,
             core::ptr::null_mut(),
         );
         if Status2 >= 0 && InitialCommandBuffer[0] != 0 {
             RtlStringCbCatW(
-                InitialCommandBuffer.as_mut_ptr(),
+                (*&raw mut InitialCommandBuffer).as_mut_ptr(),
                 core::mem::size_of::<[u16; 256]>(),
                 w!(" ").as_ptr() as *const u16,
             );
             RtlStringCbCatW(
-                InitialCommandBuffer.as_mut_ptr(),
+                (*&raw mut InitialCommandBuffer).as_mut_ptr(),
                 core::mem::size_of::<[u16; 256]>(),
                 (*InitialCommand).Buffer,
             );
-            RtlInitUnicodeString(InitialCommand, InitialCommandBuffer.as_ptr());
+            RtlInitUnicodeString(InitialCommand, (*&raw const InitialCommandBuffer).as_ptr());
         }
     }
 

@@ -2511,7 +2511,7 @@ pub unsafe extern "system" fn SmpLoadDataFromRegistry(InitialCommand: PUNICODE_S
     Status = RtlQueryRegistryValues(
         RTL_REGISTRY_CONTROL,
         wstr!("Session Manager\0"),
-        SmpRegistryConfigurationTable.as_mut_ptr(),
+        (*&raw mut SmpRegistryConfigurationTable).as_mut_ptr(),
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );

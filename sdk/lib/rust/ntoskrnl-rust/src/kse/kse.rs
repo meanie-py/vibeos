@@ -525,8 +525,8 @@ pub unsafe extern "system" fn KseInitialize(BootPhase: ULONG, LoaderBlock: PLOAD
         }
 
         KseEngine.State = KSE_STATE_INITIALIZED;
-        InitializeListHead(&mut KseEngine.ProvidersListHead);
-        InitializeListHead(&mut KseEngine.ShimmedDriversListHead);
+        InitializeListHead(&raw mut KseEngine.ProvidersListHead);
+        InitializeListHead(&raw mut KseEngine.ShimmedDriversListHead);
         KseEngine.KseCallbackRoutines.KseGetIoCallbacksRoutine = Some(
             KseGetIoCallbacks as unsafe extern "system" fn(PDRIVER_OBJECT) -> PKSE_DRIVER_IO_CALLBACKS,
         ) as PKSE_GET_IO_CALLBACKS;

@@ -285,7 +285,7 @@ pub unsafe extern "system" fn MmInitSystem(
 
     #[cfg(not(feature = "NEWCC"))]
     {
-        KeInitializeEvent(&mut MmWaitPageEvent, 1u32, 0u8);
+        KeInitializeEvent(&raw mut MmWaitPageEvent, 1u32, 0u8);
     }
 
     MmKernelAddressSpace = &mut (*(PsIdleProcess as *mut ntkrnl_sys::ddk::_EPROCESS)).Vm as *mut _ as PMMSUPPORT;
@@ -332,7 +332,7 @@ pub unsafe extern "system" fn MmInitSystem(
 
     MmInitBsmThread();
 
-    ExAcquireResourceExclusiveLite(&mut PsLoadedModuleResource as *mut _ as *mut ntkrnl_sys::ddk::_ERESOURCE, 1u8);
+    ExAcquireResourceExclusiveLite(&raw mut PsLoadedModuleResource as *mut _ as *mut ntkrnl_sys::ddk::_ERESOURCE, 1u8);
     ListEntry = (*core::ptr::addr_of!(PsLoadedModuleList)).Flink;
     while ListEntry != core::ptr::addr_of_mut!(PsLoadedModuleList) {
         DataTableEntry = CONTAINING_RECORD(
@@ -345,7 +345,7 @@ pub unsafe extern "system" fn MmInitSystem(
 
         ListEntry = (*ListEntry).Flink;
     }
-    ExReleaseResourceLite(&mut PsLoadedModuleResource as *mut _ as *mut ntkrnl_sys::ddk::_ERESOURCE);
+    ExReleaseResourceLite(&raw mut PsLoadedModuleResource as *mut _ as *mut ntkrnl_sys::ddk::_ERESOURCE);
 
     1u8
 }

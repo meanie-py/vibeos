@@ -1452,7 +1452,7 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
             );
             if NT_SUCCESS(status) {
                 ClasspScanForSpecialInRegistry(fdo_extension);
-                ClassScanForSpecial(fdo_extension, ClassBadItems.as_mut_ptr(), Some(ClasspScanForClassHacks));
+                ClassScanForSpecial(fdo_extension, (*&raw mut ClassBadItems).as_mut_ptr(), Some(ClasspScanForClassHacks));
 
                 let mut t: ULONG = CLASS_PERF_RESTORE_MINIMUM;
                 ClassGetDeviceParameter(

@@ -164,10 +164,10 @@ pub unsafe extern "C" fn ClassFindInternalGuid(Guid: *const ::core::ffi::c_void,
         }
     }
 
-    while i < wmiClassGuids.len() {
+    while i < (*&raw const wmiClassGuids).len() {
         if IsEqualGUID(
             Guid as *const _GUID,
-            &(*(wmiClassGuids.as_mut_ptr().add(i))).Guid as *const _,
+            &(*((*&raw mut wmiClassGuids).as_mut_ptr().add(i))).Guid as *const _,
         ) {
             *GuidIndex = i as u32;
             return 1u8;
@@ -347,7 +347,7 @@ pub unsafe extern "system" fn ClassSystemControl(
             if NT_SUCCESS(status) {
                 let guidList = (*classWmiInfo).GuidRegInfo;
                 let guidCount = if guidList.is_null() { 0 } else { (*classWmiInfo).GuidCount } as usize
-                    + wmiClassGuids.len();
+                    + (*&raw const wmiClassGuids).len();
                 let nameOffset =
                     (core::mem::size_of::<WMIREGINFO>() + guidCount * core::mem::size_of::<WMIREGGUIDW>()) as ULONG;
 
@@ -404,7 +404,7 @@ pub unsafe extern "system" fn ClassSystemControl(
                     }
                     // Fill internal class guids
                     i = 0;
-                    while i < wmiClassGuids.len() as u32 {
+                    while i < (*&raw const wmiClassGuids).len() as u32 {
                         let wmiRegGuid = (*wmiRegInfo).WmiRegGuid.as_mut_ptr();
                         wmiRegGuid.offset((i + (*classWmiInfo).GuidCount) as isize).write(WMIREGGUIDW {
                             Guid: wmiClassGuids[i as usize].Guid,

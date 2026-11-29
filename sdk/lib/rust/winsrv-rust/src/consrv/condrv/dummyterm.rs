@@ -127,7 +127,7 @@ static mut DummyVtbl: TERMINAL_VTBL = TERMINAL_VTBL {
 };
 
 pub(crate) unsafe fn InitDummyVtblIfNeeded() {
-    if DummyVtbl.InitTerminal.is_some() {
+    if (*&raw const DummyVtbl.InitTerminal).is_some() {
         return;
     }
     DummyVtbl = TERMINAL_VTBL {

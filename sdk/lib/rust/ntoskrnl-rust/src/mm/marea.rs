@@ -152,7 +152,7 @@ unsafe fn MmInsertMemoryArea(
     } else {
         if MiRosKernelVadRootInitialized == 0 {
             MiRosKernelVadRoot.BalancedRoot.u1.Parent = core::ptr::addr_of_mut!(MiRosKernelVadRoot.BalancedRoot) as *mut ntkrnl_sys::ddk::_MMADDRESS_NODE;
-            MiRosKernelVadRoot.set_Unused(1);
+            (*&raw mut MiRosKernelVadRoot).set_Unused(1);
             MiRosKernelVadRootInitialized = 1;
         }
         

@@ -97,7 +97,7 @@ pub static mut ConSrvTermVtbl: TERMINAL_VTBL = TERMINAL_VTBL {
 };
 
 pub(crate) unsafe fn InitConSrvTermVtblIfNeeded() {
-    if ConSrvTermVtbl.InitTerminal.is_some() {
+    if (*&raw const ConSrvTermVtbl.InitTerminal).is_some() {
         return;
     }
     ConSrvTermVtbl = TERMINAL_VTBL {
@@ -165,7 +165,7 @@ pub(crate) unsafe fn ConSrvLoadFrontEnd(
     let mut i: ULONG;
 
     i = 0;
-    while i < (core::mem::size_of_val(&FrontEndLoadingMethods) / core::mem::size_of::<(
+    while i < (core::mem::size_of_val(&*&raw const FrontEndLoadingMethods) / core::mem::size_of::<(
         [CHAR; 80],
         FRONTEND_LOAD,
         FRONTEND_UNLOAD,

@@ -556,7 +556,7 @@ pub unsafe extern "system" fn HalpReadPCIConfig(
                 Buffer as *mut u8,
                 Offset,
                 Length,
-                PCIConfigHandler.ConfigRead.as_ptr(),
+                (*&raw const PCIConfigHandler.ConfigRead).as_ptr(),
             );
         }
     }
@@ -582,7 +582,7 @@ pub unsafe extern "system" fn HalpWritePCIConfig(
                 Buffer as *mut u8,
                 Offset,
                 Length,
-                PCIConfigHandler.ConfigWrite.as_ptr(),
+                (*&raw const PCIConfigHandler.ConfigWrite).as_ptr(),
             );
         }
     }

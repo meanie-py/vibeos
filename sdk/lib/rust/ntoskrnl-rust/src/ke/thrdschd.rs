@@ -598,7 +598,7 @@ unsafe fn KiSelectNextThreadImpl(Prcb: PKPRCB) -> PKTHREAD {
     Thread = KiSelectReadyThread(0, Prcb);
     if Thread.is_null() {
         let idle_thread = (*Prcb).IdleThread;
-        InterlockedOrSetMember!(&mut KiIdleSummary, (*Prcb).SetMember);
+        InterlockedOrSetMember!(&raw mut KiIdleSummary, (*Prcb).SetMember);
         (*Prcb).IdleSchedule = 1u8;
         idle_thread
     } else {
@@ -673,7 +673,7 @@ unsafe fn KiSwapThreadImpl(
             #[cfg(feature = "smp")]
             ntkrnl_sys::inline::ke::rq_inflight_unmark(NextThread);
         } else {
-            InterlockedOrSetMember!(&mut KiIdleSummary, (*Prcb).SetMember);
+            InterlockedOrSetMember!(&raw mut KiIdleSummary, (*Prcb).SetMember);
             NextThread = (*Prcb).IdleThread;
             (*Prcb).CurrentThread = NextThread;
             *kt_State(NextThread) = Running;
