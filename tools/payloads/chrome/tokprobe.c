@@ -23,6 +23,17 @@ static void report(const char *what, BOOL ok)
         fails++;
 }
 
+/* The token's integrity level, S-1-16-<rid>, or -1. */
+static long level(HANDLE tok)
+{
+    BYTE buf[64];
+    DWORD need = 0;
+    if (!GetTokenInformation(tok, TokenIntegrityLevel, buf, sizeof buf, &need))
+        return -1;
+    PSID sid = ((TOKEN_MANDATORY_LABEL *)buf)->Label.Sid;
+    return (long)*GetSidSubAuthority(sid, *GetSidSubAuthorityCount(sid) - 1);
+}
+
 static void *query(HANDLE tok, TOKEN_INFORMATION_CLASS c, const char *what)
 {
     DWORD need = 0;
@@ -44,6 +55,9 @@ int main(void)
     TOKEN_GROUPS *groups = query(tok, TokenGroups, "GetTokenInformation(TokenGroups)");
     TOKEN_USER *user = query(tok, TokenUser, "GetTokenInformation(TokenUser)");
     query(tok, TokenIntegrityLevel, "GetTokenInformation(TokenIntegrityLevel)");
+    long own = level(tok);
+    printf("[TOKPROBE] process integrity level 0x%lx\n", own);
+    report("process token is Medium or above", own >= 0x2000);
     query(tok, TokenLogonSid, "GetTokenInformation(TokenLogonSid)");
     query(tok, TokenDefaultDacl, "GetTokenInformation(TokenDefaultDacl)");
 
@@ -99,6 +113,13 @@ int main(void)
         TOKEN_MANDATORY_LABEL tml = { { low, SE_GROUP_INTEGRITY } };
         report("restricted: SetTokenInformation(TokenIntegrityLevel=Low)",
                SetTokenInformation(r, TokenIntegrityLevel, &tml, sizeof tml + GetLengthSid(low)));
+        report("restricted: TokenIntegrityLevel reads back Low", level(r) == 0x1000);
+        report("process token keeps its own level", level(tok) == own);
+        PSID sys = NULL;
+        ConvertStringSidToSidA("S-1-16-16384", &sys);
+        TOKEN_MANDATORY_LABEL up = { { sys, SE_GROUP_INTEGRITY } };
+        BOOL raised = SetTokenInformation(r, TokenIntegrityLevel, &up, sizeof up + GetLengthSid(sys));
+        report("restricted: raising Low to System is refused", !raised || own == 0x4000);
         HANDLE imp = NULL;
         report("restricted: DuplicateTokenEx(SecurityImpersonation)",
                DuplicateTokenEx(r, TOKEN_ALL_ACCESS, NULL, SecurityImpersonation, TokenImpersonation, &imp));
