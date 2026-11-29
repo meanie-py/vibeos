@@ -27,6 +27,12 @@
 #                               # come from L too, so cmake-off cells boot as themselves;
 #                               # no payloads, and VIBEOS_FEX=1 is refused (its guests are
 #                               # picked from build dirs, which the list does not describe).
+#   ./mkramdisk.sh --fex-out-dir D
+#                               # FEX media: VIBEOS_FEX=1 from build-arm64 as plain mode,
+#                               # into D/ramdisk.img + D/boot.img (+ D/mastered-from.json),
+#                               # touching neither build-arm64/boot nor qemu/*.img. STRICT:
+#                               # every guest or CPU layer plain mode would skip fails it.
+#                               # Boot it with VIBEOS_ARM64_MEDIA_DIR=D (repo-relative).
 #
 # Build first with `./vibeos-cli build --arch arm64` (it builds `livecd`).
 
@@ -53,6 +59,19 @@ STAGE_DIR="$BUILD_DIR/boot/ramdisk"
 
 MEDIA_LST=""
 OUT_DIR=""
+FEX_OUT_DIR=""
+# --fex-out-dir is STRICT: its media is what the gate's ladder:arm64-fex stage grades,
+# and a guest or CPU layer skipped there would be a rung graded on a run that cannot
+# pass, or not graded at all. Plain mode keeps every skip below a warning.
+FEX_STRICT=""
+fex_soft() {
+    local line
+    for line in "$@"; do echo "[!] $line"; done
+    if [ -n "$FEX_STRICT" ]; then
+        echo "[!] --fex-out-dir is strict: refusing to master incomplete FEX media"
+        exit 1
+    fi
+}
 UP=""    # --up: boot-select the UP entry. The MP pair is the DEFAULT (2026-09-12);
          # this is the only way to get a UP boot, and nothing automated should use it.
 
@@ -94,8 +113,11 @@ while [ $# -gt 0 ]; do
         --out-dir)
             OUT_DIR="$2"; shift
             ;;
+        --fex-out-dir)
+            FEX_OUT_DIR="$2"; shift
+            ;;
         --help|-h)
-            sed -n '2,31p' "$0"
+            sed -n '2,37p' "$0"
             exit 0
             ;;
         *)
@@ -108,6 +130,39 @@ done
 
 CSRSS_SRC="$BUILD_DIR/subsystems/csr/csrss/csrss.exe"
 LST_DIR="$BUILD_DIR/boot"
+if [ -n "$FEX_OUT_DIR" ]; then
+    if [ -n "$MEDIA_LST$OUT_DIR" ]; then
+        echo "[!] --fex-out-dir cannot combine with --lst/--out-dir"
+        exit 1
+    fi
+    export VIBEOS_FEX=1
+    FEX_STRICT=1
+    mkdir -p "$FEX_OUT_DIR"
+    FEX_OUT_DIR="$(cd "$FEX_OUT_DIR" && pwd)"
+    case "$FEX_OUT_DIR/" in
+        "$BUILD_DIR"/boot/*|"$QEMU_DIR/")
+            echo "[!] --fex-out-dir $FEX_OUT_DIR would overwrite the plain media or its staging"
+            exit 1
+            ;;
+    esac
+    STAMP="$BUILD_DIR/.vibeos-build-stamp.json"
+    if [ ! -f "$STAMP" ]; then
+        echo "[!] --fex-out-dir: no build stamp ($STAMP). Run: ./vibeos-cli build --arch arm64"
+        exit 1
+    fi
+    # Read now, not at the end: a build finishing while this runs must not get its
+    # stamp vouching for media laid out from the build before it.
+    STAMP_SHA="$(sha256sum "$STAMP" | cut -d' ' -f1)"
+    LST_DIR="$FEX_OUT_DIR"
+    STAGE_DIR="$FEX_OUT_DIR/ramdisk"
+    STRIP_CACHE="$FEX_OUT_DIR/stripped"
+    RAMDISK_IMG_FINAL="$FEX_OUT_DIR/ramdisk.img"
+    BOOT_IMG_FINAL="$FEX_OUT_DIR/boot.img"
+    RAMDISK_IMG="$FEX_OUT_DIR/.ramdisk.img.partial-$$"
+    BOOT_IMG="$FEX_OUT_DIR/.boot.img.partial-$$"
+    # The images about to be replaced must not outlive a failed master looking current.
+    rm -f "$RAMDISK_IMG_FINAL" "$BOOT_IMG_FINAL" "$FEX_OUT_DIR/mastered-from.json"
+fi
 if [ -n "$MEDIA_LST$OUT_DIR" ]; then
     if [ -z "$MEDIA_LST" ] || [ -z "$OUT_DIR" ]; then
         echo "[!] --lst and --out-dir go together"
@@ -189,8 +244,8 @@ if [ -f "$WOW64FEX_DEFAULT" ]; then
     echo "[*] staging libwow64fex.dll into system32 (FEX CPU layer, default-on)"
     echo "reactos/system32/libwow64fex.dll=$WOW64FEX_DEFAULT" >> "$OVERLAY_LST"
 else
-    echo "[!] FEX CPU layer MISSING ($WOW64FEX_DEFAULT) — this image has NO 32-bit"
-    echo "    support at all. Build it with: tools/fex/build-fex.sh"
+    fex_soft "FEX CPU layer MISSING ($WOW64FEX_DEFAULT) — this image has NO 32-bit" \
+             "    support at all. Build it with: tools/fex/build-fex.sh"
 fi
 
 # The x86-64 CPU layer (BTCpu64, docs/engineering/wow64-x64-guest-design.md
@@ -202,8 +257,8 @@ if [ -f "$WOWX64FEX_DEFAULT" ]; then
     echo "[*] staging libwowx64fex.dll into system32 (x86-64 CPU layer, default-on)"
     echo "reactos/system32/libwowx64fex.dll=$WOWX64FEX_DEFAULT" >> "$OVERLAY_LST"
 else
-    echo "[!] x86-64 CPU layer MISSING ($WOWX64FEX_DEFAULT) — this image cannot run"
-    echo "    x64 apps. Build it with: tools/fex/build-fex.sh && tools/fex/build-hello-compute.sh"
+    fex_soft "x86-64 CPU layer MISSING ($WOWX64FEX_DEFAULT) — this image cannot run" \
+             "    x64 apps. Build it with: tools/fex/build-fex.sh && tools/fex/build-hello-compute.sh"
 fi
 
 # fexcachegen64.exe turns the code maps that CPU layer writes into FEX code caches (only with
@@ -215,8 +270,8 @@ if [ -f "$WOWX64FEX_DEFAULT" ]; then
     if [ -f "$FEXCACHEGEN64_DEFAULT" ]; then
         echo "reactos/fex-emu/fexcachegen64.exe=$FEXCACHEGEN64_DEFAULT" >> "$OVERLAY_LST"
     else
-        echo "[!] FEX code cache generator MISSING ($FEXCACHEGEN64_DEFAULT): x64 code caches"
-        echo "    cannot be built on this image. Build it with: tools/fex/build-hello-compute.sh"
+        fex_soft "FEX code cache generator MISSING ($FEXCACHEGEN64_DEFAULT): x64 code caches" \
+                 "    cannot be built on this image. Build it with: tools/fex/build-hello-compute.sh"
     fi
 fi
 
@@ -291,7 +346,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging hello64.exe (x86-64 guest, BTCpu64 M1)"
             mcopy -o -i "$RAMDISK_IMG" "$HELLO64" ::/reactos/system32/hello64.exe
         else
-            echo "[!] VIBEOS_FEX=1: hello64.exe not built ($HELLO64) — x86-64 guest skipped"
+            fex_soft "VIBEOS_FEX=1: hello64.exe not built ($HELLO64) — x86-64 guest skipped"
         fi
         # BTCpu64 M2: the x86-64 guest's own system DLLs — amd64 ntdll and the
         # whole import closure of a stock amd64 GUI app, out of build-amd64,
@@ -327,7 +382,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
                 if [ -f "$PROJECT_DIR/build-fex-hello/$G.exe" ]; then
                     mcopy -o -i "$RAMDISK_IMG" "$PROJECT_DIR/build-fex-hello/$G.exe" "::/reactos/system32/$G.exe"
                 else
-                    echo "[!] VIBEOS_FEX=1: $G.exe not built — that x86-64 rung will no-op"
+                    fex_soft "VIBEOS_FEX=1: $G.exe not built — that x86-64 rung will no-op"
                 fi
             done
             # spawn64's native helper (rung 13): the arm64 build, under the
@@ -335,11 +390,11 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             if [ -f "$PROJECT_DIR/build-fex-hello/xinject-arm64.exe" ]; then
                 mcopy -o -i "$RAMDISK_IMG" "$PROJECT_DIR/build-fex-hello/xinject-arm64.exe" "::/reactos/system32/xinject.exe"
             else
-                echo "[!] VIBEOS_FEX=1: xinject-arm64.exe not built — spawn64 rung 13 will fail"
+                fex_soft "VIBEOS_FEX=1: xinject-arm64.exe not built — spawn64 rung 13 will fail"
             fi
         else
-            echo "[!] VIBEOS_FEX=1: no build-amd64 ($TESTGUI64) — x86-64 guests that import"
-            echo "[!]   anything (all but hello64) will fail at their first DLL. Build amd64 first."
+            fex_soft "VIBEOS_FEX=1: no build-amd64 ($TESTGUI64) — x86-64 guests that import" \
+                     "  anything (all but hello64) will fail at their first DLL. Build amd64 first."
         fi
         WOW64PROBE="${VIBEOS_WOW64PROBE_EXE:-$PROJECT_DIR/build-fex-hello/wow64probe.exe}"
         NTDLL32="${VIBEOS_NTDLL32:-$PROJECT_DIR/build-i386/dll/ntdll/ntdll.dll}"
@@ -349,7 +404,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$NTDLL32" ::/reactos/syswow64/ntdll.dll
         else
-            echo "[!] VIBEOS_FEX=1: wow64probe not staged ($WOW64PROBE / $NTDLL32 missing) — Phase B probe skipped"
+            fex_soft "VIBEOS_FEX=1: wow64probe not staged ($WOW64PROBE / $NTDLL32 missing) — Phase B probe skipped"
         fi
         # M3b: the guest loader always maps kernel32 (BaseThreadInitThunk et al).
         # \KnownDlls32 doesn't exist on arm64, so the loader falls back to the
@@ -363,7 +418,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             mcopy -o -i "$RAMDISK_IMG" "$KERNEL32_32" ::/reactos/syswow64/kernel32.dll
             mcopy -o -i "$RAMDISK_IMG" "$NTDLLVISTA32" ::/reactos/syswow64/ntdll_vista.dll
         else
-            echo "[!] VIBEOS_FEX=1: i386 kernel32/ntdll_vista missing ($KERNEL32_32 / $NTDLLVISTA32) — guest loader will stall at kernel32"
+            fex_soft "VIBEOS_FEX=1: i386 kernel32/ntdll_vista missing ($KERNEL32_32 / $NTDLLVISTA32) — guest loader will stall at kernel32"
         fi
         # M4/wow64win: the 32-bit GUI-DLL set for gui32.exe (gdi32 + user32 +
         # their import closure) — the guest loader pulls whatever the image
@@ -376,7 +431,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             mcopy -o -i "$RAMDISK_IMG" "$GDI32_32" ::/reactos/syswow64/gdi32.dll
             mcopy -o -i "$RAMDISK_IMG" "$USER32_32" ::/reactos/syswow64/user32.dll
         else
-            echo "[!] VIBEOS_FEX=1: i386 gdi32/user32 missing — gui32 guest will stall at import"
+            fex_soft "VIBEOS_FEX=1: i386 gdi32/user32 missing — gui32 guest will stall at import"
         fi
         # M11: the FULL SysWOW64 DLL set — the transitive import closure of the
         # stock i386 guest (testgui.exe), computed at stage time.
@@ -455,6 +510,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/gui32.exe (wow64win guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$GUI32" ::/reactos/syswow64/gui32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: gui32.exe not built ($GUI32) — that ladder rung will not run"
         fi
         # win32.exe — the M8 window-creation guest (winlogon TryStartWow64Win32).
         WIN32APP="${VIBEOS_WIN32_EXE:-$PROJECT_DIR/build-fex-hello/win32.exe}"
@@ -462,6 +519,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/win32.exe (M8 window guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$WIN32APP" ::/reactos/syswow64/win32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: win32.exe not built ($WIN32APP) — that ladder rung will not run"
         fi
         # marshal32.exe — the M18 marshaller-verification guest (winlogon
         # TryStartWow64Marshal): TBI/IOCP/monitor marshallers, self-verified.
@@ -470,6 +529,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/marshal32.exe (M18 marshaller guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$MARSHAL32" ::/reactos/syswow64/marshal32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: marshal32.exe not built ($MARSHAL32) — that ladder rung will not run"
         fi
         # file32.exe — the M10 file-I/O guest (winlogon TryStartWow64File).
         FILE32="${VIBEOS_FILE32_EXE:-$PROJECT_DIR/build-fex-hello/file32.exe}"
@@ -477,6 +538,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/file32.exe (M10 file-I/O guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$FILE32" ::/reactos/syswow64/file32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: file32.exe not built ($FILE32) — that ladder rung will not run"
         fi
         # async32.exe — the M15b overlapped-I/O guest (winlogon TryStartWow64Async):
         # kernel-side IO_STATUS_BLOCK32 completion oracle.
@@ -485,6 +548,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/async32.exe (M15b overlapped-I/O guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$ASYNC32" ::/reactos/syswow64/async32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: async32.exe not built ($ASYNC32) — that ladder rung will not run"
         fi
         # thread32.exe — the #64 threading guest (winlogon TryStartWow64Thread):
         # the per-thread WoW64 entry, driven here through FEX's BTCpu contract
@@ -496,6 +561,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/thread32.exe (#64 threading guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$THREAD32" ::/reactos/syswow64/thread32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: thread32.exe not built ($THREAD32) — that ladder rung will not run"
         fi
         # fault32.exe — the E5/E18 guest-SEH guest (winlogon TryStartWow64Fault):
         # a hardware AV caught by a raw fs:[0] handler with the LIVE faulting
@@ -508,6 +575,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/fault32.exe (E18 guest-SEH guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$FAULT32" ::/reactos/syswow64/fault32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: fault32.exe not built ($FAULT32) — that ladder rung will not run"
         fi
         # selfmod32.exe — the E17 runtime-codegen guest (winlogon
         # TryStartWow64Selfmod): the CPU layer's memory-notification contract.
@@ -518,6 +587,8 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/selfmod32.exe (E17 codegen guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$SELFMOD32" ::/reactos/syswow64/selfmod32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: selfmod32.exe not built ($SELFMOD32) — that ladder rung will not run"
         fi
         # reg32.exe and spawn32.exe — the last two PARITY guests, MISSING here
         # until 2026-09-19 while the x86 livecd staged them, so reg32 had NO
@@ -539,18 +610,24 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/reg32.exe (registry-view guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$REG32" ::/reactos/syswow64/reg32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: reg32.exe not built ($REG32) — that ladder rung will not run"
         fi
         SPAWN32="${VIBEOS_SPAWN32_EXE:-$PROJECT_DIR/build-fex-hello/spawn32.exe}"
         if [ -f "$SPAWN32" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/spawn32.exe (process-creation guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$SPAWN32" ::/reactos/syswow64/spawn32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: spawn32.exe not built ($SPAWN32) — that ladder rung will not run"
         fi
         APC32="${VIBEOS_APC32_EXE:-$PROJECT_DIR/build-fex-hello/apc32.exe}"
         if [ -f "$APC32" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/apc32.exe (user-APC guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$APC32" ::/reactos/syswow64/apc32.exe
+        else
+            fex_soft "VIBEOS_FEX=1: apc32.exe not built ($APC32) — that ladder rung will not run"
         fi
         # sqlite32.exe — a THIRD-PARTY stress guest (tools/stress/sqlite). The
         # other guests each probe one mechanism on purpose; this one is a large
@@ -585,7 +662,7 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$HELLO32" ::/reactos/syswow64/hello32.exe
         else
-            echo "[!] VIBEOS_FEX=1: hello32.exe missing ($HELLO32) — Phase C probe skipped"
+            fex_soft "VIBEOS_FEX=1: hello32.exe missing ($HELLO32) — Phase C probe skipped"
         fi
     else
         echo "[!] VIBEOS_FEX=1 but artifacts missing ($FEXPROBE / $UCRTBASE)."
@@ -650,6 +727,10 @@ mdir -i "$BOOT_IMG" -/ :: 2>&1 | grep -E '(\.EFI|\.efi|\.ini|\.img|bytes free)'
 
 mv -f "$RAMDISK_IMG" "$RAMDISK_IMG_FINAL"
 mv -f "$BOOT_IMG" "$BOOT_IMG_FINAL"
+if [ -n "$FEX_OUT_DIR" ]; then
+    # Last, so it exists only beside complete images (provenance.rs mastered_from_reasons).
+    printf '{"build_stamp_sha256": "%s"}\n' "$STAMP_SHA" > "$FEX_OUT_DIR/mastered-from.json"
+fi
 
 echo ""
 echo "[*] Done! Boot with: bash qemu/run.sh"

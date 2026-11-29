@@ -1338,6 +1338,12 @@ fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) ->
     let warm = !stamp.cold;
     let mut reasons = cohab_staleness_reasons(repo, arch, cfg, store)?;
     reasons.extend(cargo_link_staleness_reasons(repo, arch, cfg)?);
+    // Ahead of the unchanged-tree shortcut below: a rebuild with no source change
+    // rewrites the stamp, and media mastered from the build before it is stale then too.
+    let mastered_elsewhere = base_arch(arch) == "arm64" && in_override_media_dir(cfg)?;
+    if mastered_elsewhere {
+        reasons.extend(mastered_from_reasons(&build, &media));
+    }
     if git_fingerprint(repo, &[])? == stamp.git_fingerprint {
         return Ok(Staleness {
             fresh: reasons.is_empty(),
@@ -1387,7 +1393,7 @@ fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) ->
             }
         }
     }
-    if sha_file(&media) != stamp.boot_media_sha {
+    if !mastered_elsewhere && sha_file(&media) != stamp.boot_media_sha {
         reasons.push("boot media changed since stamp (rebuilt out of band?)".into());
     }
     if reasons.is_empty() {
@@ -1444,11 +1450,50 @@ fn external_media_problems(repo: &Path, arch: &str, image: &Path) -> Result<Vec<
     Ok(problems)
 }
 fn media_paths(repo: &Path, arch: &str, cfg: &Config) -> Vec<PathBuf> {
-    let mut paths = vec![repo.join(&cfg.boot_media_rel)];
+    let boot = repo.join(&cfg.boot_media_rel);
+    let mut paths = vec![boot.clone()];
     if base_arch(arch) == "arm64" {
-        paths.push(repo.join("qemu/ramdisk.img"));
+        // The ramdisk beside the boot image, never a fixed qemu/ramdisk.img: with
+        // VIBEOS_ARM64_MEDIA_DIR set, the fixed path was the plain media's, so a probe
+        // check would have passed on an image this boot never opens.
+        paths.push(boot.with_file_name("ramdisk.img"));
     }
     paths
+}
+/// Whether this media is the VIBEOS_ARM64_MEDIA_DIR override's. Only that media is
+/// judged by its sidecar: other arm64 media (conformance's media-manifest livecd) keep
+/// the stamp's sha check.
+fn in_override_media_dir(cfg: &Config) -> Result<bool> {
+    let dir = crate::arm64_media::dir().map_err(Error::new)?;
+    Ok(!crate::arm64_media::is_default(&dir)
+        && cfg.boot_media_rel == crate::arm64_media::boot_rel(&dir))
+}
+/// Media mastered outside qemu/ (`mkramdisk.sh --fex-out-dir`) is not what `build`
+/// stamped, so the stamp's media sha cannot vouch for it. Its sidecar names the build
+/// stamp it was mastered from; any later build rewrites that stamp, so a mismatch
+/// means the media predates the build it would be judged against.
+fn mastered_from_reasons(build: &Path, media: &Path) -> Vec<String> {
+    let dir = media.parent().unwrap_or(Path::new("."));
+    let sidecar = dir.join(crate::arm64_media::MASTERED_FROM);
+    let Ok(bytes) = fs::read(&sidecar) else {
+        return vec![format!(
+            "{} absent: media outside qemu/ is mastered with `qemu/mkramdisk.sh --fex-out-dir {}`",
+            sidecar.display(),
+            dir.display()
+        )];
+    };
+    let recorded = serde_json::from_slice::<Value>(&bytes)
+        .ok()
+        .and_then(|v| v["build_stamp_sha256"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    if recorded.is_empty() || recorded != sha_file(&build.join(STAMP_NAME)) {
+        return vec![format!(
+            "{} was mastered from another build of {}: master it again",
+            media.display(),
+            build.display()
+        )];
+    }
+    Vec::new()
 }
 fn count_in_file(path: &Path, needles: &[Vec<u8>]) -> Vec<u64> {
     let mut counts = vec![0; needles.len()];
@@ -1925,5 +1970,53 @@ mod index_copy_controls {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         let after = tree_content_hash(repo, &rust_scope()).unwrap();
         assert_ne!(before, after, "same-size edit missed by the tree hash");
+    }
+}
+#[cfg(test)]
+mod arm64_media_dir {
+    use super::*;
+    fn cfg(boot: &str) -> Config {
+        Config {
+            boot_media_rel: boot.into(),
+            staged_bins_rel: vec![],
+            needs_mkramdisk: true,
+        }
+    }
+    #[test]
+    fn the_ramdisk_is_read_beside_the_boot_image() {
+        let repo = Path::new("/r");
+        assert_eq!(
+            media_paths(repo, "arm64", &cfg("qemu/fex/boot.img")),
+            vec![repo.join("qemu/fex/boot.img"), repo.join("qemu/fex/ramdisk.img")]
+        );
+        assert_eq!(
+            media_paths(repo, "arm64", &cfg("qemu/boot.img"))[1],
+            repo.join("qemu/ramdisk.img")
+        );
+    }
+    #[test]
+    fn fex_media_must_name_the_current_build_stamp() {
+        let t = tempfile::tempdir().unwrap();
+        let build = t.path().join("build-arm64");
+        let dir = t.path().join("qemu/fex");
+        fs::create_dir_all(&build).unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        let media = dir.join("boot.img");
+        fs::write(&media, b"img").unwrap();
+        fs::write(build.join(STAMP_NAME), b"{\"ts\":1}").unwrap();
+        // No sidecar: never mastered by --fex-out-dir.
+        assert_eq!(mastered_from_reasons(&build, &media).len(), 1);
+        let sidecar = dir.join(crate::arm64_media::MASTERED_FROM);
+        let current = sha_file(&build.join(STAMP_NAME));
+        fs::write(&sidecar, json!({"build_stamp_sha256": current}).to_string()).unwrap();
+        assert!(mastered_from_reasons(&build, &media).is_empty());
+        // A rebuild rewrites the stamp: the media now predates the build.
+        fs::write(build.join(STAMP_NAME), b"{\"ts\":2}").unwrap();
+        let why = mastered_from_reasons(&build, &media);
+        assert!(why[0].contains("another build"), "{why:?}");
+        // An empty record never matches, even an absent stamp's empty sha.
+        fs::remove_file(build.join(STAMP_NAME)).unwrap();
+        fs::write(&sidecar, b"{\"build_stamp_sha256\": \"\"}").unwrap();
+        assert_eq!(mastered_from_reasons(&build, &media).len(), 1);
     }
 }
