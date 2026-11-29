@@ -90,18 +90,20 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     NtProtectVirtualMemory, was refused on the PEB's NoChange VAD. MM now applies the
     secured-VAD rules there, as Windows does. `jobprobe` repeats the broker's job and PEB
     steps. (Both diagnostics are on branch `graviton-diag-kill`.)
-11. **Sandboxed children die in user32 start-up** (open, next). A temporary launch log
-    (kernel32 `CreateProcessInternalW`, branch `graviton-diag-kill`) shows the browser
-    DOES launch renderers and the storage service, over and over (flags 0x8040c: suspended,
-    extended startup info), and each dies before it logs: `win32k clipboard.rs:192 Cannot
-    open winsta`, then `DllMain(user32.dll) returned FALSE -> STATUS_DLL_INIT_FAILED`, then
-    chrome_elf's DllMain fails too (run 20261129-105937-gTvK1S). These children start
-    on Chrome's alternate window station and desktop (`STARTUPINFO.lpDesktop`) under the
-    lockdown token. The GPU process and the unsandboxed network service live. Next: which
-    `ClientThreadSetupHelper` step fails (NtUserProcessConnect, RegisterClientPFN, ...) and
-    why the window station is not openable: its DACL against the restricted token, or the
-    handle the child gets. Windows lets a process start on such a station without
-    clipboard access.
+11. **Sandboxed children cannot open their alternate desktop** (open, next). The browser
+    launches renderers and the storage service over and over (flags 0x8040c); each dies in
+    user32 start-up. Pinned with temporary diagnostics (branch `graviton-diag-kill`, run
+    20261129-120903-Y8tAEw): user32's `NtUserProcessConnect` returns 0xC0000017 because
+    win32k's `IntResolveDesktop` fails with **STATUS_ACCESS_DENIED (0xC0000022)** on
+    `Service-0x0-3e7$\sbox_alternate_desktop_0xE40`; the `Cannot open winsta` clipboard line
+    is collateral. So: the access check of a sandboxed child opening Chrome's alternate
+    window station/desktop. On Windows the child does this while still impersonating its
+    INITIAL token (USER_RESTRICTED_SAME_ACCESS; the broker sets it on the suspended thread,
+    SetThreadToken), and Chrome's `window.cc` adds a DENY ACE for the RESTRICTED SID with a
+    specific mask on that desktop. Candidates, in order: win32k opening the objects with the
+    primary rather than the impersonation token; the cross-process impersonation the broker
+    set not being in effect; our restricted-token second pass or deny-ACE handling. A probe
+    that builds the same desktop + DACL + initial token and opens it is the next tool.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

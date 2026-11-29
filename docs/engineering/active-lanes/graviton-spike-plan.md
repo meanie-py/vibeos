@@ -16,12 +16,13 @@
 > commits: summary, payload serial logs, hang CPU state). TEMP diagnostics (`[STARVE]`,
 > `[CTXWAIT]`, RQ5A stamps) stay parked on branch `graviton-diag-ctxwait` @ `a09f763602a`,
 > not for landing. Next, in order:
-> 1. **Sandbox step 11, sandboxed children die in user32 start-up (alternate window station)** ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md)):
->    steps 4-10 done 2026-11-28/29 (labels and unenforced mitigations are NOT enforced; ACG
->    and strict handle checks are). Diagnostics that found step 10 are on branch
->    `graviton-diag-kill` (not for landing). Also: soak the netstack getsockname fix (the
->    dhcpcsvc deadlock; 0 hits in the runs since, count them). Owed: the access check's
->    no-write-up rule.
+> 1. **Sandbox step 11: sandboxed children get ACCESS_DENIED opening Chrome's alternate desktop**
+>    ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md), step 11 has the candidates and the
+>    next tool). Steps 4-10 landed 2026-11-28/29 (master `1cb50e1c7e8`; labels and unenforced
+>    mitigations are NOT enforced; ACG and strict handle checks are). Temporary diagnostics
+>    that found steps 10-11 are on branch `graviton-diag-kill` (not for landing). The dhcpcsvc
+>    deadlock is FIXED (netstack getsockname ABBA; 0 of 8 boots since). Owed: the access
+>    check's no-write-up rule.
 > 2. netstack BUGCHECK 0xA in the TCP receive bridge (registry entry; 1 in ~20 boots).
 > 3. RQ5A (smp-bringup's §9.56 guard): settle false positive vs. real double-link with a
 >    pre-`RemoveEntryList` neighbour check at the 9002 site; hand them a tested diff.
