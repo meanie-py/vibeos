@@ -57,7 +57,11 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
 **Owed, next first.**
 - locale.c:7064: GetThreadPreferredUILanguages(0, ...) with a short buffer; Windows reports
   the ID-form size (6) where we report the name form (7). Wine marks it todo_wine too; no
-  evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace.
+  evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace: the
+  probe is tools/payloads/hostapps/uilang.c (every flag set: size query, the list, the
+  size reported for short buffers). Run it on winref (research's go first: one VM at a time;
+  winref was being reinstalled 2026-11-29), save the output as uilang.win11.txt, and the
+  same exe runs in our guest through the hostapps payload (amd64).
 - IsValidNLSVersion is implemented (Wine's) but exported only at -version=0xA00+, so the
   5.2 payload skips it (and GetNLSVersionEx's half of test_GetNLSVersion); grade it at a
   0x600+ build. GetNLSVersion(Ex) now reports sortdefault.nls's NLSVERSION 0x00060305 and
