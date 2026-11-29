@@ -135,8 +135,22 @@ fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, stat
     }
 }
 
+fn publish_one(id: u64, ip: [u8; 4], port: u16) {
+    unsafe {
+        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
+        let t = &mut *ENDPOINTS.table.get();
+        if t.len() == t.capacity() {
+            // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
+            // rebuilds the table with room for every object.
+            return;
+        }
+        t.push((id, ip, port));
+    }
+}
+
 fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) {
-    let mut fresh: Vec<(u64, [u8; 4], u16)> = Vec::with_capacity(state.addrs.len() + state.conns.len());
+    // Spare capacity lets publish_one add new addresses without allocating under the lock.
+    let mut fresh: Vec<(u64, [u8; 4], u16)> = Vec::with_capacity(state.addrs.len() + state.conns.len() + 32);
     for id in state.addrs.iter().map(|a| a.id).chain(state.conns.iter().map(|c| c.id)) {
         if let Some((ip, port)) = local_endpoint(id, iface, sockets, state) {
             fresh.push((id, ip, port));
@@ -589,6 +603,11 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             // listener) left gpg-agent's 127.0.0.1:0 listener reporting port 0, so libassuan
             // wrote port 0 to the socket file and no client could reach the agent.
             let port = if port != 0 { port } else { ephemeral_port(state, id) };
+            // Published NOW, not at the end of the pump: a getsockname racing in after this
+            // pump took its inbox snapshot would otherwise go to the worker holding the FCB
+            // lock, while a receive on this address completes later in the same pump and
+            // needs that lock (the ABBA above, through a narrow window; rustconv-speedrun).
+            publish_one(id, ip, port);
             state.addrs.push(Addr {
                 id,
                 local_ip: ip,

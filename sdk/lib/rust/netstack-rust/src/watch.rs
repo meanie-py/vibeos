@@ -24,7 +24,8 @@ static WORKER: AtomicUsize = AtomicUsize::new(0);
 
 /// Called once by the worker thread itself.
 pub fn set_worker() {
-    WORKER.store(unsafe { ntkrnl_sys::ddk::KeGetCurrentThread() } as usize, Relaxed);
+    // An ETHREAD begins with its KTHREAD (Tcb); KeGetCurrentThread is not a driver export.
+    WORKER.store(unsafe { ntkrnl_sys::ddk::PsGetCurrentThread() } as usize, Relaxed);
 }
 
 #[inline]
