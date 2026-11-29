@@ -125,7 +125,8 @@ def arm64_media_dir() -> str:
     p = PurePosixPath(raw)
     if p.is_absolute() or ".." in p.parts:
         raise MediaDirError(
-            f"{ARM64_MEDIA_DIR_ENV}={raw!r} must be a directory relative to the repo root, inside it"
+            f"{ARM64_MEDIA_DIR_ENV}={raw!r} must be a directory relative to the repo root, "
+            "inside it"
         )
     return raw.rstrip("/")
 
