@@ -716,9 +716,11 @@ unsafe fn FatSearchDirectoryBufferForFile(
 
     let mut CurrentEntry: ULONG = 0;
     while CurrentEntry < EntryCount {
-        OurLfnDirEntry = *(DirectoryBuffer as PLFN_DIRENTRY);
+        // Write through LfnDirEntry/DirEntry, the pointers every read below uses: a direct
+        // store to the local would invalidate them (and the reads would be UB).
+        *LfnDirEntry = *(DirectoryBuffer as PLFN_DIRENTRY);
         FatSwapLFNDirEntry(LfnDirEntry);
-        OurDirEntry = *(DirectoryBuffer as PDIRENTRY);
+        *DirEntry = *(DirectoryBuffer as PDIRENTRY);
         FatSwapDirEntry(DirEntry);
 
         if (*DirEntry).FileName[0] == ((b'\0') as i8) {
@@ -888,8 +890,8 @@ unsafe fn FatXSearchDirectoryBufferForFile(
 
     CurrentEntry = 0;
     while CurrentEntry < EntryCount {
-        OurDirEntry = *(DirectoryBuffer as PFATX_DIRENTRY);
-        FatSwapFatXDirEntry(&mut OurDirEntry);
+        *DirEntry = *(DirectoryBuffer as PFATX_DIRENTRY); // through the pointer the reads use
+        FatSwapFatXDirEntry(DirEntry);
         if 0xff == (*DirEntry).FileNameSize {
             break;
         }
