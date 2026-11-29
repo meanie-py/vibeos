@@ -37,6 +37,7 @@ extern "C" {
     fn PipAllocateDeviceNode(Pdo: PDEVICE_OBJECT) -> PDEVICE_NODE;
     fn PiInsertDevNode(DeviceNode: PDEVICE_NODE, Parent: PDEVICE_NODE);
     fn PiSetDevNodeState(DeviceNode: PDEVICE_NODE, State: u32) -> u32;
+    fn PiSetDevNodeProblem(DeviceNode: PDEVICE_NODE, Problem: ULONG);
     fn PnpRootRegisterDevice(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS;
     fn PiQueueDeviceAction(DeviceObject: PDEVICE_OBJECT, Action: u32, Request: PVOID, Callback: PVOID);
     fn ExInitializeWorkItem(WorkItem: PWORK_QUEUE_ITEM, Routine: unsafe extern "system" fn(PVOID), Context: PVOID);
@@ -64,6 +65,10 @@ const DNF_HAS_BOOT_CONFIG: ULONG = 0x00000040;
 const DNF_NO_RESOURCE_REQUIRED: ULONG = 0x00000100;
 const DNF_ENUMERATED: ULONG = 0x00000010;
 const DeviceNodeStartPostWork: u32 = 0x307;
+const DeviceNodeInitialized: u32 = 0x302;
+const CONFIGFLAG_DISABLED: ULONG = 0x00000001;
+const CM_PROB_DISABLED: ULONG = 0x00000016;
+const STATUS_PLUGPLAY_NO_DEVICE: NTSTATUS = 0xC000025E_u32 as i32;
 const PiActionEnumDeviceTree: u32 = 0; // first enum value in _DEVICE_ACTION
 const DRVO_BUILTIN_DRIVER: u32 = 0x00000004;
 const REG_OPTION_NON_VOLATILE: ULONG = 0x00000000;
@@ -405,6 +410,29 @@ pub unsafe extern "system" fn IoReportDetectedDevice(
     }
 
     IopSetDeviceInstanceData(InstanceKey, DeviceNode);
+
+    // A detected device the user disabled stays disabled across boots, as one with a bus
+    // does in PiCallDriverAddDevice: its driver reports it again from DriverEntry on every
+    // boot, and the C started it every time, so a disable lasted until the next reboot.
+    // Windows refuses the report with STATUS_PLUGPLAY_NO_DEVICE. The node is kept, with no
+    // resources and CM_PROB_DISABLED, so Device Manager shows it and an enable
+    // (PiRestartDevice) walks it through the driver's AddDevice and START.
+    if crate::devaction::config_flags(InstanceKey) & CONFIGFLAG_DISABLED != 0 {
+        ZwClose(InstanceKey);
+        if !DeviceObject.is_null() && !(*DeviceObject).is_null() {
+            PnpRootRegisterDevice(*DeviceObject);
+        }
+        PiInsertDevNode(DeviceNode, IopRootDeviceNode);
+        (*DeviceNode).Flags |= DNF_MADEUP | DNF_ENUMERATED;
+        PiSetDevNodeState(DeviceNode, DeviceNodeInitialized);
+        PiSetDevNodeProblem(DeviceNode, CM_PROB_DISABLED);
+        // No driver is handed this PDO now, so nothing else would finish initializing it.
+        (*Pdo).Flags &= !ntkrnl_sys::driver_ddk::DO_DEVICE_INITIALIZING;
+        if !DeviceObject.is_null() {
+            *DeviceObject = core::ptr::null_mut();
+        }
+        return STATUS_PLUGPLAY_NO_DEVICE;
+    }
 
     if ResourceAssigned == 0u8 {
         Status = IopAssignDeviceResources(DeviceNode);

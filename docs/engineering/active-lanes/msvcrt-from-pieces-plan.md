@@ -1,35 +1,24 @@
 # msvcrt / ucrtbase from pieces — lane plan
 
-## RESUME HERE (parked 2026-11-22, Sunday wind-down)
+## RESUME HERE (2026-11-28)
 
-The lane's current stretch is sysfb PnP and, as of 11-22, the INSTALLED system, which no gate
-boots past Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`.
-Landed 11-21/22: `a3d73c0af8b` (sysfbprobe grades the root's Display class after pending
-installs drain), `4804d979d88` (setupapi `SetupDiSetClassInstallParamsA`,
-`SetupDiGetClassInstallParamsA/W`). Submitted 11-22: `ea53da3d775` (kernel: a zero-length user
-buffer is not probed; RegCopyTreeW failed 998 and services.exe EXITED on an installed system's
-first boot after setup), `39009c0c535` (userenv `LoadUserProfileW` read PROFILEINFOW by slot
-arithmetic and crashed services.exe starting Rpcss), and the parking commit after them (the
-opt-in persist stage below, sysfbprobe `persist`, umpnpmgr's restored failure prints).
+The lane's current stretch is sysfb PnP and the INSTALLED system, which no gate boots past
+Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`. Landed 11-22:
+the kernel zero-length probe fix and userenv `LoadUserProfileW` (services.exe died on an
+installed system), the opt-in persist stage. 11-28: the persist stage PASSES (run
+`20261128-221208-itM22b`, resumed stage-1 disk) after four fixes, listed in the roadmap bug
+registry under "Installed system never installed a device": winlogon reports the logon to
+PnP, umpnpmgr accepts LocalSystem, machine.inf null-installs the devices netstack/vioblk
+serve, `IoReportDetectedDevice` honors CONFIGFLAG_DISABLED, and `PiSetDevNodeProblem` sets
+DNF_HAS_PROBLEM (0x2000, was 0x800).
 
 Owed, in order:
-1. **The CONFIGFLAG_DISABLED reboot test**, `VIBEOS_INSTALL_PERSIST=1 ./vibeos-cli
-   install-smoke --arch amd64` (opt-in until it passes). With the two fixes above the
-   installed system starts its services and PlugPlay, the probe runs from regtest.cmd, and
-   the sysfb nodes read installed -- but `CMP_WaitNoPendingInstallEvents` times out (258)
-   after 300 s (`/tmp/vibeos-cli/20261122-162502-XldEHN-install-smoke-amd64-uefi`).
-   umpnpmgr's DeviceInstallThread only signals no-pending inside its install loop, which waits
-   on `hInstallEvent`; outside setup that is set by `PNP_ReportLogOn`, the RPC userinit makes
-   through setupapi `CMP_Report_LogOn`. Nothing in the serial shows the logon report arriving.
-   The failure prints restored in `PNP_ReportLogOn`/`IsCallerInteractive` (rpcserver.rs) did
-   not print either -- first establish whether umpnpmgr's DPRINT1 reaches serial at all, then
-   whether userinit calls `NotifyLogon` on an installed logon, then the interactive-SID check
-   (the livecd skips it: `g_IsLiveMedium`). Iterate WITHOUT text setup: a stage-1 disk is kept at
-   `~/vibeos-install-disks/stage1-amd64-20261122.qcow2` (text setup's result, 11-22 tree;
-   pass a COPY, the test overwrites it) and run with
-   `VIBEOS_INSTALL_STAGE1_DISK=<copy> VIBEOS_INSTALL_REFRESH=ntoskrnl.exe,userenv.dll,umpnpmgr.dll`
-   (refresh every binary you changed: the disk keeps the build it was installed from). After a
-   probe `.c` edit, a warm `build --arch amd64` first (staleness). ~9 min per iteration.
+1. **Make the persist stage default-on** in `test_install.py` once a FULL install (text
+   setup onwards, no stage-1 resume) passes with `VIBEOS_INSTALL_PERSIST=1`. Iterate without
+   text setup from `~/vibeos-install-disks/stage1-amd64-20261122.qcow2` (pass a COPY), with
+   `VIBEOS_INSTALL_STAGE1_DISK=<copy> VIBEOS_INSTALL_REFRESH=<every binary or .inf changed
+   since 11-22>`; ~5 min per run. Left over: `HTREE\ROOT\0` goes to newdev at every boot
+   and fails with error 2 (no hardware IDs); harmless, because it is tried non-interactively.
 2. The Pi 5 PlugPlay START_PENDING stall (roadmap bug registry): 1 in 17 boots; the probe
    prints the checkpoint, so the next stall names where `ServiceMain` stopped.
 3. sysfb step 5 on the OptiPlex, once rpi-bringup's freeldr fix is on master (their bench; ask).

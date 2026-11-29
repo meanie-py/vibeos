@@ -2933,6 +2933,54 @@ unsafe fn TryStartWow64Gui() {
     }
 }
 
+/// What userinit's `NotifyLogon` does on a normal logon: tell the PnP manager a user is
+/// logged on, via setupapi `CMP_Report_LogOn` (-> umpnpmgr `PNP_ReportLogOn`). Outside GUI
+/// setup that call is the ONLY thing that sets umpnpmgr's install event, so without it the
+/// device install loop never starts: newly found devices are never installed and every
+/// `CMP_WaitNoPendingInstallEvents` times out. This boot path skips userinit, so it is done
+/// here for the shell process. On its own thread because `CMP_Report_LogOn` retries for up
+/// to 150 s while PlugPlay is still starting, and winlogon must not stall on that.
+unsafe fn ReportLogonToPnp(ShellProcessId: DWORD) {
+    let hThread = CreateThread(
+        null_mut(),
+        0,
+        Some(ReportLogonToPnpThread),
+        ShellProcessId as usize as LPVOID,
+        0,
+        null_mut(),
+    );
+    if hThread.is_null() {
+        DbgPrint(b"[WINLOGON] PnP logon report: CreateThread failed (error %lu)\n\0".as_ptr() as *const i8, GetLastError());
+    } else {
+        CloseHandle(hThread);
+    }
+}
+
+unsafe extern "system" fn ReportLogonToPnpThread(lpParameter: LPVOID) -> u32 {
+    type PCMP_REPORT_LOGON = unsafe extern "system" fn(DWORD, DWORD) -> DWORD;
+    const CMP_MAGIC: DWORD = 0x01234567;
+    let ProcessId = lpParameter as usize as DWORD;
+
+    let hModule = LoadLibraryW(wstr!("setupapi.dll").as_ptr());
+    if hModule.is_null() {
+        DbgPrint(b"[WINLOGON] PnP logon report: setupapi.dll not loaded (error %lu)\n\0".as_ptr() as *const i8, GetLastError());
+        return 1;
+    }
+    let Report: Option<PCMP_REPORT_LOGON> =
+        core::mem::transmute(GetProcAddress(hModule, b"CMP_Report_LogOn\0".as_ptr() as PCSTR));
+    let ret = match Report {
+        Some(f) => f(CMP_MAGIC, ProcessId),
+        None => {
+            DbgPrint(b"[WINLOGON] PnP logon report: CMP_Report_LogOn not exported\n\0".as_ptr() as *const i8);
+            FreeLibrary(hModule);
+            return 1;
+        }
+    };
+    DbgPrint(b"[WINLOGON] PnP logon report (shell pid %lu) -> CR %lu\n\0".as_ptr() as *const i8, ProcessId, ret);
+    FreeLibrary(hModule);
+    0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn WinMain(
     hInstance: HINSTANCE,
@@ -3239,6 +3287,7 @@ pub unsafe extern "system" fn WinMain(
                 Pi.dwProcessId,
                 Pi.dwThreadId,
             );
+            ReportLogonToPnp(Pi.dwProcessId);
             CloseHandle(Pi.hThread);
             CloseHandle(Pi.hProcess);
         } else {
