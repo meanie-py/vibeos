@@ -1,6 +1,6 @@
 use crate::binary::{BinaryContext, CheckOutput, BASIS};
 use regex::Regex;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -93,6 +93,55 @@ fn baseline(ctx: &BinaryContext, name: &str) -> Result<BTreeSet<String>, String>
     Ok(lines(&path)?.into_iter().collect())
 }
 
+/// scan_self_recursive's baseline: `<arch>\t<module>: <symbol>` lines below a `#` header.
+/// The arch column is what lets `lint --update-baseline` rewrite ONE arch without dropping
+/// the self-jumps only another arch's build has (its entries had none before 2026-11-29).
+const SELF_BASELINE: &str = "tools/lint-baseline/scan_self_recursive.txt";
+
+fn self_baseline(path: &Path) -> Result<(String, BTreeMap<String, BTreeSet<String>>), String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    let (mut header, mut by_arch) = (String::new(), BTreeMap::<String, BTreeSet<String>>::new());
+    for line in text.lines() {
+        if line.trim_start().starts_with('#') || line.trim().is_empty() {
+            if by_arch.is_empty() {
+                header.push_str(line);
+                header.push('\n');
+            }
+            continue;
+        }
+        let Some((arch, entry)) = line.split_once('\t') else {
+            return Err(format!(
+                "{}: {line:?} has no `<arch>\\t` column; regenerate with \
+                 ./vibeos-cli lint --arch <arch> --rules scan_self_recursive --update-baseline",
+                path.display()
+            ));
+        };
+        by_arch
+            .entry(arch.to_owned())
+            .or_default()
+            .insert(entry.trim().to_owned());
+    }
+    Ok((header, by_arch))
+}
+
+fn write_self_baseline(
+    path: &Path,
+    header: &str,
+    by_arch: &BTreeMap<String, BTreeSet<String>>,
+) -> Result<(), String> {
+    let mut out = header.to_owned();
+    for (arch, entries) in by_arch {
+        for e in entries {
+            out.push_str(&format!("{arch}\t{e}\n"));
+        }
+    }
+    std::fs::write(path, out).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
 pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
         return Ok(CheckOutput {
@@ -121,8 +170,28 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             returncode: 2,
         });
     }
-    let base = baseline(ctx, "scan_self_recursive.txt")?;
+    let path = ctx.root.join(SELF_BASELINE);
+    let (header, mut by_arch) = self_baseline(&path)?;
     let found: BTreeSet<String> = hits.into_iter().map(|(m, s)| format!("{m}: {s}")).collect();
+    if ctx.update_baseline {
+        let before = by_arch.get(&ctx.arch).map_or(0, BTreeSet::len);
+        if found.is_empty() {
+            by_arch.remove(&ctx.arch);
+        } else {
+            by_arch.insert(ctx.arch.clone(), found.clone());
+        }
+        write_self_baseline(&path, &header, &by_arch)?;
+        return Ok(CheckOutput::new(
+            format!(
+                "scan_self_recursive: {SELF_BASELINE}: {} now {} entr(ies) (was {before}); \
+                 other arches untouched\n",
+                ctx.arch,
+                found.len()
+            ),
+            0,
+        ));
+    }
+    let base = by_arch.remove(&ctx.arch).unwrap_or_default();
     let new: Vec<String> = found.difference(&base).cloned().collect();
     if found.is_empty() {
         return Ok(CheckOutput::new(
@@ -415,6 +484,37 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod fixtures {
     use super::*;
+    #[test]
+    fn the_self_recursive_baseline_is_per_arch_and_keeps_its_header() {
+        let dir = std::env::temp_dir().join(format!("vibeos-self-base-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("scan_self_recursive.txt");
+        std::fs::write(
+            &path,
+            "# history\n#\namd64\tcdrom.sys: abort\narm64\tcdrom.sys: abort\n",
+        )
+        .unwrap();
+        let (header, mut by_arch) = self_baseline(&path).unwrap();
+        assert_eq!(header, "# history\n#\n");
+        assert_eq!(
+            by_arch["amd64"],
+            BTreeSet::from(["cdrom.sys: abort".to_string()])
+        );
+        // an amd64 update rewrites amd64 only: arm64's entry survives
+        by_arch.insert("amd64".into(), BTreeSet::from(["x.dll: f".to_string()]));
+        write_self_baseline(&path, &header, &by_arch).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            text,
+            "# history\n#\namd64\tx.dll: f\narm64\tcdrom.sys: abort\n"
+        );
+        // a pre-2026-11-29 line has no arch: refused with the fix, never guessed
+        std::fs::write(&path, "# h\ncdrom.sys: abort\n").unwrap();
+        let err = self_baseline(&path).unwrap_err();
+        assert!(err.contains("--update-baseline"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     #[test]
     fn detects_first_instruction_self_jump() {
         let input = "00001000 <loop>:\n    1000: jmp 0x1000 <loop>\n";

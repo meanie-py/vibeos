@@ -426,6 +426,8 @@ def standalone(args, repo: Path) -> int:
             cmd += ["--package", package]
         if args.include_declarations:
             cmd += ["--include-declarations"]
+        if getattr(args, "update_baseline", False):
+            cmd += ["--update-baseline"]
         if args.explain is not None:
             cmd += ["--explain", args.explain]
             return subprocess.run(cmd, cwd=repo, check=False).returncode

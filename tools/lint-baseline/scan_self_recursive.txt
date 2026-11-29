@@ -49,6 +49,10 @@
 #                       would fail the next --smp-kernel build.
 #
 # Refresh (after fixing some): re-run the scanner on all 3 arches and union the output.
-cdrom.sys: abort
-ftfd.dll: _RNvCsiGVaDesi5rv_7___rustc17rust_begin_unwind
-ntkrnlmp.exe: xHalHaltSystem
+#
+# 2026-11-29: entries carry an ARCH column (`<arch>\t<module>: <symbol>`), so the file
+# regenerates per arch without dropping another arch's entries:
+#   ./vibeos-cli lint --arch <arch> --rules scan_self_recursive --update-baseline
+
+amd64	cdrom.sys: abort
+arm64	cdrom.sys: abort
