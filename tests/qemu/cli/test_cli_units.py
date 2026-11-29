@@ -3236,6 +3236,11 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         "_fex_ladder_once",
         lambda repo, root, extra: gate_mod._smoke_once(repo, "arm64-fex", root, extra),
     )
+    monkeypatch.setattr(
+        gate_mod,
+        "_fex_media_once",
+        lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
+    )
 
 
 def _fake_smoke(mapping):
@@ -3374,6 +3379,57 @@ def test_the_arm64_fex_ladder_is_red_not_skipped_when_a_build_it_needs_failed(
     assert not any(k.startswith("arm64-fex:") for k in fake.calls), fake.calls
     stage = _gate_stages(tmp_path)["ladder:arm64-fex"]
     assert stage["status"] == "fail" and "build:i386" in stage["detail"], stage
+
+
+def test_a_fex_media_failure_is_a_red_ladder_and_never_boots(tmp_path, monkeypatch):
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        gate_mod,
+        "_fex_media_once",
+        lambda repo, root: {
+            "arch": "arm64-fex",
+            "ok": False,
+            "classification": "FEX_MEDIA_FAIL",
+            "retryable": False,
+            "exit": 1,
+            "seconds": 0.0,
+            "salient": "fex-media: refusing to master incomplete FEX media",
+        },
+    )
+    fake = _fake_smoke({})
+    monkeypatch.setattr(gate_mod, "_smoke_once", fake)
+    assert gate_mod.gate(_gate_args(), tmp_path) == 1
+    assert not any(k.startswith("arm64-fex:") for k in fake.calls), fake.calls
+    stage = _gate_stages(tmp_path)["ladder:arm64-fex"]
+    assert stage["status"] == "fail" and "FEX_MEDIA_FAIL" in stage["detail"], stage
+
+
+def test_the_deferred_source_lint_waits_for_the_fex_media_build(tmp_path, monkeypatch):
+    """The FEX media step builds build-fex-arm64/ at the repo root, which the deferred source
+    lint walks; batch 210's first try ran them together and the walk tripped over a CMake
+    scratch dir being deleted. It must wait for the media step like it waits for builds."""
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    order = []
+
+    def media(repo, root):
+        order.append("media")
+        return {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0}
+
+    def lint(repo, lane, root):
+        order.append(f"lint:{lane}")
+        return {"ok": True, "exit": 0, "seconds": 0.0}
+
+    monkeypatch.setattr(gate_mod, "_fex_media_once", media)
+    monkeypatch.setattr(gate_mod, "_lint_once", lint)
+    for name in ("_cohab_once", "_difftest_once"):
+        monkeypatch.setattr(gate_mod, name, lambda *a, **k: {"ok": True, "exit": 0, "seconds": 0.0})
+    monkeypatch.setattr(
+        gate_mod, "_tooling_once", lambda *a, **k: {"ok": True, "exit": 0, "seconds": 0.0}
+    )
+    monkeypatch.setattr(gate_mod, "_smoke_once", _fake_smoke({}))
+    gate_mod.gate(_gate_args(no_lint=False), tmp_path)
+    assert "media" in order and "lint:source-deferred" in order, order
+    assert order.index("media") < order.index("lint:source-deferred"), order
 
 
 def test_a_partial_gate_says_it_did_not_run_the_arm64_fex_ladder(tmp_path, monkeypatch):

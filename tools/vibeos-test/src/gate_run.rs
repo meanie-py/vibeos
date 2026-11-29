@@ -79,6 +79,9 @@ struct Gate<'a> {
     // media takes guests from build-i386 and build-amd64 as well as build-arm64.
     fex: bool,
     fex_started: bool,
+    // Its media step builds FEX at the repo root, so it holds the deferred source lint back
+    // like a build does.
+    fex_media_pending: bool,
 }
 impl Gate<'_> {
     fn stage(
@@ -185,9 +188,9 @@ impl Gate<'_> {
         }
         if self.fex && !self.fex_started && FEX_NEEDS.iter().all(|a| self.ready.contains(*a)) {
             self.fex_started = true;
-            let extra = json!(["--ladder"]);
-            self.ladder.insert(FEX_LANE.into(), extra.clone());
-            self.submit("lane", FEX_LANE, 1, extra)?;
+            self.fex_media_pending = true;
+            self.ladder.insert(FEX_LANE.into(), json!(["--ladder"]));
+            self.submit("fexmedia", FEX_LANE, 1, Value::Null)?;
         }
         if self.do_lint {
             self.submit("lint", arch, 1, Value::Null)?;
@@ -356,6 +359,7 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         ready: BTreeSet::new(),
         fex: FEX_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
         fex_started: false,
+        fex_media_pending: false,
     };
     if (args["artifact_store_verify"] == true && args["artifact_store"].is_null())
         || (!args["artifact_store"].is_null() && !do_build)
@@ -441,7 +445,7 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     loop {
-        if builds_left == 0 && !deferred_started {
+        if builds_left == 0 && !g.fex_media_pending && !deferred_started {
             deferred_started = true;
             if do_lint {
                 g.submit("lint", "source-deferred", 1, Value::Null)?;
@@ -510,6 +514,18 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     )?;
                     if r["ok"] == true {
                         g.launch("amd64")?;
+                    }
+                }
+                "fexmedia" => {
+                    g.fex_media_pending = false;
+                    if r["ok"] == true {
+                        let extra = g.ladder[FEX_LANE].clone();
+                        g.submit("lane", FEX_LANE, 1, extra)?;
+                    } else {
+                        let mut r = r;
+                        r["arch"] = json!(FEX_LANE);
+                        r["attempts"] = json!(1);
+                        g.results.insert(FEX_LANE.into(), r);
                     }
                 }
                 "lane" => {

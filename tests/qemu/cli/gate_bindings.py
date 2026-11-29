@@ -42,6 +42,8 @@ class GateBindings(Bindings):
                 call = partial(m._fex_ladder_once, self.repo, root, list(extra))
             else:
                 call = partial(m._smoke_once, self.repo, lane, root, list(extra))
+        elif kind == "fexmedia":
+            call = partial(m._fex_media_once, self.repo, root)
         elif kind == "lint":
             call = partial(m._lint_once, self.repo, lane, root)
         elif kind == "cohab":
