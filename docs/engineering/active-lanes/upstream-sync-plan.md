@@ -36,7 +36,7 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-11-28; branch `upstream-sync-2`)
+## RESUME HERE (2026-11-28, parked 2026-11-29; branch `upstream-sync-2`)
 
 **Where it stands.** kernel32:locale on i386 is **1 failure** (66 on 2026-11-22), run
 `/tmp/vibeos-cli/20261128-210847-jKLLtD-smoke-i386` (tmp). Every sort-key line is gone.
@@ -55,6 +55,17 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
 (seconds, no boot).
 
 **Owed, next first.**
+- **1. The periodic upstream sync, then Phase 4 review: overdue, nothing since 10-31.** The
+  owner kept this lane for it (2026-11-29). Measured 2026-11-29: upstream/master
+  `462307282ba` is **161 commits** past the last sync base `80dec44f649` (2026-10-31), ~5.6
+  a day; a trial merge (`git merge-tree --write-tree --name-only origin/master
+  upstream/master`, no worktree touched) **conflicts in 65 files**, ~2 a day on average over
+  the 29 days (the old "~37/day" was one September day mid-way through a 1,263-commit gap;
+  don't reuse it). Method: the 2026-10-31 "Earlier RESUME HERE" below, and
+  upstream-sync-merge-decisions.md (partition by disk existence first). After it lands, the
+  merge's refreshed dead C is the new Phase 4 queue; the standing queue
+  (upstream-sync-phase4-review-queue.md, 194 TUs + the 63 B1 deleted files) has no per-file
+  progress marks, so add them as you review.
 - locale.c:7064: GetThreadPreferredUILanguages(0, ...) with a short buffer; Windows reports
   the ID-form size (6) where we report the name form (7). Wine marks it todo_wine too; no
   evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace: the
