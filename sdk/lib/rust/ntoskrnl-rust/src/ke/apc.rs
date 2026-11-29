@@ -139,7 +139,7 @@ unsafe fn KiInsertQueueApcImpl(Apc: PKAPC, PriorityBoost: i32) {
     ApcMode = (*Apc).ApcMode;
 
     if (*Apc).NormalRoutine.is_some() {
-        if ApcMode != 0i8 && (*Apc).KernelRoutine.map(|f| f as usize) == Some(PsExitSpecialApc as usize) {
+        if ApcMode != 0i8 && (*Apc).KernelRoutine.map(|f| f as usize) == Some(PsExitSpecialApc as *const () as usize) {
             kt_ApcState(Thread).UserApcPending = 1u8;
             InsertHeadList(
                 &mut (*ApcState).ApcListHead[ApcMode as usize] as *mut LIST_ENTRY,

@@ -34,6 +34,13 @@ LOGIC-tail commit after it). Census on cold 3-arch builds (i386+amd64 with
   addresses, d3d9's 3 discarded compare_exchange results are `let _`, inbv's 2
   unreachable `_ =>` arms are gone. LOGIC left: those 11 unreachable_code only.
 
+**Owed -- census coverage hole (observed 2026-11-29, cause NOT yet found).** The census
+attributes ntoskrnl-rust's 291 unused_imports to [i386] only, but a plain stable
+`cargo check -p ntoskrnl-rust --target x86_64-pc-windows-gnu` reports 253 on amd64.
+ntoskrnl's amd64/arm64 bodies are store-served (only i386 has a local body-storage dir),
+so `--recheck-store-hits` should be what covers them, and its sites are not showing up.
+Find out why before trusting any per-arch total, then fix it in the tool.
+
 **Next on resume:** check the batch-210 verdict (`./vibeos-cli land-status --tip <tip>`),
 then NOISE by volume (unused_imports 329,
 unused_unsafe 151, dead_code 94). Scratch tools for this weekend, in

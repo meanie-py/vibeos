@@ -423,7 +423,7 @@ pub unsafe extern "C" fn install_gl_compat_wrapper(mut gl_info: *mut wined3d_gl_
                 return;
             }
             if (*gl_info).gl_ops.ext.p_glActiveTexture.map(|f| f as usize)
-                == Some(wine_glActiveTexture as usize)
+                == Some(wine_glActiveTexture as *const () as usize)
             {
                 WINE_FIXME!("ARB_multitexture emulation hooks already applied.\n");
                 return;
@@ -461,7 +461,7 @@ pub unsafe extern "C" fn install_gl_compat_wrapper(mut gl_info: *mut wined3d_gl_
                 return;
             }
             if (*gl_info).gl_ops.gl.p_glFogi.map(|f| f as usize)
-                == Some(wine_glFogi as usize)
+                == Some(wine_glFogi as *const () as usize)
             {
                 WINE_FIXME!("EXT_fog_coord emulation hooks already applied.\n");
                 return;
