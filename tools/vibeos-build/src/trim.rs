@@ -524,7 +524,56 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
         plan.paths.push((d, sz));
         plan.retired_dirs += 1;
     }
+    // Last guard, over every class: nothing a linked output still names as an input goes.
+    // A warm ninja never reruns cargo for an up-to-date cell, so nothing re-stamps the
+    // body shard it was built from, and ninja does not track the cargo depfile either:
+    // after a six-day fleet park the post-build trim retired shards that
+    // build-i386/base/system/services/services.exe.d still listed, and every later smoke of
+    // that tree refused its media as unverifiable (batch 207, 2026-11-28).
+    let linked = linked_inputs(worktree);
+    plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
     Ok(plan)
+}
+
+/// Cargo-target paths that the cargo link depfiles in this worktree's build dirs
+/// (`<out>.d` / `<out>.cargo.d`, written by add_cargo_module) list as inputs, mapped back to
+/// this worktree (they may be spelled at the canonical /tmp/vibeos mount).
+pub fn linked_inputs(worktree: &Path) -> BTreeSet<PathBuf> {
+    let mut out = BTreeSet::new();
+    for arch in ARCHES {
+        let build = worktree.join(format!("build-{arch}"));
+        let _ = each_below(&build, &mut |p| {
+            if !name_of(p).ends_with(".d") {
+                return Ok(());
+            }
+            let Ok(m) = fs::symlink_metadata(p) else {
+                return Ok(());
+            };
+            if !m.is_file() || m.len() > 16 << 20 {
+                return Ok(());
+            }
+            let Ok(text) = fs::read_to_string(p) else {
+                return Ok(());
+            };
+            for word in text.split_whitespace() {
+                let word = word.trim_end_matches(':');
+                for rel in TARGET_RELDIRS {
+                    if let Some(i) = word.find(&format!("/{rel}/")) {
+                        out.insert(worktree.join(&word[i + 1..]));
+                    }
+                }
+            }
+            Ok(())
+        });
+    }
+    out
+}
+/// Whether `path` is one of `inputs` or contains one.
+fn names_an_input(inputs: &BTreeSet<PathBuf>, path: &Path) -> bool {
+    inputs
+        .range(path.to_path_buf()..)
+        .next()
+        .is_some_and(|i| i.starts_with(path))
 }
 
 /// rustconv `port`'s shared state root (RUSTCONV_PORT_STATE overrides).
@@ -641,6 +690,47 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn a_shard_a_linked_output_still_names_is_never_planned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        let target = wt.join("sdk/lib/rust/target");
+        let old = 10.0 * 24.0 * 3600.0;
+        let mut shards = vec![];
+        for n in 0..2 {
+            let s = target.join(format!(
+                "body-storage-v1-i386-{:016x}-{n}-rustlib",
+                0xabcu64
+            ));
+            fs::create_dir_all(s.join("i686-pc-windows-gnu/release/build/stub-1/out")).unwrap();
+            fs::write(
+                s.join("i686-pc-windows-gnu/release/build/stub-1/out/s.rs"),
+                "",
+            )
+            .unwrap();
+            fs::write(s.join(".body-storage.lock"), "").unwrap();
+            shards.push(s);
+        }
+        let services = wt.join("build-i386/base/system/services");
+        fs::create_dir_all(&services).unwrap();
+        // Spelled at the canonical mount, as the build writes it.
+        fs::write(
+            services.join("services.exe.d"),
+            format!(
+                "base/system/services/services.exe: /tmp/vibeos/sdk/lib/rust/target/{}/i686-pc-windows-gnu/release/build/stub-1/out/s.rs \\\n /tmp/vibeos/sdk/x.rs\n",
+                name_of(&shards[0])
+            ),
+        )
+        .unwrap();
+        let plan = plan_worktree(wt, now() + old, 24.0).unwrap();
+        let going: Vec<_> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+        assert!(!going.contains(&shards[0]), "{going:?}");
+        assert!(
+            going.contains(&shards[1]),
+            "the unreferenced idle shard still goes: {going:?}"
+        );
+    }
 
     #[test]
     fn apply_never_deletes_through_a_symlink_out_of_root() {
