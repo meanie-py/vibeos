@@ -59,6 +59,8 @@ pub type PHEAP = *mut HEAP;
 // heap.c REDZONE_* macros + file-static heap handles.
 #[allow(non_snake_case)]
 #[inline(always)]
+// The HI redzone sits at Data + 16 + the byte size, so it is rarely 8-aligned (the C
+// stores it unaligned); every redzone access goes through read/write_unaligned.
 pub unsafe fn REDZONE_SIZE(b: PHEAP_BLOCK) -> *mut u64 {
     (*b).Data.as_ptr() as *mut u64
 }
@@ -66,7 +68,7 @@ pub unsafe fn REDZONE_SIZE(b: PHEAP_BLOCK) -> *mut u64 {
 pub unsafe fn REDZONE_LOW(b: PHEAP_BLOCK) -> *mut u64 { (REDZONE_SIZE(b)).add(1) }
 #[allow(non_snake_case)] #[inline(always)]
 pub unsafe fn REDZONE_HI(b: PHEAP_BLOCK) -> *mut u64 {
-    ((*b).Data.as_ptr() as *mut u8).add(REDZONE_LOW_OFFSET + *REDZONE_SIZE(b) as usize) as *mut u64
+    ((*b).Data.as_ptr() as *mut u8).add(REDZONE_LOW_OFFSET + REDZONE_SIZE(b).read_unaligned() as usize) as *mut u64
 }
 #[no_mangle]
 pub static mut FrLdrDefaultHeap: PVOID = core::ptr::null_mut();
@@ -169,9 +171,9 @@ pub unsafe extern "C" fn FrLdrHeapVerify(
         }
 
         if (*Block).Tag != 0 {
-            ntkrnl_sys::ASSERT!(*REDZONE_SIZE(Block) <= (*Block).Size as u64 * core::mem::size_of::<HEAP_BLOCK>() as u64);
-            ntkrnl_sys::ASSERT!(*REDZONE_LOW(Block) == REDZONE_MARK);
-            ntkrnl_sys::ASSERT!(*REDZONE_HI(Block) == REDZONE_MARK);
+            ntkrnl_sys::ASSERT!(REDZONE_SIZE(Block).read_unaligned() <= (*Block).Size as u64 * core::mem::size_of::<HEAP_BLOCK>() as u64);
+            ntkrnl_sys::ASSERT!(REDZONE_LOW(Block).read_unaligned() == REDZONE_MARK);
+            ntkrnl_sys::ASSERT!(REDZONE_HI(Block).read_unaligned() == REDZONE_MARK);
         }
 
         Block = Block.offset(1 + (*Block).Size as isize);
@@ -389,9 +391,9 @@ pub unsafe extern "C" fn FrLdrHeapAllocateEx(
 
         #[cfg(feature = "FREELDR_HEAP_VERIFIER")]
         {
-            *REDZONE_SIZE(Block) = (ByteSize - REDZONE_ALLOCATION) as u64;
-            *REDZONE_LOW(Block) = REDZONE_MARK;
-            *REDZONE_HI(Block) = REDZONE_MARK;
+            REDZONE_SIZE(Block).write_unaligned((ByteSize - REDZONE_ALLOCATION) as u64);
+            REDZONE_LOW(Block).write_unaligned(REDZONE_MARK);
+            REDZONE_HI(Block).write_unaligned(REDZONE_MARK);
 
             return ((*Block).Data.as_mut_ptr() as PUCHAR).offset(REDZONE_LOW_OFFSET as isize) as PVOID;
         }
@@ -460,9 +462,9 @@ pub unsafe extern "C" fn FrLdrHeapFreeEx(
     {
         Block = (Block as PUCHAR).offset(-(REDZONE_LOW_OFFSET as isize)) as PHEAP_BLOCK;
 
-        ntkrnl_sys::ASSERT!(*REDZONE_SIZE(Block) <= (*Block).Size as u64 * core::mem::size_of::<HEAP_BLOCK>() as u64);
-        ntkrnl_sys::ASSERT!(*REDZONE_LOW(Block) == REDZONE_MARK);
-        ntkrnl_sys::ASSERT!(*REDZONE_HI(Block) == REDZONE_MARK);
+        ntkrnl_sys::ASSERT!(REDZONE_SIZE(Block).read_unaligned() <= (*Block).Size as u64 * core::mem::size_of::<HEAP_BLOCK>() as u64);
+        ntkrnl_sys::ASSERT!(REDZONE_LOW(Block).read_unaligned() == REDZONE_MARK);
+        ntkrnl_sys::ASSERT!(REDZONE_HI(Block).read_unaligned() == REDZONE_MARK);
     }
 
     if (Tag != 0 && (*Block).Tag != Tag) || ((*Block).Tag == 0)
