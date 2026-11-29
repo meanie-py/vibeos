@@ -143,19 +143,6 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     lpProcessInformation: LPPROCESS_INFORMATION,
     hNewToken: PHANDLE,
 ) -> BOOL {
-    // TEMP DIAG (sandbox quest, step 11): every process launch attempt, first 24 per process.
-    {
-        static mut N: u32 = 0;
-        if N < 24 {
-            N += 1;
-            DbgPrint(
-                b"[K32] CreateProcess flags 0x%x token %p cmd %.120ws\n\0".as_ptr() as PCSTR,
-                dwCreationFlags,
-                hUserToken,
-                if lpCommandLine.is_null() { b"(\0\0n\0u\0l\0l\0)\0\0\0".as_ptr() as LPCWSTR } else { lpCommandLine as LPCWSTR },
-            );
-        }
-    }
     //
     // Core variables used for creating the initial process and thread
     //
