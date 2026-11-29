@@ -13,7 +13,7 @@ and landed on its own so conflicts stay localized and every step is revertible.
 
 **State.** Committed and sent to the integrator: batch 210 (tip 6a8c77d3396 plus the
 LOGIC-tail commit after it). Census on cold 3-arch builds (i386+amd64 with
-`--recheck-store-hits`, 2026-11-28): **1279 sites, UB 0, LOGIC 165 -> ~25, NOISE 1114.**
+`--recheck-store-hits`, 2026-11-28): **1279 sites, UB 0, LOGIC 165 -> 11 (all faithful), NOISE 1114.**
 - clashing_extern_declarations **67 -> 0**: freeldr's 214 module-local extern
   re-declarations are ONE declaration each in `crate::frldr`, pinned to the Rust
   definition by `pin_decl!` beside it. Do not add a module-local `extern { fn X }` in
@@ -30,11 +30,12 @@ LOGIC-tail commit after it). Census on cold 3-arch builds (i386+amd64 with
   pointer) and HaliAcpiTimerInit's dropped DPRINT1.
 - LOGIC tail: iomgr's 11 no-op `mem::forget(Status)` removed; irqobj/apc fn-pointer
   identity tests are explicit address compares. unreachable_code 11 are all `return`
-  after a noreturn KeBugCheck, as in the C (left). Not done: d3dwine/d3d9 (2 fn-ptr
-  null tests, 3 unused compare_exchange) and inbv's 2 unreachable `_ =>` arms.
+  after a noreturn KeBugCheck, as in the C (left). d3dwine's 2 hook-identity tests compare
+  addresses, d3d9's 3 discarded compare_exchange results are `let _`, inbv's 2
+  unreachable `_ =>` arms are gone. LOGIC left: those 11 unreachable_code only.
 
 **Next on resume:** check the batch-210 verdict (`./vibeos-cli land-status --tip <tip>`),
-then the d3d/inbv remainder above, then NOISE by volume (unused_imports 329,
+then NOISE by volume (unused_imports 329,
 unused_unsafe 151, dead_code 94). Scratch tools for this weekend, in
 `~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
 externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from
