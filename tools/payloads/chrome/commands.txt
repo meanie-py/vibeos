@@ -76,6 +76,8 @@ acgprobe\acgprobe.exe
 # process launch failed with SBOX_ERROR_CANNOT_CREATE_RESTRICTED_TOKEN).
 tokprobe\tokprobe.exe
 # Run S: Run M with the sandbox on. Where it first breaks is the start of the sandbox quest.
-chrome\chrome.exe --headless --disable-gpu --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_s.log --v=1 --user-data-dir=C:\TEMP\chrome-s --dump-dom file:///X:/reactos/bin/chrome-pages/hello.html
+# --vmodule: the child-launch path at VLOG(2) (sandbox quest, step 10: the browser launches
+# and discards children in a loop and says why nowhere at --v=1).
+chrome\chrome.exe --headless --disable-gpu --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_s.log --v=1 --vmodule=child_process_launcher*=2,render_process_host_impl*=2,spare_render_process_host_manager*=2,broker_services*=2,sandbox_win*=2 --user-data-dir=C:\TEMP\chrome-s --dump-dom file:///X:/reactos/bin/chrome-pages/hello.html
 catfile\catfile.exe C:\TEMP\chrome_s.log
 dumpinfo\dumpinfo.exe C:\TEMP\chrome-s\Crashpad\reports
