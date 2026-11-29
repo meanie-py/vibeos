@@ -28,3 +28,5 @@ panic-common = { path = "../panic-common", features = ["user"] }
 # smss-csrss-rust / winsrv-rust build on. See
 # docs/engineering/ntdll-translation-audit.md §Substrate.
 ntdll-sys = { path = "../ntdll-sys" }
+# Unicode normalization (rtl/normalize.rs), shared with kernel32 and normaliz.
+unorm-rust = { path = "../unorm-rust" }

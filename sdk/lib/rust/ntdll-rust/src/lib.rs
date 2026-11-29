@@ -32,6 +32,8 @@ pub mod nt_0600;
 // uilist.c / version.c / libsupp.c). Always compiled — these land in
 // ntdll.dll proper.
 pub mod rtl;
+// The generated nameprep tables rtl/normalize.rs includes `use crate::prelude::*`; they need nothing from it.
+mod prelude {}
 
 // crypt — MD4 / MD5 / SHA-1 (MD4*/MD5*/A_SHA*): ntdll.dll proper only. Windows exports
 // them from ntdll; advapi32's copies forward there.
