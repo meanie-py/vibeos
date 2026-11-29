@@ -1047,6 +1047,8 @@ const THREAD_RESUME_: ACCESS_MASK = 0x1000;
 extern "C" {
     static mut PsThreadType: POBJECT_TYPE;
     static mut ObpTypeObjectType: POBJECT_TYPE;
+    /// ps-rust mitigation.rs: the process has strict handle checks on.
+    fn PsVibeStrictHandleChecks(process: PVOID) -> u8;
 }
 
 unsafe fn ObpAddImpliedAccess(object_type: POBJECT_TYPE, mut access: ACCESS_MASK) -> ACCESS_MASK {
@@ -1411,7 +1413,9 @@ unsafe fn ObpCloseHandle(mut handle: HANDLE, access_mode: KPROCESSOR_MODE) -> NT
             && handle != NtCurrentThread()
         {
             if access_mode != 0i8 {
-                if !(*(process as *mut _EPROCESS)).DebugPort.is_null() {
+                if !(*(process as *mut _EPROCESS)).DebugPort.is_null()
+                    || PsVibeStrictHandleChecks(process as PVOID) != 0
+                {
                     if KeIsAttachedProcess() == 0 {
                         return KeRaiseUserException(STATUS_INVALID_HANDLE);
                     }

@@ -37,6 +37,7 @@ pub mod netcfg;
 pub mod selftest;
 pub mod sntp;
 pub mod engine;
+pub mod watch;
 pub mod tdi;
 pub mod tditrans;
 pub mod tdidev;
