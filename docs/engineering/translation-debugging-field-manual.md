@@ -14811,6 +14811,17 @@ keeps a second normal APC out, while special APCs still run inside a normal rout
 stored in the wrong place. `[IO-STRANDED]` (iomgr `IofCallDriver`) now names any driver whose
 final status leaves its own completion APC queued.
 
+### A port-I/O PCI device on arm64 binds, then never answers
+Symptom: the driver loads and START fails on its first register read (AC97: `PrimaryCodecReady
+timed out!`), while the same device works on x86. Cause: arm64 has no I/O instructions; the
+host bridge decodes a window of memory as I/O space (QEMU virt: 64 KiB at `0x3eff0000`), and a
+port BAR is meaningful only translated into it. Fix: `hal-rust/src/arm64/pio.rs` reads the window
+from the host bridge's `_CRS` (Address Space descriptor, ResourceType 1, `_TRA` = CPU base);
+`HalTranslateBusAddress` puts the port there and `READ_PORT_*` maps it. Trap on the way: QEMU
+writes the bridge's `_HID` as the *string* `"PNP0A08"`, not an EISAID. The HAL's
+`[ACPI] DSDT PCI0 _HID PNP0A08` log line prints both forms the same way, so a matcher for only
+one looks right in the log and finds nothing.
+
 ## WoW64 / FEX: 32↔64 divergences
 
 Every entry here is one shape: **a size, offset or index that differs between guest and host.**
@@ -16236,6 +16247,15 @@ introduced at any heap exit — it is an external stray write.**
   §9.89 handshake bug, which has the same last-line: **that** one prints `connect result=1053`
   when the 30 s elapses and the box keeps running; a stall with **no** `result=` line at all, and
   every other subsystem's serial stopping within a few lines of it, is a whole-machine freeze.
+- **A modrun `TIMEOUT` stack names the stuck CALL SITE: read it before theorizing about which
+  call hung.** The `stack +0x… <probe>.exe+0xNNNN` slots are return addresses. Disassemble the
+  staged probe (`llvm-objdump -d tools/payloads/modrun/probes/<probe>-<arch>.exe`) and the
+  `callq` just before that address is the call the thread never came back from. Slots that point
+  outside `.text` are stale data (a string a `printf` was just handed is a clue, too). The KS
+  "refused create never returns" bug lived for three weeks as a theory about the refused create.
+  Its stack said `+0x3e2b`, the *next* `KsCreatePin` on the bridge pin, where portcls ran
+  `while(TRUE)`. A C `while(TRUE)` / `KeBugCheck(0)` on "unexpected" input is a hang that user
+  mode can reach.
 - **The smoke `full.log` is a TRUNCATED TAIL** (~140 lines). For a full capture read
   `qemu/<arch>-uefi_smoke_live.log`. This cost ~6 build cycles once.
 - **Read `summary.json`, don't scrape stdout**, and never pipe `vibeos-cli` through `| tail` (it
