@@ -1246,6 +1246,11 @@ pub unsafe extern "system" fn NtSetInformationToken(
                                 SepReleaseTokenLock(token);
                                 SepReleaseSid(captured_sid, previous_mode, 0u8);
                                 status = STATUS_ALLOTTED_SPACE_EXCEEDED;
+                                crate::dbg_print!(
+                                    b"NtSetInformationToken(): Couldn't assign new primary group, space exceeded (current length %u, new length %lu)\n\0",
+                                    (*token).DynamicCharged,
+                                    new_dynamic_length
+                                );
                                 break 'cleanup;
                             }
 
@@ -1323,6 +1328,11 @@ pub unsafe extern "system" fn NtSetInformationToken(
                                     SepReleaseTokenLock(token);
                                     SepReleaseAcl(captured_acl, previous_mode, 1u8);
                                     status = STATUS_ALLOTTED_SPACE_EXCEEDED;
+                                    crate::dbg_print!(
+                                        b"NtSetInformationToken(): Couldn't assign new default DACL, space exceeded (current length %u, new length %lu)\n\0",
+                                        (*token).DynamicCharged,
+                                        new_dynamic_length
+                                    );
                                     break 'cleanup;
                                 }
 
@@ -1562,12 +1572,17 @@ pub unsafe extern "system" fn NtSetInformationToken(
                 }
 
                 _ => {
+                    crate::dbg_print!(b"Invalid TokenInformationClass: 0x%lx\n\0", TokenInformationClass as ULONG);
                     status = STATUS_INVALID_INFO_CLASS;
                 }
             }
             break;
         }
 
+    }
+
+    if status < 0 {
+        crate::dbg_print!(b"NtSetInformationToken failed with Status 0x%lx\n\0", status);
     }
 
     status
