@@ -1603,12 +1603,6 @@ pub unsafe extern "C" fn IntDoImeCompCHS(hwnd: HWND, pEntry: PCONENTRY, dwFlags:
     let mut CopyData: COPYDATASTRUCT = core::mem::zeroed();
 
     'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
         if dwFlags & GCS_COMPSTR as DWORD != 0 {
             dwCompLen = ImmGetCompositionStringW(
                 hIMC,
@@ -1752,12 +1746,6 @@ pub unsafe extern "C" fn IntDoImeCompCHS(hwnd: HWND, pEntry: PCONENTRY, dwFlags:
             );
         }
     }
-    }
-    }
-    }
-    }
-    }
-    }
 
     if !pDisplay.is_null() {
         LocalFree(pDisplay as HLOCAL);
@@ -1788,12 +1776,6 @@ pub unsafe extern "C" fn IntDoImeCompCHT(hWnd: HWND, pEntry: PCONENTRY, dwFlags:
     let mut pszDest: PWCHAR = core::ptr::null_mut();
     let mut pAttrDest: PBYTE = core::ptr::null_mut();
 
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
-    'EXIT: {
     'EXIT: {
         if dwFlags & GCS_COMPSTR as DWORD != 0 {
             dwCompLen = ImmGetCompositionStringW(
@@ -1936,12 +1918,6 @@ pub unsafe extern "C" fn IntDoImeCompCHT(hWnd: HWND, pEntry: PCONENTRY, dwFlags:
             IntSendDataToConsole((*pEntry).hwndConsole, hWnd, core::ptr::addr_of_mut!(CopyData));
         }
     }
-    }
-    }
-    }
-    }
-    }
-    }
 
     'EXIT: {
         if !pDisplay.is_null() {
@@ -1967,11 +1943,6 @@ pub unsafe extern "C" fn IntDoImeCompKOR(hwnd: HWND, pEntry: PCONENTRY, dwFlags:
     let mut CopyData: COPYDATASTRUCT = core::mem::zeroed();
 
     'EXIT: {
-        'EXIT: {
-            'EXIT: {
-                'EXIT: {
-                    'EXIT: {
-                        'EXIT: {
                             if dwFlags & GCS_COMPSTR != 0 {
                                 dwCompLen = (ImmGetCompositionStringW(
                                     hIMC,
@@ -2115,11 +2086,6 @@ pub unsafe extern "C" fn IntDoImeCompKOR(hwnd: HWND, pEntry: PCONENTRY, dwFlags:
                                 hwnd,
                                 core::ptr::addr_of_mut!(CopyData),
                             );
-                        }
-                    }
-                }
-            }
-        }
     }
 
     ImmReleaseContext(hwnd, hIMC);
