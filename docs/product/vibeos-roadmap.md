@@ -1113,6 +1113,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would never match it. probes/netshell.c's `replay` lines retrace each step
   (`20261101-150612-t3gz_kkw`). Network Connections stays empty until the netstack registers
   its adapter the way NDIS miniports do.
+  The same name also blocks `netsh interface ip show config|addresses|dns` (ifmon, found
+  2026-11-28, cpp-cluster): iphlpapi's `NhpAllocateAndGetInterfaceInfoFromStack` runs
+  `RtlGUIDFromString` over the interface description, as the C does, so it fails with 87 and
+  ifmon prints nothing. That is also why netcfgx's `ITcpipProperties` (re-translated
+  2026-11-28) cannot be reached in the guest yet: ifmon is its only caller. To re-test, put a
+  stdin case `add helper ifmon.dll` / `interface ip show config` in modrun's netsh suite
+  (20261129-005916-THQoBp). It must be rust-only: `netsh_c.exe` fails `LoadLibrary(ifmon.dll)`
+  with 998. The likely cause, inferred and not checked, is that helpers import `netsh.exe` by
+  name, so a renamed oracle cannot host them.
 - **arm64 Pi 4: `services.exe` calls a null function pointer at boot, so no device installs
   (open, found 2026-11-01, graviton; 1 of 5 Pi 4 boots of master `b2564f11c37`+bwfm).** The kill
   record: `C0000005`, PC=0, LR=0, second chance, `Proc= services.exe`; the boot reaches the desktop

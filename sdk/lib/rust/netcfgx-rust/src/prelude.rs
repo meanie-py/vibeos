@@ -36,6 +36,34 @@ macro_rules! DPRINT1 {
     };
 }
 pub use crate::{DPRINT, DPRINT1};
+// wine/debug.h's ERR: on by default, so it prints. tcpipconf_notify.rs (re-translated
+// 2026-11-28) spells the format as a NUL-terminated byte-string EXPRESSION, not a literal.
+#[macro_export]
+macro_rules! ERR {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        unsafe { $crate::prelude::DbgPrint($fmt as *const _ $(, $arg)*) }
+    };
+}
+pub use crate::ERR;
+// wine/debug.h's FIXME: also on by default.
+#[macro_export]
+macro_rules! FIXME {
+    ($fmt:literal $(, $arg:expr)* $(,)?) => {
+        unsafe { $crate::prelude::DbgPrint(concat!("fixme:", $fmt, "\0").as_ptr() as *const _ $(, $arg)*) }
+    };
+}
+pub use crate::FIXME;
+
+// netcfgx.h: bindgen prefixes the enumerators with their tag, and since f4ffd2aab01 ("Fix
+// NETCFG_S_* error codes") the NETCFG_E_* codes are MAKE_HRESULT(...) macros it cannot
+// evaluate -- the island lost them on the 2026-11-28 regen.
+pub const NCF_LOWER: SUPPORTS_BINDING_INTERFACE_FLAGS = SUPPORTS_BINDING_INTERFACE_FLAGS_NCF_LOWER;
+pub const NCF_UPPER: SUPPORTS_BINDING_INTERFACE_FLAGS = SUPPORTS_BINDING_INTERFACE_FLAGS_NCF_UPPER;
+/// MAKE_HRESULT(SEVERITY_ERROR, FACILITY_ITF, 0xA020)
+pub const NETCFG_E_ALREADY_INITIALIZED: HRESULT = 0x8004_A020_u32 as HRESULT;
+/// MAKE_HRESULT(SEVERITY_ERROR, FACILITY_ITF, 0xA021)
+pub const NETCFG_E_NOT_INITIALIZED: HRESULT = 0x8004_A021_u32 as HRESULT;
+pub type size_t = usize;
 
 // ================= CRT ========================================================================
 // NEVER hand-write memcpy/memset/memmove/memcmp in Rust: LLVM folds any byte-copy loop back into
@@ -374,6 +402,36 @@ pub unsafe fn INetCfgComponentBindings_AddRef<T>(p: *mut T) -> ULONG {
     ((*vtbl).AddRef.unwrap_unchecked())(p as *mut INetCfgComponentBindings)
 }
 #[inline(always)]
+pub unsafe fn INetCfgComponentControl_QueryInterface<T>(p: *mut T, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+    let vtbl = *(p as *mut *const INetCfgComponentControlVtbl);
+    ((*vtbl).QueryInterface.unwrap_unchecked())(p as *mut INetCfgComponentControl, riid, ppvObject)
+}
+#[inline(always)]
+pub unsafe fn INetCfgComponentControl_AddRef<T>(p: *mut T) -> ULONG {
+    let vtbl = *(p as *mut *const INetCfgComponentControlVtbl);
+    ((*vtbl).AddRef.unwrap_unchecked())(p as *mut INetCfgComponentControl)
+}
+#[inline(always)]
+pub unsafe fn INetCfgComponentControl_ApplyPnpChanges<T>(p: *mut T, pICallback: *mut INetCfgPnpReconfigCallback) -> HRESULT {
+    let vtbl = *(p as *mut *const INetCfgComponentControlVtbl);
+    ((*vtbl).ApplyPnpChanges.unwrap_unchecked())(p as *mut INetCfgComponentControl, pICallback)
+}
+#[inline(always)]
+pub unsafe fn INetCfgComponentPropertyUi_ApplyProperties<T>(p: *mut T) -> HRESULT {
+    let vtbl = *(p as *mut *const INetCfgComponentPropertyUiVtbl);
+    ((*vtbl).ApplyProperties.unwrap_unchecked())(p as *mut INetCfgComponentPropertyUi)
+}
+#[inline(always)]
+pub unsafe fn INetCfgComponentPropertyUi_CancelProperties<T>(p: *mut T) -> HRESULT {
+    let vtbl = *(p as *mut *const INetCfgComponentPropertyUiVtbl);
+    ((*vtbl).CancelProperties.unwrap_unchecked())(p as *mut INetCfgComponentPropertyUi)
+}
+#[inline(always)]
+pub unsafe fn INetCfgComponentNotifyGlobal_GetSupportedNotifications<T>(p: *mut T, dwNotifications: *mut DWORD) -> HRESULT {
+    let vtbl = *(p as *mut *const INetCfgComponentNotifyGlobalVtbl);
+    ((*vtbl).GetSupportedNotifications.unwrap_unchecked())(p as *mut INetCfgComponentNotifyGlobal, dwNotifications)
+}
+#[inline(always)]
 pub unsafe fn INetCfgComponentControl_ApplyRegistryChanges<T>(p: *mut T) -> HRESULT {
     let vtbl = *(p as *mut *const INetCfgComponentControlVtbl);
     ((*vtbl).ApplyRegistryChanges.unwrap_unchecked())(p as *mut INetCfgComponentControl)
@@ -528,6 +586,7 @@ extern "C" {
     ) -> c_int;
     pub fn wcscpy(_Dest: *mut wchar_t, _Source: *const wchar_t) -> *mut wchar_t;
     pub fn wcslen(_Str: *const c_ushort) -> usize;
+    pub fn wcsstr(_Str: *const wchar_t, _SubStr: *const wchar_t) -> *mut wchar_t;
     pub fn wcsrchr(_Str: *const wchar_t, _Ch: wchar_t) -> *mut wchar_t;
     pub fn wcstol(
         _Str: *const wchar_t,
@@ -546,6 +605,10 @@ extern "C" {
 // bytes to pop — so the CRT declares these __cdecl even under -DUNICODE.
 extern "C" {
     pub fn swprintf(buffer: *mut u16, format: *const u16, ...) -> c_int;
+    // The count-less swprintf upstream switched to (1cf31524d50, "Stop using non-conforming
+    // swprintf / vswprintf"); msvcrt exports it under this name.
+    pub fn _swprintf(buffer: *mut u16, format: *const u16, ...) -> c_int;
+    pub fn _scwprintf(format: *const u16, ...) -> c_int;
 }
 // strsafe.h's printf entry points are VARIADIC, and stable Rust can CALL a C-variadic though
 // it cannot define one; so these are strsafe-rust macros that call msvcrt's `_snwprintf` in
@@ -620,6 +683,11 @@ extern "system" {
         arg4: c_int,
     ) -> BOOL;
     pub fn CloseServiceHandle(arg1: SC_HANDLE) -> BOOL;
+    pub fn ControlService(
+        hService: SC_HANDLE,
+        dwControl: DWORD,
+        lpServiceStatus: LPSERVICE_STATUS,
+    ) -> BOOL;
     pub fn CoCreateInstance(
         rclsid: *const CLSID,
         pUnkOuter: LPUNKNOWN,
@@ -918,6 +986,7 @@ extern "system" {
     pub fn UuidToStringW(Uuid: *mut UUID, StringUuid: *mut RPC_WSTR) -> RPC_STATUS;
     pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD;
     pub fn htonl(arg1: u_long) -> u_long;
+    pub fn ntohl(arg1: u_long) -> u_long;
 }
 
 // winuser.h only EXPORTS GetWindowLongPtrW/SetWindowLongPtrW on _WIN64; on 32-bit they are
