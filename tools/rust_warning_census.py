@@ -569,13 +569,19 @@ def _pkg_name(package_id: str) -> str:
 
 
 def recheck(
-    build_dir: Path, repo: Path, arch: str, stale: set[str], store: Path
+    build_dir: Path, repo: Path, arch: str, covered: set[str], store: Path
 ) -> tuple[dict[str, list[Site]], int]:
-    """({crate: sites} for the stale crates a store-action check compiled, actions run)."""
+    """({crate: sites} for every workspace crate the lane's store actions compile that
+    `covered` (the crates with a fresh local unit) does not already account for, actions
+    run).
+
+    EVERY store-served body of `arch` is re-derived, not only crates with a stale local
+    unit: a body the store served from a cold build has no local unit at all, so a
+    stale-only selection skipped it silently -- amd64/arm64 ntoskrnl-rust (inside the
+    store-served `kernel-rust` body) was never counted. Its dependencies count too: the
+    check compiles them, and they were built nowhere else."""
     actions = lane_actions(store, repo)
-    keys = sorted(
-        {k for (a, body), ks in actions.items() if a == arch and body in stale for k in ks}
-    )
+    keys = sorted({k for (a, _body), ks in actions.items() if a == arch for k in ks})
     target_dir = repo / "sdk" / "lib" / "rust" / "target" / f"census-check-{arch}"
     manifest = repo / "sdk" / "lib" / "rust" / "Cargo.toml"
     found: dict[str, list[Site]] = defaultdict(list)
@@ -599,7 +605,8 @@ def recheck(
             raise StoreError(
                 f"cargo check for store action {key} failed (rc={cp.returncode}):\n{tail}"
             )
-        c_found, c_compiled = parse_check_output(cp.stdout, stale)
+        c_found, c_compiled = parse_check_output(cp.stdout, None)
+        c_compiled -= covered
         compiled |= c_compiled
         for crate, sites in c_found.items():
             found[crate].extend(sites)
@@ -608,10 +615,13 @@ def recheck(
     return {c: found.get(c, []) for c in compiled}, len(keys)
 
 
-def parse_check_output(stdout: str, wanted: set[str]) -> tuple[dict[str, list[Site]], set[str]]:
+def parse_check_output(
+    stdout: str, wanted: set[str] | None
+) -> tuple[dict[str, list[Site]], set[str]]:
     """`cargo check --message-format=json` lines → ({crate: sites}, {crates compiled}),
-    restricted to `wanted`. Cargo replays a fresh unit's diagnostics, so a warm second run
-    reports the same sites."""
+    restricted to `wanted` (None: every workspace -- `path+file` -- package; registry and
+    vendored crates are not ours to count). Cargo replays a fresh unit's diagnostics, so
+    a warm second run reports the same sites."""
     found: dict[str, list[Site]] = defaultdict(list)
     compiled: set[str] = set()
     for line in stdout.splitlines():
@@ -619,8 +629,12 @@ def parse_check_output(stdout: str, wanted: set[str]) -> tuple[dict[str, list[Si
             msg = json.loads(line)
         except json.JSONDecodeError:
             continue
-        name = _pkg_name(str(msg.get("package_id", "")))
-        if name not in wanted:
+        pkg = str(msg.get("package_id", ""))
+        name = _pkg_name(pkg)
+        if wanted is None:
+            if not pkg.startswith("path+file://"):
+                continue
+        elif name not in wanted:
             continue
         kinds = set(msg.get("target", {}).get("kind", []))
         # Store bodies are `staticlib` crates; a build script's artifact is not the crate.
@@ -793,9 +807,9 @@ def main(argv: list[str]) -> int:
             for u in units:
                 if not u.stale:
                     units_by_toolchain[unit_toolchain(u.fpdir)] += 1
-            if args.recheck_store_hits and stale:
+            if args.recheck_store_hits:
                 try:
-                    rechecked, n = recheck(log, repo, arch, set(stale), store_root())
+                    rechecked, n = recheck(log, repo, arch, set(fresh), store_root())
                 except StoreError as e:
                     print(f"STORE RECHECK FAILED ({arch}): {e}", file=sys.stderr)
                     return 2
