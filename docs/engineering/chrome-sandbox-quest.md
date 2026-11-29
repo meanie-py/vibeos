@@ -67,8 +67,26 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
    (`svc #id; ret; 8 zero bytes`); ours differs, owed when Chrome runs there.
    Getting this far also exposed a kernel pool overrun in token filtering (registry,
    BUGCHECK 0x19, fixed `7a2aade8e5d`).
-7. **Next stop: not yet seen.** The boots since step 6 either hit that 0x19 (now fixed) or
-   the dhcpcsvc deadlock before reaching Run S.
+7. **Strict handle checks** (fixed 2026-11-29). The GPU process now launched and died on
+   its own CHECK (`process_mitigations.cc:88`, message recovered from the stack in its
+   Crashpad dump): `SetProcessMitigationPolicy` Policy 3 refused. Implemented and enforced:
+   flags in `EPROCESS.Spare0[0]`; a user-mode reference to a handle the process does not
+   have, and `NtClose` of one, raise STATUS_INVALID_HANDLE. That needed amd64's
+   `KeRaiseUserException` (a stub) and ntdll's `KiRaiseUserExceptionDispatcher` (a bare
+   `int3`), both now real. `acgprobe` checks the raise.
+8. **Unenforced mitigations** (2026-11-29). Next CHECK: Policy 8 (signature,
+   MicrosoftSignedOnly), which has no meaning here. Per the roadmap's bring-up rule every
+   policy we do not enforce is now ACCEPTED, logged `[PS] ... NOT ENFORCED`, kept as a
+   per-process bit and reported off by a query. Enforced: ACG (step 1), strict handles.
+9. **winmm `timeGetTime` divide by zero** (fixed 2026-11-29). The browser died on
+   STATUS_INTEGER_DIVIDE_BY_ZERO: `timeGetTime` tested the QPC frequency and divided by a
+   second read that another thread's `timeEndPeriod` had zeroed. Refcounted periods, one read.
+10. **Run S hangs** (open, next). The GPU process and the sandboxed network service run (viz
+    renders frames); no renderer ever logs, a child of the browser exits with code 1 at
+    start, and the browser waits until the sweep kills it (420 s; exit 0xDEAD is the
+    sweep's). Suspect: the renderer's lockdown token or its job/desktop. Needs evidence
+    from the renderer side (its own crash keys, or a probe that launches with Chrome's
+    renderer token shape).
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

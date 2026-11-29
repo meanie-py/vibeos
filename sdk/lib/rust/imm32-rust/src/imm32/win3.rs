@@ -1634,7 +1634,8 @@ unsafe extern "C" fn Imm32JTransCompositionW(
 
     'FINALIZE: {
         if (dwGCS & GCS_RESULTSTR as DWORD) != 0 {
-            'FINALIZE: {
+            // win3.c `goto FINALIZE` leaves the whole IR_STRINGEX/IR_STRING/char sequence:
+            // these were inner 'FINALIZE blocks, so a successful send fell through to the next.
                 if (dwGCS & GCS_RESULTREADSTR as DWORD) != 0 {
                     exSize = if bIsUnicodeWnd != 0 {
                         Imm32CompStrWToStringExW(
@@ -1692,9 +1693,7 @@ unsafe extern "C" fn Imm32JTransCompositionW(
                         }
                     }
                 }
-            }
 
-            'FINALIZE: {
                 strSize = if bIsUnicodeWnd != 0 {
                     Imm32CompStrWToStringW(pCS, core::ptr::null_mut())
                 } else {
@@ -1742,7 +1741,6 @@ unsafe extern "C" fn Imm32JTransCompositionW(
                         GlobalFree(hStr);
                     }
                 }
-            }
 
             if bIsUnicodeWnd != 0 {
                 Imm32CompStrWToCharW(hWnd, pCS);

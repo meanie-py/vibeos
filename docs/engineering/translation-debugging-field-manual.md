@@ -16720,6 +16720,27 @@ touching the loader** — the El Torito entry folds in `uefildr`.
 
 ---
 
+### A named lock holder is a victim: a client waits on a single worker it has also blocked
+
+**Symptom.** A user-mode critical-section deadlock that names its owner (dhcpcsvc's
+ApiLock, held across `send_discover` for minutes), about 1 Chrome-payload boot in 3, and
+from the same moment the network stack prints nothing more.
+
+**Cause.** The holder was waiting on a send that only netstack's one engine worker
+completes, and the worker was stuck elsewhere: AFD's `AfdGetSockName` holds a socket's FCB
+lock while it waits synchronously for `TDI_QUERY_ADDRESS_INFO`, which netstack queued to that
+same worker; the worker, completing another IRP of that socket, ran AFD's completion
+routine, which blocked on the FCB lock. ABBA between a client lock and a worker, with
+everything else that needed the worker as collateral. Real tcpip answers the query in its
+dispatch, so AFD's C never meets this.
+
+**Fix.** A synchronous request a client makes under its own lock must not hop to a worker
+that also runs that client's completions: answer it in the dispatch (netstack now publishes
+endpoints for `tdidev` to answer from). Finding it took a watchdog, because a wedged worker
+cannot report itself: `[NETSTACK] worker STALLED ... in complete IRP` (heartbeat + phase,
+`netstack-rust/src/watch.rs`). When a deadlock report names a holder, ask what the holder is
+waiting FOR before reading its own code.
+
 ## Harness flakes, contention & host starvation
 
 **Before declaring any smoke red, check whether the host was busy** (`./vibeos-cli ps`,

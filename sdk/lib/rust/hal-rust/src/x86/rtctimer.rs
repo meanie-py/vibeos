@@ -95,7 +95,13 @@ unsafe extern "system" {
 // HalpBroadcastClockIpi is FASTCALL taking a UCHAR vector (up.rs UP stub /
 // smp_processor.rs).  amd64's undecorated link tolerated the old system+ULONG
 // decl, but i386 needs the exact `@HalpBroadcastClockIpi@4` fastcall symbol.
+#[cfg(target_arch = "x86")]
 unsafe extern "fastcall" {
+    fn HalpBroadcastClockIpi(Vector: UCHAR);
+}
+// FASTCALL is the platform ABI off x86.
+#[cfg(not(target_arch = "x86"))]
+unsafe extern "C" {
     fn HalpBroadcastClockIpi(Vector: UCHAR);
 }
 
