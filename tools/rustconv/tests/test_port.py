@@ -2471,3 +2471,59 @@ def test_drop_guid_library_copy_stops_at_its_own_commented_closer(tmp_path):
     out = f.read_text()
     assert "CLSID_XMLDocument" not in out
     assert "fn kept()" in out and "static T: V" in out
+
+
+def test_static_variadic_twins_are_qualified_per_module():
+    """msxml3: domdoc.c and schema.c each define a `static` validate_error(.., ...)."""
+    text = (
+        'unsafe extern "C" fn validate_error_v(ctx: *mut c_void, msg: *const c_char, '
+        "ap_list: *mut c_void) {\n"
+        '    TRACE!("validate_error %s\\n", msg);\n}\n'
+        "fn setup(v: *mut V) { (*v).error = Some(validate_error); }\n"
+        "fn other() { validate_errors(); }\n"
+    )
+    out = port._qualify_static_twins(text, "domdoc", ["validate_error"])
+    assert 'fn domdoc__validate_error_v(' in out
+    assert "Some(domdoc__validate_error)" in out
+    assert '"validate_error %s\\n"' in out  # a string literal is left alone
+    assert "validate_errors()" in out  # a longer identifier is not this name
+
+
+def test_guid_values_read_a_generated_idl_header(tmp_path):
+    """msxml3: CLSID_XMLParser's only DEFINE_GUID is in the build dir's widl xmlparser.h."""
+    h = tmp_path / "xmlparser.h"
+    h.write_text(
+        "DEFINE_GUID(CLSID_XMLParser, 0xf5078f19, 0xc551, 0x11d3, "
+        "0x89,0xb9, 0x00,0x00,0xf8,0x1f,0xe2,0x21);\n"
+    )
+    named_only = tmp_path / "msxml2.h"
+    named_only.write_text("/* CLSID_XMLParser is in xmlparser.h */\n")
+    assert port._guid_values("CLSID_XMLParser", [named_only]) == set()
+    assert port._guid_values("CLSID_XMLParser", [named_only, h]) == {
+        ("0xf5078f19", "0xc551", "0x11d3", "0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21")
+    }
+
+
+def test_dprint1_with_a_shared_format_is_settled_by_the_enclosing_function(tmp_path, monkeypatch):
+    """msxml3: "(%p)->(%s %p)\\n" is TRACE in putFeature and FIXME in another function."""
+    c = tmp_path / "saxreader.c"
+    c.write_text(
+        "static HRESULT WINAPI saxxmlreader_putFeature(ISAXXMLReader *iface, BSTR f, VARIANT_BOOL v)\n{\n"
+        '    TRACE("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+        "static HRESULT WINAPI other(ISAXXMLReader *iface, BSTR f, VARIANT_BOOL v)\n{\n"
+        '    FIXME("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+    )
+    rs = tmp_path / "saxreader.rs"
+    rs.write_text(
+        "unsafe extern \"system\" fn saxxmlreader_putFeature(iface: *mut I) -> HRESULT {\n"
+        '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+        "unsafe extern \"system\" fn other(iface: *mut I) -> HRESULT {\n"
+        '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+        "unsafe extern \"system\" fn not_in_c(iface: *mut I) -> HRESULT {\n"
+        '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+    )
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [rs])
+    assert port._dprint1_as_c_macro({"tus": ["saxreader.c"]}) == 2
+    out = rs.read_text()
+    assert out.count("TRACE!(") == 1 and out.count("FIXME!(") == 1 and out.count("DPRINT1!(") == 1

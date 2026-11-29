@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "msxml3-cargo",
     "wdmaud_drv-cargo",
     "svchost-cargo",
     "wow64cpu-cargo",
@@ -176,7 +177,6 @@ members = [
     "kernel32-cargo",
     "xolehlp-cargo",
     "wuapi-cargo",
-    "msxml3-cargo",
     "gdi32-cargo",
     "wow64-cargo",
     "slbcsp-cargo",
@@ -1404,6 +1404,7 @@ members = [
     "shlwapi-rust",
     "d3dwine-rust",
     "crypt32-rust",
+    "msxml3-rust",
 ]
 resolver = "2"
 

@@ -10,7 +10,10 @@ so part of each "C" run graded the Rust against itself (crypt32 store.c, shlwapi
 
 Renamed, case-insensitively, in ASCII and UTF-16LE:
 - `name.dll` anywhere (the import table, LoadLibrary/GetModuleHandle strings);
-- bare `name` as a whole NUL-terminated string (not inside a longer identifier or path).
+- bare `name` as a whole NUL-terminated string (not inside a longer identifier or path);
+- an export FORWARDER `name.Export` (ASCII, a whole NUL-terminated string): msxml4/msxml6
+  export DllGetClassObject as `msxml3.DllGetClassObject`, so their copies in msxml3's
+  oracle must forward to the renamed C, not the shipping Rust.
 
 Usage: rename_module_refs.py IN.exe OUT.exe OLD NEW   (OLD and NEW the same length)
 """
@@ -47,13 +50,21 @@ def rename(data: bytes, old: str, new: str) -> tuple[bytes, dict[str, int]]:
         # Bare: a whole string. Before it, a NUL (the previous string's terminator or
         # padding) or the start of the data; after it, the terminator.
         bare_rx = re.compile(rb"(?:(?<=" + nul + rb")|^)" + bare + rb"(?=" + nul + rb")")
-        dll_rx = re.compile(dll)
+        # `.dll` ends the name: case-insensitively it is also the start of `.DllGetClassObject`
+        # (a forwarder, handled below), which must not count as `name.dll`.
+        tail = rb"(?![A-Za-z0-9_]\x00)" if wide else rb"(?![A-Za-z0-9_])"
+        dll_rx = re.compile(dll + tail)
         kind = "utf16" if wide else "ascii"
         pre, head = new.encode(enc), len(old.encode(enc))
         data, n_dll = dll_rx.subn(lambda m, pre=pre, head=head: pre + m.group(0)[head:], data)
         data, n_bare = bare_rx.subn(new.encode(enc), data)
         counts[f"{kind} {old}.dll"] = n_dll
         counts[f"{kind} {old}"] = n_bare
+        if not wide:
+            # i386's linker writes the forwarder decorated: `_msxml3.DllGetClassObject`.
+            fwd_rx = re.compile(rb"(?:(?<=\x00)|(?<=\x00_)|^)" + bare + rb"(?=\.[A-Za-z_]\w*\x00)")
+            data, n_fwd = fwd_rx.subn(new.encode(enc), data)
+            counts[f"forwarder {old}.*"] = n_fwd
     return data, counts
 
 

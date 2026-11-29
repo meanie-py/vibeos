@@ -621,6 +621,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   reached KeEvent). The 0x96/0x64 and 0x96/0x65 NULL-PRCB guards stay in. The read one past
   `KiProcessorBlock` lands in ntoskrnl .bss, which may explain the arm64 0x19 below (fex is
   rechecking).
+
 - **vibeos-test: `publication::tests::warm_cache_hit_does_not_invoke_the_copy_path` overflows
   its stack under `cargo test --release` only (OPEN, unowned; 2026-11-29).** Reproduced on
   clean master b3ac4ce2ab8: `cargo test --lib <that test>` passes, and the same with
@@ -672,18 +673,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   skipped and this landed green. A `ladder:arm64-fex` stage on its own `build-arm64-fex`, which
   never skips, is agreed and owed; the integrator writes it after this fix lands.
 - **arm64 SMP: BUGCHECK 0x0A in KiAcquirePrcbLock after an affinity change of a running
-  thread (OPEN; routed to smp-bringup by control-plane 2026-11-29).** 2 of 8 runs of the FEX
-  ladder plus the kmtest payload at `--smp 2` (`VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`, then
-  `smoke --arch arm64 --no-net --smp 2 --ladder`); 0 of 2 kmtest-only runs.
-  - Runs: `20261129-065203-mk18y9` (serial in boot0/; a pre-`776be2c3af4` tree, so SIGTERMed)
-    and `20261129-074738-9XaDCT` (SPECIALPOOL=* armed; it did not fire first).
-  - Both: `0x0A (0x28, 0xC, 0, KiAcquirePrcbLock+0x44)`, a near-NULL PRCB at IRQL 0xC
-    (`vibeos-cli sym --serial`). Both during `[KMTEST:BEGIN KeEvent]`, and in both the
-    crashing thread is the one in the last `[RQAFF] affinity-defer ... affinity=1 setmember=2
-    state=2`. That is the direct KiDeferredReadyThread path in ntkrnl-sys `inline/ke.rs`. No
-    backtrace; the LR is stale.
-  - Possibly related to the 0x19 entry above, whose bogus pool entry sat in ntoskrnl's `.bss`
-    where KiProcessorBlock lives. Unsupported. The 0x19 did not recur in these 10 runs.
+  thread (FIXED 2026-11-29, master f42328be774).** The same bug as the "NULL PRCB" entry at
+  the top of this list, which has the cause (an AP idle thread left uninitialized, Affinity
+  0) and the evidence. Runs that first showed it: `20261129-065203-mk18y9`,
+  `20261129-074738-9XaDCT`.
 - **arm64 SMP: guest time stops and an x64 AV storm crawls until the VM lifetime cap (OPEN,
   fex lane; seen once).** Gate batch 217, `ladder:arm64-fex` first pass
   (`20261129-071451-DFiYD9`, run `smoke-arm64-fex-a1/20261129-071958-aCOJnX`, `--smp 2`);

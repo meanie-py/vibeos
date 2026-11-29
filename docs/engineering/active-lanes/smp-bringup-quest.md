@@ -3,7 +3,82 @@
 **Status: QUEST (2026-07-10, lane `smp-bringup`, worktree
 `~/Projects/os-playground/vibeos-smp`). Handoff doc — read fully before starting.**
 
-## RESUME HERE (2026-11-22, Sunday wind-down)
+## RESUME HERE (2026-11-29, Sunday park) — and the SMP handoff to conformance
+
+**This lane retires once msxml3 lands** (user, 2026-11-29). Conformance takes over periodic
+SMP testing and debugging; the handoff is the next section. msxml3 is the only work left.
+
+### msxml3 (the lane's last item)
+
+**msxml3 is Rust, graded identical to its C on all three arches, and sent to land**
+(rust-port-status.md has the row). Still $1.71 total. If the landing comes back red, that is
+the next task. Then the lane retires. Banks: `tools/rustconv/.responses/msxml3__*` and
+`~/vibeos-rust-staging/port/msxml3/` (hand/ has the whole-module banks); `port translate
+msxml3 --replay-only` rebuilds the crate for $0.
+- Grade recipe: `VIBEOS_PAYLOAD=msxml3winetest[c] ./vibeos-cli build --arch A --winetests
+  msxml3` (a first build fails BUILD_INPUTS_MOVED while the payload generates its lists:
+  build again), then `./vibeos-cli smoke --arch A --payload <same>`; diff the `[APITEST:...]`
+  lines from `payload/*serial.log` with addresses masked.
+- Owed, deferred: a lint for a `DllMain`/`DriverEntry` reached by name but missing
+  `#[no_mangle]` (msxml3's was; nothing caught it); `sizeof_vs_c` misses the
+  `sizeof(*p->field)` spelling (msxml3's BSTR pool); a per-TU GUID-alias pass for
+  `#define CLSID_X CLSID_Y` headers (msxml2.h); the shlwapi C++ tail (design question).
+
+### SMP handoff to conformance
+
+The quest's mission (boot `-smp 2` to desktop on all three arches, with real locks) has been
+met since 2026-07/08; everything below is how to keep it that way.
+
+**How to repro an SMP signature.** Default backend, `-smp 2`, several boots in parallel
+(same-arch smokes run concurrently on windows-host TCG; never switch to native KVM to "go
+faster", it serializes on the accelerator cap):
+- desktop: `./vibeos-cli smoke --arch A --smp 2` (repeat, or `--repeat N`);
+- kmtest at smp2: `VIBEOS_PAYLOAD=kmtest ./vibeos-cli build --arch A`, then `smoke --arch A
+  --smp 2 --payload kmtest` (or `conformance`; its smp2 baselines land with the integrator's
+  f347723b4ac);
+- arm64 FEX churn + kmtest (the 0x0A recipe): `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest ./vibeos-cli
+  build --arch arm64` (needs `tools/fex/build-fex.sh` and `build-hello-compute.sh` once per
+  tree), then `smoke --arch arm64 --no-net --smp 2 --ladder`, 4-8 at once.
+- corruption: arm special pool FIRST (`--tripwire "SPECIALPOOL=*"`); user mode: page heap
+  via an IFEO `reg.exe add ... GlobalFlag 0x02000000` first line in a debug sweep list (field
+  manual, "page heap via the sweep").
+
+**Where the guards are** (all fail loud with a 0x96 INVALID_WORK_QUEUE_ITEM whose P1 high
+byte names the site):
+- `ntoskrnl-rust/src/shim_exports.rs` KiAcquirePrcbLock: **0x64**, NULL PRCB, P2 = the
+  caller's LR (arm64 smp).
+- `ntoskrnl-rust/src/ke/thrdschd.rs` KiDeferredReadyThreadImpl: **0x65**, KiProcessorBlock[n]
+  is NULL; P2 packs Processor | Ideal<<8 | UserIdeal<<16 | Next<<24 | cpu<<32, P3 Affinity,
+  P4 KiIdleSummary; `[RQNULL]` lines dump the object's header type, State, Process and a
+  frame-pointer backtrace first.
+- `ntkrnl-sys/src/inline/ke.rs` ready-queue oracles (the §9.56 family): 0x51/0x54 already-
+  linked inserts, 0x5A, 0x5D, 0x63 zero affinity, `[RQAFF]`, `[RQLINKED]`, `[RQRUNNING]`,
+  `[RQNOLOCK]`. Most only print unless `RQ_ORACLE_ARMED` (ke.rs, `false`); flip it to true
+  for a hunt, never land it armed.
+- FLIGHTREC (`[FLIGHTREC]` at a bugcheck): the last sync events plus the crashing thread's;
+  `kernel-fault-pc/lr/far` entries there are often HANDLED probe faults (KmCopyRaw), not the
+  crash.
+- The bugcheck banner's LR is frequently stale on arm64: symbolicate it, then distrust it.
+  `vibeos-cli sym --arch arm64 --serial <serial.log> <addrs>` (or `--image` + `--kernel-base`
+  for another tree's binary, checking its mtime predates the run).
+
+**Known-open SMP signatures** (registry: docs/product/vibeos-roadmap.md, "Known bugs"):
+- arm64 0x19 BAD_POOL_HEADER in the kmtest sweep at smp2 (pool entry in ntoskrnl .bss). fex
+  is rechecking whether the 0x0A fix (KiProcessorBlock[64] read one past the array) was it.
+- arm64 SMP guest time stops under an x64 AV storm until LIFETIME_EXCEEDED (fex lane, once).
+- amd64-bios `-smp 2` WoW64 MM signatures (demand-zero fault on an already-valid PTE),
+  fixed by reading, never reproduced; on recurrence read x86 `MmDeleteRmap`'s per-VA ledger.
+- x86 `-smp 2` MP conformance deltas (roadmap, deterministic vs flaky).
+- amd64 `-smp 2` boots ~5x slower when the host starves QEMU of cores (environmental).
+- Owed, not a bug: arm64 install-smoke needs a two-disk virtio/NVMe layout; arm64 AP-local
+  vtimer arming (M5c tail); KiSwapProcess full-TLB flush (ASIDs would localize it).
+
+**Fixed 2026-11-29:** arm64 smp2 0x0A at KiAcquirePrcbLock(NULL): an AP's idle thread was
+never initialized (`KiSystemStartupBootStack` had dropped amd64's `else
+KiInitializeHandBuiltThread`), so Affinity 0 indexed KiProcessorBlock[64] (master
+f42328be774).
+
+### Earlier RESUME HERE (2026-11-22, Sunday wind-down)
 
 **crypt32 is Rust and graded.** All 27 TUs are flipped to crypt32-rust and cargo-linked
 (`crypt32-cargo`, BODY_CRATE). Wine's suite matches the pre-flip C in all 15 suites on i386,
