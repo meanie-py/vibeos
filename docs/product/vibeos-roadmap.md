@@ -923,8 +923,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `0x3eff0000`, under a *string* `_HID "PNP0A08"`). `HalTranslateBusAddress` turns a PCI port
   into its address in that window, and `READ_PORT_*`/`WRITE_PORT_*` reach such an address
   through the window's mapping. The codec answers, and the modrun dsound suite grades the
-  device (logic, invalid, ks) on arm64 too. Not yet tried: rtl8139's port BAR (the NDIS entry
-  below), which goes through the same translation.
+  device (logic, invalid, ks) on arm64 too. rtl8139's port BAR goes through it too and now works (the NDIS
+  entry below).
 - **A KS pin create on an AC97 wave filter never returned (FIXED 2026-11-28; found
   2026-11-05, amd64).** First filed as "a second create on the AC97's render pin never
   completes", which was the probe's own `pack(1)` `KSPIN_CONNECT`. Then filed as "a create the
@@ -1336,14 +1336,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   82544GC and, through ndisuio, binds, queries the MAC and link, sets the packet filter, sends
   an ARP who-has to slirp's gateway and reads the reply. Getting it green fixed ndisuio's read
   and write (no `DO_BUFFERED_IO`) and the arm64 HAL's missing scatter/gather DMA ops.
-  **Open, both found with an rtl8139 on arm64:** (1) rtl8139's driver accepts only port
-  BARs, and arm64's `virt` machine maps its I/O BAR as memory, so `MiniportInitialize` fails;
-  (2) ndis then still publishes the adapter to protocols: ndisuio bound to one named `\`,
+  **Found with an rtl8139 on arm64:** (1) FIXED 2026-11-29: `MiniportInitialize` failed. The
+  port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
+  firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
+  length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
+  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
+  on the way. The receive loop is the C's logic as translated; not chased yet. (2) Still open:
+  ndis still publishes an adapter whose MiniportInitialize failed to protocols: ndisuio bound to one named `\`,
   the MAC query returned garbage and setting the packet filter bugchecked 0xA in the HAL.
   (2) is in the Rust too, as the C has it: NdisIPnPStartDevice puts the adapter on the global
   list BEFORE MiniportInitialize and takes it off only on failure, so a protocol binding in
-  that window finds an adapter that never initialized. Fix with the arm64 rtl8139 repro in
-  hand; (1) is why the payload uses the e1000.
+  that window finds an adapter that never initialized. (1) no longer reproduces it: the repro now
+  needs a miniport that fails init (any NIC whose driver refuses its resources). The payload
+  stays on the e1000.
 
 - **x86 conformance never runs the kmtests that write a file** (FIXED 2026-10-10, amd64 and
   i386; conformance lane). The plain livecd puts `\SystemRoot` on read-only CDFS, so every
