@@ -6,6 +6,7 @@
 #include <optional>
 #include <string_view>
 #include <cctype>
+#include <cstring>
 
 #include <FEXCore/Core/Context.h>
 #include <FEXCore/Debug/InternalThreadState.h>
@@ -38,6 +39,47 @@ static fextl::string ToLower(std::string_view String) {
 FEXCore::CodeMapFileId ComputeCodeMapId(std::string_view FileName, uint32_t TimeDateStamp, uint32_t SizeOfImage) {
   const auto Norm {ToLower(FileName)};
   return XXH3_64bits(Norm.data(), Norm.size()) ^ (static_cast<uint64_t>(SizeOfImage) << 32 | TimeDateStamp);
+}
+
+// VIBEOS PATCH (content cache key): the FileId above names a cache, and LoadCache checks nothing
+// about the image beyond it. vibeos links every PE with TimeDateStamp 0 (--no-insert-timestamp),
+// and SizeOfImage is section-aligned, so a rebuilt DLL usually kept its FileId: a cache that
+// outlived a build would have run on code it was not compiled from. The image's CodeView record
+// (RSDS GUID and age) is content-derived under lld's build id, so it is mixed in. Read through
+// the header layout the image's Magic names, not ArchImageNtHeaders: the x64-guest layer builds
+// this file for the x86 guest (see the guest-width patch below). 0 when an image has none,
+// which leaves upstream's key as it was.
+static uint64_t CodeViewKey(uint64_t Address, const void* NtRaw) {
+  const auto* Nt32 = reinterpret_cast<const IMAGE_NT_HEADERS32*>(NtRaw);
+  const IMAGE_DATA_DIRECTORY* Dir;
+  if (Nt32->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+    const auto* Nt64 = reinterpret_cast<const IMAGE_NT_HEADERS64*>(NtRaw);
+    if (Nt64->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_DEBUG) {
+      return 0;
+    }
+    Dir = &Nt64->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+  } else {
+    if (Nt32->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_DEBUG) {
+      return 0;
+    }
+    Dir = &Nt32->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+  }
+  if (!Dir->VirtualAddress || Dir->Size < sizeof(IMAGE_DEBUG_DIRECTORY)) {
+    return 0;
+  }
+  const auto* Debug = reinterpret_cast<const IMAGE_DEBUG_DIRECTORY*>(Address + Dir->VirtualAddress);
+  for (size_t i = 0; i < Dir->Size / sizeof(IMAGE_DEBUG_DIRECTORY); i++) {
+    // RSDS, then a 16-byte GUID and a 4-byte age.
+    if (Debug[i].Type != IMAGE_DEBUG_TYPE_CODEVIEW || !Debug[i].AddressOfRawData || Debug[i].SizeOfData < 24) {
+      continue;
+    }
+    const auto* Cv = reinterpret_cast<const uint8_t*>(Address + Debug[i].AddressOfRawData);
+    if (memcmp(Cv, "RSDS", 4) != 0) {
+      continue;
+    }
+    return XXH3_64bits(Cv + 4, 20);
+  }
+  return 0;
 }
 
 // VIBEOS PATCH (guest-width images): the load config's layout follows the image, not the build.
@@ -134,7 +176,8 @@ ImageTracker::ImageTracker(FEXCore::Context::Context& CTX, bool IsGeneratingCach
 
 ImageTracker::MappedImageInfo::MappedImageInfo(std::string_view Path, uint64_t Address, ArchImageNtHeaders* Nt,
                                                fextl::robin_map<uint32_t, FEXCore::GuestRelocationType> Relocations)
-  : Info {.FileId = ComputeCodeMapId(BaseName(Path), Nt->FileHeader.TimeDateStamp, Nt->OptionalHeader.SizeOfImage),
+  : Info {.FileId = ComputeCodeMapId(BaseName(Path), Nt->FileHeader.TimeDateStamp, Nt->OptionalHeader.SizeOfImage) ^
+                    CodeViewKey(Address, Nt),
           .Filename = ToLower(Path), // Normalize path case as Windows paths are case-insensitive
           .Relocations = std::move(Relocations)}
   , SectionInfo {.FileInfo = Info, .FileStartVA = Address, .BeginVA = Address, .EndVA = Address + Nt->OptionalHeader.SizeOfImage} {}

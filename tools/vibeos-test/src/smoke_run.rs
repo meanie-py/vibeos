@@ -691,9 +691,19 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     } else {
         c.stage("staleness", "ok", "current", json!([]))?
     }
+    // Media mastered by `mkramdisk --fex-out-dir` into VIBEOS_ARM64_MEDIA_DIR stages no
+    // payloads by construction, and build-arm64's payload stamp describes the plain qemu/
+    // media, not it. Judging the override by that stamp refused the FEX ladder whenever the
+    // last build there was a payload build.
+    let override_media = arch.starts_with("arm64")
+        && c.env
+            .get(vibeos_build::arm64_media::ENV)
+            .map(|v| v.trim())
+            .is_some_and(|v| !v.is_empty() && !vibeos_build::arm64_media::is_default(v.trim_end_matches('/')));
     if flag(options, "ladder")
         && text(options, "payload").trim().is_empty()
         && !flag(options, "doom")
+        && !override_media
     {
         // Payload media runs its payload at every boot, so a ladder on it grades the rungs
         // under the payload's load, not on their own: an appstorm64 build's ladder lost apc32
@@ -1405,6 +1415,16 @@ mod tests {
             boots: 0,
             staged: vec!["kmtest".into()],
         };
+        let _ = smoke(dir.path(), &args, &mut host);
+        assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+        // The FEX stage's media: --fex-out-dir stages no payloads, whatever the stamp says.
+        let mut host = PreflightHost {
+            state: json!({"classification":"","stages":[],"extra":{}}),
+            fresh: true,
+            boots: 0,
+            staged: vec!["appstorm64".into()],
+        };
+        let args = json!({"run_dir":dir.path(),"args":{"arch":"arm64","ladder":true,"no_net":true},"env":{"VIBEOS_ARM64_MEDIA_DIR":"qemu/fex"}});
         let _ = smoke(dir.path(), &args, &mut host);
         assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
     }
