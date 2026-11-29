@@ -1,17 +1,25 @@
 # shell32 COM/ATL C++ → Rust (lane: `shell32-com`)
 
-## RESUME HERE (2026-11-29)
+> **ARCHIVED 2026-11-29: lane `shell32-com` RETIRED** (the user's decision, relayed by
+> control-plane). Its quest, the shell32 COM/ATL object map in Rust, closed 2026-07-18; the
+> later weekends were grading and bug-fixing work that grew out of it. Everything it did is on
+> master. What it still owed has new owners, listed below and in the roadmap's live registry.
 
-Landed 2026-11-28/29: the KS bridge-pin fix and the arm64 HAL I/O-window translation
-(25cee70023c), and the rtl8139 port-0 fix (b33f2a2c997). AC97 audio and rtl8139 networking now
-work on arm64. **Next, in order:**
-- DONE 2026-11-29: ndis no longer lets a protocol bind an unstarted adapter
-  (`MiniLocateDevice`), and the e1000's misaligned `MacAddress` read is fixed.
-- Owed: a lint for a byte-array STRUCT FIELD cast to a wider pointer and dereferenced (the
-  e1000 `MulticastList[n].MacAddress as *mut ULONG`). `scan_misaligned_cast` knows only local
-  types. It needs struct-field types from the crate's `types_*.rs`.
-- rtl8139 logs about 7,700 `Receive failed: 0x0` per ndisprobe run on arm64 and amd64. The chip
-  says not empty, the ring header reads 0. Repro: ndisprobe with `-nic user,model=rtl8139`.
+## HANDOFF (2026-11-29, lane retired)
+
+Landed in the last weekend: the KS bridge-pin fix and the arm64 HAL I/O-window translation
+(25cee70023c; AC97 audio on arm64), the rtl8139 port-0 fix (b33f2a2c997), ndis binding only
+started adapters plus the e1000 unaligned `MacAddress` read (b3a2a7dde72), and the
+struct-field extension of `scan_misaligned_cast` with the inetcpl bug it found (this park's
+last merge).
+
+Re-homed (also recorded in `docs/product/vibeos-roadmap.md` at each entry):
+- **rtl8139 logs ~7,700 `Receive failed: 0x0` per ndisprobe run (arm64, amd64)** -> `rpi-bringup`
+  (netstack). The chip says not empty, the ring header reads 0. ~8,192 4-byte steps is one lap
+  of the 32 KiB ring, so it looks like one desync per boot walking a zeroed ring. Repro:
+  ndisprobe with `-nic user,model=rtl8139` (payload.yaml's `qemu_extra_args`).
+- **wined3d keeps a legacy GL context when every attribs request fails**: no owner, leave
+  alone. It looks deliberate upstream (old drivers); reopen only on a real failure.
 
 Detail of the 2026-11-28 work: the KS hang is FIXED (roadmap "A KS pin create on an AC97 wave filter never returned"). It was
 never the refused create: the probe's next `KsCreatePin`, on the bridge pin, reached portcls'

@@ -956,7 +956,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   now also run on i386. Field manual: "A user-mode heap that reserves a new segment for space
   it already freed". **Still owed:** when every attribs request fails, wined3d silently keeps
   a compatibility-profile bootstrap context it never asked for, and its legacy-only quirk
-  tests then fault in Mesa. It should fail the adapter init loudly instead.
+  tests then fault in Mesa. It should fail the adapter init loudly instead. **Owner: none, by decision (2026-11-29):** it
+  looks deliberate upstream (old drivers); reopen only on a real failure.
 - **arm64: PCI I/O-space BARs were never translated, so a port-I/O PCI device could not
   work (FIXED 2026-11-28; found 2026-11-05).** The AC97 bound and then failed START
   (`PrimaryCodecReady timed out!`): its port resources reached it untranslated (`0x500`), and
@@ -1392,7 +1393,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
   also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. (2) FIXED 2026-11-29: ndis published an adapter
+  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
+  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
   whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
   `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
   list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
