@@ -458,7 +458,46 @@ pub fn parse_apitest(text: &str) -> Result<(Vec<TestResult>, Value)> {
         json!({"done":done,"bugcheck":bugcheck,"suites":suites,"nosubtests":nosubtests}),
     ))
 }
+/// A baseline row's `count-varies:` marker. Its pass COUNT measures something other than
+/// correctness (MmMdl allocates MDLs until MmAllocatePagesForMdl fails, so it counts free
+/// RAM), so compare() does not floor it. It must still RUN (pass > 0), and its fail ceiling
+/// and assert identities are enforced as for any row. The marker is written on its own
+/// continuation line with a reason, and every writer carries it across a re-seed.
+pub const COUNT_VARIES: &str = "count-varies:";
+
+/// An indented line that belongs to the row above it: an assert identity or the marker.
+fn is_continuation(raw: &str) -> bool {
+    let s = raw.trim_start();
+    raw.chars().next().is_some_and(char::is_whitespace)
+        && (s.starts_with("assert") || s.starts_with(COUNT_VARIES))
+}
+
+/// The `count-varies:` reason recorded for `name` in a baseline text.
+pub fn count_varies_of(text: &str, name: &str) -> Option<String> {
+    let mut in_row = false;
+    for raw in py_lines(text) {
+        let s = raw.trim();
+        if is_continuation(&raw) {
+            if in_row {
+                if let Some(reason) = s.strip_prefix(COUNT_VARIES) {
+                    return Some(reason.trim().to_owned());
+                }
+            }
+            continue;
+        }
+        if s.is_empty() || s.starts_with('#') {
+            continue;
+        }
+        in_row = row_parts(s).map(|r| r.0 == name).unwrap_or(false);
+    }
+    None
+}
+
 pub fn fmt(r: &TestResult, flaky: &BTreeSet<String>) -> String {
+    fmt_marked(r, flaky, None)
+}
+
+pub fn fmt_marked(r: &TestResult, flaky: &BTreeSet<String>, varies: Option<&str>) -> String {
     let mut text = format!(
         "{} {} pass={} fail={} skip={}",
         r.name,
@@ -481,6 +520,9 @@ pub fn fmt(r: &TestResult, flaky: &BTreeSet<String>) -> String {
     }
     for a in flaky.difference(&r.asserts) {
         text += &format!("\n    assert? {a}");
+    }
+    if let Some(reason) = varies {
+        text += &format!("\n    {COUNT_VARIES} {reason}");
     }
     text
 }
@@ -523,6 +565,16 @@ pub fn baseline_entries(text: &str) -> Result<Vec<(String, Value)>> {
             continue;
         }
         let words: Vec<_> = line.splitn(2, char::is_whitespace).collect();
+        if is_continuation(&raw) && words.first().copied() == Some(COUNT_VARIES) {
+            let i = current.ok_or("a count-varies marker must follow its test's row")?;
+            let reason = words.get(1).map(|w| w.trim()).unwrap_or("");
+            if reason.is_empty() {
+                return Err("a count-varies marker needs a reason".into());
+            }
+            let m = entries[i].1.as_object_mut().unwrap();
+            m.insert("count_varies".into(), json!(reason));
+            continue;
+        }
         if raw.chars().next().is_some_and(char::is_whitespace)
             && matches!(words.first().copied(), Some("assert" | "assert?"))
         {
@@ -609,7 +661,13 @@ pub fn compare(
             continue;
         }
         if !is_bad(status) && !is_bad(Some(bs)) {
-            if (r.pass as i128) < number(b, "pass") as i128 {
+            let varies = b.get("count_varies").and_then(Value::as_str);
+            if varies.is_some() && r.pass == 0 {
+                regressions.push(format!(
+                    "{}: a count-varies row ran no checks (pass 0)",
+                    r.name
+                ));
+            } else if varies.is_none() && (r.pass as i128) < number(b, "pass") as i128 {
                 regressions.push(format!(
                     "{}: pass {} -> {} (dropped)",
                     r.name,
@@ -757,7 +815,7 @@ pub fn flaky_of(text: &str, name: &str) -> BTreeSet<String> {
     let mut in_row = false;
     for raw in py_lines(text) {
         let s = raw.trim();
-        if raw.chars().next().is_some_and(char::is_whitespace) && s.starts_with("assert") {
+        if is_continuation(&raw) {
             if let Some((kind, ident)) = s.split_once(' ') {
                 if in_row && kind == "assert?" {
                     out.insert(ident.trim().into());
@@ -789,7 +847,10 @@ pub fn seed_asserts(text: &str, rounds: &[Vec<TestResult>], bad: &[String]) -> (
     let mut unseen = Vec::new();
     for line in py_lines(text) {
         let s = line.trim();
-        if line.chars().next().is_some_and(char::is_whitespace) && s.starts_with("assert") {
+        if is_continuation(&line) {
+            if s.starts_with(COUNT_VARIES) {
+                out.push(line.clone()); // the marker is not an assertion: keep it
+            }
             continue;
         }
         out.push(line.clone());
@@ -858,14 +919,20 @@ pub fn merge_rows(
             .and_then(|f| f.get(name))
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .unwrap_or_else(|| fmt(by_name[name], &flaky_of(text, name)))
+            .unwrap_or_else(|| {
+                fmt_marked(
+                    by_name[name],
+                    &flaky_of(text, name),
+                    count_varies_of(text, name).as_deref(),
+                )
+            })
     };
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     let mut dropping = false;
     for line in py_lines(text) {
         let s = line.trim();
-        if line.chars().next().is_some_and(char::is_whitespace) && s.starts_with("assert") {
+        if is_continuation(&line) {
             if !dropping {
                 out.push(line);
             }
@@ -1092,14 +1159,18 @@ pub fn dispatch(_root: &Path, request: &Value) -> Result<Value> {
         "conformance_parse_splice_end" => json!(splice_split_end_markers(&values::<Vec<String>>(
             a, "lines"
         )?)),
-        "conformance_parse_format" => json!(fmt(
+        "conformance_parse_format" => json!(fmt_marked(
             &values(a, "result")?,
             &a.get("flaky")
                 .cloned()
                 .map(serde_json::from_value)
                 .transpose()?
-                .unwrap_or_default()
+                .unwrap_or_default(),
+            a.get("count_varies").and_then(Value::as_str)
         )),
+        "conformance_parse_count_varies_of" => {
+            json!(count_varies_of(string(a, "text")?, string(a, "name")?))
+        }
         "conformance_parse_load_baseline" => {
             load_baseline_text(&fs::read_to_string(string(a, "path")?)?)?
         }
@@ -1175,6 +1246,72 @@ pub fn dispatch(_root: &Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn ok(name: &str, pass: u64, fail: u64) -> TestResult {
+        let mut r = TestResult::new(name, true);
+        r.status = Some("OK".into());
+        r.pass = pass;
+        r.fail = fail;
+        r
+    }
+    #[test]
+    fn a_count_varies_row_skips_the_pass_floor_but_must_run_and_not_fail() {
+        let text = "MmMdl OK pass=724 fail=0 skip=0\n    count-varies: MmAllocatePagesForMdl-until-exhausted\nB OK pass=5 fail=0 skip=0\n";
+        let base = load_baseline_text(text).unwrap();
+        assert_eq!(
+            base["MmMdl"]["count_varies"],
+            "MmAllocatePagesForMdl-until-exhausted"
+        );
+        assert!(base["B"].get("count_varies").is_none());
+        // a lower count is free memory, not a regression; an unmarked row keeps its floor
+        assert!(compare(&[ok("MmMdl", 712, 0), ok("B", 5, 0)], &base, None)
+            .unwrap()
+            .is_empty());
+        let floor = compare(&[ok("MmMdl", 712, 0), ok("B", 4, 0)], &base, None).unwrap();
+        assert_eq!(floor, vec!["B: pass 5 -> 4 (dropped)".to_string()]);
+        // but it must still run, and its fail ceiling holds
+        let none = compare(&[ok("MmMdl", 0, 0)], &base, None).unwrap();
+        assert!(none.iter().any(|r| r.contains("ran no checks")), "{none:?}");
+        let failed = compare(&[ok("MmMdl", 712, 1)], &base, None).unwrap();
+        assert!(
+            failed.iter().any(|r| r.contains("fail 0 -> 1")),
+            "{failed:?}"
+        );
+        assert!(load_baseline_text("A OK pass=1 fail=0 skip=0\n    count-varies:\n").is_err());
+    }
+    #[test]
+    fn every_reseed_path_keeps_the_count_varies_marker() {
+        let text = "MmMdl OK pass=724 fail=0 skip=0\n    count-varies: free-RAM\nB OK pass=5 fail=0 skip=0\n";
+        assert_eq!(count_varies_of(text, "MmMdl").as_deref(), Some("free-RAM"));
+        assert_eq!(count_varies_of(text, "B"), None);
+        // the full write path formats each row with the marker carried from the old text
+        let row = fmt_marked(
+            &ok("MmMdl", 712, 0),
+            &BTreeSet::new(),
+            count_varies_of(text, "MmMdl").as_deref(),
+        );
+        assert_eq!(
+            row,
+            "MmMdl OK pass=712 fail=0 skip=0\n    count-varies: free-RAM"
+        );
+        // --only re-seeding the marked row keeps it; re-seeding another leaves it alone
+        for only in [vec!["MmMdl".to_string()], vec!["B".to_string()]] {
+            let m = merge_rows(text, &[ok("MmMdl", 712, 0), ok("B", 6, 0)], &only, None);
+            let out = m["text"].as_str().unwrap();
+            assert_eq!(out.matches("count-varies: free-RAM").count(), 1, "{out}");
+            assert!(load_baseline_text(out).unwrap()["MmMdl"]["count_varies"] == "free-RAM");
+            assert_eq!(
+                load_baseline_text(out).unwrap().as_object().unwrap().len(),
+                2,
+                "{out}"
+            );
+        }
+        // --seed-asserts keeps it and never reads it as a row
+        let round = vec![ok("MmMdl", 712, 0), ok("B", 5, 0)];
+        let (seeded, _) = seed_asserts(text, &vec![round; 3], &[]);
+        let back = load_baseline_text(&seeded).unwrap();
+        assert_eq!(back["MmMdl"]["count_varies"], "free-RAM");
+        assert_eq!(back.as_object().unwrap().len(), 2, "{seeded}");
+    }
     #[test]
     fn interrupted_kmtest_end_and_missing_results() {
         let log="[KMTEST-SWEEP] launch ExHardError\n[KMTEST:END ExHardE[INTRUDER]\nrror pass=30 fail=0 skip=0]\n[KMTEST-SWEEP] exit ExHardError code=0\n[KMTEST-SWEEP] launch Other\n";
