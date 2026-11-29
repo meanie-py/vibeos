@@ -169,7 +169,13 @@ EtwProvider OK pass=7 fail=0 skip=0 exit=0
 ExPool2 OK pass=42 fail=0 skip=0 exit=0
 ExPools OK pass=18 fail=1 skip=0 exit=0
     assert ExPools.c:222
-ExResource OK pass=874 fail=0 skip=0 exit=0
+# ExResource (the test AS WRITTEN) waits 10 ms then asserts a waiter count; its three sites are marked
+# EXPECTED FLAKE in ExResource.c (roadmap: ROOT-CAUSED 2026-09-26). ExResourceBounded is the same test
+# settled and stays strict, so it guards ERESOURCE. Floor 870 = 874 - 4 (:518 checks two counts).
+ExResource OK pass=870 fail=0 skip=0 exit=0
+    assert? ExResource.c:480
+    assert? ExResource.c:518
+    assert? ExResource.c:620
 ExResourceBounded OK pass=874 fail=0 skip=0 exit=0
 ExSequencedList OK pass=232 fail=0 skip=0 exit=0
 ExSingleList OK pass=252 fail=0 skip=0 exit=0
