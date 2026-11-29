@@ -4218,6 +4218,18 @@ proceed. And `verify_constants`' curated ~25 headers are too narrow for a genera
 `cmdata.h` and `ntoskrnl/include/internal/cm.h` own the registry's own flag families, so a
 repo-wide `#define` index (dropping any name with two *different* values) backs it now.
 
+**One inside a HELPER, so every caller inherited it.** pnpmgr's `PiSetDevNodeProblem` and
+`PiClearDevNodeProblem` (devnode.rs) set and cleared `Flags & 0x00000800`, which is
+`DNF_NON_STOPPED_REBALANCE`. The C's `DNF_HAS_PROBLEM` is `0x2000`, and devaction.rs and
+plugplay.rs both named it correctly. So no device node with a problem ever carried the flag:
+`DN_HAS_PROBLEM` was never reported, the state machine treated problem nodes as healthy, and
+an enable of a node disabled at boot went straight to START with `Problem` still 22. Every
+caller looked right, so the bug was visible only in the two-line helper and its comments.
+Found by the install smoke's persist stage (2026-11-28). **Gated:**
+`scan_flag_word_raw_hex` now also covers a generic `Flags`/`UserFlags` behind a `…Node`
+receiver (DEVICE_NODE, CM_KEY_NODE); its first sweep found five more, all of them correct values,
+and they now use the constant names.
+
 ### A named SLOT index spelled as a literal picks another component's slot
 `GetThreadConsoleDesktop` read `Process->ServerData[1]` for consrv's per-process data; the C
 says `ConsoleGetPerProcessData()`, i.e. `ServerData[CONSRV_SERVERDLL_INDEX]` = **2**. Slot 1

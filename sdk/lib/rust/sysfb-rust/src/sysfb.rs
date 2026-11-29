@@ -27,6 +27,8 @@ use ntkrnl_sys::ddk::{
     GUID, PCM_RESOURCE_LIST, CM_PARTIAL_RESOURCE_DESCRIPTOR,
     IoAttachDeviceToDeviceStack, IoDetachDevice, IoForwardIrpSynchronously,
     IoReportDetectedDevice, IoRegisterDeviceInterface, IoSetDeviceInterfaceState,
+    IoGetDeviceProperty,
+    DEVICE_REGISTRY_PROPERTY_DevicePropertyEnumeratorName as DevicePropertyEnumeratorName,
     ZwDeleteValueKey,
     _INTERFACE_TYPE_InterfaceTypeUndefined as InterfaceTypeUndefined,
     SYSTEM_POWER_STATE,
@@ -411,6 +413,8 @@ static mut HAVE_DISPLAY: bool = false;
 static mut VIDEO_DEVICE: PDEVICE_OBJECT = core::ptr::null_mut();
 /// The FDO the display is attributed to, null if none.
 static mut OWNER: PDEVICE_OBJECT = core::ptr::null_mut();
+const STATUS_PLUGPLAY_NO_DEVICE: NTSTATUS = 0xC000025E_u32 as NTSTATUS;
+
 static mut ROOT_PDO: PDEVICE_OBJECT = core::ptr::null_mut();
 static mut ROOT_FDO: PDEVICE_OBJECT = core::ptr::null_mut();
 /// Handles open on the display, through Video0 or the owner's interface.
@@ -505,10 +509,16 @@ pub unsafe extern "system" fn DriverEntry(
         } else {
             DPRINT1!("[sysfb] root instance: AddDevice failed: 0x%08lx\n", Status as u32);
         }
+    } else if Status == STATUS_PLUGPLAY_NO_DEVICE {
+        // The user disabled the root instance (CONFIGFLAG_DISABLED, kept across boots).
+        // PnP keeps its node with CM_PROB_DISABLED and hands the PDO to SysFbAddDevice
+        // if it is enabled again. The display is still published below, ownerless, and a
+        // PCI instance takes it over where there is one.
+        DPRINT1!("[sysfb] root instance is disabled\n");
     } else {
         DPRINT1!("[sysfb] IoReportDetectedDevice failed: 0x%08lx\n", Status as u32);
     }
-    if ROOT_FDO.is_null() {
+    if ROOT_FDO.is_null() && Status != STATUS_PLUGPLAY_NO_DEVICE {
         // Publish the display anyway, owned by no device node. Without it win32k
         // bugchecks 0xB4, and a failed report is a PnP manager bug: chase it from
         // the line above, not from a black screen.
@@ -529,6 +539,28 @@ pub unsafe extern "system" fn DriverEntry(
 unsafe extern "system" fn SysFbAddDevice(DriverObject: PDRIVER_OBJECT, Pdo: PDEVICE_OBJECT) -> NTSTATUS {
     let mut Fdo: PDEVICE_OBJECT = core::ptr::null_mut();
     SysFbCreateFdo(DriverObject, Pdo, &mut Fdo)
+}
+
+/// Whether the PnP root enumerated `Pdo` (`Root\sysfb\NNNN`); every other instance is a
+/// display controller on a bus.
+unsafe fn pdo_is_root_enumerated(Pdo: PDEVICE_OBJECT) -> bool {
+    let mut Name: [u16; 8] = [0; 8];
+    let mut Length: ULONG = 0;
+    let Status = IoGetDeviceProperty(
+        Pdo,
+        DevicePropertyEnumeratorName,
+        core::mem::size_of_val(&Name) as ULONG,
+        Name.as_mut_ptr() as *mut c_void,
+        &mut Length,
+    );
+    if !NT_SUCCESS(Status) {
+        return false;
+    }
+    let root = [b'R' as u16, b'O' as u16, b'O' as u16, b'T' as u16, 0];
+    Name.iter().zip(root.iter()).all(|(c, r)| {
+        let upper = if (b'a' as u16..=b'z' as u16).contains(c) { c - 0x20 } else { *c };
+        upper == *r
+    })
 }
 
 unsafe fn SysFbCreateFdo(
@@ -553,7 +585,9 @@ unsafe fn SysFbCreateFdo(
     let Ext = fdo_ext(Fdo);
     core::ptr::write_bytes(Ext as *mut u8, 0, core::mem::size_of::<SYSFB_FDO_EXTENSION>());
     (*Ext).Pdo = Pdo;
-    (*Ext).IsRoot = (Pdo == ROOT_PDO) as BOOLEAN;
+    // By the enumerator, not only by the PDO DriverEntry was handed: a root instance
+    // disabled at boot was never handed over, and reaches us first here when enabled.
+    (*Ext).IsRoot = (Pdo == ROOT_PDO || pdo_is_root_enumerated(Pdo)) as BOOLEAN;
     (*Ext).Lower = IoAttachDeviceToDeviceStack(Fdo, Pdo);
     if (*Ext).Lower.is_null() {
         DPRINT1!("[sysfb] AddDevice: cannot attach to the PDO\n");

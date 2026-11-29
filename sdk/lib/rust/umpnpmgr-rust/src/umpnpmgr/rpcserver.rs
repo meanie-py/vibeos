@@ -583,6 +583,32 @@ unsafe extern "C" fn IsCallerInteractive(hBinding: handle_t) -> BOOL {
         ) != 0
         {
             CheckTokenMembership(hToken, pInteractiveSid, &mut bInteractive);
+            // Divergence from the C, which accepts only INTERACTIVE: LocalSystem is accepted
+            // too. Our winlogon starts the shell itself, with no logon and no userinit, so the
+            // logon report comes from a SYSTEM token (the kernel's SYSTEM token carries no
+            // INTERACTIVE SID). Refusing it left an installed system that never installs a
+            // device. Nothing is opened up: a LocalSystem caller can already set this event
+            // by opening our process.
+            if bInteractive == (FALSE) as i32 {
+                let mut pSystemSid: PSID = core::ptr::null_mut();
+                if AllocateAndInitializeSid(
+                    &mut NtAuthority,
+                    1,
+                    SECURITY_LOCAL_SYSTEM_RID,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    &mut pSystemSid,
+                ) != 0
+                {
+                    CheckTokenMembership(hToken, pSystemSid, &mut bInteractive);
+                    FreeSid(pSystemSid);
+                }
+            }
             CloseHandle(hToken);
         }
 

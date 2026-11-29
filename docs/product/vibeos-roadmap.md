@@ -631,6 +631,27 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   smoke's new persist stage; `install-smoke` had passed throughout because it only waited for
   Explorer. Reproduced and graded on the livecd by `--payload regcopyprobe`.
 
+- **Installed system never installed a device, and a disable lasted one boot (FIXED
+  2026-11-28, msvcrt-homebrew lane).** Found by the install smoke's persist stage
+  (`VIBEOS_INSTALL_PERSIST=1`), which disables `Root\sysfb\0000`, reboots, and checks that
+  it stays disabled. Four causes, one per layer:
+  - (1) winlogon's boot path starts the shell itself, skipping userinit, so
+    `CMP_Report_LogOn` never ran. umpnpmgr's install loop waits for that report outside setup,
+    so no device was ever installed and `CMP_WaitNoPendingInstallEvents` timed out. Now
+    winlogon reports the logon itself, and umpnpmgr accepts a LocalSystem caller: the kernel's
+    SYSTEM token has no INTERACTIVE SID.
+  - (2) Devices served outside PnP had no INF match: the e1000 (netstack), PCI virtio-blk
+    (root `vioblk`) and QEMU fw_cfg. They got the Found New Hardware wizard at every logon,
+    and it waited for a click. They now get a null install (`NO_DRV`) in machine.inf.
+  - (3) `IoReportDetectedDevice` ignored `CONFIGFLAG_DISABLED`, so sysfb re-reported and
+    restarted its disabled root instance on every boot. It now refuses with
+    `STATUS_PLUGPLAY_NO_DEVICE` and keeps the node with `CM_PROB_DISABLED`; sysfb recognizes
+    its root instance by enumerator when it is enabled again.
+  - (4) `PiSetDevNodeProblem` set the wrong flag bit (field manual, "A hand-typed bit-flag
+    literal…"), so the enable skipped the restart path and left problem 22 set.
+
+  Run `20261128-221208-itM22b` (resumed stage-1 disk) is VERDICT=PASS.
+
 - **amd64-bios: boot went silent after netstack's TDI self-test timed out (open, 1 in 7,
   found 2026-11-08, fex lane).** In a full gate (`20261108-020815-xRELnn`, two CPUs, NVMe),
   `smoke:amd64-bios` logged `TDI op timed out - IRP still pending`, `CONNECT FAILED

@@ -29,6 +29,7 @@ DefaultDestDir = 12
 ; 82540EM (100E) and 82545EM (100F) are driven directly by netstack.sys, which
 ; does not sit above NDIS yet (smoltcp-netstack-design.md, M11). Offering them here
 ; made setup bind this miniport to the same NIC underneath it. Restore with M11.
+; Until then machine.inf gives them a null install (NO_DRV); drop it there too.
 ;%IntelE1000_100E.DeviceDesc% = E1000_Inst.ndi,PCI\VEN_8086&DEV_100E
 ;%IntelE1000_100F.DeviceDesc% = E1000_Inst.ndi,PCI\VEN_8086&DEV_100F
 %IntelE1000_1010.DeviceDesc% = E1000_Inst.ndi,PCI\VEN_8086&DEV_1010
