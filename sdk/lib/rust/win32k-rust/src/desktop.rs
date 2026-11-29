@@ -566,6 +566,7 @@ pub unsafe extern "system" fn IntDesktopObjectOpen(
 
     UserEnterExclusive();
     Ret = IntMapDesktopView((*OpenParameters).Object as PDESKTOP);
+    if Ret < 0 { diag_print(b"[W32K-DIAG] IntMapDesktopView (open) failed 0x%x\n\0".as_ptr(), Ret); }
     UserLeave();
     Ret
 }
@@ -840,7 +841,24 @@ pub unsafe extern "fastcall" fn IntResolveDesktop(
     phWinSta: *mut HWINSTA,
     phDesktop: *mut HDESK,
 ) -> NTSTATUS {
-    IntResolveDesktop_impl(Process, DesktopPath, bInherit, phWinSta, phDesktop)
+    resolve_diag(Process, DesktopPath, bInherit, phWinSta, phDesktop)
+}
+
+extern "C" { #[link_name = "DbgPrint"] fn diag_print(fmt: *const u8, ...) -> u32; }
+// TEMP DIAG (sandbox quest, step 11): sandboxed Chrome children fail NtUserProcessConnect
+// with STATUS_NO_MEMORY; report every failing desktop resolve / desktop view map.
+unsafe fn resolve_diag(
+    Process: PEPROCESS,
+    DesktopPath: PUNICODE_STRING,
+    bInherit: BOOL,
+    phWinSta: *mut HWINSTA,
+    phDesktop: *mut HDESK,
+) -> NTSTATUS {
+    let st = IntResolveDesktop_impl(Process, DesktopPath, bInherit, phWinSta, phDesktop);
+    if st < 0 {
+        diag_print(b"[W32K-DIAG] IntResolveDesktop failed 0x%x path %wZ inherit %d\n\0".as_ptr(), st, DesktopPath, bInherit);
+    }
+    st
 }
 
 #[cfg(not(target_arch = "x86"))]
@@ -852,7 +870,7 @@ pub unsafe extern "C" fn IntResolveDesktop(
     phWinSta: *mut HWINSTA,
     phDesktop: *mut HDESK,
 ) -> NTSTATUS {
-    IntResolveDesktop_impl(Process, DesktopPath, bInherit, phWinSta, phDesktop)
+    resolve_diag(Process, DesktopPath, bInherit, phWinSta, phDesktop)
 }
 
 unsafe fn IntResolveDesktop_impl(
@@ -3538,6 +3556,7 @@ pub unsafe extern "C" fn IntSetThreadDesktop(hDesktop: HDESK, FreeOnFailure: BOO
 
     if pdesk != core::ptr::null_mut() {
         Status = IntMapDesktopView(pdesk);
+        if Status < 0 { diag_print(b"[W32K-DIAG] IntMapDesktopView failed 0x%x\n\0".as_ptr(), Status); }
         if !NT_SUCCESS(Status) {
             ERR!("Failed to map desktop heap!\n");
             ObDereferenceObject(pdesk as *mut core::ffi::c_void);
