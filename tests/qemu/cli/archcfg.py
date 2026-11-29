@@ -9,7 +9,9 @@ q35-vs-pc class of divergence.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
 
 ARCHES = ("i386", "amd64", "arm64")  # base arches (build side)
 
@@ -105,10 +107,35 @@ _CFGS = {
 }
 
 
+ARM64_MEDIA_DIR_ENV = "VIBEOS_ARM64_MEDIA_DIR"
+
+
+class MediaDirError(RuntimeError):
+    """A bad VIBEOS_ARM64_MEDIA_DIR. Not a ValueError: callers that treat ValueError as
+    "unknown arch" would otherwise drop the override and fall back to plain qemu/."""
+
+
+def arm64_media_dir() -> str:
+    """arm64's media directory: qemu/ unless VIBEOS_ARM64_MEDIA_DIR names another,
+    repo-relative (tools/vibeos-build/src/arm64_media.rs is the same rule, and every
+    reader of the media goes through one of the two)."""
+    raw = os.environ.get(ARM64_MEDIA_DIR_ENV, "").strip()
+    if not raw:
+        return "qemu"
+    p = PurePosixPath(raw)
+    if p.is_absolute() or ".." in p.parts:
+        raise MediaDirError(
+            f"{ARM64_MEDIA_DIR_ENV}={raw!r} must be a directory relative to the repo root, inside it"
+        )
+    return raw.rstrip("/")
+
+
 def arch_build(arch: str) -> ArchBuild:
     b = base_arch(arch)
     if b not in _CFGS:
         raise ValueError(f"unknown arch {arch!r}; choose from {ACCEPTED_ARCHES}")
+    if b == "arm64":
+        return replace(_CFGS[b], boot_media_rel=f"{arm64_media_dir()}/boot.img")
     return _CFGS[b]
 
 
