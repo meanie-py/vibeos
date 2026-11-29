@@ -61,6 +61,7 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
 /// held. A no-op if the cancel routine claimed the IRP first: it has completed it, and
 /// it may already be freed, so it must not be touched.
 unsafe fn complete(irp: usize, status: NTSTATUS, info: usize) {
+    crate::watch::phase(crate::watch::Phase::Complete, irp);
     if irp == 0 || !claim(irp) {
         return;
     }
@@ -487,10 +488,37 @@ pub fn pump(iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut
     let mut cmds = Vec::new();
     drain_into(&mut cmds);
     for cmd in cmds.drain(..) {
+        // The command's discriminant, for the watchdog (crate::watch).
+        crate::watch::phase(crate::watch::Phase::Apply, cmd_kind(&cmd));
         apply(cmd, iface, sockets, state);
     }
+    crate::watch::phase(crate::watch::Phase::Bridge, 0);
     bridge(sockets, state);
     pump_icmp(sockets, state);
+}
+
+/// The command's kind for the watchdog (crate::watch): 1-based, in `Cmd`'s declaration order
+/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 8 SetDefaultRoute, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
+fn cmd_kind(cmd: &Cmd) -> usize {
+    match cmd {
+        Cmd::CreateAddr { .. } => 1,
+        Cmd::CreateConn { .. } => 2,
+        Cmd::SetEvent { .. } => 3,
+        Cmd::Associate { .. } => 4,
+        Cmd::Connect { .. } => 5,
+        Cmd::Listen { .. } => 6,
+        Cmd::QueryAddress { .. } => 7,
+        Cmd::SetDefaultRoute { .. } => 8,
+        Cmd::Send { .. } => 9,
+        Cmd::Receive { .. } => 10,
+        Cmd::Disconnect { .. } => 11,
+        Cmd::SendDatagram { .. } => 12,
+        Cmd::ReceiveDatagram { .. } => 13,
+        Cmd::CloseConn { .. } => 14,
+        Cmd::CloseAddr { .. } => 15,
+        Cmd::Cancel { .. } => 16,
+        Cmd::IcmpEcho { .. } => 17,
+    }
 }
 
 fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut TdiState) {
@@ -1096,6 +1124,7 @@ fn indicate_datagram(handler: usize, context: usize, payload: &[u8], octets: [u8
     let mut taken: u32 = 0;
     let mut irp_out: PIRP = core::ptr::null_mut();
     let f: PtdiIndReceiveDatagram = unsafe { core::mem::transmute(handler) };
+    crate::watch::phase(crate::watch::Phase::IndicateDatagram, handler);
     unsafe {
         // AFD datagram indications run at DISPATCH_LEVEL.
         let _irql = IrqlGuard::raise_to_dpc();
@@ -1449,6 +1478,7 @@ fn indicate_receive(s: &mut tcp::Socket, handler: usize, context: usize, conn_ct
                 let mut taken: u32 = 0;
                 let mut irp_out: PIRP = core::ptr::null_mut();
                 let f: PtdiIndReceive = unsafe { core::mem::transmute(handler) };
+                crate::watch::phase(crate::watch::Phase::IndicateReceive, handler);
                 let st = unsafe {
                     // AFD receive indications run at DISPATCH_LEVEL.
                     let _irql = IrqlGuard::raise_to_dpc();
