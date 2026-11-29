@@ -47,12 +47,27 @@ Everything below is LANDED (master d6de9cac1d2); nothing unlanded, nothing in /t
   `sdk/lib/rust/target/cell-link-v1-<arch>-*/<triple>/release/build/<crate>-*/out/objs/`.
 - test_ladder's two 0.01 s drain tests run on the `drain_clock` fixture (afd0d2b91f6): batch 196's tooling flake.
 
-2026-11-29 (Sunday), all submitted. Landed: batches 208 (sign-compare), 209 (prune
-locks, --runs, --pin-owner, stale-baseline report), 210 (scan_dropped_shim_members, uxtheme
-shims, stale-baseline cell audit: none), and 211 (bounded binary-facts cache, idle_caches
-trim, the walker skipping build-*/.cache and treating vanished paths as gone). The last
-batch before the park is store diagnostics + the rust_ub_deny ratchet (seeded empty; see
-cargo-drive-plan's owed list). It costs one full store miss, absorbed by the next cold start.
+2026-11-29 (Sunday park). Landed this weekend: batches 208 (sign-compare audit), 209 (prune
+per-worktree locks, --runs, --pin-owner, stale-baseline report), 210 (scan_dropped_shim_members,
+uxtheme shims, stale-baseline cell audit: none), 211 (bounded binary-facts cache, idle_caches
+trim, walker skips build-*/.cache), 220 (prune --trim honours --only), 223 (conformance lanes
+boot --smp 2 on all three arches, kmtest-smp2 re-seeded: stale since 10-17, plus the
+`count-varies:` baseline marker on MmMdl) and 224 (scan_self_recursive per-arch baseline,
+--update-baseline refused for rules without one). Queued: 226 (provenance: baselines are not
+build sources, plus the hidden-build-inputs guard). The park's last batch: store-published rustc
+diagnostics and the rust_ub_deny ratchet (seeded EMPTY on all arches; one fleet-wide store miss).
+After it lands, a standalone `lint --rules rust_ub_deny` on a tree built before it fails loud
+("no diagnostics record ... rebuild") until that tree is rebuilt. Builds and gates rebuild first.
+
+**Incoming role (control-plane, 2026-11-29):** once smp-bringup retires (likely after next
+weekend), this lane takes on periodic multiprocessor testing and SMP bugcheck triage: the
+`conformance --arch <a> --smp 2 --repeat 5` soaks (deterministic on i386/arm64; on amd64 only
+MmMdl's count varies, marked) and bugchecks like 2026-11-29's arm64 0x0A. The arm64 0x19
+BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
+
+**Main quest: M5**, the apitest then winetest ratchet. Only kmtest baselines exist
+(tools/conformance-baseline/<arch>/kmtest*.txt), though apitests already run via winref and
+payloads.
 
 Owed, in order:
 1. The sign-compare audit's partly-parsed tail, now 33/34/37 (amd64/i386/arm64), down from
