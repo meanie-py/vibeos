@@ -81,12 +81,20 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
 9. **winmm `timeGetTime` divide by zero** (fixed 2026-11-29). The browser died on
    STATUS_INTEGER_DIVIDE_BY_ZERO: `timeGetTime` tested the QPC frequency and divided by a
    second read that another thread's `timeEndPeriod` had zeroed. Refcounted periods, one read.
-10. **Run S hangs** (open, next). The GPU process and the sandboxed network service run (viz
-    renders frames); no renderer ever logs, a child of the browser exits with code 1 at
-    start, and the browser waits until the sweep kills it (420 s; exit 0xDEAD is the
-    sweep's). Suspect: the renderer's lockdown token or its job/desktop. Needs evidence
-    from the renderer side (its own crash keys, or a probe that launches with Chrome's
-    renderer token shape).
+10. **Renderer launch loop: the apphelp PEB write** (fixed 2026-11-29). Run S hung while
+    the browser created and killed renderer targets thousands of times (exit code 1, 6000+
+    thread exits per run, no log line). A same-image NtTerminateProcess report put the
+    killer in chrome.exe's `SpawnTarget` failure exit; the ResultCode, read from the
+    broker's r12 at TerminateProcess, was 72, `SBOX_ERROR_DISABLING_APPHELP`: it zeroes the
+    suspended child's PEB `pShimData` (+0x2d8) with WriteProcessMemory, whose first step,
+    NtProtectVirtualMemory, was refused on the PEB's NoChange VAD. MM now applies the
+    secured-VAD rules there, as Windows does. `jobprobe` repeats the broker's job and PEB
+    steps. (Both diagnostics are on branch `graviton-diag-kill`.)
+11. **Run S still hangs, no renderer** (open, next). No more launch loop; the browser now
+    waits with ~300 threads and no renderer process ever appears; GPU and network service
+    run. Find the next stuck launch step: the diag-kill branch's r12 trick only reports a
+    failure that terminates; for a wait, the browser's process-launcher thread is the one
+    to find.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

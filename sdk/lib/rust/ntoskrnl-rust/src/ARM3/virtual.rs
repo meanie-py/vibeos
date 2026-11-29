@@ -2054,11 +2054,25 @@ pub unsafe extern "system" fn MiProtectVirtualMemory(
         return Status;
     }
 
-    // Check for a VAD whose protection can't be changed
+    // A NoChange VAD is a SECURED one: Windows refuses only what the secure rules refuse
+    // (MiCheckSecuredVad: SecNoChange with a different protection, or a secured range made
+    // unwritable). The C refused every change, and NoChange is also set on every PEB and
+    // TEB (procsup.rs), so WriteProcessMemory into another process's PEB, whose first step
+    // is NtProtectVirtualMemory(PAGE_EXECUTE_READWRITE), always failed: Chrome's broker
+    // clears the child's PEB pShimData that way on every renderer launch, got
+    // SBOX_ERROR_DISABLING_APPHELP (72), killed the child and retried, thousands of times
+    // per run (sandbox quest, step 10). Same check as the section path below.
     if (*Vad).u.VadFlags.NoChange() == 1 {
-        Status = STATUS_INVALID_PAGE_PROTECTION;
-        MmUnlockAddressSpace(AddressSpace as PVOID);
-        return Status;
+        Status = MiCheckSecuredVad(
+            Vad,
+            StartingAddress as PVOID,
+            (EndingAddress - StartingAddress + 1) as _,
+            ProtectionMask,
+        );
+        if Status < 0 {
+            MmUnlockAddressSpace(AddressSpace as PVOID);
+            return Status;
+        }
     }
 
     // Is this section, or private memory?
