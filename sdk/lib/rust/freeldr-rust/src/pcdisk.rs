@@ -88,9 +88,7 @@ extern "C" {
 extern "C" {
     fn WRITE_PORT_UCHAR(Port: *mut u8, Value: u8);
     fn sprintf(s: *mut i8, format: PCSTR, ...) -> i32;
-    fn UiMessageBox(message: PCSTR);
     fn INT386_SUCCESS(regs: REGS) -> u8;
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
 }
 
 #[no_mangle]

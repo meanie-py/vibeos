@@ -6,15 +6,8 @@ use crate::mm::*;
 use crate::heap::*;
 use ntkrnl_sys::ddk::{IMAGE_OPTIONAL_HEADER, PCSTR, PIMAGE_FILE_HEADER, PIMAGE_NT_HEADERS, PIMAGE_OPTIONAL_HEADER, RtlImageNtHeader};
 use core::ffi::c_void;
-extern "C" {
-    fn DbgPrint(fmt: *const i8, ...) -> i32;
-}
 
 extern "C" {
-    fn printf(fmt: *const i8, ...);
-}
-extern "C" {
-    fn FrLdrBugCheckWithMessage(code: ULONG, file: PCHAR, line: ULONG, format: PCHAR, ...);
         fn MmInitializeHeap(PageLookupTable: PVOID);
 }
 

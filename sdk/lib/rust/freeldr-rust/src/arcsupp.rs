@@ -3,10 +3,6 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{PCSTR, PSTR};
 use core::ffi::c_void;
 
-extern "C" {
-    fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
-    fn strlen(s: PCSTR) -> usize;
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn GetNextArgumentValue(
@@ -107,3 +103,6 @@ pub unsafe extern "C" fn GetArgumentValue(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(GetArgumentValue: unsafe extern "C" fn(ULONG, *mut PCHAR, ntkrnl_sys::ddk::PCSTR) -> PCHAR);

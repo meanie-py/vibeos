@@ -1361,3 +1361,6 @@ pub unsafe extern "system" fn RtlFreeHeap(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(FrLdrHeapAlloc: unsafe extern "C" fn(SIZE_T, ULONG) -> PVOID);
