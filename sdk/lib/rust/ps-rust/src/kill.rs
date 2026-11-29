@@ -1085,53 +1085,6 @@ pub unsafe extern "system" fn PsTerminateSystemThread(exit_status: NTSTATUS) -> 
     PspTerminateThreadByPointer(thread, exit_status, 1u8)
 }
 
-/// DIAGNOSTIC (sandbox quest, step 10): a user-mode process killing ANOTHER process, the
-/// first 16 per boot, with the caller's user stack. Chrome's sandbox broker creates a target
-/// suspended and kills it when a later launch step fails; under Run S it did so thousands
-/// of times with exit code 1 and logged nothing. The stack's return addresses (match them
-/// against chrome.dll's base in a Crashpad module list) locate the failing step.
-#[cfg(target_arch = "x86_64")]
-unsafe fn report_cross_process_kill(target: PEPROCESS, caller: PEPROCESS, exit_status: NTSTATUS) {
-    static REPORTED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-    if target == caller || KeGetPreviousMode() != UserMode {
-        return;
-    }
-    // A program killing its own children (the broker and its targets share chrome.exe);
-    // the sweep killing a timed-out tree is not what this is for.
-    if (*(caller as *mut _EPROCESS)).ImageFileName != (*(target as *mut _EPROCESS)).ImageFileName {
-        return;
-    }
-    if REPORTED.fetch_add(1, core::sync::atomic::Ordering::Relaxed) >= 16 {
-        return;
-    }
-    let tf = (*(PsGetCurrentThread() as *mut _ETHREAD)).Tcb.TrapFrame;
-    let rsp = if tf.is_null() { 0 } else { (*tf).Rsp };
-    dbgprint_rust::dbg_print!(
-        b"[PS] %.16s pid %u kills %.16s pid %u status 0x%x; user stack from 0x%llx:\n\0",
-        (*(caller as *mut _EPROCESS)).ImageFileName.as_ptr(),
-        PsGetProcessId(caller) as ULONG,
-        (*(target as *mut _EPROCESS)).ImageFileName.as_ptr(),
-        PsGetProcessId(target) as ULONG,
-        exit_status as ULONG,
-        rsp
-    );
-    if rsp == 0 {
-        return;
-    }
-    // Code addresses only (user range, above the first 64 KB): 48 slots is enough to reach
-    // past kernelbase/kernel32 into the caller's own frames.
-    for i in 0..48usize {
-        let slot = (rsp as usize + i * 8) as *const u64;
-        let v = match ntkrnl_sys::seh::try_except_all(|| core::ptr::read_volatile(slot)) {
-            Ok(v) => v,
-            Err(_) => break,
-        };
-        if v > 0x10000 && v < 0x0000_7FFF_FFFF_0000 {
-            dbgprint_rust::dbg_print!(b"[PS]   +%03x %016llx\n\0", (i * 8) as ULONG, v);
-        }
-    }
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn NtTerminateProcess(
     mut process_handle: HANDLE,
@@ -1209,9 +1162,6 @@ pub unsafe extern "system" fn NtTerminateProcess(
     if status < 0 {
         return status;
     }
-
-    #[cfg(target_arch = "x86_64")]
-    report_cross_process_kill(process, current_process, exit_status);
 
     if (*(process as *mut _EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.BreakOnTermination() != 0 {
         PspCatchCriticalBreak(
