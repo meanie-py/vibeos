@@ -45,6 +45,7 @@ fn main() {
 
     Linker::new(target_json)
         .c_from_compile_db("uxtheme_shims", &["dll/win32/uxtheme/buffer.c", "dll/win32/uxtheme/draw.c", "dll/win32/uxtheme/errinfo.c", "dll/win32/uxtheme/main.c", "dll/win32/uxtheme/metric.c", "dll/win32/uxtheme/msstyles.c", "dll/win32/uxtheme/ncscrollbar.c", "dll/win32/uxtheme/nonclient.c", "dll/win32/uxtheme/property.c", "dll/win32/uxtheme/stylemap.c", "dll/win32/uxtheme/system.c", "dll/win32/uxtheme/themehooks.c", "dll/win32/uxtheme/uxini.c"])
+        .whole_c_objects("uxtheme_shims")
         .rc("dll/win32/uxtheme/uxtheme.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/uxtheme/uxtheme.spec", "uxtheme.dll")
         .spec_stubs()
