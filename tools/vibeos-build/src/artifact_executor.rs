@@ -138,6 +138,72 @@ impl Default for ExecutorOptions {
         }
     }
 }
+/// Every unit's rustc diagnostics from a finished worker target dir, as `diagnostics.jsonl`:
+/// one line per cargo unit, `{"unit": "<pkg>-<hash>", "messages": [<rustc JSON>...]}`.
+/// They come from cargo's own replay cache (`.fingerprint/<unit>/output-*`), the same
+/// files `rust_ub_deny` reads in a lane, so a store-served body's warnings reach the lane
+/// as if it had compiled them. A unit with no warnings still gets a line: the record also
+/// says which units were built. A replay line that is not JSON is a hard error.
+pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
+    fn fingerprint_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+        for e in fs::read_dir(dir)? {
+            let e = e?;
+            if !e.file_type()?.is_dir() {
+                continue;
+            }
+            if e.file_name() == ".fingerprint" {
+                out.push(e.path());
+            } else {
+                fingerprint_dirs(&e.path(), out)?;
+            }
+        }
+        Ok(())
+    }
+    let mut roots = vec![];
+    fingerprint_dirs(target, &mut roots)?;
+    roots.sort();
+    let (mut text, mut units, mut messages) = (String::new(), 0u64, 0u64);
+    for root in roots {
+        let mut dirs: Vec<_> = fs::read_dir(&root)?.collect::<std::io::Result<_>>()?;
+        dirs.sort_by_key(|e| e.file_name());
+        for unit in dirs {
+            if !unit.file_type()?.is_dir() {
+                continue;
+            }
+            let mut files: Vec<_> = fs::read_dir(unit.path())?.collect::<std::io::Result<_>>()?;
+            files.sort_by_key(|e| e.file_name());
+            let mut found = vec![];
+            for f in files {
+                if !f.file_name().to_string_lossy().starts_with("output-") {
+                    continue;
+                }
+                for line in fs::read_to_string(f.path())?
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                {
+                    found.push(serde_json::from_str::<Value>(line).map_err(|e| {
+                        fail(format!(
+                            "{}: replay line is not JSON: {e}",
+                            f.path().display()
+                        ))
+                    })?);
+                }
+            }
+            units += 1;
+            messages += found.len() as u64;
+            let row = json!({"unit": unit.file_name().to_string_lossy(), "messages": found});
+            text.push_str(&serde_json::to_string(&row)?);
+            text.push('\n');
+        }
+    }
+    fs::write(destination, &text)?;
+    let mut record = file_digest(destination)?;
+    record["path"] = json!(destination);
+    record["units"] = json!(units);
+    record["messages"] = json!(messages);
+    Ok(record)
+}
+
 pub fn file_digest(path: &Path) -> Result<Value> {
     let before = fs::metadata(path)?;
     let mut stream = File::open(path)?;
@@ -1624,6 +1690,9 @@ fn run_engine<H: RunHost>(output: &Path, host: &mut H) -> Result<Value> {
             .lines()
             .filter(|s| s.contains("Running `") && s.contains("/toolchain/bin/rustc"))
             .count());
+        stage = "diagnostics";
+        report["diagnostics"] =
+            collect_diagnostics(&output.join("target"), &output.join("diagnostics.jsonl"))?;
         stage = "lane-input-revalidation";
         check_interrupted()?;
         let toolchain = path(&config["toolchain"], "toolchain")?;
@@ -1816,6 +1885,54 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn diagnostics_record_every_unit_from_cargos_replay_files_and_refuse_a_corrupt_one() {
+        let t = tempfile::tempdir().unwrap();
+        let target = t.path().join("target");
+        let lib =
+            target.join("x86_64-pc-windows-gnu/release/.fingerprint/beep-rust-0123456789abcdef");
+        let host = target.join("release/.fingerprint/build-helper-fedcba9876543210");
+        fs::create_dir_all(&lib).unwrap();
+        fs::create_dir_all(&host).unwrap();
+        let warn = r#"{"$message_type":"diagnostic","message":"creating a mutable reference to mutable static","code":{"code":"static_mut_refs"}}"#;
+        fs::write(lib.join("output-lib-beep_rust"), format!("{warn}\n\n")).unwrap();
+        fs::write(
+            lib.join("lib-beep_rust"),
+            "fingerprint hash, not a replay file",
+        )
+        .unwrap();
+        let out = t.path().join("diagnostics.jsonl");
+        let record = collect_diagnostics(&target, &out).unwrap();
+        assert_eq!(
+            (record["units"].as_u64(), record["messages"].as_u64()),
+            (Some(2), Some(1))
+        );
+        let rows: Vec<Value> = fs::read_to_string(&out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        // a unit with no warnings is still recorded: the record says what was built
+        assert_eq!(rows.len(), 2);
+        let beep = rows
+            .iter()
+            .find(|r| r["unit"] == "beep-rust-0123456789abcdef")
+            .unwrap();
+        assert_eq!(beep["messages"][0]["code"]["code"], "static_mut_refs");
+        assert!(rows
+            .iter()
+            .any(|r| r["unit"] == "build-helper-fedcba9876543210"
+                && r["messages"].as_array().unwrap().is_empty()));
+        assert_eq!(record["sha256"], file_digest(&out).unwrap()["sha256"]);
+        fs::write(lib.join("output-lib-beep_rust"), "not json\n").unwrap();
+        let err = collect_diagnostics(&target, &out).unwrap_err();
+        assert!(
+            err.message.contains("replay line is not JSON"),
+            "{}",
+            err.message
+        );
+    }
     fn write(root: &Path, relative: &str, content: &str) {
         let p = root.join(relative);
         fs::create_dir_all(p.parent().unwrap()).unwrap();

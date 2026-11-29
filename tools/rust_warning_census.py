@@ -36,9 +36,12 @@ rest and names it). A fresh unit with no output file compiled clean.
 
 Bodies a cell builds privately compile in `sdk/lib/rust/target/body-storage-v1-<arch>-*`,
 not build-<arch>, and are read from there too. A body the ARTIFACT STORE served never ran
-cargo in this lane at all: its fingerprint is whatever the last private compile left, and
-the store keeps no diagnostics. `--recheck-store-hits` re-derives them with `cargo check`,
-using the store action's exact argv and RUSTFLAGS (see "crates the artifact store served").
+cargo in this lane at all: its fingerprint is whatever the last private compile left.
+Each store action publishes `diagnostics.jsonl` beside its archive (cargo's replay files
+for every unit the worker built), and `--recheck-store-hits` reads those: the same rustc
+messages rust_ub_deny reads. An action published before the store kept diagnostics is an
+error; `--cargo-recheck` re-derives those with `cargo check` using the action's exact argv
+and RUSTFLAGS (see "crates the artifact store served").
 
 WHY THE LINT NAME IS INFERRED. rustc attaches the `#[warn(lint)]` note to the FIRST
 occurrence of each lint per crate only, so most blocks carry no name. The name is
@@ -635,6 +638,90 @@ def recheck(
     return {c: found.get(c, []) for c in compiled}, len(keys)
 
 
+UNIT_HASH = re.compile(r"^(?P<crate>.+)-[0-9a-f]{16}$")
+PACKAGE_NAME = re.compile(r'^\s*name\s*=\s*"([^"]+)"', re.M)
+
+
+def workspace_packages(repo: Path) -> set[str]:
+    """Every path package's NAME under sdk/lib/rust, from each tracked Cargo.toml's
+    `[package]` table. A diagnostics unit carries no package_id, so this stands in for the
+    cargo recheck's `path+file` filter. It reads names, not directories: 3 of 1333 packages
+    live where their dir name differs (delayimp-rust/hooks/failure is
+    delayimp-failure-hook), and a dir test would drop them."""
+    cp = subprocess.run(
+        ["git", "-C", str(repo), "ls-files", "-z", "--", "sdk/lib/rust/*Cargo.toml"],
+        capture_output=True,
+        check=False,
+    )
+    if cp.returncode != 0:
+        raise StoreError(f"cannot list workspace manifests: {cp.stderr.decode(errors='replace')}")
+    names: set[str] = set()
+    for rel in filter(None, cp.stdout.decode().split("\0")):
+        try:
+            text = (repo / rel).read_text(errors="replace")
+        except OSError:
+            continue  # a deleted-but-tracked manifest names no package
+        _, sep, table = text.partition("[package]")
+        if sep:
+            table = table.split("\n[", 1)[0]  # the [package] table only
+            m = PACKAGE_NAME.search(table)
+            if m:
+                names.add(m.group(1))
+    return names
+
+
+def store_diagnostics(
+    repo: Path, arch: str, covered: set[str], store: Path
+) -> tuple[dict[str, list[Site]], int]:
+    """({crate: sites} for every workspace crate the lane's store actions built that
+    `covered` (the crates with a fresh local unit) does not already account for, actions
+    read), from the `diagnostics.jsonl` each store action publishes beside its archive:
+    cargo's replay cache of every unit the worker built, so the same rustc messages
+    rust_ub_deny reads, and the same selection as the cargo recheck (EVERY store-served
+    body of `arch` and its workspace dependencies). No compile. An action with no
+    diagnostics record (published before the store kept them) is a hard error, never
+    "0 warnings"."""
+    actions = lane_actions(store, repo)
+    keys = sorted({k for (a, _body), ks in actions.items() if a == arch for k in ks})
+    workspace = workspace_packages(repo)
+    found: dict[str, list[Site]] = defaultdict(list)
+    compiled: set[str] = set()
+    for key in keys:
+        path = store / "v1" / "actions" / f"{key}.json"
+        try:
+            action = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError) as e:
+            raise StoreError(f"unreadable store action {path}: {e}") from e
+        record = next(
+            (o for o in action.get("outputs", []) if o.get("role") == "diagnostics"), None
+        )
+        if record is None or not record.get("sha256"):
+            raise StoreError(
+                f"store action {key} has no diagnostics record (published before the store "
+                "kept them): rebuild this lane so the store re-publishes it, or pass "
+                "--cargo-recheck to re-derive it with `cargo check`"
+            )
+        sha = str(record["sha256"])
+        blob = store / "v1" / "blobs" / "sha256" / sha[:2] / sha
+        try:
+            rows = [json.loads(line) for line in blob.read_text().splitlines() if line.strip()]
+        except (OSError, json.JSONDecodeError) as e:
+            raise StoreError(f"unreadable store diagnostics {blob}: {e}") from e
+        for row in rows:
+            m = UNIT_HASH.match(str(row.get("unit", "")))
+            crate = m.group("crate") if m else ""
+            # workspace packages only, as the cargo recheck's `path+file` filter: registry
+            # and vendored crates are not ours to count (cargo caps their lints anyway)
+            if not crate or crate in covered or crate not in workspace:
+                continue
+            compiled.add(crate)
+            for msg in row.get("messages") or []:
+                site = _site_of(msg)
+                if site:
+                    found[crate].append(site)
+    return {c: found.get(c, []) for c in compiled}, len(keys)
+
+
 def parse_check_output(
     stdout: str, wanted: set[str] | None
 ) -> tuple[dict[str, list[Site]], set[str]]:
@@ -782,9 +869,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument(
         "--recheck-store-hits",
         action="store_true",
-        help="for crates refused as stale because the artifact store served them, run "
-        "`cargo check` with the store action's exact argv/RUSTFLAGS (target dir "
-        "sdk/lib/rust/target/census-check-<arch>) and count its diagnostics",
+        help="for crates refused as stale because the artifact store served them, read the "
+        "diagnostics.jsonl their store action published (the same rustc messages "
+        "rust_ub_deny reads); an action without one is an error",
+    )
+    ap.add_argument(
+        "--cargo-recheck",
+        action="store_true",
+        help="with --recheck-store-hits, instead run `cargo check` with each store action's "
+        "exact argv/RUSTFLAGS (target dir sdk/lib/rust/target/census-check-<arch>): only "
+        "for actions published before the store kept diagnostics",
     )
     ap.add_argument("--tier", choices=TIERS, help="list the sites of one tier")
     ap.add_argument("--lint", help="list the sites of one lint")
@@ -829,7 +923,10 @@ def main(argv: list[str]) -> int:
                     units_by_toolchain[unit_toolchain(u.fpdir)] += 1
             if args.recheck_store_hits:
                 try:
-                    rechecked, n = recheck(log, repo, arch, set(fresh), store_root())
+                    if args.cargo_recheck:
+                        rechecked, n = recheck(log, repo, arch, set(fresh), store_root())
+                    else:
+                        rechecked, n = store_diagnostics(repo, arch, set(fresh), store_root())
                 except StoreError as e:
                     print(f"STORE RECHECK FAILED ({arch}): {e}", file=sys.stderr)
                     return 2
@@ -945,18 +1042,23 @@ def main(argv: list[str]) -> int:
             more = f" +{len(crates) - 4}" if len(crates) > 4 else ""
             print(f"   {len(ss):6d}  {lint:44s} {', '.join(crates[:4])}{more}")
         print()
-    if checked_all:
+    if checked_all and args.cargo_recheck:
         print(
-            f"GAP: {len(checked_all)} arch:crate unit(s) were seen ONLY via --recheck-store-hits "
-            "(the artifact store served them, so no build compiled them here). rust_ub_deny "
-            "does not see these; the gap closes when the store publishes diagnostics per action."
+            f"GAP: {len(checked_all)} arch:crate unit(s) were seen ONLY via --cargo-recheck "
+            "(the artifact store served them before it published diagnostics). rust_ub_deny "
+            "does not see these until this lane rebuilds and the store re-publishes them."
         )
     if fresh_all:
         print(
             f"coverage (cargo cache): {len(fresh_all)} fresh arch:crate unit(s) read"
             + (
-                f", {len(checked_all)} store-served unit(s) re-derived by `cargo check` "
-                f"({actions_run} store action(s); codegen-time lints not covered)"
+                (
+                    f", {len(checked_all)} store-served unit(s) re-derived by `cargo check` "
+                    f"({actions_run} store action(s); codegen-time lints not covered)"
+                    if args.cargo_recheck
+                    else f", {len(checked_all)} store-served unit(s) read from the store's "
+                    f"published diagnostics ({actions_run} store action(s))"
+                )
                 if checked_all
                 else ""
             )
