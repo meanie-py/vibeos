@@ -92,6 +92,63 @@ unsafe fn complete(irp: usize, status: NTSTATUS, info: usize) {
 // cancelled IRP's memory is never written after its completion.
 // --------------------------------------------------------------------------- #
 
+// --------------------------------------------------------------------------- #
+// getsockname without the worker. AFD's AfdGetSockName holds the socket's FCB lock while
+// it waits SYNCHRONOUSLY for TDI_QUERY_ADDRESS_INFO (afd-rust info.rs). Answered by the
+// worker, that wait deadlocked against the worker itself: completing another IRP of the
+// same socket runs AFD's completion routine, which blocks on that FCB lock, so the worker
+// never reached the query (ABBA; the dhcpcsvc ApiLock deadlock was its victim, its
+// DHCP send stranded behind the stuck worker). tcpip answers the query in its dispatch,
+// and so does netstack now: the worker publishes every live object's local endpoint here
+// at the end of each pump, with the same logic the query used, and tdidev reads it.
+// --------------------------------------------------------------------------- #
+
+struct Endpoints {
+    lock: UnsafeCell<KSPIN_LOCK>,
+    table: UnsafeCell<Vec<(u64, [u8; 4], u16)>>,
+}
+unsafe impl Sync for Endpoints {}
+
+static ENDPOINTS: Endpoints = Endpoints { lock: UnsafeCell::new(0), table: UnsafeCell::new(Vec::new()) };
+
+/// The local endpoint the worker last published for object `id` (an address or a
+/// connection), or None if the worker has not seen it yet.
+pub fn published_endpoint(id: u64) -> Option<([u8; 4], u16)> {
+    unsafe {
+        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
+        (*ENDPOINTS.table.get()).iter().find(|e| e.0 == id).map(|e| (e.1, e.2))
+    }
+}
+
+/// The local endpoint of object `id`, as getsockname reports it: a connection's socket
+/// endpoint, or before it has one, its address object's; an address object's bound ip and
+/// port (127.0.0.1 for a loopback bind, 0.0.0.0 for a wildcard one).
+fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) -> Option<([u8; 4], u16)> {
+    let bound = |aid: u64| state.addrs.iter().find(|a| a.id == aid).map(|a| (a.local_ip, a.local_port));
+    if let Some(c) = state.conns.iter().find(|c| c.id == id) {
+        Some(match c.handle.and_then(|h| sockets.get::<tcp::Socket>(h).local_endpoint()) {
+            Some(e) => (ip_octets(e.addr, iface), e.port),
+            None => bound(c.addr_id).unwrap_or((iface_ipv4(iface), 0)),
+        })
+    } else {
+        bound(id)
+    }
+}
+
+fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) {
+    let mut fresh: Vec<(u64, [u8; 4], u16)> = Vec::with_capacity(state.addrs.len() + state.conns.len());
+    for id in state.addrs.iter().map(|a| a.id).chain(state.conns.iter().map(|c| c.id)) {
+        if let Some((ip, port)) = local_endpoint(id, iface, sockets, state) {
+            fresh.push((id, ip, port));
+        }
+    }
+    unsafe {
+        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
+        core::mem::swap(&mut *ENDPOINTS.table.get(), &mut fresh);
+    }
+    // `fresh` (the old table) is freed here, outside the spinlock.
+}
+
 struct Pending {
     lock: UnsafeCell<KSPIN_LOCK>,
     irps: UnsafeCell<Vec<usize>>,
@@ -497,6 +554,7 @@ pub fn pump(iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut
     crate::watch::phase(crate::watch::Phase::Bridge, 0);
     bridge(sockets, state);
     pump_icmp(sockets, state);
+    publish_endpoints(iface, sockets, state);
 }
 
 /// The command's kind for the watchdog (crate::watch): 1-based, in `Cmd`'s declaration order
@@ -654,17 +712,10 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             // what was bound, as Windows' getsockname does: 127.0.0.1 for a loopback bind
             // and 0.0.0.0 for a wildcard one, with the port picked at bind time. ids are
             // unique across both tables (single allocator), so a lookup miss is benign.
-            let bound = |aid: u64| state.addrs.iter().find(|a| a.id == aid).map(|a| (a.local_ip, a.local_port));
-            let (ip, port) = if let Some(c) = state.conns.iter().find(|c| c.id == id) {
-                match c.handle.and_then(|h| sockets.get::<tcp::Socket>(h).local_endpoint()) {
-                    Some(e) => (ip_octets(e.addr, iface), e.port),
-                    None => bound(c.addr_id).unwrap_or((iface_ipv4(iface), 0)),
-                }
-            } else if let Some(a) = bound(id) {
-                a
-            } else {
-                (iface_ipv4(iface), 0)
-            };
+            // Only an object the worker had not yet published gets here (tdidev answers the
+            // rest inline); a brand-new socket has no other IRP whose completion could
+            // block this one.
+            let (ip, port) = local_endpoint(id, iface, sockets, state).unwrap_or((iface_ipv4(iface), 0));
             let info = crate::tdi::TdiAddressInfo::new(ip, port);
             let need = core::mem::size_of::<crate::tdi::TdiAddressInfo>();
             if out != 0 && out_len >= need {
