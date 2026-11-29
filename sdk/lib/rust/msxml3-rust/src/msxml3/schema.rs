@@ -1085,7 +1085,7 @@ unsafe extern "C" fn Schema_parse(mut spctx: xmlSchemaParserCtxtPtr) -> xmlSchem
 }
 
 #[no_mangle]
-unsafe extern "C" fn validate_error_v(
+unsafe extern "C" fn schema__validate_error_v(
     mut ctx: *mut ::core::ffi::c_void,
     mut msg: *const ::core::ffi::c_char,
     ap_list: *mut ::core::ffi::c_void,
@@ -1103,7 +1103,7 @@ unsafe extern "C" fn validate_error_v(
 
 
 #[no_mangle]
-unsafe extern "C" fn validate_warning_v(
+unsafe extern "C" fn schema__validate_warning_v(
     mut ctx: *mut ::core::ffi::c_void,
     mut msg: *const ::core::ffi::c_char,
     ap_list: *mut ::core::ffi::c_void,
@@ -1148,7 +1148,7 @@ unsafe extern "C" fn Schema_validate_tree(mut schema: xmlSchemaPtr, mut tree: xm
     xmlSchemaSetValidErrors(
         svctx,
         Some(
-            validate_error
+            schema__validate_error
                 as unsafe extern "C" fn(
                     *mut ::core::ffi::c_void,
                     *const ::core::ffi::c_char,
@@ -1156,7 +1156,7 @@ unsafe extern "C" fn Schema_validate_tree(mut schema: xmlSchemaPtr, mut tree: xm
                 ) -> (),
         ),
         Some(
-            validate_warning
+            schema__validate_warning
                 as unsafe extern "C" fn(
                     *mut ::core::ffi::c_void,
                     *const ::core::ffi::c_char,

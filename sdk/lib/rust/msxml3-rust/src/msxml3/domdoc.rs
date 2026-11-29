@@ -3367,7 +3367,7 @@ unsafe extern "C" fn is_wellformed(mut doc: xmlDocPtr) -> BOOL {
 }
 
 #[no_mangle]
-unsafe extern "C" fn validate_error_v(
+unsafe extern "C" fn domdoc__validate_error_v(
     mut ctx: *mut ::core::ffi::c_void,
     mut msg: *const ::core::ffi::c_char,
     ap_list: *mut ::core::ffi::c_void,
@@ -3385,7 +3385,7 @@ unsafe extern "C" fn validate_error_v(
 
 
 #[no_mangle]
-unsafe extern "C" fn validate_warning_v(
+unsafe extern "C" fn domdoc__validate_warning_v(
     mut ctx: *mut ::core::ffi::c_void,
     mut msg: *const ::core::ffi::c_char,
     ap_list: *mut ::core::ffi::c_void,
@@ -3483,8 +3483,8 @@ unsafe extern "system" fn domdoc_validateNode(
         || !(*get_doc(This)).extSubset.is_null()
     {
         let vctx: xmlValidCtxtPtr = xmlNewValidCtxt();
-        (*vctx).error = Some(validate_error);
-        (*vctx).warning = Some(validate_warning);
+        (*vctx).error = Some(domdoc__validate_error);
+        (*vctx).warning = Some(domdoc__validate_warning);
         validated += 1;
 
         if (if node == iface as *mut IXMLDOMNode {

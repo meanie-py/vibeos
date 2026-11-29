@@ -172,13 +172,15 @@ pub const XML_E_XMLDECLSYNTAX: u32 = 0xC00CE507; // clang, pi.c
 
 // ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
 extern "C" {
+    pub fn domdoc__validate_error(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
+    pub fn domdoc__validate_warning(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
     pub fn libxmlFatalError(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
     pub fn parser_error(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
     pub fn parser_warning(ctx: *mut core::ffi::c_void, msg: *const core::ffi::c_char, ...);
     pub fn sax_error(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
     pub fn sax_warning(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
-    pub fn validate_error(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
-    pub fn validate_warning(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
+    pub fn schema__validate_error(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
+    pub fn schema__validate_warning(ctx: *mut ::core::ffi::c_void, msg: *const ::core::ffi::c_char, ...);
 }
 // ==== end port variadic ====
 
@@ -358,7 +360,6 @@ extern "C" {
     pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
     pub fn vsprintf(buf: *mut c_char, fmt: *const c_char, ap: *mut c_char) -> c_int; // autochk-rust/src/prelude.rs // gen:8ca61bb0961c
     pub fn wcscmp(a: *const u16, b: *const u16) -> c_int; // apphelp-rust/src/prelude.rs // gen:6f1e26b8a292
-    pub fn wcsicmp(a: *const u16, b: *const u16) -> c_int; // browser-rust/src/prelude.rs // gen:d9102022f7d3
     pub fn wcsncmp(a: *const u16, b: *const u16, n: usize) -> c_int; // apphelp-rust/src/prelude.rs // gen:12a747e973fa
     pub fn wcsstr(haystack: LPCWSTR, needle: LPCWSTR) -> LPWSTR; // appwiz-rust/src/prelude.rs // gen:27e3f6f3f416
     pub fn wcstol(s: *const u16, endptr: *mut *mut u16, base: i32) -> i32; // cleanmgr-rust/src/prelude.rs // gen:023a9919fcb7
@@ -554,6 +555,7 @@ pub type xmlValidCtxtPtr = *mut xmlValidCtxt;
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
 extern "C" {
     pub fn XSLPattern_to_XPath(ctxt: xmlXPathContextPtr, xslpat_str: *const xmlChar) -> *mut xmlChar; // selection.c
+    pub fn _wcsicmp(s1: *const u16, s2: *const u16) -> i32; // acppage-rust/src/prelude.rs
     pub fn htmlDocContentDumpOutput(
         buf: xmlOutputBufferPtr,
         cur: xmlDocPtr,
@@ -1101,6 +1103,7 @@ extern "system" {
     pub fn CreateUri(_: LPCWSTR, _: DWORD, _: DWORD_PTR, _: *mut *mut IUri) -> HRESULT; // bsc.c
 }
 pub use crate::types::IID_IInternetHostSecurityManager as SID_SInternetHostSecurityManager; // sdk alias
+pub use crate::prelude::_wcsicmp as wcsicmp; // sdk alias
 // ==== end port externs ====
 
 // ==== port resolve: wine debug channels (generated) ====
@@ -1185,6 +1188,12 @@ pub static CLSID_XMLHTTP40: GUID = GUID { Data1: 0x88d969c5, Data2: 0xf192, Data
 #[no_mangle]
 pub static CLSID_XMLHTTP60: GUID = GUID { Data1: 0x88d96a0a, Data2: 0xf192, Data3: 0x11d4, Data4: [0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5] };
 #[no_mangle]
+pub static CLSID_XMLParser: GUID = GUID { Data1: 0xf5078f19, Data2: 0xc551, Data3: 0x11d3, Data4: [0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21] };
+#[no_mangle]
+pub static CLSID_XMLParser26: GUID = GUID { Data1: 0xf5078f20, Data2: 0xc551, Data3: 0x11d3, Data4: [0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21] };
+#[no_mangle]
+pub static CLSID_XMLParser30: GUID = GUID { Data1: 0xf5078f31, Data2: 0xc551, Data3: 0x11d3, Data4: [0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21] };
+#[no_mangle]
 pub static CLSID_XMLSchemaCache: GUID = GUID { Data1: 0x373984c9, Data2: 0xb845, Data3: 0x449b, Data4: [0x91, 0xe7, 0x45, 0xac, 0x83, 0x03, 0x6a, 0xde] };
 #[no_mangle]
 pub static CLSID_XMLSchemaCache26: GUID = GUID { Data1: 0xf5078f1d, Data2: 0xc551, Data3: 0x11d3, Data4: [0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21] };
@@ -1192,6 +1201,8 @@ pub static CLSID_XMLSchemaCache26: GUID = GUID { Data1: 0xf5078f1d, Data2: 0xc55
 pub static CLSID_XMLSchemaCache30: GUID = GUID { Data1: 0xf5078f34, Data2: 0xc551, Data3: 0x11d3, Data4: [0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21] };
 #[no_mangle]
 pub static CLSID_XMLSchemaCache40: GUID = GUID { Data1: 0x88d969c2, Data2: 0xf192, Data3: 0x11d4, Data4: [0xa6, 0x5f, 0x00, 0x40, 0x96, 0x32, 0x51, 0xe5] };
+#[no_mangle]
+pub static CLSID_XMLView: GUID = GUID { Data1: 0x48123bc4, Data2: 0x99d9, Data3: 0x11d1, Data4: [0xa6, 0xb3, 0x00, 0xc0, 0x4f, 0xd9, 0x15, 0x55] };
 #[no_mangle]
 pub static CLSID_XSLTemplate: GUID = GUID { Data1: 0x2933bf94, Data2: 0x7b36, Data3: 0x11d2, Data4: [0xb2, 0x0e, 0x00, 0xc0, 0x4f, 0x98, 0x3e, 0x60] };
 #[no_mangle]

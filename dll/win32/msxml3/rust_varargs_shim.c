@@ -17,6 +17,28 @@ unsigned long long vibeos_va_arg_u64(void *app)
 double             vibeos_va_arg_f64(void *app) { return va_arg(*(va_list *)app, double); }
 void *             vibeos_va_arg_ptr(void *app) { return va_arg(*(va_list *)app, void *); }
 
+/* domdoc__validate_error -- C definition in domdoc.c; logic in Rust `domdoc__validate_error_v`. */
+extern void domdoc__validate_error_v(void * ctx, void * msg, void *ap);
+
+void __cdecl domdoc__validate_error(void * ctx, void * msg, ...)
+{
+    va_list ap;
+    va_start(ap, msg);
+    domdoc__validate_error_v(ctx, msg, (void *)&ap);
+    va_end(ap);
+}
+
+/* domdoc__validate_warning -- C definition in domdoc.c; logic in Rust `domdoc__validate_warning_v`. */
+extern void domdoc__validate_warning_v(void * ctx, void * msg, void *ap);
+
+void __cdecl domdoc__validate_warning(void * ctx, void * msg, ...)
+{
+    va_list ap;
+    va_start(ap, msg);
+    domdoc__validate_warning_v(ctx, msg, (void *)&ap);
+    va_end(ap);
+}
+
 /* libxmlFatalError -- C definition in saxreader.c; logic in Rust `libxmlFatalError_v`. */
 extern void libxmlFatalError_v(void * ctx, void * msg, void *ap);
 
@@ -72,24 +94,24 @@ void __cdecl sax_warning(void * ctx, void * msg, ...)
     va_end(ap);
 }
 
-/* validate_error -- C definition in domdoc.c; logic in Rust `validate_error_v`. */
-extern void validate_error_v(void * ctx, void * msg, void *ap);
+/* schema__validate_error -- C definition in schema.c; logic in Rust `schema__validate_error_v`. */
+extern void schema__validate_error_v(void * ctx, void * msg, void *ap);
 
-void __cdecl validate_error(void * ctx, void * msg, ...)
+void __cdecl schema__validate_error(void * ctx, void * msg, ...)
 {
     va_list ap;
     va_start(ap, msg);
-    validate_error_v(ctx, msg, (void *)&ap);
+    schema__validate_error_v(ctx, msg, (void *)&ap);
     va_end(ap);
 }
 
-/* validate_warning -- C definition in domdoc.c; logic in Rust `validate_warning_v`. */
-extern void validate_warning_v(void * ctx, void * msg, void *ap);
+/* schema__validate_warning -- C definition in schema.c; logic in Rust `schema__validate_warning_v`. */
+extern void schema__validate_warning_v(void * ctx, void * msg, void *ap);
 
-void __cdecl validate_warning(void * ctx, void * msg, ...)
+void __cdecl schema__validate_warning(void * ctx, void * msg, ...)
 {
     va_list ap;
     va_start(ap, msg);
-    validate_warning_v(ctx, msg, (void *)&ap);
+    schema__validate_warning_v(ctx, msg, (void *)&ap);
     va_end(ap);
 }
