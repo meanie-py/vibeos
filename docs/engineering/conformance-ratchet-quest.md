@@ -48,9 +48,25 @@ Everything below is LANDED (master d6de9cac1d2); nothing unlanded, nothing in /t
 - test_ladder's two 0.01 s drain tests run on the `drain_clock` fixture (afd0d2b91f6): batch 196's tooling flake.
 
 Owed, in order:
-1. The ~50 per arch TUs the sign-compare audit still only partly parses (freeldr fixed
-   2026-11-22: its own include dirs must come BEFORE the donor's). What is left is a long
-   tail: wine kernelbase (9, not compiled anywhere), gdi32 (6), crt (6), scattered others.
+1. The sign-compare audit's partly-parsed tail, now 33/34/37 (amd64/i386/arm64), down from
+   62/64/75 on 2026-11-28. That day's fixes: the TU's own module's unconditional
+   `add_definitions`/`remove_definitions` are applied to the borrowed donor's flags; `vendor/` headers are indexed; an ungenerated
+   build-output header (widl's `_c.h`/`_s.h`: `--headers-only` makes SDK headers only,
+   by design) names its ninja target, and the summary prints one command for the module's
+   whole set; foreign-arch dirs are skipped; and build-dir TUs (gdi32_layout_probe.c) lend
+   flags to their source dir, which is what parses the four flipped gdi32/wine files. The
+   hit list did not move (35/36/35), so none of the ~20 newly parsed files hides a site.
+   What is left is mostly not a translation's twin: kernelbase/wine (8 of 9 are in no
+   CMakeLists) and gdi32 enhmfdrv/mfdrv (same), plus dead references (`cache/newcc.h`,
+   `pci_classes.h`, `ddk/ntddser.h`). The floor under the rest: a cargo conversion
+   deleted the module's own `target_compile_definitions` with its C (disk's
+   `_WIN32_WINNT=0x602`/`NTDDI_VERSION=0x06020000` went in 5213cf717cf, leaving only a
+   `# NTDDI_WIN8` comment), so classpnp/disk/usbccgp's flags survive only in git history.
+   Still owed, if anyone wants the last files: crt (6, `FileTimeToUnixTime` redefined
+   under the donor's CRT flavour), mfplat (2), dbghelp (2) and singles; read each `#ERR`
+   line's `first:`. Expect no new hits: none of the ~25 files parsed this way had one. On a fresh provision, run
+   `build --arch <a> --headers-only` and then the audit once per arch; if it prints a
+   generate command, run that and audit again.
 2. Optional: the shim-member audit was a scratch script; if it is ever re-run, make it a
    vibeos-lint binary rule (it needs a built tree, like scan_sign_compare_minmax), not Python.
 3. ~~bank_drift residue: 18 moved hashes.~~ Closed 2026-11-22, no shipping bug. Replaying the

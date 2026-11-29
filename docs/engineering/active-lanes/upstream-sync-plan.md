@@ -36,7 +36,45 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-11-22, Sunday wind-down; branch `upstream-sync-2`)
+## RESUME HERE (2026-11-28; branch `upstream-sync-2`)
+
+**Where it stands.** kernel32:locale on i386 is **1 failure** (66 on 2026-11-22), run
+`/tmp/vibeos-cli/20261128-210847-jKLLtD-smoke-i386` (tmp). Every sort-key line is gone.
+The Win10 sort path is now `sdk/lib/rust/nlssort-rust`, a step-for-step port of Wine's
+kernelbase get_sortkey/compare_string (dll/win32/kernelbase/wine/locale.c) over our
+media/nls/sortdefault.nls; kernel32's ntsort.rs keeps only the XP-table fallback. Its host
+tests read test_unicode_sorting's 263 pairs straight out of the Wine test source and check
+both the sort keys and CompareString (all pass; breaking the Extension-A rule fails 27), in
+difftest/the gate. Lesson for next time: the tree carried the reference implementation all
+along (kernelbase/wine), and the 2026-11-22 re-derivation from the XP layout missed four
+script-member rules (3 kana extra weights, 4 Jamo, 5 ideographs as FD FF AW DW, 13 digits).
+
+**How to grade.** `VIBEOS_PAYLOAD=k32winetest ./vibeos-cli build --arch i386 --winetests kernel32`
+then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
+`<run>/payload/i386-uefi_serial.log`. Sort changes: `cargo test -p nlssort-rust` first
+(seconds, no boot).
+
+**Owed, next first.**
+- locale.c:7064: GetThreadPreferredUILanguages(0, ...) with a short buffer; Windows reports
+  the ID-form size (6) where we report the name form (7). Wine marks it todo_wine too; no
+  evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace.
+- IsValidNLSVersion is implemented (Wine's) but exported only at -version=0xA00+, so the
+  5.2 payload skips it (and GetNLSVersionEx's half of test_GetNLSVersion); grade it at a
+  0x600+ build. GetNLSVersion(Ex) now reports sortdefault.nls's NLSVERSION 0x00060305 and
+  the real sort GUIDs (fr ...0003, ja ...0046, unlisted names the default ...0001).
+- NormalizeString / IsNormalizedString / RtlNormalizeString unwired (unorm-rust has them).
+- The CompareString half of test_unicode_sorting is compiled only at 0x600; nlssort's host
+  test covers it meanwhile.
+
+**The source table.** `tools/codegen sortdefault` fetches it to `~/.cache/vibeos-nls/`
+(outside the repo; sha256-pinned). The committed media/nls/sortdefault.nls is pinned too
+(`OUTPUT_SHA256`), so `tools/codegen sortdefault --check` verifies offline.
+
+**Other owed (unchanged):** test_csparentdc's last 10; edit's IME rework; the amd64 magenta
+icon block, the arm64 MM concurrent-commit fault and the i386 cdrom 0x1E one-off
+(roadmap registry).
+
+## Earlier RESUME HERE (2026-11-22, Sunday wind-down; superseded)
 
 **Where it stopped.** kernel32:locale on i386 is **66 failures** (281 on 2026-11-21), run
 `/tmp/vibeos-cli/20261122-164010-sLlDPO-smoke-i386` (tmp; the next migration wipes it, so
@@ -186,6 +224,10 @@ digits (12 -> 13); SM_FIRST_LETTER-based accent stripping was unaffected in the 
 (3, in progress at the wind-down) Weightless units inside a mark run no longer end it:
 **69 -> 66** (tests 72-74). MULTIPLEWEIGHTS 3-byte primaries implemented, no measured
 change (CJK entries still fail; see RESUME HERE).
+(4, 2026-11-28) DONE: replaced the re-derived walker with nlssort-rust, a port of Wine's
+kernelbase algorithm (the rules above plus kana extra weights, Jamo composition,
+Extension-A ideographs and SORT_DIGITSASNUMBERS). **66 -> 2**; LCMapStringA's sort key now
+goes through the W path (2469), **-> 1**.
 
 **Order and measure.** (1) generator + fixtures + cached-run determinism (two runs
 byte-identical); (2) ntsort reads the new layout with the XP rules only: locale.c:3892 A/B

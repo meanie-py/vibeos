@@ -28125,8 +28125,8 @@ pub unsafe extern "system" fn LCMapStringEx(
         let dst_bytes = if dstlen == 0 { core::ptr::null_mut() } else { dst as *mut u8 };
         match crate::string::ntsort::nt_sort_key(ConvertDefaultLocale(lcid), flags, units, dst_bytes, dstlen as usize) {
             Some(Ok(n)) => return n as i32,
-            Some(Err(())) => {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
+            Some(Err(code)) => {
+                SetLastError(code);
                 return 0;
             }
             None => {}
@@ -28239,12 +28239,10 @@ pub unsafe extern "system" fn LCMapStringA(
         if src == dst as LPCSTR {
             SetLastError(ERROR_INVALID_FLAGS);
         } else {
-            ret = wine_get_sortkey(flags as i32, srcW, srclenW, dst, dstlen);
-            if ret == 0 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-            } else {
-                ret += 1;
-            }
+            // As Wine: the W path builds the key (ntsort), so A and W keys are the same
+            // bytes. The old wine_get_sortkey call here was the accent-blind legacy table,
+            // and its size query disagreed with the key it wrote (locale.c:2469).
+            ret = LCMapStringW(lcid, flags, srcW, srclenW, dst as LPWSTR, dstlen);
         }
     } else if (flags & SORT_STRINGSORT) != 0 {
         SetLastError(ERROR_INVALID_FLAGS);
@@ -28546,7 +28544,11 @@ unsafe fn compare_string_lcid(
     let s1 = core::slice::from_raw_parts(str1, len1 as usize);
     let s2 = core::slice::from_raw_parts(str2, len2 as usize);
     let ret = match crate::string::ntsort::nt_compare_string(ConvertDefaultLocale(lcid), flags, s1, s2) {
-        Some(r) => r,
+        Some(Ok(r)) => r,
+        Some(Err(code)) => {
+            SetLastError(code);
+            return 0;
+        }
         // sortkey.nls/sorttbls.nls unavailable (logged once by ntsort).
         None => wine_compare_string(flags as i32, str1, len1 as i32, str2, len2 as i32) as INT,
     };

@@ -781,6 +781,9 @@ members = [
     # Unicode normalization (NFC/NFD/NFKC/NFKD) from the vendored UCD, shared by kernel32's
     # FoldString, IDN and NormalizeString. Tables: `tools/codegen unorm`.
     "unorm-rust",
+    # Windows-10 sort keys / CompareString over media/nls/sortdefault.nls (a port of Wine's
+    # kernelbase get_sortkey); kernel32's ntsort uses it. Host tests run Wine's sorting pairs.
+    "nlssort-rust",
     "wcwidth-rust",
     "conutils-h",
     "atlclasses-rust",

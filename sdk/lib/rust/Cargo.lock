@@ -4618,6 +4618,7 @@ dependencies = [
 name = "kernel32-rust"
 version = "0.1.0"
 dependencies = [
+ "nlssort-rust",
  "ntdll-sys",
  "panic-common",
  "unorm-rust",
@@ -6690,6 +6691,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "nlssort-rust"
+version = "0.1.0"
 
 [[package]]
 name = "nmidebug-cargo"
