@@ -47,8 +47,8 @@ try {
 # and three runs that day were blamed on host load. A base already stuck there could not be
 # rescued in place: answering the change-password form over QMP was refused with "Access is
 # denied" (same password or a new one), booting with `-rtc base=` set before the expiry still
-# showed the prompt, and the volume was left too dirty for an offline SAM edit. It was
-# reinstalled (`winref install --force`) on 2026-11-29.
+# showed the prompt, and the volume was left too dirty for an offline SAM edit. A
+# reinstall is the way out; see winref.md for how the 2026-11-29 one went.
 net accounts /maxpwage:unlimited | Out-Null
 $rc1 = $LASTEXITCODE
 try {

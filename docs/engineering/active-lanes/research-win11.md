@@ -16,9 +16,11 @@ from live in the docs below; this file holds only the lane's state.
 **State:** everything through 2026-11-22 is landed (`6f395eed157`, `4804d979d88`,
 `2ea58ab9976`, `b895e8fddbf`, `09657ac1b49`, `d1233231e29` HANDLE_LIST).
 
-**winref was down from 2026-11-22 to 2026-11-29:** the autologon password expired 42 days
-after install, so every run hung at the logon screen. The three "timeouts under load" on
-2026-11-22 were this. Fixed in setup/maint and the base reinstalled; see winref.md's table.
+**winref is DOWN since 2026-11-22:** the autologon password expired 42 days after install,
+so every run hangs at the logon screen (the three "timeouts under load" on 2026-11-22 were
+this). setup/maint now make it never expire, but the stuck base could not be repaired and a
+reinstall on 2026-11-29 failed (autologon rejected, then a 0x3B bugcheck at first logon).
+winref.md's table has the evidence. Every `*.win11.txt` below is owed until winref works.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
 kernel32 enforces Windows' ERROR_INVALID_PARAMETER cases and stages the list on the creating
@@ -30,10 +32,15 @@ inherits only those. The hostapps `inhlist` probe grades it against `inhlist.win
 0. `inhlist` now has an identity column (`same=`: the events are named and the child reads
    each handle's object name). Ours, hostapps `20261128-205651-GDYHGp`: under `list {A}` only
    A is same=1; B and C read open but same=0 (the child's own handles). Owed: the Windows
-   column from the reinstalled base, then commit `inhlist.win11.txt` and land.
-1. `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is still accepted and ignored (proc_create.rs
-   comment). It needs CreateProcessInternalW to stop assuming NtCurrentProcess as the parent,
-   and inherit_list.rs only filters inheritance from the creating process.
+   `same=` column; `inhlist.win11.txt` still holds the pre-`same=` lines.
+1. `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is applied: kernel32 passes the handle to
+   NtCreateProcessEx, so the child records it as parent, inherits ITS inheritable handles and
+   a handle without PROCESS_CREATE_PROCESS fails with 5 (hostapps `20261129-014115-o8Wqku`,
+   probe `ppid.c`). Owed: `ppid.win11.txt`, and PARENT_PROCESS combined with HANDLE_LIST. Our
+   list is validated and resolved in the CALLER's table (list {Hi} fails 87; list {Pi}
+   filters nothing). Expected from the Windows design, unmeasured: the kernel validates and
+   resolves it in the parent's table. If so, stage the parent with the list and move the
+   duplicate/inheritable checks into ObVibeStageInheritList.
 2. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
    soak with the hostapps payload, where it was seen.
 3. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
