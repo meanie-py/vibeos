@@ -602,9 +602,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
-- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, unowned;
-  seen once).** Gate batch 214, `ladder:arm64-fex` first pass
-  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green.
+- **vibeos-test: `publication::tests::warm_cache_hit_does_not_invoke_the_copy_path` overflows
+  its stack under `cargo test --release` only (OPEN, unowned; 2026-11-29).** Reproduced on
+  clean master b3ac4ce2ab8: `cargo test --lib <that test>` passes, and the same with
+  `--release` aborts "has overflowed its stack" (ulimit -s 8192, RUST_MIN_STACK unset). The
+  abort kills the whole crate's test run, so nothing after it reports. NOT yet checked: which
+  profile check-tooling's rust:vibeos-test stage uses (so whether the gate can hit it), and
+  whether the shipped release binary takes the same path on its 8 MiB main thread. Test
+  threads get 2 MiB, so it may be a test-thread-only overflow, but that is a hypothesis.
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, owner: fex
+  since 2026-11-29; seen once).** Gate batch 214, `ladder:arm64-fex` first pass
+  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green. Hit rate since:
+  `conformance --arch arm64 --smp 2 --repeat 5` gave 0/5 (5 full 105-test sweeps on SMP
+  ntkrnlmp, no bugcheck; `20261129-065459-qs8D1E-conformance-arm64`).
   - P1=8 (`POOL_HEADER_IS_ZERO`, `ex-rust/src/pool/expool.rs` `exp_check_pool_header`), P3=213
     (its `line!()`). P4, the "pool entry", is `ntoskrnl.exe+0x2AA000`: a page of ntoskrnl's own
     image, in what is `.bss` in a current build. So the pool code was handed a pointer into a
