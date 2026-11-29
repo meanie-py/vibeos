@@ -57,13 +57,8 @@ use crate::glue::{_CLASS_FUNCTION_SUPPORT_STATE_NotSupported, _CLASS_FUNCTION_SU
 use crate::types::{STORAGE_DEVICE_LAYOUT_SIGNATURE, STORAGE_DEVICE_UNIQUE_IDENTIFIER, _DUID_MATCH_STATUS_DuidExactMatch as DuidExactMatch, _STORAGE_DEVICE_UNIQUE_IDENTIFIER, _DUID_MATCH_STATUS_DuidSubIdMatch as DuidSubIdMatch, _DUID_MATCH_STATUS_DuidNoMatch as DuidNoMatch, _DUID_MATCH_STATUS_DuidErrorGeneral as DuidErrorGeneral, _DUID_MATCH_STATUS_DuidErrorMissingDuid as DuidErrorMissingDuid, _DUID_MATCH_STATUS_DuidErrorVersionMismatch as DuidErrorVersionMismatch, _DUID_MATCH_STATUS_DuidErrorInvalidDuid as DuidErrorInvalidDuid, _DUID_MATCH_STATUS_DuidErrorInvalidDeviceIdDescSize as DuidErrorInvalidDeviceIdDescSize, _DUID_MATCH_STATUS_DuidErrorInvalidDeviceDescSize as DuidErrorInvalidDeviceDescSize, _DUID_MATCH_STATUS_DuidErrorInvalidLayoutSigSize as DuidErrorInvalidLayoutSigSize, _DUID_MATCH_STATUS_DuidErrorInvalidLayoutSigVersion as DuidErrorInvalidLayoutSigVersion, DUID_MATCH_STATUS, PFIXED_SENSE_DATA, PDESCRIPTOR_SENSE_DATA, _CDB__GET_LBA_STATUS};
 use ntkrnl_sys::ddk::{_STORAGE_IDENTIFIER_CODE_SET_StorageIdCodeSetBinary as StorageIdCodeSetBinary, _STORAGE_IDENTIFIER_CODE_SET_StorageIdCodeSetAscii as StorageIdCodeSetAscii, _STORAGE_IDENTIFIER_CODE_SET_StorageIdCodeSetUtf8 as StorageIdCodeSetUtf8, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeScsiNameString as StorageIdTypeScsiNameString, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeFCPHName as StorageIdTypeFCPHName, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeEUI64 as StorageIdTypeEUI64, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeVendorId as StorageIdTypeVendorId, _STORAGE_ASSOCIATION_TYPE_StorageIdAssocPort as StorageIdAssocPort};
 use ntkrnl_sys::ddk::RtlAssert;
+use crate::lock::{ClassCompleteRequest};
 
-extern "C" {
-    
-    
-}
-extern "system" {
-}
 
 // ---- file-scope preamble (translated) ----
 pub const FIRMWARE_ACTIVATE_TIMEOUT_VALUE: u32 = 30;
@@ -118,7 +113,6 @@ unsafe extern "C" {
     fn REVERSE_BYTES(dest: *mut u32, src: *const u32);
     fn REVERSE_BYTES_QUAD(dest: *mut u8, src: *const u8);
     fn REVERSE_BYTES_SHORT(dest: *mut u16, src: *const u16);
-    fn TracePrint(level: u32, flags: u32, format: *const i8, ...);
     fn strlen(s: *const core::ffi::c_char) -> usize;
     fn strncmp(s1: *const core::ffi::c_char, s2: *const core::ffi::c_char, n: usize) -> i32;
     fn strcmp(s1: *const core::ffi::c_char, s2: *const core::ffi::c_char) -> i32;
@@ -4259,7 +4253,7 @@ pub unsafe extern "C" fn ClassQueueThresholdEventWorker(DeviceObject: PDEVICE_OB
                     DeviceObject,
                 );
 
-                ClassAcquireRemoveLock(DeviceObject, work_item as PIRP);
+                ClassAcquireRemoveLock(DeviceObject, (work_item as PIRP).cast());
 
                 IoQueueWorkItem(
                     work_item,
@@ -4301,7 +4295,7 @@ pub unsafe extern "C" fn ClassQueueResourceExhaustionEventWorker(DeviceObject: P
                 );
             }
 
-            ClassAcquireRemoveLock(DeviceObject, workItem as PIRP);
+            ClassAcquireRemoveLock(DeviceObject, (workItem as PIRP).cast());
 
             IoQueueWorkItem(
                 workItem,
@@ -4337,7 +4331,7 @@ pub unsafe extern "C" fn ClassQueueCapacityChangedEventWorker(DeviceObject: PDEV
                 DeviceObject,
             );
 
-            ClassAcquireRemoveLock(DeviceObject, work_item as PIRP);
+            ClassAcquireRemoveLock(DeviceObject, (work_item as PIRP).cast());
 
             IoQueueWorkItem(
                 work_item,
@@ -4368,7 +4362,7 @@ pub unsafe extern "C" fn ClassQueueProvisioningTypeChangedEventWorker(DeviceObje
                     .as_ptr() as *const i8,
                 DeviceObject as *mut core::ffi::c_void,
             );
-            ClassAcquireRemoveLock(DeviceObject, workItem as *mut _IRP);
+            ClassAcquireRemoveLock(DeviceObject, (workItem as *mut _IRP).cast());
             IoQueueWorkItem(
                 workItem,
                 Some(ClassLogProvisioningTypeChangedEvent),
@@ -4664,7 +4658,7 @@ pub unsafe extern "C" fn ClasspQueueLogIOEventWithContextWorker(
         (*ioLogMessageContextHeader).Reserved = 0;
         (*ioLogMessageContextHeader).ErrorCode = ErrorCode;
 
-        ClassAcquireRemoveLock(DeviceObject, workItem as PIRP);
+        ClassAcquireRemoveLock(DeviceObject, (workItem as PIRP).cast());
 
         IoQueueWorkItem(workItem, Some(ClasspLogIOEventWithContext), DelayedWorkQueue, ioLogMessageContextHeader as PVOID);
         success = true;
@@ -6541,5 +6535,4 @@ pub unsafe extern "C" fn ClasspIsThinProvisioningError(Srb: PSCSI_REQUEST_BLOCK)
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
 extern "system" {
     fn ClassReleaseRemoveLock(DeviceObject: *mut DEVICE_OBJECT, Irp: *mut IRP);
-    fn ClassCompleteRequest(DeviceObject: *mut DEVICE_OBJECT, Irp: *mut IRP, PriorityBoost: u8);
 }

@@ -115,6 +115,7 @@ use crate::debug::ClasspnpGlobals;
 use crate::types::{SCSI_PASS_THROUGH32};
 #[cfg(target_pointer_width = "64")]
 use ntkrnl_sys::ddk::{IoIs32bitProcess};
+use crate::ddk_shims::{DBGGETADSENSECODESTR, DBGGETADSENSEQUALIFIERSTR, DBGGETSCSIOPSTR, DBGGETSENSECODESTR, DBGGETSRBSTATUSSTR, FREE_PORT_ALLOCATED_SENSE_BUFFER_EX, MmGetMdlVirtualAddress, PORT_ALLOCATED_SENSE_EX, ScsiConvertToFixedSenseFormat, ScsiGetNextSenseDescriptorByType, ScsiGetSenseKeyAndCodes, SrbAssignSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetNextSrb, SrbSetOriginalRequest, SrbSetRequestAttribute, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -225,32 +226,21 @@ unsafe extern "C" {
     fn IsDescriptorSenseDataFormat(buf: PVOID) -> BOOLEAN;
     fn IsSenseDataFormatValueValid(buf: PVOID) -> BOOLEAN;
     fn ScsiGetSenseDescriptor(buf: PVOID, buf_len: UCHAR, desc_buf: *mut PVOID, desc_len: *mut UCHAR) -> BOOLEAN;
-    fn ScsiGetNextSenseDescriptorByType(start: PVOID, start_len: UCHAR, types: *const UCHAR, type_count: ULONG, out_type: *mut UCHAR, out_buf: *mut PVOID, out_len: *mut UCHAR) -> BOOLEAN;
     fn ScsiValidateInformationSenseDescriptor(buf: PVOID, buf_len: u32) -> BOOLEAN;
     fn ScsiValidateBlockCommandSenseDescriptor(buf: PVOID, buf_len: u32) -> BOOLEAN;
     fn ScsiGetTotalSenseByteCountIndicated(buf: PVOID, buf_len: UCHAR, count: *mut UCHAR) -> BOOLEAN;
     fn ScsiGetSenseDescriptorLength(buf: PVOID) -> UCHAR;
-    fn ScsiConvertToFixedSenseFormat(sense_buf: PVOID, buf_len: u32, fixed_buf: PVOID, fixed_buf_len: u32) -> BOOLEAN;
     fn SrbGetScsiStatus(srb: PVOID) -> UCHAR;
     fn SrbGetRequestAttribute(srb: PVOID) -> u8;
     fn SrbGetPathId(srb: PVOID) -> UCHAR;
     fn SrbGetTargetId(srb: PVOID) -> UCHAR;
     fn SrbGetLun(srb: PVOID) -> UCHAR;
     fn SrbGetCdbLength(srb: PVOID) -> UCHAR;
-    fn SrbSetNextSrb(srb: PVOID, next: PVOID);
     
     
-    fn PORT_ALLOCATED_SENSE_EX(fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, srb: PVOID) -> BOOLEAN;
-    fn FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, srb: PVOID);
-    fn MmGetMdlVirtualAddress(mdl: PVOID) -> PVOID;
     fn ClasspIsOffloadDataTransferCommand(cdb: PCDB) -> BOOLEAN;
     fn InterpretSenseInfoWithoutHistory(fdo: PDEVICE_OBJECT, irp: PIRP, srb: PSCSI_REQUEST_BLOCK, major_fn: UCHAR, io_device_code: ULONG, prev_retry: ULONG, status: *mut NTSTATUS, retry_in_100ns: *mut LONGLONG) -> BOOLEAN;
     fn ClasspIsReceiveTokenInformation_c(cdb: PCDB) -> BOOLEAN;
-    fn DBGGETSCSIOPSTR(srb: PVOID) -> PCHAR;
-    fn DBGGETSRBSTATUSSTR(srb: PVOID) -> PCHAR;
-    fn DBGGETSENSECODESTR(srb: PVOID) -> PCHAR;
-    fn DBGGETADSENSECODESTR(srb: PVOID) -> PCHAR;
-    fn DBGGETADSENSEQUALIFIERSTR(srb: PVOID) -> PCHAR;
     fn DBGGETIOCTLSTR(code: ULONG) -> PCHAR;
     #[link_name = "ClassAcquireRemoveLock"]
     fn ClassAcquireRemoveLockULONG(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> ULONG;
@@ -574,7 +564,7 @@ pub unsafe extern "system" fn ClassCreateDeviceObject(
 
         (*(*commonExtension).PrivateCommonData).RemoveLockFailAcquire = 0;
 
-        ClassAcquireRemoveLock(deviceObject, deviceObject as PIRP);
+        ClassAcquireRemoveLock(deviceObject, (deviceObject as PIRP).cast());
 
         (*commonExtension).DriverExtension = driverExtension;
 
@@ -3559,8 +3549,6 @@ pub unsafe extern "system" fn ClassQueryTimeOutRegistryValue(
 pub unsafe extern "system" fn ClassReleaseChildLock(
     FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION
 ) {
-    extern "system" {
-    }
 
     NT_ASSERT!(((*FdoExtension).ChildLockOwner == (KeGetCurrentThread()).cast()) as u32);
     NT_ASSERT!(((*FdoExtension).ChildLockAcquisitionCount != 0) as u32);
@@ -3677,7 +3665,7 @@ pub unsafe extern "system" fn ClassRemoveDevice(
 
                 ExReInitializeRundownProtectionCacheAware(removeLockRundown);
 
-                ClassAcquireRemoveLock(DeviceObject, DeviceObject as PIRP);
+                ClassAcquireRemoveLock(DeviceObject, (DeviceObject as PIRP).cast());
 
                 (*commonExtension).IsRemoved = NO_REMOVE;
 
@@ -3976,10 +3964,6 @@ pub unsafe extern "system" fn ClassSendIrpSynchronous(
     let mut event: KEVENT = core::mem::zeroed();
     let mut status: NTSTATUS;
 
-    extern "C" {
-        
-        fn TracePrint(level: u32, flags: u32, format: PCSTR, ...);
-    }
 
     NT_ASSERT!((KeGetCurrentIrql() < DISPATCH_LEVEL as KIRQL) as u8);
     NT_ASSERT!((!TargetDeviceObject.is_null()) as u8);
@@ -4103,8 +4087,8 @@ pub unsafe extern "system" fn ClassSendSrbAsynchronous(
             if mdl.is_null() || (*Irp).MdlAddress.is_null() {
                 (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
 
-                if PORT_ALLOCATED_SENSE_EX(fdoExtension, (Srb).cast()) != 0 {
-                    FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension, (Srb).cast());
+                if PORT_ALLOCATED_SENSE_EX(fdoExtension.cast(), (Srb).cast()) != 0 {
+                    FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension.cast(), (Srb).cast());
                 }
                 ClassFreeOrReuseSrb(fdoExtension, _Srb);
                 ClassReleaseRemoveLock(Fdo, (Irp as PVOID).cast());
@@ -4117,7 +4101,7 @@ pub unsafe extern "system" fn ClassSendSrbAsynchronous(
 
             MmBuildMdlForNonPagedPool((*Irp).MdlAddress);
         } else {
-            NT_ASSERT!(BufferAddress == MmGetMdlVirtualAddress((*Irp).MdlAddress as PVOID));
+            NT_ASSERT!(BufferAddress == MmGetMdlVirtualAddress(((*Irp).MdlAddress as PVOID).cast()));
         }
 
         SrbAssignSrbFlags(
@@ -4187,7 +4171,6 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
     extern "C" {
         
         
-        fn SrbSetSrbFlags(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Flags: ULONG);
         
         
         
@@ -4195,19 +4178,10 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
         fn SrbGetSenseInfoBufferLength(Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> UCHAR;
         
         fn SrbSetScsiStatus(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Status: UCHAR);
-        fn SrbSetNextSrb(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Next: PVOID);
         
         fn SRB_STATUS(SrbStatus: UCHAR) -> UCHAR;
         fn TEST_FLAG(Flags: ULONG, Flag: ULONG) -> BOOLEAN;
-        fn PORT_ALLOCATED_SENSE_EX(fdoExt: PFUNCTIONAL_DEVICE_EXTENSION, Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> BOOLEAN;
-        fn FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExt: PFUNCTIONAL_DEVICE_EXTENSION, Srb: PSTORAGE_REQUEST_BLOCK_HEADER);
         fn FREE_POOL(ptr: PVOID);
-        fn DBGGETSCSIOPSTR(Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> PCHAR;
-        fn DBGGETSRBSTATUSSTR(Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> PCHAR;
-        fn DBGGETSENSECODESTR(Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> PCHAR;
-        fn DBGGETADSENSECODESTR(Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> PCHAR;
-        fn DBGGETADSENSEQUALIFIERSTR(Srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> PCHAR;
-        fn TracePrint(Level: ULONG, Flags: ULONG, Format: PCHAR, ...);
         
         fn InterpretSenseInfoWithoutHistory(
             Fdo: PDEVICE_OBJECT,
@@ -4265,7 +4239,7 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
     SrbSetDataBuffer((Srb).cast(), BufferAddress);
 
     'retry: loop {
-        SrbAssignSrbFlags(Srb, (*fdoExtension).SrbFlags);
+        SrbAssignSrbFlags(Srb.cast(), (*fdoExtension).SrbFlags);
 
         if !BufferAddress.is_null() {
             if WriteToDevice != 0 {
@@ -4375,7 +4349,7 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
         NT_ASSERT!(status != STATUS_PENDING);
         NT_ASSERT!(TEST_FLAG((*Srb).SrbStatus as ULONG, SRB_STATUS_QUEUE_FROZEN) == 0);
 
-        SrbSetOriginalRequest(Srb, core::ptr::null_mut());
+        SrbSetOriginalRequest(Srb.cast(), core::ptr::null_mut());
 
         if SRB_STATUS((*Srb).SrbStatus) != (SRB_STATUS_SUCCESS) as u8 {
             let mut retryInterval: LONGLONG = 0;
@@ -4386,13 +4360,13 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
                 b"ClassSendSrbSynchronous - srb %ph failed (op=%s srbstat=%s(%xh), irpstat=%xh, sense=%s/%s/%s)\0"
                     .as_ptr() as PCHAR,
                 Srb,
-                DBGGETSCSIOPSTR(Srb),
-                DBGGETSRBSTATUSSTR(Srb),
+                DBGGETSCSIOPSTR(Srb.cast()),
+                DBGGETSRBSTATUSSTR(Srb.cast()),
                 (*Srb).SrbStatus as ULONG,
                 status,
-                DBGGETSENSECODESTR(Srb),
-                DBGGETADSENSECODESTR(Srb),
-                DBGGETADSENSEQUALIFIERSTR(Srb),
+                DBGGETSENSECODESTR(Srb.cast()),
+                DBGGETADSENSECODESTR(Srb.cast()),
+                DBGGETADSENSEQUALIFIERSTR(Srb.cast()),
             );
 
             NT_ASSERT!(TEST_FLAG((*Srb).SrbStatus as ULONG, SRB_STATUS_QUEUE_FROZEN) == 0);
@@ -4439,8 +4413,8 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
                 if retryCount > 0 {
                     retryCount -= 1;
 
-                    if PORT_ALLOCATED_SENSE_EX(fdoExtension, Srb) != 0 {
-                        FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension, Srb);
+                    if PORT_ALLOCATED_SENSE_EX(fdoExtension.cast(), Srb.cast()) != 0 {
+                        FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension.cast(), Srb.cast());
                     }
 
                     continue 'retry;
@@ -4454,8 +4428,8 @@ pub unsafe extern "system" fn ClassSendSrbSynchronous(
         break;
     }
 
-    if PORT_ALLOCATED_SENSE_EX(fdoExtension, Srb) != 0 {
-        FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension, Srb);
+    if PORT_ALLOCATED_SENSE_EX(fdoExtension.cast(), Srb.cast()) != 0 {
+        FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension.cast(), Srb.cast());
     }
 
     FREE_POOL!(senseInfoBuffer);
@@ -4635,24 +4609,10 @@ pub unsafe extern "system" fn ClassUpdateInformationInRegistry(
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-}
 extern "system" {
-    fn SrbAssignSrbFlags(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Flags: ULONG);
-    fn SrbSetDataBuffer(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Buffer: PVOID);
-    fn SrbSetRequestAttribute(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Attribute: UCHAR);
-    fn SrbSetSenseInfoBuffer(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Buffer: PVOID);
-    fn SrbSetSenseInfoBufferLength(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Length: UCHAR);
-    fn SrbSetDataTransferLength(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Length: ULONG);
-    fn SrbSetOriginalRequest(Srb: PSTORAGE_REQUEST_BLOCK_HEADER, Request: PVOID);
-    fn ScsiGetSenseKeyAndCodes(SenseInfoBuffer: PVOID, SenseInfoBufferLength: u32, Options: ULONG, SenseKey: *mut UCHAR, AdditionalSenseCode: *mut UCHAR, AdditionalSenseCodeQualifier: *mut UCHAR) -> BOOLEAN;
     fn SrbSetCdbLength(srb: PVOID, len: UCHAR);
     fn GET_FDO_EXTENSON_SENSE_DATA_LENGTH(fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION) -> UCHAR;
 }
 
 
 // ---- export decls forced to stdcall (real kernel export CC) ----
-extern "system" {
-    pub fn KeQueryTickCount(count: *mut LARGE_INTEGER);
-}

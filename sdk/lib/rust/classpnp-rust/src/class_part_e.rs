@@ -206,7 +206,7 @@ pub unsafe extern "system" fn ClassReleaseQueueCompletion(
 #[no_mangle]
 pub unsafe extern "C" fn ClasspRetryDpcTimer(FdoData: PCLASS_PRIVATE_FDO_DATA) {
     let mut fire: LARGE_INTEGER = core::mem::zeroed();
-    KeQueryTickCount(&mut fire);
+    KeQueryTickCount((&mut fire as *mut LARGE_INTEGER).cast());
     fire.QuadPart = (*FdoData).Retry.Tick.QuadPart - fire.QuadPart;
     fire.QuadPart *= (*FdoData).Retry.Granularity as i64;
 
@@ -224,9 +224,6 @@ pub unsafe extern "C" fn ClasspRetryDpcTimer(FdoData: PCLASS_PRIVATE_FDO_DATA) {
     );
 }
 
-extern "system" {
-    fn KeQueryTickCount(CurrentCount: *mut LARGE_INTEGER);
-}
 extern "C" {
     fn ClasspReleaseQueue(Fdo: PDEVICE_OBJECT, Irp: PIRP);
 }

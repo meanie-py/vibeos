@@ -431,6 +431,7 @@ use crate::types::{PTRANSFER_PACKET, PCLASS_PRIVATE_FDO_DATA};
 
 // ============================ Interlocked intrinsics (i386 has no kernel export) ============================
 use core::sync::atomic::{AtomicI32, Ordering};
+use crate::lock::{ClassCompleteRequest};
 // Interlocked* are FASTCALL on i386 (per bindgen/ntoskrnl.spec — decls in class.rs
 // match); plain C on other arches. One body each, cfg'd per convention.
 #[cfg(target_arch = "x86")]
@@ -563,7 +564,6 @@ pub unsafe extern "C" fn ClasspDeviceCopyOffloadProperty(
 ) -> NTSTATUS {
     unsafe extern "system" {
         fn ClassReleaseRemoveLock(DeviceObject: PDEVICE_OBJECT, Tag: PIRP);
-        fn ClassCompleteRequest(DeviceObject: PDEVICE_OBJECT, Irp: PIRP, Boost: i8);
     }
     const STATUS_SUCCESS: NTSTATUS = 0;
     const STATUS_NOT_SUPPORTED: NTSTATUS = 0xC00000BBu32 as NTSTATUS;

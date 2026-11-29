@@ -22,15 +22,13 @@ use crate::types::{ClassInterpretSenseInfo, ClasspConvertToScsiRequestBlock, Set
 use crate::types::{_SCSI_REQUEST_BLOCK};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::srblib::{SrbGetSenseInfoBuffer, SrbGetSenseInfoBufferLength};
+use crate::ddk_shims::{ScsiGetNextSenseDescriptorByType, ScsiGetSenseKeyAndCodes, SrbClearSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
 
 extern "C" {
     
-    fn DbgPrint(format: PCSTR, ...);
     fn __int2c(); // NOT `-> !`: int 0x2c can return (no debugger); a noreturn decl poisons the
                   // shared symbol and folds whole caller functions to `unreachable` (→ ud2 BUGCHECK).
     
-    fn SrbSetSrbFlags(srb: PVOID, flags: ULONG);
-    fn SrbClearSrbFlags(srb: PVOID, flags: ULONG);
     fn SrbSetRequestTag(srb: PVOID, tag: ULONG);
     fn ClasspIsThinProvisioningError(srb: PSCSI_REQUEST_BLOCK) -> BOOLEAN;
     
@@ -47,7 +45,6 @@ extern "C" {
     fn ClasspIsTokenOperation(cdb: PCDB) -> BOOLEAN;
     fn IsDescriptorSenseDataFormat(buf: PVOID) -> BOOLEAN;
     fn ScsiGetSenseDescriptor(buf: PVOID, buf_len: UCHAR, desc_buf: *mut PVOID, desc_len: *mut UCHAR) -> BOOLEAN;
-    fn ScsiGetNextSenseDescriptorByType(start: PVOID, start_len: UCHAR, types: *mut UCHAR, type_count: ULONG, out_type: *mut UCHAR, out_buf: *mut PVOID, out_len: *mut UCHAR) -> BOOLEAN;
     fn ScsiValidateInformationSenseDescriptor(buf: PVOID, buf_len: u32) -> BOOLEAN;
 }
 
@@ -674,16 +671,8 @@ pub unsafe extern "C" fn StepLowMemRetry(Pkt: PTRANSFER_PACKET) -> BOOLEAN {
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-}
 extern "system" {
     fn SrbGetCdb(srb: PVOID) -> PCDB;
-    fn SrbSetDataBuffer(srb: PVOID, buf: PVOID);
-    fn SrbSetDataTransferLength(srb: PVOID, len: ULONG);
-    fn SrbSetSenseInfoBuffer(srb: PVOID, buf: PVOID);
-    fn SrbSetSenseInfoBufferLength(srb: PVOID, len: u8);
-    fn ScsiGetSenseKeyAndCodes(buf: PVOID, buf_len: u32, opts: u32, key: *mut UCHAR, asc: *mut UCHAR, ascq: *mut UCHAR) -> BOOLEAN;
 }
 
 

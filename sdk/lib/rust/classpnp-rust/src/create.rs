@@ -23,6 +23,7 @@ use crate::types::{AllocateDictionaryEntry, ClassEnableMediaChangeDetection, Cla
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{_MEDIA_LOCK_TYPE_SecureMediaLock};
 use crate::types::{MEDIA_LOCK_TYPE_SimpleMediaLock as _MEDIA_LOCK_TYPE_SimpleMediaLock, MEDIA_LOCK_TYPE_InternalMediaLock as _MEDIA_LOCK_TYPE_InternalMediaLock};
+use crate::residual_part_b::{ClassAcquireRemoveLockEx};
 
 // Local shadow struct for classpnp's FILE_OBJECT_EXTENSION (sdk/include/ddk/classpnp.h).
 // The ntkrnl_sys bindgen version has only TopDeviceObjectHint/FilterContext; classpnp
@@ -64,9 +65,6 @@ unsafe fn adapter_desc_ext(p: *mut core::ffi::c_void) -> *mut LocalStorageAdapte
     p as *mut LocalStorageAdapterDescriptor
 }
 
-extern "system" {
-    fn ClassAcquireRemoveLockEx(DeviceObject: PDEVICE_OBJECT, Tag: PVOID, File: *const u8, Line: ULONG) -> ULONG;
-}
 
 // ---- file-scope preamble (translated) ----
 pub const CLASS_INIT_GUID: i32 = 0; // nolint: const-contradiction (create.c:24 defines it to 0 so classp.h only DECLARES the GUIDs here)
@@ -86,7 +84,7 @@ pub unsafe extern "system" fn ClassCreateClose(
 ) -> NTSTATUS {
     let commonExtension: *mut _COMMON_DEVICE_EXTENSION =
         (*DeviceObject).DeviceExtension as *mut _COMMON_DEVICE_EXTENSION;
-    let removeState: u32 = ClassAcquireRemoveLockEx(DeviceObject, Irp as PVOID, b"\0".as_ptr(), 0);
+    let removeState: u32 = ClassAcquireRemoveLockEx(DeviceObject, Irp as PVOID, (b"\0".as_ptr()).cast(), 0);
     let status: NTSTATUS;
 
     if removeState == NO_REMOVE
