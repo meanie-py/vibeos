@@ -310,8 +310,20 @@ class Hierarchy:
         already carry a vtable pointer it can share."""
         if not cls.polymorphic:
             return False
-        if self.com_bases(cls) and not self.new_slots(cls):
-            # Every virtual is an interface method: the interface's lpVtbl IS the vptr.
+        if (
+            self.com_bases(cls)
+            and not self.new_slots(cls)
+            and not (
+                any(m.kind == "dtor" and m.virtual for m in cls.methods)
+                and _module_subclasses(self, cls)
+            )
+        ):
+            # Every virtual is an interface method: the interface's lpVtbl IS the vptr. A
+            # virtual DESTRUCTOR is not an interface slot, though. With no module subclass it
+            # is the class's own and deletes statically (cabview's CEnumIDList). With one --
+            # shlwapi's CBasePropertyBag, COM bases only, `delete this` in Release, derived
+            # CMemPropertyBag/CRegPropertyBag -- it needs a table of its own for the derived
+            # destructors to dispatch through.
             return False
         if cls.bases and short(cls.bases[0].name) in self.by_short:
             return not self.by_short[short(cls.bases[0].name)].polymorphic
@@ -856,7 +868,7 @@ def _render_class(
             f"        (*this).__base{k}.lpVtbl = "
             f"&{n}__{iface}_VTBL as *const {iface}Vtbl as *mut {iface}Vtbl;"
         )
-    if cls.com_map is not None:
+    if cls.com_map is not None or _overrides_base_iface(cls, h):
         # The COM object's IUnknown is the final overrider of EVERY interface it holds,
         # including those inside a CRTP template base (ntobjshex's CNtObjectFolder ->
         # CCommonFolder<..>::IShellFolder2): this class installs its own tables there, after
@@ -1080,6 +1092,19 @@ def _names_module_type(m: Method, slot, h: Hierarchy) -> bool:
     return False
 
 
+def _overrides_base_iface(cls: ClassModel, h: Hierarchy) -> bool:
+    """`cls` overrides a method of a COM interface held by one of its module BASES, without
+    an ATL COM map of its own: shlwapi's CMemPropertyBag/CRegPropertyBag override
+    IPropertyBag::Read/Write that CBasePropertyBag (hand-written QueryInterface) leaves
+    pure. C++'s derived constructor re-points those base subobjects' vptrs; without this the
+    interface slot stayed CBasePropertyBag's pure-virtual thunk."""
+    names = {m.name for m in cls.methods if m.kind not in ("ctor", "dtor") and not m.static}
+    return any(
+        "." in path and iface in h.com and any(sl.name in names for sl in h.com[iface])
+        for iface, path in _iface_paths(h, cls)
+    )
+
+
 def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str = "") -> list[str]:
     """The island's IFooVtbl filled with this class's implementations, each behind a thunk
     that turns `This` (the interface subobject at `path`) back into the object -- C++'s
@@ -1095,9 +1120,22 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
         # CNtObjectFolder::CompareIDs(LPARAM, const NtPidlEntry*, ..) has IShellFolder's
         # arity and overrides CCommonFolder's helper, not IShellFolder::CompareIDs.
         cands = [m for m in methods if m.name == slot.name and not _names_module_type(m, slot, h)]
-        return next((m for m in cands if len(m.params) == len(slot.params)), None) or next(
-            iter(cands), None
-        )
+        exact = next((m for m in cands if len(m.params) == len(slot.params)), None)
+        if exact is not None:
+            return exact
+        # No arity match: a same-named method whose arity IS another interface's slot belongs
+        # to that interface. shlwapi's CBasePropertyBag implements IPropertyBag2::Read (5
+        # params) and leaves IPropertyBag::Read (3) to its derived bags; the name-only fallback
+        # put the 5-param Read in IPropertyBag's slot (refused below), and the derived bags'
+        # 3-param Read, padded, into IPropertyBag2's -- silently wrong.
+        other = {
+            len(s.params)
+            for i, slots in h.com.items()
+            if i != iface
+            for s in slots
+            if s.name == slot.name
+        }
+        return next((m for m in cands if len(m.params) not in other), None)
 
     for slot in h.com[iface]:
         sig = ", ".join([f"This: *mut {iface}", *(f"{a}: {t}" for a, t in slot.params)])
@@ -1107,6 +1145,19 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
             # The COM object's own QueryInterface/AddRef/Release (its CComObject glue).
             target = f"(*{_down(n, path, 'This')})"
             args = ", ".join(a for a, _ in slot.params)
+            # A hand-written IUnknown (no ATL map: shlwapi's CBasePropertyBag, reached here
+            # through a derived bag's re-installed table) takes `REFIID` as a reference, so
+            # the slot's pointer is reborrowed as in the general path below.
+            own = None
+            if cls.com_map is None:
+                own = pick(cls.methods) or next(
+                    (x for _, b in h.module_bases(cls) if (x := pick(b.methods)) is not None),
+                    None,
+                )
+            if own is not None and len(own.params) == len(slot.params):
+                args = ", ".join(
+                    _ref_arg(a, p) for (a, _), p in zip(slot.params, own.params, strict=True)
+                )
             thunks.append(
                 f'unsafe extern "system" fn {name}({sig}){ret} {{ {target}.{slot.name}({args}) }}'
             )
@@ -1139,6 +1190,18 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
                 if impl is not None:
                     owner = b
                     break
+        if impl is None and cls.com_map is None and not tag:
+            # An abstract base that leaves this slot to its derived classes (CBasePropertyBag's
+            # IPropertyBag::Read): its own table is installed only mid-construction, and a call
+            # through the slot there is C++'s pure virtual call.
+            thunks.append(
+                f'unsafe extern "system" fn {name}({sig}){ret} {{ '
+                f'cpp_pure_virtual_call("{cls.qualified}::{slot.name}") }}'
+            )
+            entries.append(
+                f"{slot.name}: Some({name})" if slot.optional else f"{slot.name}: {name}"
+            )
+            continue
         if impl is None:
             raise CppAppError(f"{cls.qualified} implements {iface} but defines no {slot.name}")
         if len(impl.params) > len(slot.params):

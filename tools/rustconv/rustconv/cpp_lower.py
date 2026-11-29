@@ -759,11 +759,17 @@ class Lowerer:
             # `operator new(size_t, void*)`) constructs in place: a different operation, left
             # unlowered so the audit rejects it loudly instead of allocating fresh memory.
             sig = n.get("operatorNewDecl", {}).get("type", {}).get("qualType", "")
-            tm = re.fullmatch(r"void \*\(size_t, const (\w+) &\) noexcept", sig)
+            tm = re.fullmatch(r"void \*\((?:std::)?size_t, const ([\w:]+) &\) noexcept", sig)
             pm = re.match(r"new\s*\((?:[^()]|\([^()]*\))*\)\s*", t)
             if tm is None or pm is None:
                 return
-            tag = tm.group(1)  # its allocator: cpp_alloc_<Tag> (cpp_app._allocator_helpers)
+            # `new(std::nothrow) T(..)` (shlwapi's querysrc.cpp; libc++ declares it over
+            # `std::size_t`): the standard allocate-or-NULL
+            # new. The untagged lowering already IS that -- cpp_alloc returns NULL and neither
+            # cpp_new_in nor __new_N constructs into it -- so it gets no tag. Unlowered, the
+            # call seal read `new(std::nothrow)` and `T()` as two calls and rejected every
+            # body that spelled the allocation (2 functions, both samples).
+            tag = None if tm.group(1) in ("std::nothrow_t", "nothrow_t") else tm.group(1)
             t = "new " + t[pm.end() :]
         else:
             tag = None

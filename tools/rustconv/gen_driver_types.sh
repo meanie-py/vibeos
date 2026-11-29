@@ -11257,9 +11257,10 @@ PYEOF
       # IUnknown's C shape comes with ole2.h below; searching for it also finds psdk's
       # kernel-mode unknown.h, whose DECLARE_INTERFACE(IUnknown) redefines it.
       local HALT; HALT="$(printf '%s|' $IFACES | sed 's/\bIUnknown|//')"; HALT="${HALT%|}"
-      # WIDL's `typedef struct IFooVtbl`, or shlobj.h-style `DECLARE_INTERFACE_(IFoo, IBase)`,
-      # which expands to the same lpVtbl layout in C.
-      local HDRS; HDRS="$(grep -rlE "^typedef struct (${HALT})Vtbl\b|^DECLARE_INTERFACE_?\(\s*(${HALT})\s*[,)]" \
+      # WIDL's `typedef struct IFooVtbl`, or shlobj.h-style `DECLARE_INTERFACE_(IFoo, IBase)`
+      # / `DECLARE_INTERFACE_IID_(IFoo, IBase, "iid")` (browseui_undoc.h's IACLCustomMRU, which
+      # shlwapi's autocomp.cpp calls), which expand to the same lpVtbl layout in C.
+      local HDRS; HDRS="$(grep -rlE "^typedef struct (${HALT})Vtbl\b|^DECLARE_INTERFACE_?(IID_)?\(\s*(${HALT})\s*[,)]" \
         "${SRC}/sdk/include/psdk" "${SRC}/sdk/include/reactos" "${BUILD_DIR}/sdk/include/psdk" \
         "${BUILD_DIR}/sdk/include/reactos" 2>/dev/null | sort -u)"
       # Two headers can define one interface NAME: mmc.h's IImageList and comctl's
