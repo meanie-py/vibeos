@@ -76,6 +76,21 @@ try {
     Say "runner task: registered (known=$known)"
 } catch { Say "runner task: FAILED: $_" }
 
+# The autologon password must never expire. Windows' default maximum age is 42 days, after
+# which autologon stops at "Your password has expired and must be changed" and no run ever
+# reaches the runner: the first base did exactly that on 2026-11-22, 42 days after install,
+# and three runs that day were blamed on host load. A base already stuck there could not be
+# rescued in place: answering the change-password form over QMP was refused with "Access is
+# denied" (same password or a new one), booting with `-rtc base=` set before the expiry still
+# showed the prompt, and the volume was left too dirty for an offline SAM edit. A
+# reinstall is the way out; see winref.md for how the 2026-11-29 one went.
+net accounts /maxpwage:unlimited | Out-Null
+$rc1 = $LASTEXITCODE
+try {
+    Set-LocalUser -Name 'winref' -PasswordNeverExpires $true -ErrorAction Stop
+    Say "password: never expires (maxpwage exit=$rc1)"
+} catch { Say "password: never-expire FAILED (maxpwage exit=$rc1): $_" }
+
 $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 Say "done build=$($v.CurrentBuild).$($v.UBR) edition=$($v.EditionID) display=$($v.DisplayVersion)"
 if ($port) { $port.Close() }
