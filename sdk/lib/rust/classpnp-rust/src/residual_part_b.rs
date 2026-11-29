@@ -89,8 +89,6 @@ use crate::lock::{LockHighWatermark, REMOVE_TRACKING_BLOCK, PREMOVE_TRACKING_BLO
 use crate::dictlib::POOL_NX_ALLOCATION;
 use ntkrnl_sys::inline::common::InterlockedCompareExchange;
 
-extern "C" {
-}
 
 // ==== lock.c + obsolete.c residual exports ====
 
@@ -133,7 +131,7 @@ pub unsafe extern "system" fn ClassAcquireRemoveLockEx(
             trackingBlock.File = File;
             trackingBlock.Line = Line;
 
-            KeQueryTickCount(&mut trackingBlock.TimeLocked.QuadPart);
+            KeQueryTickCount((&raw mut trackingBlock.TimeLocked).cast());
 
             KeAcquireSpinLock((&raw mut (*commonExtension).RemoveTrackingSpinlock).cast(), &mut oldIrql);
 
@@ -183,7 +181,6 @@ pub unsafe extern "system" fn ClassAcquireRemoveLockEx(
         // Debug tripwire: a bogus rundown area means we're about to AV inside
         // ExAcquireRundownProtectionCacheAware with no context — identify the
         // device object and pointers first.
-        unsafe extern "C" { fn DbgPrint(Format: *const i8, ...) -> u32; }
         let pcd = (*commonExtension).PrivateCommonData;
         if pcd.is_null() {
             DbgPrint(
@@ -361,12 +358,6 @@ pub unsafe extern "system" fn ClassBuildRequest(Fdo: PDEVICE_OBJECT, Irp: PIRP) 
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-}
 
 
 // ---- export decls forced to stdcall (real kernel export CC) ----
-extern "system" {
-    pub fn KeQueryTickCount(TickCount: *mut i64);
-}
