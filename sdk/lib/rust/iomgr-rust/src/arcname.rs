@@ -196,7 +196,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
     if ArcDiskSignature.is_null() {
         crate::dbg_print!(b"[CDARC] no matching ArcDiskSignature, returning\r\n\0");
         Status = STATUS_SUCCESS;
-        core::mem::forget(Status);
         if !PartitionBuffer.is_null() {
             ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
         }
@@ -210,7 +209,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
     PartitionBuffer = ExAllocatePoolWithTag(NonPagedPoolCacheAligned, 2048, TAG_IO) as *mut ULONG;
     if PartitionBuffer.is_null() {
         Status = STATUS_SUCCESS;
-        core::mem::forget(Status);
         if !PartitionBuffer.is_null() {
             ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
         }
@@ -230,7 +228,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
 
     if CdRomCount == 0 {
         Status = STATUS_SUCCESS;
-        core::mem::forget(Status);
         if !PartitionBuffer.is_null() {
             ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
         }
@@ -263,7 +260,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
                 RtlInitAnsiString(core::ptr::addr_of_mut!(DeviceStringA), Buffer.as_ptr());
                 Status = RtlAnsiStringToUnicodeString(core::ptr::addr_of_mut!(DeviceStringW), core::ptr::addr_of_mut!(DeviceStringA), 1u8);
                 if Status < 0 {
-                    core::mem::forget(Status);
                     if !PartitionBuffer.is_null() {
                         ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                     }
@@ -282,7 +278,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
                 crate::dbg_print!(b"[CDARC] enabled disk %d legacy getdev st=%x f=%p dev=%p\r\n\0", DiskNumber, Status, FileObject, DeviceObject);
                 if Status < 0 {
                     RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceStringW));
-                    core::mem::forget(Status);
                     if !PartitionBuffer.is_null() {
                         ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                     }
@@ -306,7 +301,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
                 if Irp.is_null() {
                     ObDereferenceObject(FileObject as PVOID);
                     Status = STATUS_INSUFFICIENT_RESOURCES;
-                    core::mem::forget(Status);
                     if !PartitionBuffer.is_null() {
                         ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                     }
@@ -331,7 +325,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
                 crate::dbg_print!(b"[CDARC] enabled disk %d getnum st=%x iosb=%x devnum=%d\r\n\0", DiskNumber, Status, IoStatusBlock.__bindgen_anon_1.Status, DeviceNumber.DeviceNumber);
                 if Status < 0 {
                     ObDereferenceObject(FileObject as PVOID);
-                    core::mem::forget(Status);
                     if !PartitionBuffer.is_null() {
                         ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                     }
@@ -350,7 +343,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
                 Status = RtlAnsiStringToUnicodeString(core::ptr::addr_of_mut!(DeviceStringW), core::ptr::addr_of_mut!(DeviceStringA), 1u8);
                 if Status < 0 {
                     ObDereferenceObject(FileObject as PVOID);
-                    core::mem::forget(Status);
                     if !PartitionBuffer.is_null() {
                         ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                     }
@@ -370,7 +362,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
             RtlInitAnsiString(core::ptr::addr_of_mut!(DeviceStringA), Buffer.as_ptr());
             Status = RtlAnsiStringToUnicodeString(core::ptr::addr_of_mut!(DeviceStringW), core::ptr::addr_of_mut!(DeviceStringA), 1u8);
             if Status < 0 {
-                core::mem::forget(Status);
                 if !PartitionBuffer.is_null() {
                     ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                 }
@@ -389,7 +380,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
             if Status < 0 {
                 RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceStringW));
                 crate::dbg_print!(b"[CDARC] fallback disk %d getdev st=%x\r\n\0", DiskNumber, Status);
-                core::mem::forget(Status);
                 if !PartitionBuffer.is_null() {
                     ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
                 }
@@ -457,7 +447,6 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
             }
 
             RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceStringW));
-            core::mem::forget(Status);
             if !PartitionBuffer.is_null() {
                 ExFreePoolWithTag(PartitionBuffer as PVOID, TAG_IO);
             }

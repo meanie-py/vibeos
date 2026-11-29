@@ -5139,7 +5139,8 @@ unsafe extern "C" fn device_parent_activate(
     }
 
     if activate == 0 {
-        core::sync::atomic::AtomicI32::compare_exchange(
+        // InterlockedCompareExchange; the C discards the result too.
+        let _ = core::sync::atomic::AtomicI32::compare_exchange(
             &*(core::ptr::addr_of_mut!((*device).device_state) as *const core::sync::atomic::AtomicI32),
             D3D9_DEVICE_STATE_OK as ::core::ffi::c_long as i32,
             D3D9_DEVICE_STATE_LOST as ::core::ffi::c_long as i32,
@@ -5147,7 +5148,8 @@ unsafe extern "C" fn device_parent_activate(
             core::sync::atomic::Ordering::SeqCst,
         );
     } else if (*(*device).d3d_parent).extended != 0 {
-        core::sync::atomic::AtomicI32::compare_exchange(
+        // InterlockedCompareExchange; the C discards the result too.
+        let _ = core::sync::atomic::AtomicI32::compare_exchange(
             &*(core::ptr::addr_of_mut!((*device).device_state) as *const core::sync::atomic::AtomicI32),
             D3D9_DEVICE_STATE_LOST as ::core::ffi::c_long as i32,
             D3D9_DEVICE_STATE_OK as ::core::ffi::c_long as i32,
@@ -5155,7 +5157,8 @@ unsafe extern "C" fn device_parent_activate(
             core::sync::atomic::Ordering::SeqCst,
         );
     } else {
-        core::sync::atomic::AtomicI32::compare_exchange(
+        // InterlockedCompareExchange; the C discards the result too.
+        let _ = core::sync::atomic::AtomicI32::compare_exchange(
             &*(core::ptr::addr_of_mut!((*device).device_state) as *const core::sync::atomic::AtomicI32),
             D3D9_DEVICE_STATE_LOST as ::core::ffi::c_long as i32,
             D3D9_DEVICE_STATE_NOT_RESET as ::core::ffi::c_long as i32,

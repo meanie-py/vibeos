@@ -52,26 +52,14 @@ pub static CustomBootPrompt: PcstrSync = PcstrSync(
 );
 
 extern "C" {
-    fn IniReadSettingByName(SectionId: ULONG_PTR, SettingName: PCSTR, Buffer: PCHAR, BufferSize: ULONG) -> BOOLEAN;
     fn IniModifySettingValue(SectionId: ULONG_PTR, SettingName: PCSTR, SettingValue: PCSTR) -> BOOLEAN;
     fn IniAddSection(SectionName: PCSTR, SectionId: *mut ULONG_PTR) -> BOOLEAN;
     fn IniAddSettingValueToSection(SectionId: ULONG_PTR, SettingName: PCSTR, SettingValue: PCSTR) -> BOOLEAN;
-    fn UiMessageBox(MessageText: PCSTR);
     fn UiEditBox(MessageText: PCSTR, EditTextBuffer: PCHAR, Length: ULONG) -> BOOLEAN;
-    fn UiDisplayMenu(
-        MenuHeader: PCSTR, MenuFooter: PCSTR,
-        MenuItemList: *mut PCSTR, MenuItemCount: ULONG,
-        DefaultMenuItem: ULONG, MenuTimeOut: LONG,
-        SelectedMenuItem: *mut ULONG, CanEscape: BOOLEAN,
-        KeyPressFilter: Option<unsafe extern "C" fn(ULONG, ULONG, *mut c_void) -> BOOLEAN>,
-        Context: *mut c_void,
-    ) -> BOOLEAN;
     fn ArcGetTime() -> *mut TIMEINFO;
-    fn RtlStringCbPrintfA(pszDest: PCHAR, cbDest: usize, pszFormat: PCSTR, ...) -> i32;
     fn ConstructArcPath(Path: PSTR, FileName: PCSTR, DriveNumber: u8, PartitionNumber: ULONG);
     fn DriveMapGetBiosDriveNumber(Name: PCSTR) -> u8;
     fn atoi(s: PCSTR) -> i32;
-    fn strstr(haystack: PCSTR, needle: PCSTR) -> PCHAR;
     fn Reboot() -> !;
 
     // bootmgr.rs (Rust) — needed by OptionMenuCustomBoot tail.

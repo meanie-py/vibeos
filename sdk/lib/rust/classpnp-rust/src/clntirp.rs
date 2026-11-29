@@ -22,7 +22,6 @@ extern "C" {
     pub fn ClasspGetCurrentTime() -> LARGE_INTEGER;
     pub fn ClasspTimeDiffToMs(time: u64) -> u64;
     pub fn RtlULongLongSub(Minuend: u64, Subtrahend: u64, Result: *mut u64) -> NTSTATUS;
-    pub fn StorDebugPrint(DebugPrintLevel: i32, Flag: u32, Format: *const i8, ...);
 }
 
 // ---- file-scope preamble (translated) ----
@@ -187,7 +186,7 @@ pub unsafe extern "C" fn ClasspStartIdleTimer(FdoData: PCLASS_PRIVATE_FDO_DATA) 
 #[no_mangle]
 pub unsafe extern "C" fn ClasspStopIdleTimer(FdoData: PCLASS_PRIVATE_FDO_DATA) {
     StorDebugPrint(
-        4 as i32,
+        4,
         TRACE_FLAG_TIMER,
         b"ClasspStopIdleTimer: Stop idle timer\n\0".as_ptr() as PCCHAR,
     );

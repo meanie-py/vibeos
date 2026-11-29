@@ -35,7 +35,7 @@ def read_policy(repo: Path) -> dict:
     )
 
 
-def verify_fleet(repo: Path) -> None:
+def verify_fleet(repo: Path, *, require_quiet: bool = True) -> None:
     worktrees = prune.git_worktrees(repo)
     if not worktrees:
         raise ValueError("cannot enumerate fleet for maintenance cutover")
@@ -60,7 +60,9 @@ def verify_fleet(repo: Path) -> None:
     incompatible = native.call("retention_incompatible", {"reference": reference, "lanes": lanes})
     if incompatible:
         raise ValueError("update maintenance admission before cutover: " + ", ".join(incompatible))
-    if prune.live_qemu_worktrees(worktrees) or prune.active_build_worktrees(worktrees):
+    if require_quiet and (
+        prune.live_qemu_worktrees(worktrees) or prune.active_build_worktrees(worktrees)
+    ):
         raise ValueError("raw/legacy build or QEMU remains active; retry cutover when idle")
     if any(hostlock.HOSTLOCK_DIR.resolve().is_relative_to(wt.resolve()) for wt in worktrees):
         raise ValueError("maintenance controls must be outside every worktree")

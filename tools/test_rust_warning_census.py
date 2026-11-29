@@ -355,6 +355,27 @@ def test_check_output_counts_a_crate_only_when_cargo_compiled_it():
     assert [(s.path, s.lint) for s in found["acpi-rust"]] == [("acpi-rust/src/osl.rs", "dead_code")]
 
 
+def test_check_output_without_a_list_keeps_every_workspace_crate_and_no_registry_one():
+    # The store recheck passes None: a store-served body's dependencies (amd64
+    # ntoskrnl-rust inside `kernel-rust`) were compiled nowhere else, so they count.
+    import json
+
+    def art(pkg):
+        return json.dumps(
+            {"reason": "compiler-artifact", "package_id": pkg, "target": {"kind": ["lib"]}}
+        )
+
+    out = "\n".join(
+        [
+            art("path+file:///r/sdk/lib/rust/kernel-rust#0.1.0"),
+            art("path+file:///r/sdk/lib/rust/ntoskrnl-rust#0.1.0"),
+            art("registry+https://github.com/rust-lang/crates.io-index#bitflags@2.6.0"),
+        ]
+    )
+    _found, compiled = c.parse_check_output(out, None)
+    assert compiled == {"kernel-rust", "ntoskrnl-rust"}
+
+
 def test_cell_target_dirs_follow_the_list_the_deny_gate_reads(tmp_path):
     target = tmp_path / "sdk" / "lib" / "rust" / "target"
     for d in (
@@ -406,3 +427,14 @@ def test_a_lint_no_toolchain_knows_is_refused_not_counted_as_zero(tmp_path, monk
     monkeypatch.setattr(c, "known_lints", lambda tc: frozenset({"dead_code"}))
     assert c.main(["--lint", "function_casts_as_integer", str(repo / "build-i386")]) == 2
     assert c.main(["--lint", "dead_code", str(repo / "build-i386")]) == 0
+
+
+def test_a_shadowed_label_has_no_rustc_lint_name_but_is_ranked_logic():
+    import json
+
+    diag = json.loads(_diag("imm32-rust/src/imm32/win3.rs", 1637, "dead_code", "x"))
+    diag["code"] = None
+    diag["message"] = "label name `'FINALIZE` shadows a label name that is already in scope"
+    site = c._site_of(diag)
+    assert site is not None and site.lint == "shadowed_label"
+    assert c.tier_of("shadowed_label") == "LOGIC"

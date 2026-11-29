@@ -306,7 +306,13 @@ unsafe extern "system" {
     fn HalpOpenRegistryKey(KeyHandle: *mut HANDLE, RootKey: HANDLE, KeyName: PUNICODE_STRING, DesiredAccess: u32, Create: BOOLEAN) -> NTSTATUS;
 }
 
+#[cfg(target_arch = "x86")]
 unsafe extern "fastcall" {
+    fn KeAcquireSpinLockRaiseToSynch(SpinLock: *mut KSPIN_LOCK) -> KIRQL;
+}
+// FASTCALL is the platform ABI off x86.
+#[cfg(not(target_arch = "x86"))]
+unsafe extern "C" {
     fn KeAcquireSpinLockRaiseToSynch(SpinLock: *mut KSPIN_LOCK) -> KIRQL;
 }
 
@@ -556,7 +562,7 @@ pub unsafe extern "system" fn HalpReadPCIConfig(
                 Buffer as *mut u8,
                 Offset,
                 Length,
-                PCIConfigHandler.ConfigRead.as_ptr(),
+                (*&raw const PCIConfigHandler.ConfigRead).as_ptr(),
             );
         }
     }
@@ -582,7 +588,7 @@ pub unsafe extern "system" fn HalpWritePCIConfig(
                 Buffer as *mut u8,
                 Offset,
                 Length,
-                PCIConfigHandler.ConfigWrite.as_ptr(),
+                (*&raw const PCIConfigHandler.ConfigWrite).as_ptr(),
             );
         }
     }
@@ -618,7 +624,7 @@ pub unsafe extern "system" fn HalpValidPCISlot(
         return 0;
     }
 
-    #[cfg(target_os = "xbox")]
+    #[cfg(feature = "sarch_xbox")]
     {
         if HalpXboxBlacklistedPCISlot((*BusHandler).BusNumber, Slot) != 0 {
             return 0;
@@ -945,7 +951,7 @@ pub unsafe extern "system" fn HalpPhase0SetPciDataByOffset(
     let mut PciCfg: PCI_TYPE1_CFG_BITS = core::mem::zeroed();
     let mut Offset = Offset;
 
-    #[cfg(target_feature = "xbox")]
+    #[cfg(feature = "sarch_xbox")]
     {
         if HalpXboxBlacklistedPCISlot(Bus, PciSlot) != 0 {
             return 0;
@@ -1016,7 +1022,7 @@ pub unsafe extern "system" fn HalpGetPCIData(
 
     Slot.u.AsULONG = SlotNumber;
 
-    #[cfg(target_os = "xbox")]
+    #[cfg(feature = "sarch_xbox")]
     unsafe {
         if HalpXboxBlacklistedPCISlot((*BusHandler).BusNumber, Slot) != 0 {
             core::ptr::write_bytes(Buffer as *mut u8, 0xFF, Length as usize);

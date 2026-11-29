@@ -1980,7 +1980,10 @@ def linked_library_guid_refs(cmakelists: Path) -> set[str]:
 _GUID_STATIC = re.compile(
     r"(?m)^(?:#\[no_mangle\]\n)?pub static (?:mut )?(\w+): (?:GUID|_GUID|IID|CLSID) = "
     # Either layout: a literal on its own lines, or on one (fontext's IID_IContextMenu copy).
-    r"(?:_GUID|GUID|IID|CLSID) \{(?:[^\n]*\};\n|\n(?:.*\n)*?\};\n)\n?"
+    # The literal's lines are INDENTED and its closer may carry a comment: xmldoc.rs closes
+    # with `}; // CLSID_XMLDocument`, and an unindented `(?:.*\n)*?` then ran on to the next
+    # bare `};` 700 lines down -- deleting all 30 functions in between, on every integrate.
+    r"(?:_GUID|GUID|IID|CLSID) \{(?:[^\n]*\};[^\n]*\n|\n(?:[ \t]+.*\n)*?\};[^\n]*\n)\n?"
 )
 
 
@@ -3601,6 +3604,33 @@ def _dprint1_as_c_macro(state: dict) -> int:
         new = _RUST_DPRINT1.sub(swap, text)
         if new != text:
             path.write_text(new)
+    return n
+
+
+def _sealed_cast_macro_residue(state: dict) -> int:
+    """Drop a CAST macro the fact seal demanded back as a value (`fact_seal.C_CAST_MACROS`).
+
+    `BAD_CAST "dt"` is `(xmlChar *)"dt"`; sealed, the model had to return the token somewhere
+    and planted it as a dead statement (`let _fact_0005 = BAD_CAST;`, `{ BAD_CAST };`) or glued
+    it onto the literal (`concat!(BAD_CAST, "dt\0")`). The cast itself is always spelled
+    separately (`as *mut xmlChar`), so the residue carries nothing: the statement goes and the
+    concat! becomes its literal.
+    """
+    from .fact_seal import C_CAST_MACROS
+
+    names = "|".join(sorted(C_CAST_MACROS))
+    stmt = re.compile(
+        rf"^[ \t]*(?:let\s+_\w*\s*=\s*(?:{names})|\{{\s*(?:{names})\s*\}});[ \t]*\n", re.M
+    )
+    glued = re.compile(rf"\bconcat!\(\s*(?:{names})\s*,\s*(" + _STR_LIT + r")\s*\)")
+    n = 0
+    for path in sorted(_stem_sources(state)):
+        text = path.read_text()
+        new, a = stmt.subn("", text)
+        new, b = glued.subn(lambda m: m.group(1), new)
+        if a or b:
+            path.write_text(new)
+            n += a + b
     return n
 
 
@@ -5917,6 +5947,10 @@ def stage_integrate(stem: str) -> None:
         print(
             f"integrate: {named} named-channel debug call(s) as WINE_<CLS>_!(__wine_dbch_<ch>, ..)"
         )
+    casts = _sealed_cast_macro_residue(state)
+    changed += casts
+    if casts:
+        print(f"integrate: {casts} sealed cast macro(s) planted as values dropped (BAD_CAST)")
     dprint1 = _dprint1_as_c_macro(state)
     changed += dprint1
     if dprint1:
@@ -6621,9 +6655,13 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # imported from it, never copied from the tree.
         found_here = prelude_resolve.sibling_definitions(names - set(siblings), modules_dir)
         wired = 0
+        header_consts: set[str] = set()
         for name, defs in sorted(found_here.items()):
             mods = sorted({m for m, _ in defs})
             if len(mods) != 1:
+                if _header_const_redeclared(name, mods, modules_dir, state):
+                    header_consts.add(name)
+                    continue
                 ambiguous[name] = mods
                 continue
             if not all(is_pub for _, is_pub in defs):
@@ -6632,7 +6670,7 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
             wired += 1
         if wired:
             prelude_resolve.write_siblings(prelude, prelude_resolve.render_siblings(siblings, stem))
-        names -= set(found_here)
+        names -= set(found_here) - header_consts
         # ...and a copy of a name the crate now defines itself goes: both in the prelude is
         # E0255. regedit kept access-rust's HKEY_* copies after regproc.rs came to define them.
         for name in set(copied) & set(siblings):
@@ -7825,6 +7863,36 @@ def _own_object_macros(state: dict) -> set[str]:
             continue
         out |= set(re.findall(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+\S", text))
     return out
+
+
+def _header_const_redeclared(name: str, mods: list[str], modules_dir: Path, state: dict) -> bool:
+    """Several modules each define `const NAME` and the module's own C never spells NAME.
+
+    Then it is no C `static` twin (those are written in the module's .c): it is a header
+    value the model re-declared where a macro expansion needed it. msxml3's docfrag.rs and
+    entityref.rs each wrote `const __WINE_DBCL_TRACE` (wine/debug.h's enum, reached through
+    TRACE), so resolve refused it as ambiguous and the four modules that only USE it stayed
+    red. Such a name goes to tree consensus like any header constant; the module copies
+    shadow the prelude's glob import harmlessly.
+    """
+    kind = re.compile(rf"^(?:pub(?:\([^)]*\))?\s+)?const\s+{re.escape(name)}\b", re.M)
+    if not all(kind.search((modules_dir / f"{m}.rs").read_text(errors="replace")) for m in mods):
+        return False
+    # DEFINED, not merely used: main.c switches on __WINE_DBCL_TRACE and defines nothing.
+    # A #define, an enumerator (`NAME =`, or named inside an `enum { .. }`), or a declarator
+    # (`T NAME;`, `T NAME[..]`, `T *NAME = ..`).
+    n = re.escape(name)
+    defined = re.compile(
+        rf"^[ \t]*#[ \t]*define[ \t]+{n}\b"
+        rf"|\b{n}\s*=(?!=)"
+        rf"|\b[A-Za-z_]\w*\s+\**\s*{n}\s*[;\[]"
+        rf"|\benum\b[^;]*\{{[^}}]*\b{n}\b",
+        re.M,
+    )
+    return not any(
+        defined.search(f.read_text(errors="replace"))
+        for f in _module_sources(REPO / state["module_dir"])
+    )
 
 
 def _module_own_defines(state: dict) -> set[str]:

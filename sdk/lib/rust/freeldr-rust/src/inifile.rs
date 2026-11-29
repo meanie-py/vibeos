@@ -4,6 +4,8 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::PCSTR;
 use core::ffi::c_void;
+use crate::frldr::{strlen};
+use crate::frldr::{strcpy};
 use crate::frldr::{
     INI_SECTION, _INI_SECTION, PINI_SECTION,
     INI_SECTION_ITEM, _INI_SECTION_ITEM, PINI_SECTION_ITEM,
@@ -15,8 +17,6 @@ use crate::frldr::{
 extern "C" {
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
     fn strncpy(dest: PCHAR, src: PCSTR, n: usize) -> PCHAR;
-    fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
-    fn strlen(s: *const i8) -> usize;
     fn DbgDumpBuffer(level: ULONG, buffer: PCHAR, size: ULONG);
 }
 
@@ -675,3 +675,8 @@ pub unsafe extern "C" fn IniModifySettingValue(SectionId: usize, SettingName: PC
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(IniOpenSection: unsafe extern "C" fn(ntkrnl_sys::ddk::PCSTR, *mut usize) -> BOOLEAN);
+crate::pin_decl!(IniReadSettingByName: unsafe extern "C" fn(usize, ntkrnl_sys::ddk::PCSTR, PCHAR, ULONG) -> BOOLEAN);
+crate::pin_decl!(IniReadSettingByNumber: unsafe extern "C" fn(usize, ULONG, PCHAR, ULONG, PCHAR, ULONG) -> BOOLEAN);

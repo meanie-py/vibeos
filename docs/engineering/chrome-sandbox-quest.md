@@ -41,13 +41,52 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
    be queried or duplicated. NtFilterToken (and NtDuplicateToken) passed a null
    `OBJECT_HANDLE_INFORMATION` where the C passes a stack struct, so the handle had access
    0. Fixed; lint rule `scan_null_out_param`.
-4. **Integrity levels** (open, next). Still ResultCode 49: `tokprobe` shows
-   `TokenIntegrityLevel` query and set, and `TokenLogonSid`, return
-   ERROR_INVALID_PARAMETER. Our TOKEN has no label at all (no `SE_GROUP_INTEGRITY` group,
-   no `IntegrityLevelIndex`). Needed: logon tokens carry Medium and SYSTEM carries System as
-   an integrity group, query/set of the label (a set grows the token's variable part), and
-   then the access check's no-write-up rule. Per the roadmap, until the access check
-   enforces it a set label must say so loudly, never read as a working sandbox.
+4. **Integrity levels** (fixed 2026-11-28; labels NOT ENFORCED). Still ResultCode 49:
+   `tokprobe` showed `TokenIntegrityLevel` query/set and `TokenLogonSid` returning
+   ERROR_INVALID_PARAMETER; our TOKEN had no label at all. Now every token carries one as a
+   `SE_GROUP_INTEGRITY` entry of its groups (se-rust `integrity.rs`, added by
+   `SepCreateToken` when the creator gave none): System for SYSTEM, Untrusted for anonymous,
+   High for Administrators (UAC off: no split token), Medium otherwise. Query scans for it;
+   set rewrites it in place, raising needs SeTcbPrivilege. `TokenLogonSid` returns the
+   `SE_GROUP_LOGON_ID` group, ERROR_NOT_FOUND when there is none (the kernel's SYSTEM token,
+   which is what the payload runs as). **The access check has no no-write-up rule yet**, so
+   a Low token can still write Medium objects; every set prints `[SE] token integrity ...
+   NOT ENFORCED`. Enforcing it is owed before anyone calls this a sandbox.
+5. **`GetProcessMitigationPolicy(ProcessMitigationOptionsMask)`** (fixed 2026-11-28). With step 4 the GPU process launches; the browser then dies on an int3 at
+   chrome.exe+0x7637f, a CHECK that this query succeeds (16 bytes, Win10 shape). It is
+   documented (the supported `PROCESS_CREATION_MITIGATION_POLICY_*` bits); kernel32 refused
+   it. CreateProcess accepts `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` but applies none of
+   it, so the mask is empty. `acgprobe` checks it.
+6. **Interception thunks** (fixed 2026-11-29). The GPU process failed with ResultCode 40,
+   `SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK`, then 18 (`SBOX_ERROR_CREATE_PROCESS`),
+   then `FATAL: GPU process isn't usable` (run 20261128-225140-cHlhAG). The broker patches
+   ntdll's Nt* stubs in the suspended child (`service_resolver_64.cc`): it reads 32 bytes,
+   requires `4C 8B D1 B8 <id> 0F 05 C3` and overwrites the first 16 with a jump. Ours were
+   `mov eax,id; mov r10,rcx` (`49 89 CA`), packed 11 bytes apart. `syscalls.inc` now emits
+   Windows' bytes in 32-byte slots (amd64 ntdll and win32u). arm64 has its own expected shape
+   (`svc #id; ret; 8 zero bytes`); ours differs, owed when Chrome runs there.
+   Getting this far also exposed a kernel pool overrun in token filtering (registry,
+   BUGCHECK 0x19, fixed `7a2aade8e5d`).
+7. **Strict handle checks** (fixed 2026-11-29). The GPU process now launched and died on
+   its own CHECK (`process_mitigations.cc:88`, message recovered from the stack in its
+   Crashpad dump): `SetProcessMitigationPolicy` Policy 3 refused. Implemented and enforced:
+   flags in `EPROCESS.Spare0[0]`; a user-mode reference to a handle the process does not
+   have, and `NtClose` of one, raise STATUS_INVALID_HANDLE. That needed amd64's
+   `KeRaiseUserException` (a stub) and ntdll's `KiRaiseUserExceptionDispatcher` (a bare
+   `int3`), both now real. `acgprobe` checks the raise.
+8. **Unenforced mitigations** (2026-11-29). Next CHECK: Policy 8 (signature,
+   MicrosoftSignedOnly), which has no meaning here. Per the roadmap's bring-up rule every
+   policy we do not enforce is now ACCEPTED, logged `[PS] ... NOT ENFORCED`, kept as a
+   per-process bit and reported off by a query. Enforced: ACG (step 1), strict handles.
+9. **winmm `timeGetTime` divide by zero** (fixed 2026-11-29). The browser died on
+   STATUS_INTEGER_DIVIDE_BY_ZERO: `timeGetTime` tested the QPC frequency and divided by a
+   second read that another thread's `timeEndPeriod` had zeroed. Refcounted periods, one read.
+10. **Run S hangs** (open, next). The GPU process and the sandboxed network service run (viz
+    renders frames); no renderer ever logs, a child of the browser exits with code 1 at
+    start, and the browser waits until the sweep kills it (420 s; exit 0xDEAD is the
+    sweep's). Suspect: the renderer's lockdown token or its job/desktop. Needs evidence
+    from the renderer side (its own crash keys, or a probe that launches with Chrome's
+    renderer token shape).
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

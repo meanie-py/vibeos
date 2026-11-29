@@ -1968,6 +1968,33 @@ def test_a_cargo_linked_module_still_owns_its_flipped_sources(tmp_path):
     assert "-DUNICODE" in m.definitions
 
 
+def test_a_cargo_module_flipped_before_cargo_cell_gen_owns_its_commented_list(tmp_path):
+    # netcfgx (and ~46 others) were already flipped when cargo_cell_gen ran, so the "kept on
+    # disk" block it wrote is empty -- here followed by a prose line that merely STARTS with a
+    # file name -- and the real sources are the commented `list(APPEND SOURCE ...)`. translate
+    # refused tcpipconf_notify.c with "no proven CMake source owner" until both were read.
+    from rustconv.profile_derive import parse_cmakelists
+
+    mod = tmp_path / "dll" / "netcfgx"
+    mod.mkdir(parents=True)
+    for name in ("netcfgx.c", "tcpipconf_notify.c", "rust_strsafe_shim.c"):
+        (mod / name).write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        "# list(APPEND SOURCE\n"
+        "#     netcfgx.c\n"
+        "#     tcpipconf_notify.c\n"
+        "#     precomp.h)\n"
+        "# The translated C, kept on disk:\n"
+        "# rust_strsafe_shim.c is no longer built (retired 2026-09-25)\n"
+        "add_cargo_module(netcfgx netcfgx-cargo netcfgx.dll\n"
+        "    KIND win32dll\n    BODY_CRATE netcfgx-rust)\n"
+    )
+    m = parse_cmakelists(
+        mod / "CMakeLists.txt", tmp_path, arch="amd64", target="netcfgx", flipped_sources=True
+    )
+    assert {"netcfgx.c", "tcpipconf_notify.c"} <= {p.name for p in m.compiled_tus}
+
+
 def test_late_includes_are_file_scope_and_live_only():
     """wscript's main.c includes <msxml2.h> at line 749 under `#ifdef __REACTOS__`; the
     prologue mirror stopped at the first code line, so the island had none of msxml2.h."""

@@ -10,10 +10,8 @@ use core::ffi::c_void;
 // IKsDevice_* IRP dispatch handlers live in the device module (referenced by KsInitializeDriver).
 use crate::device::{IKsDevice_Create, IKsDevice_Pnp, IKsDevice_Power};
 
-// RtlAssert is a real ntoskrnl export (declared here for the rlib; resolved at cohab link).
-extern "system" {
-    fn RtlAssert(FailedAssertion: PCHAR, FileName: PCHAR, LineNumber: ULONG, Message: PCHAR);
-}
+// RtlAssert: ntkrnl-sys declares it once, from the header (NTAPI).
+use ntkrnl_sys::ddk::RtlAssert;
 
 // ---- file-scope preamble (translated) ----
 pub const NDEBUG: u32 = 0;
@@ -42,88 +40,88 @@ pub unsafe extern "system" fn KsGetDevice(Object: PVOID) -> PKSDEVICE {
         || (*BasicHeader).Type as u32 == KsObjectTypePin as u32)
     {
         RtlAssert(
-            b"BasicHeader->Type == KsObjectTypeFilterFactory || BasicHeader->Type == KsObjectTypeFilter || BasicHeader->Type == KsObjectTypePin\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->Type == KsObjectTypeFilterFactory || BasicHeader->Type == KsObjectTypeFilter || BasicHeader->Type == KsObjectTypePin\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             44u32,
             core::ptr::null_mut(),
         );
     }
     if (*BasicHeader).KsDevice.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             45u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).Descriptor.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice->Descriptor\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->Descriptor\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             46u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).Bag.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice->Bag\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->Bag\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             47u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).Context.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice->Context\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->Context\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             48u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).FunctionalDeviceObject.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice->FunctionalDeviceObject\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->FunctionalDeviceObject\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             49u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).PhysicalDeviceObject.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice->PhysicalDeviceObject\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->PhysicalDeviceObject\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             50u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).NextDeviceObject.is_null() {
         RtlAssert(
-            b"BasicHeader->KsDevice->NextDeviceObject\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->NextDeviceObject\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             51u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).Started == 0 {
         RtlAssert(
-            b"BasicHeader->KsDevice->Started\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->Started\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             52u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).SystemPowerState as u32 != PowerSystemWorking as u32 {
         RtlAssert(
-            b"BasicHeader->KsDevice->SystemPowerState == PowerSystemWorking\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->SystemPowerState == PowerSystemWorking\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             53u32,
             core::ptr::null_mut(),
         );
     }
     if (*(*BasicHeader).KsDevice).DevicePowerState as u32 != PowerDeviceD0 as u32 {
         RtlAssert(
-            b"BasicHeader->KsDevice->DevicePowerState == PowerDeviceD0\0".as_ptr() as PCHAR,
-            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PCHAR,
+            b"BasicHeader->KsDevice->DevicePowerState == PowerDeviceD0\0".as_ptr() as PVOID,
+            b"drivers/ksfilter/ks/driver.c\0".as_ptr() as PVOID,
             54u32,
             core::ptr::null_mut(),
         );

@@ -10,5 +10,10 @@ edition = "2021"
 [lib]
 crate-type = ["rlib"]
 
+[features]
+# C preprocessor switches the translation keeps, OFF as in every C build we ship
+# (each is undefined there). Declared so a misspelt cfg is an error, not a silent false.
+reactos_fancy_boot = []
+
 [dependencies]
 ntkrnl-sys = { path = "../ntkrnl-sys" }

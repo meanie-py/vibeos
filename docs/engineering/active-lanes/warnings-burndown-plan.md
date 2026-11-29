@@ -9,7 +9,84 @@ the genuine-signal warnings are audited and fixed, and — critically — the fi
 **stay** fixed (no blanket re-suppression). Incremental, per-crate, each cluster gated ×3
 and landed on its own so conflicts stay localized and every step is revertible.
 
-## RESUME HERE (updated 2026-11-22 evening — PARKED for the week, all landed or in batch 203)
+## RESUME HERE (updated 2026-11-29 — weekend 2; see the batch-210 verdict before resuming)
+
+**State.** Committed and sent to the integrator: batch 210 (tip 6a8c77d3396 plus the
+LOGIC-tail commit after it). Census on cold 3-arch builds (i386+amd64 with
+`--recheck-store-hits`, 2026-11-28): **1279 sites, UB 0, LOGIC 165 -> 11 (all faithful), NOISE 1114.**
+- clashing_extern_declarations **67 -> 0**: freeldr's 214 module-local extern
+  re-declarations are ONE declaration each in `crate::frldr`, pinned to the Rust
+  definition by `pin_decl!` beside it. Do not add a module-local `extern { fn X }` in
+  freeldr-rust; `use crate::frldr::X`. Real bugs: headless CpGetByte u32 for USHORT,
+  cabinet HeapAlloc dwBytes u32 for SIZE_T, NtLdrGetOption as usize.
+- unexpected_cfgs **71 -> 0**: each was a C `#if` the Rust spelt as a cfg nothing sets.
+  Four were ON in C: pagfault NX branch (`_MI_HAS_NO_EXECUTE`, amd64/arm64), freeldr
+  UiResetForSOS (`UEFIBOOT` -> feature `uefi`), freeldr heap redzone verifier (default
+  feature now; its accesses must be unaligned), config-rust `DBG` (-> feature `dbg`).
+  The rest are declared off-by-default features named after the C macro. Also fixed:
+  i386 MI_IS_PAGE_EXECUTABLE tested bit 31 (a PFN bit) -- live bugcheck path >2 GB RAM.
+- unused_assignments 63: checked against the C; 61 are the C's own dead stores (left).
+  Fixed fat.rs dir-entry aliasing (writes to a local read back through a stale raw
+  pointer) and HaliAcpiTimerInit's dropped DPRINT1.
+- LOGIC tail: iomgr's 11 no-op `mem::forget(Status)` removed; irqobj/apc fn-pointer
+  identity tests are explicit address compares. unreachable_code 11 are all `return`
+  after a noreturn KeBugCheck, as in the C (left). d3dwine's 2 hook-identity tests compare
+  addresses, d3d9's 3 discarded compare_exchange results are `let _`, inbv's 2
+  unreachable `_ =>` arms are gone. LOGIC left: those 11 unreachable_code only.
+
+**Census coverage hole, fixed 2026-11-29.** `--recheck-store-hits` re-derived only crates
+with a STALE local unit, and kept only those crates' sites. A body the store served into a
+cold build has no local unit at all, and its dependencies were dropped -- so amd64/arm64
+ntoskrnl-rust (a dependency of the store-served `kernel-rust` body) was never counted:
+the census said [i386] only for its 291 unused_imports; amd64 alone has 262. The recheck
+now runs every store action of the lane and keeps every workspace crate it compiles
+that has no fresh local unit (~13 min/arch). Totals from before this are undercounts.
+**The corrected baseline (2026-11-29, cold 3-arch, 527 local + 1302 store-served units):
+3180 sites -- UB 115, LOGIC 899, NOISE 2109, UNCLASSIFIED 57.** UB is static_mut_refs 114
+(classpnp, hal, ntoskrnl, services +3) and improper_ctypes_definitions 1 (mlang).
+LOGIC: clashing_extern 415 (31 crates), unused_assignments 371, unexpected_cfgs 36,
+unreachable_code 32, path_statements 31 (netio, win32k). UNCLASSIFIED to rank:
+unsupported_calling_conventions 32, asm_sub_register 2, 23 UNATTRIBUTED (conime, imm32,
+ipconfig). **The rust_ub_deny gate reads only local units, so it cannot see these 115 UB
+sites** -- it, too, needs the store-served units (or the store's diagnostics.jsonl).
+Everything this file said about "UB 0" was about the locally built slice.
+**UB 115 -> 0 the same day (2a11b61e1b1 + f647a3966ae, batch 212).** Method, so the number
+survives: `python3 tools/rust_warning_census.py --recheck-store-hits --tier UB build-i386
+build-amd64 build-arm64` on warm builds of the tip -- before: 114 static_mut_refs + 1
+improper_ctypes_definitions (`~/vibeos-rust-staging/warnings-burndown/ub-2026-11-29.txt`);
+after: no site (`ub-after-2026-11-29.txt`, empty, rc 0). static_mut_refs were span-exact
+`&raw` rewrites (`smr_from_json.py`). mlang's one site was a real ABI bug family:
+SCRIPT_ID is a BYTE (was [u8;4] by value), CodePageToScriptID wrote 4 bytes into a 1-byte
+out-param, and all 130 COM methods were cdecl instead of WINAPI (i386 stack imbalance).
+conformance seeds the rust_ub_deny ratchet from master after batch 212; once its
+diagnostics.jsonl lands, the census needs `--cargo-recheck` on trees built before it.
+
+
+
+**Afternoon of 2026-11-29 (batches 211/212 LANDED; classpnp + UNCLASSIFIED sent after).**
+classpnp clashing_extern 45 -> 0 (814bb937ad3; KeSetCoalescableTimer DueTime was a pointer).
+UNCLASSIFIED: 20 prelude `extern "stdcall"` blocks (unsupported off x86, future hard error)
+are `"system"`, and `rustconv port resolve` now writes "system" for an i386-island
+"stdcall" (`_portable_abi`). classpnp debug.rs asm_sub_register was a real amd64 bug:
+`lock cmpxchg [m], rcx` on an i32 compared/stored 8 bytes across the adjacent
+Initializing/Initialized LONGs (and claimed preserves_flags); now AtomicI32 everywhere.
+UNCLASSIFIED 57 -> 0 by end of day: hal's x86 FASTCALL fns use a hal `fastcall_fn!` (as
+iomgr/pnpmgr/user32/gdi32 do) and its extern blocks a cfg'd fastcall/C pair; ke-inlines'
+not(x86) block is "C". The 23 shadowed labels: imm32 win3.rs was a REAL fall-through
+(a successful IR_STRINGEX report went on to send IR_STRING and the chars too); conime
+and ipconfig were harmless stacks, collapsed. The census now ranks shadowed_label,
+asm_sub_register and unsupported_calling_conventions as LOGIC. clashing_extern left: win32k 209
+(mostly width-equal type spellings), ntoskrnl 50 (64-bit ABI-string only: every i386 copy
+is correctly cfg'd fastcall), + 21 smaller crates.
+
+**Next on resume:** check batches 216/217/218's verdicts, then LOGIC (clashing_extern, unused_assignments 371 -- C-faithful mostly, see weekend 1), then NOISE by volume (unused_unsafe 511, unused_imports 455,
+dead_code 123). Scratch tools for this weekend, in
+`~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
+externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from
+rustc JSON), `check_freeldr.sh` / `fix_loop.sh` (cargo check every freeldr config).
+Each should become a Rust tool before it is used again.
+
+## 2026-11-22 — weekend 1 park (superseded above)
 
 **Where it stopped.** Everything is committed. a94389ddd3c (abi_cast! retired + this doc) is
 gating in integrator batch 203; all earlier work has landed (last: d6de9cac1d2). Full

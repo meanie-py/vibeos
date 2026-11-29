@@ -23,6 +23,7 @@
 #include <cfgmgr32.h>
 #include <regstr.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 ULONG __cdecl DbgPrint(const char *Format, ...);
@@ -294,6 +295,16 @@ static void cycle_root(void)
 static const char RUN_KEY[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const char RUN_VALUE[] = "sysfbpersist";
 
+/* When this boot started, in seconds since 1601: the clock now less the uptime. Two runs in
+ * one boot agree to within a few seconds. */
+static ULONGLONG boot_time(void)
+{
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    ULONGLONG now = (((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 10000000ULL;
+    return now - GetTickCount() / 1000;
+}
+
 static int persist(void)
 {
     char self[MAX_PATH], state[MAX_PATH + 16], cmd[MAX_PATH + 16];
@@ -301,6 +312,24 @@ static int persist(void)
     snprintf(state, sizeof(state), "%s.persist", self);
     snprintf(cmd, sizeof(cmd), "\"%s\" persist", self);
     int second = GetFileAttributesA(state) != INVALID_FILE_ATTRIBUTES;
+    if (second) {
+        /* Explorer runs a Run value registered while it is still working through its
+         * startup entries, so the first run's own registration can start a second run in
+         * the same session, as the reboot is under way. The state file names the boot
+         * that wrote it; only a later boot is the second run. */
+        char text[32] = {0};
+        DWORD got = 0;
+        HANDLE f = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            ReadFile(f, text, sizeof(text) - 1, &got, NULL);
+            CloseHandle(f);
+        }
+        ULONGLONG then = _strtoui64(text, NULL, 10), now = boot_time();
+        if ((now > then ? now - then : then - now) < 60) {
+            SAY("persist: started again in the boot that requested the reboot; nothing to do\n");
+            return 0;
+        }
+    }
     expect_root_disabled = second;
 
     wait_plugplay();
@@ -324,16 +353,22 @@ static int persist(void)
         flags = config_flags(root_id);
         CHECK(!up && problem == CM_PROB_DISABLED && (flags & CONFIGFLAG_DISABLED),
               "disable: started=%d problem=%lu ConfigFlags=0x%lx\n", up, problem, flags);
+        /* Written before the Run value can fire: see the same-boot check above. */
+        HANDLE f = CreateFileA(state, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        CHECK(f != INVALID_HANDLE_VALUE, "creating %s failed: %lu\n", state, GetLastError());
+        if (f != INVALID_HANDLE_VALUE) {
+            char text[32];
+            DWORD put = 0;
+            _ui64toa(boot_time(), text, 10);
+            WriteFile(f, text, (DWORD)strlen(text), &put, NULL);
+            CloseHandle(f);
+        }
         HKEY run;
         CHECK(RegCreateKeyExA(HKEY_LOCAL_MACHINE, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &run, NULL) ==
                       ERROR_SUCCESS &&
                   RegSetValueExA(run, RUN_VALUE, 0, REG_SZ, (const BYTE *)cmd, (DWORD)strlen(cmd) + 1) ==
                       ERROR_SUCCESS,
               "registering %s under Run failed\n", cmd);
-        HANDLE f = CreateFileA(state, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        CHECK(f != INVALID_HANDLE_VALUE, "creating %s failed: %lu\n", state, GetLastError());
-        if (f != INVALID_HANDLE_VALUE)
-            CloseHandle(f);
         if (!failures) {
             enable_shutdown_privilege();
             SAY("persist: root disabled, rebooting\n");

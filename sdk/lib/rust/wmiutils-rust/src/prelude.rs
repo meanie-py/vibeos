@@ -97,7 +97,7 @@ extern "C" {
     #[link_name = "_snwprintf"]
     pub fn swprintf(s: *mut u16, n: usize, fmt: *const u16, ...) -> c_int; // credui-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn InitializeCriticalSectionEx( lpCriticalSection: LPCRITICAL_SECTION, dwSpinCount: u32, Flags: u32, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
 }
 extern "system" {

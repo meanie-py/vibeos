@@ -1274,14 +1274,14 @@ pub unsafe extern "system" fn ServerDllInitialization(
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).ApiBase = BASESRV_FIRST_API_NUMBER;
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).HighestApiSupported = BasepMaxApiNumber;
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).DispatchTable =
-        BaseServerApiDispatchTable.as_ptr() as *const c_void;
+        (*&raw const BaseServerApiDispatchTable).as_ptr() as *const c_void;
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).ValidTable =
         BaseServerApiServerValidTable.as_ptr();
     // NameTable is always present in the struct layout (CSR_DBG path,
     // which the project's -DDBG=1 build selects). Fill it; csrsrv may
     // read it for diagnostic purposes.
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).NameTable =
-        BaseServerApiNameTable.as_ptr() as *const *const i8;
+        (*&raw const BaseServerApiNameTable).as_ptr() as *const *const i8;
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).SizeOfProcessData = 0;
     (*(LoadedServerDll as *mut CSR_SERVER_DLL_FULL)).ConnectCallback =
         Some(BaseClientConnectRoutine);

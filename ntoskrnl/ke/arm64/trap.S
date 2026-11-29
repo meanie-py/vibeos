@@ -523,12 +523,23 @@ KiEL0SynchronousEntry:
 
 KiEL0IrqEntry:
     TRAP_PROLOG_EL0
+    /* The callee-saved half of the user context, as KiEL0SynchronousEntry saves it:
+     * a user APC delivered on this exit (KiEL0IrqPreempt) builds the CONTEXT that
+     * KeUserApcDispatcher resumes from out of both frames. */
+    EXFRAME_SAVE
     NEON_SAVE
+    /* x19/x20 are in the exception frame, and EXFRAME_RESTORE reloads them from
+     * it, so they can carry the two frame pointers across KiIrqHandler. */
+    mov x19, x0
+    mov x20, x1
     bl KiIrqHandler
-    /* Quantum end / readied thread: switch here, while the user's NEON state is
-     * still saved below the frame (another thread will use the registers). */
+    /* Quantum end / readied thread / pending APCs: here, while the user's NEON
+     * state is still saved below the frame (another thread will use the registers). */
+    mov x0, x19
+    mov x1, x20
     bl KiEL0IrqPreempt
     NEON_RESTORE
+    EXFRAME_RESTORE
     b KiTrapReturn
 
 KiEL0SErrorEntry:

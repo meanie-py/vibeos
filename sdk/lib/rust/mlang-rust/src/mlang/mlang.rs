@@ -67,7 +67,7 @@ pub type HDC = *mut c_void;
 pub type LSTATUS = LONG;
 pub type LANGID = u16;
 pub type LCID = DWORD;
-pub type SCRIPT_ID = [u8; 4]; // 4-byte script identifier
+pub type SCRIPT_ID = u8; // mlang.idl: `typedef BYTE SCRIPT_ID;` (was [u8; 4]: a by-value [u8;4] is not FFI-safe, and the caller passes one byte)
 
 // ---- GUID / CLSID / IID ----
 #[repr(C)]
@@ -89,159 +89,159 @@ pub type IID = GUID;
 
 #[repr(C)]
 pub struct IClassFactoryVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IClassFactory, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IClassFactory) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IClassFactory) -> u32,
-    pub CreateInstance: unsafe extern "C" fn(*mut IClassFactory, *mut IUnknown, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub LockServer: unsafe extern "C" fn(*mut IClassFactory, BOOL) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IClassFactory, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IClassFactory) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IClassFactory) -> u32,
+    pub CreateInstance: unsafe extern "system" fn(*mut IClassFactory, *mut IUnknown, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub LockServer: unsafe extern "system" fn(*mut IClassFactory, BOOL) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IEnumCodePageVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IEnumCodePage, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IEnumCodePage) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IEnumCodePage) -> u32,
-    pub Clone: unsafe extern "C" fn(*mut IEnumCodePage, *mut *mut IEnumCodePage) -> HRESULT,
-    pub Next: unsafe extern "C" fn(*mut IEnumCodePage, u32, *mut MIMECPINFO, *mut u32) -> HRESULT,
-    pub Reset: unsafe extern "C" fn(*mut IEnumCodePage) -> HRESULT,
-    pub Skip: unsafe extern "C" fn(*mut IEnumCodePage, u32) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IEnumCodePage, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IEnumCodePage) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IEnumCodePage) -> u32,
+    pub Clone: unsafe extern "system" fn(*mut IEnumCodePage, *mut *mut IEnumCodePage) -> HRESULT,
+    pub Next: unsafe extern "system" fn(*mut IEnumCodePage, u32, *mut MIMECPINFO, *mut u32) -> HRESULT,
+    pub Reset: unsafe extern "system" fn(*mut IEnumCodePage) -> HRESULT,
+    pub Skip: unsafe extern "system" fn(*mut IEnumCodePage, u32) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IEnumScriptVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IEnumScript, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IEnumScript) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IEnumScript) -> u32,
-    pub Clone: unsafe extern "C" fn(*mut IEnumScript, *mut *mut IEnumScript) -> HRESULT,
-    pub Next: unsafe extern "C" fn(*mut IEnumScript, u32, *mut SCRIPTINFO, *mut u32) -> HRESULT,
-    pub Reset: unsafe extern "C" fn(*mut IEnumScript) -> HRESULT,
-    pub Skip: unsafe extern "C" fn(*mut IEnumScript, u32) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IEnumScript, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IEnumScript) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IEnumScript) -> u32,
+    pub Clone: unsafe extern "system" fn(*mut IEnumScript, *mut *mut IEnumScript) -> HRESULT,
+    pub Next: unsafe extern "system" fn(*mut IEnumScript, u32, *mut SCRIPTINFO, *mut u32) -> HRESULT,
+    pub Reset: unsafe extern "system" fn(*mut IEnumScript) -> HRESULT,
+    pub Skip: unsafe extern "system" fn(*mut IEnumScript, u32) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IEnumRfc1766Vtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IEnumRfc1766, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IEnumRfc1766) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IEnumRfc1766) -> u32,
-    pub Clone: unsafe extern "C" fn(*mut IEnumRfc1766, *mut *mut IEnumRfc1766) -> HRESULT,
-    pub Next: unsafe extern "C" fn(*mut IEnumRfc1766, u32, *mut RFC1766INFO, *mut u32) -> HRESULT,
-    pub Reset: unsafe extern "C" fn(*mut IEnumRfc1766) -> HRESULT,
-    pub Skip: unsafe extern "C" fn(*mut IEnumRfc1766, u32) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IEnumRfc1766, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IEnumRfc1766) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IEnumRfc1766) -> u32,
+    pub Clone: unsafe extern "system" fn(*mut IEnumRfc1766, *mut *mut IEnumRfc1766) -> HRESULT,
+    pub Next: unsafe extern "system" fn(*mut IEnumRfc1766, u32, *mut RFC1766INFO, *mut u32) -> HRESULT,
+    pub Reset: unsafe extern "system" fn(*mut IEnumRfc1766) -> HRESULT,
+    pub Skip: unsafe extern "system" fn(*mut IEnumRfc1766, u32) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IMLangFontLinkVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IMLangFontLink, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IMLangFontLink) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IMLangFontLink) -> u32,
-    pub GetCharCodePages: unsafe extern "C" fn(*mut IMLangFontLink, u16, *mut u32) -> HRESULT,
-    pub GetStrCodePages: unsafe extern "C" fn(*mut IMLangFontLink, *const u16, i32, u32, *mut u32, *mut i32) -> HRESULT,
-    pub CodePageToCodePages: unsafe extern "C" fn(*mut IMLangFontLink, u32, *mut u32) -> HRESULT,
-    pub CodePagesToCodePage: unsafe extern "C" fn(*mut IMLangFontLink, u32, u32, *mut u32) -> HRESULT,
-    pub GetFontCodePages: unsafe extern "C" fn(*mut IMLangFontLink, HDC, HFONT, *mut u32) -> HRESULT,
-    pub MapFont: unsafe extern "C" fn(*mut IMLangFontLink, HDC, u32, HFONT, *mut HFONT) -> HRESULT,
-    pub ReleaseFont: unsafe extern "C" fn(*mut IMLangFontLink, HFONT) -> HRESULT,
-    pub ResetFontMapping: unsafe extern "C" fn(*mut IMLangFontLink) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IMLangFontLink, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IMLangFontLink) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IMLangFontLink) -> u32,
+    pub GetCharCodePages: unsafe extern "system" fn(*mut IMLangFontLink, u16, *mut u32) -> HRESULT,
+    pub GetStrCodePages: unsafe extern "system" fn(*mut IMLangFontLink, *const u16, i32, u32, *mut u32, *mut i32) -> HRESULT,
+    pub CodePageToCodePages: unsafe extern "system" fn(*mut IMLangFontLink, u32, *mut u32) -> HRESULT,
+    pub CodePagesToCodePage: unsafe extern "system" fn(*mut IMLangFontLink, u32, u32, *mut u32) -> HRESULT,
+    pub GetFontCodePages: unsafe extern "system" fn(*mut IMLangFontLink, HDC, HFONT, *mut u32) -> HRESULT,
+    pub MapFont: unsafe extern "system" fn(*mut IMLangFontLink, HDC, u32, HFONT, *mut HFONT) -> HRESULT,
+    pub ReleaseFont: unsafe extern "system" fn(*mut IMLangFontLink, HFONT) -> HRESULT,
+    pub ResetFontMapping: unsafe extern "system" fn(*mut IMLangFontLink) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IMLangFontLink2Vtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IMLangFontLink2, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IMLangFontLink2) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IMLangFontLink2) -> u32,
-    pub GetCharCodePages: unsafe extern "C" fn(*mut IMLangFontLink2, u16, *mut u32) -> HRESULT,
-    pub GetStrCodePages: unsafe extern "C" fn(*mut IMLangFontLink2, *const u16, i32, u32, *mut u32, *mut i32) -> HRESULT,
-    pub CodePageToCodePages: unsafe extern "C" fn(*mut IMLangFontLink2, u32, *mut u32) -> HRESULT,
-    pub CodePagesToCodePage: unsafe extern "C" fn(*mut IMLangFontLink2, u32, u32, *mut u32) -> HRESULT,
-    pub GetFontCodePages: unsafe extern "C" fn(*mut IMLangFontLink2, HDC, HFONT, *mut u32) -> HRESULT,
-    pub ReleaseFont: unsafe extern "C" fn(*mut IMLangFontLink2, HFONT) -> HRESULT,
-    pub ResetFontMapping: unsafe extern "C" fn(*mut IMLangFontLink2) -> HRESULT,
-    pub MapFont: unsafe extern "C" fn(*mut IMLangFontLink2, HDC, u32, u16, *mut HFONT) -> HRESULT,
-    pub GetFontUnicodeRanges: unsafe extern "C" fn(*mut IMLangFontLink2, HDC, *mut u32, *mut UNICODERANGE) -> HRESULT,
-    pub GetScriptFontInfo: unsafe extern "C" fn(*mut IMLangFontLink2, SCRIPT_ID, u32, *mut u32, *mut SCRIPTFONTINFO) -> HRESULT,
-    pub CodePageToScriptID: unsafe extern "C" fn(*mut IMLangFontLink2, u32, *mut u32) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IMLangFontLink2, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IMLangFontLink2) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IMLangFontLink2) -> u32,
+    pub GetCharCodePages: unsafe extern "system" fn(*mut IMLangFontLink2, u16, *mut u32) -> HRESULT,
+    pub GetStrCodePages: unsafe extern "system" fn(*mut IMLangFontLink2, *const u16, i32, u32, *mut u32, *mut i32) -> HRESULT,
+    pub CodePageToCodePages: unsafe extern "system" fn(*mut IMLangFontLink2, u32, *mut u32) -> HRESULT,
+    pub CodePagesToCodePage: unsafe extern "system" fn(*mut IMLangFontLink2, u32, u32, *mut u32) -> HRESULT,
+    pub GetFontCodePages: unsafe extern "system" fn(*mut IMLangFontLink2, HDC, HFONT, *mut u32) -> HRESULT,
+    pub ReleaseFont: unsafe extern "system" fn(*mut IMLangFontLink2, HFONT) -> HRESULT,
+    pub ResetFontMapping: unsafe extern "system" fn(*mut IMLangFontLink2) -> HRESULT,
+    pub MapFont: unsafe extern "system" fn(*mut IMLangFontLink2, HDC, u32, u16, *mut HFONT) -> HRESULT,
+    pub GetFontUnicodeRanges: unsafe extern "system" fn(*mut IMLangFontLink2, HDC, *mut u32, *mut UNICODERANGE) -> HRESULT,
+    pub GetScriptFontInfo: unsafe extern "system" fn(*mut IMLangFontLink2, SCRIPT_ID, u32, *mut u32, *mut SCRIPTFONTINFO) -> HRESULT,
+    pub CodePageToScriptID: unsafe extern "system" fn(*mut IMLangFontLink2, u32, *mut SCRIPT_ID) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IMultiLanguageVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IMultiLanguage, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IMultiLanguage) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IMultiLanguage) -> u32,
-    pub GetNumberOfCodePageInfo: unsafe extern "C" fn(*mut IMultiLanguage, *mut u32) -> HRESULT,
-    pub GetCodePageInfo: unsafe extern "C" fn(*mut IMultiLanguage, u32, *mut MIMECPINFO) -> i32,
-    pub GetFamilyCodePage: unsafe extern "C" fn(*mut IMultiLanguage, u32, *mut u32) -> HRESULT,
-    pub EnumCodePages: unsafe extern "C" fn(*mut IMultiLanguage, DWORD, *mut *mut IEnumCodePage) -> HRESULT,
-    pub GetCharsetInfo: unsafe extern "C" fn(*mut IMultiLanguage, *mut u16, *mut MIMECSETINFO) -> i32,
-    pub IsConvertible: unsafe extern "C" fn(*mut IMultiLanguage, u32, u32) -> HRESULT,
-    pub ConvertString: unsafe extern "C" fn(*mut IMultiLanguage, *mut u32, u32, u32, *mut u8, *mut u32, *mut u8, *mut u32) -> HRESULT,
-    pub ConvertStringToUnicode: unsafe extern "C" fn(*mut IMultiLanguage, *mut u32, u32, *mut i8, *mut u32, *mut u16, *mut u32) -> HRESULT,
-    pub ConvertStringFromUnicode: unsafe extern "C" fn(*mut IMultiLanguage, *mut u32, u32, *mut u16, *mut u32, *mut i8, *mut u32) -> HRESULT,
-    pub ConvertStringReset: unsafe extern "C" fn(*mut IMultiLanguage) -> HRESULT,
-    pub GetRfc1766FromLcid: unsafe extern "C" fn(*mut IMultiLanguage, LCID, *mut BSTR) -> HRESULT,
-    pub GetLcidFromRfc1766: unsafe extern "C" fn(*mut IMultiLanguage, *mut LCID, BSTR) -> HRESULT,
-    pub EnumRfc1766: unsafe extern "C" fn(*mut IMultiLanguage, *mut *mut IEnumRfc1766) -> HRESULT,
-    pub GetRfc1766Info: unsafe extern "C" fn(*mut IMultiLanguage, LCID, *mut RFC1766INFO) -> HRESULT,
-    pub CreateConvertCharset: unsafe extern "C" fn(*mut IMultiLanguage, u32, u32, u32, *mut *mut IMLangConvertCharset) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IMultiLanguage, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IMultiLanguage) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IMultiLanguage) -> u32,
+    pub GetNumberOfCodePageInfo: unsafe extern "system" fn(*mut IMultiLanguage, *mut u32) -> HRESULT,
+    pub GetCodePageInfo: unsafe extern "system" fn(*mut IMultiLanguage, u32, *mut MIMECPINFO) -> i32,
+    pub GetFamilyCodePage: unsafe extern "system" fn(*mut IMultiLanguage, u32, *mut u32) -> HRESULT,
+    pub EnumCodePages: unsafe extern "system" fn(*mut IMultiLanguage, DWORD, *mut *mut IEnumCodePage) -> HRESULT,
+    pub GetCharsetInfo: unsafe extern "system" fn(*mut IMultiLanguage, *mut u16, *mut MIMECSETINFO) -> i32,
+    pub IsConvertible: unsafe extern "system" fn(*mut IMultiLanguage, u32, u32) -> HRESULT,
+    pub ConvertString: unsafe extern "system" fn(*mut IMultiLanguage, *mut u32, u32, u32, *mut u8, *mut u32, *mut u8, *mut u32) -> HRESULT,
+    pub ConvertStringToUnicode: unsafe extern "system" fn(*mut IMultiLanguage, *mut u32, u32, *mut i8, *mut u32, *mut u16, *mut u32) -> HRESULT,
+    pub ConvertStringFromUnicode: unsafe extern "system" fn(*mut IMultiLanguage, *mut u32, u32, *mut u16, *mut u32, *mut i8, *mut u32) -> HRESULT,
+    pub ConvertStringReset: unsafe extern "system" fn(*mut IMultiLanguage) -> HRESULT,
+    pub GetRfc1766FromLcid: unsafe extern "system" fn(*mut IMultiLanguage, LCID, *mut BSTR) -> HRESULT,
+    pub GetLcidFromRfc1766: unsafe extern "system" fn(*mut IMultiLanguage, *mut LCID, BSTR) -> HRESULT,
+    pub EnumRfc1766: unsafe extern "system" fn(*mut IMultiLanguage, *mut *mut IEnumRfc1766) -> HRESULT,
+    pub GetRfc1766Info: unsafe extern "system" fn(*mut IMultiLanguage, LCID, *mut RFC1766INFO) -> HRESULT,
+    pub CreateConvertCharset: unsafe extern "system" fn(*mut IMultiLanguage, u32, u32, u32, *mut *mut IMLangConvertCharset) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IMultiLanguage3Vtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IMultiLanguage3, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IMultiLanguage3) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IMultiLanguage3) -> u32,
-    pub GetNumberOfCodePageInfo: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32) -> HRESULT,
-    pub GetCodePageInfo: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u16, *mut MIMECPINFO) -> HRESULT,
-    pub GetFamilyCodePage: unsafe extern "C" fn(*mut IMultiLanguage3, u32, *mut u32) -> HRESULT,
-    pub EnumCodePages: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u16, *mut *mut IEnumCodePage) -> HRESULT,
-    pub GetCharsetInfo: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u16, *mut MIMECSETINFO) -> HRESULT,
-    pub IsConvertible: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u32) -> HRESULT,
-    pub ConvertString: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32, u32, u32, *mut u8, *mut u32, *mut u8, *mut u32) -> HRESULT,
-    pub ConvertStringToUnicode: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32, u32, *mut i8, *mut u32, *mut u16, *mut u32) -> HRESULT,
-    pub ConvertStringFromUnicode: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32, u32, *mut u16, *mut u32, *mut i8, *mut u32) -> HRESULT,
-    pub ConvertStringReset: unsafe extern "C" fn(*mut IMultiLanguage3) -> HRESULT,
-    pub GetRfc1766FromLcid: unsafe extern "C" fn(*mut IMultiLanguage3, LCID, *mut *mut u16) -> HRESULT,
-    pub GetLcidFromRfc1766: unsafe extern "C" fn(*mut IMultiLanguage3, *mut LCID, *const u16) -> HRESULT,
-    pub EnumRfc1766: unsafe extern "C" fn(*mut IMultiLanguage3, LANGID, *mut *mut IEnumRfc1766) -> HRESULT,
-    pub GetRfc1766Info: unsafe extern "C" fn(*mut IMultiLanguage3, LCID, u16, *mut RFC1766INFO) -> HRESULT,
-    pub CreateConvertCharset: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u32, u32, *mut *mut IMLangConvertCharset) -> HRESULT,
-    pub ConvertStringInIStream: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32, u32, *const u16, u32, u32, *mut IStream, *mut IStream) -> HRESULT,
-    pub ConvertStringToUnicodeEx: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32, u32, *mut i8, *mut u32, *mut u16, *mut u32, u32, *mut u16) -> HRESULT,
-    pub ConvertStringFromUnicodeEx: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32, u32, *mut u16, *mut u32, *mut i8, *mut u32, u32, *mut u16) -> HRESULT,
-    pub DetectCodepageInIStream: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u32, *mut IStream, *mut DetectEncodingInfo, *mut i32) -> HRESULT,
-    pub DetectInputCodepage: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u32, *mut i8, *mut i32, *mut DetectEncodingInfo, *mut i32) -> HRESULT,
-    pub ValidateCodePage: unsafe extern "C" fn(*mut IMultiLanguage3, u32, isize) -> HRESULT,
-    pub GetCodePageDescription: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u32, *mut u16, i32) -> HRESULT,
-    pub IsCodePageInstallable: unsafe extern "C" fn(*mut IMultiLanguage3, u32) -> HRESULT,
-    pub SetMimeDBSource: unsafe extern "C" fn(*mut IMultiLanguage3, u32) -> HRESULT,
-    pub GetNumberOfScripts: unsafe extern "C" fn(*mut IMultiLanguage3, *mut u32) -> HRESULT,
-    pub EnumScripts: unsafe extern "C" fn(*mut IMultiLanguage3, u32, u16, *mut *mut IEnumScript) -> HRESULT,
-    pub ValidateCodePageEx: unsafe extern "C" fn(*mut IMultiLanguage3, u32, HWND, u32) -> HRESULT,
-    pub DetectOutboundCodePage: unsafe extern "C" fn(*mut IMultiLanguage3, u32, *const u16, u32, *mut u32, u32, *mut u32, *mut u32, *mut u16) -> HRESULT,
-    pub DetectOutboundCodePageInIStream: unsafe extern "C" fn(*mut IMultiLanguage3, u32, *mut IStream, *mut u32, u32, *mut u32, *mut u32, *mut u16) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IMultiLanguage3, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IMultiLanguage3) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IMultiLanguage3) -> u32,
+    pub GetNumberOfCodePageInfo: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32) -> HRESULT,
+    pub GetCodePageInfo: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u16, *mut MIMECPINFO) -> HRESULT,
+    pub GetFamilyCodePage: unsafe extern "system" fn(*mut IMultiLanguage3, u32, *mut u32) -> HRESULT,
+    pub EnumCodePages: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u16, *mut *mut IEnumCodePage) -> HRESULT,
+    pub GetCharsetInfo: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u16, *mut MIMECSETINFO) -> HRESULT,
+    pub IsConvertible: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u32) -> HRESULT,
+    pub ConvertString: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32, u32, u32, *mut u8, *mut u32, *mut u8, *mut u32) -> HRESULT,
+    pub ConvertStringToUnicode: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32, u32, *mut i8, *mut u32, *mut u16, *mut u32) -> HRESULT,
+    pub ConvertStringFromUnicode: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32, u32, *mut u16, *mut u32, *mut i8, *mut u32) -> HRESULT,
+    pub ConvertStringReset: unsafe extern "system" fn(*mut IMultiLanguage3) -> HRESULT,
+    pub GetRfc1766FromLcid: unsafe extern "system" fn(*mut IMultiLanguage3, LCID, *mut *mut u16) -> HRESULT,
+    pub GetLcidFromRfc1766: unsafe extern "system" fn(*mut IMultiLanguage3, *mut LCID, *const u16) -> HRESULT,
+    pub EnumRfc1766: unsafe extern "system" fn(*mut IMultiLanguage3, LANGID, *mut *mut IEnumRfc1766) -> HRESULT,
+    pub GetRfc1766Info: unsafe extern "system" fn(*mut IMultiLanguage3, LCID, u16, *mut RFC1766INFO) -> HRESULT,
+    pub CreateConvertCharset: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u32, u32, *mut *mut IMLangConvertCharset) -> HRESULT,
+    pub ConvertStringInIStream: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32, u32, *const u16, u32, u32, *mut IStream, *mut IStream) -> HRESULT,
+    pub ConvertStringToUnicodeEx: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32, u32, *mut i8, *mut u32, *mut u16, *mut u32, u32, *mut u16) -> HRESULT,
+    pub ConvertStringFromUnicodeEx: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32, u32, *mut u16, *mut u32, *mut i8, *mut u32, u32, *mut u16) -> HRESULT,
+    pub DetectCodepageInIStream: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u32, *mut IStream, *mut DetectEncodingInfo, *mut i32) -> HRESULT,
+    pub DetectInputCodepage: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u32, *mut i8, *mut i32, *mut DetectEncodingInfo, *mut i32) -> HRESULT,
+    pub ValidateCodePage: unsafe extern "system" fn(*mut IMultiLanguage3, u32, isize) -> HRESULT,
+    pub GetCodePageDescription: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u32, *mut u16, i32) -> HRESULT,
+    pub IsCodePageInstallable: unsafe extern "system" fn(*mut IMultiLanguage3, u32) -> HRESULT,
+    pub SetMimeDBSource: unsafe extern "system" fn(*mut IMultiLanguage3, u32) -> HRESULT,
+    pub GetNumberOfScripts: unsafe extern "system" fn(*mut IMultiLanguage3, *mut u32) -> HRESULT,
+    pub EnumScripts: unsafe extern "system" fn(*mut IMultiLanguage3, u32, u16, *mut *mut IEnumScript) -> HRESULT,
+    pub ValidateCodePageEx: unsafe extern "system" fn(*mut IMultiLanguage3, u32, HWND, u32) -> HRESULT,
+    pub DetectOutboundCodePage: unsafe extern "system" fn(*mut IMultiLanguage3, u32, *const u16, u32, *mut u32, u32, *mut u32, *mut u32, *mut u16) -> HRESULT,
+    pub DetectOutboundCodePageInIStream: unsafe extern "system" fn(*mut IMultiLanguage3, u32, *mut IStream, *mut u32, u32, *mut u32, *mut u32, *mut u16) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IMLangLineBreakConsoleVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IMLangLineBreakConsole, *const c_void, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IMLangLineBreakConsole) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IMLangLineBreakConsole) -> u32,
-    pub BreakLineML: unsafe extern "C" fn(*mut IMLangLineBreakConsole, *mut IMLangString, i32, i32, i32, i32, *mut i32, *mut i32) -> HRESULT,
-    pub BreakLineW: unsafe extern "C" fn(*mut IMLangLineBreakConsole, u32, *const u16, i32, i32, *mut i32, *mut i32) -> HRESULT,
-    pub BreakLineA: unsafe extern "C" fn(*mut IMLangLineBreakConsole, u32, u32, *const i8, i32, i32, *mut i32, *mut i32) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IMLangLineBreakConsole, *const c_void, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IMLangLineBreakConsole) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IMLangLineBreakConsole) -> u32,
+    pub BreakLineML: unsafe extern "system" fn(*mut IMLangLineBreakConsole, *mut IMLangString, i32, i32, i32, i32, *mut i32, *mut i32) -> HRESULT,
+    pub BreakLineW: unsafe extern "system" fn(*mut IMLangLineBreakConsole, u32, *const u16, i32, i32, *mut i32, *mut i32) -> HRESULT,
+    pub BreakLineA: unsafe extern "system" fn(*mut IMLangLineBreakConsole, u32, u32, *const i8, i32, i32, *mut i32, *mut i32) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct IMLangConvertCharsetVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IMLangConvertCharset, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IMLangConvertCharset) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IMLangConvertCharset) -> u32,
-    pub Initialize: unsafe extern "C" fn(*mut IMLangConvertCharset, u32, u32, u32) -> HRESULT,
-    pub GetSourceCodePage: unsafe extern "C" fn(*mut IMLangConvertCharset, *mut u32) -> HRESULT,
-    pub GetDestinationCodePage: unsafe extern "C" fn(*mut IMLangConvertCharset, *mut u32) -> HRESULT,
-    pub GetProperty: unsafe extern "C" fn(*mut IMLangConvertCharset, *mut u32) -> HRESULT,
-    pub DoConversion: unsafe extern "C" fn(*mut IMLangConvertCharset, *mut u8, *mut u32, *mut u8, *mut u32) -> HRESULT,
-    pub DoConversionToUnicode: unsafe extern "C" fn(*mut IMLangConvertCharset, *mut i8, *mut u32, *mut u16, *mut u32) -> HRESULT,
-    pub DoConversionFromUnicode: unsafe extern "C" fn(*mut IMLangConvertCharset, *mut u16, *mut u32, *mut i8, *mut u32) -> HRESULT,
+    pub QueryInterface: unsafe extern "system" fn(*mut IMLangConvertCharset, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IMLangConvertCharset) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IMLangConvertCharset) -> u32,
+    pub Initialize: unsafe extern "system" fn(*mut IMLangConvertCharset, u32, u32, u32) -> HRESULT,
+    pub GetSourceCodePage: unsafe extern "system" fn(*mut IMLangConvertCharset, *mut u32) -> HRESULT,
+    pub GetDestinationCodePage: unsafe extern "system" fn(*mut IMLangConvertCharset, *mut u32) -> HRESULT,
+    pub GetProperty: unsafe extern "system" fn(*mut IMLangConvertCharset, *mut u32) -> HRESULT,
+    pub DoConversion: unsafe extern "system" fn(*mut IMLangConvertCharset, *mut u8, *mut u32, *mut u8, *mut u32) -> HRESULT,
+    pub DoConversionToUnicode: unsafe extern "system" fn(*mut IMLangConvertCharset, *mut i8, *mut u32, *mut u16, *mut u32) -> HRESULT,
+    pub DoConversionFromUnicode: unsafe extern "system" fn(*mut IMLangConvertCharset, *mut u16, *mut u32, *mut i8, *mut u32) -> HRESULT,
 }
 
 // ---- COM interface types (struct with lpVtbl) ----
@@ -252,9 +252,9 @@ pub struct IUnknown {
 
 #[repr(C)]
 pub struct IUnknownVtbl {
-    pub QueryInterface: unsafe extern "C" fn(*mut IUnknown, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub AddRef: unsafe extern "C" fn(*mut IUnknown) -> u32,
-    pub Release: unsafe extern "C" fn(*mut IUnknown) -> u32,
+    pub QueryInterface: unsafe extern "system" fn(*mut IUnknown, *const GUID, *mut *mut c_void) -> HRESULT,
+    pub AddRef: unsafe extern "system" fn(*mut IUnknown) -> u32,
+    pub Release: unsafe extern "system" fn(*mut IUnknown) -> u32,
 }
 
 #[repr(C)]
@@ -1460,14 +1460,14 @@ pub static mut dll_count: i32 = 0;
 pub struct IClassFactoryImpl {
     pub IClassFactory_iface: IClassFactory,
     pub ref_: i32,
-    pub pfnCreateInstance: unsafe extern "C" fn(*mut IUnknown, *mut *mut c_void) -> HRESULT,
+    pub pfnCreateInstance: unsafe extern "system" fn(*mut IUnknown, *mut *mut c_void) -> HRESULT,
 }
 
 #[repr(C)]
 pub struct object_creation_info {
     pub clsid: *const CLSID,
     pub szClassName: LPCSTR,
-    pub pfnCreateInstance: unsafe extern "C" fn(*mut IUnknown, *mut *mut c_void) -> HRESULT,
+    pub pfnCreateInstance: unsafe extern "system" fn(*mut IUnknown, *mut *mut c_void) -> HRESULT,
 }
 
 unsafe impl Sync for object_creation_info {}
@@ -1731,16 +1731,16 @@ const STATFLAG_NONAME: u32 = 1;
 const MAXLONG: i64 = 0x7FFFFFFF;
 
 // Script IDs (4-byte tags)
-const sidAsciiLatin: SCRIPT_ID = [0x00, 0x00, 0x00, 0x00];
-const sidArabic: SCRIPT_ID = [0x01, 0x00, 0x00, 0x00];
-const sidHan: SCRIPT_ID = [0x12, 0x00, 0x00, 0x00];
-const sidBopomofo: SCRIPT_ID = [0x13, 0x00, 0x00, 0x00];
-const sidCyrillic: SCRIPT_ID = [0x04, 0x00, 0x00, 0x00];
-const sidGreek: SCRIPT_ID = [0x05, 0x00, 0x00, 0x00];
-const sidHebrew: SCRIPT_ID = [0x06, 0x00, 0x00, 0x00];
-const sidKana: SCRIPT_ID = [0x15, 0x00, 0x00, 0x00];
-const sidHangul: SCRIPT_ID = [0x16, 0x00, 0x00, 0x00];
-const sidThai: SCRIPT_ID = [0x17, 0x00, 0x00, 0x00];
+const sidAsciiLatin: SCRIPT_ID = 0x00;
+const sidArabic: SCRIPT_ID = 0x01;
+const sidHan: SCRIPT_ID = 0x12;
+const sidBopomofo: SCRIPT_ID = 0x13;
+const sidCyrillic: SCRIPT_ID = 0x04;
+const sidGreek: SCRIPT_ID = 0x05;
+const sidHebrew: SCRIPT_ID = 0x06;
+const sidKana: SCRIPT_ID = 0x15;
+const sidHangul: SCRIPT_ID = 0x16;
+const sidThai: SCRIPT_ID = 0x17;
 
 // CLSIDs
 const CLSID_CMultiLanguage: CLSID = GUID { Data1: 0x275c23e2, Data2: 0x3747, Data3: 0x11d0, Data4: [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46] };
@@ -1820,7 +1820,7 @@ extern "system" {
     fn MultiByteToWideChar( CodePage: u32, dwFlags: u32, lpMultiByteStr: *const i8, cbMultiByte: i32, lpWideCharStr: *mut u16, cchWideChar: i32, ) -> i32;
     fn TlsSetValue(dwTlsIndex: u32, lpTlsValue: *mut core::ffi::c_void) -> i32;
     fn IsValidCodePage(codePage: u32) -> BOOL;
-    fn EnumSystemLocalesW(lpLocaleEnumProc: Option<unsafe extern "C" fn(*const u16) -> i32>, dwFlags: u32) -> i32;
+    fn EnumSystemLocalesW(lpLocaleEnumProc: Option<unsafe extern "system" fn(*const u16) -> i32>, dwFlags: u32) -> i32;
     fn GetFontUnicodeRanges(hdc: HDC, lpgs: *mut GLYPHSET) -> u32;
     fn RegCreateKeyW(hKey: HKEY, lpSubKey: *const u16, phkResult: *mut HKEY) -> LSTATUS;
     fn RegSetValueExA(hKey: HKEY, lpValueName: *const i8, Reserved: u32, dwType: u32, lpData: *const u8, cbData: u32) -> LSTATUS;
@@ -2101,7 +2101,8 @@ unsafe extern "C" fn lcid_to_rfc1766W(lcid: u32, rfc1766: *mut u16, len: i32) ->
     return E_FAIL;
 }
 
-unsafe extern "C" fn lcid_from_rfc1766(iface: *mut IEnumRfc1766, lcid: *mut u32, rfc1766: *const u16) -> i32 {
+unsafe extern "system" fn lcid_from_rfc1766(
+    iface: *mut IEnumRfc1766, lcid: *mut u32, rfc1766: *const u16) -> i32 {
     let mut info: RFC1766INFO = core::mem::zeroed();
     let mut num: u32 = 0;
 
@@ -2277,12 +2278,13 @@ unsafe extern "C" fn clear_font_cache() -> HRESULT {
 }
 
 #[inline]
-unsafe extern "C" fn impl_from_IClassFactory(iface: *mut IClassFactory) -> *mut IClassFactoryImpl {
+unsafe extern "system" fn impl_from_IClassFactory(
+    iface: *mut IClassFactory) -> *mut IClassFactoryImpl {
     (iface as *const u8).sub(core::mem::offset_of!(IClassFactoryImpl, IClassFactory_iface)) as *mut IClassFactoryImpl
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn MLANGCF_QueryInterface(
+pub unsafe extern "system" fn MLANGCF_QueryInterface(
     iface: *mut IClassFactory,
     riid: *const GUID,
     ppobj: *mut *mut core::ffi::c_void,
@@ -2355,12 +2357,14 @@ pub unsafe extern "system" fn DllGetClassObject(
     S_OK
 }
 
-unsafe extern "C" fn impl_from_IEnumCodePage(iface: *mut IEnumCodePage) -> *mut EnumCodePage_impl {
+unsafe extern "system" fn impl_from_IEnumCodePage(
+    iface: *mut IEnumCodePage) -> *mut EnumCodePage_impl {
     let offset = core::mem::offset_of!(EnumCodePage_impl, IEnumCodePage_iface);
     (iface as *mut u8).sub(offset) as *mut EnumCodePage_impl
 }
 
-unsafe extern "C" fn impl_from_IEnumScript(iface: *mut IEnumScript) -> *mut EnumScript_impl {
+unsafe extern "system" fn impl_from_IEnumScript(
+    iface: *mut IEnumScript) -> *mut EnumScript_impl {
     (iface as *mut u8)
         .sub(core::mem::offset_of!(EnumScript_impl, IEnumScript_iface))
         as *mut EnumScript_impl
@@ -2396,7 +2400,7 @@ unsafe extern "C" fn EnumScript_create(
 
     for i in 0..(*es_ptr).total {
         let elem = (*es_ptr).script_info.add(i as usize);
-        (*elem).ScriptId = i.to_ne_bytes();
+        (*elem).ScriptId = i as SCRIPT_ID;
         (*elem).uiCodePage = mlang_data[i as usize].family_codepage;
 
         MultiByteToWideChar(
@@ -2433,16 +2437,19 @@ unsafe extern "C" fn EnumScript_create(
 }
 
 #[inline]
-unsafe extern "C" fn impl_from_IMLangFontLink(iface: *mut IMLangFontLink) -> *mut MLang_impl {
+unsafe extern "system" fn impl_from_IMLangFontLink(
+    iface: *mut IMLangFontLink) -> *mut MLang_impl {
     (iface as *mut u8).offset(-(core::mem::offset_of!(MLang_impl, IMLangFontLink_iface) as isize)) as *mut MLang_impl
 }
 
 #[inline]
-unsafe extern "C" fn impl_from_IMultiLanguage(iface: *mut IMultiLanguage) -> *mut MLang_impl {
+unsafe extern "system" fn impl_from_IMultiLanguage(
+    iface: *mut IMultiLanguage) -> *mut MLang_impl {
     (iface as *mut u8).byte_offset(-(core::mem::offset_of!(MLang_impl, IMultiLanguage_iface) as isize)) as *mut MLang_impl
 }
 
-unsafe extern "C" fn impl_from_IEnumRfc1766(iface: *mut IEnumRfc1766) -> *mut EnumRfc1766_impl {
+unsafe extern "system" fn impl_from_IEnumRfc1766(
+    iface: *mut IEnumRfc1766) -> *mut EnumRfc1766_impl {
     (iface as *mut u8).sub(core::mem::offset_of!(EnumRfc1766_impl, IEnumRfc1766_iface)) as *mut EnumRfc1766_impl
 }
 
@@ -2485,7 +2492,8 @@ unsafe extern "C" fn EnumRfc1766_create(LangId: u16, ppEnum: *mut *mut IEnumRfc1
     return S_OK;
 }
 
-unsafe extern "C" fn impl_from_IMultiLanguage3(iface: *mut IMultiLanguage3) -> *mut MLang_impl {
+unsafe extern "system" fn impl_from_IMultiLanguage3(
+    iface: *mut IMultiLanguage3) -> *mut MLang_impl {
     return (iface as *mut u8).wrapping_sub(core::mem::offset_of!(MLang_impl, IMultiLanguage3_iface)) as *mut MLang_impl;
 }
 
@@ -2568,7 +2576,8 @@ unsafe extern "C" fn fill_cp_info(ml_data: *const mlang_data, index: u32, mime_c
     TRACE!(b"%08x %u %u %s %s %s %s %s %s %d\n\0".as_ptr() as *const i8, (*mime_cp_info).dwFlags, (*mime_cp_info).uiCodePage, (*mime_cp_info).uiFamilyCodePage, wine_dbgstr_w((*mime_cp_info).wszDescription.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszWebCharset.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszHeaderCharset.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszBodyCharset.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszFixedWidthFont.as_ptr()), wine_dbgstr_w((*mime_cp_info).wszProportionalFont.as_ptr()), (*mime_cp_info).bGDICharset as i32);
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ConvertStringReset(iface: *mut IMultiLanguage3) -> HRESULT {
+unsafe extern "system" fn fnIMultiLanguage3_ConvertStringReset(
+    iface: *mut IMultiLanguage3) -> HRESULT {
     const E_NOTIMPL: HRESULT = 0x80004001u32 as i32;
     unsafe extern "C" {
         fn FIXME(format: *const i8, ...);
@@ -2579,7 +2588,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ConvertStringReset(iface: *mut IMultiLang
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_DetectCodepageInIStream(
+unsafe extern "system" fn fnIMultiLanguage3_DetectCodepageInIStream(
     iface: *mut IMultiLanguage3,
     dwFlag: u32,
     dwPrefWinCodePage: u32,
@@ -2591,7 +2600,7 @@ unsafe extern "C" fn fnIMultiLanguage3_DetectCodepageInIStream(
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_DetectInputCodepage(
+unsafe extern "system" fn fnIMultiLanguage3_DetectInputCodepage(
     iface: *mut IMultiLanguage3,
     dwFlag: DWORD,
     dwPrefWinCodePage: DWORD,
@@ -2604,7 +2613,7 @@ unsafe extern "C" fn fnIMultiLanguage3_DetectInputCodepage(
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ValidateCodePage(
+unsafe extern "system" fn fnIMultiLanguage3_ValidateCodePage(
     iface: *mut IMultiLanguage3,
     uiCodePage: u32,
     hwnd: isize,
@@ -2612,7 +2621,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ValidateCodePage(
     IMultiLanguage3_ValidateCodePageEx(iface, uiCodePage, hwnd, 0)
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetCodePageDescription(
+unsafe extern "system" fn fnIMultiLanguage3_GetCodePageDescription(
     iface: *mut IMultiLanguage3,
     uiCodePage: u32,
     lcid: u32,
@@ -2647,13 +2656,14 @@ unsafe extern "C" fn fnIMultiLanguage3_GetCodePageDescription(
     return S_FALSE;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_IsCodePageInstallable(iface: *mut IMultiLanguage3, uiCodePage: u32) -> HRESULT {
+unsafe extern "system" fn fnIMultiLanguage3_IsCodePageInstallable(
+    iface: *mut IMultiLanguage3, uiCodePage: u32) -> HRESULT {
     TRACE!(b"%u\n\0".as_ptr() as *const i8, uiCodePage);
     // FIXME: the installable set is usually larger than the set of valid codepages
     return IMultiLanguage3_ValidateCodePageEx(iface, uiCodePage, 0isize, CPIOD_PEEK);
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_SetMimeDBSource(
+unsafe extern "system" fn fnIMultiLanguage3_SetMimeDBSource(
     iface: *mut IMultiLanguage3,
     dwSource: MIMECONTF,
 ) -> HRESULT {
@@ -2664,12 +2674,13 @@ unsafe extern "C" fn fnIMultiLanguage3_SetMimeDBSource(
     0 // S_OK
 }
 
-unsafe extern "C" fn impl_from_IMLangFontLink2(iface: *mut IMLangFontLink2) -> *mut MLang_impl {
+unsafe extern "system" fn impl_from_IMLangFontLink2(
+    iface: *mut IMLangFontLink2) -> *mut MLang_impl {
     let offset = core::mem::offset_of!(MLang_impl, IMLangFontLink2_iface);
     (iface as *mut u8).sub(offset) as *mut MLang_impl
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_GetFontUnicodeRanges(
+unsafe extern "system" fn fnIMLangFontLink2_GetFontUnicodeRanges(
     This: *mut IMLangFontLink2,
     hDC: HDC,
     puiRanges: *mut u32,
@@ -2714,7 +2725,7 @@ unsafe extern "C" fn fnIMLangFontLink2_GetFontUnicodeRanges(
     S_OK
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_GetScriptFontInfo(
+unsafe extern "system" fn fnIMLangFontLink2_GetScriptFontInfo(
     This: *mut IMLangFontLink2,
     sid: SCRIPT_ID,
     mut dwFlags: DWORD,
@@ -2739,7 +2750,7 @@ unsafe extern "C" fn fnIMLangFontLink2_GetScriptFontInfo(
                     break;
                 }
 
-                (*pScriptFont.add(j as usize)).scripts = (1i64 << u32::from_ne_bytes(mlang_data[i as usize].sid)); // SCRIPT_IDS cast
+                (*pScriptFont.add(j as usize)).scripts = (1i64 << mlang_data[i as usize].sid); // SCRIPT_IDS cast
 
                 if dwFlags == SCRIPTCONTF_FIXED_FONT {
                     MultiByteToWideChar(
@@ -2770,10 +2781,10 @@ unsafe extern "C" fn fnIMLangFontLink2_GetScriptFontInfo(
     return S_OK;
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_CodePageToScriptID(
+unsafe extern "system" fn fnIMLangFontLink2_CodePageToScriptID(
     This: *mut IMLangFontLink2,
     uiCodePage: u32,
-    pSid: *mut u32,
+    pSid: *mut SCRIPT_ID, // C: SCRIPT_ID* (one byte; *mut u32 wrote 3 past it)
 ) -> i32 {
     extern "C" {
     }
@@ -2787,7 +2798,7 @@ unsafe extern "C" fn fnIMLangFontLink2_CodePageToScriptID(
         if uiCodePage == mlang_data[i as usize].family_codepage {
             if !pSid.is_null() {
                 unsafe {
-                    *pSid = u32::from_ne_bytes(mlang_data[i as usize].sid);
+                    *pSid = mlang_data[i as usize].sid;
                 }
             }
             return 0; /* S_OK */
@@ -2796,13 +2807,14 @@ unsafe extern "C" fn fnIMLangFontLink2_CodePageToScriptID(
     return -2147467259i32; /* E_FAIL */
 }
 
-unsafe extern "C" fn impl_from_IMLangLineBreakConsole(iface: *mut IMLangLineBreakConsole) -> *mut MLang_impl {
+unsafe extern "system" fn impl_from_IMLangLineBreakConsole(
+    iface: *mut IMLangLineBreakConsole) -> *mut MLang_impl {
     let offset = core::mem::offset_of!(MLang_impl, IMLangLineBreakConsole_iface) as isize;
     let base = (iface as *mut u8).offset(-offset);
     base as *mut MLang_impl
 }
 
-unsafe extern "C" fn fnIMLangLineBreakConsole_BreakLineML(
+unsafe extern "system" fn fnIMLangLineBreakConsole_BreakLineML(
     iface: *mut IMLangLineBreakConsole,
     pSrcMLStr: *mut IMLangString,
     lSrcPos: i32,
@@ -2817,7 +2829,7 @@ unsafe extern "C" fn fnIMLangLineBreakConsole_BreakLineML(
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn fnIMLangLineBreakConsole_BreakLineW(
+unsafe extern "system" fn fnIMLangLineBreakConsole_BreakLineW(
     iface: *mut IMLangLineBreakConsole,
     locale: LCID,
     pszSrc: *const u16,
@@ -2848,7 +2860,7 @@ unsafe extern "C" fn fnIMLangLineBreakConsole_BreakLineW(
     }
 }
 
-unsafe extern "C" fn fnIMLangLineBreakConsole_BreakLineA(
+unsafe extern "system" fn fnIMLangLineBreakConsole_BreakLineA(
     iface: *mut IMLangLineBreakConsole,
     locale: u32,
     uCodePage: u32,
@@ -2891,7 +2903,8 @@ unsafe extern "C" fn fnIMLangLineBreakConsole_BreakLineA(
     0 // S_OK
 }
 
-unsafe extern "C" fn impl_from_IMLangConvertCharset(iface: *mut IMLangConvertCharset) -> *mut convert_charset {
+unsafe extern "system" fn impl_from_IMLangConvertCharset(
+    iface: *mut IMLangConvertCharset) -> *mut convert_charset {
     let offset = core::mem::offset_of!(convert_charset, IMLangConvertCharset_iface);
     (iface as *mut u8).sub(offset) as *mut convert_charset
 }
@@ -3119,7 +3132,8 @@ unsafe extern "C" fn ConvertSJIS2JIS(input: *const i8, count: u32, output: *mut 
     j as u32
 }
 
-unsafe extern "C" fn MultiLanguage_create(pUnkOuter: *mut IUnknown, ppObj: *mut *mut core::ffi::c_void) -> HRESULT {
+unsafe extern "system" fn MultiLanguage_create(
+    pUnkOuter: *mut IUnknown, ppObj: *mut *mut core::ffi::c_void) -> HRESULT {
     TRACE!(b"Creating MultiLanguage object\n\0".as_ptr().cast::<i8>());
     if !pUnkOuter.is_null() {
         return CLASS_E_NOAGGREGATION;
@@ -3149,7 +3163,8 @@ unsafe extern "C" fn MultiLanguage_create(pUnkOuter: *mut IUnknown, ppObj: *mut 
     return S_OK;
 }
 
-unsafe extern "C" fn MLangConvertCharset_create(outer: *mut IUnknown, obj: *mut *mut core::ffi::c_void) -> i32 {
+unsafe extern "system" fn MLangConvertCharset_create(
+    outer: *mut IUnknown, obj: *mut *mut core::ffi::c_void) -> i32 {
     let convert: *mut convert_charset;
 
     if !outer.is_null() {
@@ -3173,7 +3188,8 @@ unsafe extern "C" fn MLangConvertCharset_create(outer: *mut IUnknown, obj: *mut 
     return S_OK;
 }
 
-unsafe extern "C" fn MLANGCF_LockServer(iface: *mut IClassFactory, dolock: i32) -> i32 {
+unsafe extern "system" fn MLANGCF_LockServer(
+    iface: *mut IClassFactory, dolock: i32) -> i32 {
     if dolock != 0 {
         LockModule();
     } else {
@@ -3210,7 +3226,7 @@ pub unsafe extern "system" fn IsConvertINetStringAvailable(
     return S_FALSE;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetFamilyCodePage(
+unsafe extern "system" fn fnIMultiLanguage3_GetFamilyCodePage(
     iface: *mut IMultiLanguage3,
     uiCodePage: u32,
     puiFamilyCodePage: *mut u32,
@@ -3249,7 +3265,7 @@ pub unsafe extern "system" fn LcidToRfc1766W(
     lcid_to_rfc1766W(lcid, pszRfc1766, nChar)
 }
 
-unsafe extern "C" fn enum_locales_proc(locale: LPCWSTR) -> i32 {
+unsafe extern "system" fn enum_locales_proc(locale: LPCWSTR) -> i32 {
     unsafe {
         let mut end: *mut u16 = core::ptr::null_mut();
         let data = TlsGetValue(MLANG_tls_index) as *mut enum_locales_data;
@@ -3291,7 +3307,7 @@ unsafe extern "C" fn enum_locales_proc(locale: LPCWSTR) -> i32 {
     }
 }
 
-pub unsafe extern "C" fn fnIMultiLanguage_GetRfc1766Info(
+pub unsafe extern "system" fn fnIMultiLanguage_GetRfc1766Info(
     iface: *mut IMultiLanguage,
     Locale: LCID,
     pRfc1766Info: *mut RFC1766INFO,
@@ -3335,7 +3351,7 @@ pub unsafe extern "C" fn fnIMultiLanguage_GetRfc1766Info(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIMultiLanguage3_GetRfc1766FromLcid(
+pub unsafe extern "system" fn fnIMultiLanguage3_GetRfc1766FromLcid(
     iface: *mut IMultiLanguage3,
     lcid: u32,
     pbstrRfc1766: *mut *mut u16,
@@ -3366,7 +3382,7 @@ pub unsafe extern "C" fn fnIMultiLanguage3_GetRfc1766FromLcid(
     return E_FAIL;
 }
 
-pub unsafe extern "C" fn fnIMultiLanguage3_GetRfc1766Info(
+pub unsafe extern "system" fn fnIMultiLanguage3_GetRfc1766Info(
     iface: *mut IMultiLanguage3,
     Locale: LCID,
     LangId: LANGID,
@@ -3441,7 +3457,7 @@ pub unsafe extern "C" fn fnIMultiLanguage3_GetRfc1766Info(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetLcidFromRfc1766(
+unsafe extern "system" fn fnIMultiLanguage3_GetLcidFromRfc1766(
     iface: *mut IMultiLanguage3,
     pLocale: *mut u32,
     bstrRfc1766: *const u16,
@@ -3466,7 +3482,7 @@ unsafe extern "C" fn fnIMultiLanguage3_GetLcidFromRfc1766(
     return hr;
 }
 
-unsafe extern "C" fn fnIMLangFontLink_MapFont(
+unsafe extern "system" fn fnIMLangFontLink_MapFont(
     iface: *mut IMLangFontLink,
     hDC: HDC,
     dwCodePages: u32,
@@ -3478,7 +3494,7 @@ unsafe extern "C" fn fnIMLangFontLink_MapFont(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIMLangFontLink2_MapFont(
+pub unsafe extern "system" fn fnIMLangFontLink2_MapFont(
     This: *mut IMLangFontLink2,
     hDC: *mut c_void,
     dwCodePages: u32,
@@ -3506,7 +3522,7 @@ pub unsafe extern "C" fn fnIMLangFontLink2_MapFont(
     }
 }
 
-unsafe extern "C" fn fnIMLangFontLink_ReleaseFont(
+unsafe extern "system" fn fnIMLangFontLink_ReleaseFont(
     iface: *mut IMLangFontLink,
     hFont: HFONT,
 ) -> HRESULT {
@@ -3514,7 +3530,7 @@ unsafe extern "C" fn fnIMLangFontLink_ReleaseFont(
     return release_font(hFont);
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_ReleaseFont(
+unsafe extern "system" fn fnIMLangFontLink2_ReleaseFont(
     This: *mut IMLangFontLink2,
     hFont: HFONT,
 ) -> HRESULT {
@@ -3522,12 +3538,13 @@ unsafe extern "C" fn fnIMLangFontLink2_ReleaseFont(
     release_font(hFont)
 }
 
-unsafe extern "C" fn fnIMLangFontLink_ResetFontMapping(iface: *mut IMLangFontLink) -> HRESULT {
+unsafe extern "system" fn fnIMLangFontLink_ResetFontMapping(
+    iface: *mut IMLangFontLink) -> HRESULT {
     TRACE!(b"(%p)\n\0".as_ptr() as *const i8, iface);
     return clear_font_cache();
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_ResetFontMapping(
+unsafe extern "system" fn fnIMLangFontLink2_ResetFontMapping(
     This: *mut IMLangFontLink2,
 ) -> HRESULT {
     TRACE!(b"(%p)\n\0".as_ptr() as *const i8, This as *const core::ffi::c_void);
@@ -3535,12 +3552,14 @@ unsafe extern "C" fn fnIMLangFontLink2_ResetFontMapping(
     clear_font_cache()
 }
 
-unsafe extern "C" fn MLANGCF_AddRef(iface: *mut IClassFactory) -> u32 {
+unsafe extern "system" fn MLANGCF_AddRef(
+    iface: *mut IClassFactory) -> u32 {
     let this = impl_from_IClassFactory(iface);
     InterlockedIncrement(&raw mut (*this).ref_) as u32
 }
 
-unsafe extern "C" fn MLANGCF_Release(iface: *mut IClassFactory) -> u32 {
+unsafe extern "system" fn MLANGCF_Release(
+    iface: *mut IClassFactory) -> u32 {
     let This = impl_from_IClassFactory(iface);
     let ref_val = InterlockedDecrement(&raw mut (*This).ref_) as u32;
 
@@ -3552,7 +3571,7 @@ unsafe extern "C" fn MLANGCF_Release(iface: *mut IClassFactory) -> u32 {
     ref_val
 }
 
-unsafe extern "C" fn MLANGCF_CreateInstance(
+unsafe extern "system" fn MLANGCF_CreateInstance(
     iface: *mut IClassFactory,
     pOuter: *mut IUnknown,
     riid: *const GUID,
@@ -3576,7 +3595,7 @@ unsafe extern "C" fn MLANGCF_CreateInstance(
     hres
 }
 
-unsafe extern "C" fn fnIEnumCodePage_QueryInterface(
+unsafe extern "system" fn fnIEnumCodePage_QueryInterface(
     iface: *mut IEnumCodePage,
     riid: *const GUID,
     ppvObject: *mut *mut core::ffi::c_void,
@@ -3598,14 +3617,16 @@ unsafe extern "C" fn fnIEnumCodePage_QueryInterface(
     return 0x80004002u32 as HRESULT; // E_NOINTERFACE
 }
 
-unsafe extern "C" fn fnIEnumCodePage_AddRef(iface: *mut IEnumCodePage) -> u32 {
+unsafe extern "system" fn fnIEnumCodePage_AddRef(
+    iface: *mut IEnumCodePage) -> u32 {
     unsafe {
         let This = impl_from_IEnumCodePage(iface);
         return InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as u32;
     }
 }
 
-unsafe extern "C" fn fnIEnumCodePage_Release(iface: *mut IEnumCodePage) -> u32 {
+unsafe extern "system" fn fnIEnumCodePage_Release(
+    iface: *mut IEnumCodePage) -> u32 {
     let This = impl_from_IEnumCodePage(iface);
     let ref_val = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_));
     TRACE!(b"%p ref = %d\n\0".as_ptr() as *const i8, This as *const core::ffi::c_void, ref_val as i32);
@@ -3617,7 +3638,7 @@ unsafe extern "C" fn fnIEnumCodePage_Release(iface: *mut IEnumCodePage) -> u32 {
     ref_val as u32
 }
 
-unsafe extern "C" fn fnIEnumCodePage_Clone(
+unsafe extern "system" fn fnIEnumCodePage_Clone(
     iface: *mut IEnumCodePage,
     ppEnum: *mut *mut IEnumCodePage,
 ) -> HRESULT {
@@ -3626,7 +3647,7 @@ unsafe extern "C" fn fnIEnumCodePage_Clone(
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn fnIEnumCodePage_Next(
+unsafe extern "system" fn fnIEnumCodePage_Next(
     iface: *mut IEnumCodePage,
     celt: u32,
     rgelt: *mut MIMECPINFO,
@@ -3673,14 +3694,16 @@ unsafe extern "C" fn fnIEnumCodePage_Next(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIEnumCodePage_Reset(iface: *mut IEnumCodePage) -> HRESULT {
+pub unsafe extern "system" fn fnIEnumCodePage_Reset(
+    iface: *mut IEnumCodePage) -> HRESULT {
     let This: *mut EnumCodePage_impl = impl_from_IEnumCodePage(iface);
     TRACE!(b"%p\n\0".as_ptr() as *const i8, This);
     (*This).pos = 0;
     0 // S_OK
 }
 
-unsafe extern "C" fn fnIEnumCodePage_Skip(iface: *mut IEnumCodePage, celt: u32) -> i32 {
+unsafe extern "system" fn fnIEnumCodePage_Skip(
+    iface: *mut IEnumCodePage, celt: u32) -> i32 {
     unsafe {
         let This = impl_from_IEnumCodePage(iface);
         TRACE!(b"%p %u\n\0".as_ptr() as *const i8, This, celt);
@@ -3692,7 +3715,7 @@ unsafe extern "C" fn fnIEnumCodePage_Skip(iface: *mut IEnumCodePage, celt: u32) 
     }
 }
 
-unsafe extern "C" fn fnIEnumScript_QueryInterface(
+unsafe extern "system" fn fnIEnumScript_QueryInterface(
     iface: *mut IEnumScript,
     riid: *const GUID,
     ppvObject: *mut *mut core::ffi::c_void,
@@ -3714,12 +3737,14 @@ unsafe extern "C" fn fnIEnumScript_QueryInterface(
     E_NOINTERFACE
 }
 
-unsafe extern "C" fn fnIEnumScript_AddRef(iface: *mut IEnumScript) -> u32 {
+unsafe extern "system" fn fnIEnumScript_AddRef(
+    iface: *mut IEnumScript) -> u32 {
     let This = impl_from_IEnumScript(iface);
     InterlockedIncrement(&raw mut (*This).ref_) as u32
 }
 
-unsafe extern "C" fn fnIEnumScript_Release(iface: *mut IEnumScript) -> u32 {
+unsafe extern "system" fn fnIEnumScript_Release(
+    iface: *mut IEnumScript) -> u32 {
     let This: *mut EnumScript_impl = impl_from_IEnumScript(iface);
     let ref_: u32 = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as u32;
 
@@ -3733,7 +3758,7 @@ unsafe extern "C" fn fnIEnumScript_Release(iface: *mut IEnumScript) -> u32 {
     ref_
 }
 
-unsafe extern "C" fn fnIEnumScript_Clone(
+unsafe extern "system" fn fnIEnumScript_Clone(
     iface: *mut IEnumScript,
     ppEnum: *mut *mut IEnumScript,
 ) -> HRESULT {
@@ -3743,7 +3768,7 @@ unsafe extern "C" fn fnIEnumScript_Clone(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIEnumScript_Next(
+pub unsafe extern "system" fn fnIEnumScript_Next(
     iface: *mut IEnumScript,
     celt: u32,
     rgelt: *mut SCRIPTINFO,
@@ -3780,7 +3805,7 @@ pub unsafe extern "C" fn fnIEnumScript_Next(
     0 /* S_OK */
 }
 
-unsafe extern "C" fn fnIEnumScript_Reset(
+unsafe extern "system" fn fnIEnumScript_Reset(
     iface: *mut IEnumScript,
 ) -> HRESULT {
     let This = impl_from_IEnumScript(iface);
@@ -3794,7 +3819,7 @@ unsafe extern "C" fn fnIEnumScript_Reset(
     return 0; // S_OK
 }
 
-unsafe extern "C" fn fnIEnumScript_Skip(
+unsafe extern "system" fn fnIEnumScript_Skip(
     iface: *mut IEnumScript,
     celt: u32,
 ) -> i32 {
@@ -3807,7 +3832,7 @@ unsafe extern "C" fn fnIEnumScript_Skip(
     S_OK
 }
 
-unsafe extern "C" fn fnIMLangFontLink_QueryInterface(
+unsafe extern "system" fn fnIMLangFontLink_QueryInterface(
     iface: *mut IMLangFontLink,
     riid: *const IID,
     ppvObject: *mut *mut core::ffi::c_void,
@@ -3820,17 +3845,19 @@ unsafe extern "C" fn fnIMLangFontLink_QueryInterface(
     );
 }
 
-unsafe extern "C" fn fnIMLangFontLink_AddRef(iface: *mut IMLangFontLink) -> u32 {
+unsafe extern "system" fn fnIMLangFontLink_AddRef(
+    iface: *mut IMLangFontLink) -> u32 {
     let This: *mut MLang_impl = impl_from_IMLangFontLink(iface);
     IMultiLanguage3_AddRef(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface))
 }
 
-unsafe extern "C" fn fnIMLangFontLink_Release(iface: *mut IMLangFontLink) -> u32 {
+unsafe extern "system" fn fnIMLangFontLink_Release(
+    iface: *mut IMLangFontLink) -> u32 {
     let This: *mut MLang_impl = impl_from_IMLangFontLink(iface);
     return IMultiLanguage3_Release(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface));
 }
 
-unsafe extern "C" fn fnIMLangFontLink_GetCharCodePages(
+unsafe extern "system" fn fnIMLangFontLink_GetCharCodePages(
     iface: *mut IMLangFontLink,
     ch_src: u16,
     codepages: *mut u32,
@@ -3843,7 +3870,7 @@ unsafe extern "C" fn fnIMLangFontLink_GetCharCodePages(
     )
 }
 
-unsafe extern "C" fn fnIMLangFontLink_GetStrCodePages(
+unsafe extern "system" fn fnIMLangFontLink_GetStrCodePages(
     iface: *mut IMLangFontLink,
     src: *const u16,
     src_len: i32,
@@ -3862,7 +3889,7 @@ unsafe extern "C" fn fnIMLangFontLink_GetStrCodePages(
     );
 }
 
-unsafe extern "C" fn fnIMLangFontLink_CodePageToCodePages(
+unsafe extern "system" fn fnIMLangFontLink_CodePageToCodePages(
     iface: *mut IMLangFontLink,
     codepage: u32,
     codepages: *mut u32,
@@ -3875,7 +3902,7 @@ unsafe extern "C" fn fnIMLangFontLink_CodePageToCodePages(
     );
 }
 
-unsafe extern "C" fn fnIMLangFontLink_CodePagesToCodePage(
+unsafe extern "system" fn fnIMLangFontLink_CodePagesToCodePage(
     iface: *mut IMLangFontLink,
     codepages: u32,
     def_codepage: u32,
@@ -3890,7 +3917,7 @@ unsafe extern "C" fn fnIMLangFontLink_CodePagesToCodePage(
     );
 }
 
-unsafe extern "C" fn fnIMLangFontLink_GetFontCodePages(
+unsafe extern "system" fn fnIMLangFontLink_GetFontCodePages(
     iface: *mut IMLangFontLink,
     hdc: HDC,
     hfont: HFONT,
@@ -3905,7 +3932,7 @@ unsafe extern "C" fn fnIMLangFontLink_GetFontCodePages(
     );
 }
 
-unsafe extern "C" fn fnIMultiLanguage_QueryInterface(
+unsafe extern "system" fn fnIMultiLanguage_QueryInterface(
     iface: *mut IMultiLanguage,
     riid: *const IID,
     obj: *mut *mut core::ffi::c_void,
@@ -3918,17 +3945,19 @@ unsafe extern "C" fn fnIMultiLanguage_QueryInterface(
     )
 }
 
-unsafe extern "C" fn fnIMultiLanguage_AddRef(iface: *mut IMultiLanguage) -> u32 {
+unsafe extern "system" fn fnIMultiLanguage_AddRef(
+    iface: *mut IMultiLanguage) -> u32 {
     let This = impl_from_IMultiLanguage(iface);
     return IMultiLanguage3_AddRef(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface));
 }
 
-unsafe extern "C" fn fnIMultiLanguage_Release(iface: *mut IMultiLanguage) -> u32 {
+unsafe extern "system" fn fnIMultiLanguage_Release(
+    iface: *mut IMultiLanguage) -> u32 {
     let This = impl_from_IMultiLanguage(iface);
     return IMultiLanguage3_Release(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface));
 }
 
-unsafe extern "C" fn fnIMultiLanguage_GetNumberOfCodePageInfo(
+unsafe extern "system" fn fnIMultiLanguage_GetNumberOfCodePageInfo(
     iface: *mut IMultiLanguage,
     cp: *mut UINT,
 ) -> HRESULT {
@@ -3944,7 +3973,7 @@ unsafe extern "C" fn fnIMultiLanguage_GetNumberOfCodePageInfo(
     )
 }
 
-unsafe extern "C" fn fnIMultiLanguage_GetFamilyCodePage(
+unsafe extern "system" fn fnIMultiLanguage_GetFamilyCodePage(
     iface: *mut IMultiLanguage,
     cp: u32,
     family_cp: *mut u32,
@@ -3956,7 +3985,7 @@ unsafe extern "C" fn fnIMultiLanguage_GetFamilyCodePage(
     IMultiLanguage3_GetFamilyCodePage(iface_ptr, cp, family_cp)
 }
 
-unsafe extern "C" fn fnIMultiLanguage_IsConvertible(
+unsafe extern "system" fn fnIMultiLanguage_IsConvertible(
     iface: *mut IMultiLanguage,
     src_enc: u32,
     dst_enc: u32,
@@ -3965,7 +3994,7 @@ unsafe extern "C" fn fnIMultiLanguage_IsConvertible(
     return IMultiLanguage3_IsConvertible(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface), src_enc, dst_enc);
 }
 
-unsafe extern "C" fn fnIMultiLanguage_ConvertString(
+unsafe extern "system" fn fnIMultiLanguage_ConvertString(
     iface: *mut IMultiLanguage,
     mode: *mut u32,
     src_enc: u32,
@@ -3988,7 +4017,7 @@ unsafe extern "C" fn fnIMultiLanguage_ConvertString(
     );
 }
 
-unsafe extern "C" fn fnIMultiLanguage_ConvertStringToUnicode(
+unsafe extern "system" fn fnIMultiLanguage_ConvertStringToUnicode(
     iface: *mut IMultiLanguage,
     mode: *mut DWORD,
     src_enc: DWORD,
@@ -4009,7 +4038,7 @@ unsafe extern "C" fn fnIMultiLanguage_ConvertStringToUnicode(
     );
 }
 
-unsafe extern "C" fn fnIMultiLanguage_ConvertStringFromUnicode(
+unsafe extern "system" fn fnIMultiLanguage_ConvertStringFromUnicode(
     iface: *mut IMultiLanguage,
     mode: *mut DWORD,
     encoding: DWORD,
@@ -4030,14 +4059,14 @@ unsafe extern "C" fn fnIMultiLanguage_ConvertStringFromUnicode(
     );
 }
 
-unsafe extern "C" fn fnIMultiLanguage_ConvertStringReset(
+unsafe extern "system" fn fnIMultiLanguage_ConvertStringReset(
     iface: *mut IMultiLanguage,
 ) -> HRESULT {
     let This: *mut MLang_impl = impl_from_IMultiLanguage(iface);
     IMultiLanguage3_ConvertStringReset(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface))
 }
 
-unsafe extern "C" fn fnIMultiLanguage_GetRfc1766FromLcid(
+unsafe extern "system" fn fnIMultiLanguage_GetRfc1766FromLcid(
     iface: *mut IMultiLanguage,
     lcid: LCID,
     pbstrRfc1766: *mut BSTR,
@@ -4049,7 +4078,7 @@ unsafe extern "C" fn fnIMultiLanguage_GetRfc1766FromLcid(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage_GetLcidFromRfc1766(
+unsafe extern "system" fn fnIMultiLanguage_GetLcidFromRfc1766(
     iface: *mut IMultiLanguage,
     locale: *mut LCID,
     rfc1766: BSTR,
@@ -4062,7 +4091,7 @@ unsafe extern "C" fn fnIMultiLanguage_GetLcidFromRfc1766(
     )
 }
 
-unsafe extern "C" fn fnIMultiLanguage_CreateConvertCharset(
+unsafe extern "system" fn fnIMultiLanguage_CreateConvertCharset(
     iface: *mut IMultiLanguage,
     src_cp: u32,
     dst_cp: u32,
@@ -4074,7 +4103,7 @@ unsafe extern "C" fn fnIMultiLanguage_CreateConvertCharset(
     IMultiLanguage3_CreateConvertCharset(iface3, src_cp, dst_cp, prop, convert_charset)
 }
 
-unsafe extern "C" fn fnIEnumRfc1766_QueryInterface(
+unsafe extern "system" fn fnIEnumRfc1766_QueryInterface(
     iface: *mut IEnumRfc1766,
     riid: *const GUID,
     ppvObject: *mut *mut core::ffi::c_void,
@@ -4095,12 +4124,13 @@ unsafe extern "C" fn fnIEnumRfc1766_QueryInterface(
     }
 }
 
-unsafe extern "C" fn fnIEnumRfc1766_AddRef(iface: *mut IEnumRfc1766) -> u32 {
+unsafe extern "system" fn fnIEnumRfc1766_AddRef(
+    iface: *mut IEnumRfc1766) -> u32 {
     let this = impl_from_IEnumRfc1766(iface);
     InterlockedIncrement(core::ptr::addr_of_mut!((*this).ref_)) as u32
 }
 
-unsafe extern "C" fn fnIEnumRfc1766_Release(
+unsafe extern "system" fn fnIEnumRfc1766_Release(
     iface: *mut IEnumRfc1766,
 ) -> u32 {
     let this = impl_from_IEnumRfc1766(iface);
@@ -4115,7 +4145,7 @@ unsafe extern "C" fn fnIEnumRfc1766_Release(
     return ref_count;
 }
 
-unsafe extern "C" fn fnIEnumRfc1766_Clone(
+unsafe extern "system" fn fnIEnumRfc1766_Clone(
     iface: *mut IEnumRfc1766,
     ppEnum: *mut *mut IEnumRfc1766,
 ) -> HRESULT {
@@ -4125,7 +4155,7 @@ unsafe extern "C" fn fnIEnumRfc1766_Clone(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIEnumRfc1766_Next(
+pub unsafe extern "system" fn fnIEnumRfc1766_Next(
     iface: *mut IEnumRfc1766,
     mut celt: u32,
     rgelt: *mut RFC1766INFO,
@@ -4174,7 +4204,7 @@ pub unsafe extern "C" fn fnIEnumRfc1766_Next(
     return 0; // S_OK
 }
 
-unsafe extern "C" fn fnIEnumRfc1766_Reset(
+unsafe extern "system" fn fnIEnumRfc1766_Reset(
     iface: *mut IEnumRfc1766,
 ) -> i32 {
     let This: *mut EnumRfc1766_impl = impl_from_IEnumRfc1766(iface);
@@ -4183,7 +4213,8 @@ unsafe extern "C" fn fnIEnumRfc1766_Reset(
     return 0i32;
 }
 
-unsafe extern "C" fn fnIEnumRfc1766_Skip(iface: *mut IEnumRfc1766, celt: u32) -> HRESULT {
+unsafe extern "system" fn fnIEnumRfc1766_Skip(
+    iface: *mut IEnumRfc1766, celt: u32) -> HRESULT {
     let This = impl_from_IEnumRfc1766(iface);
     // TRACE("%p %u\n", This, celt);
     if celt >= (*This).total {
@@ -4217,7 +4248,7 @@ pub unsafe extern "system" fn Rfc1766ToLcidW(pLocale: *mut u32, pszRfc1766: *con
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage_EnumRfc1766(
+unsafe extern "system" fn fnIMultiLanguage_EnumRfc1766(
     iface: *mut IMultiLanguage,
     ppEnumRfc1766: *mut *mut IEnumRfc1766,
 ) -> HRESULT {
@@ -4226,7 +4257,7 @@ unsafe extern "C" fn fnIMultiLanguage_EnumRfc1766(
     return EnumRfc1766_create(0, ppEnumRfc1766);
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_QueryInterface(
+unsafe extern "system" fn fnIMultiLanguage3_QueryInterface(
     iface: *mut IMultiLanguage3,
     riid: *const GUID,
     obj: *mut *mut core::ffi::c_void,
@@ -4261,12 +4292,14 @@ unsafe extern "C" fn fnIMultiLanguage3_QueryInterface(
     S_OK
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_AddRef(iface: *mut IMultiLanguage3) -> u32 {
+unsafe extern "system" fn fnIMultiLanguage3_AddRef(
+    iface: *mut IMultiLanguage3) -> u32 {
     let This = impl_from_IMultiLanguage3(iface);
     return InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as u32;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_Release(iface: *mut IMultiLanguage3) -> u32 {
+unsafe extern "system" fn fnIMultiLanguage3_Release(
+    iface: *mut IMultiLanguage3) -> u32 {
     let This = impl_from_IMultiLanguage3(iface);
     let ref_val = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as u32;
     TRACE!(b"(%p)->(%d)\n\0".as_ptr() as *const i8, This as *const core::ffi::c_void, ref_val as i32);
@@ -4277,7 +4310,7 @@ unsafe extern "C" fn fnIMultiLanguage3_Release(iface: *mut IMultiLanguage3) -> u
     return ref_val;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetNumberOfCodePageInfo(
+unsafe extern "system" fn fnIMultiLanguage3_GetNumberOfCodePageInfo(
     iface: *mut IMultiLanguage3,
     pcCodePage: *mut UINT,
 ) -> HRESULT {
@@ -4290,7 +4323,7 @@ unsafe extern "C" fn fnIMultiLanguage3_GetNumberOfCodePageInfo(
     return S_OK;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetCharsetInfo(
+unsafe extern "system" fn fnIMultiLanguage3_GetCharsetInfo(
     iface: *mut IMultiLanguage3,
     Charset: BSTR,
     pCharsetInfo: PMIMECSETINFO,
@@ -4367,7 +4400,7 @@ unsafe extern "C" fn fnIMultiLanguage3_GetCharsetInfo(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIMultiLanguage3_EnumRfc1766(
+pub unsafe extern "system" fn fnIMultiLanguage3_EnumRfc1766(
     iface: *mut IMultiLanguage3,
     LangId: LANGID,
     ppEnumRfc1766: *mut *mut IEnumRfc1766,
@@ -4377,7 +4410,8 @@ pub unsafe extern "C" fn fnIMultiLanguage3_EnumRfc1766(
     return EnumRfc1766_create(LangId, ppEnumRfc1766);
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetNumberOfScripts(iface: *mut IMultiLanguage3, pnScripts: *mut u32) -> i32 {
+unsafe extern "system" fn fnIMultiLanguage3_GetNumberOfScripts(
+    iface: *mut IMultiLanguage3, pnScripts: *mut u32) -> i32 {
     let This: *mut MLang_impl = impl_from_IMultiLanguage3(iface);
     TRACE!(b"%p %p\n\0".as_ptr() as *const i8, This, pnScripts);
     if pnScripts.is_null() {
@@ -4388,7 +4422,7 @@ unsafe extern "C" fn fnIMultiLanguage3_GetNumberOfScripts(iface: *mut IMultiLang
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIMultiLanguage3_EnumScripts(
+pub unsafe extern "system" fn fnIMultiLanguage3_EnumScripts(
     iface: *mut IMultiLanguage3,
     dwFlags: DWORD,
     LangId: LANGID,
@@ -4401,7 +4435,7 @@ pub unsafe extern "C" fn fnIMultiLanguage3_EnumScripts(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ValidateCodePageEx(
+unsafe extern "system" fn fnIMultiLanguage3_ValidateCodePageEx(
     iface: *mut IMultiLanguage3,
     uiCodePage: u32,
     hwnd: HWND,
@@ -4429,7 +4463,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ValidateCodePageEx(
     S_FALSE
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_DetectOutboundCodePage(
+unsafe extern "system" fn fnIMultiLanguage3_DetectOutboundCodePage(
     iface: *mut IMultiLanguage3,
     dwFlags: u32,
     lpWideCharStr: *const u16,
@@ -4463,7 +4497,7 @@ unsafe extern "C" fn fnIMultiLanguage3_DetectOutboundCodePage(
     return S_OK;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_DetectOutboundCodePageInIStream(
+unsafe extern "system" fn fnIMultiLanguage3_DetectOutboundCodePageInIStream(
     iface: *mut IMultiLanguage3,
     dwFlags: u32,
     pStrIn: *mut IStream,
@@ -4562,7 +4596,7 @@ pub unsafe extern "C" fn EnumCodePage_create(
     0 // S_OK
 }
 
-unsafe extern "C" fn fnIMultiLanguage_GetCodePageInfo(
+unsafe extern "system" fn fnIMultiLanguage_GetCodePageInfo(
     iface: *mut IMultiLanguage,
     uiCodePage: u32,
     pCodePageInfo: *mut MIMECPINFO,
@@ -4592,7 +4626,7 @@ unsafe extern "C" fn fnIMultiLanguage_GetCodePageInfo(
     return S_FALSE;
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_GetCodePageInfo(
+unsafe extern "system" fn fnIMultiLanguage3_GetCodePageInfo(
     iface: *mut IMultiLanguage3,
     uiCodePage: u32,
     LangId: u16,
@@ -4621,7 +4655,7 @@ unsafe extern "C" fn fnIMultiLanguage3_GetCodePageInfo(
     return S_FALSE;
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_QueryInterface(
+unsafe extern "system" fn fnIMLangFontLink2_QueryInterface(
     iface: *mut IMLangFontLink2,
     riid: *const GUID,
     ppvObject: *mut *mut core::ffi::c_void,
@@ -4634,17 +4668,19 @@ unsafe extern "C" fn fnIMLangFontLink2_QueryInterface(
     );
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_AddRef(iface: *mut IMLangFontLink2) -> u32 {
+unsafe extern "system" fn fnIMLangFontLink2_AddRef(
+    iface: *mut IMLangFontLink2) -> u32 {
     let This: *mut MLang_impl = impl_from_IMLangFontLink2(iface);
     IMultiLanguage3_AddRef(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface))
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_Release(iface: *mut IMLangFontLink2) -> u32 {
+unsafe extern "system" fn fnIMLangFontLink2_Release(
+    iface: *mut IMLangFontLink2) -> u32 {
     let This = impl_from_IMLangFontLink2(iface);
     IMultiLanguage3_Release(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface))
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_GetCharCodePages(
+unsafe extern "system" fn fnIMLangFontLink2_GetCharCodePages(
     iface: *mut IMLangFontLink2,
     ch_src: u16,
     ret_codepages: *mut u32,
@@ -4679,7 +4715,7 @@ unsafe extern "C" fn fnIMLangFontLink2_GetCharCodePages(
     return S_OK;
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_GetStrCodePages(
+unsafe extern "system" fn fnIMLangFontLink2_GetStrCodePages(
     iface: *mut IMLangFontLink2,
     src: *const WCHAR,
     src_len: LONG,
@@ -4738,7 +4774,8 @@ unsafe extern "C" fn fnIMLangFontLink2_GetStrCodePages(
     return S_OK;
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_CodePageToCodePages(iface: *mut IMLangFontLink2, codepage: u32, codepages: *mut u32) -> i32 {
+unsafe extern "system" fn fnIMLangFontLink2_CodePageToCodePages(
+    iface: *mut IMLangFontLink2, codepage: u32, codepages: *mut u32) -> i32 {
     let This = impl_from_IMLangFontLink2(iface);
     let mut cs: CHARSETINFO = core::mem::zeroed();
     let mut rc: i32 = 0;
@@ -4758,7 +4795,7 @@ unsafe extern "C" fn fnIMLangFontLink2_CodePageToCodePages(iface: *mut IMLangFon
     return E_FAIL;
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_CodePagesToCodePage(
+unsafe extern "system" fn fnIMLangFontLink2_CodePagesToCodePage(
     iface: *mut IMLangFontLink2,
     codepages: u32,
     def_codepage: u32,
@@ -4815,7 +4852,7 @@ unsafe extern "C" fn fnIMLangFontLink2_CodePagesToCodePage(
     }
 }
 
-unsafe extern "C" fn fnIMLangFontLink2_GetFontCodePages(
+unsafe extern "system" fn fnIMLangFontLink2_GetFontCodePages(
     iface: *mut IMLangFontLink2,
     hdc: HDC,
     hfont: HFONT,
@@ -4850,7 +4887,7 @@ unsafe extern "C" fn fnIMLangFontLink2_GetFontCodePages(
     return 0; // S_OK
 }
 
-unsafe extern "C" fn fnIMLangLineBreakConsole_QueryInterface(
+unsafe extern "system" fn fnIMLangLineBreakConsole_QueryInterface(
     iface: *mut IMLangLineBreakConsole,
     riid: *const c_void,
     ppvObject: *mut *mut c_void,
@@ -4863,19 +4900,20 @@ unsafe extern "C" fn fnIMLangLineBreakConsole_QueryInterface(
     );
 }
 
-unsafe extern "C" fn fnIMLangLineBreakConsole_AddRef(iface: *mut IMLangLineBreakConsole) -> u32 {
+unsafe extern "system" fn fnIMLangLineBreakConsole_AddRef(
+    iface: *mut IMLangLineBreakConsole) -> u32 {
     let this: *mut MLang_impl = impl_from_IMLangLineBreakConsole(iface);
     IMultiLanguage3_AddRef(core::ptr::addr_of_mut!((*this).IMultiLanguage3_iface))
 }
 
-unsafe extern "C" fn fnIMLangLineBreakConsole_Release(
+unsafe extern "system" fn fnIMLangLineBreakConsole_Release(
     iface: *mut IMLangLineBreakConsole,
 ) -> u32 {
     let This = impl_from_IMLangLineBreakConsole(iface);
     return IMultiLanguage3_Release(core::ptr::addr_of_mut!((*This).IMultiLanguage3_iface));
 }
 
-unsafe extern "C" fn MLangConvertCharset_QueryInterface(
+unsafe extern "system" fn MLangConvertCharset_QueryInterface(
     iface: *mut IMLangConvertCharset,
     riid: *const IID,
     obj: *mut *mut core::ffi::c_void,
@@ -4896,14 +4934,16 @@ unsafe extern "C" fn MLangConvertCharset_QueryInterface(
     0x80004002u32 as i32 // E_NOINTERFACE
 }
 
-unsafe extern "C" fn MLangConvertCharset_AddRef(iface: *mut IMLangConvertCharset) -> u32 {
+unsafe extern "system" fn MLangConvertCharset_AddRef(
+    iface: *mut IMLangConvertCharset) -> u32 {
     let This = impl_from_IMLangConvertCharset(iface);
     let ref_val = InterlockedIncrement(core::ptr::addr_of_mut!((*This).ref_)) as u32;
     TRACE!(b"(%p)->(%u)\n\0".as_ptr() as *const i8, This as *const core::ffi::c_void, ref_val);
     ref_val
 }
 
-unsafe extern "C" fn MLangConvertCharset_Release(iface: *mut IMLangConvertCharset) -> u32 {
+unsafe extern "system" fn MLangConvertCharset_Release(
+    iface: *mut IMLangConvertCharset) -> u32 {
     extern "C" {
     }
     extern "system" {
@@ -4921,7 +4961,7 @@ unsafe extern "C" fn MLangConvertCharset_Release(iface: *mut IMLangConvertCharse
 }
 
 #[allow(non_snake_case)]
-unsafe extern "C" fn MLangConvertCharset_Initialize(
+unsafe extern "system" fn MLangConvertCharset_Initialize(
     iface: *mut IMLangConvertCharset,
     src_cp: u32,
     dst_cp: u32,
@@ -4947,7 +4987,7 @@ unsafe extern "C" fn MLangConvertCharset_Initialize(
     }
 }
 
-unsafe extern "C" fn MLangConvertCharset_GetSourceCodePage(
+unsafe extern "system" fn MLangConvertCharset_GetSourceCodePage(
     iface: *mut IMLangConvertCharset,
     src_cp: *mut u32,
 ) -> i32 {
@@ -4962,7 +5002,8 @@ unsafe extern "C" fn MLangConvertCharset_GetSourceCodePage(
     return S_OK;
 }
 
-unsafe extern "C" fn MLangConvertCharset_GetDestinationCodePage(iface: *mut IMLangConvertCharset, dst_cp: *mut u32) -> i32 {
+unsafe extern "system" fn MLangConvertCharset_GetDestinationCodePage(
+    iface: *mut IMLangConvertCharset, dst_cp: *mut u32) -> i32 {
     let this = impl_from_IMLangConvertCharset(iface);
     TRACE!(b"(%p)->(%p)\n\0".as_ptr() as *const i8, this as *const core::ffi::c_void, dst_cp as *const core::ffi::c_void);
     if dst_cp.is_null() {
@@ -4972,13 +5013,14 @@ unsafe extern "C" fn MLangConvertCharset_GetDestinationCodePage(iface: *mut IMLa
     return 0;
 }
 
-unsafe extern "C" fn MLangConvertCharset_GetProperty(iface: *mut IMLangConvertCharset, prop: *mut DWORD) -> HRESULT {
+unsafe extern "system" fn MLangConvertCharset_GetProperty(
+    iface: *mut IMLangConvertCharset, prop: *mut DWORD) -> HRESULT {
     let This = impl_from_IMLangConvertCharset(iface);
     FIXME(b"(%p)->(%p): stub\n\0".as_ptr() as *const i8, This as *mut core::ffi::c_void, prop as *mut core::ffi::c_void);
     return E_NOTIMPL;
 }
 
-unsafe extern "C" fn MLangConvertCharset_DoConversion(
+unsafe extern "system" fn MLangConvertCharset_DoConversion(
     iface: *mut IMLangConvertCharset,
     src: *mut u8,
     src_size: *mut u32,
@@ -5111,7 +5153,7 @@ unsafe extern "C" fn ConvertJapaneseUnicodeToJIS(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_CreateConvertCharset(
+unsafe extern "system" fn fnIMultiLanguage3_CreateConvertCharset(
     iface: *mut IMultiLanguage3,
     src_cp: u32,
     dst_cp: u32,
@@ -5133,7 +5175,7 @@ unsafe extern "C" fn fnIMultiLanguage3_CreateConvertCharset(
     return ((*vtbl).Initialize)(this, src_cp, dst_cp, prop);
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_IsConvertible(
+unsafe extern "system" fn fnIMultiLanguage3_IsConvertible(
     iface: *mut IMultiLanguage3,
     dwSrcEncoding: u32,
     dwDstEncoding: u32,
@@ -5163,7 +5205,7 @@ pub unsafe extern "system" fn Rfc1766ToLcidA(lcid: *mut LCID, rfc1766A: LPCSTR) 
     Rfc1766ToLcidW(lcid, rfc1766W.as_ptr())
 }
 
-unsafe extern "C" fn fnIMultiLanguage_EnumCodePages(
+unsafe extern "system" fn fnIMultiLanguage_EnumCodePages(
     iface: *mut IMultiLanguage,
     grfFlags: DWORD,
     ppEnumCodePage: *mut *mut IEnumCodePage,
@@ -5173,7 +5215,7 @@ unsafe extern "C" fn fnIMultiLanguage_EnumCodePages(
     return EnumCodePage_create(This, grfFlags, 0, ppEnumCodePage);
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_EnumCodePages(
+unsafe extern "system" fn fnIMultiLanguage3_EnumCodePages(
     iface: *mut IMultiLanguage3,
     grfFlags: u32,
     LangId: u16,
@@ -5333,7 +5375,7 @@ pub unsafe extern "system" fn ConvertINetUnicodeToMultiByte(
     result
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ConvertStringToUnicode(
+unsafe extern "system" fn fnIMultiLanguage3_ConvertStringToUnicode(
     iface: *mut IMultiLanguage3,
     pdwMode: *mut u32,
     dwEncoding: u32,
@@ -5347,7 +5389,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ConvertStringToUnicode(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ConvertStringToUnicodeEx(
+unsafe extern "system" fn fnIMultiLanguage3_ConvertStringToUnicodeEx(
     iface: *mut IMultiLanguage3,
     pdwMode: *mut u32,
     dwEncoding: u32,
@@ -5376,7 +5418,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ConvertStringToUnicodeEx(
     )
 }
 
-unsafe extern "C" fn MLangConvertCharset_DoConversionToUnicode(
+unsafe extern "system" fn MLangConvertCharset_DoConversionToUnicode(
     iface: *mut IMLangConvertCharset,
     src: *mut i8,
     src_size: *mut u32,
@@ -5520,7 +5562,7 @@ pub unsafe extern "system" fn ConvertINetString(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ConvertStringFromUnicode(
+unsafe extern "system" fn fnIMultiLanguage3_ConvertStringFromUnicode(
     iface: *mut IMultiLanguage3,
     pdwMode: *mut u32,
     dwEncoding: u32,
@@ -5532,7 +5574,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ConvertStringFromUnicode(
     ConvertINetUnicodeToMultiByte(pdwMode, dwEncoding, pSrcStr, pcSrcSize as *mut i32, pDstStr as *mut u8, pcDstSize as *mut i32)
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ConvertStringFromUnicodeEx(
+unsafe extern "system" fn fnIMultiLanguage3_ConvertStringFromUnicodeEx(
     This: *mut IMultiLanguage3,
     pdwMode: *mut u32,
     dwEncoding: u32,
@@ -5547,7 +5589,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ConvertStringFromUnicodeEx(
     ConvertINetUnicodeToMultiByte(pdwMode, dwEncoding, pSrcStr, pcSrcSize as *mut i32, pDstStr as *mut u8, pcDstSize as *mut i32)
 }
 
-unsafe extern "C" fn MLangConvertCharset_DoConversionFromUnicode(
+unsafe extern "system" fn MLangConvertCharset_DoConversionFromUnicode(
     iface: *mut IMLangConvertCharset,
     src: *mut u16,
     src_size: *mut u32,
@@ -5578,7 +5620,7 @@ unsafe extern "C" fn MLangConvertCharset_DoConversionFromUnicode(
     );
 }
 
-unsafe extern "C" fn fnIMultiLanguage3_ConvertString(
+unsafe extern "system" fn fnIMultiLanguage3_ConvertString(
     iface: *mut IMultiLanguage3,
     pdwMode: *mut u32,
     dwSrcEncoding: u32,
@@ -5600,7 +5642,7 @@ unsafe extern "C" fn fnIMultiLanguage3_ConvertString(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn fnIMultiLanguage3_ConvertStringInIStream(
+pub unsafe extern "system" fn fnIMultiLanguage3_ConvertStringInIStream(
     iface: *mut IMultiLanguage3,
     pdwMode: *mut u32,
     dwFlag: u32,
@@ -5793,7 +5835,7 @@ pub unsafe extern "system" fn ConvertINetMultiByteToUnicode(
     }
 }
 
-unsafe extern "C" fn fnIMultiLanguage_GetCharsetInfo(
+unsafe extern "system" fn fnIMultiLanguage_GetCharsetInfo(
     iface: *mut IMultiLanguage,
     Charset: *mut u16,
     pCharsetInfo: *mut MIMECSETINFO,

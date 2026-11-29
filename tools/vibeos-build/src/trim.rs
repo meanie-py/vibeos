@@ -19,6 +19,12 @@
 //! unit costs at most one recompile (an sccache hit): cargo checks a unit's outputs exist
 //! before calling it fresh.
 //!
+//! * IDLE LANE CACHES: `.cache/binary-facts-rust` (vibeos-lint's content-addressed tool
+//!   output; 84G in one idle lane, 2026-11-29) and `.cache/vibeos-lint/test-target` (the
+//!   check-tooling cargo tree), each going whole once nothing in it was touched inside the
+//!   idle window. The facts cache bounds itself while in use (binary.rs `sweep_cache`); this
+//!   is for the lane that stopped using it. Both regenerate on demand.
+//!
 //! It also trims rustconv PORT STAGING caches (`~/vibeos-rust-staging/port/<stem>/target-*`):
 //! pure cargo output beside paid artifacts that are FILES (state.json, banked fixes,
 //! responses) and are never planned.
@@ -36,6 +42,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Cargo target roots inside a worktree (the non-build-* half of prune's reldirs).
 pub const TARGET_RELDIRS: [&str; 2] = ["sdk/lib/rust/target", "ntoskrnl/rust-kernel-target"];
+/// Per-worktree caches that go whole when idle (see IDLE LANE CACHES above).
+pub const IDLE_CACHE_RELDIRS: [&str; 2] =
+    [".cache/binary-facts-rust", ".cache/vibeos-lint/test-target"];
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 // The fingerprint fields that make two units DIFFERENT things rather than versions of one.
 // Left out on purpose: rustc, deps, rustflags, config, local — exactly what changes when a
@@ -67,6 +76,7 @@ pub struct TrimPlan {
     pub adhoc_dirs: usize,
     pub dead_targets: usize,
     pub retired_dirs: usize,
+    pub idle_caches: usize,
 }
 impl TrimPlan {
     pub fn total(&self) -> u64 {
@@ -79,6 +89,7 @@ impl TrimPlan {
             "adhoc_dirs": self.adhoc_dirs,
             "dead_targets": self.dead_targets,
             "retired_dirs": self.retired_dirs,
+            "idle_caches": self.idle_caches,
             "total": self.total(),
         })
     }
@@ -101,6 +112,7 @@ impl TrimPlan {
             adhoc_dirs: n("adhoc_dirs"),
             dead_targets: n("dead_targets"),
             retired_dirs: n("retired_dirs"),
+            idle_caches: n("idle_caches"),
         })
     }
 }
@@ -201,6 +213,27 @@ fn newest_mtime(path: &Path) -> io::Result<f64> {
     })?;
     Ok(best)
 }
+/// Whether anything at or below `path` was touched at or after `cutoff`, stopping at the
+/// first such entry: a cache in use answers after a handful of stats instead of walking
+/// all of its (up to ~10^6) records.
+fn touched_since(path: &Path, cutoff: f64) -> io::Result<bool> {
+    if mtime(&fs::symlink_metadata(path)?) >= cutoff {
+        return Ok(true);
+    }
+    const FOUND: &str = "touched_since: found";
+    let r = each_below(path, &mut |p| match fs::symlink_metadata(p) {
+        Ok(m) if mtime(&m) >= cutoff => Err(io::Error::other(FOUND)),
+        Ok(_) => Ok(()),
+        Err(e) if not_found(&e) => Ok(()),
+        Err(e) => Err(e),
+    });
+    match r {
+        Ok(()) => Ok(false),
+        Err(e) if e.to_string() == FOUND => Ok(true),
+        Err(e) => Err(e),
+    }
+}
+
 /// Idle for at least `seconds`; a candidate that vanished is not idle.
 fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
     match newest_mtime(path) {
@@ -524,7 +557,70 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
         plan.paths.push((d, sz));
         plan.retired_dirs += 1;
     }
+    // Last guard, over every class: nothing a linked output still names as an input goes.
+    // A warm ninja never reruns cargo for an up-to-date cell, so nothing re-stamps the
+    // body shard it was built from, and ninja does not track the cargo depfile either:
+    // after a six-day fleet park the post-build trim retired shards that
+    // build-i386/base/system/services/services.exe.d still listed, and every later smoke of
+    // that tree refused its media as unverifiable (batch 207, 2026-11-28).
+    for rel in IDLE_CACHE_RELDIRS {
+        let d = worktree.join(rel);
+        let cutoff = now - idle_hours * 3600.0;
+        let idle = match touched_since(&d, cutoff) {
+            Ok(t) => !t,
+            Err(e) if not_found(&e) => false,
+            Err(e) => return Err(e.into()),
+        };
+        if real_dir(&d) && idle {
+            let sz = size(&d)?;
+            plan.paths.push((d, sz));
+            plan.idle_caches += 1;
+        }
+    }
+    let linked = linked_inputs(worktree);
+    plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
     Ok(plan)
+}
+
+/// Cargo-target paths that the cargo link depfiles in this worktree's build dirs
+/// (`<out>.d` / `<out>.cargo.d`, written by add_cargo_module) list as inputs, mapped back to
+/// this worktree (they may be spelled at the canonical /tmp/vibeos mount).
+pub fn linked_inputs(worktree: &Path) -> BTreeSet<PathBuf> {
+    let mut out = BTreeSet::new();
+    for arch in ARCHES {
+        let build = worktree.join(format!("build-{arch}"));
+        let _ = each_below(&build, &mut |p| {
+            if !name_of(p).ends_with(".d") {
+                return Ok(());
+            }
+            let Ok(m) = fs::symlink_metadata(p) else {
+                return Ok(());
+            };
+            if !m.is_file() || m.len() > 16 << 20 {
+                return Ok(());
+            }
+            let Ok(text) = fs::read_to_string(p) else {
+                return Ok(());
+            };
+            for word in text.split_whitespace() {
+                let word = word.trim_end_matches(':');
+                for rel in TARGET_RELDIRS {
+                    if let Some(i) = word.find(&format!("/{rel}/")) {
+                        out.insert(worktree.join(&word[i + 1..]));
+                    }
+                }
+            }
+            Ok(())
+        });
+    }
+    out
+}
+/// Whether `path` is one of `inputs` or contains one.
+fn names_an_input(inputs: &BTreeSet<PathBuf>, path: &Path) -> bool {
+    inputs
+        .range(path.to_path_buf()..)
+        .next()
+        .is_some_and(|i| i.starts_with(path))
 }
 
 /// rustconv `port`'s shared state root (RUSTCONV_PORT_STATE overrides).
@@ -641,6 +737,79 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn an_idle_lanes_caches_go_whole_and_a_used_one_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let facts = wt.join(".cache/binary-facts-rust");
+        let tests = wt.join(".cache/vibeos-lint/test-target/debug");
+        fs::create_dir_all(&facts).unwrap();
+        fs::create_dir_all(&tests).unwrap();
+        fs::write(facts.join("k.json.zst"), b"0123456789").unwrap();
+        fs::write(tests.join("x"), b"abc").unwrap();
+        fs::write(wt.join(".cache/vibeos-lint/scan.sqlite3"), b"db").unwrap();
+        let now = now() + 3.0 * 86400.0; // everything is three days old
+        let plan = plan_worktree(wt, now, 24.0).unwrap();
+        assert_eq!(plan.idle_caches, 2);
+        let mut paths: Vec<_> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+        paths.sort();
+        assert_eq!(
+            paths,
+            vec![facts.clone(), wt.join(".cache/vibeos-lint/test-target")]
+        );
+        // a record used just now (a cache hit refreshes it) keeps the whole cache
+        let f = fs::File::options()
+            .write(true)
+            .open(facts.join("k.json.zst"))
+            .unwrap();
+        f.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(now))
+            .unwrap();
+        let plan = plan_worktree(wt, now, 24.0).unwrap();
+        assert_eq!(plan.idle_caches, 1, "the facts cache is in use");
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 1);
+    }
+
+    #[test]
+    fn a_shard_a_linked_output_still_names_is_never_planned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        let target = wt.join("sdk/lib/rust/target");
+        let old = 10.0 * 24.0 * 3600.0;
+        let mut shards = vec![];
+        for n in 0..2 {
+            let s = target.join(format!(
+                "body-storage-v1-i386-{:016x}-{n}-rustlib",
+                0xabcu64
+            ));
+            fs::create_dir_all(s.join("i686-pc-windows-gnu/release/build/stub-1/out")).unwrap();
+            fs::write(
+                s.join("i686-pc-windows-gnu/release/build/stub-1/out/s.rs"),
+                "",
+            )
+            .unwrap();
+            fs::write(s.join(".body-storage.lock"), "").unwrap();
+            shards.push(s);
+        }
+        let services = wt.join("build-i386/base/system/services");
+        fs::create_dir_all(&services).unwrap();
+        // Spelled at the canonical mount, as the build writes it.
+        fs::write(
+            services.join("services.exe.d"),
+            format!(
+                "base/system/services/services.exe: /tmp/vibeos/sdk/lib/rust/target/{}/i686-pc-windows-gnu/release/build/stub-1/out/s.rs \\\n /tmp/vibeos/sdk/x.rs\n",
+                name_of(&shards[0])
+            ),
+        )
+        .unwrap();
+        let plan = plan_worktree(wt, now() + old, 24.0).unwrap();
+        let going: Vec<_> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+        assert!(!going.contains(&shards[0]), "{going:?}");
+        assert!(
+            going.contains(&shards[1]),
+            "the unreferenced idle shard still goes: {going:?}"
+        );
+    }
 
     #[test]
     fn apply_never_deletes_through_a_symlink_out_of_root() {

@@ -42,8 +42,6 @@ use crate::srblib::{SrbGetSenseInfoBuffer, SrbGetSenseInfoBufferLength, SrbSetSc
 use crate::glue::{_PREDICT_FAILURE_METHOD_FailurePredictionNone};
 
 extern "C" {
-    fn TracePrint(Level: ULONG, Flags: ULONG, Format: PCCHAR, ...);
-    fn StorDebugPrint(Level: ULONG, Flags: ULONG, Format: PCCHAR, ...);
     
     fn CountOfSetBitsUChar(val: UCHAR) -> UCHAR;
     fn RtlULongAdd(augend: ULONG, addend: ULONG, result: *mut ULONG) -> NTSTATUS;
@@ -57,38 +55,13 @@ extern "C" {
     // Etw APIs
     fn EventDescCreate(EventDescriptor: PVOID, Id: u16, Version: u8, Channel: u8, Level: u8, Task: u16, Opcode: u8, Keyword: u64);
     // Debug string functions (debug-only no-ops in practice)
-    fn DBGGETSRBSTATUSSTR(Srb: PVOID) -> PCCHAR;
-    fn DBGGETSENSECODESTR(Srb: PVOID) -> PCCHAR;
-    fn DBGGETADSENSECODESTR(Srb: PVOID) -> PCCHAR;
-    fn DBGGETADSENSEQUALIFIERSTR(Srb: PVOID) -> PCCHAR;
     // ClasspMediaChangeRegistryCallBack
     #[link_name = "ClassAcquireRemoveLock"]
     fn ClassAcquireRemoveLockR(DeviceObject: PDEVICE_OBJECT, Tag: PIRP) -> ULONG;
     // ClasspMediaChangeRegistryCallBack is NTAPI (stdcall) — declared in a separate
     // extern "system" block below so the reference matches class_part_d's stdcall definition.
-    fn PORT_ALLOCATED_SENSE_EX(
-        fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION,
-        Srb: PSTORAGE_REQUEST_BLOCK_HEADER,
-    ) -> BOOLEAN;
-    fn FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(
-        fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION,
-        Srb: PSTORAGE_REQUEST_BLOCK_HEADER,
-    );
 }
 unsafe extern "system" {
-    fn KeSetCoalescableTimer( Timer: *mut KTIMER, DueTime: LARGE_INTEGER, Period: ULONG, TolerableDelay: ULONG, Dpc: PKDPC, );
-    fn PoRegisterPowerSettingCallback(
-        DeviceObject: PDEVICE_OBJECT,
-        SettingGuid: *const GUID,
-        Callback: ::core::option::Option<unsafe extern "system" fn(
-            SettingGuid: *const GUID,
-            Value: PVOID,
-            ValueLength: ULONG,
-            Context: PVOID,
-        ) -> NTSTATUS>,
-        Context: PVOID,
-        Handle: *mut PVOID,
-    ) -> NTSTATUS;
     fn EtwWrite(RegHandle: u64, EventDescriptor: PCEVENT_DESCRIPTOR, ActivityId: *const GUID, UserDataCount: ULONG, UserData: PVOID);
 }
 
@@ -190,6 +163,7 @@ pub static mut StoragePredictFailureEventGuid: GUID = _GUID {
 // here split-brained against power.rs's writes (screen-off never seen). Import it.
 use crate::types::ClasspScreenOff;
 use ntkrnl_sys::ddk::RtlAssert;
+use crate::ddk_shims::{DBGGETADSENSECODESTR, DBGGETADSENSEQUALIFIERSTR, DBGGETSENSECODESTR, DBGGETSRBSTATUSSTR, FREE_PORT_ALLOCATED_SENSE_BUFFER_EX, PORT_ALLOCATED_SENSE_EX, ScsiGetSenseKeyAndCodes};
 
 pub static mut BreakOnMcnDisable: ULONG = FALSE as ULONG;
 
@@ -890,8 +864,8 @@ pub unsafe extern "system" fn ClasspMediaChangeDetectionCompletion(
     }
 
     // Free port-allocated sense buffer
-    if PORT_ALLOCATED_SENSE_EX(fdoExtension, Srb) != 0 {
-        FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension, Srb);
+    if PORT_ALLOCATED_SENSE_EX(fdoExtension.cast(), Srb.cast()) != 0 {
+        FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExtension.cast(), Srb.cast());
     }
 
     // Remember the IRP and SRB for next time
@@ -2051,7 +2025,7 @@ pub unsafe extern "system" fn ClassInitializeMediaChangeDetection(
     );
     if disabledForBadHardware != 0 {
         StorDebugPrint(
-            4u32,
+            4,
             TRACE_FLAG_MCN,
             b"ClassInitializeMCN: Disabled due to hardwarelimitations for this device\0"
                 .as_ptr() as PCCHAR,
@@ -2064,7 +2038,7 @@ pub unsafe extern "system" fn ClassInitializeMediaChangeDetection(
         core::ptr::addr_of_mut!((*driverExtension).RegistryPath),
     );
     StorDebugPrint(
-        4u32,
+        4,
         TRACE_FLAG_MCN,
         b"ClassInitializeMCN: Class    MCN is %s\n\0".as_ptr() as PCCHAR,
         if disabled != 0 {
@@ -2078,13 +2052,13 @@ pub unsafe extern "system" fn ClassInitializeMediaChangeDetection(
         ClasspMediaChangeDeviceInstanceOverride(FdoExtension, &raw mut instanceOverride);
     if !(status >= 0) {
         StorDebugPrint(
-            4u32,
+            4,
             TRACE_FLAG_MCN,
             b"ClassInitializeMCN: Instance using default\n\0".as_ptr() as PCCHAR,
         );
     } else {
         StorDebugPrint(
-            4u32,
+            4,
             TRACE_FLAG_MCN,
             b"ClassInitializeMCN: Instance override: %s MCN\n\0".as_ptr() as PCCHAR,
             if instanceOverride != 0 {
@@ -2097,7 +2071,7 @@ pub unsafe extern "system" fn ClassInitializeMediaChangeDetection(
     }
 
     StorDebugPrint(
-        4u32,
+        4,
         TRACE_FLAG_MCN,
         b"ClassInitializeMCN: Instance MCN is %s\n\0".as_ptr() as PCCHAR,
         if disabled != 0 {
@@ -2660,7 +2634,7 @@ pub unsafe extern "system" fn ClassEnableMediaChangeDetection(
 
     if info.is_null() {
         StorDebugPrint(
-            4u32,
+            4,
             TRACE_FLAG_MCN,
             b"ClassEnableMediaChangeDetection: not initialized\n\0".as_ptr() as PCCHAR,
         );
@@ -2690,7 +2664,7 @@ pub unsafe extern "system" fn ClassEnableMediaChangeDetection(
     }
 
     StorDebugPrint(
-        4u32,
+        4,
         TRACE_FLAG_MCN,
         b"ClassEnableMediaChangeDetection: Disable count reduced to %d - \0".as_ptr() as PCCHAR,
         (*info).MediaChangeDetectionDisableCount,
@@ -2700,13 +2674,13 @@ pub unsafe extern "system" fn ClassEnableMediaChangeDetection(
         ClasspInternalSetMediaChangeState(FdoExtension, MediaUnknown, 0u8);
         ClassResetMediaChangeTimer(FdoExtension);
         StorDebugPrint(
-            4u32,
+            4,
             TRACE_FLAG_MCN,
             b"MCD is enabled\n\0".as_ptr() as PCCHAR,
         );
     } else {
         StorDebugPrint(
-            4u32,
+            4,
             TRACE_FLAG_MCN,
             b"MCD still disabled\n\0".as_ptr() as PCCHAR,
         );
@@ -2928,7 +2902,7 @@ pub unsafe extern "system" fn ClasspTimerTick(
                             } else {
                                 ClassAcquireRemoveLock(
                                     (*fdo_extension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject,
-                                    work_item as *mut core::ffi::c_void as PIRP,
+                                    (work_item as *mut core::ffi::c_void as PIRP).cast(),
                                 );
                                 IoQueueWorkItem(
                                     work_item,
@@ -3501,14 +3475,4 @@ extern "fastcall" {
 extern "C" {
     pub fn InterlockedExchange(Target: *mut LONG, Value: LONG) -> LONG;
     pub fn InterlockedDecrement(Addend: *mut LONG) -> LONG;
-}
-extern "system" {
-    fn ScsiGetSenseKeyAndCodes(
-        SenseInfoBuffer: PVOID,
-        SenseInfoBufferLength: u8,
-        Options: ULONG,
-        SenseKey: *mut u8,
-        AdditionalSenseCode: *mut u8,
-        AdditionalSenseCodeQualifier: *mut u8,
-    ) -> BOOLEAN;
 }

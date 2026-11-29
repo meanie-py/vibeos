@@ -8,10 +8,8 @@ use core::ffi::c_void;
 //   #define UNIMPLEMENTED DbgPrint("(%s:%i) WIN32K: %s UNIMPLEMENTED\n",
 //                                  __FILE__, __LINE__, __FUNCTION__ )
 // Each translated stub expands it inline as a `DbgPrint(...)` call (see below).
-// The `pub const UNIMPLEMENTED: () = ();` token below preserves one
-// LLM-emitted bare `UNIMPLEMENTED;` statement (NtGdiEngDeletePath) without
-// needing a textual rewrite.
-pub const UNIMPLEMENTED: () = ();
+// NtGdiEngDeletePath's bare `UNIMPLEMENTED;` evaluated a `()` const and printed
+// nothing (path_statements); it is expanded like the rest now.
 
 // DbgPrint is cdecl variadic (ntddk @ varargs DbgPrint). win32k-sys does
 // not re-export it (bindgen scope), so declare it directly here.
@@ -251,7 +249,12 @@ pub unsafe extern "system" fn NtGdiEngDeleteClip(
 pub unsafe extern "system" fn NtGdiEngDeletePath(
     _ppo: *mut PATHOBJ
 ) -> NTSTATUS {
-    UNIMPLEMENTED;
+    DbgPrint(
+        b"(%s:%i) WIN32K: %s UNIMPLEMENTED\n\0".as_ptr() as PCHAR,
+        b"umpdstubs.c\0".as_ptr() as PCHAR,
+        line!() as i32,
+        b"NtGdiEngDeletePath\0".as_ptr() as PCHAR,
+    );
     STATUS_NOT_IMPLEMENTED
 }
 #[no_mangle]

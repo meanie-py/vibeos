@@ -17,16 +17,17 @@ Two VMs over one disk image:
 2. The disk alone. It boots FreeLdr from the MBR, runs the second (GUI) stage, reboots
    on its own, and comes up to Explorer. This VM allows reboots, so the stage is one
    serial stream across every boot, and the reboot count is checked.
-3. Opt-in (VIBEOS_INSTALL_PERSIST=1), inside stage 2, a third boot: the installed disk
+3. Inside stage 2, a third boot (VIBEOS_INSTALL_PERSIST=0 skips it): the installed disk
    is the one place the registry outlives a boot, so it carries `sysfbprobe persist`.
    Between the stages the harness puts the probe
    in ReactOS\\bin and points regtest.cmd (which unattend.inf's [GuiRunOnce] runs on the
    first desktop) at it. The probe disables the idle root sysfb instance through setupapi
    and reboots cleanly; on the third boot the device must come up disabled
    (CM_PROB_DISABLED, CONFIGFLAG_DISABLED kept), and the probe enables it and reports.
-   Opt-in until it passes: as of 2026-11-22 the probe's wait for pending device installs
-   times out on the installed system (umpnpmgr never starts installing; see the lane doc
-   docs/engineering/active-lanes/msvcrt-from-pieces-plan.md, RESUME HERE).
+   On by default since it first passed from a full install (2026-11-28,
+   20261128-233912-8zudaB). Before that it found an installed system that never installed
+   a device and a disable that lasted one boot (roadmap bug registry, "Installed system
+   never installed a device").
 
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
 itself (an mkisofs over the same build tree, a minute or two), so the CD can never be
@@ -87,8 +88,8 @@ _EXPLORER = "[EXPLORER] _tWinMain entered"
 _PERSIST_DONE = "[SYSFBPROBE] done VERDICT="
 _PERSIST_PASS = "[SYSFBPROBE] done VERDICT=PASS"
 _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
-# Stage 3 runs only when asked: see the module docstring.
-_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST") == "1"
+# Stage 3 runs unless VIBEOS_INSTALL_PERSIST=0: see the module docstring.
+_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0"
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
 

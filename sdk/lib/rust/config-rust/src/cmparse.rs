@@ -764,7 +764,7 @@ unsafe fn CmpDoOpen(
             return STATUS_INSUFFICIENT_RESOURCES;
         }
     } else {
-        if (((*Node).Flags & 0x0010) != 0) && ((Attributes & 0x00000100) == 0) {
+        if (((*Node).Flags & crate::cmapi::KEY_SYM_LINK as u16) != 0) && ((Attributes & 0x00000100) == 0) { // OBJ_OPENLINK
             Kcb = CmpCreateKeyControlBlock(
                 Hive,
                 Cell,

@@ -56,8 +56,8 @@ pub unsafe extern "system" fn MiInitializeDriverLargePageList() {
         return;
     }
 
-    let mut p = MmLargePageDriverBuffer.as_ptr();
-    let pp = MmLargePageDriverBuffer.as_ptr().add((MmLargePageDriverBufferLength as usize) / core::mem::size_of::<WCHAR>());
+    let mut p = (*&raw const MmLargePageDriverBuffer).as_ptr();
+    let pp = (*&raw const MmLargePageDriverBuffer).as_ptr().add((MmLargePageDriverBufferLength as usize) / core::mem::size_of::<WCHAR>());
 
     while p < pp {
         let ch = *p;

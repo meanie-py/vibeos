@@ -40,6 +40,16 @@ static DWORD WINAPI opted_out(LPVOID unused)
     return 0;
 }
 
+static LONG CALLBACK on_invalid_handle(EXCEPTION_POINTERS *ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode != (DWORD)0xC0000008L) /* STATUS_INVALID_HANDLE */
+        return EXCEPTION_CONTINUE_SEARCH;
+    check("CloseHandle(bad handle) raised STATUS_INVALID_HANDLE", TRUE, 0, TRUE, 0);
+    printf("[ACGPROBE] done VERDICT=%s\n", fails ? "FAIL" : "PASS");
+    fflush(stdout);
+    ExitProcess(fails ? 1 : 0);
+}
+
 int main(void)
 {
     HMODULE k32 = GetModuleHandleA("kernel32.dll");
@@ -50,6 +60,15 @@ int main(void)
         printf("[ACGPROBE] missing exports\n[ACGPROBE] done VERDICT=FAIL\n");
         return 1;
     }
+
+    /* ProcessMitigationOptionsMask (5): the supported creation-time mitigation bits.
+     * Chrome CHECKs this call before every sandboxed launch (sandbox quest, step 5). */
+    ULONG64 mask[3] = { ~0ull, ~0ull, ~0ull };
+    BOOL mok = get_mit(GetCurrentProcess(), 5, mask, 2 * sizeof(ULONG64));
+    printf("[ACGPROBE] OptionsMask = 0x%llx 0x%llx\n", mask[0], mask[1]);
+    check("GetProcessMitigationPolicy(OptionsMask, 16 bytes)", mok, GetLastError(), TRUE, 0);
+    mok = get_mit(GetCurrentProcess(), 5, mask, 12);
+    check("GetProcessMitigationPolicy(OptionsMask, 12 bytes) refused", mok, GetLastError(), FALSE, ERROR_INVALID_PARAMETER);
 
     /* Before: executable memory is allowed. */
     void *before = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -95,6 +114,26 @@ int main(void)
     p = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
     check("main thread (not opted out) still blocked", p != NULL, GetLastError(), FALSE, ERROR_DYNAMIC_CODE_BLOCKED);
 
+    /* A restriction nothing enforces yet (ProcessSignaturePolicy, MicrosoftSignedOnly):
+     * accepted, logged NOT ENFORCED on the debug port, and reported OFF by a query. */
+    DWORD sig = 0x1;
+    ok = set_mit(8, &sig, sizeof sig);
+    check("SetProcessMitigationPolicy(Signature) accepted (not enforced)", ok, GetLastError(), TRUE, 0);
+    got = 0xffffffff;
+    ok = get_mit(GetCurrentProcess(), 8, &got, sizeof got);
+    check("GetProcessMitigationPolicy(Signature) reports it off", ok && got == 0, GetLastError(), TRUE, 0);
+
+    /* Strict handle checks (policy 3), last: a reference to a bad handle must now RAISE
+     * STATUS_INVALID_HANDLE. The vectored handler reports and ends the probe. */
+    DWORD strict = 0x1 | 0x2; /* RaiseExceptionOnInvalidHandleReference | Permanent */
+    ok = set_mit(3, &strict, sizeof strict);
+    check("SetProcessMitigationPolicy(StrictHandleCheck)", ok, GetLastError(), TRUE, 0);
+    got = 0;
+    ok = get_mit(GetCurrentProcess(), 3, &got, sizeof got);
+    check("GetProcessMitigationPolicy reports StrictHandleCheck", ok && (got & 3) == 3, GetLastError(), TRUE, 0);
+    AddVectoredExceptionHandler(1, on_invalid_handle);
+    CloseHandle((HANDLE)(ULONG_PTR)0x7ff0);
+    check("CloseHandle(bad handle) raised STATUS_INVALID_HANDLE", FALSE, 0, TRUE, 0);
     printf("[ACGPROBE] done VERDICT=%s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

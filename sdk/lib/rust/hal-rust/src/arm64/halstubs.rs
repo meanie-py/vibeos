@@ -918,7 +918,19 @@ pub unsafe extern "system" fn HalTranslateBusAddress(
 ) -> ddk::BOOLEAN {
     unsafe {
         if !TranslatedAddress.is_null() {
-            core::ptr::write_unaligned(core::ptr::addr_of_mut!((*TranslatedAddress).QuadPart), BusAddress.QuadPart);
+            let mut translated = BusAddress.QuadPart;
+            // A PCI I/O port (AddressSpace 1) is a byte in the host bridge's PIO window:
+            // translate it to that physical address, still in I/O space, so
+            // READ_PORT_* can find it. Everything else is identity-mapped.
+            if InterfaceType == ddk::_INTERFACE_TYPE_PCIBus
+                && !AddressSpace.is_null()
+                && core::ptr::read_unaligned(AddressSpace) == 1
+            {
+                if let Some(cpu) = crate::arm64::pio::translate(BusAddress.QuadPart as u64) {
+                    translated = cpu as i64;
+                }
+            }
+            core::ptr::write_unaligned(core::ptr::addr_of_mut!((*TranslatedAddress).QuadPart), translated);
         }
     }
 
@@ -1593,19 +1605,27 @@ pub unsafe extern "system" fn ExTryToAcquireFastMutex(FastMutex: ddk::PFAST_MUTE
     FALSE
 }
 
+/// A port address as READ_PORT_*/WRITE_PORT_* get it: a translated PCI I/O port is
+/// a physical address in a host bridge's PIO window, reached through the window's
+/// mapping (pio.rs); any other address is a VA the driver mapped itself.
+#[inline(always)]
+fn pio_port<T>(Port: *mut T) -> *mut T {
+    crate::arm64::pio::resolve(Port as usize) as *mut T
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn READ_PORT_UCHAR(Port: ddk::PUCHAR) -> ddk::UCHAR {
-    unsafe { core::ptr::read_volatile(Port) }
+    unsafe { core::ptr::read_volatile(pio_port(Port)) }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn READ_PORT_USHORT(Port: ddk::PUSHORT) -> ddk::USHORT {
-    unsafe { core::ptr::read_volatile(Port) }
+    unsafe { core::ptr::read_volatile(pio_port(Port)) }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn READ_PORT_ULONG(Port: ddk::PULONG) -> ddk::ULONG {
-    unsafe { core::ptr::read_volatile(Port) }
+    unsafe { core::ptr::read_volatile(pio_port(Port)) }
 }
 
 #[unsafe(no_mangle)]
@@ -1616,7 +1636,7 @@ pub unsafe extern "system" fn READ_PORT_BUFFER_UCHAR(
 ) {
     unsafe {
         for i in 0..Count as usize {
-            core::ptr::write(Buffer.add(i), core::ptr::read_volatile(Port));
+            core::ptr::write(Buffer.add(i), core::ptr::read_volatile(pio_port(Port)));
         }
     }
 }
@@ -1629,7 +1649,7 @@ pub unsafe extern "system" fn READ_PORT_BUFFER_USHORT(
 ) {
     unsafe {
         for i in 0..Count as usize {
-            core::ptr::write(Buffer.add(i), core::ptr::read_volatile(Port));
+            core::ptr::write(Buffer.add(i), core::ptr::read_volatile(pio_port(Port)));
         }
     }
 }
@@ -1642,7 +1662,7 @@ pub unsafe extern "system" fn READ_PORT_BUFFER_ULONG(
 ) {
     unsafe {
         for i in 0..Count as usize {
-            core::ptr::write(Buffer.add(i), core::ptr::read_volatile(Port));
+            core::ptr::write(Buffer.add(i), core::ptr::read_volatile(pio_port(Port)));
         }
     }
 }
@@ -1650,21 +1670,21 @@ pub unsafe extern "system" fn READ_PORT_BUFFER_ULONG(
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn WRITE_PORT_UCHAR(Port: ddk::PUCHAR, Value: ddk::UCHAR) {
     unsafe {
-        core::ptr::write_volatile(Port, Value);
+        core::ptr::write_volatile(pio_port(Port), Value);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn WRITE_PORT_USHORT(Port: ddk::PUSHORT, Value: ddk::USHORT) {
     unsafe {
-        core::ptr::write_volatile(Port, Value);
+        core::ptr::write_volatile(pio_port(Port), Value);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn WRITE_PORT_ULONG(Port: ddk::PULONG, Value: ddk::ULONG) {
     unsafe {
-        core::ptr::write_volatile(Port, Value);
+        core::ptr::write_volatile(pio_port(Port), Value);
     }
 }
 
@@ -1676,7 +1696,7 @@ pub unsafe extern "system" fn WRITE_PORT_BUFFER_UCHAR(
 ) {
     unsafe {
         for i in 0..Count as usize {
-            core::ptr::write_volatile(Port, core::ptr::read(Buffer.add(i)));
+            core::ptr::write_volatile(pio_port(Port), core::ptr::read(Buffer.add(i)));
         }
     }
 }
@@ -1689,7 +1709,7 @@ pub unsafe extern "system" fn WRITE_PORT_BUFFER_USHORT(
 ) {
     unsafe {
         for i in 0..Count as usize {
-            core::ptr::write_volatile(Port, core::ptr::read(Buffer.add(i)));
+            core::ptr::write_volatile(pio_port(Port), core::ptr::read(Buffer.add(i)));
         }
     }
 }
@@ -1702,7 +1722,7 @@ pub unsafe extern "system" fn WRITE_PORT_BUFFER_ULONG(
 ) {
     unsafe {
         for i in 0..Count as usize {
-            core::ptr::write_volatile(Port, core::ptr::read(Buffer.add(i)));
+            core::ptr::write_volatile(pio_port(Port), core::ptr::read(Buffer.add(i)));
         }
     }
 }

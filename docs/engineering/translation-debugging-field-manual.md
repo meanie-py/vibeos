@@ -4218,6 +4218,18 @@ proceed. And `verify_constants`' curated ~25 headers are too narrow for a genera
 `cmdata.h` and `ntoskrnl/include/internal/cm.h` own the registry's own flag families, so a
 repo-wide `#define` index (dropping any name with two *different* values) backs it now.
 
+**One inside a HELPER, so every caller inherited it.** pnpmgr's `PiSetDevNodeProblem` and
+`PiClearDevNodeProblem` (devnode.rs) set and cleared `Flags & 0x00000800`, which is
+`DNF_NON_STOPPED_REBALANCE`. The C's `DNF_HAS_PROBLEM` is `0x2000`, and devaction.rs and
+plugplay.rs both named it correctly. So no device node with a problem ever carried the flag:
+`DN_HAS_PROBLEM` was never reported, the state machine treated problem nodes as healthy, and
+an enable of a node disabled at boot went straight to START with `Problem` still 22. Every
+caller looked right, so the bug was visible only in the two-line helper and its comments.
+Found by the install smoke's persist stage (2026-11-28). **Gated:**
+`scan_flag_word_raw_hex` now also covers a generic `Flags`/`UserFlags` behind a `…Node`
+receiver (DEVICE_NODE, CM_KEY_NODE); its first sweep found five more, all of them correct values,
+and they now use the constant names.
+
 ### A named SLOT index spelled as a literal picks another component's slot
 `GetThreadConsoleDesktop` read `Process->ServerData[1]` for consrv's per-process data; the C
 says `ConsoleGetPerProcessData()`, i.e. `ServerData[CONSRV_SERVERDLL_INDEX]` = **2**. Slot 1
@@ -14799,6 +14811,17 @@ keeps a second normal APC out, while special APCs still run inside a normal rout
 stored in the wrong place. `[IO-STRANDED]` (iomgr `IofCallDriver`) now names any driver whose
 final status leaves its own completion APC queued.
 
+### A port-I/O PCI device on arm64 binds, then never answers
+Symptom: the driver loads and START fails on its first register read (AC97: `PrimaryCodecReady
+timed out!`), while the same device works on x86. Cause: arm64 has no I/O instructions; the
+host bridge decodes a window of memory as I/O space (QEMU virt: 64 KiB at `0x3eff0000`), and a
+port BAR is meaningful only translated into it. Fix: `hal-rust/src/arm64/pio.rs` reads the window
+from the host bridge's `_CRS` (Address Space descriptor, ResourceType 1, `_TRA` = CPU base);
+`HalTranslateBusAddress` puts the port there and `READ_PORT_*` maps it. Trap on the way: QEMU
+writes the bridge's `_HID` as the *string* `"PNP0A08"`, not an EISAID. The HAL's
+`[ACPI] DSDT PCI0 _HID PNP0A08` log line prints both forms the same way, so a matcher for only
+one looks right in the log and finds nothing.
+
 ## WoW64 / FEX: 32↔64 divergences
 
 Every entry here is one shape: **a size, offset or index that differs between guest and host.**
@@ -16224,6 +16247,15 @@ introduced at any heap exit — it is an external stray write.**
   §9.89 handshake bug, which has the same last-line: **that** one prints `connect result=1053`
   when the 30 s elapses and the box keeps running; a stall with **no** `result=` line at all, and
   every other subsystem's serial stopping within a few lines of it, is a whole-machine freeze.
+- **A modrun `TIMEOUT` stack names the stuck CALL SITE: read it before theorizing about which
+  call hung.** The `stack +0x… <probe>.exe+0xNNNN` slots are return addresses. Disassemble the
+  staged probe (`llvm-objdump -d tools/payloads/modrun/probes/<probe>-<arch>.exe`) and the
+  `callq` just before that address is the call the thread never came back from. Slots that point
+  outside `.text` are stale data (a string a `printf` was just handed is a clue, too). The KS
+  "refused create never returns" bug lived for three weeks as a theory about the refused create.
+  Its stack said `+0x3e2b`, the *next* `KsCreatePin` on the bridge pin, where portcls ran
+  `while(TRUE)`. A C `while(TRUE)` / `KeBugCheck(0)` on "unexpected" input is a hang that user
+  mode can reach.
 - **The smoke `full.log` is a TRUNCATED TAIL** (~140 lines). For a full capture read
   `qemu/<arch>-uefi_smoke_live.log`. This cost ~6 build cycles once.
 - **Read `summary.json`, don't scrape stdout**, and never pipe `vibeos-cli` through `| tail` (it
@@ -16687,6 +16719,27 @@ writable VARS pflash must be **qcow2** for QMP `savevm` to work. **Re-run `ninja
 touching the loader** — the El Torito entry folds in `uefildr`.
 
 ---
+
+### A named lock holder is a victim: a client waits on a single worker it has also blocked
+
+**Symptom.** A user-mode critical-section deadlock that names its owner (dhcpcsvc's
+ApiLock, held across `send_discover` for minutes), about 1 Chrome-payload boot in 3, and
+from the same moment the network stack prints nothing more.
+
+**Cause.** The holder was waiting on a send that only netstack's one engine worker
+completes, and the worker was stuck elsewhere: AFD's `AfdGetSockName` holds a socket's FCB
+lock while it waits synchronously for `TDI_QUERY_ADDRESS_INFO`, which netstack queued to that
+same worker; the worker, completing another IRP of that socket, ran AFD's completion
+routine, which blocked on the FCB lock. ABBA between a client lock and a worker, with
+everything else that needed the worker as collateral. Real tcpip answers the query in its
+dispatch, so AFD's C never meets this.
+
+**Fix.** A synchronous request a client makes under its own lock must not hop to a worker
+that also runs that client's completions: answer it in the dispatch (netstack now publishes
+endpoints for `tdidev` to answer from). Finding it took a watchdog, because a wedged worker
+cannot report itself: `[NETSTACK] worker STALLED ... in complete IRP` (heartbeat + phase,
+`netstack-rust/src/watch.rs`). When a deadlock report names a holder, ask what the holder is
+waiting FOR before reading its own code.
 
 ## Harness flakes, contention & host starvation
 

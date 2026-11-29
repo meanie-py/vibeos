@@ -442,11 +442,31 @@ FlagInfo DeadFlagCalculationEliminination::Classify(IROp_Header* IROp) {
   FEX_UNREACHABLE;
 }
 
+// VIBEOS PATCH (keep dead guest loads): a guest memory load is observable even when
+// nothing reads its value, because it can fault. On Windows a stack grows only when
+// something touches its guard page, and the compiler's stack probe (___chkstk_ms)
+// does that with `test reg,(reg)`, whose flags the next instruction overwrites:
+// dropping those loads let a probed frame's first real access land pages below the
+// guard, an access violation (appstorm64's sampler thread, a 138 KB frame).
+static bool IsGuestMemoryLoad(IROps Op) {
+  switch (Op) {
+  case OP_LOADMEM:
+  case OP_LOADMEMTSO:
+  case OP_LOADMEMX87SVEOPTPREDICATE:
+  case OP_VLOADVECTORMASKED:
+  case OP_VLOADVECTORGATHERMASKED:
+  case OP_VLOADVECTORGATHERMASKEDQPS:
+  case OP_VLOADVECTORELEMENT:
+  case OP_VLOADNONTEMPORAL: return true;
+  default: return false;
+  }
+}
+
 // General purpose dead code elimination. Returns whether flag handling should
 // be skipped (because it was removed or could not possibly affect flags).
 bool DeadFlagCalculationEliminination::EliminateDeadCode(IREmitter* IREmit, Ref CodeNode, IROp_Header* IROp) {
   // Can't remove anything used or with side effects.
-  if (CodeNode->GetUses() > 0 || IR::HasSideEffects(IROp->Op)) {
+  if (CodeNode->GetUses() > 0 || IR::HasSideEffects(IROp->Op) || IsGuestMemoryLoad(IROp->Op)) {
     return false;
   }
 

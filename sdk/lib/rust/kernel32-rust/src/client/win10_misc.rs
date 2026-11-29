@@ -734,12 +734,13 @@ struct MitigationPolicyInformation {
 }
 const PROCESS_MITIGATION_POLICY_CLASS: u32 = 52;
 const PROCESS_DYNAMIC_CODE_POLICY: i32 = 2;
+const PROCESS_STRICT_HANDLE_CHECK_POLICY: i32 = 3;
 
 fn mitigation_policy_size(policy: i32) -> Option<usize> {
     match policy {
         0 => Some(8),
-        // ProcessMitigationOptionsMask is a 3x ULONG64 blob handled by NtSetInformationProcess
-        // only; Windows rejects it here.
+        // ProcessMitigationOptionsMask: queried in GetProcessMitigationPolicy (8/16/24 bytes);
+        // SetProcessMitigationPolicy rejects it, as Windows does.
         5 => None,
         1..=18 => Some(4),
         _ => None,
@@ -753,9 +754,16 @@ pub unsafe extern "system" fn GetProcessMitigationPolicy(
     lpBuffer: PVOID,
     dwLength: SIZE_T,
 ) -> BOOL {
-    let size = match mitigation_policy_size(Policy) {
-        Some(s) => s,
-        None => {
+    // ProcessMitigationOptionsMask: the PROCESS_CREATION_MITIGATION_POLICY_* bits this system
+    // honours in PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, one ULONG64 per Windows generation
+    // (8 bytes Win8, 16 Win10, 24 later). Chrome ANDs its child's creation flags with it and
+    // CHECKs the call succeeds (sandbox quest, step 5). CreateProcess here accepts that
+    // attribute but applies none of it, so the honest mask is empty (the zero-fill below): a
+    // caller then knows no creation-time mitigation took effect, rather than believing one did.
+    let size = match (Policy, mitigation_policy_size(Policy)) {
+        (5, _) if matches!(dwLength, 8 | 16 | 24) => dwLength as usize,
+        (_, Some(s)) => s,
+        _ => {
             SetLastError(ERROR_INVALID_PARAMETER_);
             return FALSE;
         }
@@ -780,7 +788,7 @@ pub unsafe extern "system" fn GetProcessMitigationPolicy(
     }
 
     ptr::write_bytes(lpBuffer as *mut u8, 0, size);
-    if Policy == PROCESS_DYNAMIC_CODE_POLICY {
+    if Policy == PROCESS_DYNAMIC_CODE_POLICY || Policy == PROCESS_STRICT_HANDLE_CHECK_POLICY {
         let mut info = MitigationPolicyInformation { Policy, Flags: 0 };
         let status = NtQueryInformationProcess(
             hProcess,
@@ -845,27 +853,17 @@ pub unsafe extern "system" fn SetProcessMitigationPolicy(
         SetLastError(ERROR_NOT_SUPPORTED_);
         return FALSE;
     }
-    // The dynamic-code policy (ACG) is enforced by the kernel (ps-rust mitigation.rs).
-    if Policy == PROCESS_DYNAMIC_CODE_POLICY {
-        let mut info = MitigationPolicyInformation { Policy, Flags: ptr::read(lpBuffer as *const u32) };
-        let status = NtSetInformationProcess(
-            NtCurrentProcess(),
-            PROCESS_MITIGATION_POLICY_CLASS as _,
-            &mut info as *mut _ as PVOID,
-            size_of::<MitigationPolicyInformation>() as ULONG,
-        );
-        if !NT_SUCCESS(status) {
-            BaseSetLastNTError(status);
-            return FALSE;
-        }
-        return TRUE;
-    }
-    // Every other class is a one-DWORD flag set that turns restrictions on. A request that
-    // turns nothing on matches the state Get reports, so it is accepted as a no-op; a
-    // request for a restriction cannot be honoured and is refused rather than pretended.
-    let flags = ptr::read(lpBuffer as *const u32);
-    if flags != 0 {
-        SetLastError(ERROR_NOT_SUPPORTED_);
+    // Every policy is the kernel's (ps-rust mitigation.rs): ACG and strict handle checks
+    // are enforced; the rest are accepted there loudly marked NOT ENFORCED.
+    let mut info = MitigationPolicyInformation { Policy, Flags: ptr::read(lpBuffer as *const u32) };
+    let status = NtSetInformationProcess(
+        NtCurrentProcess(),
+        PROCESS_MITIGATION_POLICY_CLASS as _,
+        &mut info as *mut _ as PVOID,
+        size_of::<MitigationPolicyInformation>() as ULONG,
+    );
+    if !NT_SUCCESS(status) {
+        BaseSetLastNTError(status);
         return FALSE;
     }
     TRUE

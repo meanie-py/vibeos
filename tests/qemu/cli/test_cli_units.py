@@ -3226,6 +3226,23 @@ def _gate_args(**kw):
     return Namespace(**base)
 
 
+@pytest.fixture(autouse=True)
+def _fex_ladder_rides_fake_smoke(monkeypatch):
+    """A 3-arch gate also runs the `ladder:arm64-fex` lane, whose real leaf builds FEX and
+    masters media. Route it through whatever `_smoke_once` the test installed, as lane
+    `arm64-fex`, so a `_fake_smoke` mapping can name it like any other lane."""
+    monkeypatch.setattr(
+        gate_mod,
+        "_fex_ladder_once",
+        lambda repo, root, extra: gate_mod._smoke_once(repo, "arm64-fex", root, extra),
+    )
+    monkeypatch.setattr(
+        gate_mod,
+        "_fex_media_once",
+        lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
+    )
+
+
 def _fake_smoke(mapping):
     """Return a stand-in for gate._smoke_once. `mapping[arch]` is a list of
     per-attempt verdicts, e.g. ['KNOWN_FLAKE', 'OK']. Attempt index derives from
@@ -3302,6 +3319,129 @@ def test_a_gate_without_amd64_does_not_boot_bios(tmp_path, monkeypatch):
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
     assert gate_mod.gate(_gate_args(arches="arm64"), tmp_path) == 0
     assert not any(k.startswith("amd64-bios:") for k in fake.calls), fake.calls
+
+
+def _gate_stages(tmp_path):
+    (summary,) = tmp_path.glob("*-gate-*/summary.json")
+    return {s["name"]: s for s in json.loads(summary.read_text())["stages"]}
+
+
+def test_a_full_gate_runs_the_arm64_fex_ladder_and_a_red_there_is_a_red_gate(tmp_path, monkeypatch):
+    """The plain arm64 ladder skips on media without FEX guests, which is how an arm64 FEX
+    x64 regression landed green (batch 179). A full gate runs `ladder:arm64-fex` on its own
+    FEX media with --ladder, and its verdict counts like any smoke lane's."""
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    fake_calls = []
+    fake = _fake_smoke({"arm64-fex": ["BUGCHECK"]})
+
+    def smoke(repo, arch, root, extra):
+        fake_calls.append((arch, list(extra)))
+        return fake(repo, arch, root, extra)
+
+    monkeypatch.setattr(gate_mod, "_smoke_once", smoke)
+    assert gate_mod.gate(_gate_args(), tmp_path) != 0
+    assert ("arm64-fex", ["--no-net", "--smp", "2", "--ladder"]) in fake_calls, fake_calls
+    assert _gate_stages(tmp_path)["ladder:arm64-fex"]["status"] == "fail"
+
+
+def test_the_arm64_fex_ladder_retries_with_ladder_still_on(tmp_path, monkeypatch):
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    extras = []
+    fake = _fake_smoke({"arm64-fex": ["KNOWN_FLAKE", "OK"]})
+
+    def smoke(repo, arch, root, extra):
+        if arch == "arm64-fex":
+            extras.append(list(extra))
+        return fake(repo, arch, root, extra)
+
+    monkeypatch.setattr(gate_mod, "_smoke_once", smoke)
+    assert gate_mod.gate(_gate_args(), tmp_path) == 0
+    assert len(extras) == 2 and all("--ladder" in e for e in extras), extras
+
+
+def test_the_arm64_fex_ladder_is_red_not_skipped_when_a_build_it_needs_failed(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        gate_mod,
+        "_build_once",
+        lambda repo, run, arch, args, **kw: {
+            "arch": arch,
+            "ok": arch != "i386",
+            "exit": 0 if arch != "i386" else 1,
+            "seconds": 0.01,
+        },
+    )
+    fake = _fake_smoke({})
+    monkeypatch.setattr(gate_mod, "_smoke_once", fake)
+    assert gate_mod.gate(_gate_args(no_build=False), tmp_path) == 1
+    assert not any(k.startswith("arm64-fex:") for k in fake.calls), fake.calls
+    stage = _gate_stages(tmp_path)["ladder:arm64-fex"]
+    assert stage["status"] == "fail" and "build:i386" in stage["detail"], stage
+
+
+def test_a_fex_media_failure_is_a_red_ladder_and_never_boots(tmp_path, monkeypatch):
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        gate_mod,
+        "_fex_media_once",
+        lambda repo, root: {
+            "arch": "arm64-fex",
+            "ok": False,
+            "classification": "FEX_MEDIA_FAIL",
+            "retryable": False,
+            "exit": 1,
+            "seconds": 0.0,
+            "salient": "fex-media: refusing to master incomplete FEX media",
+        },
+    )
+    fake = _fake_smoke({})
+    monkeypatch.setattr(gate_mod, "_smoke_once", fake)
+    assert gate_mod.gate(_gate_args(), tmp_path) == 1
+    assert not any(k.startswith("arm64-fex:") for k in fake.calls), fake.calls
+    stage = _gate_stages(tmp_path)["ladder:arm64-fex"]
+    assert stage["status"] == "fail" and "FEX_MEDIA_FAIL" in stage["detail"], stage
+
+
+def test_the_deferred_source_lint_waits_for_the_fex_media_build(tmp_path, monkeypatch):
+    """The FEX media step builds build-fex-arm64/ at the repo root, which the deferred source
+    lint walks; batch 210's first try ran them together and the walk tripped over a CMake
+    scratch dir being deleted. It must wait for the media step like it waits for builds."""
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    order = []
+
+    def media(repo, root):
+        order.append("media")
+        return {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0}
+
+    def lint(repo, lane, root):
+        order.append(f"lint:{lane}")
+        return {"ok": True, "exit": 0, "seconds": 0.0}
+
+    monkeypatch.setattr(gate_mod, "_fex_media_once", media)
+    monkeypatch.setattr(gate_mod, "_lint_once", lint)
+    for name in ("_cohab_once", "_difftest_once"):
+        monkeypatch.setattr(gate_mod, name, lambda *a, **k: {"ok": True, "exit": 0, "seconds": 0.0})
+    monkeypatch.setattr(
+        gate_mod, "_tooling_once", lambda *a, **k: {"ok": True, "exit": 0, "seconds": 0.0}
+    )
+    monkeypatch.setattr(gate_mod, "_smoke_once", _fake_smoke({}))
+    gate_mod.gate(_gate_args(no_lint=False), tmp_path)
+    assert "media" in order and "lint:source-deferred" in order, order
+    assert order.index("media") < order.index("lint:source-deferred"), order
+
+
+def test_a_partial_gate_says_it_did_not_run_the_arm64_fex_ladder(tmp_path, monkeypatch):
+    """Partial gates never stamp, so the FEX ladder (which needs all three builds) is a
+    visible skip there, never silently absent."""
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    fake = _fake_smoke({})
+    monkeypatch.setattr(gate_mod, "_smoke_once", fake)
+    assert gate_mod.gate(_gate_args(arches="arm64"), tmp_path) == 0
+    assert not any(k.startswith("arm64-fex:") for k in fake.calls), fake.calls
+    stage = _gate_stages(tmp_path)["ladder:arm64-fex"]
+    assert stage["status"] == "skip" and "partial gate" in stage["detail"], stage
 
 
 def test_gate_flake_recovers_on_retry(tmp_path, monkeypatch):

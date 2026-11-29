@@ -9,22 +9,6 @@ use core::ffi::c_void;
 // here to the unprefixed name the original C uses.
 pub use ntkrnl_sys::ddk::_CONFIGURATION_TYPE_MultiFunctionAdapter as MultiFunctionAdapter;
 
-extern "C" {
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
-    fn FrLdrHeapAlloc(size: usize, tag: u32) -> *mut core::ffi::c_void;
-    fn FldrCreateComponentKey(
-        Parent: PCONFIGURATION_COMPONENT_DATA,
-        Class: u32,
-        Type: u32,
-        Flags: ULONG,
-        Key: ULONG,
-        Affinity: ULONG,
-        Identifier: PCSTR,
-        Data: PCM_PARTIAL_RESOURCE_LIST,
-        Size: ULONG,
-        ComponentKey: *mut PCONFIGURATION_COMPONENT_DATA,
-    );
-}
 
 unsafe fn FindApmBios() -> BOOLEAN {
     let mut RegsIn: REGS = core::mem::zeroed();

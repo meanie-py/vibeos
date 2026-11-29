@@ -17,9 +17,6 @@ const _O_TRUNC: i32 = 0x0200;
 const INVALID_FILE_ATTRIBUTES: DWORD = (-1i32) as DWORD;
 const INVALID_HANDLE_VALUE: HANDLE = (-1isize) as HANDLE;
 
-extern "C" {
-}
-
 extern "system" {
     fn GetProcessHeap() -> *mut core::ffi::c_void;
     fn HeapAlloc(hHeap: *mut core::ffi::c_void, dwFlags: u32, dwBytes: usize) -> *mut core::ffi::c_void;
@@ -174,15 +171,10 @@ unsafe fn file_in_list(mut pNode: *mut FILELIST, szFilename: *const i8, pOut: *m
 
 #[no_mangle]
 pub unsafe extern "system" fn Extract(dest: *mut SESSION, szCabName: *const i8) -> i32 {
-    // external declarations
+    // external declarations (the file-scope ones above cover the rest; a
+    // re-declaration here typed HeapAlloc's SIZE_T dwBytes as u32)
     extern "system" {
-        fn GetFileAttributesA(lpFileName: *const i8) -> u32;
         fn GetLastError() -> u32;
-        fn GetProcessHeap() -> *mut core::ffi::c_void;
-        fn HeapAlloc(hHeap: *mut core::ffi::c_void, dwFlags: u32, dwBytes: u32) -> *mut core::ffi::c_void;
-        fn HeapFree(hHeap: *mut core::ffi::c_void, dwFlags: u32, lpMem: *mut core::ffi::c_void) -> i32;
-        fn lstrcpyA(lpString1: *mut i8, lpString2: *const i8) -> *mut i8;
-        fn lstrlenA(lpString: *const i8) -> i32;
     }
     extern "C" {
         fn FDICreate(
@@ -207,8 +199,6 @@ pub unsafe extern "system" fn Extract(dest: *mut SESSION, szCabName: *const i8) 
         ) -> i32;
         fn FDIDestroy(hfdi: *mut core::ffi::c_void) -> i32;
         fn debugstr_a(s: *const i8) -> *const i8;
-        fn strrchr(s: *const i8, c: i32) -> *mut i8;
-        fn strlen(s: *const i8) -> u32;
         fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
         fn HRESULT_FROM_WIN32(error: u32) -> i32;
         // mem_alloc/mem_free/fdi_* and fdi_notify_extract are defined locally in
@@ -255,7 +245,7 @@ pub unsafe extern "system" fn Extract(dest: *mut SESSION, szCabName: *const i8) 
         }
 
         // split the cabinet name into path + name
-        str = HeapAlloc(GetProcessHeap(), 0, (lstrlenA(szCabName) + 1) as u32) as *mut i8;
+        str = HeapAlloc(GetProcessHeap(), 0, (lstrlenA(szCabName) + 1) as usize) as *mut i8;
         if str.is_null() {
             res = E_OUTOFMEMORY;
             break 'end;

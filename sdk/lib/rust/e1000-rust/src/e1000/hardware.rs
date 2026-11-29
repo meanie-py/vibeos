@@ -684,9 +684,11 @@ pub unsafe extern "system" fn NICUpdateMulticastList(Adapter: PE1000_ADAPTER) ->
     // FIXME: Use 'Adapter->MulticastListSize'? Check the datasheet
     n = 0 as UINT;
     while n < MAXIMUM_MULTICAST_ADDRESSES as UINT {
-        let mut Ral: ULONG = *(core::ptr::addr_of_mut!((*Adapter).MulticastList[n as usize].MacAddress) as *mut ULONG);
-        let mut Rah: ULONG = *((core::ptr::addr_of_mut!((*Adapter).MulticastList[n as usize].MacAddress) as *mut UCHAR)
-            .offset((4) as isize) as *mut USHORT) as ULONG;
+        // A 6-byte MacAddress is only byte-aligned: read its words unaligned (the C's
+        // `*(PULONG)` relies on x86 tolerating it; Rust's UB check panics on it).
+        let mac = core::ptr::addr_of!((*Adapter).MulticastList[n as usize].MacAddress) as *const UCHAR;
+        let mut Ral: ULONG = core::ptr::read_unaligned(mac as *const ULONG);
+        let mut Rah: ULONG = core::ptr::read_unaligned(mac.add(4) as *const USHORT) as ULONG;
 
         if Rah != 0 || Ral != 0 {
             Rah |= (E1000_RAH_AV) as ULONG;

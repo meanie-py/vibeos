@@ -298,21 +298,14 @@ pub unsafe extern "C" fn MachVideoPutChar(
     (MachVtbl.VideoPutChar.unwrap())(Ch, Attr, X, Y)
 }
 
-extern "C" {
-    fn DbgPrint(fmt: *const i8, ...) -> i32;
-}
 
 extern "C" {
     fn READ_PORT_UCHAR(Port: PUCHAR) -> UCHAR;
     fn WRITE_PORT_UCHAR(Port: PUCHAR, Value: UCHAR);
     fn StallExecutionProcessor(Microseconds: ULONG);
-    fn RtlStringCbPrintfA(dest: *mut i8, size: usize, fmt: *const i8, ...) -> i32;
-    fn FrLdrHeapAlloc(size: usize, tag: u32) -> *mut core::ffi::c_void;
-    fn FldrCreateComponentKey( parent: PCONFIGURATION_COMPONENT_DATA, class: u32, type_: u32, flags: u32, key: u32, affinity: u32, identifier: *const i8, resource_list: PCM_PARTIAL_RESOURCE_LIST, size: u32, component_key: *mut PCONFIGURATION_COMPONENT_DATA, );
     fn BiosIsVesaSupported() -> u16;
     fn BiosIsVesaDdcSupported() -> u8;
     fn BiosVesaReadEdid() -> u8;
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
     fn INT386_SUCCESS(regs: REGS) -> u8;
     fn Relocator16Boot( Regs: *mut REGS, StackSegment: u16, StackPointer: u16, CodeSegment: u16, CodePointer: u16, );
     fn PcVideoPrepareForReactOS();
@@ -350,9 +343,6 @@ extern "C" {
     static FrldrBootPartition: ULONG;
     static PcBiosDiskCount: UCHAR;
     fn memcpy(dest: *mut core::ffi::c_void, src: *const core::ffi::c_void, n: usize) -> *mut core::ffi::c_void;
-    fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
-    fn strlen(s: *const i8) -> usize;
-    fn UlongToPtr(ul: ULONG) -> *mut core::ffi::c_void;
     fn DetectBiosDisks(SystemKey: PCONFIGURATION_COMPONENT_DATA, BusKey: PCONFIGURATION_COMPONENT_DATA);
     fn FldrCreateSystemKey(SystemKey: *mut PCONFIGURATION_COMPONENT_DATA, Identifier: PCSTR);
     fn DetectPciBios(SystemKey: PCONFIGURATION_COMPONENT_DATA, BusNumber: *mut ULONG);
@@ -396,8 +386,6 @@ unsafe fn _disable() {
 extern "C" {
     // Returns the option's PCSTR (ntldropts.c). Read as a byte, an option found at an
     // address whose low byte is 0 reads "absent"; only the pointer width is safe.
-    fn NtLdrGetOption(Options: PCSTR, Name: PCSTR) -> usize;
-    fn NtLdrGetOptionEx(Options: PCSTR, Name: PCSTR, OptionLength: *mut u32) -> PCSTR;
 }
 
 // stdcall on i386 — these are stdcall in freeldr.spec / cportlib.
@@ -956,7 +944,7 @@ unsafe fn GetSerialMouseDetectionBitmap(
     let mut PortBitmap: u32;
     let mut i: u32;
 
-    if NtLdrGetOption(Options, b"FASTDETECT\0".as_ptr() as PCSTR) != 0 {
+    if !NtLdrGetOption(Options, b"FASTDETECT\0".as_ptr() as PCSTR).is_null() {
         return (1 << MAX_COM_PORTS) - 1;
     }
 
@@ -3812,3 +3800,7 @@ pub unsafe extern "C" fn PcPrepareForReactOS() {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(MachConsGetCh: unsafe extern "C" fn() -> i32);
+crate::pin_decl!(MachDiskReadLogicalSectors: unsafe extern "C" fn(UCHAR, u64, ULONG, PVOID) -> BOOLEAN);

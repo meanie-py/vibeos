@@ -54,6 +54,8 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
     let irp = irp as PIRP;
     (*irp).IoStatus.__bindgen_anon_1.Status = status;
     (*irp).IoStatus.Information = info as _;
+    let sl = ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation(irp);
+    crate::watch::routine(if sl.is_null() { 0 } else { (*sl).CompletionRoutine.map_or(0, |f| f as usize) });
     IofCompleteRequest(irp, 0);
 }
 
@@ -61,6 +63,7 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
 /// held. A no-op if the cancel routine claimed the IRP first: it has completed it, and
 /// it may already be freed, so it must not be touched.
 unsafe fn complete(irp: usize, status: NTSTATUS, info: usize) {
+    crate::watch::phase(crate::watch::Phase::Complete, irp);
     if irp == 0 || !claim(irp) {
         return;
     }
@@ -88,6 +91,77 @@ unsafe fn complete(irp: usize, status: NTSTATUS, info: usize) {
 // a pended IRP's buffer only through `with_pending`, under the same lock, so a
 // cancelled IRP's memory is never written after its completion.
 // --------------------------------------------------------------------------- #
+
+// --------------------------------------------------------------------------- #
+// getsockname without the worker. AFD's AfdGetSockName holds the socket's FCB lock while
+// it waits SYNCHRONOUSLY for TDI_QUERY_ADDRESS_INFO (afd-rust info.rs). Answered by the
+// worker, that wait deadlocked against the worker itself: completing another IRP of the
+// same socket runs AFD's completion routine, which blocks on that FCB lock, so the worker
+// never reached the query (ABBA; the dhcpcsvc ApiLock deadlock was its victim, its
+// DHCP send stranded behind the stuck worker). tcpip answers the query in its dispatch,
+// and so does netstack now: the worker publishes every live object's local endpoint here
+// at the end of each pump, with the same logic the query used, and tdidev reads it.
+// --------------------------------------------------------------------------- #
+
+struct Endpoints {
+    lock: UnsafeCell<KSPIN_LOCK>,
+    table: UnsafeCell<Vec<(u64, [u8; 4], u16)>>,
+}
+unsafe impl Sync for Endpoints {}
+
+static ENDPOINTS: Endpoints = Endpoints { lock: UnsafeCell::new(0), table: UnsafeCell::new(Vec::new()) };
+
+/// The local endpoint the worker last published for object `id` (an address or a
+/// connection), or None if the worker has not seen it yet.
+pub fn published_endpoint(id: u64) -> Option<([u8; 4], u16)> {
+    unsafe {
+        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
+        (*ENDPOINTS.table.get()).iter().find(|e| e.0 == id).map(|e| (e.1, e.2))
+    }
+}
+
+/// The local endpoint of object `id`, as getsockname reports it: a connection's socket
+/// endpoint, or before it has one, its address object's; an address object's bound ip and
+/// port (127.0.0.1 for a loopback bind, 0.0.0.0 for a wildcard one).
+fn local_endpoint(id: u64, iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) -> Option<([u8; 4], u16)> {
+    let bound = |aid: u64| state.addrs.iter().find(|a| a.id == aid).map(|a| (a.local_ip, a.local_port));
+    if let Some(c) = state.conns.iter().find(|c| c.id == id) {
+        Some(match c.handle.and_then(|h| sockets.get::<tcp::Socket>(h).local_endpoint()) {
+            Some(e) => (ip_octets(e.addr, iface), e.port),
+            None => bound(c.addr_id).unwrap_or((iface_ipv4(iface), 0)),
+        })
+    } else {
+        bound(id)
+    }
+}
+
+fn publish_one(id: u64, ip: [u8; 4], port: u16) {
+    unsafe {
+        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
+        let t = &mut *ENDPOINTS.table.get();
+        if t.len() == t.capacity() {
+            // Growing allocates; never under the spinlock. Rare: the end-of-pump publish
+            // rebuilds the table with room for every object.
+            return;
+        }
+        t.push((id, ip, port));
+    }
+}
+
+fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &TdiState) {
+    // Spare capacity lets publish_one add new addresses without allocating under the lock.
+    let mut fresh: Vec<(u64, [u8; 4], u16)> = Vec::with_capacity(state.addrs.len() + state.conns.len() + 32);
+    for id in state.addrs.iter().map(|a| a.id).chain(state.conns.iter().map(|c| c.id)) {
+        if let Some((ip, port)) = local_endpoint(id, iface, sockets, state) {
+            fresh.push((id, ip, port));
+        }
+    }
+    unsafe {
+        let _lock = SpinLockGuard::acquire(ENDPOINTS.lock.get());
+        core::mem::swap(&mut *ENDPOINTS.table.get(), &mut fresh);
+    }
+    // `fresh` (the old table) is freed here, outside the spinlock.
+}
 
 struct Pending {
     lock: UnsafeCell<KSPIN_LOCK>,
@@ -487,10 +561,38 @@ pub fn pump(iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut
     let mut cmds = Vec::new();
     drain_into(&mut cmds);
     for cmd in cmds.drain(..) {
+        // The command's discriminant, for the watchdog (crate::watch).
+        crate::watch::phase(crate::watch::Phase::Apply, cmd_kind(&cmd));
         apply(cmd, iface, sockets, state);
     }
+    crate::watch::phase(crate::watch::Phase::Bridge, 0);
     bridge(sockets, state);
     pump_icmp(sockets, state);
+    publish_endpoints(iface, sockets, state);
+}
+
+/// The command's kind for the watchdog (crate::watch): 1-based, in `Cmd`'s declaration order
+/// (1 CreateAddr, 2 CreateConn, 3 SetEvent, 4 Associate, 5 Connect, 6 Listen, 7 QueryAddress, 8 SetDefaultRoute, 9 Send, 10 Receive, 11 Disconnect, 12 SendDatagram, 13 ReceiveDatagram, 14 CloseConn, 15 CloseAddr, 16 Cancel, 17 IcmpEcho).
+fn cmd_kind(cmd: &Cmd) -> usize {
+    match cmd {
+        Cmd::CreateAddr { .. } => 1,
+        Cmd::CreateConn { .. } => 2,
+        Cmd::SetEvent { .. } => 3,
+        Cmd::Associate { .. } => 4,
+        Cmd::Connect { .. } => 5,
+        Cmd::Listen { .. } => 6,
+        Cmd::QueryAddress { .. } => 7,
+        Cmd::SetDefaultRoute { .. } => 8,
+        Cmd::Send { .. } => 9,
+        Cmd::Receive { .. } => 10,
+        Cmd::Disconnect { .. } => 11,
+        Cmd::SendDatagram { .. } => 12,
+        Cmd::ReceiveDatagram { .. } => 13,
+        Cmd::CloseConn { .. } => 14,
+        Cmd::CloseAddr { .. } => 15,
+        Cmd::Cancel { .. } => 16,
+        Cmd::IcmpEcho { .. } => 17,
+    }
 }
 
 fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, state: &mut TdiState) {
@@ -501,6 +603,11 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             // listener) left gpg-agent's 127.0.0.1:0 listener reporting port 0, so libassuan
             // wrote port 0 to the socket file and no client could reach the agent.
             let port = if port != 0 { port } else { ephemeral_port(state, id) };
+            // Published NOW, not at the end of the pump: a getsockname racing in after this
+            // pump took its inbox snapshot would otherwise go to the worker holding the FCB
+            // lock, while a receive on this address completes later in the same pump and
+            // needs that lock (the ABBA above, through a narrow window; rustconv-speedrun).
+            publish_one(id, ip, port);
             state.addrs.push(Addr {
                 id,
                 local_ip: ip,
@@ -624,17 +731,10 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             // what was bound, as Windows' getsockname does: 127.0.0.1 for a loopback bind
             // and 0.0.0.0 for a wildcard one, with the port picked at bind time. ids are
             // unique across both tables (single allocator), so a lookup miss is benign.
-            let bound = |aid: u64| state.addrs.iter().find(|a| a.id == aid).map(|a| (a.local_ip, a.local_port));
-            let (ip, port) = if let Some(c) = state.conns.iter().find(|c| c.id == id) {
-                match c.handle.and_then(|h| sockets.get::<tcp::Socket>(h).local_endpoint()) {
-                    Some(e) => (ip_octets(e.addr, iface), e.port),
-                    None => bound(c.addr_id).unwrap_or((iface_ipv4(iface), 0)),
-                }
-            } else if let Some(a) = bound(id) {
-                a
-            } else {
-                (iface_ipv4(iface), 0)
-            };
+            // Only an object the worker had not yet published gets here (tdidev answers the
+            // rest inline); a brand-new socket has no other IRP whose completion could
+            // block this one.
+            let (ip, port) = local_endpoint(id, iface, sockets, state).unwrap_or((iface_ipv4(iface), 0));
             let info = crate::tdi::TdiAddressInfo::new(ip, port);
             let need = core::mem::size_of::<crate::tdi::TdiAddressInfo>();
             if out != 0 && out_len >= need {
@@ -1096,6 +1196,7 @@ fn indicate_datagram(handler: usize, context: usize, payload: &[u8], octets: [u8
     let mut taken: u32 = 0;
     let mut irp_out: PIRP = core::ptr::null_mut();
     let f: PtdiIndReceiveDatagram = unsafe { core::mem::transmute(handler) };
+    crate::watch::phase(crate::watch::Phase::IndicateDatagram, handler);
     unsafe {
         // AFD datagram indications run at DISPATCH_LEVEL.
         let _irql = IrqlGuard::raise_to_dpc();
@@ -1449,6 +1550,7 @@ fn indicate_receive(s: &mut tcp::Socket, handler: usize, context: usize, conn_ct
                 let mut taken: u32 = 0;
                 let mut irp_out: PIRP = core::ptr::null_mut();
                 let f: PtdiIndReceive = unsafe { core::mem::transmute(handler) };
+                crate::watch::phase(crate::watch::Phase::IndicateReceive, handler);
                 let st = unsafe {
                     // AFD receive indications run at DISPATCH_LEVEL.
                     let _irql = IrqlGuard::raise_to_dpc();

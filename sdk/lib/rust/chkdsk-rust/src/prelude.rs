@@ -87,7 +87,7 @@ extern "C" {
     pub fn swprintf(buffer: *mut u16, format: *const u16, ...) -> i32; // advapi32-rust/src/misc/hwprofiles.rs
     pub fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16; // advapi32-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn SetConsoleCtrlHandler(HandlerRoutine: PHANDLER_ROUTINE, Add: ::core::ffi::c_int) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
 }
 extern "system" {

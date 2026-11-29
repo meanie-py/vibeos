@@ -3,9 +3,6 @@
 use core::ffi::c_void;
 use ntkrnl_sys::base::*;
 use crate::frldr::*;
-extern "C" {
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
-}
 
 // pcvesa.c file-local VESA_SVGA_INFO (#include <pshpack2.h> ... ; dropped by
 // rustconv). Packed-2 per the C declaration.

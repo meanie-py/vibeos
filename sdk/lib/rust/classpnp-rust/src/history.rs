@@ -1,19 +1,17 @@
 use ntkrnl_sys::rtl::*;
 use core::ffi::c_void;
 
-extern "C" {
-}
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::types::{PSRB_HISTORY, PSRB_HISTORY_ITEM, SCSI_SENSE_ERRORCODE_DESCRIPTOR_CURRENT, SCSI_SENSE_ERRORCODE_DESCRIPTOR_DEFERRED, SENSE_DATA, SRB_HISTORY, SRB_HISTORY_ITEM, _CLASS_PRIVATE_FDO_DATA, _FUNCTIONAL_DEVICE_EXTENSION, _SENSE_DATA, _SRB_HISTORY, _SRB_HISTORY_ITEM, _TRANSFER_PACKET};
 use ntkrnl_sys::ddk::{BOOLEAN, PCSTR, PVOID, UCHAR, ULONG};
 use crate::shims::*;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::driver_ddk::{DbgPrint};
+use crate::ddk_shims::{ScsiConvertToFixedSenseFormat};
 
 extern "C" {
     fn ClasspTransferPacketGetSenseInfoBuffer(Pkt: *mut _TRANSFER_PACKET) -> PVOID;
     fn ClasspTransferPacketGetSenseInfoBufferLength(Pkt: *mut _TRANSFER_PACKET) -> UCHAR;
-    fn ScsiConvertToFixedSenseFormat(DescriptorSenseData: PVOID, DescriptorSenseDataLength: UCHAR, FixedSenseData: PVOID, FixedSenseDataLength: UCHAR) -> BOOLEAN;
     fn ScsiGetTotalSenseByteCountIndicated(SenseInfoBuffer: PVOID, SenseInfoBufferLength: UCHAR, ByteCount: *mut UCHAR) -> BOOLEAN;
 }
 
@@ -117,7 +115,7 @@ pub unsafe extern "C" fn HistoryLogSendPacket(Pkt: *mut _TRANSFER_PACKET) {
     );
 
     // store tick count
-    KeQueryTickCount(&raw mut (*item).TickCountSent.QuadPart);
+    KeQueryTickCount((&raw mut (*item).TickCountSent.QuadPart).cast());
 }
 #[no_mangle]
 pub unsafe extern "C" fn HistoryLogReturnedPacket(Pkt: *mut _TRANSFER_PACKET) {
@@ -146,7 +144,7 @@ pub unsafe extern "C" fn HistoryLogReturnedPacket(Pkt: *mut _TRANSFER_PACKET) {
     let item: PSRB_HISTORY_ITEM = ((*history).History.as_mut_ptr())
         .add((*history).UsedHistoryCount as usize - 1);
 
-    KeQueryTickCount(&raw mut (*item).TickCountCompleted.QuadPart);
+    KeQueryTickCount((&raw mut (*item).TickCountCompleted.QuadPart).cast());
     (*item).SrbStatus = (*(*Pkt).Srb).SrbStatus;
 
     let mut senseInfoBuffer: PVOID = ClasspTransferPacketGetSenseInfoBuffer(Pkt);
@@ -206,12 +204,6 @@ pub unsafe extern "C" fn HistoryLogReturnedPacket(Pkt: *mut _TRANSFER_PACKET) {
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-}
 
 
 // ---- export decls forced to stdcall (real kernel export CC) ----
-extern "system" {
-    pub fn KeQueryTickCount(CurrentCount: *mut i64);
-}

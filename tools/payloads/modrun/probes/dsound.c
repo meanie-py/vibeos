@@ -546,9 +546,10 @@ int main(int argc, char **argv)
     HWND hwnd;
     HRESULT hr;
 
-    /* `ks`: only the direct KsCreatePin diagnostic. No suite case runs it: its deliberately
-     * refused create never returns, and modrun cannot reap a process stuck in the kernel, so
-     * every later case would go unrun (roadmap "Known bugs"). */
+    /* `ks`: only the direct KsCreatePin diagnostic: every pin of every render filter, plus a
+     * create the miniport must refuse. It once hung in the kernel on the wave filter's bridge
+     * pin (pin 1), which portcls' pin Init met with `while(TRUE)`; PcValidateConnectRequest
+     * now refuses any pin that is not an instantiable sink. */
     if (argc > 1 && !strcmp(argv[1], "ks"))
     {
         setvbuf(stdout, NULL, _IONBF, 0);

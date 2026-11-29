@@ -319,7 +319,7 @@ pub unsafe extern "system" fn KiSystemStartup(
     }
 
     // Set the PRCB for this Processor
-    *KiProcessorBlock.as_mut_ptr().add(Cpu as usize) = core::ptr::addr_of_mut!((*Pcr).Prcb);
+    *(*&raw mut KiProcessorBlock).as_mut_ptr().add(Cpu as usize) = core::ptr::addr_of_mut!((*Pcr).Prcb);
 
     // Save the initial thread
     let InitialThread = (*LoaderBlock).Thread as PKTHREAD;
@@ -534,7 +534,7 @@ pub unsafe extern "system" fn KiInitializeKernel(
     core::ptr::copy_nonoverlapping(
         core::ptr::addr_of!(KeServiceDescriptorTable) as *const u8,
         core::ptr::addr_of_mut!(KeServiceDescriptorTableShadow) as *mut u8,
-        core::mem::size_of_val(&KeServiceDescriptorTable),
+        core::mem::size_of_val(&*&raw const KeServiceDescriptorTable),
     );
 
     InitializeListHead(core::ptr::addr_of_mut!(KiProcessListHead));

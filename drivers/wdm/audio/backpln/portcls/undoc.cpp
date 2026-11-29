@@ -1024,5 +1024,24 @@ PcValidateConnectRequest(
     IN KSPIN_FACTORY * Factory,
     OUT PKSPIN_CONNECT * Connect)
 {
-    return KsValidateConnectRequest(Irp, Factory->PinDescriptorCount, Factory->KsPinDescriptor, Connect);
+    NTSTATUS Status;
+    PKSPIN_DESCRIPTOR Descriptor;
+
+    Status = KsValidateConnectRequest(Irp, Factory->PinDescriptorCount, Factory->KsPinDescriptor, Connect);
+    if (!NT_SUCCESS(Status))
+        return Status;
+
+    // Every port's pin Init instantiates only a SINK pin flowing in or out. The C passed a
+    // create for any other pin (a bridge pin, KSPIN_COMMUNICATION_NONE) through to Init, which
+    // spun `while(TRUE)` in the caller's thread: one user-mode KsCreatePin on an AC97 wave
+    // filter's pin 1 wedged that thread in the kernel for good. Refuse it here instead.
+    Descriptor = &Factory->KsPinDescriptor[(*Connect)->PinId];
+    if (Descriptor->Communication != KSPIN_COMMUNICATION_SINK ||
+        (Descriptor->DataFlow != KSPIN_DATAFLOW_IN && Descriptor->DataFlow != KSPIN_DATAFLOW_OUT))
+    {
+        DPRINT1("PcValidateConnectRequest: pin %u is not instantiable (Communication %u DataFlow %u)\n",
+                (*Connect)->PinId, Descriptor->Communication, Descriptor->DataFlow);
+        return STATUS_INVALID_DEVICE_REQUEST;
+    }
+    return STATUS_SUCCESS;
 }

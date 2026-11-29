@@ -70,14 +70,11 @@ pub static mut PaeModeOn: BOOLEAN = 0;
 pub static mut NoExecuteEnabled: BOOLEAN = 0;
 
 extern "C" {
-    fn RtlStringCbPrintfA(pszDest: *mut u8, cbDest: usize, pszFormat: PCSTR, ...) -> i32;
     fn FrLdrIsUefiBoot() -> u8; // the first-stage loader (freeldr.spec)
     fn FrLdrFindSmbiosEntryPoint() -> usize; // ditto: physical address or 0
     fn UiDrawStatusText(text: PCSTR);
-    fn printf(fmt: *const i8, ...) -> i32;
     // Returns the option's PCSTR (ntldropts.c). Read as a byte, an option found at an
     // address whose low byte is 0 reads "absent"; only the pointer width is safe.
-    fn NtLdrGetOption(BootOptions: PCSTR, Option: PCSTR) -> usize;
     fn strrchr(s: *const i8, c: i32) -> *mut i8;
     fn PeLdrCheckForLoadedDll( LoadOrderListHead: PLIST_ENTRY, DllName: PCSTR, DriverDTE: *mut PLDR_DATA_TABLE_ENTRY, ) -> u8;
     fn PeLdrLoadImage( FullPath: PCSTR, LoaderType: u32, DriverBase: *mut *mut core::ffi::c_void, ) -> u8;
@@ -89,36 +86,23 @@ extern "C" {
     fn PeLdrFreeDataTableEntry(DriverDTE: PLDR_DATA_TABLE_ENTRY);
     fn ArcClose(FileId: u32) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: u32, FileInfo: *mut FILEINFORMATION) -> ARC_STATUS;
-    fn ArcOpen(Path: PSTR, OpenMode: u32, FileId: *mut u32) -> ARC_STATUS;
-    fn ArcRead(FileId: u32, Buffer: *mut core::ffi::c_void, Length: u32, Count: *mut u32) -> ARC_STATUS;
     // mm.c canonical takes SIZE_T (usize). u32-decl truncated arg on 64-bit.
     fn MmAllocateMemoryWithType(MemorySize: usize, MemoryType: u32) -> *mut core::ffi::c_void;
     fn UiUpdateProgressBar(Percentage: u32, ProgressString: PCCH);
-    fn RtlStringCbCatA(pszDest: *mut u8, cbDest: usize, pszSrc: PCCH) -> i32;
     fn UiIndicateProgress();
-    fn UiMessageBox(format: PCSTR, ...);
     fn ArcGetDiskCount() -> u32;
     fn ArcGetDiskInfo(i: u32) -> *mut core::ffi::c_void;
     fn ConvertConfigToVA(ConfigurationRoot: *mut core::ffi::c_void);
-    fn FrLdrHeapAlloc(Size: usize, Tag: u32) -> *mut core::ffi::c_void;
     fn IsAcpiPresent() -> u8;
-    fn List_PaToVa(ListHead: *mut core::ffi::c_void);
-    fn RtlStringCbCopyNA(psz_dest: *mut u8, cb_dest: usize, psz_src: *const u8, cb_to_copy: usize) -> i32;
-    fn strstr(haystack: *const u8, needle: *const u8) -> *const u8;
     static mut WinLdrTerminalConnected: u8; // headless.c: BOOLEAN -- a u32 read took 3 bytes of whatever follows
     static mut LoaderRedirectionInformation: HEADLESS_LOADER_BLOCK;
     fn RegCloseKey(hKey: HKEY) -> i32;
     fn RegOpenKey(hKey: HKEY, lpSubKey: *const u16, phkResult: *mut HKEY) -> i32;
     fn RegQueryValue(hKey: HKEY, lpSubKey: *const u16, lpType: *mut u32, lpData: *mut u8, lpcbData: *mut u32) -> i32;
-    fn NtLdrGetOptionEx(BootOptions: PCSTR, Option: PCSTR, OptionLength: *mut u32) -> PCSTR;
     fn _strlwr(s: *mut u8) -> *mut u8;
-    fn _strnicmp(s1: *const u8, s2: *const u8, n: usize) -> i32;
-    fn strcspn(s: *const u8, reject: *const u8) -> usize;
     fn IniCleanup();
     fn MachHwDetect(BootOptions: PCSTR) -> *mut core::ffi::c_void;
     fn MachPrepareForReactOS();
-    fn MmGetLoaderPagesSpanned() -> u32;
-    fn TuiPrintf(fmt: PCSTR, ...);
     fn UiSetProgressBarSubset(min: u32, max: u32);
     fn UiSetProgressBarText(text: PCSTR);
     fn WinLdrSetProcessorContext(OperatingSystemVersion: u16);
@@ -127,16 +111,13 @@ extern "C" {
     fn WinLdrSetupMemoryLayout(LoaderBlock: PLOADER_PARAMETER_BLOCK);
     static mut PeLdrImportDllLoadCallback: *mut core::ffi::c_void;
     static mut CurrentControlSetKey: HKEY;
-    fn GetArgumentValue(Argc: u32, Argv: *mut PCHAR, ArgumentName: PCSTR) -> PCSTR;
     fn UiDrawBackdrop(bottom: u32);
     fn UiGetScreenHeight() -> u32;
     fn UiDrawProgressBarCenter(text: PCSTR);
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
-    fn strlen(s: PCSTR) -> usize;
     fn AppendBootTimeOptions(Options: PCHAR);
     fn RamDiskInitialize(bReportError: u8, LoadOptions: PCSTR, SystemPartition: PCSTR) -> ARC_STATUS;
     fn UiResetForSOS();
-    fn DbgPrint(fmt: *const i8, ...) -> i32;
     fn WinLdrInitSystemHive(LoaderBlock: PLOADER_PARAMETER_BLOCK, BootPath: PCSTR, bUpdate: u8) -> u8;
     fn WinLdrScanSystemHive(LoaderBlock: PLOADER_PARAMETER_BLOCK, SystemRoot: PCSTR) -> u8;
 }
@@ -174,7 +155,7 @@ pub unsafe extern "C" fn NtLdrOutputLoadMsg(
     } else {
         let mut ProgressString: [u8; 256] = [0; 256];
 
-        RtlStringCbPrintfA(ProgressString.as_mut_ptr(), 
+        RtlStringCbPrintfA(ProgressString.as_mut_ptr().cast(),
                           core::mem::size_of_val(&ProgressString),
                           b"Loading %s...\0".as_ptr() as PCSTR,
                           if !Description.is_null() { Description } else { FileName });
@@ -245,8 +226,8 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
     let PathSeparator: usize;
     let _Extension: PLOADER_PARAMETER_EXTENSION;
 
-    PathSeparator = strstr(BootPath as *const u8 , b"\\\0".as_ptr()).offset_from(BootPath as *const u8 ) as usize;
-    RtlStringCbCopyNA(ArcBoot.as_mut_ptr(), core::mem::size_of_val(&ArcBoot), BootPath as *const u8 , PathSeparator);
+    PathSeparator = strstr(BootPath as *const i8 , b"\\\0".as_ptr().cast()).offset_from(BootPath as *const i8 ) as usize;
+    RtlStringCbCopyNA(ArcBoot.as_mut_ptr().cast(), core::mem::size_of_val(&ArcBoot), BootPath as *const i8 , PathSeparator);
 
     TRACE!("ArcBoot: '%s'\\n", (ArcBoot.as_ptr()) as usize);
     TRACE!("SystemRoot: '%s'\\n", (SystemRoot) as usize);
@@ -386,7 +367,7 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
     }
 
     RtlStringCbCopyA(MiscFiles.as_mut_ptr() as *mut i8 , core::mem::size_of_val(&MiscFiles), BootPath);
-    RtlStringCbCatA(MiscFiles.as_mut_ptr(), core::mem::size_of_val(&MiscFiles), b"AppPatch\\drvmain.sdb\0".as_ptr() as *const i8 );
+    RtlStringCbCatA(MiscFiles.as_mut_ptr().cast(), core::mem::size_of_val(&MiscFiles), b"AppPatch\\drvmain.sdb\0".as_ptr() as *const i8 );
     (*Extension).DrvDBImage = PaToVa(WinLdrLoadModule(
         MiscFiles.as_ptr() as PCSTR,
         core::ptr::addr_of_mut!((*Extension).DrvDBSize),
@@ -414,7 +395,7 @@ unsafe fn WinLdrLoadDeviceDriver(
     let mut DriverBase: *mut core::ffi::c_void = core::ptr::null_mut();
 
     RtlStringCbPrintfA(
-        DriverPath.as_mut_ptr(),
+        DriverPath.as_mut_ptr().cast(),
         core::mem::size_of_val(&DriverPath),
         b"%wZ\0".as_ptr() as PCSTR,
         FilePath,
@@ -445,7 +426,7 @@ unsafe fn WinLdrLoadDeviceDriver(
     }
 
     RtlStringCbPrintfA(
-        FullPath.as_mut_ptr(),
+        FullPath.as_mut_ptr().cast(),
         core::mem::size_of_val(&FullPath),
         b"%s%wZ\0".as_ptr() as PCSTR,
         BootPath,
@@ -481,7 +462,7 @@ unsafe fn WinLdrLoadDeviceDriver(
     (*(*DriverDTE)).Flags |= Flags;
 
     RtlStringCbPrintfA(
-        FullPath.as_mut_ptr(),
+        FullPath.as_mut_ptr().cast(),
         core::mem::size_of_val(&FullPath),
         b"%s%s\0".as_ptr() as PCSTR,
         BootPath,
@@ -651,7 +632,7 @@ unsafe fn LoadModule(
     let mut BaseAddress: *mut core::ffi::c_void = core::ptr::null_mut();
 
     RtlStringCbPrintfA(
-        ProgressString.as_mut_ptr(),
+        ProgressString.as_mut_ptr().cast(),
         core::mem::size_of_val(&ProgressString),
         b"Loading %s...\0".as_ptr() as PCCH,
         File,
@@ -664,7 +645,7 @@ unsafe fn LoadModule(
         Path,
     );
     RtlStringCbCatA(
-        FullFileName.as_mut_ptr(),
+        FullFileName.as_mut_ptr().cast(),
         core::mem::size_of_val(&FullFileName),
         File,
     );
@@ -709,7 +690,7 @@ unsafe fn WinLdrIsPaeSupported(
     let mut Result: u8;
 
     if (OperatingSystemVersion > 0x0400) &&
-        (NtLdrGetOption(BootOptions, b"PAE\0".as_ptr() as PCSTR) != 0)
+        (!NtLdrGetOption(BootOptions, b"PAE\0".as_ptr() as PCSTR).is_null())
     {
         PaeEnabled = 1u8;
     }
@@ -717,7 +698,7 @@ unsafe fn WinLdrIsPaeSupported(
     Result = PaeEnabled;
 
     if (OperatingSystemVersion > 0x0500) &&
-        (NtLdrGetOption(BootOptions, b"NOPAE\0".as_ptr() as PCSTR) != 0)
+        (!NtLdrGetOption(BootOptions, b"NOPAE\0".as_ptr() as PCSTR).is_null())
     {
         PaeDisabled = 1u8;
     }
@@ -769,28 +750,28 @@ unsafe fn LoadWindowsCore(
     }
 
     RtlStringCbCopyA(DirPath.as_mut_ptr() as *mut i8 , 260, BootPath);
-    RtlStringCbCatA(DirPath.as_mut_ptr(), 260, b"system32\\\0".as_ptr() as *const i8 );
+    RtlStringCbCatA(DirPath.as_mut_ptr().cast(), 260, b"system32\\\0".as_ptr() as *const i8 );
 
     TRACE!("LoadWindowsCore: BootOptions '%s'\n", (BootOptions) as usize);
 
     #[cfg(target_arch = "x86")]
     {
-        if NtLdrGetOption(BootOptions, (b"3GB\0".as_ptr() as *const i8)) != 0 {
+        if !NtLdrGetOption(BootOptions, (b"3GB\0".as_ptr() as *const i8)).is_null() {
             FIXME!("LoadWindowsCore: 3GB - TRUE (not implemented)\n");
             VirtualBias = 1u8;
         }
     }
 
     if (OperatingSystemVersion > 0x0400) &&
-        (NtLdrGetOption(BootOptions, b"SAFEBOOT\0".as_ptr() as *const i8 ) != 0 ||
-         NtLdrGetOption(BootOptions, b"SAFEBOOT:\0".as_ptr() as *const i8 ) != 0)
+        (!NtLdrGetOption(BootOptions, b"SAFEBOOT\0".as_ptr() as *const i8 ).is_null() ||
+         !NtLdrGetOption(BootOptions, b"SAFEBOOT:\0".as_ptr() as *const i8 ).is_null())
     {
         FIXME!("LoadWindowsCore: SAFEBOOT - TRUE (not implemented)\n");
         SafeBoot = 1u8;
     }
 
     if (OperatingSystemVersion > 0x0500) &&
-        NtLdrGetOption(BootOptions, b"BOOTLOGO\0".as_ptr() as *const i8 ) != 0
+        !NtLdrGetOption(BootOptions, b"BOOTLOGO\0".as_ptr() as *const i8 ).is_null()
     {
         FIXME!("LoadWindowsCore: BOOTLOGO - TRUE (not implemented)\n");
         BootLogo = 1u8;
@@ -810,16 +791,16 @@ unsafe fn LoadWindowsCore(
 
         #[cfg(target_arch = "x86")]
         {
-            if NtLdrGetOption(BootOptions, (b"NOEXECUTE=OPTIN\0".as_ptr() as *const i8)) != 0 ||
-                NtLdrGetOption(BootOptions, (b"NOEXECUTE=OPTOUT\0".as_ptr() as *const i8)) != 0 ||
-                NtLdrGetOption(BootOptions, (b"NOEXECUTE=ALWAYSON\0".as_ptr() as *const i8)) != 0
+            if !NtLdrGetOption(BootOptions, (b"NOEXECUTE=OPTIN\0".as_ptr() as *const i8)).is_null() ||
+                !NtLdrGetOption(BootOptions, (b"NOEXECUTE=OPTOUT\0".as_ptr() as *const i8)).is_null() ||
+                !NtLdrGetOption(BootOptions, (b"NOEXECUTE=ALWAYSON\0".as_ptr() as *const i8)).is_null()
             {
                 NoExecuteEnabled = 1u8;
-            } else if NtLdrGetOption(BootOptions, (b"NOEXECUTE=ALWAYSOFF\0".as_ptr() as *const i8)) != 0 {
+            } else if !NtLdrGetOption(BootOptions, (b"NOEXECUTE=ALWAYSOFF\0".as_ptr() as *const i8)).is_null() {
                 NoExecuteEnabled = 0u8;
-            } else if NtLdrGetOption(BootOptions, (b"NOEXECUTE\0".as_ptr() as *const i8)) != 0 {
+            } else if !NtLdrGetOption(BootOptions, (b"NOEXECUTE\0".as_ptr() as *const i8)).is_null() {
                 NoExecuteEnabled = 1u8;
-            } else if NtLdrGetOption(BootOptions, (b"EXECUTE\0".as_ptr() as *const i8)) != 0 {
+            } else if !NtLdrGetOption(BootOptions, (b"EXECUTE\0".as_ptr() as *const i8)).is_null() {
                 NoExecuteEnabled = 0u8;
             }
 
@@ -829,9 +810,9 @@ unsafe fn LoadWindowsCore(
         }
         #[cfg(not(target_arch = "x86"))]
         {
-            if NtLdrGetOption(BootOptions, b"NOEXECUTE\0".as_ptr() as PCSTR) != 0 {
+            if !NtLdrGetOption(BootOptions, b"NOEXECUTE\0".as_ptr() as PCSTR).is_null() {
                 NoExecuteEnabled = 1u8;
-            } else if NtLdrGetOption(BootOptions, b"EXECUTE\0".as_ptr() as PCSTR) != 0 {
+            } else if !NtLdrGetOption(BootOptions, b"EXECUTE\0".as_ptr() as PCSTR).is_null() {
                 NoExecuteEnabled = 0u8;
             }
         }
@@ -845,7 +826,7 @@ unsafe fn LoadWindowsCore(
     if !Option.is_null() && (OptionLength > 4) {
         Option = Option.add(4);
         OptionLength -= 4;
-        RtlStringCbCopyNA(HalFileName.as_mut_ptr(), 260, Option as *const u8 , OptionLength as usize);
+        RtlStringCbCopyNA(HalFileName.as_mut_ptr().cast(), 260, Option as *const i8 , OptionLength as usize);
         _strlwr(HalFileName.as_mut_ptr());
     }
 
@@ -853,7 +834,7 @@ unsafe fn LoadWindowsCore(
     if !Option.is_null() && (OptionLength > 7) {
         Option = Option.add(7);
         OptionLength -= 7;
-        RtlStringCbCopyNA(KernelFileName.as_mut_ptr(), 260, Option as *const u8 , OptionLength as usize);
+        RtlStringCbCopyNA(KernelFileName.as_mut_ptr().cast(), 260, Option as *const i8 , OptionLength as usize);
         _strlwr(KernelFileName.as_mut_ptr());
     }
 
@@ -914,10 +895,10 @@ unsafe fn LoadWindowsCore(
             Option = Option.add(10);
             OptionLength -= 10;
 
-            OptionLength = strcspn(Option as *const u8 , b" \t:\0".as_ptr()) as u32;
+            OptionLength = strcspn(Option as *const i8 , b" \t:\0".as_ptr().cast()) as u32;
 
             if (OptionLength == 0) ||
-                ((OptionLength >= 3) && (_strnicmp(Option as *const u8 , b"COM\0".as_ptr(), 3) == 0) &&
+                ((OptionLength >= 3) && (_strnicmp(Option as *const i8 , b"COM\0".as_ptr().cast(), 3) == 0) &&
                  ((OptionLength == 3) || (*Option.add(3) >= ((b'0') as i8) && *Option.add(3) <= ((b'9') as i8))))
             {
             } else {
@@ -930,7 +911,7 @@ unsafe fn LoadWindowsCore(
         }
 
         RtlStringCbPrintfA(
-            KdDllName.as_mut_ptr(),
+            KdDllName.as_mut_ptr().cast(),
             260,
             b"kd%.*s.dll\0".as_ptr() as *const i8 ,
             OptionLength,
@@ -1059,7 +1040,7 @@ unsafe fn WinLdrInitErrataInf(
 
     RegCloseKey(hKey);
 
-    RtlStringCbPrintfA(ErrataFilePath.as_mut_ptr() as PSTR as *mut u8 ,
+    RtlStringCbPrintfA(ErrataFilePath.as_mut_ptr() as PSTR,
                       core::mem::size_of::<[u8; 260]>(),
                       b"%s%s%S\0".as_ptr() as PCSTR,
                       SystemRoot,
@@ -1139,14 +1120,14 @@ pub unsafe extern "C" fn LoadAndBootWindows(
         RtlStringCbCopyA(BootPath.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootPath), SystemPartition);
 
         if *FilePath.as_ptr() != b'\\' as i8 && *FilePath.as_ptr() != b'/' as i8 {
-            RtlStringCbCatA(BootPath.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootPath), b"\\\0".as_ptr() as PCSTR);
+            RtlStringCbCatA(BootPath.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootPath), b"\\\0".as_ptr() as PCSTR);
         }
 
-        RtlStringCbCatA(BootPath.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootPath), FilePath.as_ptr() as PCSTR);
+        RtlStringCbCatA(BootPath.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootPath), FilePath.as_ptr() as PCSTR);
     }
 
     if *BootPath.as_ptr() == 0 || BootPath[strlen(BootPath.as_ptr() as PCSTR) - 1] != b'\\' as i8 {
-        RtlStringCbCatA(BootPath.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootPath), b"\\\0".as_ptr() as PCSTR);
+        RtlStringCbCatA(BootPath.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootPath), b"\\\0".as_ptr() as PCSTR);
     }
 
     TRACE!("BootPath: '%s'\n", (BootPath.as_ptr()) as usize);
@@ -1159,18 +1140,18 @@ pub unsafe extern "C" fn LoadAndBootWindows(
 
     AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR);
 
-    if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"HAL=\0".as_ptr() as PCSTR) == 0 {
+    if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"HAL=\0".as_ptr() as PCSTR).is_null() {
         ArgValue = GetArgumentValue(Argc, Argv, b"Hal\0".as_ptr() as PCSTR);
         if !ArgValue.is_null() && *ArgValue != 0 {
-            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootOptions), b" /HAL=\0".as_ptr() as PCSTR);
-            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootOptions), ArgValue);
+            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), b" /HAL=\0".as_ptr() as PCSTR);
+            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
         }
     }
-    if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"KERNEL=\0".as_ptr() as PCSTR) == 0 {
+    if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"KERNEL=\0".as_ptr() as PCSTR).is_null() {
         ArgValue = GetArgumentValue(Argc, Argv, b"Kernel\0".as_ptr() as PCSTR);
         if !ArgValue.is_null() && *ArgValue != 0 {
-            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootOptions), b" /KERNEL=\0".as_ptr() as PCSTR);
-            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR as *mut u8 , core::mem::size_of_val(&BootOptions), ArgValue);
+            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), b" /KERNEL=\0".as_ptr() as PCSTR);
+            RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
         }
     }
 
@@ -1187,7 +1168,7 @@ pub unsafe extern "C" fn LoadAndBootWindows(
         }
     }
 
-    SosEnabled = if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"SOS\0".as_ptr() as PCSTR) != 0 { 1u8 } else { 0u8 };
+    SosEnabled = if !NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"SOS\0".as_ptr() as PCSTR).is_null() { 1u8 } else { 0u8 };
     if SosEnabled != 0 {
         UiResetForSOS();
     }
@@ -1240,7 +1221,7 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
         WinLdrSetupEms(BootOptions);
     }
 
-    SystemRoot = strstr(BootPath as *const u8 , b"\\\0".as_ptr() as PCSTR as *const u8 ) as *const i8 ;
+    SystemRoot = strstr(BootPath as *const i8, b"\\\0".as_ptr().cast()) as *const i8;
 
     DbgPrint(b"[FLDR] phase: hw-detect begin\n\0".as_ptr() as *const i8);
     UiUpdateProgressBar(20, b"Detecting hardware...\0".as_ptr() as PCSTR);
@@ -1291,9 +1272,9 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
 
     MachPrepareForReactOS();
 
-    if NtLdrGetOption(BootOptions, b"CRASHDEBUG\0".as_ptr() as PCSTR) == 0 &&
-        NtLdrGetOption(BootOptions, b"NODEBUG\0".as_ptr() as PCSTR) == 0 &&
-        NtLdrGetOption(BootOptions, b"DEBUG\0".as_ptr() as PCSTR) != 0
+    if NtLdrGetOption(BootOptions, b"CRASHDEBUG\0".as_ptr() as PCSTR).is_null() &&
+        NtLdrGetOption(BootOptions, b"NODEBUG\0".as_ptr() as PCSTR).is_null() &&
+        !NtLdrGetOption(BootOptions, b"DEBUG\0".as_ptr() as PCSTR).is_null()
     {
         let mut DebugPortLength: u32 = 0;
         let mut DebugPort: PCSTR = NtLdrGetOptionEx(BootOptions, b"DEBUGPORT=\0".as_ptr() as PCSTR, core::ptr::addr_of_mut!(DebugPortLength));

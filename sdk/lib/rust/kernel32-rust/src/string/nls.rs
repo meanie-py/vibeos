@@ -2974,10 +2974,10 @@ pub unsafe extern "system" fn IsNLSDefinedString(
     TRUE
 }
 
-// The version of the sort CompareString implements (string/ntsort.rs, built from the shipped
-// sortkey.nls + sorttbls.nls). Callers persist it next to sort keys and compare it later
-// (IsValidNLSVersion compares all but the low byte), so it only has to be stable and to
-// change when the collation does. It is ours, not any Windows release's.
+// The version reported when CompareString runs on the XP fallback tables (string/ntsort.rs:
+// sortdefault.nls missing or malformed). Callers persist it next to sort keys and compare it
+// later (IsValidNLSVersion compares all but the low byte), so it only has to be stable and
+// differ from the Windows-10 table's own NLSVERSION, which is reported otherwise.
 const NLS_SORT_VERSION: DWORD = 0x0005_0201;
 
 const LOCALE_ALLOW_NEUTRAL_NAMES: DWORD = 0x0800_0000; // winnls.h
@@ -3019,10 +3019,11 @@ pub unsafe extern "system" fn GetNLSVersion(
 }
 
 /// Wine's GetNLSVersionEx. Only COMPARE_STRING has a version; the buffer is either the full
-/// NLSVERSIONINFOEX or exactly the old three-DWORD NLSVERSIONINFO. guidCustomVersion is
-/// GUID_NULL, as on Windows 7 and earlier: the per-locale sort GUIDs come from Windows 8's
-/// sortdefault.nls, which our collation does not use, and a GUID naming a table we do not
-/// sort by would be a lie IsValidNLSVersion callers could act on.
+/// NLSVERSIONINFOEX or exactly the old three-DWORD NLSVERSIONINFO. The version and
+/// guidCustomVersion are sortdefault.nls's NLSVERSION and the locale's sort GUID, which is
+/// what CompareString sorts by. On the XP fallback tables they are our own version and
+/// GUID_NULL, as Windows 7 reported: a GUID naming a table we did not sort by would be a lie
+/// IsValidNLSVersion callers could act on.
 #[no_mangle]
 pub unsafe extern "system" fn GetNLSVersionEx(
     function: NLS_FUNCTION,
@@ -3047,13 +3048,50 @@ pub unsafe extern "system" fn GetNLSVersionEx(
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
         return FALSE;
     }
-    info.dwNLSVersion = NLS_SORT_VERSION;
-    info.dwDefinedVersion = NLS_SORT_VERSION;
+    let (version, guid) = match crate::string::ntsort::nt_sort_version(lcid) {
+        Some((v, g)) => (v, core::mem::transmute::<[u8; 16], GUID>(g)),
+        None => (NLS_SORT_VERSION, core::mem::zeroed()),
+    };
+    info.dwNLSVersion = version;
+    info.dwDefinedVersion = version;
     if info.dwNLSVersionInfoSize >= full {
         info.dwEffectiveId = lcid;
-        info.guidCustomVersion = core::mem::zeroed();
+        info.guidCustomVersion = guid;
     }
     TRUE
+}
+
+/// Wine's IsValidNLSVersion: whether a version saved earlier (beside persisted sort keys)
+/// still sorts the same. The major version must match, ignoring the low byte, and a non-null
+/// GUID must name a sort we have. FALSE with ERROR_SUCCESS means "valid call, stale version".
+#[no_mangle]
+pub unsafe extern "system" fn IsValidNLSVersion(
+    function: NLS_FUNCTION,
+    lpLocaleName: LPCWSTR,
+    lpVersionInformation: LPNLSVERSIONINFOEX,
+) -> DWORD {
+    let info = &*lpVersionInformation;
+    let full = core::mem::size_of::<NLSVERSIONINFOEX>() as DWORD;
+    if function != COMPARE_STRING || (info.dwNLSVersionInfoSize < full && info.dwNLSVersionInfoSize != NLSVERSIONINFO_V1_SIZE) {
+        SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return FALSE as DWORD;
+    }
+    let mut current: NLSVERSIONINFOEX = core::mem::zeroed();
+    current.dwNLSVersionInfoSize = full;
+    if GetNLSVersionEx(function, lpLocaleName, &mut current) == FALSE {
+        return FALSE as DWORD;
+    }
+    let mut ok = (current.dwNLSVersion & !0xff) == (info.dwNLSVersion & !0xff);
+    if ok && info.dwNLSVersionInfoSize >= full {
+        let guid = core::mem::transmute::<GUID, [u8; 16]>(info.guidCustomVersion);
+        if guid != [0u8; 16] {
+            ok = crate::string::ntsort::nt_has_sort_guid(&guid);
+        }
+    }
+    if !ok {
+        SetLastError(0 /* ERROR_SUCCESS */);
+    }
+    ok as DWORD
 }
 
 // ============================================================================

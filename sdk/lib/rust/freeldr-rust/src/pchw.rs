@@ -50,9 +50,6 @@ extern "C" {
     // hwdisk.c external freeldr global (UCHAR per pchw.c declaration).
     static PcBiosDiskCount: UCHAR;
     fn DiskResetController(DriveNumber: UCHAR) -> BOOLEAN;
-    fn FldrCreateComponentKey( Parent: PCONFIGURATION_COMPONENT_DATA, Class: u32, Type: u32, Flags: u32, Key: ULONG, Affinity: ULONG, Identifier: PCHAR, Data: PCM_PARTIAL_RESOURCE_LIST, Size: ULONG, ComponentKey: *mut PCONFIGURATION_COMPONENT_DATA, ) -> BOOLEAN;
-    fn FrLdrHeapAlloc(MemorySize: usize, Tag: ULONG) -> PVOID;
-    fn RtlStringCbPrintfA(pszDest: PCHAR, cbDest: usize, pszFormat: PCHAR, ...) -> LONG;
     #[link_name = "MachGetFloppyCount"]
     fn MachGetFloppyCount__c() -> UCHAR;
     fn FldrSetConfigurationData( ComponentKey: PCONFIGURATION_COMPONENT_DATA, ResourceList: PCM_PARTIAL_RESOURCE_LIST, Size: ULONG, );
@@ -68,7 +65,6 @@ unsafe fn MachGetFloppyCount() -> ULONG {
 extern "C" {
     fn READ_PORT_UCHAR(Port: *mut u8) -> u8;
     fn WRITE_PORT_UCHAR(Port: *mut u8, Value: u8);
-    fn FrLdrBugCheckWithMessage( BugCheckCode: ULONG, File: PCHAR, Line: ULONG, Format: PCHAR, ... );
     fn __cpuid(CpuInfo: *mut INT, InfoType: INT);
 }
 

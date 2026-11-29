@@ -150,16 +150,18 @@ pub unsafe extern "system" fn RtlpWaitForCriticalSection(CriticalSection: PRTL_C
                 // critical.c: `ERROR_DBGBREAK("Deadlock: 0x%p\n", CriticalSection)`, which the
                 // port had dropped -- so a STATUS_POSSIBLE_DEADLOCK said which lock but never
                 // who held it. Divergence from the C: the line also names the owning and the
-                // waiting thread (ClientId.UniqueThread values), which is what a deadlock hunt
-                // needs first (dhcpcsvc's ApiCriticalSection under --no-net had neither). The
+                // waiting thread (ClientId.UniqueThread values) and the waiter's process, which
+                // is what a deadlock hunt needs first (dhcpcsvc's ApiCriticalSection under
+                // --no-net had none of them; the 2026-11-28 recurrence had no process). The
                 // DbgBreakPoint half of ERROR_DBGBREAK is still not taken: without a debugger
                 // it raises its own exception ahead of this one.
                 ntkrnl_sys::driver_ddk::DbgPrint(
-                    b"Deadlock: 0x%p (owner thread 0x%p, waiter thread 0x%p, LockCount %ld, RecursionCount %ld)\n\0"
+                    b"Deadlock: 0x%p (owner thread 0x%p, waiter thread 0x%p in process 0x%p, LockCount %ld, RecursionCount %ld)\n\0"
                         .as_ptr() as *const i8,
                     CriticalSection,
                     (*CriticalSection).OwningThread,
                     (*NtCurrentTeb()).ClientId.UniqueThread,
+                    (*NtCurrentTeb()).ClientId.UniqueProcess,
                     (*CriticalSection).LockCount,
                     (*CriticalSection).RecursionCount,
                 );

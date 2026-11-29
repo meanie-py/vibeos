@@ -14,9 +14,10 @@ use crate::glue::{TRACE_FLAG_RW};
 use crate::shims::*;
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::types::{ServiceTransferRequest};
+use crate::ddk_shims::{ClassAcquireRemoveLock};
+use crate::lock::{ClassCompleteRequest};
 
 extern "C" {
-    fn TracePrint(level: u32, flag: u32, format: *const i8, ...);
     fn SRB_STATUS(status: u8) -> u8;
     
     fn InterpretSenseInfoWithoutHistory( fdo: *mut DEVICE_OBJECT, irp: *mut IRP, srb: *mut SCSI_REQUEST_BLOCK, major_function: u8, control_code_or_zero: u32, retry_count: u32, status: *mut i32, retry_interval: *mut i64, ) -> u8;
@@ -26,7 +27,6 @@ extern "C" {
     fn ClassFreeOrReuseSrb( fdo_extension: *mut FUNCTIONAL_DEVICE_EXTENSION, srb: *mut SCSI_REQUEST_BLOCK, );
     
     fn IoIsErrorUserInduced(status: i32) -> u8;
-    fn ClassAcquireRemoveLock(fdo: *mut DEVICE_OBJECT, irp: *mut IRP) -> u32;
     
     
 }
@@ -190,7 +190,7 @@ pub unsafe extern "system" fn ClassIoCompleteAssociated(
         let driver_ext = (*fdo_extension).__bindgen_anon_1.CommonExtension.as_ref().DriverExtension;
         if (*driver_ext).InitData.ClassStartIo.is_some() {
             let mut unique_address: u8 = 0;
-            ClassAcquireRemoveLock(Fdo, &mut unique_address as *mut u8 as *mut IRP);
+            ClassAcquireRemoveLock(Fdo, (&mut unique_address as *mut u8 as *mut IRP).cast());
             ClassReleaseRemoveLock(Fdo, original_irp);
             ClassCompleteRequest(Fdo, original_irp, ((IO_DISK_INCREMENT) as i32) as _);
 
@@ -224,5 +224,4 @@ extern "C" {
 extern "system" {
     fn ClassReleaseQueue(fdo: *mut DEVICE_OBJECT);
     fn ClassReleaseRemoveLock(fdo: *mut DEVICE_OBJECT, irp: *mut IRP);
-    fn ClassCompleteRequest(fdo: *mut DEVICE_OBJECT, irp: *mut IRP, priority_boost: u8);
 }

@@ -305,7 +305,7 @@ extern "system" {
 }
 
 #[cfg(not(target_arch = "x86"))]
-extern "fastcall" {
+extern "C" { // FASTCALL off x86 is the platform ABI; rustc rejects "fastcall" there
     fn KeAcquireInStackQueuedSpinLockRaiseToSynch(
         spin_lock: *mut ULONG_PTR,
         lock_handle: PKLOCK_QUEUE_HANDLE,

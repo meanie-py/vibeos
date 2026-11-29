@@ -39,10 +39,8 @@ use crate::types::KSLIST_ENTRY_LOCATION_KsListEntryHead as KsListEntryHead;
 use crate::types::KSLIST_ENTRY_LOCATION_KsListEntryTail as KsListEntryTail;
 use crate::types::KSIRP_REMOVAL_OPERATION_KsAcquireAndRemoveOnlySingleItem as KsAcquireAndRemoveOnlySingleItem;
 
-// RtlAssert is a real ntoskrnl export (declared here for the rlib; resolved at cohab link).
-extern "system" {
-    fn RtlAssert(FailedAssertion: PVOID, FileName: PVOID, LineNumber: ULONG, Message: PVOID);
-}
+// RtlAssert: ntkrnl-sys declares it once, from the header (NTAPI).
+use ntkrnl_sys::ddk::RtlAssert;
 // KspEnableEvent: static helper in event.c, not yet translated to a Rust symbol; the cohab
 // C ks.sys provides it. Declared extern so the rlib compiles (reported to ks-glue-needs).
 extern "system" {

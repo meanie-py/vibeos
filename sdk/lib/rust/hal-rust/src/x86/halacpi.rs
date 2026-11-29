@@ -1010,6 +1010,13 @@ pub unsafe extern "system" fn HaliAcpiTimerInit(TimerPort: ULONG, TimerValExt: U
             } else {
                 0
             };
+        // halacpi.c: DPRINT1("ACPI Timer at: %lXh (EXT: %lu)\n", ...) -- the only use of the
+        // two values; the C's HalaAcpiTimerInit call is itself commented out (FIXME).
+        DbgPrint(
+            b"ACPI Timer at: %lXh (EXT: %lu)\n\0".as_ptr() as PCSTR,
+            timer_port,
+            timer_val_ext,
+        );
     }
 }
 

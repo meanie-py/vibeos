@@ -111,7 +111,7 @@ const IQS_NONE: INFORMATION_CLASS_INFO = INFORMATION_CLASS_INFO {
     Flags: 0,
 };
 
-static SE_TOKEN_INFORMATION_CLASS: [INFORMATION_CLASS_INFO; 18] = [
+static SE_TOKEN_INFORMATION_CLASS: [INFORMATION_CLASS_INFO; 29] = [
     IQS_NONE,
 
     INFORMATION_CLASS_INFO {
@@ -248,6 +248,30 @@ static SE_TOKEN_INFORMATION_CLASS: [INFORMATION_CLASS_INFO; 18] = [
         RequiredSizeSET: core::mem::size_of::<TOKEN_ORIGIN>() as USHORT,
         AlignmentSET: core::mem::align_of::<ULONG>() as UCHAR,
         Flags: (ICIF_QUERY | ICIF_SET) as USHORT,
+    },
+
+    // 18..=24: TokenElevationType .. TokenVirtualizationEnabled, not implemented.
+    IQS_NONE, IQS_NONE, IQS_NONE, IQS_NONE, IQS_NONE, IQS_NONE, IQS_NONE,
+
+    // 25: TokenIntegrityLevel (crate::integrity)
+    INFORMATION_CLASS_INFO {
+        RequiredSizeQUERY: core::mem::size_of::<TOKEN_MANDATORY_LABEL>() as USHORT,
+        AlignmentQUERY: core::mem::align_of::<ULONG>() as UCHAR,
+        RequiredSizeSET: core::mem::size_of::<TOKEN_MANDATORY_LABEL>() as USHORT,
+        AlignmentSET: core::mem::align_of::<ULONG>() as UCHAR,
+        Flags: (ICIF_QUERY | ICIF_SET | ICIF_SIZE_VARIABLE) as USHORT,
+    },
+
+    // 26, 27: TokenUIAccess, TokenMandatoryPolicy, not implemented.
+    IQS_NONE, IQS_NONE,
+
+    // 28: TokenLogonSid
+    INFORMATION_CLASS_INFO {
+        RequiredSizeQUERY: core::mem::size_of::<TOKEN_GROUPS>() as USHORT,
+        AlignmentQUERY: core::mem::align_of::<ULONG>() as UCHAR,
+        RequiredSizeSET: core::mem::size_of::<TOKEN_GROUPS>() as USHORT,
+        AlignmentSET: core::mem::align_of::<ULONG>() as UCHAR,
+        Flags: (ICIF_QUERY | ICIF_QUERY_SIZE_VARIABLE) as USHORT,
     },
 ];
 
@@ -554,6 +578,15 @@ unsafe fn rebase_token_information(bounce: &OutputBounce, class: ULONG) {
         }
         // TokenGroups, TokenRestrictedSids
         2 | 11 if fits(core::mem::size_of::<TOKEN_GROUPS>()) => {
+            let tg = info as PTOKEN_GROUPS;
+            rebase_groups(core::ptr::addr_of_mut!((*tg).Groups) as PSID_AND_ATTRIBUTES, (*tg).GroupCount);
+        }
+        // TokenIntegrityLevel
+        25 if fits(core::mem::size_of::<TOKEN_MANDATORY_LABEL>()) => {
+            bounce.rebase(core::ptr::addr_of_mut!((*(info as PTOKEN_MANDATORY_LABEL)).Label.Sid));
+        }
+        // TokenLogonSid
+        28 if fits(core::mem::size_of::<TOKEN_GROUPS>()) => {
             let tg = info as PTOKEN_GROUPS;
             rebase_groups(core::ptr::addr_of_mut!((*tg).Groups) as PSID_AND_ATTRIBUTES, (*tg).GroupCount);
         }
@@ -1025,6 +1058,44 @@ pub unsafe extern "system" fn NtQueryInformationToken(
                 }
             }
 
+            // TokenIntegrityLevel, TokenLogonSid: one entry of UserAndGroups each, found by
+            // attribute, returned as a TOKEN_MANDATORY_LABEL / one-group TOKEN_GROUPS (the
+            // same {SID_AND_ATTRIBUTES, SID} layout after the header).
+            25 | 28 => {
+                let label = TokenInformationClass as ULONG == 25;
+                let (mask, header) = if label {
+                    (SE_GROUP_INTEGRITY, core::mem::size_of::<TOKEN_MANDATORY_LABEL>())
+                } else {
+                    (SE_GROUP_LOGON_ID, core::mem::size_of::<TOKEN_GROUPS>())
+                };
+                match crate::integrity::find_group((*token).UserAndGroups, (*token).UserAndGroupCount, mask) {
+                    None => status = STATUS_NOT_FOUND,
+                    Some(i) => {
+                        let entry = (*token).UserAndGroups.add(i);
+                        let sid_len = RtlLengthSid((*entry).Sid);
+                        required_length = header as ULONG + sid_len;
+                        if TokenInformationLength >= required_length {
+                            let (out, sid) = if label {
+                                let tml = TokenInformation as PTOKEN_MANDATORY_LABEL;
+                                (core::ptr::addr_of_mut!((*tml).Label), (tml as *mut u8).add(header))
+                            } else {
+                                let tg = TokenInformation as PTOKEN_GROUPS;
+                                (*tg).GroupCount = 1;
+                                (core::ptr::addr_of_mut!((*tg).Groups) as PSID_AND_ATTRIBUTES, (tg as *mut u8).add(header))
+                            };
+                            (*out).Attributes = (*entry).Attributes;
+                            (*out).Sid = sid as PSID;
+                            status = RtlCopySid(sid_len, sid as PSID, (*entry).Sid);
+                        } else {
+                            status = STATUS_BUFFER_TOO_SMALL;
+                        }
+                        if let Err(s) = probe_write_user::<ULONG>(ReturnLength, required_length, previous_mode) {
+                            status = s;
+                        }
+                    }
+                }
+            }
+
             12 => {
                 let mut session_id: ULONG = 0;
                 required_length = core::mem::size_of::<ULONG>() as ULONG;
@@ -1175,6 +1246,11 @@ pub unsafe extern "system" fn NtSetInformationToken(
                                 SepReleaseTokenLock(token);
                                 SepReleaseSid(captured_sid, previous_mode, 0u8);
                                 status = STATUS_ALLOTTED_SPACE_EXCEEDED;
+                                crate::dbg_print!(
+                                    b"NtSetInformationToken(): Couldn't assign new primary group, space exceeded (current length %u, new length %lu)\n\0",
+                                    (*token).DynamicCharged,
+                                    new_dynamic_length
+                                );
                                 break 'cleanup;
                             }
 
@@ -1252,6 +1328,11 @@ pub unsafe extern "system" fn NtSetInformationToken(
                                     SepReleaseTokenLock(token);
                                     SepReleaseAcl(captured_acl, previous_mode, 1u8);
                                     status = STATUS_ALLOTTED_SPACE_EXCEEDED;
+                                    crate::dbg_print!(
+                                        b"NtSetInformationToken(): Couldn't assign new default DACL, space exceeded (current length %u, new length %lu)\n\0",
+                                        (*token).DynamicCharged,
+                                        new_dynamic_length
+                                    );
                                     break 'cleanup;
                                 }
 
@@ -1423,6 +1504,58 @@ pub unsafe extern "system" fn NtSetInformationToken(
                     SepReleaseTokenLock(token);
                 }
 
+                // TokenIntegrityLevel: every label is S-1-16-X, the same length, so the new
+                // level overwrites the token's label SID in place and nothing grows. Lowering
+                // needs only TOKEN_ADJUST_DEFAULT; raising needs SeTcbPrivilege, as on Windows.
+                25 => {
+                    let tml = TokenInformation as PTOKEN_MANDATORY_LABEL;
+                    let input_sid = match probe_read_user::<PSID>(core::ptr::addr_of!((*tml).Label.Sid) as _, previous_mode) {
+                        Ok(v) => v,
+                        Err(s) => return s,
+                    };
+                    let mut captured_sid: PSID = core::ptr::null_mut();
+                    status = SepCaptureSid(input_sid, previous_mode, PagedPool, 0u8, core::ptr::addr_of_mut!(captured_sid));
+                    if status < 0 {
+                        break 'cleanup;
+                    }
+                    if !crate::integrity::is_label_sid(captured_sid) {
+                        SepReleaseSid(captured_sid, previous_mode, 0u8);
+                        status = STATUS_INVALID_PARAMETER;
+                        break 'cleanup;
+                    }
+                    let new_rid = crate::integrity::label_rid(captured_sid);
+                    SepReleaseSid(captured_sid, previous_mode, 0u8);
+
+                    let tcb = SeSinglePrivilegeCheck(SeTcbPrivilege, previous_mode) != 0;
+                    SepAcquireTokenLockExclusive(token);
+                    match crate::integrity::find_group((*token).UserAndGroups, (*token).UserAndGroupCount, SE_GROUP_INTEGRITY) {
+                        None => status = STATUS_INVALID_PARAMETER,
+                        Some(i) => {
+                            let entry = (*token).UserAndGroups.add(i);
+                            let old_rid = crate::integrity::label_rid((*entry).Sid);
+                            if new_rid > old_rid && !tcb {
+                                status = STATUS_PRIVILEGE_NOT_HELD;
+                            } else {
+                                crate::integrity::write_label_sid((*entry).Sid, new_rid);
+                                ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                                // Loud but bounded: Chrome sets Low on every sandboxed child's
+                                // tokens, over a thousand per boot, and each line costs serial time.
+                                static LABEL_SETS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+                                let n = LABEL_SETS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
+                                if n <= 8 || n % 128 == 0 {
+                                    crate::dbg_print!(
+                                        b"[SE] token integrity 0x%x -> 0x%x: label recorded, NOT ENFORCED (the access check has no no-write-up rule) [set #%u]\n\0",
+                                        old_rid,
+                                        new_rid,
+                                        n
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    SepReleaseTokenLock(token);
+                }
+
                 17 => {
                     let token_origin = match probe_read_user::<TOKEN_ORIGIN>(TokenInformation as _, previous_mode) {
                         Ok(v) => v,
@@ -1446,12 +1579,17 @@ pub unsafe extern "system" fn NtSetInformationToken(
                 }
 
                 _ => {
+                    crate::dbg_print!(b"Invalid TokenInformationClass: 0x%lx\n\0", TokenInformationClass as ULONG);
                     status = STATUS_INVALID_INFO_CLASS;
                 }
             }
             break;
         }
 
+    }
+
+    if status < 0 {
+        crate::dbg_print!(b"NtSetInformationToken failed with Status 0x%lx\n\0", status);
     }
 
     status

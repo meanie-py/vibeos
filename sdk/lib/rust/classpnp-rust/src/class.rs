@@ -87,24 +87,22 @@ use crate::types::{AllFdosList, ClassBadItems, ClassGuidQueryRegInfoEx, ClassGui
 use crate::types::{_SCSI_REQUEST_BLOCK, _CDB__START_STOP};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{min};
+use crate::ddk_shims::{ClassAcquireRemoveLock, IsEqualGUID, MmGetMdlVirtualAddress, SrbClearSrbFlags};
+use crate::utils::{ClasspLogSystemEventWithDeviceNumber};
 
 extern "C" {
     fn IoGetCurrentIrpStackLocation(Irp: PIRP) -> PIO_STACK_LOCATION;
     fn InterpretSenseInfoWithoutHistory( Fdo: PDEVICE_OBJECT, Irp: PIRP, Srb: PSCSI_REQUEST_BLOCK, MajorFunctionCode: UCHAR, IoDeviceCode: ULONG, RetryCount: ULONG, Status: *mut NTSTATUS, RetryInterval: *mut LONGLONG, ) -> BOOLEAN;
-    fn TracePrint(Args: ...);
     
     fn PORT_ALLOCATED_SENSE( FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, Srb: PSCSI_REQUEST_BLOCK, ) -> BOOLEAN;
     fn FREE_PORT_ALLOCATED_SENSE_BUFFER( FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, Srb: PSCSI_REQUEST_BLOCK, );
     fn RetryRequest( Fdo: PDEVICE_OBJECT, Irp: PIRP, Srb: PSCSI_REQUEST_BLOCK, Flush: BOOLEAN, RetryInterval: LONGLONG, );
-    fn SrbClearSrbFlags(Srb: PSCSI_REQUEST_BLOCK, Flags: ULONG);
     fn ClassFreeOrReuseSrb( FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, Srb: PSCSI_REQUEST_BLOCK, );
     fn FREE_POOL(Ptr: PVOID);
     fn ClasspPerfIncrementSuccessfulIo( FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, );
     fn IoIsErrorUserInduced(Status: NTSTATUS) -> BOOLEAN;
-    fn ClasspLogSystemEventWithDeviceNumber(Fdo: PDEVICE_OBJECT, EventId: ULONG) -> u32;
     fn IoMarkIrpPending(Irp: PIRP);
     
-    fn ClassAcquireRemoveLock(DeviceObject: *mut _DEVICE_OBJECT, Irp: *mut _IRP) -> ULONG;
 }
 
 // CLASS_DRIVER_EXTENSION_KEY is #define CLASS_DRIVER_EXTENSION_KEY ((PVOID)ClassInitialize)
@@ -118,12 +116,10 @@ fn CLASS_DRIVER_EXTENSION_KEY() -> *mut core::ffi::c_void {
 }
 
 extern "C" {
-    fn DbgPrintEx(ComponentId: ULONG, Level: ULONG, Format: *const i8, ...);
     fn IoAdjustPagingPathCount(Count: *mut i32, Increment: BOOLEAN);
     fn SET_FLAG(Flags: *mut ULONG, Flag: ULONG);
     fn LongToPtr(l: LONG) -> PVOID;
     fn RtlEqualMemory(Source1: *const c_void, Source2: *const c_void, Length: usize) -> BOOLEAN;
-    fn MmGetMdlVirtualAddress(Mdl: PMDL) -> PVOID;
     fn SimpleInitSlistHdr(Hdr: *mut SINGLE_LIST_ENTRY);
     fn SimplePushSlist(Hdr: *mut SINGLE_LIST_ENTRY, Entry: *mut SINGLE_LIST_ENTRY);
     fn SimplePopSlist(Hdr: *mut SINGLE_LIST_ENTRY) -> *mut SINGLE_LIST_ENTRY;
@@ -136,11 +132,8 @@ extern "C" {
     fn ClasspGetCurrentTime() -> LARGE_INTEGER;
 }
 unsafe extern "system" {
-    fn PoUnregisterPowerSettingCallback(Handle: PVOID) -> u32;
     fn EtwRegister(ProviderId: *const GUID, EnableCallback: *mut c_void, CallbackContext: *mut c_void, RegHandle: *mut u64) -> NTSTATUS;
     fn EtwUnregister(RegHandle: u64) -> NTSTATUS;
-    fn IsEqualGUID(Guid1: *const GUID, Guid2: *const GUID) -> BOOLEAN;
-    fn PoRegisterPowerSettingCallback(DeviceObject: PDEVICE_OBJECT, SettingGuid: *const GUID, Callback: unsafe extern "system" fn(*const GUID, PVOID, ULONG, PVOID) -> NTSTATUS, Context: PVOID, Handle: *mut PVOID) -> NTSTATUS;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -564,7 +557,7 @@ pub unsafe extern "system" fn ClassUnload(DriverObject: PDRIVER_OBJECT) {
     TracePrint(
         TRACE_LEVEL_INFORMATION,
         TRACE_FLAG_INIT,
-        b"ClassUnload: driver unloading %wZ\n\0".as_ptr() as *const u8,
+        (b"ClassUnload: driver unloading %wZ\n\0".as_ptr() as *const u8).cast(),
         core::ptr::addr_of_mut!((*driverExtension).RegistryPath) as *mut _UNICODE_STRING,
     );
     if let Some(unload_fn) = (*driverExtension).InitData.ClassUnload {
@@ -633,7 +626,7 @@ pub unsafe extern "system" fn ClassDispatchPnp(
             &mut (*init_data).PdoData
         };
 
-        ClassAcquireRemoveLock(DeviceObject, Irp);
+        ClassAcquireRemoveLock(DeviceObject, Irp.cast());
 
         TracePrint(
             TRACE_LEVEL_INFORMATION,
@@ -876,7 +869,7 @@ pub unsafe extern "system" fn ClassDispatchPnp(
                     }
 
                     if log_surprise_remove != 0 {
-                        ClasspLogSystemEventWithDeviceNumber(DeviceObject, (IO_WARNING_DISK_SURPRISE_REMOVED) as u32);
+                        ClasspLogSystemEventWithDeviceNumber(DeviceObject, (IO_WARNING_DISK_SURPRISE_REMOVED) as NTSTATUS);
                     }
                 }
 
@@ -1382,7 +1375,6 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
             );
             if !NT_SUCCESS(status) {
                 {
-                    unsafe extern "C" { fn DbgPrint(Format: *const i8, ...) -> u32; }
                     DbgPrint(
                         c"[CLASSPNP] InitSRB dbg: status=0x%x addrtype=%u bytesize=%u sizeof(SRB)=%u sizeof(BTL8)=%u\n".as_ptr(),
                         status as u32,
@@ -1452,7 +1444,7 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
             );
             if NT_SUCCESS(status) {
                 ClasspScanForSpecialInRegistry(fdo_extension);
-                ClassScanForSpecial(fdo_extension, ClassBadItems.as_mut_ptr(), Some(ClasspScanForClassHacks));
+                ClassScanForSpecial(fdo_extension, (*&raw mut ClassBadItems).as_mut_ptr(), Some(ClasspScanForClassHacks));
 
                 let mut t: ULONG = CLASS_PERF_RESTORE_MINIMUM;
                 ClassGetDeviceParameter(
@@ -1507,7 +1499,6 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
         if NT_SUCCESS(status) {
             status = (*dev_info).ClassInitDevice.expect("ClassInitDevice")(device_object);
             {
-                unsafe extern "C" { fn DbgPrint(Format: *const i8, ...) -> u32; }
                 DbgPrint(
                     c"[CLASSPNP] ClassInitDevice(%p) -> 0x%x\n".as_ptr(),
                     device_object,
@@ -1595,7 +1586,7 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
             PoRegisterPowerSettingCallback(
                 device_object,
                 &raw const GUID_CONSOLE_DISPLAY_STATE,
-                ClasspPowerSettingCallback,
+                Some(ClasspPowerSettingCallback),
                 core::ptr::null_mut(),
                 &raw mut ScreenStateNotificationHandle,
             );
@@ -1604,7 +1595,6 @@ pub unsafe extern "C" fn ClassPnpStartDevice(device_object: *mut _DEVICE_OBJECT)
 
     status = (*dev_info).ClassStartDevice.expect("ClassStartDevice")(device_object);
     {
-        unsafe extern "C" { fn DbgPrint(Format: *const i8, ...) -> u32; }
         DbgPrint(
             c"[CLASSPNP] ClassStartDevice(%p) -> 0x%x\n".as_ptr(),
             device_object,
@@ -2123,7 +2113,7 @@ pub unsafe extern "system" fn ClassSendStartUnit(Fdo: *mut _DEVICE_OBJECT) {
             KeBugCheck(SCSI_DISK_DRIVER_INTERNAL);
         }
 
-        ClassAcquireRemoveLock(Fdo, irp);
+        ClassAcquireRemoveLock(Fdo, irp.cast());
 
         IoSetCompletionRoutine(
             irp,
@@ -2136,7 +2126,7 @@ pub unsafe extern "system" fn ClassSendStartUnit(Fdo: *mut _DEVICE_OBJECT) {
 
         let irpStack = IoGetNextIrpStackLocation(irp);
         (*irpStack).MajorFunction = (IRP_MJ_SCSI) as u8;
-        SrbSetOriginalRequest((srb).cast(), irp);
+        SrbSetOriginalRequest((srb).cast(), irp.cast());
         (*irpStack).Parameters.Scsi.Srb = srb as *mut _;
 
         IoCallDriver((*fdo_extension).__bindgen_anon_1.CommonExtension.as_ref().LowerDeviceObject, irp);
@@ -2576,7 +2566,7 @@ pub unsafe extern "system" fn ClassIoComplete(
 
     // Free MDL if allocated
     if TEST_FLAG(srbFlags, SRB_CLASS_FLAGS_FREE_MDL) != 0 {
-        SrbClearSrbFlags(srb, SRB_CLASS_FLAGS_FREE_MDL);
+        SrbClearSrbFlags(srb.cast(), SRB_CLASS_FLAGS_FREE_MDL);
         IoFreeMdl((*Irp).MdlAddress);
         (*Irp).MdlAddress = core::ptr::null_mut();
     }
@@ -2621,7 +2611,7 @@ pub unsafe extern "system" fn ClassIoComplete(
         && (*irpStack).MajorFunction == IRP_MJ_DEVICE_CONTROL
         && (*irpStack).Parameters.DeviceIoControl.IoControlCode == IOCTL_STORAGE_FIRMWARE_ACTIVATE
     {
-        ClasspLogSystemEventWithDeviceNumber(Fdo, IO_WARNING_DISK_FIRMWARE_UPDATED);
+        ClasspLogSystemEventWithDeviceNumber(Fdo, IO_WARNING_DISK_FIRMWARE_UPDATED as NTSTATUS);
     }
 
     // If pending returned, mark pending
@@ -2648,12 +2638,6 @@ pub unsafe extern "system" fn ClassIoComplete(
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-    
-    
-
-}
 unsafe extern "system" {
     pub fn KeRaiseIrql(NewIrql: KIRQL, OldIrql: *mut KIRQL);
     pub fn KeLowerIrql(OldIrql: KIRQL);
@@ -2680,5 +2664,4 @@ extern "system" {
     pub fn IoFreeMdl(Mdl: PMDL);
     pub fn IoSetHardErrorOrVerifyDevice(Irp: PIRP, Fdo: PDEVICE_OBJECT);
     pub fn IoStartNextPacket(Fdo: PDEVICE_OBJECT, Cancellable: BOOLEAN);
-    pub fn KeQueryTickCount(CurrentCount: *mut i64);
 }
