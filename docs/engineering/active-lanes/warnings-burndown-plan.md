@@ -41,10 +41,20 @@ ntoskrnl-rust (a dependency of the store-served `kernel-rust` body) was never co
 the census said [i386] only for its 291 unused_imports; amd64 alone has 262. The recheck
 now runs every store action of the lane and keeps every workspace crate it compiles
 that has no fresh local unit (~13 min/arch). Totals from before this are undercounts.
+**The corrected baseline (2026-11-29, cold 3-arch, 527 local + 1302 store-served units):
+3180 sites -- UB 115, LOGIC 899, NOISE 2109, UNCLASSIFIED 57.** UB is static_mut_refs 114
+(classpnp, hal, ntoskrnl, services +3) and improper_ctypes_definitions 1 (mlang).
+LOGIC: clashing_extern 415 (31 crates), unused_assignments 371, unexpected_cfgs 36,
+unreachable_code 32, path_statements 31 (netio, win32k). UNCLASSIFIED to rank:
+unsupported_calling_conventions 32, asm_sub_register 2, 23 UNATTRIBUTED (conime, imm32,
+ipconfig). **The rust_ub_deny gate reads only local units, so it cannot see these 115 UB
+sites** -- it, too, needs the store-served units (or the store's diagnostics.jsonl).
+Everything this file said about "UB 0" was about the locally built slice.
 
-**Next on resume:** check the batch-210 verdict (`./vibeos-cli land-status --tip <tip>`),
-then NOISE by volume (unused_imports 329,
-unused_unsafe 151, dead_code 94). Scratch tools for this weekend, in
+
+**Next on resume:** batch 210 LANDED (25cee70023c); check batch 211's verdict, then the UB
+tier above (static_mut_refs 114), make rust_ub_deny see store-served units, then LOGIC, then NOISE by volume (unused_unsafe 511, unused_imports 455,
+dead_code 123). Scratch tools for this weekend, in
 `~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
 externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from
 rustc JSON), `check_freeldr.sh` / `fix_loop.sh` (cargo check every freeldr config).
