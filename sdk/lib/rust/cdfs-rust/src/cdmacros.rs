@@ -1784,13 +1784,25 @@ pub unsafe extern "C" fn FsRtlIsAnsiCharacterLegalHpfs(Char: u16, WildOk: i32) -
     if (legal & flags) != 0 { 1 } else { 0 }
 }
 
-// FsRtlIsLeadDbcsCharacter(C): (UCHAR)C < 0x80 ? FALSE : (NLS_MB_CODE_PAGE_TAG && ...).
-// cdfs only handles single-byte/Unicode names here; conservatively FALSE for the
-// ASCII range and FALSE otherwise (no DBCS code page tracked in this shim).
-// stdcall (@4) -> BOOLEAN.
+// ntifs.h's FsRtlIsLeadDbcsCharacter macro:
+//   (UCHAR)C < 0x80 ? FALSE : (NLS_MB_CODE_PAGE_TAG && NLS_OEM_LEAD_BYTE_INFO[(UCHAR)C])
+// The stand-in this replaces returned FALSE always, so on a DBCS OEM code page (932, 936,
+// 949, 950) CdIsLegalName walked a two-byte character as two single bytes and judged the
+// trail byte on its own. Both names are ntoskrnl DATA exports (rtl/nls.c): the BOOLEAN
+// itself, and a PUSHORT that is NULL unless the OEM code page is multibyte, which the tag
+// test guards. As with FsRtlLegalAnsiCharacterArray above, the raw-dylib import already
+// yields each variable's value, so neither is dereferenced an extra level.
+#[link(name = "ntoskrnl.exe", kind = "raw-dylib", modifiers = "+verbatim")]
+extern "C" {
+    static NlsMbOemCodePageTag: BOOLEAN;
+    static NlsOemLeadByteInfo: *const u16;
+}
+
 #[no_mangle]
-pub unsafe extern "C" fn FsRtlIsLeadDbcsCharacter(_DbcsChar: u8) -> BOOLEAN {
-    0
+pub unsafe extern "C" fn FsRtlIsLeadDbcsCharacter(DbcsChar: u8) -> BOOLEAN {
+    (DbcsChar >= 0x80
+        && NlsMbOemCodePageTag != 0
+        && *NlsOemLeadByteInfo.add(DbcsChar as usize) != 0) as BOOLEAN
 }
 
 // cddata.c: LONG CdAudioPlayHeader[] = { RIFF chunk for a CDDA WAV header }.

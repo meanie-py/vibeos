@@ -44,8 +44,8 @@ inherits only those. The hostapps `inhlist` probe grades it against `inhlist.win
 2. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
    soak with the hostapps payload, where it was seen.
 3. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
-4. Audit leftovers (roadmap fastfat/cdfs entry): the cdfs FsRtlIsLeadDbcsCharacter stand-in and
-   SBCS-only RtlOemStringToCountedUnicodeSize, which matter only on DBCS OEM code pages.
+4. Done 2026-11-29: the cdfs FsRtlIsLeadDbcsCharacter stand-in and fastfat's SBCS-only
+   RtlOemStringToCountedUnicodeSize now follow the DDK macros. Untested on a DBCS code page.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for
 control-plane's prune.
