@@ -1613,7 +1613,7 @@
 @ stub -version=0xA00+ IsNativeVhdBoot
 @ stub -version=0xA00+ IsProcessCritical # -> api-ms-win-core-processthreads-l1-1-2.IsProcessCritical
 @ stub -version=0xA00+ IsUserCetAvailableInEnvironment # -> api-ms-win-core-sysinfo-l1-2-6.IsUserCetAvailableInEnvironment
-@ stub -version=0xA00+ IsValidNLSVersion
+@ stdcall -version=0xA00+ IsValidNLSVersion(long wstr ptr)
 @ stub -version=0xA00+ IsWow64GuestMachineSupported # -> api-ms-win-core-wow64-l1-1-2.IsWow64GuestMachineSupported
 @ stub -version=0xA00+ IsWow64Process2 # -> api-ms-win-core-wow64-l1-1-1.IsWow64Process2
 @ stub -version=0xA00+ LoadAppInitDlls
