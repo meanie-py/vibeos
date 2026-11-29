@@ -47,6 +47,13 @@ Everything below is LANDED (master d6de9cac1d2); nothing unlanded, nothing in /t
   `sdk/lib/rust/target/cell-link-v1-<arch>-*/<triple>/release/build/<crate>-*/out/objs/`.
 - test_ladder's two 0.01 s drain tests run on the `drain_clock` fixture (afd0d2b91f6): batch 196's tooling flake.
 
+2026-11-29 (Sunday), all submitted. Landed: batches 208 (sign-compare), 209 (prune
+locks, --runs, --pin-owner, stale-baseline report), 210 (scan_dropped_shim_members, uxtheme
+shims, stale-baseline cell audit: none), and 211 (bounded binary-facts cache, idle_caches
+trim, the walker skipping build-*/.cache and treating vanished paths as gone). The last
+batch before the park is store diagnostics + the rust_ub_deny ratchet (seeded empty; see
+cargo-drive-plan's owed list). It costs one full store miss, absorbed by the next cold start.
+
 Owed, in order:
 1. The sign-compare audit's partly-parsed tail, now 33/34/37 (amd64/i386/arm64), down from
    62/64/75 on 2026-11-28. That day's fixes: the TU's own module's unconditional
