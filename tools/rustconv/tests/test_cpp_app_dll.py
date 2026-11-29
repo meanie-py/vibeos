@@ -593,3 +593,6 @@ def test_an_overload_across_interfaces_goes_to_its_own_arity_and_derived_overrid
     assert ".Read(a)" in thunk["CD____base0___base0_IA_Read"]
     assert ".__base0.Read(a, b)" in thunk["CD____base0___base1_IB_Read"]
     assert "(*this).__base0.__base0.lpVtbl = &CD____base0___base0_IA_VTBL" in rs
+    # The base's hand-written QueryInterface takes REFIID by reference: the re-installed
+    # table's IUnknown thunk reborrows the slot's pointer, as the general path does.
+    assert ".QueryInterface(&*riid, ppvObject)" in thunk["CD____base0___base0_IA_QueryInterface"]

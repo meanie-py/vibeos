@@ -4353,6 +4353,12 @@ def opaque_types_to_unblock(dp: DerivedProfile, arch: str = "amd64") -> list[str
         names = [tag, plain, f"P{plain}"]
         if any(re.search(rf"\b{re.escape(n)}\b", own) for n in names):
             out.extend(dict.fromkeys(names))
+            # An interface comes with its vtable: unblocking `IStream` alone left the island
+            # `IStream { lpVtbl: *const IStreamVtbl }` with no IStreamVtbl (still the -sys
+            # crate's opaque one), so it got no methods and shlwapi's propbag.cpp could not
+            # Seek/Read/CopyTo. Every hand-written arm that uses IStream lists both.
+            if f"{tag}Vtbl" in opaque:
+                out.append(f"{tag}Vtbl")
     if not out:
         return out
     # Typedefs over an unblocked type, to a fixed point (`LPSTREAM = *mut IStream`).

@@ -1380,3 +1380,50 @@ def test_a_module_declared_interface_is_laid_out_as_an_interface_not_a_class():
 def test_c_comments_are_stripped_but_literals_kept():
     text = '{ A, 1 }, // { B, 2 },\n/* { C, 3 }, */ { D, L"//x" }'
     assert cpp_app._strip_c_comments(text) == '{ A, 1 }, \n { D, L"//x" }'
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_std_nothrow_new_lowers_like_a_plain_new(tmp_path):
+    """shlwapi's querysrc.cpp: `new(std::nothrow) CRegistrySource()`. Unlowered, the call
+    seal tokenized `new(std::nothrow)` and `CRegistrySource()` as two calls and rejected
+    both bodies on every sample."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        "typedef __SIZE_TYPE__ size_t;\n"
+        "namespace std { typedef ::size_t size_t;\n"
+        "  struct nothrow_t { }; extern const nothrow_t nothrow; }\n"
+        "void* operator new(std::size_t size, const std::nothrow_t&) noexcept;\n"
+        "class Item { public: int v; Item() : v(0) {} Item(int x) : v(x) {} };\n"
+        "Item* make() { return new(std::nothrow) Item(); }\n"
+        "Item* make2(int a) { return new (std::nothrow) Item(a); }\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    by = {f.name: f.lowered for f in ex.model.functions}
+    assert "nothrow" not in by["make"] and "Item__new_0()" in by["make"]
+    assert "nothrow" not in by["make2"] and "Item__new_1(a)" in by["make2"]

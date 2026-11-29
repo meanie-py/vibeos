@@ -1145,6 +1145,19 @@ def _com_vtable(cls: ClassModel, path: str, iface: str, h: Hierarchy, tag: str =
             # The COM object's own QueryInterface/AddRef/Release (its CComObject glue).
             target = f"(*{_down(n, path, 'This')})"
             args = ", ".join(a for a, _ in slot.params)
+            # A hand-written IUnknown (no ATL map: shlwapi's CBasePropertyBag, reached here
+            # through a derived bag's re-installed table) takes `REFIID` as a reference, so
+            # the slot's pointer is reborrowed as in the general path below.
+            own = None
+            if cls.com_map is None:
+                own = pick(cls.methods) or next(
+                    (x for _, b in h.module_bases(cls) if (x := pick(b.methods)) is not None),
+                    None,
+                )
+            if own is not None and len(own.params) == len(slot.params):
+                args = ", ".join(
+                    _ref_arg(a, p) for (a, _), p in zip(slot.params, own.params, strict=True)
+                )
             thunks.append(
                 f'unsafe extern "system" fn {name}({sig}){ret} {{ {target}.{slot.name}({args}) }}'
             )
