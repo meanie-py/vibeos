@@ -534,6 +534,7 @@ pub unsafe extern "system" fn ClientThreadSetupHelper(IsCallback: BOOL) -> BOOL 
     }
 
     if (*ClientInfo).CI_flags & CI_INITTHREAD as ULONG_PTR != 0 {
+        DbgPrint(b"[U32-DIAG] CI_INITTHREAD already set\n\0".as_ptr() as _);
         return FALSE as BOOL;
     }
 
@@ -571,6 +572,7 @@ pub unsafe extern "system" fn ClientThreadSetupHelper(IsCallback: BOOL) -> BOOL 
     }
 
     if RegisterClientPFN() == 0 {
+        DbgPrint(b"[U32-DIAG] RegisterClientPFN failed\n\0".as_ptr() as _);
         return FALSE as BOOL;
     }
 
@@ -592,6 +594,7 @@ pub unsafe extern "system" fn ClientThreadSetupHelper(IsCallback: BOOL) -> BOOL 
                 MessageCleanup();
             }
 
+            DbgPrint(b"[U32-DIAG] MessageInit/MenuInit failed\n\0".as_ptr() as _);
             TlsFree(User32TlsIndex);
             return FALSE as BOOL;
         }
@@ -634,6 +637,7 @@ pub unsafe extern "system" fn Init(UserCon: PUSERCONNECT) -> BOOL {
                 core::mem::size_of::<USERCONNECT>() as ULONG,
             );
             if !NT_SUCCESS(Status) {
+                DbgPrint(b"[U32-DIAG] NtUserProcessConnect failed 0x%x\n\0".as_ptr() as _, Status);
                 return 0;
             }
         }
@@ -650,6 +654,7 @@ pub unsafe extern "system" fn Init(UserCon: PUSERCONNECT) -> BOOL {
     }
 
     if ClientThreadSetupHelper(0) == 0 {
+        DbgPrint(b"[U32-DIAG] ClientThreadSetupHelper failed, gpsi %p\n\0".as_ptr() as _, gpsi);
         return 0;
     }
 
