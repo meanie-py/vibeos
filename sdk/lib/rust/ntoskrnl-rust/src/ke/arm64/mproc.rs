@@ -17,9 +17,10 @@
 //   6. HalStartNextProcessor returning FALSE = PSCI INVALID_PARAMETERS = "no
 //      more CPUs" — end enumeration (no MADT parser needed)
 //
-// The idle _ETHREAD is handed to KiSystemStartup ZEROED — exactly as amd64
-// mproc does, and amd64 -smp 2 proves that suffices (KiSystemStartupBootStack
-// does the minimal per-CPU thread setup; KiInitializeKernel is Cpu==0-only).
+// The idle _ETHREAD is handed to KiSystemStartup ZEROED, as amd64 mproc does.
+// Zeroed is NOT enough on its own: KiSystemStartupBootStack initializes it with
+// KiInitializeHandBuiltThread on every AP (KiInitializeKernel is Cpu==0-only).
+// Without that it kept Affinity 0, and readying it indexed KiProcessorBlock[64].
 
 // ---------------------------------------------------------------------------
 // UP build: no-op (BSP is the only CPU; must not panic — called unconditionally).
