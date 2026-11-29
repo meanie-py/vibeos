@@ -191,6 +191,12 @@ pub unsafe extern "C" fn KillSelectsForFCB(
                 (OnlyExclusive == 0 || (OnlyExclusive != 0 && (*Poll).Exclusive != 0)) {
                 ZeroEvents((*PollReq).Handles.as_mut_ptr(), (*PollReq).HandleCount);
                 SignalSocket(Poll, core::ptr::null_mut(), PollReq, STATUS_CANCELLED);
+                // DIVERGENCE from the C, which keeps scanning: SignalSocket freed `Poll`
+                // and completed its IRP (freeing `PollReq`). A select() naming the closing
+                // socket twice (read and write sets) matched again and signalled the
+                // freed poll a second time: double ExFreePool of the TAG_AFD_ACTIVE_POLL
+                // block, BUGCHECK 0x19 subtype 0xA (ws2_32_apitest close, conformance).
+                break;
             }
             i += 1;
         }

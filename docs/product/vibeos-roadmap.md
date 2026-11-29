@@ -856,6 +856,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   new token. Fix: copy the SIDs into the token; all five bounds measure from VariablePart.
   Rule `scan_shallow_sid_array_copy`.
 
+- **AFD: BUGCHECK 0x19 (subtype 0xA) in `ws2_32_apitest close` on amd64 (FIX IN TEST
+  2026-11-29, graviton lane; found by conformance's first apitest sweep, run
+  20261129-142556-rhvVUn, serial characterize-amd64-efFJYN/round01).** Double free of an
+  AFD_ACTIVE_POLL (`Afap`) block: `KillSelectsForFCB` (afd-rust select.rs) kept scanning a
+  poll's handle array after `SignalSocket` had freed the poll and completed its IRP, so a
+  select() naming the closing socket twice signalled the freed poll again (the C has the
+  same loop). Fix: stop at the first match. Blocks conformance's apitest ratchet (M5) until
+  verified.
+
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
   20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
