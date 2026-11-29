@@ -80,13 +80,53 @@ def _fmt(n: int) -> str:
     return f"{g:6.1f} G" if g >= 0.1 else f"{n / 1024**2:6.0f} M"
 
 
+def _unhonoured(args) -> str | None:
+    """A selector the requested mode cannot honour. A delete tool must REFUSE it rather
+    than quietly widen its scope: `--trim --only X --apply` once trimmed every worktree
+    (108.5 G, including a lane --only excluded), because --trim never read --only."""
+    mode = next(
+        (m for m in ("pin_owner", "unpin_owner", "runs", "trim") if getattr(args, m, False)),
+        None,
+    )
+    if mode is None:
+        return None
+    flag = "--" + mode.replace("_", "-")
+    if getattr(args, "only", None) and mode != "trim":
+        return f"--only selects worktrees, and {flag} does not act on worktrees"
+    for knob in ("retain_gib", "min_free_gib"):
+        if getattr(args, knob, None) is not None and mode in ("trim", "runs"):
+            return f"--{knob.replace('_', '-')} is a full-prune budget; {flag} has none"
+    return None
+
+
+def _select(worktrees: list[Path], only) -> list[Path]:
+    """The --only worktrees (all when unset), refusing a name that matches none."""
+    if not only:
+        return worktrees
+    names = {wt.name: wt for wt in worktrees}
+    unknown = sorted(set(only) - set(names))
+    if unknown:
+        raise maintenance.MaintenanceError(
+            f"--only names no worktree: {', '.join(unknown)} (have: {', '.join(sorted(names))})"
+        )
+    return [names[n] for n in only]
+
+
 def prune(args, repo: Path) -> int:
+    refusal = _unhonoured(args)
+    if refusal:
+        print(f"PRUNE_REFUSED: {refusal}")
+        return 2
     if getattr(args, "pin_owner", False) or getattr(args, "unpin_owner", False):
         return _pin(args, repo)
     if getattr(args, "runs", False):
         return _runs(args, repo)
     if getattr(args, "trim", False):
-        return _trim(args, repo)
+        try:
+            return _trim(args, repo)
+        except maintenance.MaintenanceError as exc:
+            print(f"PRUNE_REFUSED: {exc}")
+            return 2
     try:
         if not getattr(args, "apply", False):
             return _prune(args, repo)
@@ -241,7 +281,8 @@ def _trim(args, repo: Path) -> int:
     quiet fleet and no pinned owner, unlike a full prune: nothing it removes is reachable by
     any tree's current build (see trim.py), so it costs no lane a warm build. The host kill
     switch still stops it."""
-    worktrees = git_worktrees(repo)
+    only = getattr(args, "only", None)
+    worktrees = _select(git_worktrees(repo), only)
     if not worktrees:
         print("prune: no git worktrees found")
         return 1
@@ -262,7 +303,8 @@ def _trim(args, repo: Path) -> int:
                 f"{plan.dead_targets} dead custom targets, {plan.retired_dirs} retired layouts, "
                 f"{plan.idle_caches} idle caches)"
             )
-    staging = trim.plan_port_staging(idle_hours=idle)
+    # The rustconv port staging root is shared by every lane, so it is outside any --only.
+    staging = trim.plan_port_staging(idle_hours=idle) if not only else trim.TrimPlan()
     if staging.paths:
         print(
             f"  {_fmt(staging.total)}  {trim.PORT_STATE_ROOT}  "
@@ -291,15 +333,7 @@ def _prune(args, repo: Path) -> int:
     if not worktrees:
         print("prune: no git worktrees found")
         return 1
-    only = getattr(args, "only", None)
-    if only:
-        names = {wt.name: wt for wt in worktrees}
-        unknown = sorted(set(only) - set(names))
-        if unknown:
-            raise maintenance.MaintenanceError(
-                f"--only names no worktree: {', '.join(unknown)} (have: {', '.join(sorted(names))})"
-            )
-        worktrees = [names[n] for n in only]
+    worktrees = _select(worktrees, getattr(args, "only", None))
     if getattr(args, "apply", False):
         control = maintenance.hostlock.HOSTLOCK_DIR.resolve()
         if any(control.is_relative_to(wt.resolve()) for wt in worktrees):
