@@ -830,11 +830,16 @@ pub unsafe extern "C" fn MiniLocateDevice(AdapterName: PNDIS_STRING) -> PLOGICAL
 
             /* We're technically not allowed to call this above PASSIVE_LEVEL, but it doesn't break
              * right now and I'd rather use a working API than reimplement it here */
-            if RtlCompareUnicodeString(
-                AdapterName as PCUNICODE_STRING,
-                core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.MiniportName) as PCUNICODE_STRING,
-                TRUE,
-            ) == 0
+            // DIVERGES FROM THE C: only a STARTED adapter is found. NdisIPnPStartDevice puts
+            // the adapter on this list before MiniportInitialize (and takes it off only when
+            // that fails), so the C let a protocol bind to an adapter mid-init, or to one whose
+            // init then failed: ndisuio bound one named `\`, and its first OID bugchecked 0xA.
+            if (*Adapter).NdisMiniportBlock.PnPDeviceState == NdisPnPDeviceStarted
+                && RtlCompareUnicodeString(
+                    AdapterName as PCUNICODE_STRING,
+                    core::ptr::addr_of_mut!((*Adapter).NdisMiniportBlock.MiniportName) as PCUNICODE_STRING,
+                    TRUE,
+                ) == 0
             {
                 break;
             }

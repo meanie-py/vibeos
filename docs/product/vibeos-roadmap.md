@@ -602,6 +602,58 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **arm64 -smp 2: BUGCHECK 0x0A at KiAcquirePrcbLock with a NULL PRCB (FIXED 2026-11-29,
+  smp lane; found by the fex lane).** About 1 in 4 `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`
+  `smoke --arch arm64 --no-net --smp 2 --ladder` runs, during `[KMTEST:BEGIN KeEvent]`.
+  Cause: an AP's idle thread was never initialized. arm64's `KiSystemStartupBootStack` had
+  dropped amd64's `else KiInitializeHandBuiltThread(...)`, so CPU1's idle thread kept a
+  zeroed header and Affinity 0. `KeSetSystemAffinityThread` can make the idle thread a
+  PRCB's Standby NextThread. When a readier displaced it, `KiDeferredReadyThread` re-readied
+  it, `KiSelectNextProcessor` took `trailing_zeros(0) = 64`, and `KiProcessorBlock[64]`
+  (one past the array, in .bss) was NULL. A guard caught it with the evidence
+  (`20261129-084147-gptR02`: Affinity 0, Type 0, Process `KiInitialProcess`, readied from
+  `KiProcessDeferredReadyList`). Red 4 of 8 before the fix, green 8 of 8 after (5 of them
+  reached KeEvent). The 0x96/0x64 and 0x96/0x65 NULL-PRCB guards stay in. The read one past
+  `KiProcessorBlock` lands in ntoskrnl .bss, which may explain the arm64 0x19 below (fex is
+  rechecking).
+- **vibeos-test: `publication::tests::warm_cache_hit_does_not_invoke_the_copy_path` overflows
+  its stack under `cargo test --release` only (OPEN, unowned; 2026-11-29).** Reproduced on
+  clean master b3ac4ce2ab8: `cargo test --lib <that test>` passes, and the same with
+  `--release` aborts "has overflowed its stack" (ulimit -s 8192, RUST_MIN_STACK unset). The
+  abort kills the whole crate's test run, so nothing after it reports. NOT yet checked: which
+  profile check-tooling's rust:vibeos-test stage uses (so whether the gate can hit it), and
+  whether the shipped release binary takes the same path on its 8 MiB main thread. Test
+  threads get 2 MiB, so it may be a test-thread-only overflow, but that is a hypothesis.
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, owner: fex
+  since 2026-11-29; seen once).** Gate batch 214, `ladder:arm64-fex` first pass
+  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green. Hit rate since:
+  `conformance --arch arm64 --smp 2 --repeat 5` gave 0/5 (5 full 105-test sweeps on SMP
+  ntkrnlmp, no bugcheck; `20261129-065459-qs8D1E-conformance-arm64`).
+  - P1=8 (`POOL_HEADER_IS_ZERO`, `ex-rust/src/pool/expool.rs` `exp_check_pool_header`), P3=213
+    (its `line!()`). P4, the "pool entry", is `ntoskrnl.exe+0x2AA000`: a page of ntoskrnl's own
+    image, in what is `.bss` in a current build. So the pool code was handed a pointer into a
+    static, not a block of pool. LR=`0xFFFFF800421CE164` (ntoskrnl+0x3D164 by the same base).
+    It has not been symbolicated, since it needs that gate's binary.
+  - It hit as `[KMTEST:BEGIN IoDeviceProperty]` started. No FEX guest was running then (the
+    last guest line, fault64, came 640 lines earlier). FLIGHTREC has 0 events for the
+    crashing thread.
+  - That stage was not meant to boot kmtest. Its media took build-arm64's payload stamp, and
+    in that tree the stamp named kmtest. `mkramdisk --fex-out-dir` now stages no payloads
+    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce.
+  - Gate dir: `/tmp/vibeos-cli/20261129-054526-6rcqMg-gate-i386+amd64+arm64`
+    (`smoke-arm64-fex-a1/20261129-055218-PMLdGC-smoke-arm64/boot0/serial.log:6660`). The retry
+    (`smoke-arm64-fex-r1`, same media, `-smp 2`) ran 86 kmtest BEGINs and the ladder clean.
+  - NOT the amd64 Chrome 0x19 below. That one was fixed by `a4c156522d0` (batch 211), and batch
+    214's tree already contained the fix. It was also another shape: subtypes 3 and 5, a `Toke`
+    block overrunning into the next header, against subtype 8 here with a pointer into `.bss`.
+  - **Gate coverage gap (integrator, 2026-11-29):** no gate stage now runs the kmtest sweep on
+    arm64 at `-smp 2`. `conformance:arm64` runs all 105 tests, `IoDeviceProperty` included (653
+    pass), but its launch argv has no `-smp`, so one CPU
+    (`20261129-055045-qHAE4e-conformance-arm64/arm64_launch.json`). smoke:arm64 stages no
+    kmtest, and ladder:arm64-fex stopped doing so with `82a98a13a81`. The SMP case was visible
+    only by accident, and is invisible again until a stage runs it.
+  - The gate saw it only because the ladder drain ignored the bugcheck and timed out
+    (SMOKE_NO_SUMMARY, retried). Fixed by `776be2c3af4`: it now classifies BUGCHECK.
 - **arm64 FEX: every x64 guest that catches an exception jumped to pc 0 (FIXED on branch
   wow64-amd64 2026-11-22, landing; fex lane).** Since `536a9761765` (OutputDebugStringA raises
   `DBG_PRINTEXCEPTION_C` for real, which is correct), every arm64 FEX x64 ladder guest that
@@ -614,6 +666,35 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   owed (merge-integrator):** the gate builds arm64 without `VIBEOS_FEX=1`, so `ladder:arm64`
   skipped and this landed green. A `ladder:arm64-fex` stage on its own `build-arm64-fex`, which
   never skips, is agreed and owed; the integrator writes it after this fix lands.
+- **arm64 SMP: BUGCHECK 0x0A in KiAcquirePrcbLock after an affinity change of a running
+  thread (OPEN; routed to smp-bringup by control-plane 2026-11-29).** 2 of 8 runs of the FEX
+  ladder plus the kmtest payload at `--smp 2` (`VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`, then
+  `smoke --arch arm64 --no-net --smp 2 --ladder`); 0 of 2 kmtest-only runs.
+  - Runs: `20261129-065203-mk18y9` (serial in boot0/; a pre-`776be2c3af4` tree, so SIGTERMed)
+    and `20261129-074738-9XaDCT` (SPECIALPOOL=* armed; it did not fire first).
+  - Both: `0x0A (0x28, 0xC, 0, KiAcquirePrcbLock+0x44)`, a near-NULL PRCB at IRQL 0xC
+    (`vibeos-cli sym --serial`). Both during `[KMTEST:BEGIN KeEvent]`, and in both the
+    crashing thread is the one in the last `[RQAFF] affinity-defer ... affinity=1 setmember=2
+    state=2`. That is the direct KiDeferredReadyThread path in ntkrnl-sys `inline/ke.rs`. No
+    backtrace; the LR is stale.
+  - Possibly related to the 0x19 entry above, whose bogus pool entry sat in ntoskrnl's `.bss`
+    where KiProcessorBlock lives. Unsupported. The 0x19 did not recur in these 10 runs.
+- **arm64 SMP: guest time stops and an x64 AV storm crawls until the VM lifetime cap (OPEN,
+  fex lane; seen once).** Gate batch 217, `ladder:arm64-fex` first pass
+  (`20261129-071451-DFiYD9`, run `smoke-arm64-fex-a1/20261129-071958-aCOJnX`, `--smp 2`);
+  the retry was green. Classified LIFETIME_EXCEEDED.
+  - Observed: fault64 rung 3b's AV storm, which is bounded by 10 s of `GetTickCount` OR 5000
+    AVs, never ended. It got through about 3764 AVs in about 25 min (2.5/s; the green retry
+    did 5000 in 4.6 s). winlogon's 30 s fault64 timeout never fired, and the periodic
+    `[CENSUS]` scan printed nothing after the storm began (last at line 4242, storm from 5344).
+  - Inferred, not checked: guest time stopped advancing while one CPU kept running the storm,
+    i.e. the CPU that ticks the clock was wedged, and the AV path waited on it. The harness
+    sampled no CPU state, so which CPU was where is unknown.
+  - Possibly the same root as the 0x0A above (same SMP, fast x64 thread churn); unsupported.
+    `[RQRUNNING] queuing a RUNNING thread` lines appear in both the hung run and the green
+    retry, so they don't separate them.
+  - What would settle it: a vCPU sample when LIFETIME_EXCEEDED fires, as payload launch
+    timeouts already get (hang-cpustate.txt).
 - **arm64: a new thread was killed as a stack overflow with its stack barely used (FIXED on
   branch wow64-amd64 2026-11-22, landing; fex lane).** apc32 rung 5 under FEX, red since
   2026-11-08. Building an exception or APC frame, KiDispatchException and KiInitializeUserApc
@@ -808,7 +889,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   stale union links. Under `--smp 4` the payload wedged on a different bug, fixed below.
 
 - **Chrome payload: the sweep never finishes after a Chrome hang; dhcpcsvc ApiCriticalSection
-  deadlock (open, found 2026-11-22, graviton lane).** Chrome's Run M sometimes leaves a
+  deadlock (FIXED 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`, on master since `52663edb906`).**
+  Root cause: not dhcpcsvc. AFD's getsockname holds the FCB lock and waits synchronously
+  for TDI_QUERY_ADDRESS_INFO, which netstack queued to its single worker; the worker,
+  completing another IRP of that socket, blocked on the same FCB lock inside AFD's
+  completion routine, and dhcpcsvc's DHCP send (held under ApiLock) waited behind it.
+  Shown by rustconv-speedrun's ApiLock holder diagnostic (holder: dispatch thread in
+  send_discover) and netstack's new worker watchdog (`worker STALLED ... in complete IRP`,
+  run 20261129-060451-ghXo6F); ABBA identified by rustconv-speedrun. netstack now answers
+  the query in the dispatch. Soak: 0 of 8 Chrome-payload boots since (was about 1 in 3; 0 of 8 by chance is about 4%): no ApiLock-stalled, worker-STALLED or Deadlock line, every sweep `done` (archived runs 20261129-071858-YsOQbY through 20261129-101452-wWV9eK in `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`). Both diagnostics stay as the tripwire. History: Chrome's Run M sometimes leaves a
   thread stuck on a critical section (`[CENSUS] STUCK chrome.exe ... WrKeyedEvent`); before
   2026-11-22 the sweep's 420 s timeout dumped it, killed the tree and went on (runs
   qsFxNa, E1HUIJ: 49 sightings each, sweep `done`). Since kernel32 loads kernelbase.dll
@@ -831,20 +920,36 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   20261128-225120-uPtOjN, plain), same lock `0x7FFB1049EE0` inside dhcpcsvc, 19 timeouts,
   owner tid 0xAC / 0xC0. So `--no-net` is not a precondition. The log cannot name the holder;
   rustconv-speedrun (for cpp-cluster) is adding ApiLock holder/call-site instrumentation.
+  A/B 2026-11-29: master `d3fe032bbfc` alone, 3 of 3 boots clean; the graviton branch
+  from `f9737e55b37` on (Chrome's token-integrity and mitigation-mask queries now succeed),
+  4 of 6 deadlocked, always in the UNSANDBOXED Chrome runs. Inferred: the branch changes what
+  Chrome does and so triggers the latent lock-holding more often; it does not create it.
   Evidence: `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`.
+  **Holder named 2026-11-29** (cpp-cluster's ApiLock diagnostic, master `25cee70023c`; run
+  20261129-034342-HtA1dL, 1 of 4 boots on trees with it). "DHCPCSVC: ApiLock stalled ... at
+  adapter.rs:783 (tid 0x270): held by tid 0x1e8 since dispatch.rs:83 ... activity
+  0x7FFB10297A0". The line is glued to a chrome log line, so grep unanchored. Observed: the
+  holder is dhcpcsvc's dispatch thread, inside the `send_discover` timeout (the activity
+  pointer is `dhclient::send_discover+0` in a dhcpcsvc.dll whose layout matches the guest's,
+  with ApiCriticalSection at .data+0x2F08). The address moved to `...F08` because the
+  diagnostic's statics are 0x28 bytes. Observed: its last traffic is a SEND_DATAGRAM to
+  255.255.255.255:67, and from there netstack prints nothing for the rest of the boot
+  (about 6000 lines), right after a busy chrome localhost CONNECT/LISTEN burst. Chrome stalls
+  at the same moment. **Inferred, unproven: the netstack tditrans worker wedges or stops
+  draining its inbox**. SEND_DATAGRAM is always pended and only the worker completes it
+  (tditrans.rs:684), so `sendto` never returns and dhcpcsvc is a victim holding ApiLock.
+  Next: a worker heartbeat or cmd taken/done trace in tditrans.
 
-- **Chrome payload: BUGCHECK 0x19 (POOL_CORRUPTED_LIST) during sandboxed Run S (open, found
-  2026-11-28, graviton lane).** Once, in run 20261128-211030-hNd1rR: `BAD_POOL_HEADER(3,
-  0xfffffa800d991458, 0x00000101000f003e, 0x0014000000000002)`, a nonpaged free block whose
-  neighbours no longer link back (parameter 3 looks like a pool header written over a link).
-  Found at an allocation in `ObCreateObject` under `SepPerformTokenFiltering`, which is only
-  where it was DETECTED. It first appeared when sandbox step 5 let Chrome launch sandboxed
-  children (renderer/GPU: token filtering, job objects, interception thunks written into a
-  suspended child), so the corruptor is most likely in code newly reached there. Tokens and
-  their dynamic parts are paged pool, which argues against the token-label code. Did not
-  recur in 1 later plain boot; a `SPECIALPOOL=*` boot hit the dhcpcsvc deadlock above before
-  reaching Run S. Next: `SPECIALPOOL=*` again past the deadlock, or tags of the nonpaged
-  objects Run S creates.
+- **Chrome payload: BUGCHECK 0x19 in sandboxed Run S (FIXED 2026-11-29, graviton lane,
+  `7a2aade8e5d`).** Seen twice (runs 20261128-211030-hNd1rR, subtype 3 in nonpaged pool;
+  20261129-001510-zPwSBt, subtype 5 in paged pool). The second one's page walk had a `Toke`
+  block overrunning into the next header with SID bytes (`01 ?? 00 00 00 00 00 05`).
+  Cause: SepPerformTokenFiltering byte-copied the caller's restricting SID_AND_ATTRIBUTES
+  array (as the C does), so the token's restricted SIDs pointed into NtFilterToken's
+  capture, freed on return; SepDuplicateToken later copied SIDs of whatever length it found
+  there, under a remaining-space bound measured from the wrong base, past the end of the
+  new token. Fix: copy the SIDs into the token; all five bounds measure from VariablePart.
+  Rule `scan_shallow_sid_array_copy`.
 
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
@@ -954,7 +1059,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   now also run on i386. Field manual: "A user-mode heap that reserves a new segment for space
   it already freed". **Still owed:** when every attribs request fails, wined3d silently keeps
   a compatibility-profile bootstrap context it never asked for, and its legacy-only quirk
-  tests then fault in Mesa. It should fail the adapter init loudly instead.
+  tests then fault in Mesa. It should fail the adapter init loudly instead. **Owner: none, by decision (2026-11-29):** it
+  looks deliberate upstream (old drivers); reopen only on a real failure.
 - **arm64: PCI I/O-space BARs were never translated, so a port-I/O PCI device could not
   work (FIXED 2026-11-28; found 2026-11-05).** The AC97 bound and then failed START
   (`PrimaryCodecReady timed out!`): its port resources reached it untranslated (`0x500`), and
@@ -963,8 +1069,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `0x3eff0000`, under a *string* `_HID "PNP0A08"`). `HalTranslateBusAddress` turns a PCI port
   into its address in that window, and `READ_PORT_*`/`WRITE_PORT_*` reach such an address
   through the window's mapping. The codec answers, and the modrun dsound suite grades the
-  device (logic, invalid, ks) on arm64 too. Not yet tried: rtl8139's port BAR (the NDIS entry
-  below), which goes through the same translation.
+  device (logic, invalid, ks) on arm64 too. rtl8139's port BAR goes through it too and now works (the NDIS
+  entry below).
 - **A KS pin create on an AC97 wave filter never returned (FIXED 2026-11-28; found
   2026-11-05, amd64).** First filed as "a second create on the AC97's render pin never
   completes", which was the probe's own `pack(1)` `KSPIN_CONNECT`. Then filed as "a create the
@@ -1113,6 +1219,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would never match it. probes/netshell.c's `replay` lines retrace each step
   (`20261101-150612-t3gz_kkw`). Network Connections stays empty until the netstack registers
   its adapter the way NDIS miniports do.
+  The same name also blocks `netsh interface ip show config|addresses|dns` (ifmon, found
+  2026-11-28, cpp-cluster): iphlpapi's `NhpAllocateAndGetInterfaceInfoFromStack` runs
+  `RtlGUIDFromString` over the interface description, as the C does, so it fails with 87 and
+  ifmon prints nothing. That is also why netcfgx's `ITcpipProperties` (re-translated
+  2026-11-28) cannot be reached in the guest yet: ifmon is its only caller. To re-test, put a
+  stdin case `add helper ifmon.dll` / `interface ip show config` in modrun's netsh suite
+  (20261129-005916-THQoBp). It must be rust-only: `netsh_c.exe` fails `LoadLibrary(ifmon.dll)`
+  with 998. The likely cause, inferred and not checked, is that helpers import `netsh.exe` by
+  name, so a renamed oracle cannot host them.
 - **arm64 Pi 4: `services.exe` calls a null function pointer at boot, so no device installs
   (open, found 2026-11-01, graviton; 1 of 5 Pi 4 boots of master `b2564f11c37`+bwfm).** The kill
   record: `C0000005`, PC=0, LR=0, second chance, `Proc= services.exe`; the boot reaches the desktop
@@ -1144,12 +1259,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   fastfat's `FatCommonCreateCallout` has the C's try/except (still unreachable below
   WINTHRESHOLD). Known left as-is: fastfat's oplock stand-ins (`FsRtlOplockBreakH`
   SUCCESS, `FsRtlCheckOplockEx` ignoring Flags: ntoskrnl stubs them at 0xA00+),
-  cdfs's `FsRtlIsLeadDbcsCharacter` stand-in (always FALSE, DBCS OEM code pages),
-  `RtlOemStringToCountedUnicodeSize` (Length*2, SBCS-only), and the lost file/line in
+  and the lost file/line in
   `FatBugCheck`/`CdBugCheck` parameter 1. Fixed 2026-11-22: `rust_cohab_fat.c`'s
   `KeAcquireSpinLockRaiseToDpc` stand-in took no lock, and on amd64 and arm64 the DDK's
   KeAcquireSpinLock macro routed every fastfat spinlock through it, so none excluded another
-  CPU. It is now i386-only and calls the HAL's `KfAcquireSpinLock`.
+  CPU. It is now i386-only and calls the HAL's `KfAcquireSpinLock`. Fixed 2026-11-29: cdfs's `FsRtlIsLeadDbcsCharacter` stand-in
+  (always FALSE) and fastfat's `RtlOemStringToCountedUnicodeSize` (Length*2) now follow the
+  DDK macros, so DBCS OEM code pages (932/936/949/950) split and size names correctly.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
@@ -1376,14 +1492,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   82544GC and, through ndisuio, binds, queries the MAC and link, sets the packet filter, sends
   an ARP who-has to slirp's gateway and reads the reply. Getting it green fixed ndisuio's read
   and write (no `DO_BUFFERED_IO`) and the arm64 HAL's missing scatter/gather DMA ops.
-  **Open, both found with an rtl8139 on arm64:** (1) rtl8139's driver accepts only port
-  BARs, and arm64's `virt` machine maps its I/O BAR as memory, so `MiniportInitialize` fails;
-  (2) ndis then still publishes the adapter to protocols: ndisuio bound to one named `\`,
-  the MAC query returned garbage and setting the packet filter bugchecked 0xA in the HAL.
-  (2) is in the Rust too, as the C has it: NdisIPnPStartDevice puts the adapter on the global
-  list BEFORE MiniportInitialize and takes it off only on failure, so a protocol binding in
-  that window finds an adapter that never initialized. Fix with the arm64 rtl8139 repro in
-  hand; (1) is why the payload uses the e1000.
+  **Found with an rtl8139 on arm64:** (1) FIXED 2026-11-29: `MiniportInitialize` failed. The
+  port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
+  firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
+  length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
+  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
+  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
+  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
+  whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
+  `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
+  list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
+  started" check every bind path goes through) now finds only an adapter in
+  `NdisPnPDeviceStarted`. Repro: rtl8139 with its init deliberately failing gave no binding
+  and no bugcheck; before the fix it bugchecked 0xA. The payload stays on the e1000. Verifying that also caught a
+  shipping e1000 panic: `NICUpdateMulticastList` read a byte-aligned `MacAddress` as `*ULONG`
+  (Rust's misaligned-pointer check), now an unaligned read.
 
 - **x86 conformance never runs the kmtests that write a file** (FIXED 2026-10-10, amd64 and
   i386; conformance lane). The plain livecd puts `\SystemRoot` on read-only CDFS, so every

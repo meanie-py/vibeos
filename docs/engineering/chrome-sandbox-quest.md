@@ -57,13 +57,53 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
    documented (the supported `PROCESS_CREATION_MITIGATION_POLICY_*` bits); kernel32 refused
    it. CreateProcess accepts `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` but applies none of
    it, so the mask is empty. `acgprobe` checks it.
-6. **Interception thunks** (open, next). Now the browser launches its sandboxed children
-   and the GPU process fails with ResultCode 40, `SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK`
-   (twice), then 18, `SBOX_ERROR_CREATE_PROCESS`; then `FATAL: GPU process isn't usable`
-   (run 20261128-225140-cHlhAG). The broker patches its interceptions into the suspended
-   child's ntdll from outside (VirtualProtectEx / WriteProcessMemory / VirtualAllocEx on
-   the child); find which call fails, with a probe. The one BUGCHECK 0x19 so far (registry)
-   came on this same ground.
+6. **Interception thunks** (fixed 2026-11-29). The GPU process failed with ResultCode 40,
+   `SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK`, then 18 (`SBOX_ERROR_CREATE_PROCESS`),
+   then `FATAL: GPU process isn't usable` (run 20261128-225140-cHlhAG). The broker patches
+   ntdll's Nt* stubs in the suspended child (`service_resolver_64.cc`): it reads 32 bytes,
+   requires `4C 8B D1 B8 <id> 0F 05 C3` and overwrites the first 16 with a jump. Ours were
+   `mov eax,id; mov r10,rcx` (`49 89 CA`), packed 11 bytes apart. `syscalls.inc` now emits
+   Windows' bytes in 32-byte slots (amd64 ntdll and win32u). arm64 has its own expected shape
+   (`svc #id; ret; 8 zero bytes`); ours differs, owed when Chrome runs there.
+   Getting this far also exposed a kernel pool overrun in token filtering (registry,
+   BUGCHECK 0x19, fixed `7a2aade8e5d`).
+7. **Strict handle checks** (fixed 2026-11-29). The GPU process now launched and died on
+   its own CHECK (`process_mitigations.cc:88`, message recovered from the stack in its
+   Crashpad dump): `SetProcessMitigationPolicy` Policy 3 refused. Implemented and enforced:
+   flags in `EPROCESS.Spare0[0]`; a user-mode reference to a handle the process does not
+   have, and `NtClose` of one, raise STATUS_INVALID_HANDLE. That needed amd64's
+   `KeRaiseUserException` (a stub) and ntdll's `KiRaiseUserExceptionDispatcher` (a bare
+   `int3`), both now real. `acgprobe` checks the raise.
+8. **Unenforced mitigations** (2026-11-29). Next CHECK: Policy 8 (signature,
+   MicrosoftSignedOnly), which has no meaning here. Per the roadmap's bring-up rule every
+   policy we do not enforce is now ACCEPTED, logged `[PS] ... NOT ENFORCED`, kept as a
+   per-process bit and reported off by a query. Enforced: ACG (step 1), strict handles.
+9. **winmm `timeGetTime` divide by zero** (fixed 2026-11-29). The browser died on
+   STATUS_INTEGER_DIVIDE_BY_ZERO: `timeGetTime` tested the QPC frequency and divided by a
+   second read that another thread's `timeEndPeriod` had zeroed. Refcounted periods, one read.
+10. **Renderer launch loop: the apphelp PEB write** (fixed 2026-11-29). Run S hung while
+    the browser created and killed renderer targets thousands of times (exit code 1, 6000+
+    thread exits per run, no log line). A same-image NtTerminateProcess report put the
+    killer in chrome.exe's `SpawnTarget` failure exit; the ResultCode, read from the
+    broker's r12 at TerminateProcess, was 72, `SBOX_ERROR_DISABLING_APPHELP`: it zeroes the
+    suspended child's PEB `pShimData` (+0x2d8) with WriteProcessMemory, whose first step,
+    NtProtectVirtualMemory, was refused on the PEB's NoChange VAD. MM now applies the
+    secured-VAD rules there, as Windows does. `jobprobe` repeats the broker's job and PEB
+    steps. (Both diagnostics are on branch `graviton-diag-kill`.)
+11. **Sandboxed children cannot open their alternate desktop** (open, next). The browser
+    launches renderers and the storage service over and over (flags 0x8040c); each dies in
+    user32 start-up. Pinned with temporary diagnostics (branch `graviton-diag-kill`, run
+    20261129-120903-Y8tAEw): user32's `NtUserProcessConnect` returns 0xC0000017 because
+    win32k's `IntResolveDesktop` fails with **STATUS_ACCESS_DENIED (0xC0000022)** on
+    `Service-0x0-3e7$\sbox_alternate_desktop_0xE40`; the `Cannot open winsta` clipboard line
+    is collateral. So: the access check of a sandboxed child opening Chrome's alternate
+    window station/desktop. On Windows the child does this while still impersonating its
+    INITIAL token (USER_RESTRICTED_SAME_ACCESS; the broker sets it on the suspended thread,
+    SetThreadToken), and Chrome's `window.cc` adds a DENY ACE for the RESTRICTED SID with a
+    specific mask on that desktop. Candidates, in order: win32k opening the objects with the
+    primary rather than the impersonation token; the cross-process impersonation the broker
+    set not being in effect; our restricted-token second pass or deny-ACE handling. A probe
+    that builds the same desktop + DACL + initial token and opens it is the next tool.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

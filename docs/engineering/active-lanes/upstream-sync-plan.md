@@ -57,7 +57,11 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
 **Owed, next first.**
 - locale.c:7064: GetThreadPreferredUILanguages(0, ...) with a short buffer; Windows reports
   the ID-form size (6) where we report the name form (7). Wine marks it todo_wine too; no
-  evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace.
+  evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace: the
+  probe is tools/payloads/hostapps/uilang.c (every flag set: size query, the list, the
+  size reported for short buffers). Run it on winref (research's go first: one VM at a time;
+  winref was being reinstalled 2026-11-29), save the output as uilang.win11.txt, and the
+  same exe runs in our guest through the hostapps payload (amd64).
 - IsValidNLSVersion is implemented (Wine's) but exported only at -version=0xA00+, so the
   5.2 payload skips it (and GetNLSVersionEx's half of test_GetNLSVersion); grade it at a
   0x600+ build. GetNLSVersion(Ex) now reports sortdefault.nls's NLSVERSION 0x00060305 and
@@ -66,12 +70,12 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
   (-version=0x600+) both run unorm_rust::win32, Wine's length contract (estimate
   srclen*3 / *18, past 64 max(64, srclen + srclen/8); short buffer -> -needed). Host-tested
   against test_NormalizeString's overflow and estimate cases; the guest test is 0x600-only.
-  RtlNormalizeString / RtlIsNormalizedString: DONE in ntdll_vista (rtl-vista-rust
-  normalize.rs; user mode only, so ntoskrnl does not carry the tables), forwarded from
-  ntdll below 0x600, with form 13 (IDNA: B.1/B.2 map + NFKC, no checks). Exporting it woke
-  test_IdnToNameprepUnicode's 19 RtlNormalizeString(13) checks; all pass. Owed: ntdll's
-  own 0x600+ rows are still -stub (a 0x600 build needs ntdll to link the body, or the
-  forward kept on).
+  RtlNormalizeString / RtlIsNormalizedString: DONE in ntdll-rust rtl/normalize.rs (user
+  mode only, so ntoskrnl does not carry the tables), linked into both ntdll.dll (native
+  rows at 0x600+) and ntdll_vista.dll (which ntdll forwards to below 0x600), as
+  rtl/ntuserpfn.rs; includes form 13 (IDNA: B.1/B.2 map + NFKC, no checks). Exporting it
+  woke test_IdnToNameprepUnicode's 19 RtlNormalizeString(13) checks; all pass. The 0x600
+  rows are checked only by spec2def's output (RtlNormalizeString@20, RtlIsNormalizedString@16).
 - The CompareString half of test_unicode_sorting is compiled only at 0x600; nlssort's host
   test covers it meanwhile.
 

@@ -444,6 +444,52 @@ unsafe fn KiDeferredReadyThreadImpl(Thread: PKTHREAD) {
     Prcb = *(core::ptr::addr_of!(KiProcessorBlock) as *const *mut _KPRCB)
         .add(Processor as usize);
 
+    // arm64 -smp 2 0x0A hunt (roadmap: "NULL PRCB"): name the index that has no PRCB.
+    // 0x96/0x65: P2 = Processor | IdealProcessor<<8 | UserIdealProcessor<<16 |
+    // NextProcessor<<24 | current CPU<<32, P3 = Affinity, P4 = KiIdleSummary.
+    #[cfg(feature = "smp")]
+    if Prcb.is_null() {
+        // Is it a thread at all (Header.Type 6), and who readied it: the frame-pointer chain.
+        #[cfg(target_arch = "aarch64")]
+        {
+            let hdr = Thread as *const u8;
+            ntkrnl_sys::driver_ddk::DbgPrint(
+                b"[RQNULL] thr=%p type=%u state=%u wait=%u hdr=%p apcproc=%p\n\0".as_ptr() as *const i8,
+                Thread,
+                *hdr as u32,
+                *kt_State(Thread) as u32,
+                (*Thread).WaitReason as u32,
+                *(hdr as *const usize) as *const u8,
+                (*Thread).__bindgen_anon_1.ApcState.Process,
+            );
+            let mut fp: usize;
+            core::arch::asm!("mov {}, x29", out(reg) fp, options(nomem, nostack));
+            for depth in 0..12u32 {
+                if fp == 0 || fp & 7 != 0 || fp < 0xFFFF_0000_0000_0000 {
+                    break;
+                }
+                let lr = *((fp + 8) as *const usize);
+                ntkrnl_sys::driver_ddk::DbgPrint(
+                    b"[RQNULL] bt%u lr=%p\n\0".as_ptr() as *const i8,
+                    depth,
+                    lr as *const u8,
+                );
+                fp = *(fp as *const usize);
+            }
+        }
+        ntkrnl_sys::ddk::KeBugCheckEx(
+            ntkrnl_sys::bugcodes::INVALID_WORK_QUEUE_ITEM,
+            ((0x65u64 << 40) | Thread as u64 & 0xFF_FFFF_FFFF) as _,
+            (Processor as u64
+                | ((*Thread).IdealProcessor as u64) << 8
+                | (*kt_UserIdealProcessor(Thread) as u64) << 16
+                | (*kt_NextProcessor(Thread) as u64) << 24
+                | (KeGetCurrentProcessorNumber() as u64) << 32) as _,
+            (*Thread).Affinity as _,
+            KiIdleSummary as _,
+        );
+    }
+
     KiAcquirePrcbLock(Prcb);
 
     #[cfg(not(feature = "smp"))]

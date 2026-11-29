@@ -233,7 +233,13 @@ pub(crate) fn drain_replay(
                 return Err(error)
             }
             // QEMU may exit on its own at the end of a replay.
-            Err(_) => break if max_pos >= total { "consumed" } else { "exited" },
+            Err(_) => {
+                break if max_pos >= total {
+                    "consumed"
+                } else {
+                    "exited"
+                }
+            }
         }
         if eof_at.is_some() || Instant::now() < next {
             continue;
@@ -252,7 +258,11 @@ pub(crate) fn drain_replay(
             }
             // The handle is closed: QEMU finished with the trace.
             None if max_pos > 0 || last.is_some() => {
-                break if max_pos >= total { "consumed" } else { "closed" }
+                break if max_pos >= total {
+                    "consumed"
+                } else {
+                    "closed"
+                }
             }
             None => {}
         }
@@ -358,6 +368,8 @@ fn checks(
     }
     Ok(Value::Null)
 }
+/// How long before the VM lifetime cap the ladder drain samples vCPU state.
+const LIFETIME_SAMPLE_MARGIN: f64 = 60.0;
 // Replace smoke.rs::ladder_watch; pass &env at its one_boot call site.
 fn ladder_watch(
     host: &mut dyn Host,
@@ -366,17 +378,45 @@ fn ladder_watch(
     optional: &Value,
     label: &str,
     env: &Value,
+    boot_started: Instant,
+    work: &Path,
 ) -> Result<String> {
     struct QemuStream<'a> {
         host: &'a mut dyn Host,
         id: u64,
         start: Instant,
+        sample_at: Instant,
+        sampled: bool,
+        work: &'a Path,
+        label: &'a str,
     }
     impl crate::ladder_watch::Stream for QemuStream<'_> {
         fn now(&mut self) -> Result<f64> {
             Ok(self.start.elapsed().as_secs_f64())
         }
         fn read_serial(&mut self, timeout: f64) -> Result<String> {
+            // A drain still running this close to the VM lifetime cap is about to be killed
+            // by the VM owner, and a kill leaves no evidence of WHERE the guest was: batch
+            // 217's fault64 storm slowed to 2.5 AVs/s with guest time stopped, and nobody
+            // could tell which CPU was wedged. Take the vCPU sample a payload launch timeout
+            // takes, once, while QEMU is still alive. The verdict is unchanged.
+            if !self.sampled && Instant::now() >= self.sample_at {
+                self.sampled = true;
+                if let Some(state) =
+                    crate::smoke_evidence::cpu_state_at_deadline(self.host, self.id)
+                {
+                    let path = self.work.join("hang-cpustate.txt");
+                    fs::write(&path, &state)?;
+                    log(
+                        self.host,
+                        self.label,
+                        format!(
+                            "ladder drain near the VM lifetime cap: vCPU state saved to {}",
+                            path.display()
+                        ),
+                    )?;
+                }
+            }
             serial(self.host, self.id, timeout)
         }
     }
@@ -396,10 +436,20 @@ fn ladder_watch(
     let floor = crate::ladder::drain_floor(env["VIBEOS_LADDER_DRAIN_FLOOR"].as_str())?;
     let staged: Vec<String> = serde_json::from_value(optional.clone())?;
     let started = Instant::now();
+    let lifetime = env["VIBEOS_QEMU_MAX_LIFETIME"]
+        .as_str()
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(1800.0);
+    let sample_at =
+        boot_started + Duration::from_secs_f64((lifetime - LIFETIME_SAMPLE_MARGIN).max(0.0));
     let mut stream = QemuStream {
         host,
         id,
         start: started,
+        sample_at,
+        sampled: false,
+        work,
+        label,
     };
     let output = crate::ladder_watch::watch(
         &mut stream,
@@ -614,7 +664,7 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             json!([])
         };
         if flag(a, "want_ladder") && outcome == "reached" {
-            let more = ladder_watch(host, id, &output, &optional, &label, &env)?;
+            let more = ladder_watch(host, id, &output, &optional, &label, &env, started, &work)?;
             if !more.is_empty() {
                 output.push_str(&more);
                 log(host, &format!("{label} ladder serial"), tail(&more, 8000))?;

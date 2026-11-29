@@ -3946,6 +3946,13 @@ UNCOVERED: dict[str, str] = {
         "case is the shape that shipped (NtFilterToken's HandleInfo); its must-not cases pin "
         "assignment, a &mut borrow, a macro cursor, an is_null-only use and function scope."
     ),
+    "scan_shallow_sid_array_copy": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/shallow_sid_array_copy.rs. Its "
+        "fire cases are the shape that shipped (SepPerformTokenFiltering) and RtlCopyMemory; "
+        "its must-not cases pin memmove within one array, another element type, "
+        "RtlCopySidAndAttributesArray and a commented-out copy."
+    ),
     "scan_queued_lock_plain_acquire": (
         "main() walks the real tree, but the decision is scan_code(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/queued_lock_plain_acquire.rs. "

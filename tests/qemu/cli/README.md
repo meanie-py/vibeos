@@ -916,7 +916,12 @@ every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 `--idle-hours` (default 24) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
-build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up.
+build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
+a lane's `.cache/binary-facts-rust` and `.cache/vibeos-lint/test-target` whole once
+nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
+2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
+an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
+oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
 
 ### `retention [--enable | --disable | --run]`
 

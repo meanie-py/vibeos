@@ -107,6 +107,7 @@ pub fn arch(arch: &str) -> Result<&str> {
         Err(Error::new(format!("unsupported architecture: {arch}")))
     }
 }
+pub mod arm64_media;
 pub mod cargo;
 pub mod cell_manifest;
 pub mod depfile;

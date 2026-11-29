@@ -1485,7 +1485,16 @@ impl Vm {
         let out = self.serial.read_available(dur(timeout)?)?;
         if out.is_empty() {
             if let Some(code) = self.poll_exit()? {
-                return Err(Error::new(format!("QEMU exited with code {code}")));
+                // The owner records WHY it stopped QEMU; a lifetime-cap SIGTERM otherwise reads
+                // as a bare "-15" and nobody can tell it from a crash (batch 214).
+                let reason = read_json(&self.status)
+                    .ok()
+                    .and_then(|v| v["reason"].as_str().map(str::to_owned))
+                    .filter(|r| !r.is_empty() && r != "exit");
+                return Err(match reason {
+                    Some(r) => Error::new(format!("QEMU exited with code {code} ({r})")),
+                    None => Error::new(format!("QEMU exited with code {code}")),
+                });
             }
         }
         Ok(out)
@@ -1716,7 +1725,9 @@ impl Vm {
         // whose it is.
         if self.config.arch.starts_with("amd64") {
             for (cpu, gs) in crate::verdict::cpu_gs_bases(&registers) {
-                let Ok(base) = u64::from_str_radix(&gs, 16) else { continue };
+                let Ok(base) = u64::from_str_radix(&gs, 16) else {
+                    continue;
+                };
                 if base < 0xffff_8000_0000_0000 {
                     continue; // a user GS: the vCPU was in user mode
                 }

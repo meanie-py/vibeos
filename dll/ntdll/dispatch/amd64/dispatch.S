@@ -89,11 +89,27 @@ PUBLIC KiUserApcDispatcher
 .ENDP
 
 
+/* Entered from the kernel in place of a syscall stub's `ret` (KeRaiseUserException):
+ * [rsp] is the stub caller's return address, as if that caller had called us. Raise the
+ * exception the kernel left in TEB->ExceptionCode, addressed at that caller; if a handler
+ * continues it, return the code to the caller as the call's status, as Windows does. */
 PUBLIC KiRaiseUserExceptionDispatcher
 .PROC KiRaiseUserExceptionDispatcher
-    .endprolog
-    int 3
-
+    sub rsp, HEX(C8)
+    .ALLOCSTACK HEX(C8)
+    .ENDPROLOG
+    mov eax, gs:[HEX(2C0)]              /* TEB->ExceptionCode */
+    mov [rsp + HEX(20)], eax            /* EXCEPTION_RECORD.ExceptionCode */
+    mov dword ptr [rsp + HEX(24)], 0    /* ExceptionFlags */
+    mov qword ptr [rsp + HEX(28)], 0    /* ExceptionRecord */
+    mov rcx, [rsp + HEX(C8)]
+    mov [rsp + HEX(30)], rcx            /* ExceptionAddress: the caller */
+    mov dword ptr [rsp + HEX(38)], 0    /* NumberParameters */
+    lea rcx, [rsp + HEX(20)]
+    call RtlRaiseException
+    mov eax, [rsp + HEX(20)]
+    add rsp, HEX(C8)
+    ret
 .ENDP
 
 PUBLIC KiUserCallbackDispatcher

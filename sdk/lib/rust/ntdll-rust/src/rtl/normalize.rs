@@ -1,5 +1,6 @@
-//! RtlNormalizeString / RtlIsNormalizedString (ntdll from Vista; ntdll_vista before it, which
-//! ntdll.spec forwards to). The same unorm-rust code as NormalizeString in kernel32 and
+//! RtlNormalizeString / RtlIsNormalizedString: ntdll.spec exports them at 0x600+, and
+//! ntdll_vista.spec at every version (ntdll forwards there below 0x600). Both DLLs link
+//! ntdll-rust, so this one body serves both, as rtl/ntuserpfn.rs does. The same unorm-rust code as NormalizeString in kernel32 and
 //! normaliz.dll, behind the NT status contract of Wine's ntdll: STATUS_BUFFER_TOO_SMALL and
 //! STATUS_NO_UNICODE_TRANSLATION store a length in *DestinationLength too (the units needed,
 //! the index of the lone surrogate), and a zero *DestinationLength is the size estimate.
@@ -15,9 +16,9 @@ use unorm_rust::win32::{form, is_normalized_string, rtl_normalize, Outcome};
 use unorm_rust::{normalize, Error, Form};
 
 // Wine's generated StringPrep tables, the same file kernel32 (client/idn.rs) and normaliz
-// compile into their own DLLs; this is ntdll_vista's copy.
+// compile into their own DLLs; this is ntdll's (and ntdll_vista's) copy.
 #[allow(dead_code, non_upper_case_globals, unused_imports)]
-#[path = "../../normaliz-rust/src/normaliz/nameprep/mod.rs"]
+#[path = "../../../normaliz-rust/src/normaliz/nameprep/mod.rs"]
 mod nameprep_tables;
 
 const NORMALIZATION_IDNA: u32 = 13;

@@ -60,12 +60,19 @@ impl SourceSet {
         self
     }
     fn pruned(&self, path: &Path) -> bool {
+        // A set rooted at the repo root never descends into a build or cache dir: those are
+        // generated, untracked (no tracked path has such a component), and rewritten while a
+        // check runs. A configure creating build-fex-arm64/CMakeFiles/CMakeScratch/TryCompile-*
+        // under a running check FATALed every rule of batch 210's source-deferred stage. A
+        // set ROOTED inside one (import_cc's build-i386, cohab_census's .cache) still reads it.
+        let root_wide = self.roots.iter().any(|r| r.is_empty() || *r == ".");
         path.components().any(|part| {
             let name = part.as_os_str().to_string_lossy();
-            self.pruning.iter().any(|rule| {
-                rule.strip_suffix('*')
-                    .map_or(name == *rule, |prefix| name.starts_with(prefix))
-            })
+            root_wide && (name.starts_with("build-") || name == ".cache")
+                || self.pruning.iter().any(|rule| {
+                    rule.strip_suffix('*')
+                        .map_or(name == *rule, |prefix| name.starts_with(prefix))
+                })
         })
     }
     pub(crate) fn visits(&self, directory: &Path, explicit: bool) -> bool {
@@ -131,6 +138,19 @@ impl SourceSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_root_wide_set_skips_build_and_cache_dirs_but_a_set_rooted_there_does_not() {
+        let wide = SourceSet::tree("w", &[""], &["c"], &[]);
+        assert!(!wide.visits(Path::new("build-fex-arm64/CMakeFiles"), false));
+        assert!(!wide.accepts(Path::new("build-amd64/x.c"), false));
+        assert!(!wide.visits(Path::new(".cache/vibeos-lint"), false));
+        assert!(wide.visits(Path::new("dll/win32"), false));
+        assert!(wide.accepts(Path::new("dll/win32/a.c"), false));
+        let inside = SourceSet::tree("i", &["build-i386"], &["c"], &[]);
+        assert!(inside.visits(Path::new("build-i386/dll"), false));
+        assert!(inside.accepts(Path::new("build-i386/dll/a.c"), false));
+    }
+
     #[test]
     fn scope_roots_pruning_and_explicit_overrides_are_separate() {
         let headers = SourceSet::tree("h", &["sdk/include"], &["h"], &[]);

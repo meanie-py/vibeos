@@ -649,6 +649,45 @@ def test_arm64_reads_the_ramdisk_because_it_has_no_manifest(tmp_path):
 
 
 @mtools
+def test_the_media_dir_override_moves_every_reader_together(tmp_path, monkeypatch):
+    """VIBEOS_ARM64_MEDIA_DIR exists so the gate's ladder:arm64-fex stage can boot FEX
+    media from qemu/fex/ while smoke:arm64 keeps plain qemu/. Plain qemu/ here has no
+    guests and qemu/fex/ has all of them: if any one reader kept qemu/, it would judge
+    the plain image while the FEX one booted -- the false green this pins."""
+    from . import archcfg, provenance
+
+    repo = _ramdisk(tmp_path, [], cpu_layer=True)
+    fex = _ramdisk(tmp_path / "fexsrc", list(ladder.LADDER))
+    (repo / "qemu" / "fex").mkdir()
+    (fex / ladder.RAMDISK_REL).rename(repo / "qemu" / "fex" / "ramdisk.img")
+
+    monkeypatch.delenv(archcfg.ARM64_MEDIA_DIR_ENV, raising=False)
+    assert ladder.media_has_guests(repo, "arm64") is False
+
+    monkeypatch.setenv(archcfg.ARM64_MEDIA_DIR_ENV, "qemu/fex")
+    assert archcfg.arch_build("arm64").boot_media_rel == "qemu/fex/boot.img"
+    assert ladder.media_has_guests(repo, "arm64") is True
+    assert ladder.gate_decision(repo, "arm64")[0] == ["--ladder"]
+    assert provenance.media_paths(repo, "arm64") == [
+        repo / "qemu/fex/boot.img",
+        repo / "qemu/fex/ramdisk.img",
+    ]
+    # x86 media never moves with it.
+    assert archcfg.arch_build("amd64").boot_media_rel == "build-amd64/livecd.iso"
+
+
+def test_a_media_dir_outside_the_repo_is_refused_not_dropped(monkeypatch):
+    """A bad value must not quietly fall back to qemu/: that boots the plain media
+    under a stage that believes it is grading FEX media."""
+    from . import archcfg
+
+    for bad in ("/tmp/fex", "../other/qemu"):
+        monkeypatch.setenv(archcfg.ARM64_MEDIA_DIR_ENV, bad)
+        with pytest.raises(archcfg.MediaDirError):
+            archcfg.arch_build("arm64")
+
+
+@mtools
 def test_an_arm64_ramdisk_without_guests_is_a_real_negative(tmp_path):
     """mdir exits 0 on 'File not found', so this must come from stdout, not $?."""
     repo = _ramdisk(tmp_path, [], cpu_layer=True)

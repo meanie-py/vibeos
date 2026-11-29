@@ -416,6 +416,15 @@ pub unsafe extern "system" fn KiSystemStartupBootStack() -> ! {
 
     if (*Prcb).Number == 0 {
         KiInitializeKernel(Process, Thread, KernelStack, Prcb, LoaderBlock);
+    } else {
+        // An AP's idle thread arrives ZEROED from KeStartAllProcessors. amd64's krnlinit.c
+        // initializes it here, and arm64 had dropped this branch: the idle thread kept
+        // Affinity 0 and a zero dispatcher header. The idle thread can be a PRCB's Standby
+        // NextThread (KeSetSystemAffinityThread's KiSelectNextThread), and when a readier
+        // displaces it KiDeferredReadyThread re-readies it. KiSelectNextProcessor then took
+        // trailing_zeros(0) = 64 and read KiProcessorBlock[64], one past the array:
+        // BUGCHECK 0x0A at KiAcquirePrcbLock(NULL) (arm64 -smp 2, kmtest KeEvent).
+        KiInitializeHandBuiltThread(Thread, Process, KernelStack);
     }
 
     KfRaiseIrql(DISPATCH_LEVEL);

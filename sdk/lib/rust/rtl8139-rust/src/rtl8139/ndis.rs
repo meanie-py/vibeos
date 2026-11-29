@@ -382,7 +382,10 @@ pub unsafe extern "system" fn MiniportInitialize(
         NdisFreeMemory(resourceList as PVOID, resourceListSize, 0);
         resourceList = core::ptr::null_mut();
 
-        if (*adapter).IoRangeStart == 0 || (*adapter).InterruptVector == 0 {
+        // DIVERGES FROM THE C, which tested IoRangeStart == 0: bus port 0 is a real port
+        // inside an arm64 host bridge's I/O window (QEMU virt's firmware hands the rtl8139
+        // exactly that BAR), so "no port resource" is a zero length, not a zero start.
+        if (*adapter).IoRangeLength == 0 || (*adapter).InterruptVector == 0 {
             NDIS_DbgPrint!(MIN_TRACE, b"Adapter didn't receive enough resources\n\0".as_ptr() as *const i8);
             break 'cleanup;
         }

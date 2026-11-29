@@ -11,14 +11,16 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (parked 2026-11-22, Sunday wind-down)
+## RESUME HERE (2026-11-29)
 
-**State:** everything is landed through the integrator. The weekend's work: scsiport/cdfs/
-fastfat (`6f395eed157`), netstack's bind-time ephemeral port, which gets gpg-agent starting
-(`4804d979d88`), SVCFAIL on all arches (`2ea58ab9976`), `SPECIALPOOL=*` booting on all three
-arches with the `scan_guard_drop_late` lint (`b895e8fddbf`), fastfat spinlocks taking the lock
-on 64-bit (`09657ac1b49`), and `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` applied by CreateProcess
-(this branch, last). Overnight amd64 soak: 180/180 clean (`20261122-002255-hmEvEu`).
+**State:** everything through 2026-11-22 is landed (`6f395eed157`, `4804d979d88`,
+`2ea58ab9976`, `b895e8fddbf`, `09657ac1b49`, `d1233231e29` HANDLE_LIST).
+
+**winref is DOWN since 2026-11-22:** the autologon password expired 42 days after install,
+so every run hangs at the logon screen (the three "timeouts under load" on 2026-11-22 were
+this). setup/maint now make it never expire, but the stuck base could not be repaired and a
+reinstall on 2026-11-29 failed (autologon rejected, then a 0x3B bugcheck at first logon).
+winref.md's table has the evidence. Every `*.win11.txt` below is owed until winref works.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
 kernel32 enforces Windows' ERROR_INVALID_PARAMETER cases and stages the list on the creating
@@ -27,18 +29,23 @@ crates). ob-rust resolves the list to parent handle-table entries, and ObpDuplic
 inherits only those. The hostapps `inhlist` probe grades it against `inhlist.win11.txt`.
 
 **Next, in order:**
-0. The `inhlist` probe checks handle values, not identity. Under `list {A}` our child shows C
-   open with inherit_flag=0: that is its own startup handle in the freed slot, not a leak (see
-   the probe header). Name the events and compare names, then rerun winref. Winref timed out
-   3/3 under load 26-31 on 2026-11-22, so run it on a quiet host.
-1. `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is still accepted and ignored (proc_create.rs
-   comment). It needs CreateProcessInternalW to stop assuming NtCurrentProcess as the parent,
-   and inherit_list.rs only filters inheritance from the creating process.
+0. `inhlist` now has an identity column (`same=`: the events are named and the child reads
+   each handle's object name). Ours, hostapps `20261128-205651-GDYHGp`: under `list {A}` only
+   A is same=1; B and C read open but same=0 (the child's own handles). Owed: the Windows
+   `same=` column; `inhlist.win11.txt` still holds the pre-`same=` lines.
+1. `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is applied: kernel32 passes the handle to
+   NtCreateProcessEx, so the child records it as parent, inherits ITS inheritable handles and
+   a handle without PROCESS_CREATE_PROCESS fails with 5 (hostapps `20261129-014115-o8Wqku`,
+   probe `ppid.c`). Owed: `ppid.win11.txt`, and PARENT_PROCESS combined with HANDLE_LIST. Our
+   list is validated and resolved in the CALLER's table (list {Hi} fails 87; list {Pi}
+   filters nothing). Expected from the Windows design, unmeasured: the kernel validates and
+   resolves it in the parent's table. If so, stage the parent with the list and move the
+   duplicate/inheritable checks into ObVibeStageInheritList.
 2. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
    soak with the hostapps payload, where it was seen.
 3. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
-4. Audit leftovers (roadmap fastfat/cdfs entry): the cdfs FsRtlIsLeadDbcsCharacter stand-in and
-   SBCS-only RtlOemStringToCountedUnicodeSize, which matter only on DBCS OEM code pages.
+4. Done 2026-11-29: the cdfs FsRtlIsLeadDbcsCharacter stand-in and fastfat's SBCS-only
+   RtlOemStringToCountedUnicodeSize now follow the DDK macros. Untested on a DBCS code page.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for
 control-plane's prune.

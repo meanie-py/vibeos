@@ -20,6 +20,12 @@
 
 #include <ntifs.h>
 
+/* Captured before the #undef below. The stand-in returned Length * sizeof(WCHAR), right only
+ * on a single-byte OEM code page: on a DBCS one (932, 936, 949, 950) a two-byte OEM character
+ * is ONE UTF-16 unit, so short names were sized too long (the macro's multibyte branch calls
+ * RtlxOemStringToUnicodeSize). */
+static ULONG __cap_RtlOemStringToCountedUnicodeSize(POEM_STRING s) { return RtlOemStringToCountedUnicodeSize(s); }
+
 /* Undef macros that we want to replace with real linker symbols.
  * NOTE: ExFreeToNPagedLookasideList, ExInterlockedPop/Push, ExInitializeFastMutex,
  *       KeInitializeSpinLock, IoXxx stack helpers, FsRtlEnter/ExitFileSystem,
@@ -367,7 +373,7 @@ BOOLEAN RtlEqualMemory(const VOID *a, const VOID *b, SIZE_T n)
     return (RtlCompareMemory(a, b, n) == n);
 }
 
-ULONG RtlOemStringToCountedUnicodeSize(POEM_STRING s) { return s->Length * sizeof(WCHAR); }
+ULONG RtlOemStringToCountedUnicodeSize(POEM_STRING s) { return __cap_RtlOemStringToCountedUnicodeSize(s); }
 
 /* ======================================================================
  * 4. Constants that Rust calls as functions

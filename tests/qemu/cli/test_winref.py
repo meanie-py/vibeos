@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
+from pathlib import Path
+
 import pytest
 
 from tests.qemu.cli import winref
@@ -163,3 +166,50 @@ def test_a_row_the_harness_could_not_run_is_not_a_windows_disagreement():
     assert report == ["Example: NOT RUN on Windows (NO-END, 1 harness error(s))"]
     assert winref.not_run({**_row("X", "FAILSTART"), "errors": 0})
     assert not winref.not_run({**_row("X", "NO-END"), "errors": 0})
+
+
+class _FakeRun:
+    """Records an install's stages instead of writing a run directory."""
+
+    def __init__(self, *_):
+        self.stages, self.extra, self.logs = [], {}, []
+
+    def add(self, stage):
+        self.stages.append(stage)
+
+    def log(self, text, header=None):
+        self.logs.append(text)
+
+    def finalize(self, repo):
+        return 1 if any(s.status == "fail" for s in self.stages) else 0
+
+
+def _install(monkeypatch, load, **flags):
+    runs = []
+    monkeypatch.setattr(winref.artifacts, "Run", lambda *a: runs.append(_FakeRun()) or runs[-1])
+    monkeypatch.setattr(winref.os, "getloadavg", lambda: (load, load, load))
+    monkeypatch.setattr(winref, "INSTALL_MAX_LOAD", 8.0)
+    args = argparse.Namespace(**{"adopt": None, "iso": None, "allow_busy": False, **flags})
+    rc = winref.cmd_install(args, Path("."))
+    return rc, runs[0]
+
+
+def test_install_refuses_a_busy_host(monkeypatch):
+    """The 2026-11-29 install at load ~25 took 5 h and came out unbootable; a busy host
+    must stop an install before it creates or touches any disk."""
+    rc, run = _install(monkeypatch, 25.0)
+    assert rc == 1
+    assert [s.name for s in run.stages] == ["host-load"]
+    assert run.extra["host_load_start"] == [25.0, 25.0, 25.0]
+
+
+def test_install_allow_busy_warns_and_goes_on(monkeypatch):
+    _, run = _install(monkeypatch, 25.0, allow_busy=True)
+    assert "host-load" not in [s.name for s in run.stages]
+    assert run.stages[0].name == "iso"  # got past the guard, to the next check
+    assert any("WARNING --allow-busy" in line for line in run.logs)
+
+
+def test_install_on_a_quiet_host_passes_the_guard(monkeypatch):
+    _, run = _install(monkeypatch, 2.0)
+    assert [s.name for s in run.stages] == ["iso"]

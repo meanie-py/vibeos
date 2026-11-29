@@ -136,6 +136,7 @@ PORTED = frozenset(
         "scan_ptr_highword_mask",
         "scan_queued_lock_plain_acquire",
         "scan_null_out_param",
+        "scan_shallow_sid_array_copy",
         "scan_raw_bitfield",
         "scan_raw_uart_writes",
         "scan_typed_byte_copy",
@@ -425,6 +426,8 @@ def standalone(args, repo: Path) -> int:
             cmd += ["--package", package]
         if args.include_declarations:
             cmd += ["--include-declarations"]
+        if getattr(args, "update_baseline", False):
+            cmd += ["--update-baseline"]
         if args.explain is not None:
             cmd += ["--explain", args.explain]
             return subprocess.run(cmd, cwd=repo, check=False).returncode

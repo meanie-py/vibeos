@@ -846,7 +846,16 @@ pub unsafe fn TerminateThread(Args: &mut [u64; crate::syscall::WOWX64_SERVICE_AR
     // gone (BTCpu64ThreadTerm's contract).
     let Rec = (*Teb).DeallocationBStore as *const ThreadRecord;
     let NativeStack = if Rec.is_null() { 0 } else { (*Rec).NativeStack };
+    // Suspend it outside the JIT first. The kernel ends a thread wherever it is in user
+    // mode, and inside the JIT that can be mid-compile holding a FEX lock, which would then
+    // die with it and hang the next compile in this process (apc64 rung 7 on --smp 2: the
+    // main thread in WrKeyedEvent after its 16 TerminateThreads). Upstream FEX's
+    // BTCpuThreadTerm and Wine's wow64 keep the same order.
+    let Parked = (Cpu().SuspendLocalThread)(Handle, null_mut()) >= 0;
     let Status = Forward(Args);
+    if (Status as NTSTATUS) < 0 && Parked {
+        NtResumeThread(Handle, null_mut());
+    }
     if (Status as NTSTATUS) < 0 || Rec.is_null() {
         return Status;
     }

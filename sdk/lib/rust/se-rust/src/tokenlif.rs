@@ -361,7 +361,7 @@ pub unsafe extern "system" fn SepCreateToken(
     (*access_token).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
     end_mem = ((*access_token).UserAndGroups as ULONG_PTR + ((*access_token).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-    let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - (*access_token).UserAndGroups as ULONG_PTR) as ULONG);
+    let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
 
     status = RtlCopySidAndAttributesArray(
         1,
@@ -581,7 +581,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
         (*access_token).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
         end_mem = ((*access_token).UserAndGroups as ULONG_PTR + ((*access_token).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - (*access_token).UserAndGroups as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
             (*access_token).UserAndGroupCount,
@@ -619,7 +619,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
         (*access_token).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
         end_mem = ((*access_token).RestrictedSids as ULONG_PTR + ((*access_token).RestrictedSidCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - (*access_token).RestrictedSids as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
             (*access_token).RestrictedSidCount,
@@ -858,7 +858,7 @@ unsafe fn SepPerformTokenFiltering(
         (*access_token).UserAndGroups = end_mem as PSID_AND_ATTRIBUTES;
         end_mem = ((*access_token).UserAndGroups as ULONG_PTR + ((*access_token).UserAndGroupCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - (*access_token).UserAndGroups as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
             (*access_token).UserAndGroupCount,
@@ -883,7 +883,7 @@ unsafe fn SepPerformTokenFiltering(
         (*access_token).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
         end_mem = ((*access_token).RestrictedSids as ULONG_PTR + ((*access_token).RestrictedSidCount as usize * core::mem::size_of::<_SID_AND_ATTRIBUTES>()) as ULONG_PTR) as PVOID;
 
-        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - (*access_token).RestrictedSids as ULONG_PTR) as ULONG);
+        let mut variable_length_remaining = variable_length - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
 
         status = RtlCopySidAndAttributesArray(
             (*access_token).RestrictedSidCount,
@@ -914,15 +914,33 @@ unsafe fn SepPerformTokenFiltering(
         let mut restricted_sids_length_full = restricted_sids_length + RtlLengthSidAndAttributes(restricted_sids_count, restricted_sids_into_token);
         restricted_sids_length_full = ((restricted_sids_length_full + core::mem::size_of::<PVOID>() as ULONG - 1) / core::mem::size_of::<PVOID>() as ULONG) * core::mem::size_of::<PVOID>() as ULONG;
 
+        // DIVERGENCE from the C, which copies only the SID_AND_ATTRIBUTES array: its Sid
+        // pointers then point into NtFilterToken's capture of the caller's list, which
+        // NtFilterToken frees as soon as this returns. Every later use read freed pool, and
+        // SepDuplicateToken copied SIDs of whatever length it found there past the end of
+        // the new token (BUGCHECK 0x19 under Chrome's sandbox). The SIDs go into the token,
+        // as the parent's restricted SIDs do above; restricted_sids_length_full reserved
+        // the room.
         (*access_token).RestrictedSidCount = restricted_sids_count;
         (*access_token).RestrictedSids = end_mem as PSID_AND_ATTRIBUTES;
-        end_mem = (end_mem as ULONG_PTR + restricted_sids_length_full as ULONG_PTR) as PVOID;
-
-        core::ptr::copy_nonoverlapping(
-            restricted_sids_into_token as *const u8,
-            (*access_token).RestrictedSids as *mut u8,
-            ((*access_token).RestrictedSidCount * core::mem::size_of::<_SID_AND_ATTRIBUTES>() as ULONG) as usize,
+        end_mem = (end_mem as ULONG_PTR + restricted_sids_length as ULONG_PTR) as PVOID;
+        let mut variable_length_remaining = variable_length
+            + restricted_sids_length_full
+            - ((end_mem as ULONG_PTR - core::ptr::addr_of!((*access_token).VariablePart) as ULONG_PTR) as ULONG);
+        status = RtlCopySidAndAttributesArray(
+            restricted_sids_count,
+            restricted_sids_into_token,
+            variable_length_remaining,
+            (*access_token).RestrictedSids,
+            end_mem,
+            &mut end_mem,
+            &mut variable_length_remaining,
         );
+        if status < 0 {
+            ObDereferenceObject(access_token as PVOID);
+            SepReleaseTokenLock(token);
+            return status;
+        }
 
         for restricted_sids_in_token in 0..(*access_token).RestrictedSidCount {
             (*(*access_token).RestrictedSids.offset(restricted_sids_in_token as isize)).Attributes |= SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY;
