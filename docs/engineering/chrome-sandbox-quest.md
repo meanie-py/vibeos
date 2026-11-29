@@ -90,11 +90,18 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     NtProtectVirtualMemory, was refused on the PEB's NoChange VAD. MM now applies the
     secured-VAD rules there, as Windows does. `jobprobe` repeats the broker's job and PEB
     steps. (Both diagnostics are on branch `graviton-diag-kill`.)
-11. **Run S still hangs, no renderer** (open, next). No more launch loop; the browser now
-    waits with ~300 threads and no renderer process ever appears; GPU and network service
-    run. Find the next stuck launch step: the diag-kill branch's r12 trick only reports a
-    failure that terminates; for a wait, the browser's process-launcher thread is the one
-    to find.
+11. **Sandboxed children die in user32 start-up** (open, next). A temporary launch log
+    (kernel32 `CreateProcessInternalW`, branch `graviton-diag-kill`) shows the browser
+    DOES launch renderers and the storage service, over and over (flags 0x8040c: suspended,
+    extended startup info), and each dies before it logs: `win32k clipboard.rs:192 Cannot
+    open winsta`, then `DllMain(user32.dll) returned FALSE -> STATUS_DLL_INIT_FAILED`, then
+    chrome_elf's DllMain fails too (run 20261129-1x, see the archive). These children start
+    on Chrome's alternate window station and desktop (`STARTUPINFO.lpDesktop`) under the
+    lockdown token. The GPU process and the unsandboxed network service live. Next: which
+    `ClientThreadSetupHelper` step fails (NtUserProcessConnect, RegisterClientPFN, ...) and
+    why the window station is not openable: its DACL against the restricted token, or the
+    handle the child gets. Windows lets a process start on such a station without
+    clipboard access.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

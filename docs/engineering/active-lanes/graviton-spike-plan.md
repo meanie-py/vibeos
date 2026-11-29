@@ -16,7 +16,7 @@
 > commits: summary, payload serial logs, hang CPU state). TEMP diagnostics (`[STARVE]`,
 > `[CTXWAIT]`, RQ5A stamps) stay parked on branch `graviton-diag-ctxwait` @ `a09f763602a`,
 > not for landing. Next, in order:
-> 1. **Sandbox step 11, Run S hangs with no renderer** ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md)):
+> 1. **Sandbox step 11, sandboxed children die in user32 start-up (alternate window station)** ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md)):
 >    steps 4-10 done 2026-11-28/29 (labels and unenforced mitigations are NOT enforced; ACG
 >    and strict handle checks are). Diagnostics that found step 10 are on branch
 >    `graviton-diag-kill` (not for landing). Also: soak the netstack getsockname fix (the
