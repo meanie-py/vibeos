@@ -3,6 +3,8 @@
 
     python3 tools/payloads/apitest/characterize.py --arch amd64 [--rounds 12]
 
+(Any python works: without pytest it re-execs under the harness venv ./vibeos-cli uses.)
+
 A boot of this harness ends when some subtest takes the guest with it: a
 BUGCHECK, or a crash-loop that kills services.exe and never returns. The fix
 each time is the same three steps -- work out which subtest was in flight, add
@@ -32,6 +34,44 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
+
+
+def _harness_python() -> None:
+    """Re-exec under the harness venv when this interpreter cannot run the boot step.
+
+    Each round boots via `<this interpreter> -m pytest tests/qemu/test_payload.py`, so a
+    bare system `python3` without pytest fails every round in 0.1s, which used to surface
+    only as "no serial from this characterization round" (2026-11-29). The venv is the
+    one ./vibeos-cli's pick_python resolves: $VIBEOS_PYTHON, this checkout's .venv,
+    then the main checkout's (the git common dir's parent).
+    """
+    import importlib.util
+    import os
+    import subprocess
+
+    if importlib.util.find_spec("pytest") is not None:
+        return
+    candidates = [os.environ.get("VIBEOS_PYTHON", ""), str(REPO / ".venv/bin/python")]
+    common = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if common:
+        candidates.append(str(Path(common).parent / ".venv/bin/python"))
+    for py in candidates:
+        if py and os.access(py, os.X_OK) and Path(py).resolve() != Path(sys.executable).resolve():
+            print(f"[characterize] {sys.executable} has no pytest; re-running under {py}", flush=True)
+            os.execv(py, [py, str(Path(__file__).resolve()), *sys.argv[1:]])
+    sys.exit(
+        f"characterize: {sys.executable} has no pytest, and no harness venv was found "
+        f"(tried {', '.join(c for c in candidates if c)}).\n"
+        "  fix: set VIBEOS_PYTHON to a python with the harness deps, or run ./vibeos-cli once to create the venv"
+    )
+
+
+if __name__ == "__main__":
+    _harness_python()
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from tools import qemu_infra_compat as native  # noqa: E402
