@@ -11,14 +11,14 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (parked 2026-11-22, Sunday wind-down)
+## RESUME HERE (2026-11-29)
 
-**State:** everything is landed through the integrator. The weekend's work: scsiport/cdfs/
-fastfat (`6f395eed157`), netstack's bind-time ephemeral port, which gets gpg-agent starting
-(`4804d979d88`), SVCFAIL on all arches (`2ea58ab9976`), `SPECIALPOOL=*` booting on all three
-arches with the `scan_guard_drop_late` lint (`b895e8fddbf`), fastfat spinlocks taking the lock
-on 64-bit (`09657ac1b49`), and `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` applied by CreateProcess
-(this branch, last). Overnight amd64 soak: 180/180 clean (`20261122-002255-hmEvEu`).
+**State:** everything through 2026-11-22 is landed (`6f395eed157`, `4804d979d88`,
+`2ea58ab9976`, `b895e8fddbf`, `09657ac1b49`, `d1233231e29` HANDLE_LIST).
+
+**winref was down from 2026-11-22 to 2026-11-29:** the autologon password expired 42 days
+after install, so every run hung at the logon screen. The three "timeouts under load" on
+2026-11-22 were this. Fixed in setup/maint and the base reinstalled; see winref.md's table.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
 kernel32 enforces Windows' ERROR_INVALID_PARAMETER cases and stages the list on the creating
@@ -27,10 +27,10 @@ crates). ob-rust resolves the list to parent handle-table entries, and ObpDuplic
 inherits only those. The hostapps `inhlist` probe grades it against `inhlist.win11.txt`.
 
 **Next, in order:**
-0. The `inhlist` probe checks handle values, not identity. Under `list {A}` our child shows C
-   open with inherit_flag=0: that is its own startup handle in the freed slot, not a leak (see
-   the probe header). Name the events and compare names, then rerun winref. Winref timed out
-   3/3 under load 26-31 on 2026-11-22, so run it on a quiet host.
+0. `inhlist` now has an identity column (`same=`: the events are named and the child reads
+   each handle's object name). Ours, hostapps `20261128-205651-GDYHGp`: under `list {A}` only
+   A is same=1; B and C read open but same=0 (the child's own handles). Owed: the Windows
+   column from the reinstalled base, then commit `inhlist.win11.txt` and land.
 1. `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is still accepted and ignored (proc_create.rs
    comment). It needs CreateProcessInternalW to stop assuming NtCurrentProcess as the parent,
    and inherit_list.rs only filters inheritance from the creating process.

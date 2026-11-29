@@ -41,6 +41,22 @@ try {
     Say "registered: task known to Task Scheduler=$known"
 } catch { Say "register FAILED: $_" }
 
+# The autologon password must never expire. Windows' default maximum age is 42 days, after
+# which autologon stops at "Your password has expired and must be changed" and no run ever
+# reaches the runner: the first base did exactly that on 2026-11-22, 42 days after install,
+# and three runs that day were blamed on host load. A base already stuck there could not be
+# rescued in place: answering the change-password form over QMP was refused with "Access is
+# denied" (same password or a new one), booting with `-rtc base=` set before the expiry still
+# showed the prompt, and the volume was left too dirty for an offline SAM edit. It was
+# reinstalled (`winref install --force`) on 2026-11-29.
+net accounts /maxpwage:unlimited | Out-Null
+$rc1 = $LASTEXITCODE
+try {
+    Set-LocalUser -Name 'winref' -PasswordNeverExpires $true -ErrorAction Stop
+    $u = Get-LocalUser -Name 'winref'
+    Say "password: never expires (maxpwage exit=$rc1, expires=$($u.PasswordExpires))"
+} catch { Say "password: never-expire FAILED (maxpwage exit=$rc1): $_" }
+
 # PowerShell reads a script whole before running it, so replacing the running boot.ps1 is
 # safe; the new one takes effect at the next boot.
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
