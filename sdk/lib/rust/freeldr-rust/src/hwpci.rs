@@ -11,11 +11,6 @@ pub use ntkrnl_sys::ddk::_CM_SHARE_DISPOSITION_CmResourceShareUndetermined as Cm
 pub use ntkrnl_sys::ddk::_CONFIGURATION_TYPE_MultiFunctionAdapter as MultiFunctionAdapter;
 pub use ntkrnl_sys::ddk::_CONFIGURATION_CLASS_PeripheralClass as PeripheralClass;
 pub use ntkrnl_sys::ddk::_CONFIGURATION_TYPE_RealModeIrqRoutingTable as RealModeIrqRoutingTable;
-extern "C" {
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS) -> i32;
-    fn FrLdrHeapAlloc(size: usize, tag: ULONG) -> *mut u8;
-    fn FldrCreateComponentKey( Parent: PCONFIGURATION_COMPONENT_DATA, Class: u32, Type: u32, Flags: ULONG, Key: ULONG, Affinity: ULONG, Identifier: *const i8, ConfigData: PCM_PARTIAL_RESOURCE_LIST, Size: ULONG, ComponentKey: *mut PCONFIGURATION_COMPONENT_DATA, ) -> i32;
-}
 
 // hwpci.c: FIND_PCI_BIOS FindPciBios = NULL; (external linkage; set by machpc.c).
 // machpc.rs views this symbol as *mut c_void — keep that ABI.

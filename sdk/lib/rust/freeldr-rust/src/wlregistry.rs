@@ -53,17 +53,12 @@ extern "C" {
     static mut WinLdrSystemBlock: PLOADER_SYSTEM_BLOCK;
     fn ArcClose(FileId: u32) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: u32, FileInfo: *mut FILEINFORMATION) -> ARC_STATUS;
-    fn ArcOpen(Path: PCSTR, OpenMode: u32, FileId: *mut u32) -> ARC_STATUS;
-    fn ArcRead(FileId: u32, Buffer: *mut core::ffi::c_void, Length: u32, BytesRead: *mut u32) -> ARC_STATUS;
     fn FsGetServiceName(FileId: u32) -> PCSTR;
     fn MM_SIZE_TO_PAGES(Size: u32) -> u32;
     fn MmAllocateMemoryWithType(Size: usize, Type: u32) -> *mut core::ffi::c_void;
     fn NtLdrOutputLoadMsg(Path: PCSTR, Name: PCSTR);
     fn PaToVa(Pa: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
-    fn RtlStringCbCatA(Dest: *mut u8, DestSize: usize, Src: PCSTR) -> NTSTATUS;
     static mut BootFileSystem: PCSTR;
-    fn RtlStringCbPrintfA(pszDest: *mut i8, cbDest: usize, pszFormat: PCSTR, ...) -> i32;
-    fn UiMessageBox(fmt: PCSTR, ...);
     fn VaToPa(Va: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
     fn wcslen(s: PCWSTR) -> usize;
     fn RegImportBinaryHive( ChunkBase: *mut core::ffi::c_void, ChunkSize: u32, Name: PCSTR, Recover: BOOLEAN, ) -> BOOLEAN;
@@ -109,10 +104,10 @@ unsafe fn WinLdrLoadSystemHive(
     *Reason = BAD_HIVE_REASON::GoodHive;
 
     RtlStringCbCopyA(FullHiveName.as_mut_ptr() as *mut i8 , core::mem::size_of_val(&FullHiveName), DirectoryPath);
-    RtlStringCbCatA(FullHiveName.as_mut_ptr(), core::mem::size_of_val(&FullHiveName), HiveName);
+    RtlStringCbCatA(FullHiveName.as_mut_ptr().cast(), core::mem::size_of_val(&FullHiveName), HiveName);
 
     NtLdrOutputLoadMsg(FullHiveName.as_ptr() as PCSTR, core::ptr::null());
-    Status = ArcOpen(FullHiveName.as_ptr() as PCSTR, OpenReadOnly, &mut FileId);
+    Status = ArcOpen(FullHiveName.as_ptr() as PCHAR, OpenReadOnly, &mut FileId);
     if Status != ESUCCESS {
         WARN!("Error while opening '%s', Status: %u\n", (FullHiveName.as_ptr()) as usize, (Status) as usize);
         *Reason = BAD_HIVE_REASON::NoHive;
@@ -177,7 +172,7 @@ pub unsafe extern "C" fn WinLdrInitSystemHive(
         HiveName = b"SETUPREG.HIV\0".as_ptr() as PCSTR;
     } else {
         RtlStringCbCopyA(SearchPath.as_mut_ptr() as *mut i8 , 1024, SystemRoot);
-        RtlStringCbCatA(SearchPath.as_mut_ptr(), 1024, b"system32\\config\\\0".as_ptr() as *const i8 );
+        RtlStringCbCatA(SearchPath.as_mut_ptr().cast(), 1024, b"system32\\config\\\0".as_ptr() as *const i8 );
         HiveName = b"SYSTEM\0".as_ptr() as PCSTR;
     }
 
@@ -296,7 +291,7 @@ pub unsafe extern "C" fn WinLdrScanSystemHive(
         SystemRoot,
     );
     RtlStringCbCatA(
-        SearchPath.as_mut_ptr(),
+        SearchPath.as_mut_ptr().cast(),
         core::mem::size_of_val(&SearchPath),
         b"system32\\\0".as_ptr() as PCSTR,
     );
@@ -440,7 +435,7 @@ pub unsafe extern "C" fn WinLdrLoadNLSData(
         DirectoryPath,
         AnsiFileName,
     );
-    Status = ArcOpen(FileName.as_ptr(), OpenReadOnly, &mut AnsiFileId);
+    Status = ArcOpen(FileName.as_ptr().cast_mut(), OpenReadOnly, &mut AnsiFileId);
     if Status != ESUCCESS {
         WARN!("Error while opening '%s', Status: %u\n", (FileName.as_ptr()) as usize, (Status) as usize);
         'Quit: {
@@ -501,7 +496,7 @@ pub unsafe extern "C" fn WinLdrLoadNLSData(
             DirectoryPath,
             OemFileName,
         );
-        Status = ArcOpen(FileName.as_ptr(), OpenReadOnly, &mut OemFileId);
+        Status = ArcOpen(FileName.as_ptr().cast_mut(), OpenReadOnly, &mut OemFileId);
         if Status != ESUCCESS {
             WARN!("Error while opening '%s', Status: %u\n", (FileName.as_ptr()) as usize, (Status) as usize);
             'Quit: {
@@ -560,7 +555,7 @@ pub unsafe extern "C" fn WinLdrLoadNLSData(
         DirectoryPath,
         LangFileName,
     );
-    Status = ArcOpen(FileName.as_ptr(), OpenReadOnly, &mut LangFileId);
+    Status = ArcOpen(FileName.as_ptr().cast_mut(), OpenReadOnly, &mut LangFileId);
     if Status != ESUCCESS {
         WARN!("Error while opening '%s', Status: %u\n", (FileName.as_ptr()) as usize, (Status) as usize);
         'Quit: {

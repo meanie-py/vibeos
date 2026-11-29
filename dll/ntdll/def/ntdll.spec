@@ -2757,15 +2757,19 @@
 @ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlAcquireSRWLockExclusive(ptr) ntdll_vista.RtlAcquireSRWLockExclusive
 @ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlAcquireSRWLockShared(ptr) ntdll_vista.RtlAcquireSRWLockShared
 @ stdcall -version=0x400-0x5ff RtlConnectToSm(ptr ptr long ptr) ntdll_vista.RtlConnectToSm
-@ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlInitializeConditionVariable(ptr) ntdll_vista.RtlInitializeConditionVariable
-@ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlInitializeSRWLock(ptr) ntdll_vista.RtlInitializeSRWLock
 @ stdcall -version=0x400-0x5ff RtlGetSystemPreferredUILanguages(long long ptr ptr ptr) ntdll_vista.RtlGetSystemPreferredUILanguages
 @ stdcall -version=0x400-0x5ff RtlGetThreadPreferredUILanguages(long ptr ptr ptr) ntdll_vista.RtlGetThreadPreferredUILanguages
 @ stdcall -version=0x400-0x5ff RtlGetUserPreferredUILanguages(long long ptr ptr ptr) ntdll_vista.RtlGetUserPreferredUILanguages
+@ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlInitializeConditionVariable(ptr) ntdll_vista.RtlInitializeConditionVariable
+@ stdcall -version=0x400-0x5ff RtlInitializeNtUserPfn(wstr long ptr long wstr ptr) ntdll_vista.RtlInitializeNtUserPfn
+@ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlInitializeSRWLock(ptr) ntdll_vista.RtlInitializeSRWLock
+@ stdcall -version=0x400-0x5ff RtlIsNormalizedString(long ptr long ptr) ntdll_vista.RtlIsNormalizedString
 @ stdcall -version=0x400-0x5ff RtlLcidToLocaleName(long ptr long long) ntdll_vista.RtlLcidToLocaleName
 @ stdcall -version=0x400-0x5ff RtlLocaleNameToLcid(wstr ptr long) ntdll_vista.RtlLocaleNameToLcid
+@ stdcall -version=0x400-0x5ff RtlNormalizeString(long ptr long ptr ptr) ntdll_vista.RtlNormalizeString
 @ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlReleaseSRWLockExclusive(ptr) ntdll_vista.RtlReleaseSRWLockExclusive
 @ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlReleaseSRWLockShared(ptr) ntdll_vista.RtlReleaseSRWLockShared
+@ stdcall -version=0x400-0x5ff RtlRetrieveNtUserPfn(ptr ptr ptr) ntdll_vista.RtlRetrieveNtUserPfn
 @ stdcall -version=0x400-0x5ff RtlRunOnceBeginInitialize(ptr long ptr) ntdll_vista.RtlRunOnceBeginInitialize
 @ stdcall -version=0x400-0x5ff RtlRunOnceComplete(ptr long ptr) ntdll_vista.RtlRunOnceComplete
 @ stdcall -arch=i386,x86_64 -version=0x400-0x5ff RtlRunOnceExecuteOnce(ptr ptr ptr ptr) ntdll_vista.RtlRunOnceExecuteOnce

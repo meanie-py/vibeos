@@ -7,16 +7,10 @@ use core::ffi::c_void;
 
 extern "C" {
     fn atoi(s: *const i8) -> i32;
-    fn strlen(s: *const i8) -> usize;
-    fn strtoul(s: PCSTR, endptr: *mut PCSTR, base: i32) -> u32;
     fn CacheInvalidateCacheData();
     fn ULongToPtr(ul: ULONG) -> PVOID;
-    fn UlongToPtr(ul: ULONG) -> PVOID;
     fn IniGetNumSectionItems(SectionId: ULONG_PTR) -> ULONG;
-    fn IniReadSettingByNumber( SectionId: ULONG_PTR, Index: ULONG, SettingName: PCHAR, SettingNameSize: ULONG, SettingValue: PCHAR, SettingValueSize: ULONG, ) -> u8;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
-    fn strcpy(dest: PCHAR, src: PCSTR) -> PCHAR;
-    fn UiMessageBox(format: PCSTR, ...);
 }
 
 // drvmap.S labels (external linkage); taken by-address in

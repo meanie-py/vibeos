@@ -631,6 +631,27 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   smoke's new persist stage; `install-smoke` had passed throughout because it only waited for
   Explorer. Reproduced and graded on the livecd by `--payload regcopyprobe`.
 
+- **Installed system never installed a device, and a disable lasted one boot (FIXED
+  2026-11-28, msvcrt-homebrew lane).** Found by the install smoke's persist stage
+  (`VIBEOS_INSTALL_PERSIST=1`), which disables `Root\sysfb\0000`, reboots, and checks that
+  it stays disabled. Four causes, one per layer:
+  - (1) winlogon's boot path starts the shell itself, skipping userinit, so
+    `CMP_Report_LogOn` never ran. umpnpmgr's install loop waits for that report outside setup,
+    so no device was ever installed and `CMP_WaitNoPendingInstallEvents` timed out. Now
+    winlogon reports the logon itself, and umpnpmgr accepts a LocalSystem caller: the kernel's
+    SYSTEM token has no INTERACTIVE SID.
+  - (2) Devices served outside PnP had no INF match: the e1000 (netstack), PCI virtio-blk
+    (root `vioblk`) and QEMU fw_cfg. They got the Found New Hardware wizard at every logon,
+    and it waited for a click. They now get a null install (`NO_DRV`) in machine.inf.
+  - (3) `IoReportDetectedDevice` ignored `CONFIGFLAG_DISABLED`, so sysfb re-reported and
+    restarted its disabled root instance on every boot. It now refuses with
+    `STATUS_PLUGPLAY_NO_DEVICE` and keeps the node with `CM_PROB_DISABLED`; sysfb recognizes
+    its root instance by enumerator when it is enabled again.
+  - (4) `PiSetDevNodeProblem` set the wrong flag bit (field manual, "A hand-typed bit-flag
+    literal…"), so the enable skipped the restart path and left problem 22 set.
+
+  Run `20261128-221208-itM22b` (resumed stage-1 disk) is VERDICT=PASS.
+
 - **amd64-bios: boot went silent after netstack's TDI self-test timed out (open, 1 in 7,
   found 2026-11-08, fex lane).** In a full gate (`20261108-020815-xRELnn`, two CPUs, NVMe),
   `smoke:amd64-bios` logged `TDI op timed out - IRP still pending`, `CONNECT FAILED
@@ -936,37 +957,30 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   it already freed". **Still owed:** when every attribs request fails, wined3d silently keeps
   a compatibility-profile bootstrap context it never asked for, and its legacy-only quirk
   tests then fault in Mesa. It should fail the adapter init loudly instead.
-- **arm64: PCI I/O-space BARs are never translated, so a port-I/O PCI device cannot work
-  (open, found 2026-11-05).** The AC97 binds on arm64 (after its INF gained an NTARM64 models
-  section) and then fails START: `AC97 Common: PrimaryCodecReady timed out!`. On arm64
-  `READ_PORT_*`/`WRITE_PORT_*` (`hal-rust/src/arm64/halstubs.rs`) are plain volatile
-  dereferences, which is right only for an address the HAL has translated into the PCIe host
-  bridge's memory-mapped PIO window and the driver has mapped; the AC97's port resources reach
-  it untranslated (`0xc000`-style port numbers). Windows on ARM translates port resources to
-  memory (`CM_RESOURCE_PORT_MEMORY`) in HalTranslateBusAddress / the PCI arbiter. Until then
-  the modrun dsound suite grades only its device-free half on arm64 (`logic-nodevice`).
-- **A KS pin create that the miniport refuses never returns to its caller (open, found
-  2026-11-05, narrowed 2026-11-22, amd64).** First filed as "a second create on the AC97's
-  render pin never completes". It was the probe's own bug that made that create fail: it
-  packed `KSPIN_CONNECT` with `pack(1)`, so on 64-bit the kernel read the data format 4 bytes
-  late. With the struct fixed, a second create on pin 0 after winmm's succeeds. A
-  deliberately bad one (zeroed `MajorFormat`) is refused: AC97 `TestDataFormat` "Invalid
-  format type", `CPortPinWaveCyclic::Init Status c000000d`. Then the caller stays in
-  `NtCreateFile` (`ksuser!KsCreatePin` ← `KsiCreateObjectType`) for the whole 180 s timeout.
-  The source path back returns the error with no wait at each step: AC97
-  `NewStream`/`ValidateFormat`, portcls `CPortFilterWaveCyclic::NewIrpTarget`
-  (`Pin->Release()`, then return) and `PcCreatePinDispatch` (completes the IRP), ks-rust
-  `KspCreate`, and iomgr-rust `IopParseDevice`'s failed-create branch. Temporary prints
-  confirmed it at run time (2026-11-22, `20261122-154631-zl485J-smoke-amd64`): the refused
-  create is completed in `PcCreatePinDispatch` and returns `c000000d` out of `KspCreate`.
-  After that, nothing from the process reaches portcls again, while its thread stays in
-  `NtCreateFile`. So the block is either (A) after `KspCreate`, in `IopParseDevice`'s
-  failed-create cleanup (file object and related-file-object dereference), or (B) in the
-  probe's next create (pin 1) before it reaches portcls. The probe's records are lost on a
-  timeout, so which create is stuck is unknown. The next step is to print around those two
-  points, or get a GDB stack. Repro: `dsound_probe.exe ks` from
-  `tools/payloads/modrun/probes/dsound.c`. It is not a suite case, because modrun cannot reap
-  a process stuck in the kernel. Artifact: `/tmp/vibeos-cli/20261122-140435-Zsju6z-smoke-amd64`.
+- **arm64: PCI I/O-space BARs were never translated, so a port-I/O PCI device could not
+  work (FIXED 2026-11-28; found 2026-11-05).** The AC97 bound and then failed START
+  (`PrimaryCodecReady timed out!`): its port resources reached it untranslated (`0x500`), and
+  arm64's `READ_PORT_*` dereferenced that raw number. Now the HAL reads the PCI host bridge's
+  I/O window from its `_CRS` (`hal-rust/src/arm64/pio.rs`; QEMU virt: ports 0-ffff at physical
+  `0x3eff0000`, under a *string* `_HID "PNP0A08"`). `HalTranslateBusAddress` turns a PCI port
+  into its address in that window, and `READ_PORT_*`/`WRITE_PORT_*` reach such an address
+  through the window's mapping. The codec answers, and the modrun dsound suite grades the
+  device (logic, invalid, ks) on arm64 too. Not yet tried: rtl8139's port BAR (the NDIS entry
+  below), which goes through the same translation.
+- **A KS pin create on an AC97 wave filter never returned (FIXED 2026-11-28; found
+  2026-11-05, amd64).** First filed as "a second create on the AC97's render pin never
+  completes", which was the probe's own `pack(1)` `KSPIN_CONNECT`. Then filed as "a create the
+  miniport refuses never returns", which was also wrong: the refused create (zeroed
+  `MajorFormat`, `c000000d`) returns cleanly. The stuck thread's return address was the
+  probe's *next* `KsCreatePin`, on pin 1, the bridge pin. ks `KsValidateConnectRequest`, like
+  the C, does not look at a pin's `Communication`. So portcls passed the create on to
+  `CPortPinWaveCyclic::Init`, which met a non-sink pin with `DbgBreakPoint(); while(TRUE);` in
+  the caller's thread: any user-mode `KsCreatePin` on a bridge pin wedged a kernel thread for
+  good. Fix: portcls `PcValidateConnectRequest` refuses any pin other than a SINK flowing in or
+  out, and the four pin `Init`s (wavecyclic, wavepci, wavert, dmus) return an error instead of
+  spinning or bugchecking. The `dsound.ks` modrun case now runs the path on every arch.
+  Evidence: the hang with prints at each step, `20261128-204057-kt5TAk-smoke-amd64` (pin 1
+  passes validation, then nothing).
 - **Running out of memory while loading Mesa BUGCHECKed 0x1E (FIXED by 2026-11-22; found
   2026-11-05). What remains is a stall: at 512M the guest runs out of physical pages and waits
   instead of failing the allocation (open).** On 2026-11-05 the first modrun process to load

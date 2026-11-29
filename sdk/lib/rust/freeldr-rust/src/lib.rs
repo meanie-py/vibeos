@@ -328,9 +328,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     // and the panic looked like a firmware reboot.
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     unsafe {
-        extern "C" {
-            fn DbgPrint(fmt: *const i8, ...) -> i32;
-        }
+        use crate::frldr::DbgPrint;
         core::arch::asm!("cli", options(nomem, nostack));
         for &b in b"FREELDR-RUST-PANIC\n" {
             core::arch::asm!("out dx, al", in("dx") 0xe9u16, in("al") b);

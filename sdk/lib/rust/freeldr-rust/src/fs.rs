@@ -57,11 +57,6 @@ static FileSystems: [PFS_MOUNT; 3] = [IsoMount, FatMount, PxeMount];
 #[cfg(not(all(any(target_arch = "x86", target_arch = "x86_64"), not(feature = "uefi"))))]
 static FileSystems: [PFS_MOUNT; 2] = [IsoMount, FatMount];
 
-extern "C" {
-    fn DbgPrint(fmt: *const i8, ...) -> NTSTATUS;
-    fn UiMessageBox(msg: PCSTR);
-    fn strlen(s: *const i8) -> usize;
-}
 
 // fs.c:54 `#define IS_VALID_FILEID(FileId) \
 //   ((ULONG)(FileId) < _countof(FileData) && FileData[(ULONG)(FileId)].FuncTable)`
@@ -1473,3 +1468,10 @@ pub unsafe extern "C" fn FsInit() {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(ArcOpen: unsafe extern "C" fn(PCHAR, OPENMODE, *mut ULONG) -> ARC_STATUS);
+crate::pin_decl!(ArcRead: unsafe extern "C" fn(ULONG, PVOID, ULONG, *mut ULONG) -> ARC_STATUS);
+crate::pin_decl!(ArcSeek: unsafe extern "C" fn(ULONG, *mut ntkrnl_sys::ddk::LARGE_INTEGER, SEEKMODE) -> ARC_STATUS);
+crate::pin_decl!(FsRegisterDevice: unsafe extern "C" fn(ntkrnl_sys::ddk::PCSTR, *const DEVVTBL));
+crate::pin_decl!(FsGetDeviceSpecific: unsafe extern "C" fn(ULONG) -> PVOID);

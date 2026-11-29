@@ -452,3 +452,6 @@ pub unsafe extern "C" fn UefiVideoGetPaletteColor(_Color: u8, _Red: *mut u8, _Gr
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration lives in crate::frldr; this pins it to the definition here.
+crate::pin_decl!(UefiVideoPutChar: unsafe extern "C" fn(i32, UCHAR, u32, u32));

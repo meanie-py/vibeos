@@ -47,11 +47,6 @@ pub use ntkrnl_sys::ddk::_CONFIGURATION_CLASS_AdapterClass as AdapterClass;
 pub use ntkrnl_sys::ddk::_CM_SHARE_DISPOSITION_CmResourceShareUndetermined as CmResourceShareUndetermined;
 pub use ntkrnl_sys::ddk::_CONFIGURATION_TYPE_MultiFunctionAdapter as MultiFunctionAdapter;
 
-extern "C" {
-    fn memcmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
-    fn FldrCreateComponentKey( Parent: PCONFIGURATION_COMPONENT_DATA, Class: u32, Type: u32, Flags: ULONG, Key: ULONG, Affinity: ULONG, Identifier: *const i8, ConfigData: PCM_PARTIAL_RESOURCE_LIST, Size: ULONG, ComponentKey: *mut PCONFIGURATION_COMPONENT_DATA, ) -> i32;
-    fn FrLdrHeapAlloc(size: usize, tag: ULONG) -> *mut u8;
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn IsAcpiPresent() -> BOOLEAN {
@@ -63,7 +58,7 @@ unsafe fn FindAcpiBios() -> PRSDP_DESCRIPTOR {
     let mut Ptr: PUCHAR = 0xE0000 as PUCHAR;
 
     while (Ptr as ULONG_PTR) < 0x100000 {
-        if memcmp(Ptr as *const i8, b"RSD PTR \0".as_ptr() as *const i8, 8) == 0 {
+        if memcmp(Ptr as *const core::ffi::c_void, b"RSD PTR \0".as_ptr() as *const core::ffi::c_void, 8) == 0 {
             TRACE!("ACPI supported\n");
             return Ptr as PRSDP_DESCRIPTOR;
         }

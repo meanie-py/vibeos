@@ -63,37 +63,28 @@ extern "C" {
     fn InfFindFirstLine(InfHandle: HINF, Section: PCSTR, Key: PCSTR, InfContext: PINFCONTEXT) -> BOOLEAN;
     fn InfGetDataField(InfContext: PINFCONTEXT, FieldIndex: u32, Data: *mut PCSTR) -> BOOLEAN;
     fn PaToVa(PhysicalAddress: PVOID) -> PVOID;
-    fn RtlStringCbCatA(pszDest: *mut u8, cbDest: usize, pszSrc: PCSTR) -> NTSTATUS;
     fn WinLdrLoadModule(ModuleName: PCSTR, Size: *mut u32, MemoryType: u32) -> PVOID;
     fn NtLdrAddOptions(LoadOptions: PSTR, BufferSize: u32, Append: u8, OptionsToAdd: PCSTR);
     fn NtLdrGetNextOption(Options: *mut PCSTR, OptionLength: *mut u32) -> PCSTR;
-    fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
-    fn strlen(s: PCSTR) -> usize;
-    fn FrLdrHeapAlloc(size: usize, tag: u32) -> *mut core::ffi::c_void;
     fn FrLdrHeapFree(ptr: *mut core::ffi::c_void, tag: u32);
     // Returns the option's PCSTR (ntldropts.c). Read as a byte, an option found at an
     // address whose low byte is 0 reads "absent"; only the pointer width is safe.
     fn NtLdrGetOptionExN(options: PCSTR, option: PCSTR, length: u32, OptionLength: *mut ULONG) -> usize;
     fn RTL_NUMBER_OF(arr: *const core::ffi::c_void) -> usize;
     fn AllocateAndInitLPB(version: u32, LoaderBlock: *mut PLOADER_PARAMETER_BLOCK);
-    fn GetArgumentValue(Argc: u32, Argv: *mut PSTR, name: PCSTR) -> PCSTR;
     fn InfCloseFile(InfHandle: HINF);
     fn InfOpenFile(InfHandle: *mut HINF, FileName: PCSTR, ErrorLine: *mut u32) -> u8;
     fn LoadAndBootWindowsCommon(version: u32, LoaderBlock: PLOADER_PARAMETER_BLOCK, BootOptions: PCSTR, BootPath: PCSTR) -> ARC_STATUS;
-    fn NtLdrGetOption(BootOptions: PCSTR, option: PCSTR) -> usize;
-    fn NtLdrGetOptionEx(BootOptions: PCSTR, option: PCSTR, length: *mut u32) -> PSTR;
     fn RamDiskInitialize(arg1: u8, BootOptions: PCSTR, SystemPartition: PCSTR) -> ARC_STATUS;
     fn UiDrawBackdrop(height: u32);
     fn UiDrawProgressBarCenter(text: PCSTR);
     fn UiDrawStatusText(text: PCSTR);
     fn UiGetScreenHeight() -> u32;
-    fn UiMessageBox(fmt: PCSTR, ...);
     fn UiResetForSOS();
     fn UiUpdateProgressBar(percent: u32, text: PCSTR);
     fn WinLdrInitSystemHive(LoaderBlock: PLOADER_PARAMETER_BLOCK, BootPath: PCSTR, setuphive: u8) -> u8;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
     fn strrchr(s: PCSTR, c: i32) -> PSTR;
-    fn strstr(haystack: PCSTR, needle: PCSTR) -> PSTR;
     static mut SosEnabled: u8;
     // winldr.h: extern PLOADER_SYSTEM_BLOCK WinLdrSystemBlock; (owned by winldr.rs)
     static mut WinLdrSystemBlock: PLOADER_SYSTEM_BLOCK;
@@ -227,7 +218,7 @@ unsafe fn SetupLdrInitErrataInf(
     }
 
     RtlStringCbCopyA(ErrataFilePath.as_mut_ptr() as *mut i8 , core::mem::size_of_val(&ErrataFilePath), SystemRoot);
-    RtlStringCbCatA(ErrataFilePath.as_mut_ptr(), core::mem::size_of_val(&ErrataFilePath), FileName);
+    RtlStringCbCatA(ErrataFilePath.as_mut_ptr().cast(), core::mem::size_of_val(&ErrataFilePath), FileName);
 
     PhysicalBase = WinLdrLoadModule(ErrataFilePath.as_ptr() as PCSTR, &mut FileSize, LoaderRegistryData);
     if PhysicalBase.is_null() {
@@ -520,14 +511,14 @@ unsafe fn NtLdrGetHigherPriorityOptions(
         if Masks[i as usize] != 0 {
             if !ExtraOptions.is_null() && !(*HighPriorOptionsMap.as_ptr().add(i as usize)).ExtraOptions.is_null() {
                 RtlStringCbCatA(
-                    *ExtraOptions as *mut u8 ,
+                    (*ExtraOptions as *mut u8).cast() ,
                     ExtraOptsSize,
                     (*HighPriorOptionsMap.as_ptr().add(i as usize)).ExtraOptions,
                 );
             }
             if !HigherPriorityOptions.is_null() && !(*HighPriorOptionsMap.as_ptr().add(i as usize)).HigherPriorOptions.is_null() {
                 RtlStringCbCatA(
-                    *HigherPriorityOptions as *mut u8 ,
+                    (*HigherPriorityOptions as *mut u8).cast() ,
                     HighPriorOptsSize,
                     (*HighPriorOptionsMap.as_ptr().add(i as usize)).HigherPriorOptions,
                 );
@@ -613,13 +604,13 @@ pub unsafe extern "C" fn LoadReactOSSetup(
         RtlStringCbCopyA(FilePath.as_mut_ptr() as PSTR, FilePath.len(), BootPath.as_ptr() as PCSTR);
         RtlStringCbCopyA(BootPath.as_mut_ptr() as PSTR, BootPath.len(), SystemPartition);
         if *FilePath.as_ptr() != b'\\' && *FilePath.as_ptr() != b'/' {
-            RtlStringCbCatA(BootPath.as_mut_ptr() as PSTR as *mut u8 , BootPath.len(), b"\\\0".as_ptr() as PCSTR);
+            RtlStringCbCatA((BootPath.as_mut_ptr() as PSTR as *mut u8).cast() , BootPath.len(), b"\\\0".as_ptr() as PCSTR);
         }
-        RtlStringCbCatA(BootPath.as_mut_ptr() as PSTR as *mut u8 , BootPath.len(), FilePath.as_ptr() as PCSTR);
+        RtlStringCbCatA((BootPath.as_mut_ptr() as PSTR as *mut u8).cast() , BootPath.len(), FilePath.as_ptr() as PCSTR);
     }
 
     if *BootPath.as_ptr() == 0 || *BootPath.as_ptr().add(strlen(BootPath.as_ptr() as PCSTR) - 1) != b'\\' {
-        RtlStringCbCatA(BootPath.as_mut_ptr() as PSTR as *mut u8 , BootPath.len(), b"\\\0".as_ptr() as PCSTR);
+        RtlStringCbCatA((BootPath.as_mut_ptr() as PSTR as *mut u8).cast() , BootPath.len(), b"\\\0".as_ptr() as PCSTR);
     }
 
     TRACE!("BootPath: '%s'\n", (BootPath.as_ptr()) as usize);
@@ -631,7 +622,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
     TRACE!("BootOptions: '%s'\n", (BootOptions) as usize);
 
-    FileName = NtLdrGetOptionEx(BootOptions, b"RDPATH=\0".as_ptr() as PCSTR, &mut FileNameLength);
+    FileName = NtLdrGetOptionEx(BootOptions, b"RDPATH=\0".as_ptr() as PCSTR, &mut FileNameLength) as PSTR;
     if !FileName.is_null() && FileNameLength >= 7 {
         Status = RamDiskInitialize(0u8, BootOptions, SystemPartition);
         if Status != ESUCCESS {
@@ -655,7 +646,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
         FileNameLength = (BootPath.len() - (FileName as usize - BootPath.as_ptr() as usize)) as u32;
         RtlStringCbCopyA(FileName, FileNameLength as usize, SystemPath);
         RtlStringCbCopyA(FilePath.as_mut_ptr() as PSTR, FilePath.len(), BootPath.as_ptr() as PCSTR);
-        RtlStringCbCatA(FilePath.as_mut_ptr() as PSTR as *mut u8 , FilePath.len(), b"txtsetup.sif\0".as_ptr() as PCSTR);
+        RtlStringCbCatA((FilePath.as_mut_ptr() as PSTR as *mut u8).cast() , FilePath.len(), b"txtsetup.sif\0".as_ptr() as PCSTR);
         if InfOpenFile(&mut InfHandle, FilePath.as_ptr() as PCSTR, &mut ErrorLine) != 0 {
             break;
         }
@@ -664,7 +655,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
     TRACE!("BootPath: '%s', SystemPath: '%s'\n", (BootPath.as_ptr()) as usize, (SystemPath) as usize);
 
-    if NtLdrGetOption(BootOptions, b"SIFOPTIONSOVERRIDE\0".as_ptr() as PCSTR) != 0 {
+    if !NtLdrGetOption(BootOptions, b"SIFOPTIONSOVERRIDE\0".as_ptr() as PCSTR).is_null() {
         let OptionsToRemove: [PCSTR; 2] = [b"SIFOPTIONSOVERRIDE\0".as_ptr() as PCSTR, core::ptr::null()];
         RtlStringCbCopyA(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len(), BootOptions);
         NtLdrUpdateLoadOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, core::ptr::null(), OptionsToRemove.as_ptr());
@@ -758,7 +749,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
     TRACE!("BootOptions: '%s'\n", (BootOptions) as usize);
 
-    SosEnabled = if NtLdrGetOption(BootOptions, b"SOS\0".as_ptr() as PCSTR) != 0 { 1u8 } else { 0u8 };
+    SosEnabled = if !NtLdrGetOption(BootOptions, b"SOS\0".as_ptr() as PCSTR).is_null() { 1u8 } else { 0u8 };
     if SosEnabled != 0 {
         UiResetForSOS();
     }
@@ -778,7 +769,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
     }
 
     RtlStringCbCopyA(FilePath.as_mut_ptr() as PSTR, FilePath.len(), BootPath.as_ptr() as PCSTR);
-    RtlStringCbCatA(FilePath.as_mut_ptr() as PSTR as *mut u8 , FilePath.len(), b"system32\\\0".as_ptr() as PCSTR);
+    RtlStringCbCatA((FilePath.as_mut_ptr() as PSTR as *mut u8).cast() , FilePath.len(), b"system32\\\0".as_ptr() as PCSTR);
     SetupLdrLoadNlsData(LoaderBlock, InfHandle, FilePath.as_ptr() as PCSTR);
 
     let Success = SetupLdrInitErrataInf(LoaderBlock, InfHandle, BootPath.as_ptr() as PCSTR);

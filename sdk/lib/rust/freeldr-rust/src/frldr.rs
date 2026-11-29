@@ -145,12 +145,6 @@ pub static mut CacheSizeCurrent: SIZE_T = 0;
 extern "C" {
     pub fn FrLdrTempAlloc(size: usize, tag: ULONG) -> *mut core::ffi::c_void;
     pub fn FrLdrTempFree(ptr: *mut core::ffi::c_void, tag: ULONG);
-    pub fn MachDiskReadLogicalSectors(
-        DriveNumber: UCHAR,
-        SectorNumber: u64,
-        SectorCount: ULONG,
-        Buffer: PVOID,
-    ) -> BOOLEAN;
     pub fn MachDiskGetDriveGeometry(DriveNumber: UCHAR, Geometry: PGEOMETRY) -> BOOLEAN;
     pub fn MachDiskGetCacheableBlockCount(DriveNumber: UCHAR) -> ULONG;
 
@@ -557,6 +551,7 @@ pub const MEMORY_MARGIN: usize = 0x90000;
 pub const MAX_FREELDR_PE_SIZE: usize = MEMORY_MARGIN - FREELDR_PE_BASE - MM_PAGE_SIZE;
 pub const REDZONE_MARK: u64 = 0xCCCCCCCCCCCCCCCC;
 pub const REDZONE_ALLOCATION: usize = 24;
+pub const REDZONE_LOW_OFFSET: usize = 16;
 pub const HEAP_ZERO_MEMORY: ULONG = 0x00000008;
 pub const MAXUSHORT: USHORT = 0xffff;
 // IMAGE_NT_OPTIONAL_HDR_MAGIC: 0x10b = PE32 (i386), 0x20b = PE32+ (amd64/arm64).
@@ -852,14 +847,12 @@ pub type UINT32 = u32;
 pub const MAX_PATH: usize = 260;
 extern "C" {
     pub fn strrchr(s: *const i8, c: i32) -> *mut i8;
-    pub fn strchr(s: *const i8, c: i32) -> *mut i8;
     pub fn strcmp(a: *const i8, b: *const i8) -> i32;
     pub fn strcpy(d: *mut i8, s: *const i8) -> *mut i8;
     pub fn strcat(d: *mut i8, s: *const i8) -> *mut i8;
     pub fn _wcsicmp(a: *const u16, b: *const u16) -> i32;
     pub fn wcslen(s: *const u16) -> usize;
     pub fn RtlStringCbCopyA(dst: *mut i8, cb: usize, src: *const i8) -> i32;
-    pub fn RtlStringCbCatA(dst: *mut i8, cb: usize, src: *const i8) -> i32;
 }
 
 // C `_countof(arr)` — the translator emits `_countof(addr_of!(arr))`.
@@ -1761,4 +1754,119 @@ pub unsafe extern "C" fn PnpBiosGetDockStationInformation(_DockingStationInfo: *
 #[no_mangle]
 pub unsafe extern "C" fn PcConsGetCh() -> i32 {
     0
+}
+
+// ---------------------------------------------------------------------
+// ONE declaration per freeldr-internal symbol that several modules call.
+//
+// rustconv emitted a private `extern { fn X }` in every module that called
+// X, each typed from that module's own guess. Up to 17 copies of one symbol
+// drifted apart (rustc's clashing_extern_declarations, 64 sites): FileId as
+// usize, CpGetByte returning u32 for cportlib's USHORT (headless compared
+// undefined upper bits against CP_GET_SUCCESS), NtLdrGetOption returning
+// usize for a PCSTR. A module-local extern silently shadows this glob-
+// imported one, so do not re-declare these: `use crate::frldr::X`.
+//
+// Types follow the C header (freeldr/include, cportlib.h). Where the symbol
+// is DEFINED in Rust, a `pin_decl!` beside the definition coerces both
+// it and this declaration to one fn-pointer type, so the two cannot
+// drift again. Variadic C functions whose Rust definition
+// emulates `...` with fixed slots (UiMessageBox, DbgPrint, printf,
+// FrLdrBugCheckWithMessage) cannot be pinned that way; their declaration
+// follows the header.
+// ---------------------------------------------------------------------
+pub use crate::ffi::{RtlStringCbCatA, RtlStringCbCopyNA};
+pub use crate::ntldropts::{NtLdrGetOption, NtLdrGetOptionEx};
+pub use crate::conversion::List_PaToVa;
+use crate::ffi::ARC_STATUS;
+
+extern "C" {
+    // fs.c / arcemul — fs.rs (not rosload; rosload imports freeldr.sys's)
+    pub fn ArcOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut ULONG) -> ARC_STATUS;
+    pub fn ArcRead(FileId: ULONG, Buffer: PVOID, N: ULONG, Count: *mut ULONG) -> ARC_STATUS;
+    pub fn ArcSeek(FileId: ULONG, Position: *mut ntkrnl_sys::ddk::LARGE_INTEGER, SeekMode: SEEKMODE) -> ARC_STATUS;
+    pub fn FsRegisterDevice(DeviceName: ntkrnl_sys::ddk::PCSTR, FuncTable: *const DEVVTBL);
+    pub fn FsGetDeviceSpecific(FileId: ULONG) -> PVOID;
+    // heap.c / mm.c
+    pub fn FrLdrHeapAlloc(MemorySize: SIZE_T, Tag: ULONG) -> PVOID;
+    pub fn MmGetLoaderPagesSpanned() -> PFN_NUMBER;
+    // arcsupp.c / archwsup.c / inifile.c
+    pub fn GetArgumentValue(Argc: ULONG, Argv: *mut PCHAR, ArgumentName: ntkrnl_sys::ddk::PCSTR) -> PCHAR;
+    pub fn FldrCreateComponentKey(
+        SystemNode: ntkrnl_sys::ddk::PCONFIGURATION_COMPONENT_DATA,
+        Class: CONFIGURATION_CLASS,
+        Type: CONFIGURATION_TYPE,
+        Flags: IDENTIFIER_FLAG,
+        Key: ULONG,
+        Affinity: ULONG,
+        IdentifierString: ntkrnl_sys::ddk::PCSTR,
+        ResourceList: ntkrnl_sys::ddk::PCM_PARTIAL_RESOURCE_LIST,
+        Size: ULONG,
+        ComponentKey: *mut ntkrnl_sys::ddk::PCONFIGURATION_COMPONENT_DATA,
+    );
+    pub fn IniOpenSection(SectionName: ntkrnl_sys::ddk::PCSTR, SectionId: *mut usize) -> BOOLEAN;
+    pub fn IniReadSettingByName(SectionId: usize, SettingName: ntkrnl_sys::ddk::PCSTR, Buffer: PCHAR, BufferSize: ULONG) -> BOOLEAN;
+    pub fn IniReadSettingByNumber(SectionId: usize, SettingNumber: ULONG, SettingName: PCHAR, NameSize: ULONG, SettingValue: PCHAR, ValueSize: ULONG) -> BOOLEAN;
+    // ui.c (UiMessageBox is variadic in ui.h)
+    pub fn UiMessageBox(Format: ntkrnl_sys::ddk::PCSTR, ...);
+    pub fn UiDrawText(X: ULONG, Y: ULONG, Text: ntkrnl_sys::ddk::PCSTR, Attr: UCHAR);
+    pub fn UiDisplayMenu(
+        MenuHeader: ntkrnl_sys::ddk::PCSTR,
+        MenuFooter: ntkrnl_sys::ddk::PCSTR,
+        MenuItemList: *mut ntkrnl_sys::ddk::PCSTR,
+        MenuItemCount: ULONG,
+        DefaultMenuItem: ULONG,
+        MenuTimeOut: i32,
+        SelectedMenuItem: *mut ULONG,
+        CanEscape: BOOLEAN,
+        KeyPressFilter: Option<unsafe extern "C" fn(ULONG, ULONG, PVOID) -> BOOLEAN>,
+        Context: PVOID,
+    ) -> BOOLEAN;
+    // tui.c (variadic; tui.rs emulates the `...` with fixed slots). rosload
+    // imports freeldr.sys's (freeldr.spec `@ cdecl TuiPrintf()`): stable Rust
+    // cannot DEFINE a variadic but may DECLARE one, and spec2def emits a plain
+    // undecorated cdecl name with no relay thunk, so the .spec arg count is
+    // documentation only.
+    pub fn TuiPrintf(Format: ntkrnl_sys::ddk::PCSTR, ...) -> i32;
+    // debug.c
+    pub fn DbgPrint(Format: ntkrnl_sys::ddk::PCSTR, ...) -> ULONG;
+    pub fn FrLdrBugCheckWithMessage(BugCode: ULONG, File: PCHAR, Line: ULONG, Format: ntkrnl_sys::ddk::PCSTR, ...) -> !;
+    pub fn printf(Format: ntkrnl_sys::ddk::PCSTR, ...) -> i32;
+    // freeldr.c / archwsup.h / machuefi.h
+    pub fn FrLdrGetBootPath() -> *mut i8; // PCCHAR is `CCHAR *`: not const
+    pub fn AddReactOSArcDiskInfo(ArcName: ntkrnl_sys::ddk::PCSTR, GptDiskGuid: *const c_void, Signature: ULONG, Checksum: ULONG, ValidPartitionTable: BOOLEAN);
+    pub fn UefiVideoPutChar(Ch: i32, Attr: UCHAR, X: u32, Y: u32);
+    // machine vtbl entries (machpc.rs) and the BIOS call thunk
+    pub fn MachConsGetCh() -> i32;
+    pub fn MachDiskReadLogicalSectors(DriveNumber: UCHAR, SectorNumber: u64, SectorCount: ULONG, Buffer: PVOID) -> BOOLEAN;
+    // frldr.rs defines an inert Int386 for the uefi archive (below).
+    #[cfg(not(feature = "uefi"))]
+    pub fn Int386(ivec: i32, In: *mut REGS, Out: *mut REGS) -> i32;
+    // strsafe / libcntpr
+    pub fn RtlStringCbPrintfA(pszDest: PCHAR, cbDest: usize, pszFormat: ntkrnl_sys::ddk::PCSTR, ...) -> ntkrnl_sys::base::NTSTATUS;
+    pub fn strlen(s: *const i8) -> usize;
+    pub fn strchr(s: *const i8, c: i32) -> *mut i8;
+    pub fn strstr(haystack: *const i8, needle: *const i8) -> *mut i8;
+    pub fn strcspn(s: *const i8, reject: *const i8) -> usize;
+    pub fn strtoul(s: *const i8, endptr: *mut *mut i8, base: i32) -> u32;
+    pub fn _strnicmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
+    pub fn memcmp(s1: *const c_void, s2: *const c_void, n: usize) -> i32;
+}
+
+// cportlib.h: NTAPI (stdcall on i386).
+extern "system" {
+    pub fn CpInitialize(Port: *mut ntkrnl_sys::ddk::CPPORT, Address: *mut UCHAR, BaudRate: ULONG) -> ntkrnl_sys::base::NTSTATUS;
+    pub fn CpGetByte(Port: *mut ntkrnl_sys::ddk::CPPORT, Byte: *mut UCHAR, Wait: BOOLEAN, Poll: BOOLEAN) -> USHORT;
+}
+
+/// `pin_decl!(Name: <fn-pointer type>)`, written beside a Rust definition of
+/// `Name`: a compile error unless the definition and `crate::frldr::Name`
+/// (the crate's single declaration) both have exactly that type.
+#[macro_export]
+macro_rules! pin_decl {
+    ($name:ident : $t:ty) => {
+        const _: () = {
+            let _: [$t; 2] = [$name, $crate::frldr::$name];
+        };
+    };
 }

@@ -14,7 +14,6 @@ pub use ntkrnl_sys::ddk::_TYPE_OF_MEMORY_LoaderSpecialMemory as LoaderSpecialMem
 
 extern "C" {
     fn _exituefi();
-    fn FrLdrBugCheckWithMessage(code: u32, file: *const i8, line: u32, fmt: *const i8, ...);
     // cross-module freeldr fn (FLDRAPI empty → cdecl).
     fn AddMemoryDescriptor(
         List: PFREELDR_MEMORY_DESCRIPTOR,
@@ -288,7 +287,7 @@ pub unsafe extern "C" fn UefiExitBootServices()
     if Status != EFI_SUCCESS {
         TRACE!("Failed to exit boot services with status: %d\n", (Status) as usize);
         FrLdrBugCheckWithMessage(EXIT_BOOTSERVICES_FAILURE,
-                                 b"uefimem.c\0".as_ptr() as *const i8,
+                                 b"uefimem.c\0".as_ptr() as *mut i8,
                                  line!(),
                                  b"Failed to exit boot services with status: %d\0".as_ptr() as *const i8,
                                  Status);

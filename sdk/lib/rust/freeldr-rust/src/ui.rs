@@ -10,15 +10,10 @@ use crate::tui::TuiVtbl;
 
 extern "C" {
     fn _vsnprintf(buffer: *mut i8, count: usize, format: PCSTR, ap: va_list) -> i32;
-    fn strcpy(dest: PCHAR, src: PCSTR) -> PCHAR;
-    fn strlen(s: PCSTR) -> usize;
     fn IniGetNumSectionItems(SectionId: ULONG_PTR) -> ULONG;
     fn IniGetSectionSettingValueSize(SectionId: ULONG_PTR, SettingIndex: ULONG) -> ULONG;
-    fn IniReadSettingByNumber( SectionId: ULONG_PTR, SettingIndex: ULONG, SettingName: PCHAR, NameSize: ULONG, SettingValue: PCHAR, ValueSize: ULONG, ) -> BOOLEAN;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
     fn GetNextArgumentValue(argc: ULONG, argv: *mut PCHAR, last_index: *mut ULONG, name: PCSTR) -> PCSTR;
-    fn IniOpenSection(SectionName: PCSTR, SectionId: *mut usize) -> u8;
-    fn IniReadSettingByName(SectionId: usize, SettingName: PCSTR, Buffer: *mut u8, BufferSize: usize) -> u8;
     fn MachVideoGetDisplaySize(Width: *mut u32, Height: *mut u32, Depth: *mut u32);
     fn MachVideoSetDisplayMode(DisplayMode: PCSTR, Query: u8) -> u32;
 }
@@ -147,13 +142,13 @@ pub unsafe extern "C" fn UiInitialize(ShowUi: u8) -> u8 {
     }
 
     SettingText[0] = 0;
-    if SectionId != 0 && IniReadSettingByName(SectionId, b"DisplayMode\0".as_ptr() as PCSTR, SettingText.as_mut_ptr(), core::mem::size_of_val(&SettingText)) == 0 {
+    if SectionId != 0 && IniReadSettingByName(SectionId, b"DisplayMode\0".as_ptr() as PCSTR, SettingText.as_mut_ptr().cast(), core::mem::size_of_val(&SettingText) as ULONG) == 0 {
         SettingText[0] = 0;
     }
     UiDisplayMode = MachVideoSetDisplayMode(SettingText.as_ptr() as PCSTR, 1u8);
     MachVideoGetDisplaySize(&raw mut UiScreenWidth, &raw mut UiScreenHeight, &mut Depth);
 
-    if SectionId != 0 && IniReadSettingByName(SectionId, b"MinimalUI\0".as_ptr() as PCSTR, SettingText.as_mut_ptr(), core::mem::size_of_val(&SettingText)) != 0 {
+    if SectionId != 0 && IniReadSettingByName(SectionId, b"MinimalUI\0".as_ptr() as PCSTR, SettingText.as_mut_ptr().cast(), core::mem::size_of_val(&SettingText) as ULONG) != 0 {
         UiMinimal = if _stricmp(SettingText.as_ptr() as PCSTR, b"Yes\0".as_ptr() as PCSTR) == 0 { 1u8 } else { 0u8 };
     }
 
@@ -216,7 +211,7 @@ pub unsafe extern "C" fn UiInitialize(ShowUi: u8) -> u8 {
         ];
 
         for i in 0..21 {
-            if IniReadSettingByName(SectionId, Settings[i].SettingName, SettingText.as_mut_ptr(), core::mem::size_of_val(&SettingText)) == 0 {
+            if IniReadSettingByName(SectionId, Settings[i].SettingName, SettingText.as_mut_ptr().cast(), core::mem::size_of_val(&SettingText) as ULONG) == 0 {
                 continue;
             }
 
@@ -700,7 +695,7 @@ pub unsafe extern "C" fn UiResetForSOS() {
     {
         UiInitialize(1u8);
     }
-    #[cfg(all(not(target_arch = "arm"), not(feature = "UEFIBOOT")))]
+    #[cfg(all(not(target_arch = "arm"), not(feature = "uefi")))] // C `#elif defined(UEFIBOOT)`
     {
         (UiVtbl.UnInitialize.unwrap())();
         UiVtbl = MiniTuiVtbl;
@@ -1432,3 +1427,7 @@ pub unsafe extern "C" fn UiGetMenuBgColor() -> UCHAR {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(UiDrawText: unsafe extern "C" fn(ULONG, ULONG, ntkrnl_sys::ddk::PCSTR, UCHAR));
+crate::pin_decl!(UiDisplayMenu: unsafe extern "C" fn(ntkrnl_sys::ddk::PCSTR, ntkrnl_sys::ddk::PCSTR, *mut ntkrnl_sys::ddk::PCSTR, ULONG, ULONG, i32, *mut ULONG, BOOLEAN, Option<unsafe extern "C" fn(ULONG, ULONG, PVOID) -> BOOLEAN>, PVOID) -> BOOLEAN);

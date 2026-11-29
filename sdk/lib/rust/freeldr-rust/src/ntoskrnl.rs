@@ -15,8 +15,6 @@ pub const STATUS_IO_DEVICE_ERROR: NTSTATUS = 0xC0000185u32 as NTSTATUS;
 // freeldr.spec declares these cdecl — use extern "C" (NOT extern "system")
 // to match the cdecl decoration (no `@N` suffix) emitted by freeldr.sys.
 extern "C" {
-    fn ArcSeek(FileId: usize, Position: *mut LARGE_INTEGER, SeekMode: u32) -> ARC_STATUS;
-    fn ArcRead(FileId: usize, Buffer: *mut core::ffi::c_void, Length: u32, Count: *mut u32) -> ARC_STATUS;
     fn StallExecutionProcessor(MicroSeconds: ULONG);
 }
 
@@ -73,12 +71,12 @@ pub unsafe extern "C" fn IopReadBootRecord(
     let mut BytesRead: u32 = 0;
     let mut Status: ARC_STATUS;
 
-    Status = ArcSeek(FileId, &mut Position, SeekAbsolute);
+    Status = ArcSeek(FileId as ULONG, &mut Position, SeekAbsolute);
     if Status != ESUCCESS {
         return STATUS_IO_DEVICE_ERROR;
     }
 
-    Status = ArcRead(FileId, BootRecord, SectorSize, &mut BytesRead);
+    Status = ArcRead(FileId as ULONG, BootRecord, SectorSize, &mut BytesRead);
     if Status != ESUCCESS || BytesRead != SectorSize {
         return STATUS_IO_DEVICE_ERROR;
     }

@@ -19,6 +19,11 @@ edition = "2021"
 [lib]
 crate-type = ["staticlib"]
 
+[features]
+# C preprocessor switches the translation keeps, OFF as in every C build we ship
+# (each is undefined there). Declared so a misspelt cfg is an error, not a silent false.
+experimental_mouse_cursor_support = []
+
 [dependencies]
 panic-common = { path = "../panic-common", features = ["raw"] }
 # win32k-sys is a superset FFI surface (base ntdef types + DDI types + Eng*

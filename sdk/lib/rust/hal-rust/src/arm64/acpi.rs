@@ -677,7 +677,7 @@ pub(crate) unsafe fn for_each_virtio_mmio(f: impl FnMut(AcpiDevice)) {
 }
 
 /// Call `f` with the body of each SSDT and then the DSDT, until it returns true.
-unsafe fn for_each_definition_block(mut f: impl FnMut(&[u8]) -> bool) {
+pub(crate) unsafe fn for_each_definition_block(mut f: impl FnMut(&[u8]) -> bool) {
     let xsdt = XSDT_PA.load(Ordering::Relaxed);
     if xsdt == 0 {
         return;

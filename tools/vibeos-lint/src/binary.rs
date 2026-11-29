@@ -20,6 +20,7 @@ mod i386_abi;
 mod imports;
 mod ir;
 mod sacred;
+mod shim_members;
 mod sign_compare;
 mod simple;
 mod ud2;
@@ -47,6 +48,7 @@ pub const RULES: &[&str] = &[
     "scan_captures",
     "scan_ir_mismatch",
     "scan_sign_compare_minmax",
+    "scan_dropped_shim_members",
 ];
 pub const STAGING: &[&str] = &[
     "boot/stripped",
@@ -434,6 +436,7 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),
             "scan_sign_compare_minmax" => sign_compare::run(ctx),
+            "scan_dropped_shim_members" => shim_members::run(ctx),
             _ => unreachable!(),
         }
         .unwrap_or_else(|e| CheckOutput {

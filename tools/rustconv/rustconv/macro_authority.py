@@ -329,6 +329,61 @@ def _derived_kernel_entry(repo_root: Path, arch: str, source: Path) -> list[str]
     return [base[0], *kept, *includes, *defines, str(source)]
 
 
+#: The user-mode C TU that lends its compiler, target and codegen flags to a synthesized
+#: command for a cargo-linked Win32 module. Its 22 `-D`s are exactly the repo-wide user-mode
+#: defaults on every arch (WINVER, _WIN32_WINNT, _M_*, DBG, __REACTOS__ ...) -- ufat adds
+#: none of its own -- so they are kept, minus any the module's CMakeLists removes.
+_USER_BASE_TU = "dll/win32/ufat/ufat.c"
+
+
+def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[str] | None:
+    """A compile command for a .c of a fully cargo-linked Win32 module (`add_cargo_module(...
+    KIND win32dll|win32exe)`).
+
+    Same situation as ntoskrnl: every TU is flipped and the cargo link compiles no C of the
+    module's own (netcfgx's only TU is a cargo-generated spec2def stub), so it has neither a
+    compile-db entry nor a sibling to borrow from, and re-translating a file whose upstream
+    moved on refused with "no compile command". The module's include path and defines are what
+    profile_derive reconstructs from its CMakeLists; the rest comes from a real user-mode TU.
+    """
+    try:
+        rel = source.resolve().relative_to(repo_root.resolve())
+    except ValueError:
+        return None
+    if rel.parts and rel.parts[0] == "ntoskrnl":
+        return None
+    base = _compile_entry(repo_root, arch, repo_root / _USER_BASE_TU)
+    if base is None:
+        return None
+    from . import profile_derive  # local: profile_derive is heavy and only needed here
+
+    try:
+        derived = profile_derive.derive_source(source, repo_root, arch=arch, usermode=True)
+    except profile_derive.NoSourceOwner:
+        return None
+    cmake = derived.module.module_dir / "CMakeLists.txt"
+    if profile_derive._CARGO_USER_RE.search(cmake.read_text(errors="replace")) is None:
+        return None
+    removed = set(derived.module.removed_definitions)
+    kept: list[str] = []
+    skip_next = False
+    for arg in base[1:]:
+        if skip_next:
+            skip_next = False
+            continue
+        if arg in ("-I", "-o", "-MF", "-MT", "-MQ", "-include", "-iquote"):
+            skip_next = True
+            continue
+        if arg.startswith(("-I", "-iquote")) or arg in ("-c", "-MD", "-MMD") or arg in removed:
+            continue
+        if arg.endswith(_USER_BASE_TU):
+            continue
+        kept.append(arg)
+    includes = [f"-I{d}" for d, _kind in derived.env.search]
+    defines = [*derived.module.definitions, *derived.ver_defs]
+    return [base[0], *kept, *includes, *defines, str(source)]
+
+
 def _without_outputs(argv: list[str]) -> list[str]:
     """A compile command minus what makes it write files (`-c`, `-o`, dependency outputs)."""
     out: list[str] = []
@@ -716,6 +771,10 @@ def function_like_macros(repo_root: Path, source: Path) -> frozenset[str]:
         if argv is None and not is_header:
             # See _derived_kernel_entry: ntoskrnl compiles no C through CMake at all.
             argv = _derived_kernel_entry(repo_root, arch, flag_src)
+            borrowed = argv is not None
+        if argv is None and not is_header:
+            # See _derived_cargo_user_entry: a fully cargo-linked Win32 module, same shape.
+            argv = _derived_cargo_user_entry(repo_root, arch, flag_src)
             borrowed = argv is not None
         if argv is None:
             continue

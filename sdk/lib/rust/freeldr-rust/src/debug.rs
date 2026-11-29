@@ -5,8 +5,6 @@ use core::ffi::c_void;
 
 extern "C" {
     fn strcmp(s1: *const i8, s2: *const i8) -> i32;
-    fn strlen(s: *const i8) -> usize;
-    fn UiMessageBox(msg: *const i8);
     fn sprintf(s: *mut i8, format: *const i8, ...) -> i32;
     fn UiMessageBoxCritical(MessageText: *const i8);
 }
@@ -567,7 +565,6 @@ extern "C" {
     // i386bug.rs / arm64_debug.rs (same decl as pcmem.rs). The Rust
     // definition prints its Format verbatim, so it is handed the message
     // already formatted, with no further arguments.
-    fn FrLdrBugCheckWithMessage(BugCode: ULONG, File: PCHAR, Line: ULONG, Format: PCHAR, ...);
 }
 
 // Upstream b0bd092c0d4 "[FREELDR] Make ASSERT bugcheck on failure": after the

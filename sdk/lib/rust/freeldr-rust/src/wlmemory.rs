@@ -40,13 +40,10 @@ extern "C" {
     fn MmSetMemoryType(BaseAddress: *mut core::ffi::c_void, SizeInPages: SIZE_T, MemoryType: u32);
     fn MmAllocateMemoryWithType(MemorySize: usize, MemoryType: u32) -> *mut core::ffi::c_void;
     fn MmGetMemoryMap(NoEntries: *mut PFN_NUMBER) -> *mut PAGE_LOOKUP_TABLE_ITEM;
-    fn UiMessageBox(Text: *const i8);
     fn MempSetupPaging(BasePage: PFN_NUMBER, PageCount: PFN_NUMBER, BootPageTable: u8) -> u8;
     fn MmGetBiosMemoryMap(BiosMemoryMap: *mut *mut FREELDR_MEMORY_DESCRIPTOR) -> u32;
     fn MmGetHighestPhysicalPage() -> PFN_NUMBER;
-    fn MmGetLoaderPagesSpanned() -> PFN_NUMBER;
     fn WinLdrpDumpMemoryDescriptors(LoaderBlock: PLOADER_PARAMETER_BLOCK);
-    fn List_PaToVa(ListHead: *mut LIST_ENTRY);
     static mut TotalNLSSize: u32;
     static mut NlsDataBase: *mut core::ffi::c_void;
 }

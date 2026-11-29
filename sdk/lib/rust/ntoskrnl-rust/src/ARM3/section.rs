@@ -242,7 +242,7 @@ unsafe fn MI_IS_PAGE_DIRTY(pte: &MMPTE) -> bool {
 }
 
 #[inline]
-unsafe fn MI_UPDATE_VALID_PTE(pte: PMMPTE, value: MMPTE) {
+pub(crate) unsafe fn MI_UPDATE_VALID_PTE(pte: PMMPTE, value: MMPTE) {
     ntkrnl_sys::ASSERT!((*pte).valid());
     ntkrnl_sys::ASSERT!(value.valid());
     ntkrnl_sys::ASSERT!((*pte).page_frame_number() == value.page_frame_number());

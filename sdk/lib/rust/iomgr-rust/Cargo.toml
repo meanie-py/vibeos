@@ -17,6 +17,10 @@ edition = "2021"
 [lib]
 crate-type = ["rlib"]
 
+[features]
+# Rust-side debug switch (raw UART trace of driver init on arm64); off by default.
+arm64_uart_trace = []
+
 [dependencies]
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 dbgprint-rust = { path = "../dbgprint-rust" }

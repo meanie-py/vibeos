@@ -2,16 +2,10 @@ use ntkrnl_sys::base::*;
 use crate::frldr::*;
 use ntkrnl_sys::ddk::PCSTR;
 use core::ffi::c_void;
-extern "C" {
-}
 
 extern "C" {
-    fn RtlStringCbCopyNA(pszDest: PCHAR, cbDest: usize, pszSrc: PCSTR, cbToCopy: usize) -> NTSTATUS;
     fn _strupr(s: PCHAR) -> PCHAR;
     fn atoi(s: PCSTR) -> i32;
-    fn strcspn(s1: PCSTR, s2: PCSTR) -> usize;
-    fn strstr(s1: PCSTR, s2: PCSTR) -> PCHAR;
-    fn strtoul(nptr: PCSTR, endptr: *mut PCHAR, base: i32) -> u32;
     fn strtoull(nptr: PCSTR, endptr: *mut PCHAR, base: i32) -> u64;
     // Canonical freeldr inifile signatures (match inifile.rs/inifile.h):
     //   PLIST_ENTRY IniGetFileSectionListHead(VOID);
@@ -19,8 +13,6 @@ extern "C" {
     //   BOOLEAN     IniReadSettingByName(ULONG_PTR, PCSTR, PCHAR, ULONG);
     // ULONG_PTR is layout-compatible with `*mut c_void` on all targets.
     fn IniGetFileSectionListHead() -> PLIST_ENTRY;
-    fn IniOpenSection(Section: PCSTR, SectionOut: *mut *mut c_void) -> BOOLEAN;
-    fn IniReadSettingByName(Section: *mut c_void, Name: PCSTR, Buffer: PCHAR, BufferSize: ULONG) -> BOOLEAN;
     fn UiMessageBoxCritical(MessageText: PCSTR);
     // ramdisk.rs owns these (#[no_mangle] pub static mut).
     static mut gInitRamDiskBase: PVOID;
@@ -174,7 +166,7 @@ pub unsafe extern "C" fn LoadSettings(CmdLine: PCSTR) {
         while i < 4 {
             let Section: PCSTR = LoaderSections[i as usize];
 
-            if IniOpenSection(Section, core::ptr::addr_of_mut!(BootMgrInfo.FrLdrSection)) != 0 {
+            if IniOpenSection(Section, core::ptr::addr_of_mut!(BootMgrInfo.FrLdrSection) as *mut ULONG_PTR) != 0 {
                 FoundLoaderSection = 1u8;
                 break;
             }
@@ -187,7 +179,7 @@ pub unsafe extern "C" fn LoadSettings(CmdLine: PCSTR) {
         }
     }
 
-    if IniReadSettingByName(BootMgrInfo.FrLdrSection, b"Debug\0".as_ptr() as PCSTR,
+    if IniReadSettingByName(BootMgrInfo.FrLdrSection as ULONG_PTR, b"Debug\0".as_ptr() as PCSTR,
                             (*&raw mut DebugString).as_mut_ptr(), core::mem::size_of_val(&*&raw const DebugString) as ULONG) != 0 {
         BootMgrInfo.DebugString = (*&raw const DebugString).as_ptr() as PCSTR;
     }
@@ -195,14 +187,14 @@ pub unsafe extern "C" fn LoadSettings(CmdLine: PCSTR) {
     if BootMgrInfo.TimeOut < 0 {
         let mut TimeOutText: [i8; 20] = [0; 20];
         BootMgrInfo.TimeOut = -1;
-        if IniReadSettingByName(BootMgrInfo.FrLdrSection, b"TimeOut\0".as_ptr() as PCSTR,
+        if IniReadSettingByName(BootMgrInfo.FrLdrSection as ULONG_PTR, b"TimeOut\0".as_ptr() as PCSTR,
                                 TimeOutText.as_mut_ptr(), core::mem::size_of_val(&TimeOutText) as ULONG) != 0 {
             BootMgrInfo.TimeOut = atoi(TimeOutText.as_ptr());
         }
     }
 
     if BootMgrInfo.DefaultOs.is_null() || *BootMgrInfo.DefaultOs == 0 {
-        if IniReadSettingByName(BootMgrInfo.FrLdrSection, b"DefaultOS\0".as_ptr() as PCSTR,
+        if IniReadSettingByName(BootMgrInfo.FrLdrSection as ULONG_PTR, b"DefaultOS\0".as_ptr() as PCSTR,
                                 (*&raw mut DefaultOs).as_mut_ptr(), core::mem::size_of_val(&*&raw const DefaultOs) as ULONG) != 0 {
             BootMgrInfo.DefaultOs = (*&raw const DefaultOs).as_ptr() as PCSTR;
         }

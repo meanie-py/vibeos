@@ -16,14 +16,10 @@
 //! literally.
 
 use ntkrnl_sys::base::*;
+use crate::frldr::{TuiPrintf};
 type PCSTR = *const i8;
 
 extern "C" {
-    // TuiPrintf is exported by freeldr.sys (freeldr.spec `@ cdecl TuiPrintf()`).
-    // Declared variadic: stable Rust cannot DEFINE one but may DECLARE one, and
-    // `spec2def` emits a plain undecorated cdecl name with no relay thunk, so
-    // the declared arg count in the .spec is documentation only.
-    fn TuiPrintf(Format: PCSTR, ...) -> i32;
     // MachConsPutChar is NOT in freeldr.spec, so puts can't trivially fan
     // out to it from rosload. Forward to TuiPrintf instead and let it
     // route through the Mach vtable that freeldr.sys owns.

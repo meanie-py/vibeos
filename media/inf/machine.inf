@@ -59,10 +59,22 @@ HKR, , Icon,           0, "-27"
 %PCI\CC_0604.DeviceDesc% = PCI_Inst,PCI\CC_0604
 %*ThermalZone.DeviceDesc% = NO_DRV,*ThermalZone
 %PCI\CC_0C05.DeviceDesc% = NO_DRV,PCI\CC_0C05
+; Devices that something other than a PnP function driver serves. Each needs a null
+; install here: a device left with no Class is retried by umpnpmgr at every logon,
+; outside setup with the Found New Hardware wizard, which waits for a user and leaves
+; every CMP_WaitNoPendingInstallEvents pending. virtio-blk is driven by the root-
+; enumerated vioblk.sys; QEMU0002 is QEMU fw_cfg, which nothing drives.
+%PCI\VEN_1AF4&DEV_1001.DeviceDesc% = NO_DRV,PCI\VEN_1AF4&DEV_1001
+%ACPI\QEMU0002.DeviceDesc% = NO_DRV,ACPI\QEMU0002
 
 [IntelMfg]
 %*INT0800.DeviceDesc% = NO_DRV,*INT0800
 %PCI\VEN_8086&DEV_1237.DeviceDesc% = NO_DRV,PCI\VEN_8086&DEV_1237
+; 82540EM/82545EM are driven directly by netstack.sys, which finds them with its own
+; PCI scan; nete1000.inf withholds them until netstack sits above NDIS (M11), so they
+; get a null install here. Drop these two lines when nete1000.inf offers them again.
+%PCI\VEN_8086&DEV_100E.DeviceDesc% = NO_DRV,PCI\VEN_8086&DEV_100E
+%PCI\VEN_8086&DEV_100F.DeviceDesc% = NO_DRV,PCI\VEN_8086&DEV_100F
 %PCI\VEN_8086&DEV_2413.DeviceDesc% = NO_DRV,PCI\VEN_8086&DEV_2413
 %PCI\VEN_8086&DEV_7000.DeviceDesc% = PCI_ISA_Inst,PCI\VEN_8086&DEV_7000
 %PCI\VEN_8086&DEV_7110.DeviceDesc% = PCI_ISA_Inst,PCI\VEN_8086&DEV_7110
@@ -166,6 +178,10 @@ nVidiaMfg = "nVidia"
 SystemClassName = "System devices"
 
 GenericMfg = "(Generic system devices)"
+PCI\VEN_1AF4&DEV_1001.DeviceDesc = "VirtIO block device (served by vioblk)"
+ACPI\QEMU0002.DeviceDesc = "QEMU firmware configuration device"
+PCI\VEN_8086&DEV_100E.DeviceDesc = "Intel 82540EM Ethernet (served by netstack)"
+PCI\VEN_8086&DEV_100F.DeviceDesc = "Intel 82545EM Ethernet (served by netstack)"
 *PNP0000.DeviceDesc = "Programmable interrupt controller"
 *PNP0001.DeviceDesc = "EISA programmable interrupt controller"
 *PNP0100.DeviceDesc = "System timer"

@@ -1505,7 +1505,7 @@ unsafe fn AtapAtaSetMultipleMode(DeviceUnit: PHW_DEVICE_UNIT)
 
     let mut Request: ATA_DEVICE_REQUEST = core::mem::zeroed();
 
-    #[cfg(not(ATA_ENABLE_MULTIPLE_MODE))]
+    #[cfg(not(feature = "ATA_ENABLE_MULTIPLE_MODE"))]
     {
         (*DeviceUnit).MultiSectorTransfer = AtaDevCurrentSectorsPerDrq(
             core::ptr::addr_of!((*DeviceUnit).u.IdentifyDeviceData) as *const core::ffi::c_void
