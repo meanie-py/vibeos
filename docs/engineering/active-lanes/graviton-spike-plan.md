@@ -24,6 +24,13 @@
 >    deadlock is FIXED (netstack getsockname ABBA; 0 of 8 boots since). Owed: the access
 >    check's no-write-up rule.
 > 2. netstack BUGCHECK 0xA in the TCP receive bridge (registry entry; 1 in ~20 boots).
+>    Also netstack-adjacent, handed over from shell32 (2026-11-29), low priority: rtl8139
+>    logs ~7,700 `Receive failed: 0x0` per ndisprobe run (arm64 and amd64; probe still
+>    PASSes). A header without ROK is skipped with PacketLength 0, i.e. 4 bytes per step,
+>    so ~8,192 steps is one lap of the 32 KiB ring after a single desync between
+>    ReceiveOffset and the chip's write pointer; find what desyncs it (initial CAPR, or the
+>    overflow path) in rtl8139-rust interrupt.rs. Repro: ndisprobe payload.yaml
+>    `qemu_extra_args: "-nic user,model=rtl8139"`, VIBEOS_PAYLOAD=ndisprobe build + smoke.
 > 3. RQ5A (smp-bringup's §9.56 guard): settle false positive vs. real double-link with a
 >    pre-`RemoveEntryList` neighbour check at the 9002 site; hand them a tested diff.
 > 4. The generated WOW64 struct marshallers (tools/vibeos-codegen `marshal`) SIGN-extend
