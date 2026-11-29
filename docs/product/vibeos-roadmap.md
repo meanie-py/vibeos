@@ -1406,14 +1406,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
   also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. (2) Still open:
-  ndis still publishes an adapter whose MiniportInitialize failed to protocols: ndisuio bound to one named `\`,
-  the MAC query returned garbage and setting the packet filter bugchecked 0xA in the HAL.
-  (2) is in the Rust too, as the C has it: NdisIPnPStartDevice puts the adapter on the global
-  list BEFORE MiniportInitialize and takes it off only on failure, so a protocol binding in
-  that window finds an adapter that never initialized. (1) no longer reproduces it: the repro now
-  needs a miniport that fails init (any NIC whose driver refuses its resources). The payload
-  stays on the e1000.
+  on the way. The receive loop is the C's logic as translated; not chased yet. (2) FIXED 2026-11-29: ndis published an adapter
+  whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
+  `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
+  list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
+  started" check every bind path goes through) now finds only an adapter in
+  `NdisPnPDeviceStarted`. Repro: rtl8139 with its init deliberately failing gave no binding
+  and no bugcheck; before the fix it bugchecked 0xA. The payload stays on the e1000. Verifying that also caught a
+  shipping e1000 panic: `NICUpdateMulticastList` read a byte-aligned `MacAddress` as `*ULONG`
+  (Rust's misaligned-pointer check), now an unaligned read.
 
 - **x86 conformance never runs the kmtests that write a file** (FIXED 2026-10-10, amd64 and
   i386; conformance lane). The plain livecd puts `\SystemRoot` on read-only CDFS, so every

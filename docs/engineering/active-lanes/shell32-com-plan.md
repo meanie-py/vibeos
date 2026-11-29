@@ -5,8 +5,11 @@
 Landed 2026-11-28/29: the KS bridge-pin fix and the arm64 HAL I/O-window translation
 (25cee70023c), and the rtl8139 port-0 fix (b33f2a2c997). AC97 audio and rtl8139 networking now
 work on arm64. **Next, in order:**
-- ndis publishes an adapter whose MiniportInitialize failed to protocols, then bugchecks 0xA
-  (roadmap NDIS entry, item 2; same in the C). It needs a repro now: a miniport that fails init.
+- DONE 2026-11-29: ndis no longer lets a protocol bind an unstarted adapter
+  (`MiniLocateDevice`), and the e1000's misaligned `MacAddress` read is fixed.
+- Owed: a lint for a byte-array STRUCT FIELD cast to a wider pointer and dereferenced (the
+  e1000 `MulticastList[n].MacAddress as *mut ULONG`). `scan_misaligned_cast` knows only local
+  types. It needs struct-field types from the crate's `types_*.rs`.
 - rtl8139 logs about 7,700 `Receive failed: 0x0` per ndisprobe run on arm64 and amd64. The chip
   says not empty, the ring header reads 0. Repro: ndisprobe with `-nic user,model=rtl8139`.
 
