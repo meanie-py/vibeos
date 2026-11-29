@@ -1092,8 +1092,8 @@ unsafe extern "system" fn ScrWrite(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> N
     }
 
     /* Set the cursor position */
-    ASSERT!((0 <= cursorx) && (cursorx < (*DeviceExtension).Columns));
-    ASSERT!((0 <= cursory) && (cursory < (*DeviceExtension).Rows));
+    ASSERT!(cursorx < (*DeviceExtension).Columns); // C also tests 0 <= (a USHORT): always true
+    ASSERT!(cursory < (*DeviceExtension).Rows);
     (*DeviceExtension).CursorX = cursorx;
     (*DeviceExtension).CursorY = cursory;
     ScrSetCursor(DeviceExtension);

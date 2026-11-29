@@ -1289,7 +1289,7 @@ pub unsafe extern "C" fn ClasspPowerHandler(
             DeviceObject,
         );
         // NT_ASSERT(!"PDO using ClasspPowerHandler")
-        if !(b"PDO using ClasspPowerHandler\0".as_ptr() as *const i8).is_null() {
+        { // NT_ASSERT(!"literal") always fails: the C tests a non-null literal
             DbgPrint(
                 b"Assertion failed at %s(%d): %s\n\0".as_ptr() as PCSTR,
                 b"drivers/storage/class/classpnp/power.c\0"
