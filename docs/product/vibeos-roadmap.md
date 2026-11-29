@@ -889,7 +889,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   stale union links. Under `--smp 4` the payload wedged on a different bug, fixed below.
 
 - **Chrome payload: the sweep never finishes after a Chrome hang; dhcpcsvc ApiCriticalSection
-  deadlock (FIX LANDING 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`; soak owed).**
+  deadlock (FIXED 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`, on master since `52663edb906`).**
   Root cause: not dhcpcsvc. AFD's getsockname holds the FCB lock and waits synchronously
   for TDI_QUERY_ADDRESS_INFO, which netstack queued to its single worker; the worker,
   completing another IRP of that socket, blocked on the same FCB lock inside AFD's
@@ -897,7 +897,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   Shown by rustconv-speedrun's ApiLock holder diagnostic (holder: dispatch thread in
   send_discover) and netstack's new worker watchdog (`worker STALLED ... in complete IRP`,
   run 20261129-060451-ghXo6F); ABBA identified by rustconv-speedrun. netstack now answers
-  the query in the dispatch. 0 of 2 boots since (was ~1 in 3); keep counting. History: Chrome's Run M sometimes leaves a
+  the query in the dispatch. Soak: 0 of 8 Chrome-payload boots since (was about 1 in 3; 0 of 8 by chance is about 4%): no ApiLock-stalled, worker-STALLED or Deadlock line, every sweep `done` (archived runs 20261129-071858-YsOQbY through 20261129-101452-wWV9eK in `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`). Both diagnostics stay as the tripwire. History: Chrome's Run M sometimes leaves a
   thread stuck on a critical section (`[CENSUS] STUCK chrome.exe ... WrKeyedEvent`); before
   2026-11-22 the sweep's 420 s timeout dumped it, killed the tree and went on (runs
   qsFxNa, E1HUIJ: 49 sightings each, sweep `done`). Since kernel32 loads kernelbase.dll

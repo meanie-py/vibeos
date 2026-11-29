@@ -73,7 +73,9 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
   It fired 2026-11-29 (20261129-034342-HtA1dL). The holder is the dispatch thread in the
   send_discover timeout, blocked in sendto. netstack goes silent from that point, so the
   likely cause is netstack's tditrans worker, not dhcpcsvc (roadmap entry has the evidence;
-  handed to rpi-bringup). Once it is fixed, the diagnostic's 30s polling can stay or go.
+  handed to rpi-bringup). FIXED by rpi-bringup in netstack (getsockname answered inline;
+  on master since 52663edb906): 0 of 8 Chrome boots since. The ApiLock diagnostic stays as
+  the tripwire. Nothing owed here.
 - **rustconv now translates fully cargo-linked Win32 modules** (11374ae095b): the CMake owner
   falls back to the commented source list, and the macro/c2rust stages synthesize a compile
   command (`_derived_cargo_user_entry`). `assembler.refresh_c_transcript` re-points a hand
