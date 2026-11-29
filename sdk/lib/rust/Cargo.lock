@@ -6715,6 +6715,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "strsafe-rust",
+ "unorm-rust",
  "win32macros-rust",
 ]
 

@@ -730,6 +730,22 @@ pub unsafe extern "system" fn IdnToNameprepUnicode(
     idn_common(dwFlags, lpUnicodeCharStr, cchUnicodeChar, lpNameprepCharStr, cchNameprepChar, Op::Nameprep)
 }
 
+/// NormalizeString (kernel32 from Vista; also normaliz.dll's, the same unorm_rust code).
+#[no_mangle]
+pub unsafe extern "system" fn NormalizeString(NormForm: i32, lpSrcString: *const u16, cwSrcLength: i32, lpDstString: *mut u16, cwDstLength: i32) -> i32 {
+    let (ret, err) = unorm_rust::win32::normalize_string_raw(NormForm as u32, lpSrcString, cwSrcLength, lpDstString, cwDstLength);
+    SetLastError(err);
+    ret
+}
+
+/// IsNormalizedString (kernel32 from Vista; also normaliz.dll's).
+#[no_mangle]
+pub unsafe extern "system" fn IsNormalizedString(NormForm: i32, lpString: *const u16, cwLength: i32) -> i32 {
+    let (ret, err) = unorm_rust::win32::is_normalized_string_raw(NormForm as u32, lpString, cwLength);
+    SetLastError(err);
+    ret as i32
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
