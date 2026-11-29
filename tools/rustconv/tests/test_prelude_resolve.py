@@ -757,3 +757,14 @@ def test_an_incomplete_array_extern_is_found_in_the_island(tmp_path):
         "    pub static sized: [u32; 4usize];\n}\n"
     )
     assert pr.island_zero_length_statics(tmp_path) == {"wined3d_srgb_const"}
+
+
+def test_a_grammar_the_module_compiles_counts_as_its_own_definitions(tmp_path):
+    # msxml3: xslpattern.l defines XSLPattern_to_XPath; the flipped module still compiles it.
+    (tmp_path / "xslpattern.l").write_text(
+        "%{\nstatic int helper(void) { return 0; }\n%}\n%%\n%%\n"
+        "xmlChar* XSLPattern_to_XPath(xmlXPathContextPtr, xmlChar const*);\n"
+        "xmlChar* XSLPattern_to_XPath(xmlXPathContextPtr ctxt, xmlChar const* s)\n{\n}\n"
+    )
+    cmake = "FLEX_TARGET(xslpattern_scanner xslpattern.l ${CMAKE_CURRENT_BINARY_DIR}/x.yy.c)\n"
+    assert pr._grammar_definitions(tmp_path, cmake) == {"XSLPattern_to_XPath"}

@@ -2012,6 +2012,24 @@ def drop_guid_library_copies(path: Path, defined: set[str]) -> list[str]:
     return dropped
 
 
+def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]:
+    """Every DEFINE_GUID value `files` give `name` (or a `#define` alias spelling it)."""
+    values: set[tuple[str, str, str, str]] = set()
+    for f in files:
+        text = f.read_text(errors="replace")
+        # msxml2.h defines no CLSID_DOMDocument2 by that name: `#define CLSID_DOMDocument
+        # CLSID_DOMDocument2` comes first, so its later DEFINE_GUID(CLSID_DOMDocument, ...)
+        # is CLSID_DOMDocument2's storage (sxs failed to link without it).
+        spelled = {name} | set(
+            re.findall(rf"^\s*#\s*define\s+(\w+)\s+{re.escape(name)}\s*$", text, re.M)
+        )
+        for m in _DEFINE_GUID_RE.finditer(text):
+            if m.group(1) in spelled:
+                d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
+                values.add((m.group(2), m.group(3), m.group(4), d4))
+    return values
+
+
 def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, list[str]]:
     """The prelude block DEFINING each GUID the crate references, when the module's C does.
 
@@ -2083,32 +2101,30 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
             text=True,
             check=False,
         ).stdout.split()
-        if not files:
-            # A MIDL-generated header (msctf_undoc.h from msctf_undoc.idl: IID_ITfRangeAnchor)
-            # exists only in this worktree's build tree; precomp.h's <initguid.h> gave the C
-            # storage for its IIDs too. One build dir is enough -- the IDL is not per-arch.
-            for build in sorted(REPO.glob("build-*/sdk/include")):
-                files = subprocess.run(
-                    ["grep", "-rlw", "--include=*.h", name, str(build)],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                ).stdout.split()
-                if files:
+        values = _guid_values(name, [REPO / f for f in files])
+        if not values:
+            # A MIDL-generated header exists only in this worktree's build tree: msctf_undoc.h
+            # (msctf_undoc.idl: IID_ITfRangeAnchor) under sdk/include, and the module's OWN
+            # idl headers under its build dir -- msxml3's xmlparser.c includes <initguid.h>
+            # then the generated xmlparser.h, storage for CLSID_XMLParser/XMLView that no
+            # source DEFINE_GUID spells. A tree header naming the GUID without defining it
+            # (msxml2.h) must not stop the search. One build dir is enough: IDL is not per-arch.
+            for build in sorted(REPO.glob("build-*")):
+                found: list[Path] = []
+                for sub in (build / "sdk" / "include", build / state["module_dir"]):
+                    if sub.is_dir():
+                        found += [
+                            Path(x)
+                            for x in subprocess.run(
+                                ["grep", "-rlw", "--include=*.h", name, str(sub)],
+                                capture_output=True,
+                                text=True,
+                                check=False,
+                            ).stdout.split()
+                        ]
+                values = _guid_values(name, found)
+                if values:
                     break
-        values = set()
-        for f in files:
-            text = (REPO / f).read_text(errors="replace")
-            # msxml2.h defines no CLSID_DOMDocument2 by that name: `#define CLSID_DOMDocument
-            # CLSID_DOMDocument2` comes first, so its later DEFINE_GUID(CLSID_DOMDocument, ...)
-            # is CLSID_DOMDocument2's storage (sxs failed to link without it).
-            spelled = {name} | set(
-                re.findall(rf"^\s*#\s*define\s+(\w+)\s+{re.escape(name)}\s*$", text, re.M)
-            )
-            for m in _DEFINE_GUID_RE.finditer(text):
-                if m.group(1) in spelled:
-                    d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
-                    values.add((m.group(2), m.group(3), m.group(4), d4))
         if not values and name in deferred:
             continue  # deferred to the prelude for another reason (a debug channel): not a GUID
         if len(values) != 1:
@@ -4133,6 +4149,17 @@ def _hand_replaced_twins(hand_dir: Path) -> set[str]:
     return replaced
 
 
+def _qualify_static_twins(text: str, mod: str, names: list[str]) -> str:
+    """`NAME_v` / `NAME` -> `<mod>__NAME_v` / `<mod>__NAME` in one module's code (string
+    literals left alone). See `_variadic_twins`: these are C `static` twins of one name."""
+    for name in names:
+        rx = re.compile(r'"(?:[^"\\\n]|\\.)*"|\b' + re.escape(name) + r"(_v)?\b")
+        text = rx.sub(
+            lambda m: m.group(0) if m.group(0).startswith('"') else f"{mod}__{m.group(0)}", text
+        )
+    return text
+
+
 def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dict[str, str]]:
     """C-variadic definitions -> a Rust `_v` twin + a generated C trampoline (variadic_shim).
 
@@ -4144,6 +4171,7 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
     done: list[str] = []
     refused: dict[str, str] = {}
     all_twins: dict[str, tuple[list[tuple[str, str]], str]] = {}
+    per_path: dict[Path, dict[str, tuple[list[tuple[str, str]], str]]] = {}
     twin_texts: list[str] = []
     for path in _unit_files(crate, stem):
         rw = variadic_shim.rewrite(path.read_text())
@@ -4167,8 +4195,24 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
         if stripped != text:
             path.write_text(stripped)
         if found := variadic_shim.twins(path.read_text()):
-            all_twins.update(found)
-            twin_texts.append(path.read_text(errors="replace"))
+            per_path[path] = found
+    # C `static` twins: two TUs each define their OWN `static void validate_error(..., ...)`
+    # (msxml3's domdoc.c and schema.c). Keyed by bare name they collapsed into one shim entry
+    # and two `#[no_mangle] validate_error_v` -- "symbol already defined". Each gets a
+    # module-qualified pair, `domdoc__validate_error` + `domdoc__validate_error_v`, and a
+    # trampoline built from its own TU's C.
+    seen: dict[str, int] = {}
+    for found in per_path.values():
+        for name in found:
+            seen[name] = seen.get(name, 0) + 1
+    for path, found in per_path.items():
+        shared = [n for n in found if seen[n] > 1]
+        if shared:
+            text = _qualify_static_twins(path.read_text(), path.stem, shared)
+            path.write_text(text)
+            found = variadic_shim.twins(text)
+        all_twins.update(found)
+        twin_texts.append(path.read_text(errors="replace"))
     for name, why in refused.items():
         print(f"integrate: variadic {name} left as is: {why}")
     _drop_stale_variadic_imports(list(_unit_files(crate, stem)), set(all_twins))
@@ -4221,7 +4265,9 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
         ]
     )
     entries: dict[str, tuple[str, str]] = {}
+    unit_mods = {u: _unit_mod(state, u) for u in _units(state) if (REPO / u).is_file()}
     for name, (params, ret) in sorted(all_twins.items()):
+        c_name = name
         tu = next(
             (
                 u
@@ -4231,8 +4277,17 @@ def _variadic_twins(state: dict, crate: Path, stem: str) -> tuple[list[str], dic
             None,
         )
         if tu is None:
+            # A qualified static twin: `<module>__<name>` is `<name>` in THAT module's TU.
+            for unit, mod in unit_mods.items():
+                if name.startswith(f"{mod}__"):
+                    c_name = name[len(mod) + 2 :]
+                    text_u = (REPO / unit).read_text(errors="replace")
+                    if variadic_shim.c_variadic_arity(text_u, c_name) is not None:
+                        tu = REPO / unit
+                        break
+        if tu is None:
             raise SystemExit(f"integrate: {name}_v has no C definition of {name} with `...`")
-        arity = variadic_shim.c_variadic_arity(tu.read_text(errors="replace"), name)
+        arity = variadic_shim.c_variadic_arity(tu.read_text(errors="replace"), c_name)
         if arity != len(params):
             raise SystemExit(
                 f"integrate: {name}_v takes {len(params)} fixed parameter(s), the C {arity}"
