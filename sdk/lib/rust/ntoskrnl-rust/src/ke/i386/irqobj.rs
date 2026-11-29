@@ -97,10 +97,12 @@ unsafe fn KiGetVectorDispatch(Vector: ULONG, Dispatch: PDISPATCH_INFO) {
         (*Dispatch).Type = NoConnect;
     } else {
         Handler = (*(*Dispatch).Interrupt).DispatchAddress;
-        if Handler == (*Dispatch).ChainedDispatch as PKINTERRUPT_ROUTINE {
+        // The C compares the handler ADDRESS against each dispatcher's; say so.
+        let addr = |r: PKINTERRUPT_ROUTINE| r.map_or(0usize, |f| f as usize);
+        if addr(Handler) == addr((*Dispatch).ChainedDispatch) {
             (*Dispatch).Type = ChainConnect;
-        } else if Handler == (*Dispatch).InterruptDispatch as PKINTERRUPT_ROUTINE
-            || Handler == (*Dispatch).FloatingDispatch as PKINTERRUPT_ROUTINE
+        } else if addr(Handler) == addr((*Dispatch).InterruptDispatch)
+            || addr(Handler) == addr((*Dispatch).FloatingDispatch)
         {
             (*Dispatch).Type = NormalConnect;
         } else {
