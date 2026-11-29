@@ -40,6 +40,16 @@ static DWORD WINAPI opted_out(LPVOID unused)
     return 0;
 }
 
+static LONG CALLBACK on_invalid_handle(EXCEPTION_POINTERS *ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode != (DWORD)0xC0000008L) /* STATUS_INVALID_HANDLE */
+        return EXCEPTION_CONTINUE_SEARCH;
+    check("CloseHandle(bad handle) raised STATUS_INVALID_HANDLE", TRUE, 0, TRUE, 0);
+    printf("[ACGPROBE] done VERDICT=%s\n", fails ? "FAIL" : "PASS");
+    fflush(stdout);
+    ExitProcess(fails ? 1 : 0);
+}
+
 int main(void)
 {
     HMODULE k32 = GetModuleHandleA("kernel32.dll");
@@ -104,6 +114,17 @@ int main(void)
     p = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
     check("main thread (not opted out) still blocked", p != NULL, GetLastError(), FALSE, ERROR_DYNAMIC_CODE_BLOCKED);
 
+    /* Strict handle checks (policy 3), last: a reference to a bad handle must now RAISE
+     * STATUS_INVALID_HANDLE. The vectored handler reports and ends the probe. */
+    DWORD strict = 0x1 | 0x2; /* RaiseExceptionOnInvalidHandleReference | Permanent */
+    ok = set_mit(3, &strict, sizeof strict);
+    check("SetProcessMitigationPolicy(StrictHandleCheck)", ok, GetLastError(), TRUE, 0);
+    got = 0;
+    ok = get_mit(GetCurrentProcess(), 3, &got, sizeof got);
+    check("GetProcessMitigationPolicy reports StrictHandleCheck", ok && (got & 3) == 3, GetLastError(), TRUE, 0);
+    AddVectoredExceptionHandler(1, on_invalid_handle);
+    CloseHandle((HANDLE)(ULONG_PTR)0x7ff0);
+    check("CloseHandle(bad handle) raised STATUS_INVALID_HANDLE", FALSE, 0, TRUE, 0);
     printf("[ACGPROBE] done VERDICT=%s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
 }

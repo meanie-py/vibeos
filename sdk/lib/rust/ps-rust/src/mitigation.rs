@@ -1,7 +1,8 @@
 //! Process mitigation policies: the dynamic-code policy (ACG), which Chrome's sandbox turns on
 //! for its own browser process (ProhibitDynamicCode + AllowThreadOptOut, so V8's JIT thread
-//! can opt back out). Every other policy keeps kernel32's answer: a request that turns a
-//! restriction on is refused (ERROR_NOT_SUPPORTED), never pretended.
+//! can opt back out), and strict handle checks, which its sandboxed children turn on. Every
+//! other policy keeps kernel32's answer: a request that turns a restriction on is refused
+//! (ERROR_NOT_SUPPORTED), never pretended.
 //!
 //! Not in the C: ReactOS has no ProcessMitigationPolicy class. The layout is Windows':
 //! PROCESS_MITIGATION_POLICY_INFORMATION { PROCESS_MITIGATION_POLICY Policy; ULONG Flags },
@@ -30,6 +31,15 @@ extern "C" {
 pub const PROCESS_MITIGATION_POLICY_CLASS: u32 = 52; // ProcessMitigationPolicy
 pub const THREAD_DYNAMIC_CODE_POLICY_CLASS: u32 = 42; // ThreadDynamicCodePolicyInfo
 const PROCESS_DYNAMIC_CODE_POLICY: i32 = 2;
+const PROCESS_STRICT_HANDLE_CHECK_POLICY: i32 = 3;
+// PROCESS_MITIGATION_STRICT_HANDLE_CHECK_POLICY flags: RaiseExceptionOnInvalidHandleReference,
+// HandleExceptionsPermanentlyEnabled. Enforced by ob-rust (ObReferenceObjectByHandle, NtClose)
+// through `PsVibeStrictHandleChecks`: a user-mode reference to a handle that is not in the
+// process's table raises STATUS_INVALID_HANDLE in the process, as on Windows. Chrome's
+// sandboxed children turn it on for themselves and CHECK the call (sandbox quest, step 7).
+const RAISE_ON_INVALID_HANDLE: u32 = 0x1;
+const HANDLE_EXCEPTIONS_PERMANENT: u32 = 0x2;
+const STRICT_HANDLE_KNOWN: u32 = RAISE_ON_INVALID_HANDLE | HANDLE_EXCEPTIONS_PERMANENT;
 
 // PROCESS_MITIGATION_DYNAMIC_CODE_POLICY flags.
 const PROHIBIT_DYNAMIC_CODE: u32 = 0x1;
@@ -71,6 +81,25 @@ unsafe fn dynamic_code_flags(process: *mut _EPROCESS) -> u32 {
     let f = core::ptr::read_volatile(process_flags(process));
     (if f & EPROCESS_FLAG_PROHIBIT_DYNAMIC_CODE != 0 { PROHIBIT_DYNAMIC_CODE } else { 0 })
         | (if f & EPROCESS_FLAG_DYNAMIC_CODE_OPT_OUT != 0 { ALLOW_THREAD_OPT_OUT } else { 0 })
+}
+
+/// Policies beyond ACG live in EPROCESS.Spare0[0] (unused by every arch's C and Rust; zeroed
+/// at process creation), the strict-handle-check flags in its low bits. Only the process
+/// itself sets them, and a set only ever adds bits.
+#[inline]
+unsafe fn vibe_mitigation_word(process: *mut _EPROCESS) -> *mut usize {
+    core::ptr::addr_of_mut!((*process).Spare0) as *mut usize
+}
+
+#[inline]
+unsafe fn strict_handle_flags(process: *mut _EPROCESS) -> u32 {
+    (core::ptr::read_volatile(vibe_mitigation_word(process)) as u32) & STRICT_HANDLE_KNOWN
+}
+
+/// Does `process` raise on a reference to an invalid handle (strict handle checks)?
+#[no_mangle]
+pub unsafe extern "C" fn PsVibeStrictHandleChecks(process: PVOID) -> u8 {
+    (!process.is_null() && strict_handle_flags(process as *mut _EPROCESS) & RAISE_ON_INVALID_HANDLE != 0) as u8
 }
 
 #[inline]
@@ -126,6 +155,17 @@ pub unsafe fn set_process_mitigation(handle: HANDLE, buffer: PVOID, length: ULON
     };
     let status = if process != PsGetCurrentProcess() as *mut _EPROCESS {
         STATUS_INVALID_PARAMETER
+    } else if info.policy == PROCESS_STRICT_HANDLE_CHECK_POLICY {
+        let old = strict_handle_flags(process);
+        if info.flags & !STRICT_HANDLE_KNOWN != 0 {
+            STATUS_NOT_SUPPORTED
+        } else if old & !info.flags != 0 {
+            STATUS_ACCESS_DENIED // a mitigation, once on, stays on
+        } else {
+            let atomic = &*(vibe_mitigation_word(process) as *const core::sync::atomic::AtomicUsize);
+            atomic.fetch_or(info.flags as usize, core::sync::atomic::Ordering::SeqCst);
+            STATUS_SUCCESS
+        }
     } else if info.policy != PROCESS_DYNAMIC_CODE_POLICY {
         // The other policies are restrictions nothing here enforces: turning one on is
         // refused, a request that turns nothing on matches what a query reports.
@@ -162,10 +202,10 @@ pub unsafe fn query_process_mitigation(handle: HANDLE, buffer: PVOID, length: UL
         Ok(p) => p,
         Err(s) => return s,
     };
-    info.flags = if info.policy == PROCESS_DYNAMIC_CODE_POLICY {
-        dynamic_code_flags(process)
-    } else {
-        0
+    info.flags = match info.policy {
+        PROCESS_DYNAMIC_CODE_POLICY => dynamic_code_flags(process),
+        PROCESS_STRICT_HANDLE_CHECK_POLICY => strict_handle_flags(process),
+        _ => 0,
     };
     ObDereferenceObject(process as PVOID);
     if let Err(s) = probe_write_user::<PolicyInformation>(buffer as *mut PolicyInformation, info, mode) {

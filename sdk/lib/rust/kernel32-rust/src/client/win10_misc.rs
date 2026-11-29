@@ -734,6 +734,7 @@ struct MitigationPolicyInformation {
 }
 const PROCESS_MITIGATION_POLICY_CLASS: u32 = 52;
 const PROCESS_DYNAMIC_CODE_POLICY: i32 = 2;
+const PROCESS_STRICT_HANDLE_CHECK_POLICY: i32 = 3;
 
 fn mitigation_policy_size(policy: i32) -> Option<usize> {
     match policy {
@@ -787,7 +788,7 @@ pub unsafe extern "system" fn GetProcessMitigationPolicy(
     }
 
     ptr::write_bytes(lpBuffer as *mut u8, 0, size);
-    if Policy == PROCESS_DYNAMIC_CODE_POLICY {
+    if Policy == PROCESS_DYNAMIC_CODE_POLICY || Policy == PROCESS_STRICT_HANDLE_CHECK_POLICY {
         let mut info = MitigationPolicyInformation { Policy, Flags: 0 };
         let status = NtQueryInformationProcess(
             hProcess,
@@ -852,8 +853,9 @@ pub unsafe extern "system" fn SetProcessMitigationPolicy(
         SetLastError(ERROR_NOT_SUPPORTED_);
         return FALSE;
     }
-    // The dynamic-code policy (ACG) is enforced by the kernel (ps-rust mitigation.rs).
-    if Policy == PROCESS_DYNAMIC_CODE_POLICY {
+    // The dynamic-code policy (ACG) and strict handle checks are enforced by the kernel
+    // (ps-rust mitigation.rs).
+    if Policy == PROCESS_DYNAMIC_CODE_POLICY || Policy == PROCESS_STRICT_HANDLE_CHECK_POLICY {
         let mut info = MitigationPolicyInformation { Policy, Flags: ptr::read(lpBuffer as *const u32) };
         let status = NtSetInformationProcess(
             NtCurrentProcess(),
