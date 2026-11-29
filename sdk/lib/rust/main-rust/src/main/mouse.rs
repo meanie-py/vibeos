@@ -679,7 +679,8 @@ unsafe extern "system" fn ButtonProc(
                 SystemParametersInfo(SPI_SETDOUBLECLICKTIME as UINT, (*pButtonData).g_DoubleClickSpeed as UINT, core::ptr::null_mut(), (SPIF_SENDCHANGE | SPIF_UPDATEINIFILE) as UINT);
                 //SetDoubleClickTime(pButtonData->g_DoubleClickSpeed);
 
-#[cfg(all)]
+// mouse.c: `#if (WINVER >= 0x0500)` -- true (0x502); `#[cfg(all)]` was always false,
+// so the ClickLock settings were never applied.
                 {
                     SystemParametersInfo(SPI_SETMOUSECLICKLOCK as UINT, 0 as UINT, UlongToPtr!((*pButtonData).g_ClickLockEnabled) as PVOID, (SPIF_SENDCHANGE | SPIF_UPDATEINIFILE) as UINT);
                     if (*pButtonData).g_ClickLockEnabled != 0 {

@@ -59,7 +59,7 @@ use ntkrnl_sys::ddk::{
 // marked `// typical` — a guessed value (§9.113 shape). tools/gen_ioctl_consts.py
 // confirms the guess happens to be right, but a function-local const is invisible
 // here, so this arm bound every control code. Computed, crate-visible, provenanced. ----
-#[cfg(feature = "NTDDI_WINTRHESHOLD")]
+#[cfg(feature = "NTDDI_WINTHRESHOLD")]
 const IOCTL_STORAGE_FIRMWARE_ACTIVATE: u32 = 0x002ddc08; // CTL_CODE(IOCTL_STORAGE_BASE, 0x0702, METHOD_BUFFERED, FILE_READ_ACCESS | FILE_WRITE_ACCESS)
 
 // IO_COMPLETION_ROUTINE is a type alias for PIO_COMPLETION_ROUTINE in ntkrnl_sys::ddk
@@ -1648,14 +1648,14 @@ pub unsafe extern "system" fn ClassDeviceControl(
                 status = ClasspStorageEventNotification(DeviceObject, Irp);
             }
 
-            #[cfg(feature = "NTDDI_WINTRHESHOLD")]
+            #[cfg(feature = "NTDDI_WINTHRESHOLD")]
             IOCTL_STORAGE_FIRMWARE_GET_INFO => {
                 FREE_POOL!(srb);
 
                 status = ClassDeviceHwFirmwareGetInfoProcess(DeviceObject, Irp);
             }
 
-            #[cfg(feature = "NTDDI_WINTRHESHOLD")]
+            #[cfg(feature = "NTDDI_WINTHRESHOLD")]
             IOCTL_STORAGE_FIRMWARE_DOWNLOAD => {
                 if (*commonExtension).__bindgen_anon_1.IsFdo() == 0 {
                     IoCopyCurrentIrpStackLocationToNext(Irp);
@@ -1668,7 +1668,7 @@ pub unsafe extern "system" fn ClassDeviceControl(
                 status = ClassDeviceHwFirmwareDownloadProcess(DeviceObject, Irp, srb);
             }
 
-            #[cfg(feature = "NTDDI_WINTRHESHOLD")]
+            #[cfg(feature = "NTDDI_WINTHRESHOLD")]
             IOCTL_STORAGE_FIRMWARE_ACTIVATE => {
                 if (*commonExtension).__bindgen_anon_1.IsFdo() == 0 {
                     IoCopyCurrentIrpStackLocationToNext(Irp);

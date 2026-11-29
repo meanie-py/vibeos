@@ -233,13 +233,13 @@ pub unsafe extern "C" fn InitializeTransferPackets(Fdo: PDEVICE_OBJECT) -> NTSTA
         maxOutstandingIOPerLUN = (*devIoCapabilityDesc).LunMaxIoCount;
         ExFreePool(devIoCapabilityDesc as PVOID);
         devIoCapabilityDesc = core::ptr::null_mut();
-        #[cfg(DBG)]
+        #[cfg(feature = "dbg")]
         {
             (*fdoData).MaxOutstandingIOPerLUN = maxOutstandingIOPerLUN;
         }
     } else {
         maxOutstandingIOPerLUN = MAX_OUTSTANDING_IO_PER_LUN_DEFAULT;
-        #[cfg(DBG)]
+        #[cfg(feature = "dbg")]
         {
             (*fdoData).MaxOutstandingIOPerLUN = 0;
         }
