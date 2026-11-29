@@ -34,6 +34,7 @@ int start(void) /* cdecl: i386 symbol is _start, matching -Wl,-e,_start */
     HDC dc;
     HBRUSH brush, old;
     COLORREF px;
+    int attempt;
 
     Report("[gui32] start: CreateDCA(DISPLAY)\n");
     dc = CreateDCA("DISPLAY", NULL, NULL, NULL);
@@ -46,22 +47,42 @@ int start(void) /* cdecl: i386 symbol is _start, matching -Wl,-e,_start */
     Report("[gui32] display DC ok; PatBlt 160x120 magenta\n");
     brush = CreateSolidBrush(RGB(255, 0, 255));
     old = (HBRUSH)SelectObject(dc, brush);
-    if (!PatBlt(dc, 8, 8, 160, 120, PATCOPY))
+
+    /* Readback is a soft rung: some display drivers don't support GetPixel
+     * on the screen DC; the draw already proves the win32k path.
+     *
+     * The display DC is the live desktop, and the top-left corner is where
+     * explorer paints its icons: a repaint landing between PatBlt and
+     * GetPixel reads back the desktop, not our rectangle (0x600e, about 1 in
+     * 15 arm64 runs, e.g. 20261122-142936-4WjeDg). A readback that does not
+     * work fails every attempt; one that was painted over does not, so draw
+     * and read again a few times before calling it a mismatch. */
+    for (attempt = 1; ; attempt++)
     {
-        Report("[gui32] FAIL: PatBlt returned FALSE\n");
-        ExitProcess(GUI32_FAIL_PATBLT);
+        if (!PatBlt(dc, 8, 8, 160, 120, PATCOPY))
+        {
+            Report("[gui32] FAIL: PatBlt returned FALSE\n");
+            ExitProcess(GUI32_FAIL_PATBLT);
+        }
+        GdiFlush();
+        px = GetPixel(dc, 20, 20);
+        if (px == RGB(255, 0, 255) || attempt == 5)
+            break;
+        Sleep(100);
     }
     SelectObject(dc, old);
     DeleteObject(brush);
-
-    /* Readback is a soft rung: some display drivers don't support GetPixel
-     * on the screen DC; the draw already proves the win32k path. */
-    px = GetPixel(dc, 20, 20);
     DeleteDC(dc);
     if (px != RGB(255, 0, 255))
     {
-        Report("[gui32] PASS(draw) but GetPixel readback mismatched\n");
+        Report("[gui32] PASS(draw) but GetPixel readback mismatched on all 5 attempts\n");
         ExitProcess(GUI32_WARN_GETPIXEL);
+    }
+    {
+        /* Logged on every run, so a rising count shows before it reaches 5. */
+        char Msg[] = "[gui32] readback matched on attempt ?\n";
+        Msg[sizeof(Msg) - 3] = (char)('0' + attempt);
+        Report(Msg);
     }
 
     Report("[gui32] PASS: 32-bit GDI drew on the host desktop and read it back\n");
