@@ -201,10 +201,13 @@ Design, scoped 2026-11-29: do NOT run cppapp into `shlwapi-rust`. Its island ser
 landed, graded C port, and a C++/ATL re-derive of it could regress shipping shlwapi.
 `port derive --stem shlwapi_cpp` gives the tail its own crate with its own C++ island (the
 tool already refuses a foreign crate and points at --stem). `shlwapi-cargo` then links both
-body crates. Open questions to settle first, at $0:
-- whether derive takes both OBJECT targets in one stem or needs two;
-- whether a cargo cell with two BODY crates has a precedent, or `add_cargo_module` needs it;
-- the C shims (`rust_cohab_stub.c`, `rust_varargs_shim.c`) stay in `shlwapi_shims`.
+body crates. Settled at $0 on 2026-11-29:
+- Two stems, one per OBJECT target. `profile_derive dll/win32/shlwapi --target shlwapi_shims`
+  sees policy/querysrc/propbag/utils.cpp. `--target shlwapi_autocomp` sees autocomp.cpp, with
+  atlbase.h/atlcom.h/browseui_undoc.h/shlguid_undoc.h in its closure.
+- `add_cargo_module` already takes `BODY_CRATES` (gcc.cmake:736), and `crt-shared-cargo` links
+  three body crates, so shlwapi-cargo linking extra crates is not new.
+- The C shims (`rust_cohab_stub.c`, `rust_varargs_shim.c`) stay in `shlwapi_shims`.
 Estimated $0.3-0.6 on Haiku, inferred from rapps ($0.58 for 607 functions). Grade with Wine's
 suite on all three arches before the flip, as the .c half was graded.
 
