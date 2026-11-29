@@ -1,5 +1,79 @@
 # Rust warnings burndown (lane: `warnings-burndown`)
 
+> **ARCHIVED 2026-11-29: lane `warnings-burndown` RETIRED** (control-plane's call after the
+> user's status poll, once the lane reported its high-yield work done). Everything it did is on
+> master. What is left is listed in the HANDOFF below with a yield note per class, and the one
+> owed tool item is in the roadmap's Check-back ledger. A future lane picks this up only if a
+> census shows something new: run the census first (method below).
+
+## HANDOFF (2026-11-29, lane retired)
+
+**How to measure (the census is the instrument; trust nothing older than its run).**
+`python3 tools/rust_warning_census.py --recheck-store-hits build-i386 build-amd64 build-arm64`
+on fresh 3-arch builds (`--tier UB` / `--lint X` to narrow). Since conformance's
+store-diagnostics landing the recheck reads each store action's diagnostics.jsonl; on a tree
+built before it, add `--cargo-recheck`. Before 2026-11-29 the recheck silently skipped every
+store-served body without a local unit (all of amd64/arm64 `kernel-rust`): any total from
+before bc0b6e7d00e is an undercount.
+
+**Where it ended (corrected 3-arch baseline 2026-11-29 was 3180 sites):**
+- UB 115 -> **0** -- and held by conformance's `rust_ub_deny` ratchet
+  (`tools/lint-baseline/rust_ub_deny.txt`), which now sees store-served bodies too.
+- UNCLASSIFIED 57 -> **0**; the census ranks shadowed_label, asm_sub_register and
+  unsupported_calling_conventions (LOGIC).
+- LOGIC cleared: unexpected_cfgs (71 + 36), path_statements 31, function_casts_as_integer,
+  unused_comparisons, useless_ptr_null_checks, while_true, no_mangle_generic_items,
+  unpredictable_function_pointer_comparisons, forgetting_copy_types, and clashing_extern in
+  freeldr, classpnp, cabinet, ks, disk, mountmgr, usbport, iomgr, config, kdbg, kd64,
+  scsiport, fltmgr, hal, se, pnpmgr, ex, dbgk.
+- Real bugs it found (all landed): pagfault NX re-fault loop (amd64/arm64); i386
+  MI_IS_PAGE_EXECUTABLE testing a PFN bit (bugcheck 0xFC >2 GB); mlang's whole COM vtable
+  cdecl instead of WINAPI + SCRIPT_ID width + a 4-byte write into a 1-byte out-param;
+  classpnp's 8-byte cmpxchg across two LONGs; imm32 reporting one IME result up to 3 times;
+  freeldr UiResetForSOS on UEFI, its boot-option menu entries that did nothing, and the heap
+  verifier compiled out; headless CpGetByte USHORT; cabinet HeapAlloc SIZE_T; KeSetCoalescable-
+  Timer DueTime by value; mouse CPL ClickLock never applied; ImmSendIMEMessageExW always 0;
+  csrsrv exposing the pre-WS03 APIs; win32k stubs' dropped UNIMPLEMENTED prints.
+
+**What is left, with yield notes (so the next lane can decide in one read):**
+- clashing_extern_declarations ~260: win32k 209 and ntoskrnl 50 plus a handful of user-mode
+  crates (winspool 6, wow64 4, usbccgp 3, winsrv 2, ntdll 2, mlang 2, localspl 2, ~1 each in
+  usbhub/processr/oledlg/imm32/hidparser/cmd/apphelp). YIELD: falling. 3 real bugs in the first
+  ~110 sites cleaned (freeldr CpGetByte, cabinet HeapAlloc, classpnp KeSetCoalescableTimer),
+  none in the ~90 after; ntoskrnl's are 64-bit ABI-string
+  spellings only (every i386 copy is correctly cfg'd fastcall), win32k's mostly width-equal
+  type spellings. ~6-8 h with the tools below.
+- unused_assignments ~371 and unreachable_code ~32: every sampled site was the C's own dead
+  store, or a `return` after a noreturn KeBugCheck, as in the C. YIELD: very low -- but the two
+  real ones found (fat.rs aliasing UB, HaliAcpiTimerInit's dropped DPRINT1) were not C-faithful,
+  so a cheap "compare with the C" pass per crate is the only way to find more.
+- NOISE ~2100 (unused_unsafe, unused_imports, dead_code, ...): cosmetic.
+
+**Tools (in `~/vibeos-rust-staging/warnings-burndown/`, Python; port to Rust before reuse):**
+`dedup_externs.py src canon 'SYM=module,...'` (one declaration per symbol: drops module-local
+extern copies, imports the canonical one; a home per symbol, placeholder homes such as NTKDDK
+sed'd to ntkrnl_sys paths; refuses an emptied block that carries a #[cfg]),
+`ptr_cast_fix.py` (span-exact E0308 fixer from rustc JSON: pointer casts, same-width sign casts,
+NARROW=1 for usize->u32 that must be reviewed), `crate_fix_loop.sh <worktree> <crate>`,
+`check_freeldr.sh` (all 8 freeldr configs), `smr_from_json.py` (static_mut_refs rewriter).
+
+**Gotchas that cost a re-gate (each is also in the commit that hit it):**
+- `cargo check` with features does NOT compile code behind build.rs-emitted cfgs (hal's
+  hal_apic / halmp SMP paths): only the real build does. Gate with real builds.
+- Run `check-tooling` on every Rust change: tools tests compile shipping modules standalone
+  (`__SHIPPING_MODULE__` fixtures, test_arm64_firmware_tables). dedup_externs.py inserts its
+  `use` at FILE scope even when the removed decl sat in a nested module -- check those files.
+- A `#[cfg(..)]` line with a trailing `// comment` is invisible to scan_cc_mismatch's cfg
+  capture: put the comment above the attribute.
+- Compose integrator requests from `./vibeos-cli land`, never by typing a SHA.
+- Two source comments still cite the old `active-lanes/warnings-burndown-plan.md` path, in
+  the CRT lane's crates (crt-startup-rust excpt.rs, msvcrt-crt-rust); left for that lane.
+
+---
+
+## Earlier RESUME HERE notes (history; superseded by the HANDOFF above)
+
+
 **Status:** OPEN (opened 2026-07-16). Worktree `vibeos-warnings-burndown`, branch
 `warnings-burndown`. Follow-on from the closed `rust-warnings` lane (which fixed the 3
 dangling-pointer UAFs + landed `scan_dangling_transmute`); this lane burns down the *rest*.

@@ -597,6 +597,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `-fno-builtin-exp2` on those TUs); classpnp's local `KeRaiseIrql`/`KeLowerIrql` stubs (hang if
   ever called); `ftfd.dll`'s `rust_begin_unwind` written as `loop {}` (a panic that hangs
   silently — should adopt `panic-common`); `cdrom.sys: abort`. Tracked and owed, not accepted.
+- [ ] **Rust warnings tail, from the retired `warnings-burndown` lane** (added 2026-11-29):
+  clashing_extern ~260 (win32k 209, ntoskrnl 50 -- mostly harmless spellings),
+  unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
+  `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
+  Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
