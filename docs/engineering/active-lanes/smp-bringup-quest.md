@@ -19,10 +19,16 @@ msxml3 --replay-only` rebuilds the crate for $0.
   msxml3` (a first build fails BUILD_INPUTS_MOVED while the payload generates its lists:
   build again), then `./vibeos-cli smoke --arch A --payload <same>`; diff the `[APITEST:...]`
   lines from `payload/*serial.log` with addresses masked.
-- Owed, deferred: a lint for a `DllMain`/`DriverEntry` reached by name but missing
-  `#[no_mangle]` (msxml3's was; nothing caught it); `sizeof_vs_c` misses the
-  `sizeof(*p->field)` spelling (msxml3's BSTR pool); a per-TU GUID-alias pass for
-  `#define CLSID_X CLSID_Y` headers (msxml2.h); the shlwapi C++ tail (design question).
+- **Landed 2026-11-29:** msxml3 (master 5dda53cc632, batch 230) and the lint that would have
+  caught its DllMain (`scan_entry_point_cc` flags an entry point defined without
+  `#[no_mangle]`, 4439cee2ed7).
+- Owed, deferred (candidates for the lane's last weekend): `sizeof_vs_c` misses the
+  `sizeof(*p->field)` spelling, as in msxml3's BSTR pool; it needs the C field's type. Also
+  a per-TU GUID-alias pass for headers that `#define CLSID_X CLSID_Y` (msxml2.h).
+- **shlwapi's C++ tail: recommend handing it to the C++ cluster lane.** shlwapi's port
+  state has no `.cpp` TUs (derive left them out). The 5 files (3.6K lines, ATL
+  CAutoComplete and the property bags) need a re-derive with ATL/C++ headers, in an island
+  that also serves the landed, graded C port. cppapp's ATL path is that lane's.
 
 ### SMP handoff to conformance
 
