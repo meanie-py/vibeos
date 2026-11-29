@@ -48,3 +48,9 @@ cases:
     timeout: 120
     xfail: "the C oracle divides by zero on a format with nBlockAlign 0 or a 0 Hz rate"
     diverge: *volume
+  # KsCreatePin straight through ksuser -> ks -> portcls -> AC97 on each render filter pin,
+  # including the bridge pin that once spun portcls forever and a refused bad format.
+  - id: ks
+    args: ks
+    expect: ['pin 0 bad-format create=', 'ks render filters', 'probe done']
+    timeout: 120

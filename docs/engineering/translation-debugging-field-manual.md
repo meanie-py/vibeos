@@ -16224,6 +16224,15 @@ introduced at any heap exit — it is an external stray write.**
   §9.89 handshake bug, which has the same last-line: **that** one prints `connect result=1053`
   when the 30 s elapses and the box keeps running; a stall with **no** `result=` line at all, and
   every other subsystem's serial stopping within a few lines of it, is a whole-machine freeze.
+- **A modrun `TIMEOUT` stack names the stuck CALL SITE: read it before theorizing about which
+  call hung.** The `stack +0x… <probe>.exe+0xNNNN` slots are return addresses. Disassemble the
+  staged probe (`llvm-objdump -d tools/payloads/modrun/probes/<probe>-<arch>.exe`) and the
+  `callq` just before that address is the call the thread never came back from. Slots that point
+  outside `.text` are stale data (a string a `printf` was just handed is a clue, too). The KS
+  "refused create never returns" bug lived for three weeks as a theory about the refused create.
+  Its stack said `+0x3e2b`, the *next* `KsCreatePin` on the bridge pin, where portcls ran
+  `while(TRUE)`. A C `while(TRUE)` / `KeBugCheck(0)` on "unexpected" input is a hang that user
+  mode can reach.
 - **The smoke `full.log` is a TRUNCATED TAIL** (~140 lines). For a full capture read
   `qemu/<arch>-uefi_smoke_live.log`. This cost ~6 build cycles once.
 - **Read `summary.json`, don't scrape stdout**, and never pipe `vibeos-cli` through `| tail` (it

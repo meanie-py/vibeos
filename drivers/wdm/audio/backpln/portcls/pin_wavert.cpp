@@ -600,9 +600,11 @@ CPortPinWaveRT::Init(
     }
     else
     {
-        DPRINT("Unexpected Communication %u DataFlow %u\n", KsPinDescriptor->Communication, KsPinDescriptor->DataFlow);
-        KeBugCheck(0);
-        while(TRUE);
+        // Was KeBugCheck(0) + `while(TRUE);`. PcValidateConnectRequest now refuses such a pin
+        // before Init; fail rather than bugcheck if a caller ever gets here another way.
+        DPRINT1("Unexpected Communication %u DataFlow %u\n", KsPinDescriptor->Communication, KsPinDescriptor->DataFlow);
+        Status = STATUS_INVALID_DEVICE_REQUEST;
+        goto cleanup;
     }
 
     Status = m_Miniport->NewStream(&m_Stream, m_PortStream, ConnectDetails->PinId, Capture, m_Format);

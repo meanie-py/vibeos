@@ -924,28 +924,20 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   it untranslated (`0xc000`-style port numbers). Windows on ARM translates port resources to
   memory (`CM_RESOURCE_PORT_MEMORY`) in HalTranslateBusAddress / the PCI arbiter. Until then
   the modrun dsound suite grades only its device-free half on arm64 (`logic-nodevice`).
-- **A KS pin create that the miniport refuses never returns to its caller (open, found
-  2026-11-05, narrowed 2026-11-22, amd64).** First filed as "a second create on the AC97's
-  render pin never completes". It was the probe's own bug that made that create fail: it
-  packed `KSPIN_CONNECT` with `pack(1)`, so on 64-bit the kernel read the data format 4 bytes
-  late. With the struct fixed, a second create on pin 0 after winmm's succeeds. A
-  deliberately bad one (zeroed `MajorFormat`) is refused: AC97 `TestDataFormat` "Invalid
-  format type", `CPortPinWaveCyclic::Init Status c000000d`. Then the caller stays in
-  `NtCreateFile` (`ksuser!KsCreatePin` ← `KsiCreateObjectType`) for the whole 180 s timeout.
-  The source path back returns the error with no wait at each step: AC97
-  `NewStream`/`ValidateFormat`, portcls `CPortFilterWaveCyclic::NewIrpTarget`
-  (`Pin->Release()`, then return) and `PcCreatePinDispatch` (completes the IRP), ks-rust
-  `KspCreate`, and iomgr-rust `IopParseDevice`'s failed-create branch. Temporary prints
-  confirmed it at run time (2026-11-22, `20261122-154631-zl485J-smoke-amd64`): the refused
-  create is completed in `PcCreatePinDispatch` and returns `c000000d` out of `KspCreate`.
-  After that, nothing from the process reaches portcls again, while its thread stays in
-  `NtCreateFile`. So the block is either (A) after `KspCreate`, in `IopParseDevice`'s
-  failed-create cleanup (file object and related-file-object dereference), or (B) in the
-  probe's next create (pin 1) before it reaches portcls. The probe's records are lost on a
-  timeout, so which create is stuck is unknown. The next step is to print around those two
-  points, or get a GDB stack. Repro: `dsound_probe.exe ks` from
-  `tools/payloads/modrun/probes/dsound.c`. It is not a suite case, because modrun cannot reap
-  a process stuck in the kernel. Artifact: `/tmp/vibeos-cli/20261122-140435-Zsju6z-smoke-amd64`.
+- **A KS pin create on an AC97 wave filter never returned (FIXED 2026-11-28; found
+  2026-11-05, amd64).** First filed as "a second create on the AC97's render pin never
+  completes", which was the probe's own `pack(1)` `KSPIN_CONNECT`. Then filed as "a create the
+  miniport refuses never returns", which was also wrong: the refused create (zeroed
+  `MajorFormat`, `c000000d`) returns cleanly. The stuck thread's return address was the
+  probe's *next* `KsCreatePin`, on pin 1, the bridge pin. ks `KsValidateConnectRequest`, like
+  the C, does not look at a pin's `Communication`. So portcls passed the create on to
+  `CPortPinWaveCyclic::Init`, which met a non-sink pin with `DbgBreakPoint(); while(TRUE);` in
+  the caller's thread: any user-mode `KsCreatePin` on a bridge pin wedged a kernel thread for
+  good. Fix: portcls `PcValidateConnectRequest` refuses any pin other than a SINK flowing in or
+  out, and the four pin `Init`s (wavecyclic, wavepci, wavert, dmus) return an error instead of
+  spinning or bugchecking. The `dsound.ks` modrun case now runs the path on every arch.
+  Evidence: the hang with prints at each step, `20261128-204057-kt5TAk-smoke-amd64` (pin 1
+  passes validation, then nothing).
 - **Running out of memory while loading Mesa BUGCHECKed 0x1E (FIXED by 2026-11-22; found
   2026-11-05). What remains is a stall: at 512M the guest runs out of physical pages and waits
   instead of failing the allocation (open).** On 2026-11-05 the first modrun process to load

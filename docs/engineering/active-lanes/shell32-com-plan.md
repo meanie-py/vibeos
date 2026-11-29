@@ -1,26 +1,15 @@
 # shell32 COM/ATL C++ → Rust (lane: `shell32-com`)
 
-## RESUME HERE (2026-11-22, fleet parked until next weekend)
+## RESUME HERE (2026-11-28)
 
-Everything from 2026-11-21/22 has landed. On 2026-11-21: the heap fix 6f395eed157 and
-wined3d/ddraw offset fix a3d73c0af8b (i386 DirectX matches the C on all three arches). On
-2026-11-22: roadmap triage, the sysfbprobe checks (09657ac1b49) and the KS narrowing
-(d6de9cac1d2). Known-bugs status from this lane:
-- **Closed, verified on a boot:** `SetPixel` writes black (fixed by ccacb417164).
-  `SetupDiGetClassDevs(DIGCF_ALLCLASSES)` error 31 was the startup ordering. The 512M Mesa-load
-  0x1E no longer bugchecks; what is left is an OOM stall, filed under MM commit accounting.
-- **Open, mine, in progress: "A KS pin create that the miniport refuses never returns".** The
-  refused create comes back out of ks `KspCreate` with `c000000d`, so the hang is (A) in
-  iomgr `IopParseDevice`'s failed-create cleanup, or (B) in the probe's next create, which
-  never reaches portcls. The roadmap entry has the details and the artifact.
-  - **Next:** re-apply the stash "shell32-com: KSDBG temp prints … 2026-11-22" (find it by
-    message, `git stash list --format='%H %gs'`, then `git stash apply <sha>`, never pop). It
-    holds the portcls/ks prints and a local `dsound.yaml` `ks` case (amd64, 90 s). Add prints
-    at `IopParseDevice`'s return and at ks `KspCreate` entry, or add a `printf` + `fflush`
-    before each create in `ks_direct`. Run `VIBEOS_PAYLOAD=modrun MODRUN_SUITES=dsound
-    ./vibeos-cli build --arch amd64`, then `smoke --arch amd64 --payload modrun`. Never
-    commit the `ks` case: modrun cannot reap a process stuck in the kernel, so later cases
-    go unrun.
+The KS hang is FIXED (roadmap "A KS pin create on an AC97 wave filter never returned"). It was
+never the refused create: the probe's next `KsCreatePin`, on the bridge pin, reached portcls'
+pin `Init` and its `while(TRUE)`. portcls `PcValidateConnectRequest` now refuses
+non-instantiable pins, and `dsound.ks` is a real modrun case on every arch.
+Earlier work, all landed: the heap fix
+6f395eed157, the wined3d/ddraw offset fix a3d73c0af8b, sysfbprobe checks 09657ac1b49, and the KS
+narrowing d6de9cac1d2. `SetPixel` and `SetupDiGetClassDevs` are closed. The 512M Mesa OOM stall
+belongs to MM commit accounting.
 - **Owed (not started):** wined3d silently keeps a legacy GL context when every attribs
   request fails. That looks deliberate upstream (old drivers), so leave it unless a real
   failure shows up.
