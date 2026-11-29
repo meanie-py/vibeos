@@ -642,6 +642,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   owed (merge-integrator):** the gate builds arm64 without `VIBEOS_FEX=1`, so `ladder:arm64`
   skipped and this landed green. A `ladder:arm64-fex` stage on its own `build-arm64-fex`, which
   never skips, is agreed and owed; the integrator writes it after this fix lands.
+- **arm64 SMP: BUGCHECK 0x0A in KiAcquirePrcbLock after an affinity change of a running
+  thread (OPEN; routed to smp-bringup by control-plane 2026-11-29).** 2 of 8 runs of the FEX
+  ladder plus the kmtest payload at `--smp 2` (`VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`, then
+  `smoke --arch arm64 --no-net --smp 2 --ladder`); 0 of 2 kmtest-only runs.
+  - Runs: `20261129-065203-mk18y9` (serial in boot0/; a pre-`776be2c3af4` tree, so SIGTERMed)
+    and `20261129-074738-9XaDCT` (SPECIALPOOL=* armed; it did not fire first).
+  - Both: `0x0A (0x28, 0xC, 0, KiAcquirePrcbLock+0x44)`, a near-NULL PRCB at IRQL 0xC
+    (`vibeos-cli sym --serial`). Both during `[KMTEST:BEGIN KeEvent]`, and in both the
+    crashing thread is the one in the last `[RQAFF] affinity-defer ... affinity=1 setmember=2
+    state=2`. That is the direct KiDeferredReadyThread path in ntkrnl-sys `inline/ke.rs`. No
+    backtrace; the LR is stale.
+  - Possibly related to the 0x19 entry above, whose bogus pool entry sat in ntoskrnl's `.bss`
+    where KiProcessorBlock lives. Unsupported. The 0x19 did not recur in these 10 runs.
 - **arm64: a new thread was killed as a stack overflow with its stack barely used (FIXED on
   branch wow64-amd64 2026-11-22, landing; fex lane).** apc32 rung 5 under FEX, red since
   2026-11-08. Building an exception or APC frame, KiDispatchException and KiInitializeUserApc
