@@ -59,7 +59,7 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
 **RESUME HERE (2026-11-29):**
-- **netcfgx upstream re-port: done in the lane, landing.** tcpipconf_notify.c re-translated
+- **netcfgx upstream re-port: LANDED** (b33f2a2c997, batch 211, gate 20261129-035612-1fnpOF OK). tcpipconf_notify.c re-translated
   (owner-approved, Haiku 5.5, $0.22), the other four drifted TUs hand-ported, island
   regenerated (now also from netcfgn_undoc.h). rust-port-status's netcfgx row has the detail.
   The 88 ERR/FIXME prints the 2026-08 flip dropped (installer/netinstall/propertypage) are
@@ -67,10 +67,13 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
   position or by guard shape misplaces prints wherever the Rust inlined a `goto` cleanup tail,
   so check every insertion against the C by its ENCLOSING guard before trusting it.
 - **dhcpcsvc ApiCriticalSection deadlock: recurred 2026-11-28 with the network ON** (rpi-bringup
-  20261128-213554-c48sVt, owner tid 0xAC through 19 timeouts). The diagnostic is on its way to
-  master (11374ae095b): a waiter stalled 30s prints "DHCPCSVC: ApiLock stalled ... held by tid
+  20261128-213554-c48sVt, owner tid 0xAC through 19 timeouts). The diagnostic is on master
+  (11374ae095b as 25cee70023c): a waiter stalled 30s prints "DHCPCSVC: ApiLock stalled ... held by tid
   ... since <file:line> ... activity <fnptr>", and rtl-sync's Deadlock line names the process.
-  Next recurrence: symbolize the activity pointer and read the holder site.
+  It fired 2026-11-29 (20261129-034342-HtA1dL). The holder is the dispatch thread in the
+  send_discover timeout, blocked in sendto. netstack goes silent from that point, so the
+  likely cause is netstack's tditrans worker, not dhcpcsvc (roadmap entry has the evidence;
+  handed to rpi-bringup). Once it is fixed, the diagnostic's 30s polling can stay or go.
 - **rustconv now translates fully cargo-linked Win32 modules** (11374ae095b): the CMake owner
   falls back to the commented source list, and the macro/c2rust stages synthesize a compile
   command (`_derived_cargo_user_entry`). `assembler.refresh_c_transcript` re-points a hand
