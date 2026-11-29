@@ -1756,7 +1756,7 @@ unsafe extern "system" fn domelem_getElementsByTagName(
 
 unsafe extern "system" fn domelem_normalize(iface: *mut IXMLDOMElement) -> HRESULT {
     let mut This: *mut domelem = impl_from_IXMLDOMElement(iface);
-    DPRINT1!("%p\n", This);
+    FIXME!("%p\n", This);
     return E_NOTIMPL;
 }
 

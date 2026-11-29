@@ -3562,7 +3562,7 @@ unsafe extern "system" fn domdoc_setProperty(
 ) -> HRESULT {
     let This: *mut domdoc = impl_from_IXMLDOMDocument3(iface);
 
-    DPRINT1!(
+    TRACE!(
         "(%p)->(%s %s)\n",
         This,
         debugstr_w(p as *const WCHAR),

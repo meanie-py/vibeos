@@ -1617,7 +1617,7 @@ unsafe extern "system" fn SAXContentHandler_putDocumentLocator(
     locator: *mut ISAXLocator,
 ) -> HRESULT {
     let mut This: *mut mxwriter = impl_from_ISAXContentHandler(iface);
-    DPRINT1!("(%p)->(%p)\n", This, locator);
+    FIXME!("(%p)->(%p)\n", This, locator);
     return E_NOTIMPL;
 }
 

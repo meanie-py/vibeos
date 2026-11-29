@@ -405,7 +405,7 @@ unsafe extern "system" fn domattr_get_definition(
     definitionNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut domattr = impl_from_IXMLDOMAttribute(iface);
-    DPRINT1!("(%p)->(%p)\n", This, definitionNode);
+    FIXME!("(%p)->(%p)\n", This, definitionNode);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn domattr_get_nodeTypedValue(

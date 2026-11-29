@@ -3589,6 +3589,11 @@ _C_DEBUG_CALL = re.compile(r"\b(TRACE|WARN|FIXME|ERR|DPRINT1|DPRINT)\s*\(\s*(" +
 _RUST_DPRINT1 = re.compile(r"\bDPRINT1!\((\s*)(" + _STR_LIT + ")")
 
 
+# A C function definition's head at column 0 (`static HRESULT WINAPI name(` / `void name(`).
+_C_FN_HEAD = re.compile(r"^[A-Za-z_][\w \t\*]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{", re.M)
+_RUST_FN_HEAD = re.compile(r"\bfn\s+([A-Za-z_]\w*)\s*[(<]")
+
+
 def _dprint1_as_c_macro(state: dict) -> int:
     """`DPRINT1!("..")` where the module's C says TRACE/WARN/FIXME/ERR with that format.
 
@@ -3599,19 +3604,32 @@ def _dprint1_as_c_macro(state: dict) -> int:
     DPRINT1 itself.
     """
     c_macros: dict[str, set[str]] = {}
+    # A format several macros share (msxml3's "(%p)->(%s %p)\n" is TRACE in putFeature and
+    # FIXME elsewhere: 13 DPRINT1s stayed, and every putFeature printed) is settled by the
+    # ENCLOSING FUNCTION: the C function of the same name uses exactly one macro with it.
+    by_fn: dict[tuple[str, str], set[str]] = {}
     for tu in state.get("tus", []):
         c_file = REPO / tu
         if not c_file.is_file():
             continue
-        for m in _C_DEBUG_CALL.finditer(c_file.read_text(errors="replace")):
+        c_text = c_file.read_text(errors="replace")
+        heads = [(h.start(), h.group(1)) for h in _C_FN_HEAD.finditer(c_text)]
+        for m in _C_DEBUG_CALL.finditer(c_text):
             c_macros.setdefault(m.group(2), set()).add(m.group(1))
+            fn = next((name for at, name in reversed(heads) if at < m.start()), None)
+            if fn is not None:
+                by_fn.setdefault((fn, m.group(2)), set()).add(m.group(1))
     n = 0
     for path in _stem_sources(state):
         text = path.read_text()
+        rust_heads = [(h.start(), h.group(1)) for h in _RUST_FN_HEAD.finditer(text)]
 
         def swap(m: re.Match) -> str:
             nonlocal n
             macros = c_macros.get(m.group(2), set())
+            if len(macros) != 1:
+                fn = next((name for at, name in reversed(rust_heads) if at < m.start()), None)
+                macros = by_fn.get((fn, m.group(2)), set()) if fn else set()
             if len(macros) != 1 or macros & {"DPRINT1", "DPRINT"}:
                 return m.group(0)
             n += 1

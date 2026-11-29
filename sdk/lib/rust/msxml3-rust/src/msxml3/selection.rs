@@ -388,7 +388,7 @@ unsafe extern "system" fn domselection_matches(
     mut out_node: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut domselection = impl_from_IXMLDOMSelection(iface);
-    DPRINT1!("(%p)->(%p %p)\n", This, node, out_node);
+    FIXME!("(%p)->(%p %p)\n", This, node, out_node);
     return E_NOTIMPL;
 }
 

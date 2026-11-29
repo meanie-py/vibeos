@@ -236,8 +236,8 @@ unsafe extern "system" fn domdoctype_get_nextSibling(
     mut domNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut domdoctype = impl_from_IXMLDOMDocumentType(iface);
-    DPRINT1!(
-        "dll/win32/msxml3/doctype.c:235 domdoctype_get_nextSibling (%p)->(%p): stub\n",
+    FIXME!(
+        "(%p)->(%p): stub\n",
         This,
         domNode
     );

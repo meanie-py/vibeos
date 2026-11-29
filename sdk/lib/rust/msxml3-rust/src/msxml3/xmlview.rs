@@ -1223,7 +1223,7 @@ unsafe extern "system" fn XMLView_PersistHistory_GetPositionCookie(
     pdwPositioncookie: *mut DWORD,
 ) -> HRESULT {
     let mut This: *mut XMLView = impl_from_IPersistHistory(iface);
-    DPRINT1!("(%p)->(%p)\n", This, pdwPositioncookie);
+    FIXME!("(%p)->(%p)\n", This, pdwPositioncookie);
     return E_NOTIMPL;
 }
 

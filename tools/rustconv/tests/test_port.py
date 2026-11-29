@@ -2502,3 +2502,28 @@ def test_guid_values_read_a_generated_idl_header(tmp_path):
     assert port._guid_values("CLSID_XMLParser", [named_only, h]) == {
         ("0xf5078f19", "0xc551", "0x11d3", "0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21")
     }
+
+
+def test_dprint1_with_a_shared_format_is_settled_by_the_enclosing_function(tmp_path, monkeypatch):
+    """msxml3: "(%p)->(%s %p)\\n" is TRACE in putFeature and FIXME in another function."""
+    c = tmp_path / "saxreader.c"
+    c.write_text(
+        "static HRESULT WINAPI saxxmlreader_putFeature(ISAXXMLReader *iface, BSTR f, VARIANT_BOOL v)\n{\n"
+        '    TRACE("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+        "static HRESULT WINAPI other(ISAXXMLReader *iface, BSTR f, VARIANT_BOOL v)\n{\n"
+        '    FIXME("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+    )
+    rs = tmp_path / "saxreader.rs"
+    rs.write_text(
+        "unsafe extern \"system\" fn saxxmlreader_putFeature(iface: *mut I) -> HRESULT {\n"
+        '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+        "unsafe extern \"system\" fn other(iface: *mut I) -> HRESULT {\n"
+        '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+        "unsafe extern \"system\" fn not_in_c(iface: *mut I) -> HRESULT {\n"
+        '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
+    )
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [rs])
+    assert port._dprint1_as_c_macro({"tus": ["saxreader.c"]}) == 2
+    out = rs.read_text()
+    assert out.count("TRACE!(") == 1 and out.count("FIXME!(") == 1 and out.count("DPRINT1!(") == 1

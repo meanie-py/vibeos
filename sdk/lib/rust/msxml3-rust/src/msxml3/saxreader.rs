@@ -4286,7 +4286,7 @@ unsafe extern "system" fn isaxxmlreader_getFeature(
     let This: *mut saxreader = impl_from_ISAXXMLReader(iface);
     let mut feature: saxreader_feature;
 
-    DPRINT1!("(%p)->(%s %p)\n", This, debugstr_w(feature_name), value);
+    TRACE!("(%p)->(%s %p)\n", This, debugstr_w(feature_name), value);
 
     feature = get_saxreader_feature(feature_name);
 

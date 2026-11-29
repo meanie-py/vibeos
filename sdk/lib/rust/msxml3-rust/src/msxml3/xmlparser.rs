@@ -167,7 +167,7 @@ unsafe extern "system" fn xmlparser_GetLineBuffer(iface: *mut IXMLParser, ppBuf:
 unsafe extern "system" fn xmlparser_GetLastError(iface: *mut IXMLParser) -> HRESULT {
     let This: *mut xmlparser = impl_from_IXMLParser(iface);
 
-    DPRINT1!("(%p)\n", This);
+    FIXME!("(%p)\n", This);
 
     return E_NOTIMPL;
 }
@@ -177,7 +177,7 @@ unsafe extern "system" fn xmlparser_GetErrorInfo(
     pErrorInfo: *mut BSTR,
 ) -> HRESULT {
     let mut This: *mut xmlparser = impl_from_IXMLParser(iface);
-    DPRINT1!("(%p %p)\n", This, pErrorInfo);
+    FIXME!("(%p %p)\n", This, pErrorInfo);
     return E_NOTIMPL;
 }
 

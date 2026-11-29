@@ -1732,7 +1732,7 @@ unsafe extern "system" fn XMLHTTPRequest_get_statusText(iface: *mut IXMLHTTPRequ
 
 unsafe extern "system" fn XMLHTTPRequest_get_responseXML(iface: *mut IXMLHTTPRequest, body: *mut *mut IDispatch) -> HRESULT {
     let mut This: *mut httprequest = impl_from_IXMLHTTPRequest(iface);
-    DPRINT1!("(%p)->(%p)\n", This, body);
+    TRACE!("(%p)->(%p)\n", This, body);
     return httprequest_get_responseXML(This, body);
 }
 
@@ -1923,7 +1923,7 @@ unsafe extern "system" fn SupportErrorInfo_Release(iface: *mut ISupportErrorInfo
 
 unsafe extern "system" fn SupportErrorInfo_InterfaceSupportsErrorInfo(iface: *mut ISupportErrorInfo, riid: *const IID) -> HRESULT {
     let mut This: *mut httprequest = impl_from_ISupportErrorInfo(iface);
-    DPRINT1!("(%p)->(%s)\n", This, debugstr_guid(riid));
+    FIXME!("(%p)->(%s)\n", This, debugstr_guid(riid));
     return E_NOTIMPL;
 }
 unsafe extern "system" fn ServerXMLHTTPRequest_QueryInterface(iface: *mut IServerXMLHTTPRequest, riid: *const GUID, obj: *mut *mut core::ffi::c_void) -> HRESULT {

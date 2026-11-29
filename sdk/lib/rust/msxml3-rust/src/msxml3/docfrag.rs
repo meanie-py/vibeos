@@ -246,7 +246,7 @@ unsafe extern "system" fn domfrag_get_previousSibling(
     mut domNode: *mut *mut IXMLDOMNode,
 ) -> HRESULT {
     let mut This: *mut domfrag = impl_from_IXMLDOMDocumentFragment(iface);
-    DPRINT1!("(%p)->(%p)\n", This, domNode);
+    TRACE!("(%p)->(%p)\n", This, domNode);
     return return_null_node(domNode);
 }
 
