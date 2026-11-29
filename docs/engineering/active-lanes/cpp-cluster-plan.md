@@ -190,8 +190,26 @@ array passed by value into variadic ConPrintf (`rapps /?`). Bring-up method that
 
 ## Queue after rapps
 
-Shell extensions: zipfldr, fontext, netshell, stobject, acppage, cabview, mydocs, sendmail,
-ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telnet, portcls, hdaudbus,
+**First: shlwapi's C++ tail** (handed over by smp-bringup 2026-11-29; its notes are in
+smp-bringup-quest.md, "shlwapi's C++ tail" and item 5). That's 5 .cpp files, 3,576 lines:
+propbag 1985, querysrc 596, utils 465, policy 301, autocomp 229 (ATL CAutoComplete). They
+still compile as C++ OBJECT libraries (`shlwapi_shims`, `shlwapi_autocomp`) linked into
+`shlwapi-cargo` beside the 17 graded `.c` TUs in `shlwapi-rust`. It goes first because it is
+small and finishes a core system DLL rather than a leaf app, and it has an oracle already:
+Wine's shlwapi suite, `shlwapiwinetest` vs `shlwapiwinetestc`.
+Design, scoped 2026-11-29: do NOT run cppapp into `shlwapi-rust`. Its island serves the
+landed, graded C port, and a C++/ATL re-derive of it could regress shipping shlwapi.
+`port derive --stem shlwapi_cpp` gives the tail its own crate with its own C++ island (the
+tool already refuses a foreign crate and points at --stem). `shlwapi-cargo` then links both
+body crates. Open questions to settle first, at $0:
+- whether derive takes both OBJECT targets in one stem or needs two;
+- whether a cargo cell with two BODY crates has a precedent, or `add_cargo_module` needs it;
+- the C shims (`rust_cohab_stub.c`, `rust_varargs_shim.c`) stay in `shlwapi_shims`.
+Estimated $0.3-0.6 on Haiku, inferred from rapps ($0.58 for 607 functions). Grade with Wine's
+suite on all three arches before the flip, as the .c half was graded.
+
+Shell extensions (DONE): zipfldr, fontext, netshell, stobject, acppage, cabview, mydocs,
+sendmail, ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telnet, portcls, hdaudbus,
 browseui (C++ part), framedyn, iernonce, shimgvw, tftpd, rshell. (explorer.exe is already
 Rust — don't requeue it.)
 
