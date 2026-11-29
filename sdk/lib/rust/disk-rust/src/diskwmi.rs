@@ -20,9 +20,6 @@ extern "system" {
 }
 
 // variadic — cdecl on all arches (never stdcall)
-extern "C" {
-    fn StorDebugPrint(level: u32, flags: u32, msg: *const i8, ...);
-}
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::types::{_SRBEXDATATYPE_SrbExDataTypeScsiCdb16 as SrbExDataTypeScsiCdb16, _STORAGE_FAILURE_PREDICT_DATA as STORAGE_FAILURE_PREDICT_DATA, _STORAGE_FAILURE_PREDICT_STATUS as STORAGE_FAILURE_PREDICT_STATUS};
 use ntkrnl_sys::constants::{STATUS_INVALID_DEVICE_REQUEST};
@@ -31,6 +28,7 @@ use ntkrnl_sys::ddk::{CCHAR, DEVICE_OBJECT, IO_STACK_LOCATION, IRP, MDL, _GUID, 
 // bitfield accessors are methods on MODE_INFO_EXCEPTIONS / its inner type (not standalone imports)
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{PIO_COMPLETION_ROUTINE, PIO_WORKITEM_ROUTINE};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 // moved from extern "system": types_i386 declares these cdecl (no NTAPI in disk.h);
 // the defs are extern "C" — CC must agree or LLVM folds callers to ud2.
 extern "C" {
@@ -40,14 +38,12 @@ extern "C" {
 }
 
 extern "C" {
-    fn DbgPrint(format: *const i8, ...) -> i32;
     fn __int2c();
     fn TracePrint(level: i32, flag: u32, format: *const i8, ...);
 }
 extern "system" {
     fn KeGetCurrentIrql() -> u8;
     fn ClassModeSenseEx( DeviceObject: *mut DEVICE_OBJECT, DataBuffer: *mut i8, DataBufferLength: u32, PageMode: u8, PageControl: u8, ) -> u32;
-    fn ClassFindModePage( DataBuffer: *mut i8, DataBufferLength: u32, PageMode: u8, Reposition: i32, ) -> *mut core::ffi::c_void;
     fn ExFreePool(P: *mut core::ffi::c_void);
 }
 extern "C" {
@@ -72,13 +68,11 @@ extern "C" {
 }
 extern "system" {
     fn IoGetIoPriorityHint(Irp: PIRP) -> u32;
-    fn ClassAcquireRemoveLockEx( DeviceObject: PDEVICE_OBJECT, Irp: *mut core::ffi::c_void, File: *const i8, Line: u32, ) -> u32;
     fn ClassReleaseRemoveLock(DeviceObject: PDEVICE_OBJECT, Irp: PIRP);
     fn ClassWmiCompleteRequest(DeviceObject: PDEVICE_OBJECT, Irp: PIRP, Status: NTSTATUS, Information: ULONG, PriorityBoost: CCHAR) -> NTSTATUS;
     fn ClassModeSelect( DeviceObject: *mut DEVICE_OBJECT, ModeData: *const i8, ModeDataSize: u32, PSBit: u8, ) -> NTSTATUS;
     fn ClassReleaseQueue(dev: PDEVICE_OBJECT);
     fn ClassInterpretSenseInfo( dev: PDEVICE_OBJECT, srb: *mut SCSI_REQUEST_BLOCK, majorFunction: UCHAR, retryCount: ULONG, remainingRetries: ULONG, status: *mut NTSTATUS, retryInterval: *mut ULONG, ) -> BOOLEAN;
-    fn ClassNotifyFailurePredicted( FdoExtension: *mut FUNCTIONAL_DEVICE_EXTENSION, Buffer: *mut u8, Length: u32, FirstFailure: i32, ReasonCode: u32, PathId: u8, TargetId: u8, Lun: u8, );
     fn ClassSetFailurePredictionPoll(FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, method: FAILURE_PREDICTION_METHOD, PollTimeInSeconds: ULONG) -> NTSTATUS;
 }
 
@@ -2350,7 +2344,7 @@ pub unsafe extern "C" fn DiskDetectFailurePrediction(
                 (*diskData).FailurePredictionEnabled = 1;
                 status = DiskReadFailurePredictStatus(FdoExtension, &raw mut diskSmartStatus);
                 StorDebugPrint(
-                    (4i32) as u32,
+                    ((4i32) as u32) as i32,
                     TRACE_FLAG_WMI,
                     b"Disk: Device %p %s IDE SMART\n\0" as *const u8 as *const i8,
                     (*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject,
@@ -2371,7 +2365,7 @@ pub unsafe extern "C" fn DiskDetectFailurePrediction(
 
     status = DiskSendFailurePredictIoctl(FdoExtension, &raw mut checkFailure);
     StorDebugPrint(
-        (4i32) as u32,
+        ((4i32) as u32) as i32,
         TRACE_FLAG_WMI,
         b"Disk: Device %p %s IOCTL_STORAGE_FAILURE_PREDICT\n\0" as *const u8 as *const i8,
         (*FdoExtension).__bindgen_anon_1.__bindgen_anon_1.as_ref().DeviceObject,
@@ -2391,7 +2385,7 @@ pub unsafe extern "C" fn DiskDetectFailurePrediction(
                 FdoExtension,
                 &raw mut checkFailure as *mut u8,
                 core::mem::size_of::<STORAGE_PREDICT_FAILURE>() as u32,
-                (if (*FdoExtension).FailurePredicted == 0 { 1 } else { 0 }) as i32,
+                (if (*FdoExtension).FailurePredicted == 0 { 1 } else { 0 }) as BOOLEAN,
                 0x11u32,
                 (*diskData).ScsiAddress.PathId,
                 (*diskData).ScsiAddress.TargetId,
@@ -2445,7 +2439,7 @@ pub unsafe extern "system" fn DiskWmiFunctionControl(
         {
             status = DiskEnableDisableFailurePrediction(fdoExtension, 1u8);
             StorDebugPrint(
-                (4i32) as u32,
+                ((4i32) as u32) as i32,
                 TRACE_FLAG_WMI,
                 b"Disk: DeviceObject %p, Irp %p Enable -> %lx\n\0" as *const u8 as *const i8,
                 DeviceObject,
@@ -2454,7 +2448,7 @@ pub unsafe extern "system" fn DiskWmiFunctionControl(
             );
         } else {
             StorDebugPrint(
-                (4i32) as u32,
+                ((4i32) as u32) as i32,
                 TRACE_FLAG_WMI,
                 b"Disk: DeviceObject %p, Irp %p, GuidIndex %d %s for Collection\n\0" as *const u8
                     as *const i8,
@@ -2470,7 +2464,7 @@ pub unsafe extern "system" fn DiskWmiFunctionControl(
         }
     } else if Function == 1u32 {
         StorDebugPrint(
-            (4i32) as u32,
+            ((4i32) as u32) as i32,
             TRACE_FLAG_WMI,
             b"Disk: DeviceObject %p, Irp %p, GuidIndex %d %s for Event Generation\n\0" as *const u8
                 as *const i8,
@@ -2486,7 +2480,7 @@ pub unsafe extern "system" fn DiskWmiFunctionControl(
         if GuidIndex == SmartEventGuid as u32 && Enable != 0 {
             status = DiskEnableDisableFailurePredictPolling(fdoExtension, Enable, 0u32);
             StorDebugPrint(
-                (4i32) as u32,
+                ((4i32) as u32) as i32,
                 TRACE_FLAG_WMI,
                 b"Disk: DeviceObject %p, Irp %p %s -> %lx\n\0" as *const u8 as *const i8,
                 DeviceObject,
@@ -2501,7 +2495,7 @@ pub unsafe extern "system" fn DiskWmiFunctionControl(
         }
     } else {
         StorDebugPrint(
-            (4i32) as u32,
+            ((4i32) as u32) as i32,
             TRACE_FLAG_WMI,
             b"Disk: DeviceObject %p, Irp %p, GuidIndex %d %s for function %d\n\0" as *const u8
                 as *const i8,
@@ -3009,7 +3003,7 @@ pub unsafe extern "system" fn DiskFdoSetWmiDataItem(
     }
 
     StorDebugPrint(
-        (4i32) as u32,
+        ((4i32) as u32) as i32,
         TRACE_FLAG_WMI,
         b"Disk: DiskSetWmiDataItem, Device %p, Irp %p, GuiIndex %d, DataId %d\n      BufferSize %#x Buffer %p\n\0"
             .as_ptr() as *const i8,
@@ -3028,7 +3022,7 @@ pub unsafe extern "system" fn DiskFdoSetWmiDataItem(
     }
 
     StorDebugPrint(
-        (4i32) as u32,
+        ((4i32) as u32) as i32,
         TRACE_FLAG_WMI,
         b"Disk: DiskSetWmiDataItem Device %p, Irp %p returns %lx\n\0".as_ptr() as *const i8,
         DeviceObject,
