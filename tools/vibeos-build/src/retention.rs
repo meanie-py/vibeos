@@ -34,19 +34,38 @@ pub fn owner_refusal(dir: &Path, repo: &Path) -> Option<String> {
     if dir.join("maintenance-disabled").exists() {
         return Some("host maintenance-disabled kill switch is present".into());
     }
-    let Ok(owner) = std::fs::read_to_string(dir.join("maintenance-owner")) else {
-        return Some("prune disabled: drain old clients, then pin maintenance-owner".into());
+    // The pin lives in the host lock dir under /tmp ON PURPOSE: a reboot clears it and disarms
+    // --apply, so a deliberate prune is always re-armed by someone, after a fleet check.
+    let pin = dir.join("maintenance-owner");
+    let Ok(owner) = std::fs::read_to_string(&pin) else {
+        return Some(format!(
+            "prune disabled: no cleanup owner is pinned ({} is absent; a reboot clears it by \
+             design). From the checkout that will run cleanup: ./vibeos-cli prune --pin-owner",
+            pin.display()
+        ));
     };
     let owner = owner.trim();
     // `repo` arrives resolved (Python's non-strict resolve); Path equality ignores a
     // trailing or doubled separator, as pathlib's does.
     if owner.is_empty() || Path::new(owner) != repo {
         return Some(format!(
-            "prune must run from pinned owner {}",
-            py_repr(owner)
+            "prune must run from pinned owner {} (this is {}); run it there, or release the \
+             pin there with ./vibeos-cli prune --unpin-owner",
+            py_repr(owner),
+            py_repr(&repo.display().to_string())
         ));
     }
     None
+}
+
+/// Whether a lane's CLI also holds its OWN worktree's lock shared for every command, so that
+/// `prune --only <lane>` may take that one exclusively instead of the whole host's. It is a
+/// separate marker, not an [`INTERLOCK_PROTOCOL`] bump, because it adds a lock on top of
+/// protocol 1 and changes nothing a full prune or scheduled retention relies on: a lane
+/// without it is still fully compatible with them and only ever pruned the global way.
+pub fn worktree_locks(maintenance: &str, main: &str) -> bool {
+    let declared = Regex::new(r"(?m)^WORKTREE_LOCKS = 1\s*$").unwrap();
+    declared.is_match(maintenance) && main.contains("with maintenance.activity(REPO):")
 }
 
 /// The interlock protocol a lane's `maintenance.py` implements: the one it declares, or 1
@@ -147,6 +166,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             Path::new(text("dir")),
             Path::new(text("repo"))
         ))),
+        "retention_worktree_locks" => Ok(json!(worktree_locks(text("maintenance"), text("main")))),
         "retention_protocol_of" => Ok(json!(protocol_of(text("text").as_bytes()))),
         "retention_incompatible" => Ok(json!(incompatible(
             text("reference").as_bytes(),
@@ -186,6 +206,37 @@ mod tests {
             incompatible(b"fixture", &[lane("/a", Some("fixture"))]),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn worktree_locks_needs_the_marker_and_a_main_that_takes_the_lock() {
+        let main = "    with maintenance.activity(REPO):\n";
+        assert!(worktree_locks(
+            "INTERLOCK_PROTOCOL = 1\nWORKTREE_LOCKS = 1\n",
+            main
+        ));
+        assert!(!worktree_locks("INTERLOCK_PROTOCOL = 1\n", main));
+        assert!(!worktree_locks(
+            "WORKTREE_LOCKS = 1\n",
+            "return _dispatch(args)\n"
+        ));
+        assert!(!worktree_locks("# WORKTREE_LOCKS = 1\n", main));
+    }
+
+    #[test]
+    fn a_missing_pin_names_the_command_that_sets_it() {
+        let t = tempfile::tempdir().unwrap();
+        let msg = owner_refusal(t.path(), Path::new("/r")).unwrap();
+        assert!(msg.starts_with("prune disabled"), "{msg}");
+        assert!(msg.contains("./vibeos-cli prune --pin-owner"), "{msg}");
+        std::fs::write(t.path().join("maintenance-owner"), "/other\n").unwrap();
+        let msg = owner_refusal(t.path(), Path::new("/r")).unwrap();
+        assert!(
+            msg.contains("pinned owner '/other'") && msg.contains("--unpin-owner"),
+            "{msg}"
+        );
+        std::fs::write(t.path().join("maintenance-owner"), "/r\n").unwrap();
+        assert_eq!(owner_refusal(t.path(), Path::new("/r")), None);
     }
 
     #[test]
