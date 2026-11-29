@@ -32,6 +32,7 @@
 #                               # into D/ramdisk.img + D/boot.img (+ D/mastered-from.json),
 #                               # touching neither build-arm64/boot nor qemu/*.img. STRICT:
 #                               # every guest or CPU layer plain mode would skip fails it.
+#                               # No payloads: not the stamp's, and VIBEOS_PAYLOAD is refused.
 #                               # Boot it with VIBEOS_ARM64_MEDIA_DIR=D (repo-relative).
 #
 # Build first with `./vibeos-cli build --arch arm64` (it builds `livecd`).
@@ -117,7 +118,7 @@ while [ $# -gt 0 ]; do
             FEX_OUT_DIR="$2"; shift
             ;;
         --help|-h)
-            sed -n '2,37p' "$0"
+            sed -n '2,38p' "$0"
             exit 0
             ;;
         *)
@@ -133,6 +134,14 @@ LST_DIR="$BUILD_DIR/boot"
 if [ -n "$FEX_OUT_DIR" ]; then
     if [ -n "$MEDIA_LST$OUT_DIR" ]; then
         echo "[!] --fex-out-dir cannot combine with --lst/--out-dir"
+        exit 1
+    fi
+    # FEX media is the ladder's guests and nothing else. Payload staging lays out against
+    # build-arm64/boot and cannot master into another directory, so refuse a request for
+    # one here rather than fail half way through.
+    if [ -n "${VIBEOS_PAYLOAD:-}${VIBEOS_DOOM:-}" ]; then
+        echo "[!] --fex-out-dir stages no payloads (VIBEOS_PAYLOAD/VIBEOS_DOOM is set):"
+        echo "    master payload media with plain mode: VIBEOS_FEX=1 VIBEOS_PAYLOAD=... ./vibeos-cli build --arch arm64"
         exit 1
     fi
     export VIBEOS_FEX=1
@@ -288,6 +297,11 @@ fi
 # They are the last list, so a payload replaces a stock file of the same name.
 PAYLOAD_LST="$LST_DIR/ramdisk-payloads.lst"
 if [ -n "$MEDIA_LST" ]; then
+    : > "$PAYLOAD_LST"
+elif [ -n "$FEX_OUT_DIR" ]; then
+    # Never build-arm64's payload stamp, which is whatever the last payload build there
+    # left: the gate's ladder:arm64-fex once booted a kmtest sweep that way, beside the
+    # guests it grades, and took a BUGCHECK 0x19 under it (20261129-055218-PMLdGC).
     : > "$PAYLOAD_LST"
 else
     python3 "$PROJECT_DIR/tools/payloads/compile.py" manifest \

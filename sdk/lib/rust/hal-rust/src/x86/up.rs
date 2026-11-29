@@ -49,9 +49,11 @@ pub unsafe extern "C" fn HalpSetupProcessorsTable(_NTProcessorNumber: u32) {}
 /// HAL-internal: `HalpBroadcastClockIpi`. UP no-op (no clock IPIs to
 /// broadcast on a single-processor system). FASTCALL on i386 — caller
 /// (apic/rtctimer.c:190) and definition both use FASTCALL per smp.h.
+crate::fastcall_fn! {
 #[cfg(any(not(feature = "smp"), all(target_arch = "x86", not(feature = "apic")), feature = "minihal"))]
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpBroadcastClockIpi(_Vector: UCHAR) {}
+pub unsafe fn HalpBroadcastClockIpi(_Vector: UCHAR) {}
+}
 
 // ============================================================================
 // amd64-only entry points

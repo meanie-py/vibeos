@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -141,3 +142,56 @@ def test_pin_owner_refuses_a_fleet_whose_clis_ignore_the_interlock(fleet):
     (lanes["old"] / "tests/qemu/cli/__main__.py").write_text("return _dispatch(args)\n")
     assert prune.prune(SimpleNamespace(pin_owner=True, unpin_owner=False), owner) == 2
     assert not (locks / "maintenance-owner").exists()
+
+
+def test_trim_only_touches_nothing_outside_the_selected_worktrees(tmp_path, monkeypatch, capsys):
+    # `prune --trim --only X --apply` once trimmed EVERY worktree (108.5 G, 2026-11-29),
+    # because --trim never read --only. Real files, the real native apply.
+    from . import trim
+
+    locks = tmp_path / "host"
+    locks.mkdir()
+    monkeypatch.setattr(hostlock, "HOSTLOCK_DIR", locks)
+    lanes = {n: tmp_path / n for n in ("lane-a", "lane-b")}
+    junk = {}
+    for name, lane in lanes.items():
+        (lane / ".cache/binary-facts-rust").mkdir(parents=True)
+        junk[name] = lane / ".cache/binary-facts-rust/k.json.zst"
+        junk[name].write_bytes(b"x" * 10)
+    staging = tmp_path / "port-staging/x/target-amd64"
+    staging.mkdir(parents=True)
+    (staging / "f").write_bytes(b"y")
+    monkeypatch.setattr(prune, "git_worktrees", lambda _: list(lanes.values()))
+    monkeypatch.setattr(
+        trim,
+        "plan_worktree",
+        lambda wt, idle_hours=24: trim.TrimPlan(
+            paths=[(wt / ".cache/binary-facts-rust", 10)], idle_caches=1
+        ),
+    )
+    monkeypatch.setattr(
+        trim, "plan_port_staging", lambda idle_hours=24: trim.TrimPlan(paths=[(staging, 1)])
+    )
+    args = SimpleNamespace(trim=True, apply=False, only=["lane-a"], idle_hours=24)
+    assert prune.prune(args, lanes["lane-a"]) == 0
+    listed = capsys.readouterr().out
+    assert "lane-a" in listed and "lane-b" not in listed and "port-staging" not in listed
+    args.apply = True
+    assert prune.prune(args, lanes["lane-a"]) == 0
+    assert not junk["lane-a"].exists(), "the selected worktree is trimmed"
+    assert junk["lane-b"].exists(), "a worktree outside --only is untouched"
+    assert staging.exists(), "the shared port staging is outside any --only"
+    args.only = ["no-such-lane"]
+    assert prune.prune(args, lanes["lane-a"]) == 2
+    assert "--only names no worktree" in capsys.readouterr().out
+
+
+def test_a_selector_a_mode_cannot_honour_is_refused_not_widened(capsys):
+    for args in (
+        SimpleNamespace(runs=True, only=["x"]),
+        SimpleNamespace(pin_owner=True, only=["x"]),
+        SimpleNamespace(trim=True, retain_gib=10.0),
+        SimpleNamespace(runs=True, min_free_gib=5.0),
+    ):
+        assert prune.prune(args, Path("/nonexistent")) == 2, args
+        assert "PRUNE_REFUSED" in capsys.readouterr().out

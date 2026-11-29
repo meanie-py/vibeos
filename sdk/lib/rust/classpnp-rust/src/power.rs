@@ -30,11 +30,6 @@ use crate::glue::{NonPagedPoolNx};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE, CLASS_SRBEX_SCSI_CDB16_BUFFER_SIZE, FailurePredictionNone, IOCTL_STORAGE_ENABLE_IDLE_POWER};
 use crate::shims::*;
-// Local override for ClassAcquireRemoveLock which returns LONG (shim has no return type)
-unsafe extern "C" {
-    #[allow(improper_ctypes)]
-    fn ClassAcquireRemoveLock(DeviceObject: PDEVICE_OBJECT, Tag: PIRP) -> LONG;
-}
 // NEEDS SHARED SUBSTRATE: Po* and sense APIs not yet in ntkrnl-sys or driver_ddk
 unsafe extern "system" {
     fn PoSetPowerState(
@@ -71,6 +66,7 @@ use crate::types::_STORAGE_ADAPTER_DESCRIPTOR;
 use ntkrnl_sys::ddk::_SCSI_REQUEST_BLOCK as DdkSrb;
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::srblib::{SrbGetSenseInfoBuffer, SrbGetSenseInfoBufferLength, SrbGetSrbFlags, SrbSetScsiStatus};
+use crate::ddk_shims::{ClassAcquireRemoveLock, ScsiGetSenseKeyAndCodes};
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -112,7 +108,7 @@ pub unsafe extern "system" fn ClassDispatchPower(
         return PoCallDriver((*commonExtension).LowerDeviceObject, Irp);
     }
 
-    isRemoved = ClassAcquireRemoveLock(DeviceObject, Irp);
+    isRemoved = ClassAcquireRemoveLock(DeviceObject, Irp.cast()) as _;
 
     if isRemoved != 0 {
         ClassReleaseRemoveLock(DeviceObject, Irp);
@@ -697,7 +693,7 @@ pub unsafe extern "system" fn ClasspPowerDownCompletion(
                         (*srbHeader).Function = (SRB_FUNCTION_QUIESCE_DEVICE) as u8;
                     }
 
-                    SrbSetOriginalRequest(srbHeader as PVOID, (*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP);
+                    SrbSetOriginalRequest(srbHeader as PVOID, ((*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP).cast());
                     SrbSetTimeOutValue(srbHeader as PVOID, (*fdoExtension).TimeOutValue);
                     SrbAssignSrbFlags(
                         srbHeader as PVOID,
@@ -773,7 +769,7 @@ pub unsafe extern "system" fn ClasspPowerDownCompletion(
                         (*srbHeader).Function = (SRB_FUNCTION_EXECUTE_SCSI) as u8;
                     }
 
-                    SrbSetOriginalRequest(srbHeader as PVOID, (*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP);
+                    SrbSetOriginalRequest(srbHeader as PVOID, ((*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP).cast());
                     SrbSetSenseInfoBuffer(srbHeader as PVOID, (*(*commonExtension).PartitionZeroExtension).SenseData as PVOID);
                     SrbSetSenseInfoBufferLength(
                         srbHeader as PVOID,
@@ -960,7 +956,7 @@ pub unsafe extern "system" fn ClasspPowerDownCompletion(
                         (*srbHeader).Function = (SRB_FUNCTION_EXECUTE_SCSI) as u8;
                     }
 
-                    SrbSetOriginalRequest(srbHeader as PVOID, (*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP);
+                    SrbSetOriginalRequest(srbHeader as PVOID, ((*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP).cast());
                     SrbSetSenseInfoBuffer(srbHeader as PVOID, (*(*commonExtension).PartitionZeroExtension).SenseData as PVOID);
                     SrbSetSenseInfoBufferLength(
                         srbHeader as PVOID,
@@ -1161,7 +1157,7 @@ pub unsafe extern "system" fn ClasspPowerDownCompletion(
                         (*srbHeader).Function = (SRB_FUNCTION_UNLOCK_QUEUE) as u8;
                     }
 
-                    SrbSetOriginalRequest(srbHeader as PVOID, (*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP);
+                    SrbSetOriginalRequest(srbHeader as PVOID, ((*(*fdoExtension).PrivateFdoData).PowerProcessIrp as PIRP).cast());
                     SrbAssignSrbFlags(srbHeader as PVOID, SRB_FLAGS_BYPASS_LOCKED_QUEUE | SRB_FLAGS_D3_PROCESSING);
 
                     (*nextStack).Parameters.Scsi.Srb = srbHeader as *mut DdkSrb;
@@ -1293,7 +1289,7 @@ pub unsafe extern "C" fn ClasspPowerHandler(
             DeviceObject,
         );
         // NT_ASSERT(!"PDO using ClasspPowerHandler")
-        if !(b"PDO using ClasspPowerHandler\0".as_ptr() as *const i8).is_null() {
+        { // NT_ASSERT(!"literal") always fails: the C tests a non-null literal
             DbgPrint(
                 b"Assertion failed at %s(%d): %s\n\0".as_ptr() as PCSTR,
                 b"drivers/storage/class/classpnp/power.c\0"
@@ -2011,7 +2007,7 @@ pub unsafe extern "system" fn ClasspPowerSettingCallback(
         KeAcquireGuardedMutex((&raw mut IdlePowerFDOListMutex).cast());
         fdoEntry = IdlePowerFDOList.Flink as PIDLE_POWER_FDO_LIST_ENTRY;
         while fdoEntry as PLIST_ENTRY != &raw mut IdlePowerFDOList {
-            let isRemoved = ClassAcquireRemoveLock((*fdoEntry).Fdo, removeLockTag);
+            let isRemoved = ClassAcquireRemoveLock((*fdoEntry).Fdo, removeLockTag.cast());
             if isRemoved == 0 {
                 let fdoExtension =
                     (*(*fdoEntry).Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
@@ -2035,7 +2031,7 @@ pub unsafe extern "system" fn ClasspPowerSettingCallback(
             KeAcquireGuardedMutex((&raw mut IdlePowerFDOListMutex).cast());
             fdoEntry = IdlePowerFDOList.Flink as PIDLE_POWER_FDO_LIST_ENTRY;
             while fdoEntry as PLIST_ENTRY != &raw mut IdlePowerFDOList {
-                let isRemoved = ClassAcquireRemoveLock((*fdoEntry).Fdo, removeLockTag);
+                let isRemoved = ClassAcquireRemoveLock((*fdoEntry).Fdo, removeLockTag.cast());
                 if isRemoved == 0 {
                     let fdoExtension =
                         (*(*fdoEntry).Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
@@ -2173,15 +2169,5 @@ pub unsafe extern "C" fn ClasspEnableIdlePower(DeviceObject: PDEVICE_OBJECT) -> 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
 extern "system" {
-    fn PoRegisterPowerSettingCallback(
-        DeviceObject: PDEVICE_OBJECT,
-        SettingGuid: LPCGUID,
-        Callback: ntkrnl_sys::ddk::PPOWER_SETTING_CALLBACK,
-        Context: PVOID,
-        Handle: *mut PVOID,
-    ) -> NTSTATUS;
-}
-extern "system" {
-    fn ScsiGetSenseKeyAndCodes(SenseInfoBuffer: PVOID, SenseInfoBufferLength: u32, Options: ULONG, SenseKey: *mut UCHAR, AdditionalSenseCode: *mut UCHAR, AdditionalSenseCodeQualifier: *mut UCHAR) -> BOOLEAN;
     fn GET_FDO_EXTENSON_SENSE_DATA_LENGTH(fdoExtension: PFUNCTIONAL_DEVICE_EXTENSION) -> UCHAR;
 }

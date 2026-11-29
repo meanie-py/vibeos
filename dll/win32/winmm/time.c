@@ -48,6 +48,12 @@ static    HANDLE                TIME_hKillEvent;
 static    HANDLE                TIME_hWakeEvent;
 static    BOOL                  TIME_TimeToDie = TRUE;
 static    LARGE_INTEGER         TIME_qpcFreq;
+/* Outstanding timeBeginPeriod(<= 5 ms) requests. timeGetTime uses QPC while any are open.
+ * The frequency, once known, is never cleared: the old code zeroed it in timeEndPeriod
+ * while another thread's timeGetTime was between its "!= 0" test and the division
+ * (BUGCHECK-free but fatal: Chrome's browser died on STATUS_INTEGER_DIVIDE_BY_ZERO there),
+ * and one caller's timeEndPeriod also turned QPC off under every other caller. */
+static    LONG                  TIME_hiresRequests;
 
 /*
  * Some observations on the behavior of winmm on Windows.
@@ -426,10 +432,15 @@ MMRESULT WINAPI timeBeginPeriod(UINT wPeriod)
         return TIMERR_NOCANDO;
 
     /*  High resolution timer requested, use QPC */
-    if (wPeriod <= 5 && TIME_qpcFreq.QuadPart == 0)
+    if (wPeriod <= 5)
     {
-        if (QueryPerformanceFrequency(&TIME_qpcFreq))
-            TIME_qpcFreq.QuadPart /= 1000;
+        if (TIME_qpcFreq.QuadPart == 0)
+        {
+            LARGE_INTEGER freq;
+            if (QueryPerformanceFrequency(&freq) && freq.QuadPart >= 1000)
+                InterlockedCompareExchange64(&TIME_qpcFreq.QuadPart, freq.QuadPart / 1000, 0);
+        }
+        InterlockedIncrement(&TIME_hiresRequests);
     }
 
     if (wPeriod > MMSYSTIME_MININTERVAL)
@@ -448,9 +459,17 @@ MMRESULT WINAPI timeEndPeriod(UINT wPeriod)
     if (wPeriod < MMSYSTIME_MININTERVAL || wPeriod > MMSYSTIME_MAXINTERVAL)
         return TIMERR_NOCANDO;
 
-    /*  High resolution timer no longer requested, stop using QPC */
-    if (wPeriod <= 5 && TIME_qpcFreq.QuadPart != 0)
-        TIME_qpcFreq.QuadPart = 0;
+    /*  High resolution timer no longer requested: stop using QPC once nobody wants it */
+    if (wPeriod <= 5)
+    {
+        LONG n;
+        do
+        {
+            n = TIME_hiresRequests;
+            if (n <= 0)
+                break;
+        } while (InterlockedCompareExchange(&TIME_hiresRequests, n - 1, n) != n);
+    }
 
     if (wPeriod > MMSYSTIME_MININTERVAL)
     {
@@ -475,11 +494,15 @@ DWORD WINAPI timeGetTime(void)
     if (pFnReleaseThunkLock) pFnReleaseThunkLock(&count);
     if (pFnRestoreThunkLock) pFnRestoreThunkLock(count);
 #endif
-    /* Use QPC if a high-resolution timer was requested (<= 5ms) */
-    if (TIME_qpcFreq.QuadPart != 0)
+    /* Use QPC if a high-resolution timer was requested (<= 5ms). Read the frequency once. */
+    if (TIME_hiresRequests > 0)
     {
-        QueryPerformanceCounter(&perfCount);
-        return (DWORD)(perfCount.QuadPart / TIME_qpcFreq.QuadPart);
+        LONGLONG freq = InterlockedCompareExchange64(&TIME_qpcFreq.QuadPart, 0, 0);
+        if (freq != 0)
+        {
+            QueryPerformanceCounter(&perfCount);
+            return (DWORD)(perfCount.QuadPart / freq);
+        }
     }
     /* Otherwise continue using GetTickCount */
     return GetTickCount();

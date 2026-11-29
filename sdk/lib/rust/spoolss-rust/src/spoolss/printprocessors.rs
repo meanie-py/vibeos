@@ -3,7 +3,6 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-#[no_mangle]
 // win32ss/printing/include/prtprocenv.h: the print environment of THIS architecture. A
 // non-static const global in C, so C linkage (the island declares it extern); the translation
 // had baked one arch's value ("Windows ARM64") into every build.

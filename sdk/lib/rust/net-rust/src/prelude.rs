@@ -99,7 +99,7 @@ extern "C" {
     pub fn wcstol(s: *const u16, endptr: *mut *mut u16, base: i32) -> i32; // mlang-rust/src/mlang/mlang.rs
     pub fn wcstoul(s: *const u16, end: *mut *mut u16, base: c_int) -> ULONG; // kernel32-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn GetConsoleMode(hConsoleHandle: *mut ::core::ffi::c_void, lpMode: LPDWORD) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleMode(hConsoleHandle: *mut ::core::ffi::c_void, dwMode: u32) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
 }

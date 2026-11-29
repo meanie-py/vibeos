@@ -42,6 +42,7 @@ use ntkrnl_sys::ddk::KeQuerySystemTime;
 use ntkrnl_sys::inline::ke::KeQuerySystemTime;
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::types::{__BindgenUnionField, PWMIREGINFO, PWMIREGINFOW, PWNODE_ALL_DATA, PWNODE_HEADER, PWNODE_METHOD_ITEM, PWNODE_SINGLE_INSTANCE, PWNODE_SINGLE_ITEM, WMIREGGUIDW, WMIREGGUIDW__bindgen_ty_1, WMIREGINFO, WNODE_ALL_DATA, WNODE_METHOD_ITEM, WNODE_SINGLE_INSTANCE, WNODE_TOO_SMALL};
+use crate::ddk_shims::{IsEqualGUID};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -63,11 +64,6 @@ macro_rules! w {
 }
 
 
-extern "C" {
-}
-unsafe extern "system" {
-    fn IsEqualGUID(Guid1: *const _GUID, Guid2: *const _GUID) -> bool;
-}
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -136,7 +132,7 @@ pub unsafe extern "C" fn ClassFindGuid(
     let mut i: u32 = 0;
     while i < GuidCount {
         let guid2 = core::ptr::addr_of!((*GuidList.add((i) as usize)).Guid);
-        if IsEqualGUID(Guid, guid2) {
+        if IsEqualGUID(Guid, guid2) != 0 {
             *GuidIndex = i;
             return 1u8;
         }
@@ -168,7 +164,7 @@ pub unsafe extern "C" fn ClassFindInternalGuid(Guid: *const ::core::ffi::c_void,
         if IsEqualGUID(
             Guid as *const _GUID,
             &(*((*&raw mut wmiClassGuids).as_mut_ptr().add(i))).Guid as *const _,
-        ) {
+        ) != 0 {
             *GuidIndex = i as u32;
             return 1u8;
         }
@@ -734,7 +730,7 @@ pub unsafe extern "C" fn ConvertTickToDateTime(
     nowTime.QuadPart = 0;
 
     // KeQueryTickCount expansion (provided by another module)
-    KeQueryTickCount(&mut nowTick.QuadPart);
+    KeQueryTickCount((&raw mut nowTick).cast());
 
     maxInc = KeQueryTimeIncrement();
 
@@ -935,6 +931,3 @@ extern "C" {
 
 
 // ---- export decls forced to stdcall (real kernel export CC) ----
-extern "system" {
-    pub fn KeQueryTickCount(TickCount: *mut i64);
-}

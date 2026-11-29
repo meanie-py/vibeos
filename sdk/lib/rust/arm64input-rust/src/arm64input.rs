@@ -455,7 +455,7 @@ unsafe fn MouTryCompleteIrp(DevExt: PINPUT_DEVICE_EXT) {
         }
         Entry = RemoveHeadList(core::ptr::addr_of_mut!((*DevExt).PendingIrps));
         Irp = (Entry as *mut u8).offset(-(core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry) as isize)) as PIRP;
-        if IoSetCancelRoutine(Irp, None) == None {
+        if IoSetCancelRoutine(Irp, None).is_none() {
             KeReleaseSpinLock(core::ptr::addr_of_mut!((*DevExt).IrpLock), OldIrql);
             continue;
         }
@@ -612,7 +612,7 @@ unsafe extern "system" fn InputCleanup(
         Entry = (*Entry).Flink;
         if (*IoGetCurrentIrpStackLocation(PendingIrp)).FileObject == FileObject {
             RemoveEntryList(&mut (*PendingIrp).Tail.Overlay.__bindgen_anon_2.ListEntry);
-            if IoSetCancelRoutine(PendingIrp, None) != None {
+            if IoSetCancelRoutine(PendingIrp, None).is_some() {
                 InsertTailList(&mut CancelList, &mut (*PendingIrp).Tail.Overlay.__bindgen_anon_2.ListEntry);
             }
         }

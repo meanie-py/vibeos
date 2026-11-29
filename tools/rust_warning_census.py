@@ -88,6 +88,15 @@ LOGIC = {
     # not style.
     "function_casts_as_integer",
     "path_statements",
+    "shadowed_label",  # no lint name from rustc; see _UNNAMED
+    # A sub-register operand formatted as the full register: classpnp's `lock cmpxchg
+    # [m], {src}` with an i32 became an 8-byte compare-and-store into a 4-byte LONG on
+    # amd64 (2026-11-29). Memory corruption, but kept out of UB: the UB set is what the
+    # rust_ub_deny ratchet keys on.
+    "asm_sub_register",
+    # `extern "stdcall"`/"fastcall" compiled for a target without that ABI: a future
+    # hard error today, and "fastcall" off x86 silently means something else.
+    "unsupported_calling_conventions",
     "unused_comparisons",
     "unused_must_use",
     "useless_ptr_null_checks",
@@ -405,6 +414,17 @@ def unit_staleness(fpdir: Path, repo: Path) -> str:
     return ""
 
 
+# rustc warnings that carry no lint name, given one so they can be ranked. A shadowed
+# label is a C `goto` whose target a translation re-opened as an inner labelled block:
+# imm32's `break 'FINALIZE` left only the inner block and fell through to a second
+# WM_IME_REPORT send (2026-11-29).
+_UNNAMED = (("shadowed_label", re.compile(r"^label name `[^`]+` shadows a label name")),)
+
+
+def _unnamed_lint(message: str) -> str | None:
+    return next((name for name, rx in _UNNAMED if rx.match(message)), None)
+
+
 def _site_of(diag: dict) -> Site | None:
     if diag.get("level") != "warning":
         return None
@@ -423,7 +443,7 @@ def _site_of(diag: dict) -> Site | None:
         span["line_start"],
         span["column_start"],
         diag["message"],
-        code.get("code"),
+        code.get("code") or _unnamed_lint(diag["message"]),
         (text[0].get("text") or "").strip()[:160],
     )
 

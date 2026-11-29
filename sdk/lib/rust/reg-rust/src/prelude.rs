@@ -94,7 +94,7 @@ extern "C" {
     pub fn wcsstr(haystack: LPCWSTR, needle: LPCWSTR) -> LPWSTR; // recyclebin-rust/src/shellrecyclebin/RecycleBin5.rs
     pub fn wcstoul(s: *const u16, end: *mut *mut u16, base: c_int) -> ULONG; // kernel32-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn WriteConsoleW( hConsoleOutput: *mut ::core::ffi::c_void, lpBuffer: *const ::core::ffi::c_void, nNumberOfCharsToWrite: u32, lpNumberOfCharsWritten: LPDWORD, lpReserved: *mut ::core::ffi::c_void, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
 }
 extern "system" {

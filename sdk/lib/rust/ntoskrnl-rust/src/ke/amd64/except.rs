@@ -5,6 +5,7 @@ use ntkrnl_sys::ke::*;
 use ntkrnl_sys::macros::NtCurrentProcess;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
+use crate::ke::procobj::KeRaiseUserExceptionDispatcher;
 
 use ntkrnl_sys::ddk::{
     CONTEXT,
@@ -761,9 +762,25 @@ pub unsafe extern "system" fn KiDispatchException(
     }
 }
 
+/// Make the current system call return into ntdll's `KiRaiseUserExceptionDispatcher`, which
+/// raises `ExceptionCode` in user mode (strict handle checks, NtClose under a debugger).
+/// Not in the C (UNIMPLEMENTED on amd64); the i386 shape: the code goes in
+/// TEB->ExceptionCode and the trap frame's Rip becomes the dispatcher. On amd64 the syscall
+/// exit reloads Rip from the frame (sysret), and at that point the user RSP points at the
+/// stub caller's return address, so the dispatcher is entered exactly as if called by it.
 #[no_mangle]
 pub unsafe extern "system" fn KeRaiseUserException(ExceptionCode: NTSTATUS) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+    let thread = KeGetCurrentThread();
+    let teb = (*thread).Teb as PTEB;
+    let trap_frame = (*thread).TrapFrame;
+    if teb.is_null() || trap_frame.is_null() || ((*trap_frame).SegCs & 1) == 0 || KeRaiseUserExceptionDispatcher.is_null() {
+        return ExceptionCode;
+    }
+    if let Err(code) = ntkrnl_sys::seh::try_except_all(|| (*teb).ExceptionCode = ExceptionCode) {
+        return code;
+    }
+    (*trap_frame).Rip = KeRaiseUserExceptionDispatcher as u64;
+    ExceptionCode
 }
 
 #[no_mangle]

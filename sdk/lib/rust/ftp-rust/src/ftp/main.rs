@@ -268,14 +268,7 @@ pub unsafe extern "C" fn cmdscanner(top: ::core::ffi::c_int) {
         }
         // Not a do-while condition: the C is `for (;;)` ending in this `break`, and its
         // `continue`s skip it too (scan_dowhile_continue baselines this site).
-        if (*c).c_handler
-            != Some(
-                help as unsafe extern "C" fn(
-                    ::core::ffi::c_int,
-                    *mut *const ::core::ffi::c_char,
-                ) -> (),
-            )
-        {
+        if (*c).c_handler.map_or(0usize, |f| f as usize) != help as *const () as usize {
             break;
         }
     }

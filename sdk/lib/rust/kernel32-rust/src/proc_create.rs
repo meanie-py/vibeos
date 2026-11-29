@@ -358,24 +358,31 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     /* EXTENDED_STARTUPINFO_PRESENT (0x00080000): the caller passed a
      * STARTUPINFOEX whose lpAttributeList was built with
      * InitializeProcThreadAttributeList/UpdateProcThreadAttribute (client/vista_ex.rs).
-     * The list is accepted and the flag stripped so the call does not fail, but the
-     * attributes are NOT yet applied: PROC_THREAD_ATTRIBUTE_PARENT_PROCESS (needs the
-     * rest of this routine to stop assuming NtCurrentProcess as the parent) is owed.
+     * The flag is stripped; PARENT_PROCESS and HANDLE_LIST are applied, the rest of the
+     * attributes are accepted and ignored.
      *
      * HANDLE_LIST is applied: the child inherits only the listed handles. Windows 11 fails
      * the call with ERROR_INVALID_PARAMETER for a list with bInheritHandles FALSE, a
      * listed handle that is not inheritable, or one listed twice
      * (tools/payloads/hostapps/inhlist.win11.txt). The list is staged for the kernel just
      * before NtCreateProcessEx, below. */
-    let HandleList: Option<(*const HANDLE, usize)> =
+    /* STARTUPINFOEXW: STARTUPINFOW, then lpAttributeList. */
+    let AttributeList: *mut core::ffi::c_void =
         if dwCreationFlags & 0x0008_0000u32 != 0 && !lpStartupInfo.is_null() {
-            /* STARTUPINFOEXW: STARTUPINFOW, then lpAttributeList. */
-            let list = *((lpStartupInfo as *const u8).add(core::mem::size_of::<STARTUPINFOW>())
-                as *const *mut core::ffi::c_void);
-            crate::client::vista_ex::handle_list_of(list)
+            *((lpStartupInfo as *const u8).add(core::mem::size_of::<STARTUPINFOW>())
+                as *const *mut core::ffi::c_void)
         } else {
-            None
+            core::ptr::null_mut()
         };
+    let HandleList = crate::client::vista_ex::handle_list_of(AttributeList);
+    /* PROC_THREAD_ATTRIBUTE_PARENT_PROCESS: the kernel creates the process as that
+     * process's child. NtCreateProcessEx references the handle for PROCESS_CREATE_PROCESS,
+     * records it as InheritedFromUniqueProcessId, takes its token, and inherits ITS
+     * inheritable handles (probe tools/payloads/hostapps/ppid.c; its Windows column is owed
+     * while winref is down). Combined with HANDLE_LIST the list is still checked against
+     * this process's handles, not the parent's: unmeasured on Windows. */
+    let ParentProcess: HANDLE = crate::client::vista_ex::parent_process_of(AttributeList)
+        .unwrap_or(NtCurrentProcess());
     if let Some((handles, count)) = HandleList {
         let mut ok = bInheritHandles != 0;
         for i in 0..count {
@@ -1803,7 +1810,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
                 &mut ProcessHandle,
                 PROCESS_ALL_ACCESS_LOCAL,
                 ObjectAttributes,
-                NtCurrentProcess(),
+                ParentProcess,
                 Flags,
                 SectionHandle,
                 DebugHandle,

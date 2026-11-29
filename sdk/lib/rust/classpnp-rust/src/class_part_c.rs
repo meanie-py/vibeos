@@ -109,14 +109,8 @@ use crate::debug::ClasspnpGlobals;
 // SCSI_PASS_THROUGH32 and IoIs32bitProcess only exist on 64-bit (WoW64 check)
 #[cfg(target_pointer_width = "64")]
 use crate::types::{SCSI_PASS_THROUGH32};
+use crate::residual_part_b::{ClassAcquireRemoveLockEx};
 
-extern "C" {
-    fn DbgPrintEx(ComponentId: ULONG, Level: ULONG, Format: PCSTR, ...) -> NTSTATUS;
-    
-}
-unsafe extern "system" {
-    fn PoUnregisterPowerSettingCallback(Handle: PVOID) -> NTSTATUS;
-}
 
 // gap-function constants (from classpnp C headers)
 const SCSI_REQUEST_BLOCK_SIZE: u32 = core::mem::size_of::<SCSI_REQUEST_BLOCK>() as u32;
@@ -532,7 +526,7 @@ pub unsafe extern "C" fn ClasspReleaseQueue(
 
     (*irpStack).MajorFunction = IRP_MJ_SCSI as u8;
 
-    SrbSetOriginalRequest((srb).cast(), irp);
+    SrbSetOriginalRequest((srb).cast(), irp.cast());
 
     (*irpStack).Parameters.Scsi.Srb = srb as *mut ntkrnl_sys::ddk::_SCSI_REQUEST_BLOCK;
 
@@ -548,7 +542,7 @@ pub unsafe extern "C" fn ClasspReleaseQueue(
         (*srb).Function = function as UCHAR;
     }
 
-    ClassAcquireRemoveLock(Fdo, irp);
+    ClassAcquireRemoveLock(Fdo, irp.cast());
 
     IoSetCompletionRoutine(irp,
                            Some(ClassReleaseQueueCompletion),
@@ -920,7 +914,7 @@ pub unsafe extern "system" fn ClasspRetryRequestDpc(
     KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).Retry.Lock)).cast(), core::ptr::addr_of_mut!(irql));
     {
         let mut now: LARGE_INTEGER = core::mem::zeroed();
-        KeQueryTickCount(core::ptr::addr_of_mut!(now) as *mut i64);
+        KeQueryTickCount((core::ptr::addr_of_mut!(now) as *mut i64).cast());
 
         if (*core::ptr::addr_of!(now.QuadPart)) < (*core::ptr::addr_of!((*fdoData).Retry.Tick.QuadPart)) {
             ClasspRetryDpcTimer(fdoData);
@@ -952,7 +946,7 @@ pub unsafe extern "system" fn ClasspStartIo(
     if (*commonExtension).IsRemoved != 0 {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_DEVICE_DOES_NOT_EXIST;
 
-        ClassAcquireRemoveLock(DeviceObject, ClasspStartIo as PIRP);
+        ClassAcquireRemoveLock(DeviceObject, (ClasspStartIo as PIRP).cast());
 
         ClassReleaseRemoveLock(DeviceObject, Irp);
         ClassCompleteRequest(DeviceObject, Irp, (IO_DISK_INCREMENT) as _);
@@ -1089,7 +1083,7 @@ pub unsafe extern "system" fn ClassDeviceControlDispatch(
     let commonExtension = (*DeviceObject).DeviceExtension as *mut COMMON_DEVICE_EXTENSION;
     let isRemoved: ULONG;
 
-    isRemoved = ClassAcquireRemoveLockEx(DeviceObject, Irp as PVOID, b"class.c\0".as_ptr(), 0);
+    isRemoved = ClassAcquireRemoveLockEx(DeviceObject, Irp as PVOID, (b"class.c\0".as_ptr()).cast(), 0);
     ();
     if isRemoved != 0 {
         ClassReleaseRemoveLock(DeviceObject, Irp);
@@ -1153,7 +1147,7 @@ pub unsafe extern "C" fn ClasspBuildRequestEx(
         (*Srb).Function = (SRB_FUNCTION_EXECUTE_SCSI) as u8;
     }
 
-    SrbSetOriginalRequest(srbHeader as *mut core::ffi::c_void, Irp);
+    SrbSetOriginalRequest(srbHeader as *mut core::ffi::c_void, Irp.cast());
 
     SrbSetDataBuffer(
         (srbHeader).cast(),
@@ -1237,6 +1231,3 @@ pub unsafe fn __cmpxchg(ptr: *mut i32, new: i32, cmp: i32) -> (i32, bool) {
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "system" {
-    fn ClassAcquireRemoveLockEx(DeviceObject: PDEVICE_OBJECT, Tag: PVOID, File: *const u8, Line: ULONG) -> ULONG;
-}

@@ -140,7 +140,7 @@ extern "C" {
     pub fn tolower(c: c_int) -> c_int; // kernel32-rust/src/prelude.rs
     pub fn wcslen(s: *const u16) -> usize; // access-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn GetConsoleMode(hConsoleHandle: HANDLE, lpMode: LPDWORD) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleCtrlHandler(HandlerRoutine: PHANDLER_ROUTINE, Add: BOOL) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleMode(hConsoleHandle: HANDLE, dwMode: DWORD) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs

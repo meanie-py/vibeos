@@ -3,18 +3,43 @@
  * several attribute lists; the child reports which of the three handle values are open in
  * it. The child writes its report to a file the parent then prints: a child's stdout does not
  * reach the hostapps sweep's capture. Usage: inhlist.exe (parent); the child is
- * `inhlist.exe child <report file> <A> <B> <C>`.
+ * `inhlist.exe child <report file> <parent pid> <A> <B> <C>`.
  *
- * Known limit: "open" means the handle VALUE is valid in the child, not that it is the
- * parent's object. Under `list {A}` our child reads C as open, inherit_flag=0: its own startup
- * opened a handle in the slot that inheritance left free (hostapps 20261122-163746-nL4X9i).
- * Windows happens to allocate elsewhere. The handle is not inherited: C is not inheritable in
- * the parent, and an inherited handle keeps HANDLE_FLAG_INHERIT. To make this an identity
- * check, name the events and compare names in the child; that needs a fresh winref run.
+ * "open" means only that the handle VALUE is valid in the child; "same" means it names the
+ * parent's object. The events are named inhlist-<parent pid>-<letter> and the child reads each
+ * handle's object name. The distinction matters: under `list {A}`, our child's own startup
+ * opens a handle in the slot that inheritance left free, so C's value reads as open but not
+ * same (hostapps 20261122-163746-nL4X9i). Windows happens to allocate elsewhere, so the
+ * open column there is an allocator detail; same is what grades inheritance.
  */
 #include <windows.h>
+#include <winternl.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+typedef LONG (NTAPI *NtQueryObject_t)(HANDLE, int, PVOID, ULONG, PULONG);
+
+/* Whether `h` is the event the parent named inhlist-<pid>-<letter>. The full name carries a
+ * session-dependent BaseNamedObjects prefix, so compare the final component only. */
+static int same_object(HANDLE h, const wchar_t *want)
+{
+    static NtQueryObject_t query;
+    union { UNICODE_STRING name; BYTE raw[1024]; } info;
+    if (!query)
+        query = (NtQueryObject_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryObject");
+    if (!query || query(h, 1 /* ObjectNameInformation */, &info, sizeof(info), NULL) < 0 ||
+        !info.name.Buffer)
+        return 0;
+    size_t len = info.name.Length / sizeof(WCHAR), wlen = wcslen(want);
+    return len > wlen && info.name.Buffer[len - wlen - 1] == L'\\' &&
+           !wcsncmp(info.name.Buffer + len - wlen, want, wlen);
+}
+
+static void event_name(wchar_t *buf, size_t cch, DWORD pid, int i)
+{
+    _snwprintf(buf, cch, L"inhlist-%lu-%c", (unsigned long)pid, "ABC"[i]);
+    buf[cch - 1] = 0;
+}
 
 static void child(int argc, wchar_t **argv)
 {
@@ -23,14 +48,18 @@ static void child(int argc, wchar_t **argv)
     int n = 0;
     /* Check every handle BEFORE opening the report file: the file's handle takes the lowest
      * free slot, which can be a value under test that was not inherited. */
-    for (int i = 0; i < 3 && i + 3 < argc; i++, n++) {
-        HANDLE h = (HANDLE)(ULONG_PTR)wcstoul(argv[i + 3], NULL, 16);
+    DWORD pid = argc > 3 ? wcstoul(argv[3], NULL, 10) : 0;
+    for (int i = 0; i < 3 && i + 4 < argc; i++, n++) {
+        HANDLE h = (HANDLE)(ULONG_PTR)wcstoul(argv[i + 4], NULL, 16);
+        wchar_t want[64];
+        event_name(want, 64, pid, i);
         DWORD flags = 0;
         BOOL open = GetHandleInformation(h, &flags);
         /* An inherited event must be the same object: the parent signalled A and B. */
         DWORD wait = open ? WaitForSingleObject(h, 0) : WAIT_FAILED;
-        _snprintf(lines[i], sizeof(lines[i]), "  child %s open=%d inherit_flag=%d signalled=%d\n",
-                  name[i], open, open && (flags & HANDLE_FLAG_INHERIT) != 0, wait == WAIT_OBJECT_0);
+        _snprintf(lines[i], sizeof(lines[i]), "  child %s open=%d inherit_flag=%d signalled=%d same=%d\n",
+                  name[i], open, open && (flags & HANDLE_FLAG_INHERIT) != 0, wait == WAIT_OBJECT_0,
+                  open && same_object(h, want));
     }
     FILE *out = _wfopen(argv[2], L"w");
     if (!out)
@@ -51,7 +80,8 @@ static void run(const char *tag, BOOL inherit, HANDLE *list, int n, HANDLE a, HA
     GetTempPathW(MAX_PATH, report);
     lstrcatW(report, L"inhlist.out");
     DeleteFileW(report);
-    _snwprintf(cmd, 3 * MAX_PATH, L"\"%ls\" child \"%ls\" %lx %lx %lx", self, report,
+    _snwprintf(cmd, 3 * MAX_PATH, L"\"%ls\" child \"%ls\" %lu %lx %lx %lx", self, report,
+               (unsigned long)GetCurrentProcessId(),
                (unsigned long)(ULONG_PTR)a, (unsigned long)(ULONG_PTR)b, (unsigned long)(ULONG_PTR)c);
     if (list) {
         InitializeProcThreadAttributeList(NULL, 1, 0, &size);
@@ -96,9 +126,12 @@ int wmain(int argc, wchar_t **argv)
         return 0;
     }
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
-    HANDLE a = CreateEventW(&sa, TRUE, TRUE, NULL);
-    HANDLE b = CreateEventW(&sa, TRUE, TRUE, NULL);
-    HANDLE c = CreateEventW(NULL, TRUE, TRUE, NULL);
+    wchar_t names[3][64];
+    for (int i = 0; i < 3; i++)
+        event_name(names[i], 64, GetCurrentProcessId(), i);
+    HANDLE a = CreateEventW(&sa, TRUE, TRUE, names[0]);
+    HANDLE b = CreateEventW(&sa, TRUE, TRUE, names[1]);
+    HANDLE c = CreateEventW(NULL, TRUE, TRUE, names[2]);
     HANDLE onlyA[1] = { a }, withC[2] = { a, c }, dup[2] = { a, a };
     run("inherit, no list", TRUE, NULL, 0, a, b, c);
     run("inherit, list {A}", TRUE, onlyA, 1, a, b, c);

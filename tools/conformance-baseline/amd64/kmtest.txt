@@ -241,7 +241,8 @@ KeSpinLock OK pass=155 fail=0 skip=0 exit=0
 KeTimer OK pass=54 fail=0 skip=0 exit=0
 MmMapIoSpaceEx OK pass=10 fail=0 skip=0 exit=0
 MmMapLockedPagesSpecifyCache OK pass=16743 fail=0 skip=0 exit=0
-MmMdl OK pass=712 fail=0 skip=0 exit=0
+MmMdl OK pass=718 fail=0 skip=0 exit=0
+    count-varies: MmAllocatePagesForMdl-until-exhausted (each success is +2 passes, so the count measures free RAM; 712/718/724 on amd64 smp2)
 MmReservedMapping OK pass=84 fail=0 skip=22 exit=0
 MmReservedMappingFixed OK pass=84 fail=0 skip=22 exit=0
 MmSection OK pass=250 fail=4 skip=12 exit=0

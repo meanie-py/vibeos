@@ -24,6 +24,7 @@ use crate::shims::*;
 use ntkrnl_sys::driver_ddk::{DbgPrint};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::srblib::{SrbGetDataBuffer, SrbGetDataTransferLength, SrbGetOriginalRequest, SrbGetSenseInfoBuffer, SrbGetSenseInfoBufferLength, SrbGetSystemStatus};
+use crate::ddk_shims::{ScsiGetSenseKeyAndCodes};
 
 // ---- local struct definitions (from debug.h, not in generated types) ----
 #[repr(C)]
@@ -98,18 +99,10 @@ pub unsafe extern "C" fn ClasspInitializeDebugGlobals() {
     let initializing_ptr = core::ptr::addr_of_mut!(ClasspnpGlobals.Initializing);
     let cmp_result: i32;
 
-    // InterlockedCompareExchange(Initializing, 1, 0) — one-time init guard.
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        core::arch::asm!(
-            "lock cmpxchg [{dest}], {src}",
-            dest = in(reg) initializing_ptr,
-            src = in(reg) 1i32,
-            inout("eax") 0i32 => cmp_result,
-            options(nostack, preserves_flags)
-        );
-    }
-    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    // InterlockedCompareExchange(Initializing, 1, 0) — one-time init guard. On every arch:
+    // the x86 inline asm this replaces named a 64-bit register for the i32 on amd64
+    // (`lock cmpxchg [m], rcx`: an 8-byte compare-and-store into a 4-byte LONG, clobbering
+    // the next field) and claimed preserves_flags across cmpxchg, which sets ZF.
     {
         let atomic = &*(initializing_ptr as *const core::sync::atomic::AtomicI32);
         cmp_result = match atomic.compare_exchange(
@@ -135,18 +128,8 @@ pub unsafe extern "C" fn ClasspInitializeDebugGlobals() {
         ClasspnpGlobals.UseBufferedDebugPrint = 0u32;
         KeReleaseSpinLock(core::ptr::addr_of_mut!(ClasspnpGlobals.SpinLock), irql);
 
-        // InterlockedExchange(Initialized, 1)
+        // InterlockedExchange(Initialized, 1) -- atomic on every arch (same 8-byte xchg bug).
         let initialized_ptr = core::ptr::addr_of_mut!(ClasspnpGlobals.Initialized);
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        {
-            core::arch::asm!(
-                "lock xchg [{dest}], {src}",
-                dest = in(reg) initialized_ptr,
-                src = inout(reg) 1i32 => _,
-                options(nostack, preserves_flags)
-            );
-        }
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
         {
             (&*(initialized_ptr as *const core::sync::atomic::AtomicI32))
                 .swap(1, core::sync::atomic::Ordering::SeqCst);
@@ -266,7 +249,6 @@ pub unsafe extern "C" fn DbgCheckReturnedPkt(Pkt: *mut TRANSFER_PACKET) {
         {
             // Loud numeric twin of the (arg-less) TracePrint below: the stub only
             // prints the format string, which localizes but doesn't identify the op.
-            unsafe extern "C" { fn DbgPrint(Format: *const i8, ...) -> u32; }
             let cdb = crate::ddk_shims::SrbGetCdb(((*Pkt).Srb).cast());
             DbgPrint(
                 c"[CLASSPNP] pkt FAIL op=0x%02x srbstat=0x%02x irpstat=0x%x\n".as_ptr(),
@@ -379,7 +361,7 @@ pub unsafe extern "C" fn DbgLogSendPacket(Pkt: *mut TRANSFER_PACKET) {
         }
     }
 
-    KeQueryTickCount(&raw mut (*Pkt).DbgTimeSent as *mut i64);
+    KeQueryTickCount((&raw mut (*Pkt).DbgTimeSent as *mut i64).cast());
     (*Pkt).DbgTimeReturned.QuadPart = 0;
 
     KeAcquireSpinLock((&raw mut (*fdoData).SpinLock).cast(), &raw mut oldIrql);
@@ -395,7 +377,7 @@ pub unsafe extern "C" fn DbgLogReturnPacket(Pkt: *mut TRANSFER_PACKET) {
     let fdoData = (*fdoExt).PrivateFdoData;
     let mut oldIrql: KIRQL = 0;
 
-    KeQueryTickCount(core::ptr::addr_of_mut!((*Pkt).DbgTimeReturned.QuadPart));
+    KeQueryTickCount((core::ptr::addr_of_mut!((*Pkt).DbgTimeReturned.QuadPart)).cast());
 
     KeAcquireSpinLock((core::ptr::addr_of_mut!((*fdoData).SpinLock)).cast(), core::ptr::addr_of_mut!(oldIrql));
     let idx = (*fdoData).DbgPacketLogNextIndex as usize;
@@ -483,7 +465,7 @@ pub unsafe extern "C" fn SnapDiskStartup() {
     index = index & ((NUMBER_OF_DISK_SPINUP_TRACES - 1) as ULONG);
     entry = &raw mut DiskSpinupTraces[index as usize];
 
-    KeQueryTickCount(&raw mut spin_up_time.QuadPart as *mut i64);
+    KeQueryTickCount((&raw mut spin_up_time.QuadPart as *mut i64).cast());
     spin_up_time.QuadPart =
         (spin_up_time.QuadPart as i64 * KeQueryTimeIncrement() as i64) / (10000000i64);
 
@@ -648,22 +630,6 @@ pub unsafe fn DbgGetAdditionalSenseCodeQualifierStr(srb: PSTORAGE_REQUEST_BLOCK_
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-}
-extern "system" {
-    pub fn ScsiGetSenseKeyAndCodes(
-        SenseBuffer: PVOID,
-        SenseBufferLength: UCHAR,
-        Options: ULONG,
-        SenseKey: *mut UCHAR,
-        AdditionalSenseCode: *mut UCHAR,
-        AdditionalSenseCodeQualifier: *mut UCHAR,
-    ) -> BOOLEAN;
-}
 
 
 // ---- export decls forced to stdcall (real kernel export CC) ----
-extern "system" {
-    pub fn KeQueryTickCount(TickCount: *mut i64);
-}
