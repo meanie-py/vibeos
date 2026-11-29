@@ -47,3 +47,4 @@ pub mod tokenadj;
 pub mod tokencls;
 pub mod tokenlif;
 pub mod inlines;
+pub mod integrity;
