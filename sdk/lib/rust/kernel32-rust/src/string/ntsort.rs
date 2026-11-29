@@ -1,4 +1,11 @@
-//! NT collation for CompareString over the shipped `sortkey.nls` + `sorttbls.nls`.
+//! NT collation for CompareString and LCMAP_SORTKEY.
+//!
+//! When `sortdefault.nls` (Windows-10 weights, `tools/codegen sortdefault`) loads, both are
+//! done by `nlssort-rust`, a port of Wine's kernelbase get_sortkey/compare_string, which
+//! handles what the walker below does not: ideographs, kana extra weights, Jamo
+//! composition, SORT_DIGITSASNUMBERS, and three-byte CJK weights. Everything else in this
+//! file is the fallback over XP's `sortkey.nls` + `sorttbls.nls`, used when it is missing
+//! or malformed (logged).
 //!
 //! The kernel32 C (and its first Rust port) compared through old Wine's
 //! `collation_table`, which gives `í` exactly the weights of `i`: the table was
@@ -85,19 +92,10 @@ const MAX_LOCALES: usize = 64;
 const MAX_REVERSE: usize = 16;
 
 struct Tables {
-    /// Windows-10 tables from sortdefault.nls (`w10_*` below) instead of XP's
-    /// sortkey.nls + sorttbls.nls. Same key array either way.
-    w10: bool,
-    w10_base: *const u8,
-    w10_len: usize,
-    w10_guids: usize,
-    w10_n_guids: usize,
-    w10_names: usize,
-    w10_n_names: usize,
-    /// MULTIPLEWEIGHTS: script-member ranges [first, first + count) whose primary weight is
-    /// three bytes (SM, AW, DW): ideographs and the private use area. None in XP's tables.
-    multi: [(u8, u8); 4],
-    n_multi: usize,
+    /// Windows-10 tables from sortdefault.nls, keyed and compared by nlssort-rust (a port
+    /// of Wine's kernelbase); everything below `keys` is then unused. None: XP's
+    /// sortkey.nls + sorttbls.nls, walked by this module.
+    nls: Option<nlssort_rust::Nls<'static>>,
     keys: *const u8,  // the 64K key array (sortkey.nls past its DWORD header)
     tbls: *const u8,  // sorttbls.nls
     tbls_len: usize,
@@ -295,66 +293,38 @@ unsafe fn parse_sorttbls(t: &mut Tables) -> bool {
 /// sorting-weight table; the layout is documented in
 /// tools/vibeos-codegen/src/sortdefault.rs. Every offset and count is checked against the
 /// file size here, so a short or foreign file is refused, not trusted.
-const W10_MAGIC: u32 = u32::from_le_bytes(*b"SORT");
-const W10_LAYOUT: u32 = 1;
-const W10_GUID_RECORD: usize = 16 + 4 * 5 + 8 * 7;
-const W10_NAME_RECORD: usize = 24;
-const W10_FLAG_REVERSE_DIACRITICS: u32 = 0x1;
-
+/// sortdefault.nls (tools/codegen sortdefault): validated by nlssort-rust, which owns its
+/// layout. The 64K key array (header field 15) has sortkey.nls's byte order, so
+/// [`nonspace`] reads it the same way for either table set.
 unsafe fn parse_sortdefault(t: &mut Tables, p: *const u8, len: usize) -> bool {
-    if len < 17 * 4 || rd32(p, 0) != W10_MAGIC || rd32(p, 4) != W10_LAYOUT || rd32(p, 64) as usize != len {
-        return false;
-    }
-    let field = |i: usize| rd32(p, i * 4) as usize;
-    let (n_guids, guids, n_names, names) = (field(3), field(4), field(5), field(6));
-    let (n_exp, exp, keys) = (field(7), field(8), field(15));
-    let (n_multi, multi) = (field(11), field(12));
-    let fits = |off: usize, n: usize, size: usize| n.checked_mul(size).and_then(|b| off.checked_add(b)).is_some_and(|e| e <= len);
-    if !fits(keys, 0x10000, 4) || !fits(guids, n_guids, W10_GUID_RECORD) || !fits(names, n_names, W10_NAME_RECORD) || !fits(exp, n_exp, 8) {
-        return false;
-    }
-    if n_multi > t.multi.len() || !fits(multi, n_multi, 4) {
-        return false;
-    }
-    for g in 0..n_guids {
-        let r = guids + g * W10_GUID_RECORD;
-        if !fits(rd32(p, r + 20) as usize, rd32(p, r + 24) as usize, 8) || !fits(rd32(p, r + 28) as usize, rd32(p, r + 32) as usize, 8) {
-            return false;
-        }
-        for k in 2..=8usize {
-            let c = r + 36 + (k - 2) * 8;
-            if !fits(rd32(p, c) as usize, rd32(p, c + 4) as usize, w10_comp_size(k)) {
-                return false;
-            }
-        }
-    }
-    t.w10 = true;
-    t.w10_base = p;
-    t.w10_len = len;
-    t.w10_guids = guids;
-    t.w10_n_guids = n_guids;
-    t.w10_names = names;
-    t.w10_n_names = n_names;
-    t.keys = p.add(keys);
-    t.expansion = exp;
-    t.n_expansion = n_exp as u32;
-    for i in 0..n_multi {
-        t.multi[i] = (*p.add(multi + i * 4), *p.add(multi + i * 4 + 1));
-    }
-    t.n_multi = n_multi;
+    let bytes: &'static [u8] = core::slice::from_raw_parts(p, len);
+    let Some(nls) = nlssort_rust::Nls::parse(bytes) else { return false };
+    t.keys = p.add(rd32(p, 15 * 4) as usize);
+    core::ptr::write(&mut t.nls, Some(nls));
     true
 }
 
-impl Tables {
-    /// Whether script member `sm` has a three-byte primary weight.
-    fn multi_weight(&self, sm: u8) -> bool {
-        self.multi[..self.n_multi].iter().any(|&(first, n)| sm >= first && (sm as u16) < first as u16 + n as u16)
+/// The process heap, for nlssort-rust's key buffers past their inline space.
+struct ProcessHeap;
+impl nlssort_rust::Heap for ProcessHeap {
+    unsafe fn alloc(&self, n: usize) -> *mut u8 {
+        crate::string::nls_subst::HeapAlloc(crate::client::heapmem::GetProcessHeap(), 0, n) as *mut u8
+    }
+    unsafe fn free(&self, p: *mut u8) {
+        crate::string::nls_subst::HeapFree(crate::client::heapmem::GetProcessHeap(), 0, p as LPVOID);
     }
 }
 
-/// Bytes per compression entry of `k` code points: k WORDs padded to a DWORD, then a key.
-fn w10_comp_size(k: usize) -> usize {
-    (2 * k + 3) / 4 * 4 + 4
+const ERROR_NOT_ENOUGH_MEMORY: DWORD = 8;
+const ERROR_INSUFFICIENT_BUFFER: DWORD = 122;
+
+/// The Windows-10 sort for `lcid`, by its locale name (nlssort-rust falls back to the
+/// parent name, then the default table).
+unsafe fn w10_sort(nls: &nlssort_rust::Nls<'static>, lcid: LCID) -> nlssort_rust::Sort<'static> {
+    let mut name = [0u16; 86];
+    let n = LCIDToLocaleName(lcid, name.as_mut_ptr(), name.len() as i32, 0x0800_0000 /* LOCALE_ALLOW_NEUTRAL_NAMES */);
+    let len = if n > 1 { n as usize - 1 } else { 0 };
+    nls.sort_for_name(&name[..len])
 }
 
 unsafe fn load() -> Option<*const Tables> {
@@ -364,12 +334,14 @@ unsafe fn load() -> Option<*const Tables> {
     ];
     let t = (*core::ptr::addr_of_mut!(TABLES_STORE)).as_mut_ptr();
     core::ptr::write_bytes(t as *mut u8, 0, core::mem::size_of::<Tables>());
+    core::ptr::write(core::ptr::addr_of_mut!((*t).nls), None);
     if let Some((base, size)) = map_system_file(&sortdefault) {
         if parse_sortdefault(&mut *t, base, size as usize) {
             return Some(t);
         }
         ERR!("sortdefault.nls is malformed: using the XP sortkey.nls/sorttbls.nls tables\n");
         core::ptr::write_bytes(t as *mut u8, 0, core::mem::size_of::<Tables>());
+        core::ptr::write(core::ptr::addr_of_mut!((*t).nls), None);
     }
     load_xp(t)
 }
@@ -445,54 +417,14 @@ struct Locale<'a> {
     reverse: bool,
     comp: Option<LocaleSlice>,
     exc: Option<LocaleSlice>,
-    /// Windows-10 tables: the sort GUID record of this locale, if it has one.
-    w10_guid: Option<usize>,
 }
 
 extern "system" {
     fn LCIDToLocaleName(Locale: LCID, lpName: *mut u16, cchName: i32, dwFlags: DWORD) -> i32;
 }
 
-/// The sortdefault.nls GUID record for `lcid`: its locale name, else its parent's
-/// ("fr-CA" -> "fr"), compared ASCII-case-insensitively against the name table.
-unsafe fn w10_guid_for(t: &Tables, lcid: LCID) -> Option<usize> {
-    let mut name = [0u16; 86];
-    let n = LCIDToLocaleName(lcid, name.as_mut_ptr(), name.len() as i32, 0x0800_0000 /* LOCALE_ALLOW_NEUTRAL_NAMES */);
-    if n <= 1 {
-        return None;
-    }
-    let mut len = n as usize - 1;
-    loop {
-        for i in 0..t.w10_n_names {
-            let rec = t.w10_names + i * W10_NAME_RECORD;
-            let mut j = 0usize;
-            while j < len && j < W10_NAME_RECORD - 2 {
-                let c = *t.w10_base.add(rec + j) as u16;
-                if c == 0 || (c | 0x20) != (name[j] | 0x20) {
-                    break;
-                }
-                j += 1;
-            }
-            if j == len && (len == W10_NAME_RECORD - 2 || *t.w10_base.add(rec + len) == 0) {
-                let g = rd16(t.w10_base, rec + W10_NAME_RECORD - 2) as usize;
-                return (g < t.w10_n_guids).then_some(g);
-            }
-        }
-        // Parent locale: drop the last '-' or '_' subtag.
-        match name[..len].iter().rposition(|&c| c == b'-' as u16 || c == b'_' as u16) {
-            Some(cut) if cut > 0 => len = cut,
-            _ => return None,
-        }
-    }
-}
-
 impl<'a> Locale<'a> {
     unsafe fn new(t: &'a Tables, lcid: LCID) -> Locale<'a> {
-        if t.w10 {
-            let g = w10_guid_for(t, lcid);
-            let reverse = g.is_some_and(|g| rd32(t.w10_base, t.w10_guids + g * W10_GUID_RECORD + 16) & W10_FLAG_REVERSE_DIACRITICS != 0);
-            return Locale { t, reverse, comp: None, exc: None, w10_guid: g };
-        }
         let id = lcid & 0x000f_ffff; // LANGID + sort id
         let find = |v: &[LocaleSlice]| v.iter().copied().find(|s| s.lcid == id);
         Locale {
@@ -500,67 +432,12 @@ impl<'a> Locale<'a> {
             reverse: t.reverse[..t.n_reverse].iter().any(|&l| l == id),
             comp: find(&t.comp[..t.n_comp]),
             exc: find(&t.exc[..t.n_exc]),
-            w10_guid: None,
         }
-    }
-
-    /// Windows-10 exception key for `c` (entries sorted by code point).
-    unsafe fn w10_exception(&self, c: u16) -> Option<Key> {
-        let g = self.t.w10_guids + self.w10_guid? * W10_GUID_RECORD;
-        let (off, n) = (rd32(self.t.w10_base, g + 20) as usize, rd32(self.t.w10_base, g + 24) as usize);
-        let (mut lo, mut hi) = (0usize, n);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let cp = rd32(self.t.w10_base, off + mid * 8);
-            if cp == c as u32 {
-                return Some(Key::from(rd32(self.t.w10_base, off + mid * 8 + 4)));
-            }
-            if cp < c as u32 { lo = mid + 1 } else { hi = mid }
-        }
-        None
-    }
-
-    /// Windows-10 compression starting at `s[0]`, longest first (8 down to 2).
-    unsafe fn w10_compression(&self, s: &[u16]) -> Option<(Key, usize)> {
-        let g = self.t.w10_guids + self.w10_guid? * W10_GUID_RECORD;
-        let p = self.t.w10_base;
-        for k in (2..=s.len().min(8)).rev() {
-            let c = g + 36 + (k - 2) * 8;
-            let (off, n) = (rd32(p, c) as usize, rd32(p, c + 4) as usize);
-            let size = w10_comp_size(k);
-            let (mut lo, mut hi) = (0usize, n);
-            while lo < hi {
-                let mid = (lo + hi) / 2;
-                let e = off + mid * size;
-                let mut ord = core::cmp::Ordering::Equal;
-                for i in 0..k {
-                    ord = rd16(p, e + i * 2).cmp(&s[i]);
-                    if ord != core::cmp::Ordering::Equal {
-                        break;
-                    }
-                }
-                match ord {
-                    core::cmp::Ordering::Equal => return Some((Key::from(rd32(p, e + size - 4)), k)),
-                    core::cmp::Ordering::Less => lo = mid + 1,
-                    core::cmp::Ordering::Greater => hi = mid,
-                }
-            }
-        }
-        None
     }
 
     /// The two code points an expansion key stands for.
     unsafe fn expansion(&self, k: Key) -> Option<(u16, u16)> {
         let t = self.t;
-        if t.w10 {
-            // Windows-10 layout: the index is in the high 16 bits (730 entries > AW).
-            let i = k.dw as usize | (k.cw as usize) << 8;
-            if i >= t.n_expansion as usize {
-                return None;
-            }
-            let e = t.expansion + i * 8;
-            return Some((rd16(t.w10_base, e + 2), rd16(t.w10_base, e + 4)));
-        }
         if (k.aw as u32) >= t.n_expansion {
             return None;
         }
@@ -569,12 +446,6 @@ impl<'a> Locale<'a> {
     }
 
     unsafe fn key(&self, c: u16) -> Key {
-        if self.t.w10 {
-            if let Some(k) = self.w10_exception(c) {
-                return k;
-            }
-            return Key::from(rd32(self.t.keys, c as usize * 4));
-        }
         if let Some(s) = self.exc {
             let base = self.t.exc_base + s.off as usize * 2;
             for i in 0..s.n2 as usize {
@@ -589,9 +460,6 @@ impl<'a> Locale<'a> {
 
     /// A compression starting at `s[0]`: (key, units consumed).
     unsafe fn compression(&self, s: &[u16]) -> Option<(Key, usize)> {
-        if self.t.w10 {
-            return self.w10_compression(s);
-        }
         let sl = self.comp?;
         let p = self.t.tbls;
         let base = self.t.comp_base + sl.off as usize * 2;
@@ -726,13 +594,7 @@ impl<'a, 'b> Walker<'a, 'b> {
                 }
             }
             self.pos += 1;
-            // Ideographs and the PUA (MULTIPLEWEIGHTS) carry a three-byte primary: DW is its
-            // third byte, and their diacritic level is the base weight.
-            let mut primary = (k.sm as u32) << 16 | (k.aw as u32) << 8;
-            if self.loc.t.multi_weight(k.sm) {
-                primary |= dw as u32;
-                dw = W_BASE;
-            }
+            let primary = (k.sm as u32) << 16 | (k.aw as u32) << 8;
             return Some(Elem::Weight(primary, dw, k.cw & self.cw_mask));
         }
     }
@@ -796,39 +658,58 @@ unsafe fn level(
     }
 }
 
+/// GetNLSVersionEx's (version, sort GUID bytes) for `lcid`; None without sortdefault.nls.
+pub unsafe fn nt_sort_version(lcid: LCID) -> Option<(u32, [u8; 16])> {
+    let nls = tables()?.nls.as_ref()?;
+    Some((nls.version(), w10_sort(nls, lcid).guid()))
+}
+
+/// Whether `guid` names a sort CompareString can use (IsValidNLSVersion). Only GUID_NULL
+/// passes the caller's own check on the XP fallback tables, which have no GUIDs.
+pub unsafe fn nt_has_sort_guid(guid: &[u8; 16]) -> bool {
+    tables().and_then(|t| t.nls.as_ref()).is_some_and(|nls| nls.has_guid(guid))
+}
+
 /// NT-order compare of two counted strings. None when the tables are not
 /// available (the caller then uses the legacy comparator).
-pub unsafe fn nt_compare_string(lcid: LCID, flags: DWORD, s1: &[u16], s2: &[u16]) -> Option<i32> {
+pub unsafe fn nt_compare_string(lcid: LCID, flags: DWORD, s1: &[u16], s2: &[u16]) -> Option<Result<i32, DWORD>> {
     let t = tables()?;
+    if let Some(nls) = &t.nls {
+        return Some(w10_sort(nls, lcid).compare(&ProcessHeap, flags, s1, s2).map_err(|_| ERROR_NOT_ENOUGH_MEMORY));
+    }
+    Some(Ok(xp_compare_string(t, lcid, flags, s1, s2)))
+}
+
+unsafe fn xp_compare_string(t: &Tables, lcid: LCID, flags: DWORD, s1: &[u16], s2: &[u16]) -> i32 {
     let loc = Locale::new(t, lcid);
 
     let r = level(&loc, s1, s2, flags, |w| w.0, false, false);
     if r != 0 {
-        return Some(r);
+        return r;
     }
     // LINGUISTIC_IGNOREDIACRITIC (Vista) ignores the same diacritic level.
     if flags & (NORM_IGNORENONSPACE | LINGUISTIC_IGNOREDIACRITIC) as DWORD == 0 {
         let r = level(&loc, s1, s2, flags, |w| w.1 as u32, loc.reverse, true);
         if r != 0 {
-            return Some(r);
+            return r;
         }
     }
     let r = level(&loc, s1, s2, flags, |w| w.2 as u32, false, false);
     if r != 0 {
-        return Some(r);
+        return r;
     }
 
     let mut a = Walker::new(&loc, s1, flags, false);
     let mut b = Walker::new(&loc, s2, flags, false);
     loop {
         match (a.next_special(), b.next_special()) {
-            (None, None) => return Some(0),
-            (None, Some(_)) => return Some(-1),
-            (Some(_), None) => return Some(1),
+            (None, None) => return 0,
+            (None, Some(_)) => return -1,
+            (Some(_), None) => return 1,
             (Some(x), Some(y)) => {
                 let r = ord(x, y);
                 if r != 0 {
-                    return Some(r);
+                    return r;
                 }
             }
         }
@@ -875,12 +756,8 @@ unsafe fn write_sort_key(loc: &Locale, flags: DWORD, s: &[u16], w: &mut KeyWrite
     let mut last_cw = 0usize;
     let mut it = Walker::new(loc, s, flags, true);
     while let Some((p, d, c)) = it.next_weight() {
-        let sm = (p >> 16) as u8;
-        w.put(sm);
+        w.put((p >> 16) as u8);
         w.put((p >> 8) as u8);
-        if loc.t.multi_weight(sm) {
-            w.put(p as u8);
-        }
         count += 1;
         if d != W_BASE {
             last_dw = count;
@@ -963,8 +840,15 @@ unsafe fn write_sort_key(loc: &Locale, flags: DWORD, s: &[u16], w: &mut KeyWrite
 /// bytes; dstlen == 0 asks for the size. A buffer too small for the whole key gets the
 /// sections that fit, cut just after a separator, and Err (ERROR_INSUFFICIENT_BUFFER), as
 /// Windows fills it. None when the tables are not available.
-pub unsafe fn nt_sort_key(lcid: LCID, flags: DWORD, s: &[u16], dst: *mut u8, dstlen: usize) -> Option<Result<usize, ()>> {
+pub unsafe fn nt_sort_key(lcid: LCID, flags: DWORD, s: &[u16], dst: *mut u8, dstlen: usize) -> Option<Result<usize, DWORD>> {
     let t = tables()?;
+    if let Some(nls) = &t.nls {
+        let out: &mut [u8] = if dst.is_null() || dstlen == 0 { &mut [] } else { core::slice::from_raw_parts_mut(dst, dstlen) };
+        return Some(w10_sort(nls, lcid).sort_key(&ProcessHeap, flags, s, out).map_err(|e| match e {
+            nlssort_rust::Error::InsufficientBuffer => ERROR_INSUFFICIENT_BUFFER,
+            nlssort_rust::Error::NoMemory => ERROR_NOT_ENOUGH_MEMORY,
+        }));
+    }
     let loc = Locale::new(t, lcid);
     let mut measure = KeyWriter { dst, limit: 0, n: 0, seps: [0; 4], n_seps: 0 };
     write_sort_key(&loc, flags, s, &mut measure);
@@ -979,7 +863,7 @@ pub unsafe fn nt_sort_key(lcid: LCID, flags: DWORD, s: &[u16], dst: *mut u8, dst
     };
     let mut out = KeyWriter { dst, limit, n: 0, seps: [0; 4], n_seps: 0 };
     write_sort_key(&loc, flags, s, &mut out);
-    Some(if size <= dstlen { Ok(size) } else { Err(()) })
+    Some(if size <= dstlen { Ok(size) } else { Err(ERROR_INSUFFICIENT_BUFFER) })
 }
 
 /// What LCMapString(NORM_IGNORENONSPACE) does with one UTF-16 unit.
