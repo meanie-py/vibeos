@@ -15,6 +15,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 use ntkrnl_sys::ddk;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 /// Physical address of the XSDT, recorded by HalInitSystem phase 0 while the
 /// loader block is at hand; 0 = the loader found no ACPI.
@@ -604,9 +605,6 @@ fn device_ids_in(aml: &[u8], mut f: impl FnMut(&[u8], &[u8])) {
 /// Print every device the firmware's DSDT and SSDTs declare, so a new board's
 /// inventory is one boot log away: `[ACPI] DSDT XHC0 _HID PNP0D10`.
 pub(crate) unsafe fn log_device_ids() {
-    extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> u32;
-    }
     let xsdt = XSDT_PA.load(Ordering::Relaxed);
     if xsdt == 0 {
         return;
@@ -616,7 +614,7 @@ pub(crate) unsafe fn log_device_ids() {
         n[..name.len().min(4)].copy_from_slice(&name[..name.len().min(4)]);
         let mut i = [0u8; 17];
         i[..id.len().min(16)].copy_from_slice(&id[..id.len().min(16)]);
-        DbgPrint(b"[ACPI] %s %s _HID %s\n\0".as_ptr(), table.as_ptr(), n.as_ptr(), i.as_ptr());
+        DbgPrint((b"[ACPI] %s %s _HID %s\n\0".as_ptr()).cast(), table.as_ptr(), n.as_ptr(), i.as_ptr());
     };
     let mut dsdt_pa = 0u64;
     for_each_table(xsdt, |sig, t, len| {

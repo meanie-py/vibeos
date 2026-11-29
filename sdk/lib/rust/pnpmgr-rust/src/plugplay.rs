@@ -70,6 +70,7 @@ use ntkrnl_sys::ddk::{
 
 use ntkrnl_sys::probe::*;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
+use ntkrnl_sys::ddk::{RtlDuplicateUnicodeString, RtlEqualUnicodeString};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -98,10 +99,8 @@ extern "C" {
 extern "system" {
     static mut SeTcbPrivilege: LUID;
     fn SeSinglePrivilegeCheck(PrivilegeValue: LUID, PreviousMode: KPROCESSOR_MODE) -> BOOLEAN;
-    fn RtlDuplicateUnicodeString(Flags: ULONG, SourceString: PUNICODE_STRING, DestinationString: PUNICODE_STRING) -> NTSTATUS;
     fn IopInitiatePnpIrp(DeviceObject: PDEVICE_OBJECT, IoStatusBlock: *mut _IO_STATUS_BLOCK, MinorFunction: UCHAR, Stack: *mut _IO_STACK_LOCATION) -> NTSTATUS;
     fn IoGetDeviceProperty(DeviceObject: PDEVICE_OBJECT, DeviceProperty: DEVICE_REGISTRY_PROPERTY, BufferLength: ULONG, PropertyBuffer: PVOID, ResultLength: *mut ULONG) -> NTSTATUS;
-    fn RtlEqualUnicodeString(String1: PUNICODE_STRING, String2: PUNICODE_STRING, CaseInSensitive: BOOLEAN) -> BOOLEAN;
     fn RtlInitUnicodeString(DestinationString: PUNICODE_STRING, SourceString: *const u16);
     fn ZwClose(Handle: HANDLE) -> NTSTATUS;
     fn KeGetPreviousMode() -> KPROCESSOR_MODE;

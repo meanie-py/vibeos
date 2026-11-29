@@ -15,6 +15,7 @@
 #![allow(non_snake_case, non_upper_case_globals, dead_code, unused_unsafe, unused_imports)]
 
 use ntkrnl_sys::ddk::{KeSetTimeIncrement};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 use ntkrnl_sys::hal_ddk::{
     CLOCK_LEVEL, HalBeginSystemInterrupt,
     HalpAcquireCmosSpinLock, HalpReadCmos, HalpReleaseCmosSpinLock, HalpWriteCmos,
@@ -72,9 +73,6 @@ unsafe extern "system" {
 }
 
 // variadic — cdecl on all arches (never stdcall)
-extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 // KiEndInterrupt is FORCEINLINE in internal/amd64/ke.h. Its ASSERT checks the
 // marker the entry paths below stamp into ErrorCode (print-and-continue, as the C).

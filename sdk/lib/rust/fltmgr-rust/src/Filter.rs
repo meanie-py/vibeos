@@ -17,21 +17,16 @@ use ntkrnl_sys::ddk::{
 };
 // spec-exported in-crate Flt* defs (extern "system"); import the real defs.
 use crate::Object::{FltObjectReference, FltObjectDereference};
+use crate::Object::{FltpExInitializeRundownProtection, FltpExRundownCompleted, FltpObjectRundownWait};
 
 // crate-internal Fltp* helpers: defined `extern "C"` in their modules; the decl
 // and def agree on cdecl, so they resolve in-crate on all arches. DbgPrint is the
 // variadic cdecl ntoskrnl export (left extern "C").
-extern "system" {
-    // Object.rs defines FltpObjectRundownWait extern "system" (§9.30)
-    fn FltpObjectRundownWait(RundownRef: *mut core::ffi::c_void) -> u32;
-}
 extern "C" {
     fn DbgPrint(Format: PCSTR, ...) -> u32;
     fn FltpOpenFilterServicesKey( Filter: PFLT_FILTER, DesiredAccess: ACCESS_MASK, KeyName: PUNICODE_STRING, RootHandle: *mut HANDLE, ) -> NTSTATUS;
     fn FltpReadRegistryValue( KeyHandle: HANDLE, ValueName: PUNICODE_STRING, Type: ULONG, Data: PVOID, DataSize: ULONG, BytesRequired: *mut ULONG, ) -> NTSTATUS;
 
-    fn FltpExRundownCompleted(RundownRef: *mut core::ffi::c_void) -> u8;
-    fn FltpExInitializeRundownProtection(RunRef: PVOID);
     fn FltpRegisterContexts( Filter: PFLT_FILTER, Contexts: *const FLT_CONTEXT_REGISTRATION, ) -> NTSTATUS;
 }
 
@@ -208,7 +203,7 @@ pub unsafe extern "system" fn FltRegisterFilter(
     /* Initialize the base object data */
     (*Filter).Base.Flags = FLT_OBFL_TYPE_FILTER;
     (*Filter).Base.PointerCount = 1;
-    FltpExInitializeRundownProtection(core::ptr::addr_of_mut!((*Filter).Base.RundownRef) as PVOID);
+    FltpExInitializeRundownProtection((core::ptr::addr_of_mut!((*Filter).Base.RundownRef) as PVOID).cast());
     FltObjectReference(core::ptr::addr_of_mut!((*Filter).Base) as PVOID);
 
     /* Set the callback addresses */
@@ -409,13 +404,13 @@ pub unsafe extern "system" fn FltUnregisterFilter(Filter: PFLT_FILTER) {
     FltObjectDereference(core::ptr::addr_of_mut!((*Filter).Base) as PVOID);
 
     /* Wait until we're sure nothing is using the filter */
-    FltpObjectRundownWait(core::ptr::addr_of_mut!((*Filter).Base.RundownRef) as *mut core::ffi::c_void);
+    FltpObjectRundownWait((core::ptr::addr_of_mut!((*Filter).Base.RundownRef) as *mut core::ffi::c_void).cast());
 
     /* Delete the instance list lock */
     ExDeleteResourceLite(core::ptr::addr_of_mut!((*Filter).InstanceList.rLock));
 
     /* We're finished cleaning up now */
-    FltpExRundownCompleted(core::ptr::addr_of_mut!((*Filter).Base.RundownRef) as *mut core::ffi::c_void);
+    FltpExRundownCompleted((core::ptr::addr_of_mut!((*Filter).Base.RundownRef) as *mut core::ffi::c_void).cast());
 
     /* Hand the memory back */
     ExFreePoolWithTag(Filter as PVOID, FM_TAG_FILTER);

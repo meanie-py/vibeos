@@ -125,11 +125,11 @@ pub fn function_pa(w: &Window, bus: u8, slot: u32) -> u64 {
 #[cfg(target_arch = "aarch64")]
 mod live {
     use super::*;
+    // Inside `live`: the standalone firmware-table test (tools/test_arm64_firmware_tables.py)
+    // compiles this file without ntkrnl-sys and never sees this module.
+    use ntkrnl_sys::driver_ddk::DbgPrint;
     use crate::arm64::acpi::{for_each_table, map_table, rd, unmap_table, XSDT_PA};
 
-    unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> u32;
-    }
 
     unsafe extern "system" {
         /// ntoskrnl tripwire.rs: is this exact tripwire token set for this boot?
@@ -194,7 +194,7 @@ mod live {
             for_each_table(xsdt, |sig, t, len| {
                 if sig[0] == 0 {
                     let oem = rd::<[u8; 6]>(t, 10);
-                    DbgPrint(b"[HAL] PCI: blank-signature table, len %u, OEM %c%c%c%c%c%c\n\0".as_ptr(), len as u32,
+                    DbgPrint((b"[HAL] PCI: blank-signature table, len %u, OEM %c%c%c%c%c%c\n\0".as_ptr()).cast(), len as u32,
                         oem[0] as u32, oem[1] as u32, oem[2] as u32, oem[3] as u32, oem[4] as u32, oem[5] as u32);
                 }
                 if sig == b"MCFG" && mcfg.is_none() {
@@ -207,7 +207,7 @@ mod live {
                 *windows = found;
                 for w in found.iter().flatten() {
                     DbgPrint(
-                        b"[HAL] PCI: segment %u buses %u-%u, ECAM at %p (MCFG)\n\0".as_ptr(),
+                        (b"[HAL] PCI: segment %u buses %u-%u, ECAM at %p (MCFG)\n\0".as_ptr()).cast(),
                         w.segment as u32,
                         w.start as u32,
                         w.end as u32,
@@ -215,14 +215,14 @@ mod live {
                     );
                 }
                 if n == 0 {
-                    DbgPrint(b"[HAL] PCI: the MCFG lists no usable ECAM window\n\0".as_ptr());
+                    DbgPrint((b"[HAL] PCI: the MCFG lists no usable ECAM window\n\0".as_ptr()).cast());
                 }
             }
             Some(None) => {
-                DbgPrint(b"[HAL] PCI: the MCFG is quirked or damaged - no ECAM config space\n\0".as_ptr());
+                DbgPrint((b"[HAL] PCI: the MCFG is quirked or damaged - no ECAM config space\n\0".as_ptr()).cast());
             }
             None if !is_qemu(xsdt) => {
-                DbgPrint(b"[HAL] PCI: no MCFG - no ECAM config space\n\0".as_ptr());
+                DbgPrint((b"[HAL] PCI: no MCFG - no ECAM config space\n\0".as_ptr()).cast());
             }
             None => {
                 for w in [QEMU_HIGH, QEMU_LOW] {
@@ -233,7 +233,7 @@ mod live {
                     if core::ptr::read_volatile(va as *const u32) & 0xFFFF != 0xFFFF {
                         (*windows)[0] = Some(w);
                         BUSES[0][0].store(va, Ordering::Release);
-                        DbgPrint(b"[HAL] PCI: no MCFG; QEMU's ECAM at %p answered\n\0".as_ptr(), w.base as ddk::PVOID);
+                        DbgPrint((b"[HAL] PCI: no MCFG; QEMU's ECAM at %p answered\n\0".as_ptr()).cast(), w.base as ddk::PVOID);
                         return;
                     }
                     ddk::MmUnmapIoSpace(va as ddk::PVOID, BUS_BYTES as ddk::SIZE_T);
@@ -245,12 +245,12 @@ mod live {
             if split(&mut *windows, SPLIT_BUS, SPLIT_SEGMENT) {
                 SPLIT.store(1, Ordering::Relaxed);
                 DbgPrint(
-                    b"[HAL] PCI: tripwire PCI_SEGMENT_SPLIT - segment 0 buses %u-255 are now segment %u\n\0".as_ptr(),
+                    (b"[HAL] PCI: tripwire PCI_SEGMENT_SPLIT - segment 0 buses %u-255 are now segment %u\n\0".as_ptr()).cast(),
                     SPLIT_BUS as u32,
                     SPLIT_SEGMENT as u32,
                 );
             } else {
-                DbgPrint(b"[HAL] PCI: tripwire PCI_SEGMENT_SPLIT - no segment-0 window to split\n\0".as_ptr());
+                DbgPrint((b"[HAL] PCI: tripwire PCI_SEGMENT_SPLIT - no segment-0 window to split\n\0".as_ptr()).cast());
             }
         }
     }

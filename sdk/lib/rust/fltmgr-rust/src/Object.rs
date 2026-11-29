@@ -9,12 +9,12 @@ use ntkrnl_sys::ddk::{ACCESS_MASK, EX_PUSH_LOCK, ExAcquireRundownProtection, ExI
 use core::ffi::c_void;
 use crate::types::*;
 use crate::glue::*;
+use crate::flt_lib::{FltpReallocateUnicodeString};
 
 // RtlAssert is the crate::glue no-op. DbgPrint is the variadic cdecl ntoskrnl
 // export. FltpReallocateUnicodeString is crate-internal cdecl (def in Lib.rs).
 extern "C" {
     fn DbgPrint(Format: PCSTR, ...) -> u32;
-    pub fn FltpReallocateUnicodeString( String: PUNICODE_STRING, NewLength: SIZE_T, CopyExisting: BOOLEAN, ) -> NTSTATUS;
 }
 
 // ---- file-scope preamble (translated) ----

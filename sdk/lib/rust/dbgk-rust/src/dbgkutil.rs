@@ -59,7 +59,7 @@ extern "C" {
     fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> ULONG;
 }
 extern "system" {
-    fn KeQuerySystemTime(current_time: PVOID);
+    fn KeQuerySystemTime(CurrentTime: *mut LARGE_INTEGER);
 }
 
 #[no_mangle]
@@ -328,7 +328,7 @@ pub unsafe extern "system" fn DbgkExitProcess(ExitStatus: NTSTATUS) {
     api_message.h.u2.s2.Type = LPC_DEBUG_EVENT;
     api_message.ApiNumber = DbgKmExitProcessApi;
 
-    KeQuerySystemTime(core::ptr::addr_of_mut!((*process).ExitTime) as PVOID);
+    KeQuerySystemTime((core::ptr::addr_of_mut!((*process).ExitTime) as PVOID).cast());
 
     DbgkpSendApiMessage(&mut api_message, 0u8);
 }

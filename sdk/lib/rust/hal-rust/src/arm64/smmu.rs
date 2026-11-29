@@ -20,15 +20,13 @@ use ntkrnl_sys::ddk;
 
 use super::acpi::{for_each_table, XSDT_PA};
 use super::iort;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 unsafe extern "system" {
     /// ntoskrnl tripwire.rs: is this exact tripwire token set for this boot?
     fn VibeTripwireHasToken(needle: *const u8, len: usize) -> u8;
 }
 
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 // SMMUv3, page 0.
 const SMMU_CR0: usize = 0x20;
@@ -65,7 +63,7 @@ unsafe fn bypass(smmu: iort::Smmu) {
     phys.QuadPart = smmu.base as i64;
     let va = ddk::MmMapIoSpace(phys, 0x1000, ddk::_MEMORY_CACHING_TYPE_MmNonCached) as usize;
     if va == 0 {
-        DbgPrint(b"[HAL] IORT: could not map the SMMU at %p\n\0".as_ptr(), smmu.base as ddk::PVOID);
+        DbgPrint((b"[HAL] IORT: could not map the SMMU at %p\n\0".as_ptr()).cast(), smmu.base as ddk::PVOID);
         return;
     }
     if smmu.version == 3 {
@@ -75,7 +73,7 @@ unsafe fn bypass(smmu: iort::Smmu) {
             // Firmware's stream tables would translate every DMA; we own none of them.
             wr32(va + SMMU_CR0, 0);
             if !settle(va + SMMU_CR0ACK, CR0_SMMUEN, 0) {
-                DbgPrint(b"[HAL] IORT: SMMUv3 at %p would not disable - DMA behind it will fault\n\0".as_ptr(), smmu.base as ddk::PVOID);
+                DbgPrint((b"[HAL] IORT: SMMUv3 at %p would not disable - DMA behind it will fault\n\0".as_ptr()).cast(), smmu.base as ddk::PVOID);
                 ddk::MmUnmapIoSpace(va as ddk::PVOID, 0x1000);
                 return;
             }
@@ -86,7 +84,7 @@ unsafe fn bypass(smmu: iort::Smmu) {
         }
         let now = rd32(va + SMMU_GBPA);
         DbgPrint(
-            b"[HAL] IORT: SMMUv3 at %p was %s%s; now %s\n\0".as_ptr(),
+            (b"[HAL] IORT: SMMUv3 at %p was %s%s; now %s\n\0".as_ptr()).cast(),
             smmu.base as ddk::PVOID,
             if cr0 & CR0_SMMUEN != 0 { b"ENABLED by firmware\0".as_ptr() } else { b"disabled\0".as_ptr() },
             if gbpa & GBPA_ABORT != 0 { b", aborting unmatched DMA\0".as_ptr() } else { b"\0".as_ptr() },
@@ -102,7 +100,7 @@ unsafe fn bypass(smmu: iort::Smmu) {
             wr32(va + SMMU_SCR0, scr0 | SCR0_CLIENTPD);
         }
         DbgPrint(
-            b"[HAL] IORT: SMMUv1/v2 at %p was %s; now %s\n\0".as_ptr(),
+            (b"[HAL] IORT: SMMUv1/v2 at %p was %s; now %s\n\0".as_ptr()).cast(),
             smmu.base as ddk::PVOID,
             if scr0 & SCR0_CLIENTPD == 0 { b"translating client DMA\0".as_ptr() } else { b"bypassing\0".as_ptr() },
             if rd32(va + SMMU_SCR0) & SCR0_CLIENTPD != 0 {
@@ -130,7 +128,7 @@ pub(crate) unsafe fn platform_init() {
         }
         seen = true;
         let Some(t) = iort::table(core::slice::from_raw_parts(t, len)) else {
-            DbgPrint(b"[HAL] IORT: present but malformed (bad length or checksum) - ignored\n\0".as_ptr());
+            DbgPrint((b"[HAL] IORT: present but malformed (bad length or checksum) - ignored\n\0".as_ptr()).cast());
             return;
         };
         let mut counts = [0u32; 6];
@@ -143,7 +141,7 @@ pub(crate) unsafe fn platform_init() {
             }
         }
         DbgPrint(
-            b"[HAL] IORT rev %u: %u ITS group(s), %u root complex(es), %u named component(s), %u SMMUv3, %u SMMUv1/v2\n\0".as_ptr(),
+            (b"[HAL] IORT rev %u: %u ITS group(s), %u root complex(es), %u named component(s), %u SMMUv3, %u SMMUv1/v2\n\0".as_ptr()).cast(),
             t[8] as u32,
             counts[iort::ITS_GROUP as usize],
             counts[iort::ROOT_COMPLEX as usize],
@@ -162,7 +160,7 @@ pub(crate) unsafe fn platform_init() {
             };
             match iort::translate(t, segment, 0) {
                 Ok(iort::Route { its, device_id, smmu: Some(s) }) => DbgPrint(
-                    b"[HAL] IORT: segment %u requester 0000 -> ITS %u DeviceID %x through SMMUv%u at %p\n\0".as_ptr(),
+                    (b"[HAL] IORT: segment %u requester 0000 -> ITS %u DeviceID %x through SMMUv%u at %p\n\0".as_ptr()).cast(),
                     segment,
                     its,
                     device_id,
@@ -170,13 +168,13 @@ pub(crate) unsafe fn platform_init() {
                     s.base as ddk::PVOID,
                 ),
                 Ok(r) => DbgPrint(
-                    b"[HAL] IORT: segment %u requester 0000 -> ITS %u DeviceID %x\n\0".as_ptr(),
+                    (b"[HAL] IORT: segment %u requester 0000 -> ITS %u DeviceID %x\n\0".as_ptr()).cast(),
                     segment,
                     r.its,
                     r.device_id,
                 ),
                 Err(_) => DbgPrint(
-                    b"[HAL] IORT: segment %u requester 0000 has no MSI route\n\0".as_ptr(),
+                    (b"[HAL] IORT: segment %u requester 0000 has no MSI route\n\0".as_ptr()).cast(),
                     segment,
                 ),
             };

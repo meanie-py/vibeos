@@ -136,7 +136,7 @@ extern "system" {
 extern "C" {
     fn RtlStringCbCopyA(pszDest: *mut i8, cbDest: usize, pszSrc: *const i8) -> NTSTATUS;
     fn _strupr(s: *mut i8) -> *mut i8;
-    fn strstr(haystack: *const i8, needle: *const i8) -> *const i8;
+    fn strstr(haystack: *const i8, needle: *const i8) -> *mut i8;
 }
 
 // NtCurrentProcess is a macro: ((HANDLE)(LONG_PTR)-1)

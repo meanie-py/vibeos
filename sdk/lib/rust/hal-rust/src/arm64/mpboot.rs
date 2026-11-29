@@ -196,7 +196,6 @@ unsafe extern "C" {
     static KiArm64ApTrampolineStart: u8;
     static KiArm64ApTrampolineParams: u8;
     static KiArm64ApTrampolineEnd: u8;
-    fn DbgPrint(Format: *const u8, ...) -> u32;
 }
 // NOTE: the AP entry (KiSystemStartup) and SP are delivered by the kernel in
 // ProcessorState.ContextFrame.Pc/Sp — the HAL does NOT reference the kernel
@@ -207,7 +206,7 @@ unsafe extern "C" {
 // surfaces only as "AP never signaled" from the kernel side.
 macro_rules! dbgp {
     ($fmt:expr $(, $arg:expr)* $(,)?) => {
-        DbgPrint($fmt.as_ptr() $(, $arg)*)
+        DbgPrint($fmt.as_ptr().cast() $(, $arg)*)
     };
 }
 
@@ -249,6 +248,7 @@ const GICC_MPIDR: usize = 68; // u64
 const GICC_MIN_LENGTH: usize = 76;
 
 use super::acpi::{for_each_table, rd};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 /// Fill PLATFORM from the firmware's FADT and MADT. Returns false (and says
 /// why) when the firmware did not describe PSCI or any secondary core: this

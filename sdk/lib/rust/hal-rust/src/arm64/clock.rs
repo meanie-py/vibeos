@@ -34,6 +34,7 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use ntkrnl_sys::ddk;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 // ---------------------------------------------------------------------------
 // GICv2 register offsets (QEMU `virt`: GICD @ 0x08000000, GICC @ 0x08010000).
@@ -349,7 +350,7 @@ pub(crate) unsafe fn gic_percpu_init() -> bool {
     // enable above silently did nothing and this core can never take an IPI.
     let enabled = mmio_read(gicd, GICD_ISENABLER) & (1u32 << SGI_IPI_INTID) != 0;
     DbgPrint(
-        b"[GIC] CPU%u percpu: SGI%u enabled=%u prio=%02x GICC_CTLR=%x PMR=%02x%s\n\0".as_ptr(),
+        (b"[GIC] CPU%u percpu: SGI%u enabled=%u prio=%02x GICC_CTLR=%x PMR=%02x%s\n\0".as_ptr()).cast(),
         super::halstubs::halp_cpu_number(),
         SGI_IPI_INTID,
         enabled as u32,
@@ -374,7 +375,7 @@ pub(crate) unsafe fn gic_send_sgi(targets: u64) {
         // Fail loud: a dropped IPI is a silent sender hang (TargetSet never
         // clears). Cannot happen once gic_ensure_early_bases/clock init ran.
         DbgPrint(
-            b"[GIC] HalRequestIpi with GIC unmapped - IPI DROPPED (targets=%llx)\n\0".as_ptr(),
+            (b"[GIC] HalRequestIpi with GIC unmapped - IPI DROPPED (targets=%llx)\n\0".as_ptr()).cast(),
             targets,
         );
         return;
@@ -418,7 +419,7 @@ unsafe fn vtimer_percpu_arm(interval: u64) {
     // One-shot by construction (armed flag gates the caller). IRQ context;
     // DbgPrint on arm64 is the polled UART — safe here.
     DbgPrint(
-        b"[SMP] CPU%u vtimer armed (banked PPI-27 + CNTV)\n\0".as_ptr(),
+        b"[SMP] CPU%u vtimer armed (banked PPI-27 + CNTV)\n\0".as_ptr().cast(),
         super::halstubs::halp_cpu_number(),
     );
 }
@@ -449,9 +450,6 @@ static UNHANDLED_SEEN_OTHER: AtomicU32 = AtomicU32::new(0);
 /// as a selftest success, not an unhandled-line anomaly.
 static SELFTEST_INTID: AtomicU32 = AtomicU32::new(0);
 
-extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 #[inline]
 fn trace_delivery(intid: u32) {
@@ -473,7 +471,7 @@ unsafe fn report_unhandled(intid: u32) {
     };
     if fresh {
         DbgPrint(
-            b"[GIC] unhandled INTID %u fired, no ISR claimed it (none connected, or the ISR returned FALSE) - EOIed\n\0".as_ptr(),
+            (b"[GIC] unhandled INTID %u fired, no ISR claimed it (none connected, or the ISR returned FALSE) - EOIed\n\0".as_ptr()).cast(),
             intid,
         );
         // Full GIC state at first anomaly — a misrouted/storming line is
@@ -492,12 +490,12 @@ unsafe fn report_unhandled(intid: u32) {
 pub unsafe extern "system" fn HalSelfTestGicSpiArm64(intid: u32) {
     if super::gic3::present() {
         if super::gic3::distributor() == 0 || !(32..1020).contains(&intid) {
-            DbgPrint(b"[GIC] selftest: GIC unmapped or INTID %u not an SPI\n\0".as_ptr(), intid);
+            DbgPrint((b"[GIC] selftest: GIC unmapped or INTID %u not an SPI\n\0".as_ptr()).cast(), intid);
             return;
         }
         let (enabled, prio, route) = super::gic3::describe_spi(intid);
         DbgPrint(
-            b"[GIC] selftest INTID %u: enabled=%u prio=%02x route=%llx -> set-pending\n\0".as_ptr(),
+            (b"[GIC] selftest INTID %u: enabled=%u prio=%02x route=%llx -> set-pending\n\0".as_ptr()).cast(),
             intid,
             enabled,
             prio,
@@ -509,12 +507,12 @@ pub unsafe extern "system" fn HalSelfTestGicSpiArm64(intid: u32) {
     }
     let gicd = GICD_BASE.load(Ordering::SeqCst);
     if gicd == 0 || !(32..1020).contains(&(intid as usize)) {
-        DbgPrint(b"[GIC] selftest: GIC unmapped or INTID %u not an SPI\n\0".as_ptr(), intid);
+        DbgPrint((b"[GIC] selftest: GIC unmapped or INTID %u not an SPI\n\0".as_ptr()).cast(), intid);
         return;
     }
     let id = intid as usize;
     DbgPrint(
-        b"[GIC] selftest INTID %u: enabled=%u prio=%02x target=%02x -> set-pending\n\0".as_ptr(),
+        (b"[GIC] selftest INTID %u: enabled=%u prio=%02x target=%02x -> set-pending\n\0".as_ptr()).cast(),
         intid,
         (mmio_read(gicd, GICD_ISENABLER + (id / 32) * 4) >> (id % 32)) & 1,
         core::ptr::read_volatile((gicd + GICD_IPRIORITYR + id) as *const u8) as u32,
@@ -532,7 +530,7 @@ pub unsafe extern "system" fn HalSelfTestGicSpiArm64(intid: u32) {
 pub unsafe extern "system" fn HalDumpGicArm64() {
     if super::gic3::present() {
         if !super::gic3::live() || super::gic3::distributor() == 0 {
-            DbgPrint(b"[GIC] not initialized\n\0".as_ptr());
+            DbgPrint((b"[GIC] not initialized\n\0".as_ptr()).cast());
             return;
         }
         super::gic3::dump();
@@ -548,13 +546,13 @@ pub unsafe extern "system" fn HalDumpGicArm64() {
     let gicd = GICD_BASE.load(Ordering::SeqCst);
     let gicc = GICC_BASE.load(Ordering::SeqCst);
     if gicd == 0 || gicc == 0 {
-        DbgPrint(b"[GIC] not initialized\n\0".as_ptr());
+        DbgPrint((b"[GIC] not initialized\n\0".as_ptr()).cast());
         return;
     }
     let mpidr: u64;
     core::arch::asm!("mrs {}, mpidr_el1", out(reg) mpidr, options(nomem, nostack));
     DbgPrint(
-        b"[GIC] CTLR=%x PMR=%02x RPR=%02x soft-IRQL=%u cpu=%u mpidr=%x own-interface-mask=%02x\n\0".as_ptr(),
+        (b"[GIC] CTLR=%x PMR=%02x RPR=%02x soft-IRQL=%u cpu=%u mpidr=%x own-interface-mask=%02x\n\0".as_ptr()).cast(),
         mmio_read(gicc, GICC_CTLR),
         mmio_read(gicc, GICC_PMR),
         mmio_read(gicc, GICC_RPR),
@@ -567,7 +565,7 @@ pub unsafe extern "system" fn HalDumpGicArm64() {
     );
     for bank in 0..3usize {
         DbgPrint(
-            b"[GIC] bank%u (INTID %u..%u): enabled=%08x pending=%08x active=%08x\n\0".as_ptr(),
+            (b"[GIC] bank%u (INTID %u..%u): enabled=%08x pending=%08x active=%08x\n\0".as_ptr()).cast(),
             bank as u32,
             (bank * 32) as u32,
             (bank * 32 + 31) as u32,
@@ -585,7 +583,7 @@ unsafe fn dump_counters(priority: impl Fn(u32) -> u32) {
         let n = IRQ_COUNTS[id].load(Ordering::Relaxed);
         if n != 0 {
             DbgPrint(
-                b"[GIC] INTID %u: %u delivered, prio=%02x\n\0".as_ptr(),
+                (b"[GIC] INTID %u: %u delivered, prio=%02x\n\0".as_ptr()).cast(),
                 id as u32,
                 n,
                 priority(id as u32),
@@ -595,7 +593,7 @@ unsafe fn dump_counters(priority: impl Fn(u32) -> u32) {
     let other = IRQ_COUNT_OTHER.load(Ordering::Relaxed);
     let spurious = IRQ_SPURIOUS.load(Ordering::Relaxed);
     if other != 0 || spurious != 0 {
-        DbgPrint(b"[GIC] INTID>=64 (LPIs included): %u delivered; spurious: %u\n\0".as_ptr(), other, spurious);
+        DbgPrint((b"[GIC] INTID>=64 (LPIs included): %u delivered; spurious: %u\n\0".as_ptr()).cast(), other, spurious);
     }
 }
 
@@ -828,7 +826,7 @@ pub unsafe extern "system" fn HalClockInterruptArm64(trap_frame: *mut core::ffi:
                 .is_ok()
             {
                 DbgPrint(
-                    b"[SMP] CPU%u clock tick live (per-CPU CNTV delivering)\n\0".as_ptr(),
+                    b"[SMP] CPU%u clock tick live (per-CPU CNTV delivering)\n\0".as_ptr().cast(),
                     super::halstubs::halp_cpu_number(),
                 );
             }
@@ -852,7 +850,7 @@ pub unsafe extern "system" fn HalClockInterruptArm64(trap_frame: *mut core::ffi:
             let cpu = super::halstubs::halp_cpu_number();
             let bit = 1u64 << (cpu % 64);
             if LPI_SEEN.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
-                DbgPrint(b"[GIC] CPU%u: first LPI delivered (INTID %u)\n\0".as_ptr(), cpu, intid);
+                DbgPrint((b"[GIC] CPU%u: first LPI delivered (INTID %u)\n\0".as_ptr()).cast(), cpu, intid);
             }
         }
         let handled = KiDispatchInterruptArm64(intid);
@@ -863,7 +861,7 @@ pub unsafe extern "system" fn HalClockInterruptArm64(trap_frame: *mut core::ffi:
             // Armed by HalSelfTestGicSpiArm64: reaching here proves the
             // GIC→IRQ→dispatch wiring for this line end-to-end.
             DbgPrint(
-                b"[GIC] selftest INTID %u DELIVERED (dispatch=%u)\n\0".as_ptr(),
+                (b"[GIC] selftest INTID %u DELIVERED (dispatch=%u)\n\0".as_ptr()).cast(),
                 intid,
                 handled as u32,
             );

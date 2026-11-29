@@ -5,6 +5,7 @@ use ntkrnl_sys::mm::PagedPool;
 use ntkrnl_sys::probe::*;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 use core::mem::align_of;
+use crate::inlines::{SepGetOwnerFromDescriptor};
 
 #[no_mangle]
 pub static mut SePublicDefaultSd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
@@ -35,7 +36,6 @@ extern "system" {
 }
 extern "C" {
 
-    fn SepGetOwnerFromDescriptor(SecurityDescriptor: PISECURITY_DESCRIPTOR) -> PSID;
     fn SepGetGroupFromDescriptor(SecurityDescriptor: PISECURITY_DESCRIPTOR) -> PSID;
     fn SepGetDaclFromDescriptor(SecurityDescriptor: PISECURITY_DESCRIPTOR) -> PACL;
     fn SepGetSaclFromDescriptor(SecurityDescriptor: PISECURITY_DESCRIPTOR) -> PACL;
@@ -416,7 +416,7 @@ pub unsafe extern "system" fn SeCaptureSecurityDescriptor(
     DescriptorCopy.Revision = Header.Revision;
     DescriptorCopy.Sbz1 = Header.Sbz1;
     DescriptorCopy.Control = Header.Control & !SE_SELF_RELATIVE;
-    DescriptorCopy.Owner = rebase(SepGetOwnerFromDescriptor(header_ptr) as usize) as PSID;
+    DescriptorCopy.Owner = rebase(SepGetOwnerFromDescriptor(header_ptr.cast()) as usize) as PSID;
     DescriptorCopy.Group = rebase(SepGetGroupFromDescriptor(header_ptr) as usize) as PSID;
     DescriptorCopy.Sacl = rebase(SepGetSaclFromDescriptor(header_ptr) as usize) as PACL;
     DescriptorCopy.Dacl = rebase(SepGetDaclFromDescriptor(header_ptr) as usize) as PACL;
@@ -569,7 +569,7 @@ pub unsafe extern "system" fn SeQuerySecurityDescriptorInfo(
 
     Control = SE_SELF_RELATIVE;
     if *SecurityInformation & OWNER_SECURITY_INFORMATION != 0 {
-        Owner = SepGetOwnerFromDescriptor(ObjectSd);
+        Owner = SepGetOwnerFromDescriptor(ObjectSd.cast());
         if !Owner.is_null() {
             OwnerLength = (RtlLengthSid(Owner) + 3) & !3 ;
             Control |= (*ObjectSd).Control & SE_OWNER_DEFAULTED;
@@ -739,10 +739,10 @@ pub unsafe extern "system" fn SeSetSecurityDescriptorInfoEx(
     SecurityInformation = *_SecurityInformation;
 
     if SecurityInformation & OWNER_SECURITY_INFORMATION != 0 {
-        Owner = SepGetOwnerFromDescriptor(SecurityDescriptor);
+        Owner = SepGetOwnerFromDescriptor(SecurityDescriptor.cast());
         Control |= (*SecurityDescriptor).Control & SE_OWNER_DEFAULTED;
     } else {
-        Owner = SepGetOwnerFromDescriptor(ObjectSd as PISECURITY_DESCRIPTOR);
+        Owner = SepGetOwnerFromDescriptor((ObjectSd as PISECURITY_DESCRIPTOR).cast());
         Control |= (*ObjectSd).Control & SE_OWNER_DEFAULTED;
     }
     OwnerLength = if !Owner.is_null() { RtlLengthSid(Owner) } else { 0 };
@@ -1027,7 +1027,7 @@ pub unsafe extern "system" fn SeAssignSecurityEx(
     }
 
     if !ExplicitDescriptor.is_null() {
-        Owner = SepGetOwnerFromDescriptor(ExplicitDescriptor);
+        Owner = SepGetOwnerFromDescriptor(ExplicitDescriptor.cast());
     }
     if Owner.is_null() {
         if AutoInheritFlags & SEF_DEFAULT_OWNER_FROM_PARENT != 0 {
@@ -1037,7 +1037,7 @@ pub unsafe extern "system" fn SeAssignSecurityEx(
                 return STATUS_INVALID_OWNER;
             }
 
-            Owner = SepGetOwnerFromDescriptor(ParentDescriptor);
+            Owner = SepGetOwnerFromDescriptor(ParentDescriptor.cast());
             if Owner.is_null() {
                 SeUnlockSubjectContext(SubjectContext);
                 core::ptr::write_volatile(NewDescriptor, core::ptr::null_mut());

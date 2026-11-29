@@ -17,6 +17,7 @@
 
 use core::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use ntkrnl_sys::ddk;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 const TRUE: ddk::BOOLEAN = 1;
 const FALSE: ddk::BOOLEAN = 0;
@@ -214,8 +215,8 @@ pub unsafe extern "system" fn HalInitializeProcessor(
             // Fail loud: an AP with no GIC CPU interface can never receive an
             // IPI — every KeIpiGenericCall would hang the sender.
             DbgPrint(
-                b"[SMP] arm64 HalInitializeProcessor: CPU %u GIC init FAILED - IPIs to this CPU are dead\n\0"
-                    .as_ptr(),
+                (b"[SMP] arm64 HalInitializeProcessor: CPU %u GIC init FAILED - IPIs to this CPU are dead\n\0"
+                    .as_ptr()).cast(),
                 ProcessorNumber,
             );
         }
@@ -708,7 +709,7 @@ unsafe fn rtc_secs() -> u64 {
     if FALLBACK_SAID.swap(1, Ordering::Relaxed) == 0 {
         let why: &[u8] = if rtc.is_null() { b"no clock on this board\0" } else { b"the PL031 reads before 1980\0" };
         unsafe {
-            DbgPrint(b"[HAL] HalQueryRealTimeClock: %s, booting at 2025-01-01 until the time is set\n\0".as_ptr(), why.as_ptr());
+            DbgPrint((b"[HAL] HalQueryRealTimeClock: %s, booting at 2025-01-01 until the time is set\n\0".as_ptr()).cast(), why.as_ptr());
         }
     }
     FALLBACK_SECS
@@ -887,8 +888,8 @@ pub unsafe extern "system" fn HalStartNextProcessor(
     ProcessorState: ddk::PKPROCESSOR_STATE,
 ) -> ddk::BOOLEAN {
     DbgPrint(
-        b"[SMP] arm64 HalStartNextProcessor: UP HAL stub called - MP kernel on a UP hal.dll? Rebuild with --smp-kernel (VIBEOS_SMP_DEFAULT_BOOT)\n\0"
-            .as_ptr(),
+        (b"[SMP] arm64 HalStartNextProcessor: UP HAL stub called - MP kernel on a UP hal.dll? Rebuild with --smp-kernel (VIBEOS_SMP_DEFAULT_BOOT)\n\0"
+            .as_ptr()).cast(),
     );
     FALSE
 }
@@ -1135,9 +1136,6 @@ const IRQL_VIOLATION_REPORT_MAX: u32 = 8;
 // raise path; only stored on a genuine raise-to-HIGH.
 static HalpLastHighRaiseRa: AtomicU64 = AtomicU64::new(0);
 
-extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 #[inline(never)]
 unsafe fn irql_violation(kind: &'static [u8], old: ddk::KIRQL, new: ddk::KIRQL) {
@@ -1175,8 +1173,8 @@ unsafe fn irql_violation(kind: &'static [u8], old: ddk::KIRQL, new: ddk::KIRQL) 
             fp = next;
         }
         DbgPrint(
-            b"[IRQL] VIOLATION: %s %u -> %u, caller near %p (up: %p %p %p), last raise-to-HIGH @ %p\n\0"
-                .as_ptr(),
+            (b"[IRQL] VIOLATION: %s %u -> %u, caller near %p (up: %p %p %p), last raise-to-HIGH @ %p\n\0"
+                .as_ptr()).cast(),
             kind.as_ptr(),
             old as u32,
             new as u32,

@@ -25,6 +25,7 @@ use ntkrnl_sys::ddk::{
     ULONG_PTR,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
+use ntkrnl_sys::ddk::{RtlDuplicateUnicodeString, RtlEqualUnicodeString};
 
 extern "C" {
     fn wcslen(s: PCWSTR) -> SIZE_T;
@@ -54,11 +55,9 @@ extern "system" {
     fn ZwEnumerateKey( KeyHandle: HANDLE, Index: ULONG, KeyInformationClass: ULONG, KeyInformation: PVOID, Length: ULONG, ResultLength: *mut ULONG, ) -> NTSTATUS;
     fn ZwSetValueKey( KeyHandle: HANDLE, ValueName: PUNICODE_STRING, TitleIndex: ULONG, Type: ULONG, Data: PVOID, DataSize: ULONG, ) -> NTSTATUS;
     fn ZwCreateKey( KeyHandle: PHANDLE, DesiredAccess: ACCESS_MASK, ObjectAttributes: *mut _OBJECT_ATTRIBUTES, TitleIndex: ULONG, Class: PUNICODE_STRING, CreateOptions: ULONG, Disposition: *mut ULONG, ) -> NTSTATUS;
-    fn RtlEqualUnicodeString( String1: PCUNICODE_STRING, String2: PCUNICODE_STRING, CaseInSensitive: BOOLEAN, ) -> BOOLEAN;
     fn RtlCopyUnicodeString( DestinationString: PUNICODE_STRING, SourceString: PCUNICODE_STRING, );
     fn RtlAppendUnicodeStringToString( Destination: PUNICODE_STRING, Source: PCUNICODE_STRING, ) -> NTSTATUS;
     fn RtlAppendUnicodeToString( Destination: PUNICODE_STRING, Source: PCWSTR, ) -> NTSTATUS;
-    fn RtlDuplicateUnicodeString( Flags: ULONG, SourceString: PCUNICODE_STRING, DestinationString: PUNICODE_STRING, ) -> NTSTATUS;
     fn RtlFreeUnicodeString(UnicodeString: PUNICODE_STRING);
     fn RtlInitUnicodeString(DestinationString: PUNICODE_STRING, SourceString: PCWSTR);
     fn RtlComputeCrc32(InitialCrc: ULONG, Buffer: *const UCHAR, Length: ULONG) -> ULONG;

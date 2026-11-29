@@ -8,6 +8,7 @@ use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
 use ntkrnl_sys::probe::*;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
+use crate::inlines::{SepGetOwnerFromDescriptor};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -30,7 +31,7 @@ macro_rules! w {
 
 
 #[cfg(target_arch = "aarch64")]
-extern "C" {
+extern "system" {
     static mut Arm64UartKernelBase: PVOID;
     fn Arm64UartPutChar(c: u8);
 }
@@ -178,7 +179,6 @@ extern "C" {
     fn SepReleaseTokenLock(token: PTOKEN);
 }
 extern "C" {
-    fn SepGetOwnerFromDescriptor(sd: PSECURITY_DESCRIPTOR) -> PSID;
     fn SepRmDereferenceLogonSession(auth_id: *const LUID) -> u32;
     fn SeLengthSid(sid: PSID) -> ULONG;
     fn ObpValidateAttributes(attrs: ULONG, mode: KPROCESSOR_MODE) -> ULONG;
