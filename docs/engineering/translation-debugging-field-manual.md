@@ -10941,6 +10941,14 @@ code that has always worked. On stable the UB checks share `cfg(debug_assertions
   UCHAR arrays at odd offsets (`BytesPerSector` at 0x0b), and an inlined `FatUnpackBios` read them
   as `*(&field as *const _ as *const u16)`, which bugchecked every i386/amd64 boot once armed. The
   C's `CopyUchar2` is a byte copy: use `read_unaligned` or `u16::from_le_bytes` (ramdisk's version).
+- **A byte-array FIELD read as a wider integer** (2026-11-29, e1000/inetcpl). e1000's
+  `NICUpdateMulticastList` read `MulticastList[n].MacAddress` (`[UCHAR; 6]` in a 6-byte element)
+  as `*(addr_of!(..) as *mut ULONG)`, which panicked on every ndisprobe boot. inetcpl wrote a
+  `DWORD` at `data + pos` after an any-length string. Fix: `read_unaligned`/`write_unaligned`.
+  `scan_misaligned_cast` now resolves the field's type crate-wide (bindgen's `types_*.rs` and
+  `pub type X = [u8; N]` aliases included) and flags only a name that every struct in the crate
+  declares as a byte array. A field that is aligned by its struct's layout (md4's `in_0` at
+  offset 24) takes `// nolint: misaligned-cast <why>`.
 - **`KUSER_SHARED_DATA.SystemTime` read as a u64** (2026-11-05, usbport/usbehci/usbuhci/ksecdd).
   It is a `KSYSTEM_TIME` at +0x14, 4-aligned; the 64-bit `KeQuerySystemTime` macro's
   `*(PULONG64)&SharedUserData->SystemTime` is legal on the hardware and UB as a Rust deref.

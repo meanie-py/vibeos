@@ -239,7 +239,10 @@ unsafe extern "C" fn create_connection_settings(manual_proxy: BOOL, proxy_server
         pos += proxy_server_len;
     }
     pos += core::mem::size_of::<DWORD>() as DWORD; /* skip proxy bypass list */
-    *((core::ptr::addr_of_mut!((**ret).data) as *mut BYTE).offset(pos as isize) as *mut DWORD).offset(0 as isize) = pac_url_len;
+    // DIVERGES FROM THE C (`*(DWORD*)(ret->data + pos)`): pos has just moved past the proxy
+    // server string, any length, so the DWORD is unaligned whenever that length is not a
+    // multiple of 4. x86 tolerates it; Rust's misaligned-pointer check panics.
+    core::ptr::write_unaligned((core::ptr::addr_of_mut!((**ret).data) as *mut BYTE).offset(pos as isize) as *mut DWORD, pac_url_len);
     pos += core::mem::size_of::<DWORD>() as DWORD;
     if pac_url_len != 0 {
         WideCharToMultiByte(CP_UTF8, 0, pac_url, -1, (core::ptr::addr_of_mut!((**ret).data) as *mut BYTE as *mut c_char).offset(pos as isize), pac_url_len as c_int, core::ptr::null(), core::ptr::null_mut());
