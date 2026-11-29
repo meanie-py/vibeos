@@ -2996,7 +2996,7 @@
         },
         "lint": {
           "prog": "vibeos-cli lint",
-          "help": "usage: vibeos-cli lint [-h]\n                       [--arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}]\n                       [--rules RULES] [--list-rules] [--path PATH]\n                       [--build-dir BUILD_DIR] [--explain EXPLAIN]\n                       [--target TARGET] [--package PACKAGE]\n                       [--include-declarations] [--crates CRATES]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --rules RULES         comma-separated check names; use check for source\n                        baselines\n  --list-rules\n  --path PATH           input file or directory\n  --build-dir BUILD_DIR\n                        override this worktree's build directory or image\n  --explain EXPLAIN     show flexible-array panic location and disassembly\n  --target TARGET       bind-all cargo target triple\n  --package PACKAGE\n  --include-declarations\n  --crates CRATES       comma-separated IR crate filter\n",
+          "help": "usage: vibeos-cli lint [-h]\n                       [--arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}]\n                       [--rules RULES] [--list-rules] [--path PATH]\n                       [--build-dir BUILD_DIR] [--explain EXPLAIN]\n                       [--target TARGET] [--package PACKAGE]\n                       [--include-declarations] [--crates CRATES]\n                       [--update-baseline]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --rules RULES         comma-separated check names; use check for source\n                        baselines\n  --list-rules\n  --path PATH           input file or directory\n  --build-dir BUILD_DIR\n                        override this worktree's build directory or image\n  --explain EXPLAIN     show flexible-array panic location and disassembly\n  --target TARGET       bind-all cargo target triple\n  --package PACKAGE\n  --include-declarations\n  --crates CRATES       comma-separated IR crate filter\n  --update-baseline     rewrite this arch's entries in the rule's own baseline\n                        (rust_ub_deny) from this run, as `check --update-\n                        baseline TOOL` does for source lints\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.rustlints:standalone"
@@ -3136,6 +3136,19 @@
               "nargs": null,
               "default": null,
               "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "update_baseline",
+              "options": [
+                "--update-baseline"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
               "required": false,
               "choices": null,
               "type": "str"

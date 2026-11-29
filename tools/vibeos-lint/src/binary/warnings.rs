@@ -540,11 +540,19 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
 /// OUT_DIR is one this arch's current links read: stricter than the store's GC liveness
 /// (the OUT_DIR merely exists), so a not-yet-trimmed old shard's ref cannot fail the gate.
 /// A counted ref whose action has no diagnostics record is an error, never "0 warnings".
+///
+/// A body with a FRESH local unit on this arch is not read from the store, as the census
+/// does (it consults the store only for crates no fresh unit covers): a body can flip
+/// between store-served and privately built, and a private build leaves the consumer's old
+/// ref in place at the same OUT_DIR. Live case, 2026-11-29: rtl-vista-rust built privately
+/// in body-storage while its 11-28 ref (pre-diagnostics action) still named ntdll_vista's
+/// OUT_DIR, and failed the gate for an action this build never linked.
 fn store_served(
     lane: &Path,
     build: &Path,
     arch: &str,
     store: &Path,
+    local: &BTreeSet<String>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
     let linked = linked_out_dirs(build);
     let refs = store.join("v1/refs");
@@ -581,6 +589,9 @@ fn store_served(
         }
         if !linked.contains(fields[1].trim_end_matches('/')) {
             continue; // not what this arch's current build links
+        }
+        if local.contains(fields[2]) {
+            continue; // built in the lane this time: its fresh unit is read locally
         }
         let key = r["action_key"]
             .as_str()
@@ -630,7 +641,81 @@ fn store_served(
     Ok((sites, units, actions.len()))
 }
 
+/// The ratchet: tools/lint-baseline/rust_ub_deny.txt, one `<arch>\t<path>\t<lint>` line
+/// per accepted site, repeats meaning a count. LOCATION-INSENSITIVE on purpose: fixing one
+/// site shifts its neighbours' lines, and an exact-line baseline would then report them NEW.
+/// Binary lints are judged by their own exit code (verdict.rs by_exit_code reads no
+/// baseline), so the rule applies its own, as scan_self_recursive does.
+const BASELINE: &str = "tools/lint-baseline/rust_ub_deny.txt";
+const BASELINE_HEADER: &str = "\
+# rust_ub_deny baseline: PRE-EXISTING denied-lint sites, per arch, by (path, lint) count.
+# Owed, not accepted: the gate fails when any (arch, path, lint) count rises above this.
+# Seeded 2026-11-29 when the deny gate first saw store-served bodies (the artifact store
+# publishes their rustc diagnostics). Regenerate one arch with
+#   ./vibeos-cli lint --arch <arch> --rules rust_ub_deny --update-baseline
+# which rewrites only that arch's lines.
+";
+
+type Budget = BTreeMap<(String, String), usize>; // (path, lint) -> count
+
+fn read_baseline(path: &Path) -> Result<(Vec<String>, BTreeMap<String, Budget>), String> {
+    let text = match fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let (mut header, mut by_arch) = (Vec::new(), BTreeMap::<String, Budget>::new());
+    for line in text.lines() {
+        if line.starts_with('#') || line.trim().is_empty() {
+            header.push(line.to_string());
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        let [arch, site, lint] = f[..] else {
+            return Err(format!("{}: malformed line {line:?}", path.display()));
+        };
+        *by_arch
+            .entry(arch.to_string())
+            .or_default()
+            .entry((site.to_string(), lint.to_string()))
+            .or_default() += 1;
+    }
+    Ok((header, by_arch))
+}
+
+fn budget_of(hits: &[&Site]) -> Budget {
+    let mut b = Budget::new();
+    for s in hits {
+        *b.entry((s.path.clone(), s.lint.clone())).or_default() += 1;
+    }
+    b
+}
+
+fn write_baseline(
+    path: &Path,
+    header: &[String],
+    by_arch: &BTreeMap<String, Budget>,
+) -> Result<(), String> {
+    let mut out = if header.iter().any(|l| l.starts_with('#')) {
+        header.iter().map(|l| format!("{l}\n")).collect::<String>()
+    } else {
+        BASELINE_HEADER.to_string()
+    };
+    for (arch, budget) in by_arch {
+        for ((site, lint), n) in budget {
+            for _ in 0..*n {
+                out.push_str(&format!("{arch}\t{site}\t{lint}\n"));
+            }
+        }
+    }
+    fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
+    run_with(ctx, &store_root())
+}
+
+fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     let packages = package_dirs(&ctx.root);
     let mut units = read_units(&ctx.build_dir, &ctx.root, &packages)?;
     let extra = unit_dirs(&ctx.root, &ctx.arch)?;
@@ -661,7 +746,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     let mut sites = merge_sites(&units);
     let (served, served_units, served_actions) =
-        store_served(&ctx.root, &ctx.build_dir, &arch, &store_root())?;
+        store_served(&ctx.root, &ctx.build_dir, &arch, store, &fresh)?;
     let seen: BTreeSet<_> = sites.iter().map(Site::key).collect();
     let mut extra_sites: Vec<Site> = served
         .into_iter()
@@ -671,6 +756,36 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     extra_sites.dedup_by_key(|s| s.key());
     sites.extend(extra_sites);
     let hits: Vec<&Site> = sites.iter().filter(|s| denied(&s.lint)).collect();
+    let current = budget_of(&hits);
+    let baseline_path = ctx.root.join(BASELINE);
+    let (header, mut by_arch) = read_baseline(&baseline_path)?;
+    if ctx.update_baseline {
+        let before: usize = by_arch.get(&arch).map_or(0, |b| b.values().sum());
+        if current.is_empty() {
+            by_arch.remove(&arch);
+        } else {
+            by_arch.insert(arch.clone(), current.clone());
+        }
+        write_baseline(&baseline_path, &header, &by_arch)?;
+        return Ok(CheckOutput {
+            stdout: format!(
+                "rust_ub_deny: {BASELINE}: {arch} now {} site(s) (was {before}); other arches untouched\n",
+                hits.len()
+            ),
+            stderr,
+            returncode: 0,
+        });
+    }
+    let budget = by_arch.remove(&arch).unwrap_or_default();
+    let over: BTreeSet<&(String, String)> = current
+        .iter()
+        .filter(|(k, n)| **n > budget.get(*k).copied().unwrap_or(0))
+        .map(|(k, _)| k)
+        .collect();
+    let stale: usize = budget
+        .iter()
+        .map(|(k, n)| n.saturating_sub(current.get(k).copied().unwrap_or(0)))
+        .sum();
     let mut stdout = String::new();
     for s in &hits {
         stdout.push_str(&format!(
@@ -678,6 +793,18 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             s.path, s.line, s.col, s.lint, s.msg, arch
         ));
     }
+    for (site, lint) in &over {
+        let k = (site.clone(), lint.clone());
+        stderr.push_str(&format!(
+            "NEW: {site}: {lint}: {} site(s), baseline allows {}\n",
+            current[&k],
+            budget.get(&k).copied().unwrap_or(0)
+        ));
+    }
+    let new: usize = over
+        .iter()
+        .map(|k| current[*k] - budget.get(*k).copied().unwrap_or(0))
+        .sum();
     let mut deny = DENIED.iter().copied().collect::<Vec<_>>();
     deny.sort();
     stderr.push_str(&format!(
@@ -689,10 +816,19 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         ctx.build_dir.display(),
         extra.len()
     ));
+    stderr.push_str(&format!(
+        "ratchet ({BASELINE}): {new} NEW over the {arch} baseline in {} (path, lint) group(s){}\n",
+        over.len(),
+        if stale > 0 {
+            format!("; {stale} baselined site(s) fixed (drop them: lint --arch {arch} --rules rust_ub_deny --update-baseline)")
+        } else {
+            String::new()
+        }
+    ));
     Ok(CheckOutput {
         stdout,
         stderr,
-        returncode: if hits.is_empty() { 0 } else { 1 },
+        returncode: if new > 0 { 1 } else { 0 },
     })
 }
 
@@ -755,7 +891,8 @@ mod tests {
         reference("served", &lane, 1, "beep", &key('a'));
         reference("unlinked", &lane, 2, "old", &key('b')); // an old shard: not linked now
         reference("other-lane", &root.join("elsewhere"), 1, "beep", &key('b'));
-        let (sites, units, actions) = store_served(&lane, &build, "amd64", &store).unwrap();
+        let (sites, units, actions) =
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new()).unwrap();
         assert_eq!((units, actions), (2, 1));
         assert_eq!(sites.len(), 1);
         assert_eq!(
@@ -763,17 +900,27 @@ mod tests {
             ("beep-rust/src/lib.rs", 7)
         );
         assert_eq!(sites[0].lint, "static_mut_refs");
-        assert!(store_served(&lane, &build, "i386", &store)
-            .unwrap()
-            .0
-            .is_empty());
+        assert!(
+            store_served(&lane, &build, "i386", &store, &BTreeSet::new())
+                .unwrap()
+                .0
+                .is_empty()
+        );
         // a LINKED body served before diagnostics existed is an error, not "0 warnings"
         action(&key('c'), false);
         reference("pre-diagnostics", &lane, 3, "nod", &key('c'));
-        let err = store_served(&lane, &build, "amd64", &store).unwrap_err();
+        let err = store_served(&lane, &build, "amd64", &store, &BTreeSet::new()).unwrap_err();
         assert!(
             err.contains("nod-rust") && err.contains("no diagnostics record"),
             "{err}"
+        );
+        // ...unless this build compiled nod-rust itself: then that old ref is superseded
+        let local = BTreeSet::from(["nod-rust".to_string()]);
+        assert_eq!(
+            store_served(&lane, &build, "amd64", &store, &local)
+                .unwrap()
+                .2,
+            1
         );
         assert!(
             store_site_path("/x/staging/k/snapshot/sdk/lib/rust/a/src/b.rs".into()) == "a/src/b.rs"
@@ -841,6 +988,77 @@ mod tests {
         write(&fp.join("invoked.timestamp"), "");
         let _ = time;
     }
+    #[test]
+    fn the_ratchet_fails_only_on_new_sites_and_update_rewrites_only_this_arch() {
+        let root = temp();
+        let store = root.join("no-store");
+        write(&root.join("sdk/lib/rust/ub-rust/src/lib.rs"), "");
+        let site = |line| {
+            diag(
+                "ub-rust/src/lib.rs",
+                line,
+                "static_mut_refs",
+                "creating a reference",
+            )
+        };
+        let one = |root: &Path, lines: &[u64]| {
+            let _ = fs::remove_dir_all(root.join("build-i386"));
+            let text = lines
+                .iter()
+                .map(|l| site(*l))
+                .collect::<Vec<_>>()
+                .join("\n");
+            unit(
+                root,
+                "ub-rust",
+                "2222222222222222",
+                "ub-rust/src/lib.rs",
+                Some(&text),
+                2000,
+            );
+        };
+        let base = root.join(BASELINE);
+        write(
+            &base,
+            "# header kept\narm64\tother-rust/src/a.rs\tstatic_mut_refs\n",
+        );
+        let mut ctx = BinaryContext::new(root.clone(), root.join("build-i386"), "i386".into());
+        one(&root, &[7]);
+        let out = run_with(&ctx, &store).unwrap();
+        assert_eq!(out.returncode, 1, "unbaselined is NEW: {}", out.stderr);
+        assert!(out
+            .stderr
+            .contains("NEW: ub-rust/src/lib.rs: static_mut_refs: 1 site(s), baseline allows 0"));
+        ctx.update_baseline = true;
+        assert_eq!(run_with(&ctx, &store).unwrap().returncode, 0);
+        let text = fs::read_to_string(&base).unwrap();
+        assert!(text.starts_with("# header kept\n"), "{text}");
+        assert!(
+            text.contains("arm64\tother-rust/src/a.rs\tstatic_mut_refs\n"),
+            "other arch kept"
+        );
+        assert!(text.contains("i386\tub-rust/src/lib.rs\tstatic_mut_refs\n"));
+        ctx.update_baseline = false;
+        assert_eq!(run_with(&ctx, &store).unwrap().returncode, 0, "baselined");
+        one(&root, &[9]); // the same site after an edit above it: not new
+        assert_eq!(run_with(&ctx, &store).unwrap().returncode, 0, "line drift");
+        one(&root, &[9, 30]); // a second one in the same file IS new
+        assert_eq!(
+            run_with(&ctx, &store).unwrap().returncode,
+            1,
+            "extra occurrence"
+        );
+        one(&root, &[]); // fixed: green, and it says the baseline can shrink
+        let out = run_with(&ctx, &store).unwrap();
+        assert_eq!(out.returncode, 0);
+        assert!(
+            out.stderr.contains("1 baselined site(s) fixed"),
+            "{}",
+            out.stderr
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn reads_json_primary_denials_and_sorts_deduplicated_sites() {
         let root = temp();

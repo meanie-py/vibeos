@@ -85,6 +85,8 @@ pub struct BinaryContext {
     pub target: String,
     pub packages: Vec<String>,
     pub include_declarations: bool,
+    /// `lint --update-baseline`: a rule with its own baseline rewrites this arch's entries.
+    pub update_baseline: bool,
     pub crates: Vec<String>,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
@@ -222,6 +224,7 @@ impl BinaryContext {
             target: "x86_64-pc-windows-gnu".into(),
             packages: Vec::new(),
             include_declarations: false,
+            update_baseline: false,
             crates: Vec::new(),
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
