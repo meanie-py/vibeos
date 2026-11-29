@@ -115,6 +115,26 @@ fn env(a: &Value) -> Value {
         .cloned()
         .unwrap_or_else(|| json!(std::env::vars().collect::<BTreeMap<_, _>>()))
 }
+/// Every boot serial a smoke run under `root` wrote (`<run>/serial.log`, `<run>/boot*/serial.log`).
+fn run_serials(root: &Path) -> Vec<String> {
+    let mut out = vec![];
+    let Ok(runs) = fs::read_dir(root) else {
+        return out;
+    };
+    for run in runs.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+        let mut paths = vec![run.join("serial.log")];
+        if let Ok(boots) = fs::read_dir(&run) {
+            paths.extend(boots.flatten().map(|e| e.path().join("serial.log")));
+        }
+        out.extend(
+            paths
+                .into_iter()
+                .filter_map(|p| fs::read(p).ok())
+                .map(|b| String::from_utf8_lossy(&b).into_owned()),
+        );
+    }
+    out
+}
 pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
@@ -137,6 +157,22 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let summary = summary(&root);
     let rc = cp["returncode"].as_i64().unwrap_or(1);
     if summary.as_object().is_none_or(|s| s.is_empty()) {
+        // No verdict is not proof of a flake. A boot that died fatally and then outran its
+        // VM lifetime looks exactly like this, and retrying it washed a real arm64 BUGCHECK
+        // 0x19 out as "recovered-after-flake" (batch 214). Read the serial first.
+        if let Some((class, line)) = run_serials(&root)
+            .iter()
+            .find_map(|s| crate::verdict::fatal_detail(s))
+        {
+            return Ok(
+                json!({"arch":arch,"verdict":"FAIL","classification":class,"ok":false,"retryable":false,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("{line}; smoke --arch {arch} then exited {rc} without a verdict: {}  (full: {})",last_words(&console,240),log.display())}),
+            );
+        }
+        if console.contains("(lifetime exceeded)") {
+            return Ok(
+                json!({"arch":arch,"verdict":"FAIL","classification":"LIFETIME_EXCEEDED","ok":false,"retryable":true,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("smoke --arch {arch}: the VM outran VIBEOS_QEMU_MAX_LIFETIME and was stopped, with no fatal stop in its serial  (full: {})",log.display())}),
+            );
+        }
         return Ok(
             json!({"arch":arch,"verdict":"FAIL","classification":"SMOKE_NO_SUMMARY","ok":false,"retryable":true,"exit":rc,"seconds":seconds,"run_dir":root,"salient":format!("smoke --arch {arch} exited {rc} after {seconds:.1}s without recording a verdict — it died before the boot could return one. Last output: {}  (full: {})",last_words(&console,240),log.display())}),
         );
@@ -649,6 +685,50 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_child_classification" => json!(classification(s(a, "stdout", ""))),
         op => return Err(Error::new(format!("unknown gate child operation {op}"))),
     })
+}
+#[cfg(test)]
+mod no_summary_tests {
+    use super::*;
+    struct Fake(&'static str);
+    impl Host for Fake {
+        fn call(&mut self, _op: &str, _a: Value) -> Result<Value> {
+            Ok(json!({"returncode":1,"stdout":"","stderr":self.0}))
+        }
+    }
+    fn run(serial: Option<&str>, stderr: &'static str) -> Value {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("smoke-arm64-a1");
+        if let Some(s) = serial {
+            let boot = root.join("20261129-055218-PMLdGC-smoke-arm64/boot0");
+            fs::create_dir_all(&boot).unwrap();
+            fs::write(boot.join("serial.log"), s).unwrap();
+        }
+        let a = json!({"root": root, "arch": "arm64", "extra": [], "env": {}});
+        smoke(Path::new("/repo"), &a, &mut Fake(stderr)).unwrap()
+    }
+    #[test]
+    fn a_fatal_serial_behind_a_missing_summary_is_red_and_never_retried() {
+        let r = run(
+            Some("[GUEST64] [FAULT32] rung3 ODS text\n*** BUGCHECK: 0x00000019 (0x0000000000000008, 0x0000000000000000, 0x00000000000000d5, 0xfffff8004243b000)\n"),
+            "NativeError: QEMU exited with code -15 (lifetime exceeded)",
+        );
+        assert_eq!(r["classification"], "BUGCHECK");
+        assert_eq!(r["retryable"], false);
+    }
+    #[test]
+    fn a_lifetime_stop_without_a_fatal_stop_is_named_and_retryable() {
+        let r = run(
+            Some("[WINLOGON] still going\n"),
+            "NativeError: QEMU exited with code -15 (lifetime exceeded)",
+        );
+        assert_eq!(r["classification"], "LIFETIME_EXCEEDED");
+        assert_eq!(r["retryable"], true);
+    }
+    #[test]
+    fn otherwise_it_stays_smoke_no_summary() {
+        let r = run(None, "Traceback: something else");
+        assert_eq!(r["classification"], "SMOKE_NO_SUMMARY");
+    }
 }
 #[cfg(test)]
 mod fex_ladder_tests {

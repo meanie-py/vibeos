@@ -139,7 +139,14 @@ pub fn kernel_asserts(serial: &str) -> Vec<String> {
 /// Whether the serial already shows the guest is dead (a bugcheck or a Rust panic), so a
 /// watcher waiting for more verdicts will never get them.
 pub fn fatal_stop(serial: &str) -> bool {
-    bug_code(serial).is_some() || panic_loc(serial).is_some()
+    fatal_detail(serial).is_some()
+}
+/// The classification and salient line for a fatal stop in `serial`, if there is one.
+pub fn fatal_detail(serial: &str) -> Option<(&'static str, String)> {
+    if let Some(code) = bug_code(serial) {
+        return Some(("BUGCHECK", format!("BUGCHECK {code} in the serial")));
+    }
+    panic_loc(serial).map(|loc| ("RUST_PANIC", format!("RUST PANIC at {loc} in the serial")))
 }
 fn panic_loc(serial: &str) -> Option<String> {
     if let Some(c) = re(r"(?s)RUST PANIC HIT.*?PANIC LOC:\s*(\S+)").captures(serial) {
