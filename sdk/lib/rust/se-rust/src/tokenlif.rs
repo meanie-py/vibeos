@@ -669,9 +669,10 @@ pub unsafe extern "system" fn SepDuplicateToken(
     if effective_only != 0 {
         groups_index = 1;
         while groups_index < (*access_token).UserAndGroupCount {
-            if (*(*access_token).UserAndGroups.offset(groups_index as isize)).Attributes == 0
-                || ((*(*access_token).UserAndGroups.offset(groups_index as isize)).Attributes & SE_GROUP_ENABLED) == 0
-            {
+            // The integrity label is never SE_GROUP_ENABLED but is not a disabled group:
+            // an effective-only copy keeps its level (crate::integrity).
+            let attributes = (*(*access_token).UserAndGroups.offset(groups_index as isize)).Attributes;
+            if attributes & SE_GROUP_INTEGRITY == 0 && (attributes == 0 || attributes & SE_GROUP_ENABLED == 0) {
                 if RtlEqualSid(
                     SeAliasAdminsSid,
                     (*(*access_token).UserAndGroups.offset(groups_index as isize)).Sid,
