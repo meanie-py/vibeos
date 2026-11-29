@@ -3980,3 +3980,36 @@ def test_is_null_on_an_integer_vulkan_handle_compares_with_zero():
     assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
         b"if !((*p).pipeline == 0) { g(); }"
     )
+
+
+def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
+    """msxml3: `(*d).IDispatchEx_iface.lpVtbl = core::ptr::addr_of_mut!(DispatchExVtbl);`."""
+    from rustconv.crate_repair import _const_vtbl_addr_rule, _Ctx
+
+    src = b"    (*d).IDispatchEx_iface.lpVtbl = core::ptr::addr_of_mut!(DispatchExVtbl);\n"
+    other = b"    let p = core::ptr::addr_of_mut!(DispatchExVtbl);\n"
+
+    def diag(text: bytes) -> dict:
+        lo = text.index(b"core::ptr")
+        hi = text.index(b";")
+        inner = {"file_name": "/rustlib/core/src/ptr/mod.rs", "byte_start": 0, "byte_end": 4}
+        return {
+            "code": {"code": "E0596"},
+            "message": "cannot borrow immutable static item `DispatchExVtbl` as mutable",
+            "spans": [
+                dict(
+                    inner,
+                    is_primary=True,
+                    expansion={"span": {"file_name": "m.rs", "byte_start": lo, "byte_end": hi,
+                                        "line_start": 1, "column_start": lo + 1}},
+                )
+            ],
+        }
+
+    ctx = _Ctx(target="i386", width=32)
+    edits, _, handled = _const_vtbl_addr_rule(diag(src), lambda f: src, ctx)
+    assert handled and [e.replacement for e in edits] == [
+        "core::ptr::addr_of!(DispatchExVtbl) as _"
+    ]
+    # Not an lpVtbl store: a mutable borrow of an immutable static stays a loud E0596.
+    assert _const_vtbl_addr_rule(diag(other), lambda f: other, ctx) == ([], [], False)

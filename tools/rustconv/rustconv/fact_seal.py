@@ -145,6 +145,14 @@ _C_STATEMENT_MACROS = frozenset(
 )
 
 
+# Object-like macros that expand to a CAST, not a value: libxml2's `#define BAD_CAST (xmlChar *)`,
+# written `BAD_CAST "dt"` before a literal. Sealed, msxml3 came back with the token planted as
+# a value to satisfy the envelope -- `let _fact = BAD_CAST;` (16 sites), `concat!(BAD_CAST,
+# "dt\0")` (7). The cache key is the unsealed C body, so narrowing the seal re-bills nothing;
+# port integrate's `_sealed_cast_macro_residue` cleans output already bought.
+C_CAST_MACROS = frozenset({"BAD_CAST"})
+
+
 _BLOCK_SCOPE_PROTOTYPE_RE = re.compile(r"\bextern\s+[^;{}=]*?\([^;{}]*\)\s*;")
 # A C++ NAMED cast's template argument is a type, exactly like the `(TYPE *)value`
 # C-style cast the symbol scanner already skips — the C-style form just happens to
@@ -399,7 +407,7 @@ def seal_facts(
         word = match.group(0)
         if word in _NON_FACT_WORDS or word.startswith("__RUSTCONV_"):
             continue
-        if dialect == "c" and word in _C_STATEMENT_MACROS:
+        if dialect == "c" and (word in _C_STATEMENT_MACROS or word in C_CAST_MACROS):
             continue
         tail = masked[match.end() :]
         if tail.lstrip().startswith("("):
