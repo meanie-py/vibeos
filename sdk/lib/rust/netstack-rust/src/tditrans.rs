@@ -54,6 +54,8 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
     let irp = irp as PIRP;
     (*irp).IoStatus.__bindgen_anon_1.Status = status;
     (*irp).IoStatus.Information = info as _;
+    let sl = ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation(irp);
+    crate::watch::routine(if sl.is_null() { 0 } else { (*sl).CompletionRoutine.map_or(0, |f| f as usize) });
     IofCompleteRequest(irp, 0);
 }
 

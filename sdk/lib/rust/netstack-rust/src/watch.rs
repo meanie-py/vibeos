@@ -17,6 +17,20 @@ use ntkrnl_sys::ddk::{HANDLE, PsCreateSystemThread};
 static BEAT: AtomicU64 = AtomicU64::new(0);
 static PHASE: AtomicU32 = AtomicU32::new(0);
 static ARG: AtomicUsize = AtomicUsize::new(0);
+/// The completion routine `complete` is about to run (the IRP's current stack location's),
+/// and the worker thread, for the stall report.
+static ROUTINE: AtomicUsize = AtomicUsize::new(0);
+static WORKER: AtomicUsize = AtomicUsize::new(0);
+
+/// Called once by the worker thread itself.
+pub fn set_worker() {
+    WORKER.store(unsafe { ntkrnl_sys::ddk::KeGetCurrentThread() } as usize, Relaxed);
+}
+
+#[inline]
+pub fn routine(r: usize) {
+    ROUTINE.store(r, Relaxed);
+}
 
 /// What the worker is doing; `arg` names it further (a client handler, a command kind).
 #[derive(Clone, Copy)]
@@ -70,13 +84,18 @@ unsafe extern "system" fn watchdog(_context: ntkrnl_sys::ddk::PVOID) {
             reported = false;
         } else if !reported && t - since >= STALL_MS && b != 0 {
             let p = PHASE.load(Relaxed) as usize;
+            let thr = WORKER.load(Relaxed) as *const ntkrnl_sys::ddk::_KTHREAD;
+            let wait_reason = if thr.is_null() { 0xff } else { unsafe { core::ptr::read_volatile(core::ptr::addr_of!((*thr).WaitReason)) } };
             nsprint!(
-                "[NETSTACK] worker STALLED {} ms in {} (phase {}, arg {:#x}), beat {}\n",
+                "[NETSTACK] worker STALLED {} ms in {} (phase {}, arg {:#x}), beat {}, completion routine {:#x}, thread {:#x} wait reason {}\n",
                 t - since,
                 NAMES.get(p).copied().unwrap_or("?"),
                 p,
                 ARG.load(Relaxed),
-                b
+                b,
+                ROUTINE.load(Relaxed),
+                thr as usize,
+                wait_reason
             );
             reported = true;
         }

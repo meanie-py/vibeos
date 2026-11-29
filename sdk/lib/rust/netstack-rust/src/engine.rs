@@ -744,6 +744,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
     // TDI transport state (connections/addresses driven by AFD via tdidev).
     let mut tdi_state = crate::tditrans::TdiState::new();
 
+    crate::watch::set_worker();
     loop {
         crate::watch::beat();
         crate::watch::phase(crate::watch::Phase::Poll, 0);
