@@ -13,12 +13,12 @@ serve, `IoReportDetectedDevice` honors CONFIGFLAG_DISABLED, and `PiSetDevNodePro
 DNF_HAS_PROBLEM (0x2000, was 0x800).
 
 Owed, in order:
-1. **Make the persist stage default-on** in `test_install.py` once a FULL install (text
-   setup onwards, no stage-1 resume) passes with `VIBEOS_INSTALL_PERSIST=1`. Iterate without
-   text setup from `~/vibeos-install-disks/stage1-amd64-20261122.qcow2` (pass a COPY), with
-   `VIBEOS_INSTALL_STAGE1_DISK=<copy> VIBEOS_INSTALL_REFRESH=<every binary or .inf changed
-   since 11-22>`; ~5 min per run. Left over: `HTREE\ROOT\0` goes to newdev at every boot
-   and fails with error 2 (no hardware IDs); harmless, because it is tried non-interactively.
+1. The persist stage is ON by default since 2026-11-28 (full install PASS,
+   `20261128-233912-8zudaB`; `VIBEOS_INSTALL_PERSIST=0` skips it). To iterate without text
+   setup: `VIBEOS_INSTALL_STAGE1_DISK=<COPY of ~/vibeos-install-disks/stage1-amd64-20261122.qcow2>
+   VIBEOS_INSTALL_REFRESH=<every binary or .inf changed since 11-22>`, ~5 min per run, vs ~48
+   min for a full install. Left over: `HTREE\ROOT\0` goes to newdev at every boot and fails
+   with error 2 (no hardware IDs); harmless, because it is tried non-interactively.
 2. The Pi 5 PlugPlay START_PENDING stall (roadmap bug registry): 1 in 17 boots; the probe
    prints the checkpoint, so the next stall names where `ServiceMain` stopped.
 3. sysfb step 5 on the OptiPlex, once rpi-bringup's freeldr fix is on master (their bench; ask).
