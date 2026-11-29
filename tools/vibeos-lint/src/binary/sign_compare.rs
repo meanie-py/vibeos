@@ -17,7 +17,13 @@
 //!
 //! A TU the nearest donor cannot parse is retried under a driver and a
 //! user-mode donor, keeping the parse with the fewest errors; `#ERR n file`
-//! marks one that still only partly parsed: reduced coverage.
+//! marks one that still only partly parsed: reduced coverage. One whose
+//! missing header is a build OUTPUT not yet generated (an IDL header: a
+//! `--headers-only` provision does not run widl) names the ninja target, and
+//! the summary prints the one command that generates them all. A TU under
+//! another arch's directory is skipped (its own arch's run parses it), and a
+//! TU generated into the build dir lends its flags to the mirrored source dir,
+//! which is how a fully-flipped module (gdi32/wine) still gets its own flags.
 use super::{BinaryContext, CheckOutput};
 use rayon::prelude::*;
 use regex::Regex;
@@ -105,6 +111,7 @@ pub(crate) fn shell_split(s: &str) -> Vec<String> {
     out
 }
 
+#[derive(Clone)]
 struct Entry {
     dir: String,
     file: String,
@@ -158,6 +165,18 @@ fn load(ctx: &BinaryContext) -> Result<(HashSet<PathBuf>, BTreeMap<PathBuf, Entr
         }
         live.insert(p);
     }
+    // A TU generated into the build dir (a widl `_c.c` stub, a layout probe
+    // such as gdi32_layout_probe.c) carries its module's exact flags, and is
+    // often the only live TU a fully-flipped module has left: lend it to the
+    // mirrored source dir, after any real source-dir TU had first claim.
+    let mirrored: Vec<(PathBuf, Entry)> = by_dir
+        .iter()
+        .filter_map(|(d, e)| {
+            let src = ctx.root.join(d.strip_prefix(&ctx.build_dir).ok()?);
+            (!by_dir.contains_key(&src)).then(|| (src, e.clone()))
+        })
+        .collect();
+    by_dir.extend(mirrored);
     Ok((live, by_dir))
 }
 
@@ -350,7 +369,11 @@ fn header_index(ctx: &BinaryContext) -> HashMap<String, Vec<PathBuf>> {
         }
     }
     let mut idx = HashMap::new();
-    for d in AREAS.iter().copied().chain(["sdk/include", "modules"]) {
+    for d in AREAS
+        .iter()
+        .copied()
+        .chain(["sdk/include", "modules", "vendor"])
+    {
         go(&ctx.root.join(d), &mut idx);
     }
     go(&ctx.build_dir, &mut idx);
@@ -375,8 +398,52 @@ fn resolve(idx: &HashMap<String, Vec<PathBuf>>, missing: &str, tu: &Path) -> Opt
         .and_then(|c| c.ancestors().nth(depth).map(Path::to_path_buf))
 }
 
+/// A TU under another arch's directory (`ke/amd64/`, `arch/i386/`, `halx86/`)
+/// never compiles for this one, and its own arch's run parses it: skipping it
+/// keeps `#ERR` meaning lost coverage rather than "x86 code under arm64 flags".
+pub(crate) fn foreign_arch(arch: &str, rel: &Path) -> bool {
+    let own: &[&str] = match arch {
+        "i386" => &["i386", "x86", "halx86"],
+        "amd64" => &["amd64", "x64", "halx86"],
+        "arm64" => &["arm64"],
+        _ => return false,
+    };
+    rel.components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .any(|c| {
+            [
+                "i386", "x86", "amd64", "x64", "arm64", "arm", "powerpc", "mips", "halx86",
+            ]
+            .contains(&c)
+                && !own.contains(&c)
+        })
+}
+
+/// `.h` outputs `build.ninja` declares, as build-dir-relative ninja targets.
+pub(crate) fn generated_headers(ninja: &str) -> Vec<String> {
+    ninja
+        .lines()
+        .filter_map(|l| l.strip_prefix("build "))
+        // explicit outputs: everything before the implicit `|` or the rule `:`
+        .flat_map(|l| l.split([':', '|']).next().unwrap_or("").split_whitespace())
+        .filter(|t| t.ends_with(".h"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The not-yet-generated target that supplies `missing`, if any.
+fn ungenerated<'a>(ctx: &BinaryContext, gen: &'a [String], missing: &str) -> Option<&'a str> {
+    gen.iter()
+        .map(String::as_str)
+        .filter(|t| Path::new(t).ends_with(missing))
+        .find(|t| !ctx.build_dir.join(t).exists())
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let (live, by_dir) = load(ctx)?;
+    let gen = generated_headers(
+        &fs::read_to_string(ctx.build_dir.join("build.ninja")).unwrap_or_default(),
+    );
     let headers = header_index(ctx);
     let mut files = Vec::new();
     for area in AREAS {
@@ -397,7 +464,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .collect();
     let mut scan = Vec::new();
     for p in files {
-        if live.contains(&p) {
+        if live.contains(&p) || foreign_arch(&ctx.arch, p.strip_prefix(&ctx.root).unwrap_or(&p)) {
             continue;
         }
         let Ok(src) = fs::read_to_string(&p)
@@ -424,7 +491,9 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .par_iter()
         .map(|(p, src, donors)| {
             let rel = p.strip_prefix(&ctx.root).unwrap_or(p).display().to_string();
-            let mut best: Option<(Vec<String>, usize, String)> = None;
+            // ranked by (aborted, errors): a fatal error is one error that hides
+            // the rest of the TU, so it must not beat a full parse with a few
+            let mut best: Option<((bool, usize), (Vec<String>, usize, String))> = None;
             for e in donors {
                 // a borrowed flag set lacks the module's own include dirs: add
                 // the dir that supplies each missing header and parse again
@@ -452,23 +521,43 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 }
                 let r = hits(&p.display().to_string(), &rel, src, &stderr);
                 let clean = r.1 == 0;
-                if best.as_ref().is_none_or(|b| r.1 < b.1) {
-                    best = Some(r);
+                let rank = (stderr.contains("fatal error: "), r.1);
+                if best.as_ref().is_none_or(|b| rank < b.0) {
+                    best = Some((rank, r));
                 }
                 if clean {
                     break;
                 }
             }
-            let (h, errs, first) = best.unwrap_or_default();
+            let (h, errs, first) = best.map(|b| b.1).unwrap_or_default();
             Ok((rel, h, errs, first))
         })
         .collect::<Result<_, String>>()?;
     let mut stdout = String::new();
     let (mut n_hits, mut n_err) = (0, 0);
+    let mut todo: Vec<&str> = Vec::new();
+    let quoted = Regex::new(r"'([^']+)' file not found").unwrap();
     for (rel, h, errs, first) in &results {
         if *errs > 0 {
             n_err += 1;
-            stdout.push_str(&format!("#ERR {errs} {rel}  first: {first}\n"));
+            let t = quoted
+                .captures(first)
+                .and_then(|c| ungenerated(ctx, &gen, c.get(1).map_or("", |m| m.as_str())));
+            let note = t.map_or(String::new(), |t| format!("  (generated: ninja {t})"));
+            // a TU stops at its FIRST missing header, so name the module's
+            // other ungenerated headers too, or each re-run reveals one more
+            if let Some(dir) = t.and_then(|t| Path::new(t).parent()) {
+                for g in &gen {
+                    let g = g.as_str();
+                    if Path::new(g).parent() == Some(dir)
+                        && !todo.contains(&g)
+                        && !ctx.build_dir.join(g).exists()
+                    {
+                        todo.push(g);
+                    }
+                }
+            }
+            stdout.push_str(&format!("#ERR {errs} {rel}  first: {first}{note}\n"));
         }
         for line in h {
             n_hits += 1;
@@ -482,6 +571,15 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         ctx.arch,
         results.len(),
     ));
+    if !todo.is_empty() {
+        stdout.push_str(&format!(
+            "# some TUs partly parsed for want of {} generated headers; generate them and re-run:\n\
+             #   (cd {} && bash ../tools/canon-run.sh ninja {})\n",
+            todo.len(),
+            ctx.build_dir.display(),
+            todo.join(" "),
+        ));
+    }
     Ok(CheckOutput::new(stdout, 0))
 }
 
@@ -516,6 +614,29 @@ mod tests {
             "macro note attributes line 4: {h:?}"
         );
     }
+    #[test]
+    fn generated_headers_reads_explicit_outputs_only() {
+        let ninja = "build dll/win32/ole32/dcom.h | ${w}dll/win32/ole32/dcom.h: CUSTOM_COMMAND x.idl\n\
+                     build dll/win32/ole32/dcom_p.c: CUSTOM_COMMAND x.idl\n\
+                     build svc/svcctl_c.c svc/svcctl_c.h | ${w}svc/svcctl_c.c: CUSTOM_COMMAND y.idl\n\
+                     rule CUSTOM_COMMAND\n";
+        assert_eq!(
+            generated_headers(ninja),
+            vec!["dll/win32/ole32/dcom.h", "svc/svcctl_c.h"]
+        );
+    }
+
+    #[test]
+    fn foreign_arch_skips_other_arches_dirs_only() {
+        let f = |a, p: &str| foreign_arch(a, Path::new(p));
+        assert!(f("arm64", "hal/halx86/apic/apic.c"));
+        assert!(f("arm64", "ntoskrnl/ke/amd64/xstate.c"));
+        assert!(f("amd64", "ntoskrnl/ke/i386/cpu.c"));
+        assert!(!f("amd64", "hal/halx86/generic/dma.c"));
+        assert!(!f("i386", "boot/freeldr/freeldr/arch/i386/pc/pcmem.c"));
+        assert!(!f("arm64", "ntoskrnl/mm/section.c"));
+    }
+
     #[test]
     fn resolve_picks_the_candidate_nearest_the_tu() {
         let mut idx = HashMap::new();
