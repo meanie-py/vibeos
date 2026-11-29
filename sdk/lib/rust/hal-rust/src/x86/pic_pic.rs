@@ -412,7 +412,7 @@ pub unsafe extern "system" fn HalpInitializePICs(EnableInterrupts: BOOLEAN) {
 
     elcr.Bits = (unsafe { __inbyte(0x4D1) } as USHORT) << 8 | unsafe { __inbyte(0x4D0) } as USHORT;
 
-    #[cfg(not(target_feature = "pc98"))]
+    #[cfg(not(feature = "sarch_pc98"))]
     {
         elcr_found = ((elcr.__bindgen_anon_1.Master.Irq0Level() == 0)
             && (elcr.__bindgen_anon_1.Master.Irq1Level() == 0)
@@ -421,7 +421,7 @@ pub unsafe extern "system" fn HalpInitializePICs(EnableInterrupts: BOOLEAN) {
             && (elcr.__bindgen_anon_1.Slave.Irq13Level() == 0)) as BOOLEAN;
     }
 
-    #[cfg(target_feature = "pc98")]
+    #[cfg(feature = "sarch_pc98")]
     {
         if elcr.Bits == 0xFFFF {
             elcr.__bindgen_anon_1.Master.set_Irq0Level(0);
@@ -709,13 +709,13 @@ unsafe fn _HalpDismissIrqGeneric(
         Ocw2.__bindgen_anon_1.set_EoiMode(3);
 
         if Irq >= 8 {
-            #[cfg(not(target_feature = "pc98"))]
+            #[cfg(not(feature = "sarch_pc98"))]
             {
                 __outbyte(PIC2_CONTROL_PORT as u16, Ocw2.Bits | ((Irq - 8) & 0xFF) as u8);
                 __outbyte(PIC1_CONTROL_PORT as u16, Ocw2.Bits | PIC_CASCADE_IRQ as u8);
             }
 
-            #[cfg(target_feature = "pc98")]
+            #[cfg(feature = "sarch_pc98")]
             {
                 __outbyte(PIC2_CONTROL_PORT as u16, Ocw2.Bits | ((Irq - 8) & 0xFF) as u8);
 
@@ -877,7 +877,7 @@ unsafe fn _HalpDismissIrqLevel(
     Ocw2.__bindgen_anon_1.set_EoiMode(3);
     
     if Irq >= 8 {
-        #[cfg(target_feature = "pc98")]
+        #[cfg(feature = "sarch_pc98")]
         {
             let mut Ocw3: I8259_OCW3 = core::mem::zeroed();
             let Isr: I8259_ISR;
@@ -895,7 +895,7 @@ unsafe fn _HalpDismissIrqLevel(
             }
         }
         
-        #[cfg(not(target_feature = "pc98"))]
+        #[cfg(not(feature = "sarch_pc98"))]
         {
             __outbyte(PIC2_CONTROL_PORT as u16, Ocw2.Bits | ((Irq - 8) & 0xFF) as u8);
             __outbyte(PIC1_CONTROL_PORT as u16, Ocw2.Bits | PIC_CASCADE_IRQ as u8);

@@ -44,3 +44,7 @@ smp = ["ntkrnl-sys/smp"]
 # `hal_pic` cfgs (see build.rs); modules gate on those, never on the feature
 # directly, so amd64 needs no feature to be APIC.
 apic = []
+# C preprocessor switches the translation keeps, OFF as in every C build we ship
+# (each is undefined there). Declared so a misspelt cfg is an error, not a silent false.
+sarch_xbox = []
+sarch_pc98 = []

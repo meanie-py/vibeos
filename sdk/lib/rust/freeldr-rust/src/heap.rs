@@ -66,7 +66,7 @@ pub unsafe fn REDZONE_SIZE(b: PHEAP_BLOCK) -> *mut u64 {
 pub unsafe fn REDZONE_LOW(b: PHEAP_BLOCK) -> *mut u64 { (REDZONE_SIZE(b)).add(1) }
 #[allow(non_snake_case)] #[inline(always)]
 pub unsafe fn REDZONE_HI(b: PHEAP_BLOCK) -> *mut u64 {
-    ((*b).Data.as_ptr() as *mut u8).add(16 + *REDZONE_SIZE(b) as usize) as *mut u64 // nolint: magic-offset (freeldr heap redzone layout, crate-local struct)
+    ((*b).Data.as_ptr() as *mut u8).add(REDZONE_LOW_OFFSET + *REDZONE_SIZE(b) as usize) as *mut u64
 }
 #[no_mangle]
 pub static mut FrLdrDefaultHeap: PVOID = core::ptr::null_mut();
@@ -309,7 +309,7 @@ pub unsafe extern "C" fn FrLdrHeapAllocateEx(
     let mut NextBlock: PHEAP_BLOCK;
     let mut BlockSize: USHORT;
     let Remaining: USHORT;
-    let ByteSize = ByteSize;
+    let mut ByteSize = ByteSize;
     let mut Tag = Tag;
 
     #[cfg(all(debug_assertions, not(any(target_arch = "arm", target_arch = "aarch64"))))]
@@ -389,7 +389,7 @@ pub unsafe extern "C" fn FrLdrHeapAllocateEx(
 
         #[cfg(feature = "FREELDR_HEAP_VERIFIER")]
         {
-            *REDZONE_SIZE(Block) = ByteSize - REDZONE_ALLOCATION;
+            *REDZONE_SIZE(Block) = (ByteSize - REDZONE_ALLOCATION) as u64;
             *REDZONE_LOW(Block) = REDZONE_MARK;
             *REDZONE_HI(Block) = REDZONE_MARK;
 

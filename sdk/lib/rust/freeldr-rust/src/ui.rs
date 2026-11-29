@@ -695,7 +695,7 @@ pub unsafe extern "C" fn UiResetForSOS() {
     {
         UiInitialize(1u8);
     }
-    #[cfg(all(not(target_arch = "arm"), not(feature = "UEFIBOOT")))]
+    #[cfg(all(not(target_arch = "arm"), not(feature = "uefi")))] // C `#elif defined(UEFIBOOT)`
     {
         (UiVtbl.UnInitialize.unwrap())();
         UiVtbl = MiniTuiVtbl;

@@ -125,7 +125,6 @@ pub type PSWENUM_INSTALL_INTERFACE = *mut SWENUM_INSTALL_INTERFACE;
 // @c2rust file-scope data (compiler-exact tables/statics)
 pub static mut KsDeviceCount: LONG = 0 as LONG;
 
-#[cfg(not(ndebug))]
 const NDEBUG: u32 = 1;
 
 pub type PKSP_BUS_ENUM_CALLBACK = Option<unsafe extern "system" fn(
