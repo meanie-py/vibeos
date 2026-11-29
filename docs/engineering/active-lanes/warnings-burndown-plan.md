@@ -9,7 +9,39 @@ the genuine-signal warnings are audited and fixed, and — critically — the fi
 **stay** fixed (no blanket re-suppression). Incremental, per-crate, each cluster gated ×3
 and landed on its own so conflicts stay localized and every step is revertible.
 
-## RESUME HERE (updated 2026-11-22 evening — PARKED for the week, all landed or in batch 203)
+## RESUME HERE (updated 2026-11-29 — weekend 2; see the batch-210 verdict before resuming)
+
+**State.** Committed and sent to the integrator: batch 210 (tip 6a8c77d3396 plus the
+LOGIC-tail commit after it). Census on cold 3-arch builds (i386+amd64 with
+`--recheck-store-hits`, 2026-11-28): **1279 sites, UB 0, LOGIC 165 -> ~25, NOISE 1114.**
+- clashing_extern_declarations **67 -> 0**: freeldr's 214 module-local extern
+  re-declarations are ONE declaration each in `crate::frldr`, pinned to the Rust
+  definition by `pin_decl!` beside it. Do not add a module-local `extern { fn X }` in
+  freeldr-rust; `use crate::frldr::X`. Real bugs: headless CpGetByte u32 for USHORT,
+  cabinet HeapAlloc dwBytes u32 for SIZE_T, NtLdrGetOption as usize.
+- unexpected_cfgs **71 -> 0**: each was a C `#if` the Rust spelt as a cfg nothing sets.
+  Four were ON in C: pagfault NX branch (`_MI_HAS_NO_EXECUTE`, amd64/arm64), freeldr
+  UiResetForSOS (`UEFIBOOT` -> feature `uefi`), freeldr heap redzone verifier (default
+  feature now; its accesses must be unaligned), config-rust `DBG` (-> feature `dbg`).
+  The rest are declared off-by-default features named after the C macro. Also fixed:
+  i386 MI_IS_PAGE_EXECUTABLE tested bit 31 (a PFN bit) -- live bugcheck path >2 GB RAM.
+- unused_assignments 63: checked against the C; 61 are the C's own dead stores (left).
+  Fixed fat.rs dir-entry aliasing (writes to a local read back through a stale raw
+  pointer) and HaliAcpiTimerInit's dropped DPRINT1.
+- LOGIC tail: iomgr's 11 no-op `mem::forget(Status)` removed; irqobj/apc fn-pointer
+  identity tests are explicit address compares. unreachable_code 11 are all `return`
+  after a noreturn KeBugCheck, as in the C (left). Not done: d3dwine/d3d9 (2 fn-ptr
+  null tests, 3 unused compare_exchange) and inbv's 2 unreachable `_ =>` arms.
+
+**Next on resume:** check the batch-210 verdict (`./vibeos-cli land-status --tip <tip>`),
+then the d3d/inbv remainder above, then NOISE by volume (unused_imports 329,
+unused_unsafe 151, dead_code 94). Scratch tools for this weekend, in
+`~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
+externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from
+rustc JSON), `check_freeldr.sh` / `fix_loop.sh` (cargo check every freeldr config).
+Each should become a Rust tool before it is used again.
+
+## 2026-11-22 — weekend 1 park (superseded above)
 
 **Where it stopped.** Everything is committed. a94389ddd3c (abi_cast! retired + this doc) is
 gating in integrator batch 203; all earlier work has landed (last: d6de9cac1d2). Full
