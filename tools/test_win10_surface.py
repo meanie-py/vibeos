@@ -453,6 +453,21 @@ def test_forward_chains_follow_renames_and_catch_cycles_and_dead_ends():
     ], "Precise leaves and re-enters k under another name, which is fine"
 
 
+def test_forward_chains_load_a_module_outside_the_set():
+    # kernel32's GetFileVersionInfoW forwards to version.dll, which no provider list names.
+    dlls = {"k.dll": _pe(Ver="version.Ver", Gone="version.Gone")}
+    asked = []
+
+    def load(n: str) -> w.PE | None:
+        asked.append(n)
+        return _pe(Ver=None) if n == "version.dll" else None
+
+    assert w.check_forward_chains(dlls, "k.dll", load) == [
+        "k.dll!Gone: forward chain ends at missing version.Gone"
+    ]
+    assert asked == ["version.dll"], "loaded once, then cached"
+
+
 def test_ros_apiset_host_ignores_only_the_trailing_minor_version():
     ros = {"api-ms-win-core-realtime-l1-1-0": "a.dll", "api-ms-win-core-realtime-l1-1-2": "b.dll"}
     assert w.ros_apiset_host("API-MS-Win-Core-Realtime-L1-1-0.dll", ros) == "a.dll"

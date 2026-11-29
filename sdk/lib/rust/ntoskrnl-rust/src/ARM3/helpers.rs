@@ -633,8 +633,12 @@ pub fn MI_IS_PAGE_COPY_ON_WRITE(pte: *const MMPTE) -> BOOLEAN {
 pub fn MI_IS_PAGE_EXECUTABLE(pte: *const MMPTE) -> BOOLEAN {
     unsafe {
         let long = (*pte).Long;
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        { if (long & (1usize.wrapping_shl(63))) == 0 { TRUE } else { FALSE } }
+        // i386/mm.h: `#ifdef _X86PAE_ NoExecute == 0 #else TRUE`. A non-PAE PTE is
+        // 32 bits with no NX bit; `1usize.wrapping_shl(63)` there is bit 31, a PFN bit.
+        #[cfg(all(target_arch = "x86", not(feature = "pae")))]
+        { let _ = long; TRUE }
+        #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "pae")))]
+        { if ((long as u64) & (1u64 << 63)) == 0 { TRUE } else { FALSE } }
         #[cfg(target_arch = "aarch64")]
         { if (long & (1usize << 54)) == 0 { TRUE } else { FALSE } }
     }
@@ -730,8 +734,11 @@ pub fn mi_clear_copy_on_write(pte: *mut MMPTE) {
 #[inline]
 pub fn mi_make_executable_page(pte: *mut MMPTE) {
     unsafe {
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        { (*pte).Long &= !(1usize.wrapping_shl(63)); }
+        // No NX bit in a non-PAE i386 PTE (see MI_IS_PAGE_EXECUTABLE): nothing to clear.
+        #[cfg(target_arch = "x86_64")]
+        { (*pte).Long &= !(1usize << 63); }
+        #[cfg(all(target_arch = "x86", not(feature = "pae")))]
+        { let _ = pte; }
         #[cfg(target_arch = "aarch64")]
         { (*pte).Long &= !(1usize << 54); }
     }

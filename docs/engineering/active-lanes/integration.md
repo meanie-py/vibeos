@@ -41,20 +41,22 @@ gate green on all 3 arches: `/tmp/vibeos-cli/20261122-173032-SdYcTz-gate-i386+am
 /tmp does not survive a reboot, so re-gate master if you need a fresh artifact. The queue was
 empty and every lane's RESUME HERE is on master.
 
-**First item next weekend: the `ladder:arm64-fex` gate stage (owed by this lane).** The gate's
-arm64 build has no FEX, so `ladder:arm64` prints "skip" and the arm64 FEX x64 regression from
-`536a9761765` landed green in batch 179 (fixed by fex in batch 202, `7f6450c3d17`). Agreed shape
-(control-plane, fex, integrator, 2026-11-22):
-- `smoke:arm64` stays on plain shipping media.
-- A separate stage `ladder:arm64-fex` on its own `build-arm64-fex` (`VIBEOS_FEX=1`, ~5.5G),
-  wired into the gate tool, not an env var set by hand.
-- It never skips: it provisions `build-fex-arm64` (`tools/fex/build-fex.sh`; fex measured a
-  cold run at 57 s and 25M on a loaded host, ccache does not apply) and `build-arm64-fex` when
-  absent, then calls `smoke --arch arm64 --ladder` unconditionally. That path already fails red
-  with `LADDER_MEDIA_INCOMPLETE` / `LADDER_GUESTS_STALE` (smoke_run.rs). The only skip today is
-  `gate_run.rs` mapping `staged=false` to "skip"; leave that mapping alone for the existing
-  `ladder:{i386,amd64,arm64}` stages. No ladder-side knob is needed (fex checked).
-- `build-fex-hello` already exists in vibeos-integration; `build-fex-arm64` does not.
+**`ladder:arm64-fex` is DONE (batch 212, master `b574a1d314a`, 2026-11-29).** Every full 3-arch
+gate now runs the arm64 FEX ladder at `--smp 2` and never skips it; its first green is
+`/tmp/vibeos-cli/20261129-043302-unBrMx-gate-i386+amd64+arm64`. As built, which differs from the
+11-22 plan above it replaced:
+- No second arm64 build. `VIBEOS_FEX=1` changes no ninja output (its only readers are mkramdisk,
+  the fex_prerequisites preflight and refresh_guests), so the stage masters the gate's own
+  `build-arm64` into `qemu/fex/` with `mkramdisk.sh --fex-out-dir` (strict: every soft skip is a
+  failure) and boots that with `VIBEOS_ARM64_MEDIA_DIR=qemu/fex`. Plain `qemu/` stays smoke:arm64's.
+- Two gate tasks (`gate_child.rs` fex_media / fex_ladder). The media task runs `build-fex.sh`,
+  `build-hello-compute.sh` when the x86-64 CPU layer is absent, then the master; it counts as a
+  BUILD, so the deferred source lint waits for it (batch 210's first try raced a CMake
+  TryCompile dir). It starts once build:i386, build:amd64 (post-restage) and build:arm64 are all
+  ready, and is red if any of them failed. A partial gate shows it as skip and never stamps.
+- It caught three real arm64 bugs on the way in, all fixed by fex in this batch: user APCs only
+  delivered on the SVC exit (rung 14), FEX dead-load elimination turning `___chkstk_ms` into a
+  no-op, and TerminateThread landing inside FEX's JIT with its lock held (apc32 rung 7).
 
 **Disk.** `/data` ran down from 224G (after the AI caches moved to D:) to ~80G in a day of
 gates. Batch 175 failed DISK_ADMISSION_FAIL before that move. `vibeos-cli prune` cannot get its

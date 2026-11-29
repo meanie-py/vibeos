@@ -74,6 +74,7 @@ extern "system" {
 }
 
 const STATUS_CONFLICTING_ADDRESSES: NTSTATUS = 0xC0000018u32 as NTSTATUS;
+const DNF_NO_RESOURCE_REQUIRED: ULONG = 0x00000100; // ndk/iotypes.h
 
 unsafe fn IopGetNextResourceList(ResourceList: *const IO_RESOURCE_LIST) -> PIO_RESOURCE_LIST {
     ntkrnl_sys::ASSERT!((*ResourceList).Count > 0 && (*ResourceList).Count < 1000);
@@ -1280,7 +1281,7 @@ pub unsafe extern "system" fn IopAssignDeviceResources(DeviceNode: PDEVICE_NODE)
         (*DeviceNode).ResourceList = core::ptr::null_mut();
         IopDiscardTranslatedResources(DeviceNode);
         PiSetDevNodeState(DeviceNode, 0x304);
-        (*DeviceNode).Flags |= 0x00000100; // DNF_NO_RESOURCE_REQUIRED
+        (*DeviceNode).Flags |= DNF_NO_RESOURCE_REQUIRED;
 
         return STATUS_SUCCESS;
     }

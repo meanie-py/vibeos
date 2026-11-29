@@ -76,7 +76,7 @@ extern "C" {
     pub fn towupper(c: wint_t) -> wint_t; // comctl32-rust/src/prelude.rs
     pub fn wcstol(s: *const u16, endptr: *mut *mut u16, base: i32) -> i32; // comctl32-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn GetNumberOfConsoleInputEvents(hConsoleInput: *mut ::core::ffi::c_void, lpNumberOfEvents: LPDWORD) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn ReadConsoleInputW( hConsoleInput: *mut ::core::ffi::c_void, lpBuffer: PINPUT_RECORD, nLength: u32, lpNumberOfEventsRead: LPDWORD, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleCtrlHandler(HandlerRoutine: PHANDLER_ROUTINE, Add: ::core::ffi::c_int) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs

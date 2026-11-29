@@ -249,15 +249,9 @@ fn SWAPD(x: ULONG) -> ULONG { x }
 
 extern "C" {
     fn strncmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
-    fn FsGetDeviceSpecific(FileId: ULONG) -> PFAT_FILE_INFO;
-    fn _strnicmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
-    fn strlen(s: *const i8) -> usize;
     fn _stricmp(s1: *const i8, s2: *const i8) -> i32;
     fn sprintf(s: *mut i8, format: *const i8, ...) -> i32;
     fn FileSystemError(msg: PCHAR);
-    fn ArcSeek(DeviceId: ULONG, Position: *mut LARGE_INTEGER, SeekMode: ULONG) -> ARC_STATUS;
-    fn ArcRead(DeviceId: ULONG, Buffer: PVOID, Length: ULONG, Count: *mut ULONG) -> ARC_STATUS;
-    fn RtlEqualMemory(Source1: *const VOID, Source2: *const VOID, Length: usize) -> BOOLEAN;
     fn ArcGetFileInformation(DeviceId: ULONG, FileInformation: *mut FILEINFORMATION) -> ARC_STATUS;
     fn FsGetNumPathParts(path: PCSTR) -> ULONG;
     fn FsGetFirstNameFromPath(dest: PCHAR, src: PCSTR);
@@ -722,9 +716,11 @@ unsafe fn FatSearchDirectoryBufferForFile(
 
     let mut CurrentEntry: ULONG = 0;
     while CurrentEntry < EntryCount {
-        OurLfnDirEntry = *(DirectoryBuffer as PLFN_DIRENTRY);
+        // Write through LfnDirEntry/DirEntry, the pointers every read below uses: a direct
+        // store to the local would invalidate them (and the reads would be UB).
+        *LfnDirEntry = *(DirectoryBuffer as PLFN_DIRENTRY);
         FatSwapLFNDirEntry(LfnDirEntry);
-        OurDirEntry = *(DirectoryBuffer as PDIRENTRY);
+        *DirEntry = *(DirectoryBuffer as PDIRENTRY);
         FatSwapDirEntry(DirEntry);
 
         if (*DirEntry).FileName[0] == ((b'\0') as i8) {
@@ -894,8 +890,8 @@ unsafe fn FatXSearchDirectoryBufferForFile(
 
     CurrentEntry = 0;
     while CurrentEntry < EntryCount {
-        OurDirEntry = *(DirectoryBuffer as PFATX_DIRENTRY);
-        FatSwapFatXDirEntry(&mut OurDirEntry);
+        *DirEntry = *(DirectoryBuffer as PFATX_DIRENTRY); // through the pointer the reads use
+        FatSwapFatXDirEntry(DirEntry);
         if 0xff == (*DirEntry).FileNameSize {
             break;
         }
@@ -1449,7 +1445,7 @@ unsafe fn FatReadVolumeSectors(
 #[no_mangle]
 pub unsafe extern "C" fn FatClose(FileId: ULONG) -> ARC_STATUS {
 
-    let FileHandle = FsGetDeviceSpecific(FileId);
+    let FileHandle = FsGetDeviceSpecific(FileId) as PFAT_FILE_INFO;
 
     FrLdrTempFree(FileHandle as PVOID, TAG_FAT_FILE);
 
@@ -1459,7 +1455,7 @@ pub unsafe extern "C" fn FatClose(FileId: ULONG) -> ARC_STATUS {
 #[no_mangle]
 pub unsafe extern "C" fn FatGetFileInformation(FileId: u32, Information: *mut FILEINFORMATION) -> ARC_STATUS {
 
-    let FileHandle = FsGetDeviceSpecific(FileId);
+    let FileHandle = FsGetDeviceSpecific(FileId) as PFAT_FILE_INFO;
 
     core::ptr::write_bytes(Information, 0, 1);
     (*Information).EndingAddress.u.LowPart = (*FileHandle).FileSize;
@@ -1526,7 +1522,7 @@ pub unsafe extern "C" fn FatOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut U
 
 unsafe extern "C" fn FatRead(FileId: ULONG, Buffer: PVOID, N: ULONG, Count: PULONG) -> ARC_STATUS {
 
-    let FileHandle: PFAT_FILE_INFO = FsGetDeviceSpecific(FileId);
+    let FileHandle: PFAT_FILE_INFO = FsGetDeviceSpecific(FileId) as PFAT_FILE_INFO;
     let Success: BOOLEAN = FatReadFile(FileHandle, N, Count, Buffer);
     
     if Success != 0 {
@@ -1539,7 +1535,7 @@ unsafe extern "C" fn FatRead(FileId: ULONG, Buffer: PVOID, N: ULONG, Count: PULO
 #[no_mangle]
 pub unsafe extern "C" fn FatSeek(FileId: ULONG, Position: *mut LARGE_INTEGER, SeekMode: SEEKMODE) -> ARC_STATUS {
 
-    let FileHandle: PFAT_FILE_INFO = FsGetDeviceSpecific(FileId);
+    let FileHandle: PFAT_FILE_INFO = FsGetDeviceSpecific(FileId) as PFAT_FILE_INFO;
     let Volume: PFAT_VOLUME_INFO = (*FileHandle).Volume;
     let mut NewPosition: LARGE_INTEGER = *Position;
 

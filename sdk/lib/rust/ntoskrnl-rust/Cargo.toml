@@ -40,3 +40,12 @@ cswitchdep = ["lockdep", "ntkrnl-sys/cswitchdep"]
 # (spinlock contention bodies, IPI, freeze, dispatcher-lock reality). Enabled
 # by the ntkrnlmp-cargo link only; ntoskrnl-cargo (UP kernel) never sets it.
 smp = ["ntkrnl-sys/smp"]
+# C preprocessor switches the translation keeps, OFF as in every C build we ship
+# (undefined there; ntos.cmake builds NTDDI_VERSION 0x05020400, below Vista). Declared so a misspelt cfg is an error, not a silent false.
+MI_TRACE_PFNS = []
+NEWCC = []
+global_pages_are_awesome = []
+ntddi_vista = []
+pae = []
+# Rust-side debug switch (raw UART trace on arm64); off by default.
+arm64_uart_trace = []

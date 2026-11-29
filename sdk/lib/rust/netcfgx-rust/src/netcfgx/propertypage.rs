@@ -307,6 +307,7 @@ unsafe extern "C" fn GetEnumOptions(
         &mut hEnumKey,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        ERR!(c"RegQueryInfoKeyW failed (Error %lu)\n".as_ptr(), dwError);
         return dwError;
     }
 
@@ -575,6 +576,7 @@ unsafe extern "C" fn BuildParameterArray(
         KEY_READ,
     );
     if hDriverKey == (INVALID_HANDLE_VALUE).cast() {
+        ERR!(c"SetupDiOpenDevRegKey() failed\n".as_ptr());
         return (FALSE) as i32;
     }
 
@@ -586,6 +588,7 @@ unsafe extern "C" fn BuildParameterArray(
         &mut hParamsKey,
     );
     if lError != (ERROR_SUCCESS) as i32 {
+        ERR!(c"RegOpenKeyExW failed (Error %lu)\n".as_ptr(), lError);
         ret = (FALSE) as i32;
         if ret == (FALSE) as i32 && !ParamArray.is_null() {
             FreeParameterArray(ParamArray);
@@ -614,6 +617,7 @@ unsafe extern "C" fn BuildParameterArray(
         core::ptr::null_mut(),
     );
     if lError != (ERROR_SUCCESS) as i32 {
+        ERR!(c"RegOpenKeyExW failed (Error %lu)\n".as_ptr(), lError);
         ret = (FALSE) as i32;
         if ret == (FALSE) as i32 && !ParamArray.is_null() {
             FreeParameterArray(ParamArray);
@@ -646,6 +650,7 @@ unsafe extern "C" fn BuildParameterArray(
         HEAP_ZERO_MEMORY,(core::mem::size_of::<PARAMETER_ARRAY>() + (dwSubKeys as usize * core::mem::size_of::<PARAMETER>())) as SIZE_T,
     ) as PPARAMETER_ARRAY;
     if ParamArray.is_null() {
+        ERR!(c"Parameter array allocation failed!\n".as_ptr());
         ret = (FALSE) as i32;
         if ret == (FALSE) as i32 && !ParamArray.is_null() {
             FreeParameterArray(ParamArray);
@@ -682,6 +687,7 @@ unsafe extern "C" fn BuildParameterArray(
             if hDriverKey != (INVALID_HANDLE_VALUE).cast() {
                 RegCloseKey(hDriverKey);
             }
+            ERR!(c"Parameter array allocation failed!\n".as_ptr());
             return ret;
         }
 
@@ -938,6 +944,7 @@ unsafe extern "C" fn WriteParameterArray(
         KEY_WRITE,
     );
     if hDriverKey == (INVALID_HANDLE_VALUE).cast() {
+        ERR!(c"SetupDiOpenDevRegKey() failed\n".as_ptr());
         return;
     }
 
@@ -1119,6 +1126,7 @@ unsafe extern "C" fn OnInitDialog(
 
     pParamArray = (*(lParam as *mut PROPSHEETPAGEW)).lParam as PPARAMETER_ARRAY;
     if pParamArray == core::ptr::null_mut() {
+        ERR!(c"pParamArray is NULL\n".as_ptr());
         return (FALSE) as i32;
     }
 
@@ -1160,6 +1168,7 @@ unsafe extern "C" fn OnCommand(
 
     pParamArray = GetWindowLongPtr(hwnd, DWLP_USER) as *mut PARAMETER_ARRAY;
     if pParamArray.is_null() {
+        ERR!(c"pParamArray is NULL\n".as_ptr());
         return;
     }
 
@@ -1194,6 +1203,7 @@ unsafe extern "C" fn OnNotify(
 
     pParamArray = GetWindowLongPtr(hwnd, DWLP_USER) as PPARAMETER_ARRAY;
     if pParamArray.is_null() {
+        ERR!(c"pParamArray is NULL\n".as_ptr());
         return;
     }
 
@@ -1214,6 +1224,7 @@ unsafe extern "C" fn OnDestroy(
     pParamArray = GetWindowLongPtr(hwnd, DWLP_USER) as PPARAMETER_ARRAY;
     if pParamArray == core::ptr::null_mut()
     {
+        ERR!(c"pParamArray is NULL\n".as_ptr());
         return;
     }
 
@@ -1310,6 +1321,7 @@ pub unsafe extern "system" fn NetPropPageProvider(
 
         hPropSheetPage = CreatePropertySheetPageW(&mut PropSheetPage);
         if hPropSheetPage.is_null() {
+            ERR!(c"CreatePropertySheetPageW() failed!\n".as_ptr());
             return (FALSE) as i32;
         }
 
@@ -1319,6 +1331,7 @@ pub unsafe extern "system" fn NetPropPageProvider(
         // the same objection crate-repair raises to rustc's `.try_into().unwrap()` fix-it.
         if lpfnAddPropSheetPageProc.unwrap_unchecked()(hPropSheetPage, lParam) == 0 {
             DestroyPropertySheetPage(hPropSheetPage);
+            ERR!(c"lpfnAddPropSheetPageProc() failed!\n".as_ptr());
             return (FALSE) as i32;
         }
     }

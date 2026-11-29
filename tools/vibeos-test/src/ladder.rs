@@ -61,7 +61,6 @@ pub struct Config {
     pub guest_prereq: String,
     pub guest_prereq_x64: String,
     pub guest_toolchain: String,
-    pub ramdisk_rel: String,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -133,7 +132,6 @@ impl Default for Config {
             guest_prereq: PREREQ.into(),
             guest_prereq_x64: PREREQ64.into(),
             guest_toolchain: TOOLCHAIN.into(),
-            ramdisk_rel: "qemu/ramdisk.img".into(),
         }
     }
 }
@@ -422,7 +420,11 @@ fn media_rel(arch: &str, override_rel: Option<&str>) -> Option<String> {
     let base = base_arch(arch);
     match base.as_str() {
         "i386" | "amd64" => Some(format!("build-{base}/livecd.iso")),
-        "arm64" => Some("qemu/boot.img".into()),
+        // An invalid VIBEOS_ARM64_MEDIA_DIR answers None (media unknown), never the
+        // plain qemu/ media: the boot itself refuses that value (config.rs media_for).
+        "arm64" => vibeos_build::arm64_media::dir()
+            .ok()
+            .map(|d| vibeos_build::arm64_media::boot_rel(&d)),
         _ => None,
     }
 }
@@ -477,7 +479,6 @@ pub fn staged_per_manifest(
     Some(found)
 }
 pub fn staged_per_ramdisk(
-    c: &Config,
     repo: &Path,
     arch: &str,
     subdir: &str,
@@ -487,7 +488,11 @@ pub fn staged_per_ramdisk(
     if !uses_ramdisk(arch, media) {
         return None;
     }
-    let image = repo.join(&c.ramdisk_rel);
+    // The ramdisk beside the boot image this run boots: a fixed qemu/ramdisk.img read
+    // the plain media while VIBEOS_ARM64_MEDIA_DIR booted another (a false green).
+    let image = repo
+        .join(media_rel(arch, media)?)
+        .with_file_name("ramdisk.img");
     if !image.is_file() {
         return None;
     }
@@ -505,7 +510,6 @@ pub fn staged_per_ramdisk(
     )
 }
 pub fn read_media(
-    c: &Config,
     repo: &Path,
     arch: &str,
     subdir: &str,
@@ -513,7 +517,7 @@ pub fn read_media(
     media: Option<&str>,
 ) -> Option<BTreeSet<String>> {
     staged_per_manifest(repo, arch, subdir, names, media)
-        .or_else(|| staged_per_ramdisk(c, repo, arch, subdir, names, media))
+        .or_else(|| staged_per_ramdisk(repo, arch, subdir, names, media))
 }
 fn names(entries: &[(String, u64)]) -> BTreeSet<String> {
     entries
@@ -526,9 +530,8 @@ fn guest_names(c: &Config) -> BTreeSet<String> {
     n.extend(names(&c.diagnostic));
     n
 }
-pub fn supports_wow64(c: &Config, repo: &Path, arch: &str, media: Option<&str>) -> Option<bool> {
+pub fn supports_wow64(repo: &Path, arch: &str, media: Option<&str>) -> Option<bool> {
     read_media(
-        c,
         repo,
         arch,
         "system32",
@@ -540,7 +543,7 @@ pub fn supports_wow64(c: &Config, repo: &Path, arch: &str, media: Option<&str>) 
     .map(|s| !s.is_empty())
 }
 pub fn media_has_guests(c: &Config, repo: &Path, arch: &str, media: Option<&str>) -> bool {
-    read_media(c, repo, arch, "syswow64", &guest_names(c), media).is_some_and(|s| !s.is_empty())
+    read_media(repo, arch, "syswow64", &guest_names(c), media).is_some_and(|s| !s.is_empty())
 }
 pub fn media_optional_staged(
     c: &Config,
@@ -548,8 +551,7 @@ pub fn media_optional_staged(
     arch: &str,
     media: Option<&str>,
 ) -> Vec<String> {
-    let found =
-        read_media(c, repo, arch, "syswow64", &names(&c.optional), media).unwrap_or_default();
+    let found = read_media(repo, arch, "syswow64", &names(&c.optional), media).unwrap_or_default();
     let mut staged: Vec<_> = c
         .optional
         .iter()
@@ -558,7 +560,7 @@ pub fn media_optional_staged(
         .collect();
     staged.sort();
     let found =
-        read_media(c, repo, arch, "system32", &names(&c.staged_ladder), media).unwrap_or_default();
+        read_media(repo, arch, "system32", &names(&c.staged_ladder), media).unwrap_or_default();
     let mut x64: Vec<_> = c
         .staged_ladder
         .iter()
@@ -577,15 +579,15 @@ pub fn media_missing_runtime(
 ) -> Vec<String> {
     let mut missing = Vec::new();
     let ntdll = ["ntdll.dll".into()].into_iter().collect();
-    if read_media(c, repo, arch, "syswow64", &guest_names(c), media).is_some_and(|s| !s.is_empty())
-        && !read_media(c, repo, arch, "syswow64", &ntdll, media).is_some_and(|s| !s.is_empty())
+    if read_media(repo, arch, "syswow64", &guest_names(c), media).is_some_and(|s| !s.is_empty())
+        && !read_media(repo, arch, "syswow64", &ntdll, media).is_some_and(|s| !s.is_empty())
     {
         missing.push("syswow64\\ntdll.dll (build-i386)".into());
     }
     if uses_ramdisk(arch, media)
-        && read_media(c, repo, arch, "system32", &names(&c.staged_ladder), media)
+        && read_media(repo, arch, "system32", &names(&c.staged_ladder), media)
             .is_some_and(|s| !s.is_empty())
-        && !read_media(c, repo, arch, "sysamd64", &ntdll, media).is_some_and(|s| !s.is_empty())
+        && !read_media(repo, arch, "sysamd64", &ntdll, media).is_some_and(|s| !s.is_empty())
     {
         missing.push("sysamd64\\ntdll.dll (build-amd64)".into());
     }
@@ -691,7 +693,7 @@ pub fn gate_decision(
         }
         return Ok((vec!["--ladder".into()],true,format!("{} parity + {} diagnostic WoW64 guests staged — boot watched past the desktop marker",c.ladder.len(),c.diagnostic.len())));
     }
-    match supports_wow64(c,repo,arch,media){None=>return Ok((Vec::new(),false,format!("no media to read for {arch} — neither a build-{arch}/ manifest nor a ramdisk this arch uses, so whether it can host 32-bit guests is UNKNOWN, not no; build the arch first: ./vibeos-cli build --arch {arch}"))),Some(false)=>return Ok((Vec::new(),false,"no WoW64 CPU layer on this arch's media — 32-bit guests cannot run here, so the ladder does not apply".into())),Some(true)=>{}}
+    match supports_wow64(repo,arch,media){None=>return Ok((Vec::new(),false,format!("no media to read for {arch} — neither a build-{arch}/ manifest nor a ramdisk this arch uses, so whether it can host 32-bit guests is UNKNOWN, not no; build the arch first: ./vibeos-cli build --arch {arch}"))),Some(false)=>return Ok((Vec::new(),false,"no WoW64 CPU layer on this arch's media — 32-bit guests cannot run here, so the ladder does not apply".into())),Some(true)=>{}}
     let mut built: Vec<_> = staged_guests(c)
         .into_iter()
         .filter(|g| repo.join(format!("build-fex-hello/{g}.exe")).is_file())
@@ -798,7 +800,6 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
             media
         )),
         "ladder_staged_per_ramdisk" => json!(staged_per_ramdisk(
-            &config,
             root,
             string(a, "arch")?,
             string(a, "subdir")?,
@@ -806,14 +807,13 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
             media
         )),
         "ladder_read_media" => json!(read_media(
-            &config,
             root,
             string(a, "arch")?,
             string(a, "subdir")?,
             &serde_json::from_value(a["names"].clone())?,
             media
         )),
-        "ladder_supports_wow64" => json!(supports_wow64(&config, root, string(a, "arch")?, media)),
+        "ladder_supports_wow64" => json!(supports_wow64(root, string(a, "arch")?, media)),
         "ladder_media_has_guests" => {
             json!(media_has_guests(&config, root, string(a, "arch")?, media))
         }

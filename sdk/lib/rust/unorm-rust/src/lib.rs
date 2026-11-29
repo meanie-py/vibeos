@@ -20,6 +20,7 @@
 #![no_std]
 
 mod tables;
+pub mod win32;
 pub use tables::UCD_VERSION;
 use tables::{CANON, CCC, COMPAT, COMPOSE, DECOMP_DATA};
 

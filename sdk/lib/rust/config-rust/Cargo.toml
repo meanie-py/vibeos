@@ -22,6 +22,9 @@ crate-type = ["rlib"]
 [features]
 # CONFIG_SMP equivalent (registry "Multiprocessor" CurrentType stamp).
 smp = ["ntkrnl-sys/smp"]
+# C `#if DBG`: CMake builds DBG=1 (CMakeCache DBG:BOOL=TRUE), as ntkrnl-sys/ntoskrnl-rust do.
+default = ["dbg"]
+dbg = ["ntkrnl-sys/dbg"]
 
 [dependencies]
 ntkrnl-sys = { path = "../ntkrnl-sys" }

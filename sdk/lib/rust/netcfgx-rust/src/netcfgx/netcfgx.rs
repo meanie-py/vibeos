@@ -184,6 +184,15 @@ pub unsafe extern "system" fn DllGetClassObject(
 }
 
 
+// netcfgx.c defines this, but netcfgx.spec still lists ordinal 10 as a `stub`, so the C body is
+// never exported -- the spec2def stub is what callers reach. Kept unexported for the same
+// reason: a #[no_mangle] here would collide with the stub's symbol.
+#[allow(dead_code)]
+unsafe extern "system" fn NetCfgDiagRepairRegistryBindings(dwParam1: DWORD) -> DWORD {
+    DPRINT1!("NetCfgDiagRepairRegistryBindings(%lx)\n", dwParam1);
+    ERROR_SUCCESS as DWORD
+}
+
 // ============================================================================
 // ORIGINAL C SOURCE
 // ============================================================================
@@ -194,7 +203,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 //  * FILE:            dll/win32/netcfgx/netcfgx.c
 //  * PURPOSE:         Network devices installer
 //  *
-//  * PROGRAMMERS:     Herv� Poussineau (hpoussin@reactos.org)
+//  * PROGRAMMERS:     Hervé Poussineau (hpoussin@reactos.org)
 //  */
 //
 // #include "precomp.h"
@@ -247,7 +256,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 //     return S_FALSE;
 // }
 //
-// extern HRESULT __stdcall
+// STDAPI
 // DllRegisterServer(void)
 // {
 //     HKEY hKey, hSubKey;
@@ -281,7 +290,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 //     return S_OK;
 // }
 //
-// extern HRESULT __stdcall
+// STDAPI
 // DllUnregisterServer(void)
 // {
 //     //FIXME
@@ -290,7 +299,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 //     return S_OK;
 // }
 //
-// extern HRESULT __stdcall
+// STDAPI
 // DllGetClassObject(
 //     REFCLSID rclsid,
 //     REFIID riid,
@@ -323,6 +332,15 @@ pub unsafe extern "system" fn DllGetClassObject(
 //     IClassFactory_Release(pcf);
 //
 //     return hres;
+// }
+//
+// DWORD
+// WINAPI
+// NetCfgDiagRepairRegistryBindings(
+//     DWORD dwParam1)
+// {
+//     ERR("NetCfgDiagRepairRegistryBindings(%lx)\n", dwParam1);
+//     return ERROR_SUCCESS;
 // }
 //
 // ============================================================================

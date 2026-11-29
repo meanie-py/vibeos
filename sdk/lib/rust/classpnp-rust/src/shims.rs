@@ -5,14 +5,46 @@ use crate::types::*;
 use ntkrnl_sys::ddk::*;
 use core::ffi::c_void;
 
+// ---------------------------------------------------------------------------
+// ONE declaration per symbol that several modules call (clashing_extern_declarations,
+// 45 sites): each module used to carry its own extern copy, which silently shadows this
+// glob-imported file, and the copies drifted. Symbols classpnp DEFINES are re-exported
+// from the definer below, so every caller is type-checked against the real body;
+// external ones are declared once here, typed from the header. Do not re-declare them
+// in a module: the glob import of this file already provides them.
+// ---------------------------------------------------------------------------
 extern "C" {
-    pub fn ClassAcquireRemoveLock(fdo: *mut DEVICE_OBJECT, irp: *mut IRP) -> u32;
+    // drvtrace-shim (storswtr.h TracePrint(x) -> StorDebugPrint x); variadic at the call.
+    pub fn TracePrint(Level: ULONG, Flags: ULONG, Format: *const i8, ...);
+    // storswtr.h: void StorDebugPrint(int DebugPrintLevel, DEBUG_FLAGS DebugPrintFlags, PCCHAR, ...)
+    pub fn StorDebugPrint(Level: i32, Flags: ULONG, Format: *const i8, ...);
+    pub fn DbgPrintEx(ComponentId: ULONG, Level: ULONG, Format: *const i8, ...) -> ULONG;
+}
+extern "system" {
+    // DueTime is a LARGE_INTEGER BY VALUE (ntifs.h); a copy here took a pointer.
+    pub fn KeSetCoalescableTimer(Timer: *mut KTIMER, DueTime: LARGE_INTEGER, Period: ULONG, TolerableDelay: ULONG, Dpc: PKDPC) -> BOOLEAN;
+    pub fn PoRegisterPowerSettingCallback(DeviceObject: PDEVICE_OBJECT, SettingGuid: *const GUID, Callback: PPOWER_SETTING_CALLBACK, Context: PVOID, Handle: *mut PVOID) -> NTSTATUS;
+    pub fn PoUnregisterPowerSettingCallback(Handle: PVOID) -> NTSTATUS;
+}
+// ntkrnl-sys declares DbgPrint; re-exporting it keeps the two glob imports one item.
+pub use ntkrnl_sys::driver_ddk::DbgPrint;
+// ddk_shims defines it everywhere but i386 (see there).
+#[cfg(not(target_arch = "x86"))]
+pub use crate::ddk_shims::KeQueryTickCount;
+#[cfg(target_arch = "x86")]
+extern "system" {
+    pub fn KeQueryTickCount(CurrentCount: *mut LARGE_INTEGER);
+}
+pub use crate::ddk_shims::{ClassAcquireRemoveLock, SrbAssignSrbFlags, SrbClearSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetOriginalRequest, SrbSetRequestAttribute, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
+pub use crate::lock::{ClassCompleteRequest};
+pub use crate::utils::{ClasspLogSystemEventWithDeviceNumber};
+
+extern "C" {
     
     pub fn ClassFreeOrReuseSrb( fdo_extension: *mut FUNCTIONAL_DEVICE_EXTENSION, srb: *mut SCSI_REQUEST_BLOCK, );
     
     
     pub fn ClasspIsThinProvisioningError(srb: PSCSI_REQUEST_BLOCK) -> BOOLEAN;
-    pub fn ClasspLogSystemEventWithDeviceNumber(Fdo: PDEVICE_OBJECT, EventId: ULONG) -> u32;
     pub fn ClasspPerfIncrementSuccessfulIo( FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION, );
     pub fn DbgGetScsiOpStr(srb: PVOID) -> PCCHAR;
     pub fn FREE_POOL(Ptr: PVOID);
@@ -25,26 +57,15 @@ extern "C" {
     pub fn REVERSE_BYTES(dest: *mut u32, src: *const u32);
     pub fn RetryRequest( fdo: *mut DEVICE_OBJECT, irp: *mut IRP, srb: *mut SCSI_REQUEST_BLOCK, associated: u8, time_delta_100ns: i64, );
     pub fn SRB_STATUS(status: u8) -> u8;
-    pub fn SrbClearSrbFlags(srb: PVOID, flags: ULONG);
     
     
     
     pub fn SrbSetRequestTag(srb: PVOID, tag: ULONG);
-    pub fn SrbSetSrbFlags(srb: PVOID, flags: ULONG);
     pub fn TEST_FLAG(Flags: ULONG, Flag: ULONG) -> BOOLEAN;
-    pub fn TracePrint(level: u32, flags: u32, format: *const i8, ...);
-}
-unsafe extern "system" {
-    pub fn KeSetCoalescableTimer(Timer: *mut KTIMER, DueTime: *mut core::ffi::c_void, Period: ULONG, TolerableDelay: ULONG, Dpc: PKDPC) -> u8;
 }
 
 extern "system" {
-    pub fn SrbAssignSrbFlags(srb: *mut core::ffi::c_void, flags: u32);
     pub fn SrbSetCdbLength(srb: *mut core::ffi::c_void, length: u8);
-    pub fn SrbSetOriginalRequest(srb: *mut core::ffi::c_void, irp: PIRP);
-    pub fn SrbSetRequestAttribute(srb: *mut core::ffi::c_void, attribute: u8);
-    pub fn SrbSetSenseInfoBuffer(srb: *mut core::ffi::c_void, sense_info: *mut core::ffi::c_void);
-    pub fn SrbSetSenseInfoBufferLength(srb: *mut core::ffi::c_void, length: u8);
     pub fn SrbSetTimeOutValue(srb: *mut core::ffi::c_void, timeout: u32);
 }
 
@@ -56,22 +77,14 @@ extern "system" {
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-    
-    
-}
 unsafe extern "system" {
     pub fn KeLowerIrql(OldIrql: KIRQL);
     pub fn KeRaiseIrql(NewIrql: KIRQL, OldIrql: *mut KIRQL);
 }
 extern "system" {
-    pub fn ClassCompleteRequest(DeviceObject: *mut DEVICE_OBJECT, Irp: *mut IRP, PriorityBoost: u8);
     pub fn ClassReleaseQueue(fdo: *mut DEVICE_OBJECT);
     pub fn ClassReleaseRemoveLock(DeviceObject: *mut DEVICE_OBJECT, Irp: *mut IRP);
     pub fn SrbGetCdb(srb: PVOID) -> PCDB;
-    pub fn SrbSetDataBuffer(srb: PVOID, buf: PVOID);
-    pub fn SrbSetDataTransferLength(srb: PVOID, len: ULONG);
 }
 
 

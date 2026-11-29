@@ -164,8 +164,6 @@ unsafe fn VAtoPTI(va: u64) -> ULONG {
 extern "C" {
     fn MmAllocateMemoryWithType(size: usize, type_: u32) -> *mut core::ffi::c_void;
     fn __cpuid(info: *mut i32, function: i32);
-    fn DbgPrint(fmt: *const i8, ...);
-    fn UiMessageBox(msg: *const u8);
 }
 
 unsafe fn MempAllocatePageTables() -> u8 {
@@ -447,7 +445,7 @@ pub unsafe extern "C" fn WinLdrSetupMachineDependent(LoaderBlock: PLOADER_PARAME
     SharedUserDataAddress = MmAllocateMemoryWithType(MM_PAGE_SIZE as usize, LoaderStartupPcrPage);
     SharedUserDataPfn = (SharedUserDataAddress as usize) >> MM_PAGE_SHIFT;
     if SharedUserDataAddress.is_null() {
-        UiMessageBox(b"Can't allocate SharedUserData page.\0".as_ptr());
+        UiMessageBox(b"Can't allocate SharedUserData page.\0".as_ptr().cast());
         return;
     }
     RtlZeroMemory(SharedUserDataAddress, MM_PAGE_SIZE as usize);
@@ -460,7 +458,7 @@ pub unsafe extern "C" fn WinLdrSetupMachineDependent(LoaderBlock: PLOADER_PARAME
     NumPages = (BlockSize + MM_PAGE_SIZE as u32 - 1) >> MM_PAGE_SHIFT;
     GdtIdt = MmAllocateMemoryWithType(NumPages as usize * MM_PAGE_SIZE as usize, LoaderMemoryData) as PVOID;
     if GdtIdt.is_null() {
-        UiMessageBox(b"Can't allocate pages for GDT+IDT!\0".as_ptr());
+        UiMessageBox(b"Can't allocate pages for GDT+IDT!\0".as_ptr().cast());
         return;
     }
 

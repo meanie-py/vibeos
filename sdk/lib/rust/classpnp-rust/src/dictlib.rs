@@ -13,9 +13,6 @@ use crate::shims::*;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{ExFreePool};
 
-extern "C" {
-    fn DbgPrint(format: *const u8, ...) -> u32;
-}
 
 // ---- file-scope preamble (translated) ----
 pub const MdlMappingNoExecute: u32 = 0;
@@ -184,7 +181,7 @@ pub unsafe extern "C" fn FreeDictionaryEntry(Dictionary: *mut DICTIONARY, Entry:
     if found == 0 {
         {
             DbgPrint(
-                b"Assertion failed at %s(%d): %s\n\0".as_ptr() as *const u8,
+                (b"Assertion failed at %s(%d): %s\n\0".as_ptr() as *const u8).cast(),
                 b"dictlib.c\0".as_ptr() as *const core::ffi::c_char,
                 0 /* placeholder line number */, // The original C line number is unknown here, but we can just use 0 or some constant
                 b"found\0".as_ptr() as *const core::ffi::c_char,

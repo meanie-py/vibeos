@@ -41,30 +41,18 @@ extern "C" {
     pub fn LoadAndBootWindows(Argc: ULONG, Argv: *mut PSTR, Envp: *mut PSTR) -> ARC_STATUS;
 
     // freeldr-internal — ini/heap/path/section/settings/UI surfaces.
-    fn FrLdrGetBootPath() -> PCCHAR;
-    fn FrLdrHeapAlloc(size: usize, tag: ULONG) -> *mut c_void;
     fn FrLdrHeapFree(p: *mut c_void, tag: ULONG);
     fn IniGetNumSectionItems(SectionId: ULONG_PTR) -> ULONG;
     #[link_name = "IniGetSectionSettingNameSize"]
     fn IniGetSectionSettingNameSize__c(SectionId: ULONG_PTR, index: ULONG) -> ULONG;
     #[link_name = "IniGetSectionSettingValueSize"]
     fn IniGetSectionSettingValueSize__c(SectionId: ULONG_PTR, index: ULONG) -> ULONG;
-    fn IniReadSettingByNumber(
-        SectionId: ULONG_PTR, index: ULONG,
-        name: PCHAR, name_size: usize,
-        value: PCHAR, value_size: usize,
-    ) -> BOOLEAN;
-    fn IniReadSettingByName(SectionId: ULONG_PTR, SettingName: PCSTR, Buffer: PCHAR, BufferSize: ULONG) -> BOOLEAN;
     fn IniModifySettingValue(SectionId: ULONG_PTR, SettingName: PCSTR, SettingValue: PCSTR) -> BOOLEAN;
     fn IniFileInitialize() -> BOOLEAN;
     fn IniCleanup();
 
-    fn strcat(dest: PCHAR, src: PCCHAR) -> PCHAR;
-    fn strcpy(dest: PCHAR, src: PCCHAR) -> PCHAR;
-    fn strlen(s: PCCHAR) -> usize;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
 
-    fn UiMessageBox(Format: PCSTR);
     fn UiMessageBoxCritical(MessageText: PCSTR);
     fn LoadBootDeviceDriver() -> LONG;
     fn LoadSettings(SectionName: PCSTR);
@@ -78,18 +66,6 @@ extern "C" {
     fn UiShowMessageBoxesInSection(SectionId: ULONG_PTR);
     fn UiDrawBackdrop(rows: ULONG);
     fn UiGetScreenHeight() -> ULONG;
-    fn UiDisplayMenu(
-        MenuHeader: PCSTR,
-        MenuFooter: PCSTR,
-        MenuItemList: *mut PCSTR,
-        ItemCount: ULONG,
-        DefaultMenuItem: ULONG,
-        TimeOut: LONG,
-        SelectedMenuItem: *mut ULONG,
-        CanEscape: BOOLEAN,
-        KeyPressFilter: Option<unsafe extern "C" fn(ULONG, ULONG, *mut c_void) -> BOOLEAN>,
-        Context: *mut c_void,
-    ) -> BOOLEAN;
     fn GetBootMgrInfo() -> *mut BOOTMGRINFO;
 
     // bootmgr.c → options.c (still C in rosload, Rust in uefi build).
@@ -319,9 +295,9 @@ unsafe fn BuildArgvForOsLoader(
             SectionId,
             i,
             SettingName,
-            Size,
+            Size as ULONG,
             SettingValue,
-            IniGetSectionSettingValueSize(SectionId, i),
+            IniGetSectionSettingValueSize(SectionId, i) as ULONG,
         );
         *SettingName.add(Size - 1) = b'=' as CHAR;
         *Args = SettingName;

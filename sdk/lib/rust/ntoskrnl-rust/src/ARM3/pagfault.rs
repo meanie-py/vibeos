@@ -2399,12 +2399,16 @@ pub unsafe extern "system" fn MmArmAccessFault(
             }
         }
 
-        #[cfg(feature = "_MI_HAS_NO_EXECUTE")]
+        // C `#if _MI_HAS_NO_EXECUTE`: 1 in the amd64 and arm64 mm.h and in PAE i386,
+        // 0 in the non-PAE i386 we build. This was cfg'd on a feature nothing set,
+        // so on amd64/arm64 an instruction fetch from a valid non-executable page
+        // returned STATUS_SUCCESS and re-faulted forever.
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", all(target_arch = "x86", feature = "pae")))]
         {
-            if (MI_IS_INSTRUCTION_FETCH(FaultCode)) && (MI_IS_PAGE_EXECUTABLE(&TempPte) == 0) {
+            if (MI_IS_INSTRUCTION_FETCH(FaultCode as ULONG_PTR)) && (MI_IS_PAGE_EXECUTABLE(&TempPte) == 0) {
                 if (*(CurrentProcess as *mut _EPROCESS)).Pcb.__bindgen_anon_2.Flags.ExecuteEnable() != 0 {
                     mi_make_executable_page(&mut TempPte);
-                    MI_UPDATE_VALID_PTE(PointerPte, TempPte);
+                    super::section::MI_UPDATE_VALID_PTE(PointerPte, TempPte);
                     MiUnlockProcessWorkingSet(CurrentProcess, CurrentThread);
                     return STATUS_SUCCESS;
                 }

@@ -1095,6 +1095,7 @@
 @ stdcall AllocateAndInitializeSid(ptr long long long long long long long long long ptr) advapi32.AllocateAndInitializeSid
 @ stdcall AllocateLocallyUniqueId(ptr) advapi32.AllocateLocallyUniqueId
 @ stdcall AllocateUserPhysicalPages(long ptr ptr) kernel32.AllocateUserPhysicalPages
+@ stdcall AppContainerRegisterSid(ptr wstr wstr) kernel32.AppContainerRegisterSid
 @ stdcall AreAllAccessesGranted(long long) advapi32.AreAllAccessesGranted
 @ stdcall AreAnyAccessesGranted(long long) advapi32.AreAnyAccessesGranted
 @ stdcall AreFileApisANSI() kernel32.AreFileApisANSI
@@ -1416,6 +1417,7 @@
 @ stdcall GetFileSizeEx(long ptr) kernel32.GetFileSizeEx
 @ stdcall GetFileTime(long ptr ptr ptr) kernel32.GetFileTime
 @ stdcall GetFileType(long) kernel32.GetFileType
+@ stdcall GetFileVersionInfoW(wstr long long ptr) kernel32.GetFileVersionInfoW
 @ stdcall GetFinalPathNameByHandleA(ptr str long long) kernel32.GetFinalPathNameByHandleA
 @ stdcall GetFinalPathNameByHandleW(ptr wstr long long) kernel32.GetFinalPathNameByHandleW
 @ stdcall GetFullPathNameA(str long ptr ptr) kernel32.GetFullPathNameA
@@ -1464,6 +1466,7 @@
 @ stdcall GetPackagePath(ptr long ptr ptr) kernel32.GetPackagePath
 @ stdcall GetPackagePathByFullName(wstr ptr ptr) kernel32.GetPackagePathByFullName
 @ stdcall GetPackagesByPackageFamily(wstr ptr ptr ptr ptr) kernel32.GetPackagesByPackageFamily
+@ stdcall GetPhysicallyInstalledSystemMemory(ptr) kernel32.GetPhysicallyInstalledSystemMemory
 @ stdcall GetPriorityClass(long) kernel32.GetPriorityClass
 @ stdcall GetPrivateObjectSecurity(ptr long ptr long ptr) advapi32.GetPrivateObjectSecurity
 @ stdcall GetProcAddress(long str) kernel32.GetProcAddress
@@ -1561,6 +1564,7 @@
 @ stdcall GetVersionExA(ptr) kernel32.GetVersionExA
 @ stdcall GetVersionExW(ptr) kernel32.GetVersionExW
 @ stdcall GetVolumeInformationA(str ptr long ptr ptr ptr ptr long) kernel32.GetVolumeInformationA
+@ stdcall GetVolumeInformationByHandleW(long wstr long ptr ptr ptr wstr long) kernel32.GetVolumeInformationByHandleW
 @ stdcall GetVolumeInformationW(wstr ptr long ptr ptr ptr ptr long) kernel32.GetVolumeInformationW
 @ stdcall GetVolumeNameForVolumeMountPointW(wstr ptr long) kernel32.GetVolumeNameForVolumeMountPointW
 @ stdcall GetVolumePathNameW(wstr ptr long) kernel32.GetVolumePathNameW
@@ -1676,11 +1680,14 @@
 @ stdcall LCMapStringEx(long long wstr long ptr long ptr ptr long) kernel32.LCMapStringEx
 @ stdcall LCMapStringW(long long wstr long ptr long) kernel32.LCMapStringW
 @ stdcall LeaveCriticalSection(ptr) kernel32.LeaveCriticalSection
+@ stdcall LeaveCriticalSectionWhenCallbackReturns(ptr ptr) kernel32.LeaveCriticalSectionWhenCallbackReturns
 @ stdcall LoadLibraryA(str) kernel32.LoadLibraryA
 @ stdcall LoadLibraryExA(str long long) kernel32.LoadLibraryExA
 @ stdcall LoadLibraryExW(wstr long long) kernel32.LoadLibraryExW
 @ stdcall LoadLibraryW(wstr) kernel32.LoadLibraryW
 @ stdcall LoadResource(long long) kernel32.LoadResource
+@ stdcall LoadStringA(long long ptr long) kernel32.LoadStringA
+@ stdcall LoadStringW(long long ptr long) kernel32.LoadStringW
 @ stdcall LocalAlloc(long long) kernel32.LocalAlloc
 @ stdcall LocalFileTimeToFileTime(ptr ptr) kernel32.LocalFileTimeToFileTime
 @ stdcall LocalFlags(long) kernel32.LocalFlags
@@ -1845,7 +1852,7 @@
 @ stdcall -private RegSaveKeyExW(long str ptr long) kernel32.RegSaveKeyExW
 @ stdcall -private RegSetKeySecurity(long long ptr) kernel32.RegSetKeySecurity
 @ stdcall RegSetKeyValueA(long str str long ptr long) advapi32.RegSetKeyValueA
-@ stdcall RegSetKeyValueW(long wstr wstr long ptr long) advapi32.RegSetKeyValueW
+@ stdcall RegSetKeyValueW(long wstr wstr long ptr long) kernel32.RegSetKeyValueW
 @ stdcall -private RegSetValueExA(long str long long ptr long) kernel32.RegSetValueExA
 @ stdcall -private RegSetValueExW(long wstr long long ptr long) kernel32.RegSetValueExW
 @ stdcall -private RegUnLoadKeyA(long str) kernel32.RegUnLoadKeyA
@@ -1934,7 +1941,6 @@
 @ stdcall SetPriorityClass(long long) kernel32.SetPriorityClass
 @ stdcall SetPrivateObjectSecurity(long ptr ptr ptr long) advapi32.SetPrivateObjectSecurity
 @ stdcall SetProcessInformation(ptr long ptr long) kernel32.SetProcessInformation
-@ stdcall AppContainerRegisterSid(ptr wstr wstr) kernel32.AppContainerRegisterSid
 @ stdcall SetProcessMitigationPolicy(long ptr long) kernel32.SetProcessMitigationPolicy
 @ stdcall SetProcessPriorityBoost(long long) kernel32.SetProcessPriorityBoost
 @ stdcall SetProcessShutdownParameters(long long) kernel32.SetProcessShutdownParameters
@@ -2013,6 +2019,7 @@
 @ stdcall UpdateProcThreadAttribute(ptr long ptr ptr ptr ptr ptr) kernel32.UpdateProcThreadAttribute
 @ stdcall VerLanguageNameA(long str long) kernel32.VerLanguageNameA
 @ stdcall VerLanguageNameW(long wstr long) kernel32.VerLanguageNameW
+@ stdcall VerQueryValueW(ptr wstr ptr ptr) kernel32.VerQueryValueW
 @ stdcall -ret64 VerSetConditionMask(long long long long) kernel32.VerSetConditionMask
 @ stdcall VirtualAlloc(ptr long long long) kernel32.VirtualAlloc
 @ stdcall VirtualAllocEx(long ptr long long long) kernel32.VirtualAllocEx

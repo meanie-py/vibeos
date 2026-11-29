@@ -807,12 +807,12 @@ unsafe extern "system" fn LocaleDlgProc(
                         LoadStringW(
                             GetModuleHandleW(core::ptr::null_mut()) as _,
                             IDS_CANCEL_CONFIRM,
-                            szMsg.as_mut_ptr(),
-                            szMsg.len() as INT,
+                            (*&raw mut szMsg).as_mut_ptr(),
+                            (*&raw const szMsg).len() as INT,
                         );
                         ret = MessageBoxW(
                             hwndDlg,
-                            szMsg.as_ptr(),
+                            (*&raw const szMsg).as_ptr(),
                             L_ReactOS_LiveCD(),
                             MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2,
                         );
@@ -906,12 +906,12 @@ unsafe extern "system" fn StartDlgProc(
                             LoadStringW(
                                 GetModuleHandleW(core::ptr::null_mut()),
                                 IDS_CANCEL_CONFIRM,
-                                szMsg.as_mut_ptr(),
-                                szMsg.len() as _,
+                                (*&raw mut szMsg).as_mut_ptr(),
+                                (*&raw const szMsg).len() as _,
                             );
                             ret = MessageBoxW(
                                 hwndDlg,
-                                szMsg.as_ptr(),
+                                (*&raw const szMsg).as_ptr(),
                                 winsrv_sys::w!("ReactOS LiveCD").as_ptr(),
                                 MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2,
                             );

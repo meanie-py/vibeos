@@ -19,34 +19,35 @@ backlog. Registry redirection was the third item here until E24 landed it. See
 
 Owner: `wow64-amd64` lane.
 
-**RESUME HERE (parked 2026-11-22, Sunday wind-down).** Everything is landed; the branch is
-master (`d6de9cac1d2`). Landed this weekend:
-- FEX's code cache for x64 guests (`881c3e29e6f`). It is off unless the tripwire sets
-  `FEX_ENABLECODECACHINGWIP=1`. Cached notepad/calc/winmine pass; `wow64-x64-guest-design.md`
-  item 7 has the guard-page bug and the timings.
-- arm64 `KiFaultInUserFrame` (apc32 rung 5), and FEX 64-bit FS/GS selector loads (every x64
-  guest that caught an exception jumped to pc 0). Both are in `d6de9cac1d2` and in the
-  roadmap registry. The plain arm64 FEX ladder was fully green twice
-  (`20261122-144724-TawWz5`, `-145047-N0BF2o`).
+**RESUME HERE (2026-11-29, weekend in progress).** Sent to merge-integrator:
+- `150f7712a1e`: arm64 delivers user APCs on the IRQ exit to EL0. A thread spinning in user
+  mode survived TerminateProcess on `--smp 2` (spawn64 rung 14).
+- `9e870ffa2cf`: FEX vendor patch "keep dead guest loads". FEX dropped `___chkstk_ms`'s probe
+  loads, so a frame over a page on a fresh thread AV'd below the guard page. Adds thread32/64
+  rung 10.
+- The media half of the `ladder:arm64-fex` gate stage (`72af2f1641e`):
+  `qemu/mkramdisk.sh --fex-out-dir D` (strict, VIBEOS_FEX implied) and
+  `VIBEOS_ARM64_MEDIA_DIR`, which the boot, the ladder and provenance all honour.
+The integrator owns the stage itself (branch `integrator-arm64-fex`, batch 211). Check
+`land-status` before assuming any of these landed.
 
-Handoff, owed by merge-integrator: the `ladder:arm64-fex` gate stage. It gets its own
-`build-arm64-fex` (VIBEOS_FEX=1) and runs `smoke --arch arm64 --ladder` unconditionally, so it
-never skips; smoke:arm64 stays on plain media. It provisions `build-fex-arm64` itself. Measured
-cold `tools/fex/build-fex.sh`: 57 s wall, 25M, on 24 CPUs at load average ~30
-(2026-11-22). Until that stage lands, the FEX ladder is run by hand:
-`VIBEOS_FEX=1 ./vibeos-cli build --arch arm64` then `VIBEOS_FEX=1 ./vibeos-cli smoke --arch
-arm64 --ladder`.
+FEX ladder by hand, as the stage runs it: `./vibeos-cli build --arch arm64`,
+`tools/fex/build-fex.sh`, `bash qemu/mkramdisk.sh --fex-out-dir qemu/fex`, then
+`VIBEOS_ARM64_MEDIA_DIR=qemu/fex ./vibeos-cli smoke --arch arm64 --no-net --smp 2 --ladder`.
+Run it at `--smp 2`: a single CPU hid rung 14 for weeks.
+
+The cached appstorm64 sweep ran (`20261129-021415-SsDTxr`; design doc item 7). Compile fell
+229 s -> 61 s, but app time only 969 s -> 913 s. The cache stays opt-in until caches are built
+with the image.
 
 Next:
-- The full 51-app appstorm64 sweep with the cache. It has NOT run: this weekend's attempt was
-  aborted when a master merge changed tools/ sources under the running smoke. Recipe:
-  `bash tools/payloads/appstorm/build.sh amd64`, then
-  `VIBEOS_FEX=1 VIBEOS_PAYLOAD=appstorm64 ./vibeos-cli build --arch arm64`, then the same env
-  with `smoke --arch arm64 --payload appstorm64 --tripwire "FEX_ENABLECODECACHINGWIP=1
-  FEX_ENABLELAZYCODECACHINGWIP=1"`. Measure it against pass 1's 297 s of compile, then decide
-  whether the cache becomes the default.
-- The libwow64fex (x86) cache loader. It needs the same `JITGuardPage` guard in upstream's
-  `WOW64/Module.cpp`, as a vendor patch.
+- rapps shows an "Error" box in both sweep passes (it passed the day before). Not the cache.
+- Build x64 code caches with the image (fexcachegen64 at media time) and drop the in-guest
+  generator pass.
+- The libwow64fex (x86) cache loader. It needs the same `JITGuardPage` guard: patch upstream
+  `Source/Windows/Common/JITGuardPage.h` (it derefs `Thread` unchecked, and `WOW64/Module.cpp`
+  calls it before its `if (Thread)`). It also needs a port of wowx64fex's `CodeCacheFiles`,
+  which the x86 layer has no counterpart of.
 - Pi 4 TSO A/B (design doc item 5).
 - The amd64-bios hang in the roadmap registry.
 - gui32's GetPixel readback mismatched once (0x600e, 1 in 15 arm64 runs,

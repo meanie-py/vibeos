@@ -248,7 +248,12 @@ fn media_for(
     let supplied = text(env, "VIBEOS_BOOT_MEDIA");
     let mut media = if supplied.is_empty() {
         if arch.starts_with("arm64") {
-            root.join("qemu/boot.img")
+            let dir = vibeos_build::arm64_media::dir_from(Some(text(
+                env,
+                vibeos_build::arm64_media::ENV,
+            )))
+            .map_err(Error::from)?;
+            root.join(vibeos_build::arm64_media::boot_rel(&dir))
         } else {
             root.join(format!(
                 "build-{}/livecd.iso",

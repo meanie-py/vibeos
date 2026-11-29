@@ -1546,6 +1546,7 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]netcfgn\.h'
                   --allowlist-file '.*[/\\]netcfgx\.h'
                   --allowlist-file '.*[/\\]netcfgx_undoc\.h'
+                  --allowlist-file '.*[/\\]netcfgn_undoc\.h'
                   --allowlist-file '.*[/\\]objbase\.h'
                   --allowlist-file '.*[/\\]olectl\.h'
                   --allowlist-file '.*[/\\]prsht\.h'

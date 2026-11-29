@@ -613,6 +613,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   CPU0 was readied on CPU1. The bugcheck LR is stale (it resolves to dbgprint). Next, a run
   with the caller's LR captured at a NULL PRCB.
 
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, unowned;
+  seen once).** Gate batch 214, `ladder:arm64-fex` first pass
+  (`20261129-055218-PMLdGC`, serial line 6660); the retry was green.
+  - P1=8 (`POOL_HEADER_IS_ZERO`, `ex-rust/src/pool/expool.rs` `exp_check_pool_header`), P3=213
+    (its `line!()`). P4, the "pool entry", is `ntoskrnl.exe+0x2AA000`: a page of ntoskrnl's own
+    image, in what is `.bss` in a current build. So the pool code was handed a pointer into a
+    static, not a block of pool. LR=`0xFFFFF800421CE164` (ntoskrnl+0x3D164 by the same base).
+    It has not been symbolicated, since it needs that gate's binary.
+  - It hit as `[KMTEST:BEGIN IoDeviceProperty]` started. No FEX guest was running then (the
+    last guest line, fault64, came 640 lines earlier). FLIGHTREC has 0 events for the
+    crashing thread.
+  - That stage was not meant to boot kmtest. Its media took build-arm64's payload stamp, and
+    in that tree the stamp named kmtest. `mkramdisk --fex-out-dir` now stages no payloads
+    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce. rpi-bringup filed a
+    nonpaged-pool 0x19 on amd64 Chrome the same day: possibly the same corruption, not
+    checked.
+  - The gate saw it only because the ladder drain ignored the bugcheck and timed out
+    (SMOKE_NO_SUMMARY, retried). Fixed by `776be2c3af4`: it now classifies BUGCHECK.
 - **arm64 FEX: every x64 guest that catches an exception jumped to pc 0 (FIXED on branch
   wow64-amd64 2026-11-22, landing; fex lane).** Since `536a9761765` (OutputDebugStringA raises
   `DBG_PRINTEXCEPTION_C` for real, which is correct), every arm64 FEX x64 ladder guest that
@@ -641,6 +659,27 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   does (field manual, "Restoring a dropped probe, do not TIGHTEN it"). Found by the install
   smoke's new persist stage; `install-smoke` had passed throughout because it only waited for
   Explorer. Reproduced and graded on the livecd by `--payload regcopyprobe`.
+
+- **Installed system never installed a device, and a disable lasted one boot (FIXED
+  2026-11-28, msvcrt-homebrew lane).** Found by the install smoke's persist stage
+  (`VIBEOS_INSTALL_PERSIST=1`), which disables `Root\sysfb\0000`, reboots, and checks that
+  it stays disabled. Four causes, one per layer:
+  - (1) winlogon's boot path starts the shell itself, skipping userinit, so
+    `CMP_Report_LogOn` never ran. umpnpmgr's install loop waits for that report outside setup,
+    so no device was ever installed and `CMP_WaitNoPendingInstallEvents` timed out. Now
+    winlogon reports the logon itself, and umpnpmgr accepts a LocalSystem caller: the kernel's
+    SYSTEM token has no INTERACTIVE SID.
+  - (2) Devices served outside PnP had no INF match: the e1000 (netstack), PCI virtio-blk
+    (root `vioblk`) and QEMU fw_cfg. They got the Found New Hardware wizard at every logon,
+    and it waited for a click. They now get a null install (`NO_DRV`) in machine.inf.
+  - (3) `IoReportDetectedDevice` ignored `CONFIGFLAG_DISABLED`, so sysfb re-reported and
+    restarted its disabled root instance on every boot. It now refuses with
+    `STATUS_PLUGPLAY_NO_DEVICE` and keeps the node with `CM_PROB_DISABLED`; sysfb recognizes
+    its root instance by enumerator when it is enabled again.
+  - (4) `PiSetDevNodeProblem` set the wrong flag bit (field manual, "A hand-typed bit-flag
+    literal…"), so the enable skipped the restart path and left problem 22 set.
+
+  Run `20261128-221208-itM22b` (resumed stage-1 disk) is VERDICT=PASS.
 
 - **amd64-bios: boot went silent after netstack's TDI self-test timed out (open, 1 in 7,
   found 2026-11-08, fex lane).** In a full gate (`20261108-020815-xRELnn`, two CPUs, NVMe),
@@ -816,6 +855,41 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   clean, Chrome's hang still occurring and recovered from (run 20261122-145506-oOy0eZ).
   Kept open on watch: those hangs were shorter than the failing ones. If it returns, the
   Deadlock line names the owner; send the run to cpp-cluster.
+  **Returned 2026-11-28, with the network on**: 2 of 4 Chrome-payload boots of tip
+  `f9737e55b37` / `3a0e9c5cbaf` (runs 20261128-213554-c48sVt, which had special pool on, and
+  20261128-225120-uPtOjN, plain), same lock `0x7FFB1049EE0` inside dhcpcsvc, 19 timeouts,
+  owner tid 0xAC / 0xC0. So `--no-net` is not a precondition. The log cannot name the holder;
+  rustconv-speedrun (for cpp-cluster) is adding ApiLock holder/call-site instrumentation.
+  A/B 2026-11-29: master `d3fe032bbfc` alone, 3 of 3 boots clean; the graviton branch
+  from `f9737e55b37` on (Chrome's token-integrity and mitigation-mask queries now succeed),
+  4 of 6 deadlocked, always in the UNSANDBOXED Chrome runs. Inferred: the branch changes what
+  Chrome does and so triggers the latent lock-holding more often; it does not create it.
+  Evidence: `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`.
+  **Holder named 2026-11-29** (cpp-cluster's ApiLock diagnostic, master `25cee70023c`; run
+  20261129-034342-HtA1dL, 1 of 4 boots on trees with it). "DHCPCSVC: ApiLock stalled ... at
+  adapter.rs:783 (tid 0x270): held by tid 0x1e8 since dispatch.rs:83 ... activity
+  0x7FFB10297A0". The line is glued to a chrome log line, so grep unanchored. Observed: the
+  holder is dhcpcsvc's dispatch thread, inside the `send_discover` timeout (the activity
+  pointer is `dhclient::send_discover+0` in a dhcpcsvc.dll whose layout matches the guest's,
+  with ApiCriticalSection at .data+0x2F08). The address moved to `...F08` because the
+  diagnostic's statics are 0x28 bytes. Observed: its last traffic is a SEND_DATAGRAM to
+  255.255.255.255:67, and from there netstack prints nothing for the rest of the boot
+  (about 6000 lines), right after a busy chrome localhost CONNECT/LISTEN burst. Chrome stalls
+  at the same moment. **Inferred, unproven: the netstack tditrans worker wedges or stops
+  draining its inbox**. SEND_DATAGRAM is always pended and only the worker completes it
+  (tditrans.rs:684), so `sendto` never returns and dhcpcsvc is a victim holding ApiLock.
+  Next: a worker heartbeat or cmd taken/done trace in tditrans.
+
+- **Chrome payload: BUGCHECK 0x19 in sandboxed Run S (FIXED 2026-11-29, graviton lane,
+  `7a2aade8e5d`).** Seen twice (runs 20261128-211030-hNd1rR, subtype 3 in nonpaged pool;
+  20261129-001510-zPwSBt, subtype 5 in paged pool). The second one's page walk had a `Toke`
+  block overrunning into the next header with SID bytes (`01 ?? 00 00 00 00 00 05`).
+  Cause: SepPerformTokenFiltering byte-copied the caller's restricting SID_AND_ATTRIBUTES
+  array (as the C does), so the token's restricted SIDs pointed into NtFilterToken's
+  capture, freed on return; SepDuplicateToken later copied SIDs of whatever length it found
+  there, under a remaining-space bound measured from the wrong base, past the end of the
+  new token. Fix: copy the SIDs into the token; all five bounds measure from VariablePart.
+  Rule `scan_shallow_sid_array_copy`.
 
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
@@ -926,37 +1000,30 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   it already freed". **Still owed:** when every attribs request fails, wined3d silently keeps
   a compatibility-profile bootstrap context it never asked for, and its legacy-only quirk
   tests then fault in Mesa. It should fail the adapter init loudly instead.
-- **arm64: PCI I/O-space BARs are never translated, so a port-I/O PCI device cannot work
-  (open, found 2026-11-05).** The AC97 binds on arm64 (after its INF gained an NTARM64 models
-  section) and then fails START: `AC97 Common: PrimaryCodecReady timed out!`. On arm64
-  `READ_PORT_*`/`WRITE_PORT_*` (`hal-rust/src/arm64/halstubs.rs`) are plain volatile
-  dereferences, which is right only for an address the HAL has translated into the PCIe host
-  bridge's memory-mapped PIO window and the driver has mapped; the AC97's port resources reach
-  it untranslated (`0xc000`-style port numbers). Windows on ARM translates port resources to
-  memory (`CM_RESOURCE_PORT_MEMORY`) in HalTranslateBusAddress / the PCI arbiter. Until then
-  the modrun dsound suite grades only its device-free half on arm64 (`logic-nodevice`).
-- **A KS pin create that the miniport refuses never returns to its caller (open, found
-  2026-11-05, narrowed 2026-11-22, amd64).** First filed as "a second create on the AC97's
-  render pin never completes". It was the probe's own bug that made that create fail: it
-  packed `KSPIN_CONNECT` with `pack(1)`, so on 64-bit the kernel read the data format 4 bytes
-  late. With the struct fixed, a second create on pin 0 after winmm's succeeds. A
-  deliberately bad one (zeroed `MajorFormat`) is refused: AC97 `TestDataFormat` "Invalid
-  format type", `CPortPinWaveCyclic::Init Status c000000d`. Then the caller stays in
-  `NtCreateFile` (`ksuser!KsCreatePin` ← `KsiCreateObjectType`) for the whole 180 s timeout.
-  The source path back returns the error with no wait at each step: AC97
-  `NewStream`/`ValidateFormat`, portcls `CPortFilterWaveCyclic::NewIrpTarget`
-  (`Pin->Release()`, then return) and `PcCreatePinDispatch` (completes the IRP), ks-rust
-  `KspCreate`, and iomgr-rust `IopParseDevice`'s failed-create branch. Temporary prints
-  confirmed it at run time (2026-11-22, `20261122-154631-zl485J-smoke-amd64`): the refused
-  create is completed in `PcCreatePinDispatch` and returns `c000000d` out of `KspCreate`.
-  After that, nothing from the process reaches portcls again, while its thread stays in
-  `NtCreateFile`. So the block is either (A) after `KspCreate`, in `IopParseDevice`'s
-  failed-create cleanup (file object and related-file-object dereference), or (B) in the
-  probe's next create (pin 1) before it reaches portcls. The probe's records are lost on a
-  timeout, so which create is stuck is unknown. The next step is to print around those two
-  points, or get a GDB stack. Repro: `dsound_probe.exe ks` from
-  `tools/payloads/modrun/probes/dsound.c`. It is not a suite case, because modrun cannot reap
-  a process stuck in the kernel. Artifact: `/tmp/vibeos-cli/20261122-140435-Zsju6z-smoke-amd64`.
+- **arm64: PCI I/O-space BARs were never translated, so a port-I/O PCI device could not
+  work (FIXED 2026-11-28; found 2026-11-05).** The AC97 bound and then failed START
+  (`PrimaryCodecReady timed out!`): its port resources reached it untranslated (`0x500`), and
+  arm64's `READ_PORT_*` dereferenced that raw number. Now the HAL reads the PCI host bridge's
+  I/O window from its `_CRS` (`hal-rust/src/arm64/pio.rs`; QEMU virt: ports 0-ffff at physical
+  `0x3eff0000`, under a *string* `_HID "PNP0A08"`). `HalTranslateBusAddress` turns a PCI port
+  into its address in that window, and `READ_PORT_*`/`WRITE_PORT_*` reach such an address
+  through the window's mapping. The codec answers, and the modrun dsound suite grades the
+  device (logic, invalid, ks) on arm64 too. rtl8139's port BAR goes through it too and now works (the NDIS
+  entry below).
+- **A KS pin create on an AC97 wave filter never returned (FIXED 2026-11-28; found
+  2026-11-05, amd64).** First filed as "a second create on the AC97's render pin never
+  completes", which was the probe's own `pack(1)` `KSPIN_CONNECT`. Then filed as "a create the
+  miniport refuses never returns", which was also wrong: the refused create (zeroed
+  `MajorFormat`, `c000000d`) returns cleanly. The stuck thread's return address was the
+  probe's *next* `KsCreatePin`, on pin 1, the bridge pin. ks `KsValidateConnectRequest`, like
+  the C, does not look at a pin's `Communication`. So portcls passed the create on to
+  `CPortPinWaveCyclic::Init`, which met a non-sink pin with `DbgBreakPoint(); while(TRUE);` in
+  the caller's thread: any user-mode `KsCreatePin` on a bridge pin wedged a kernel thread for
+  good. Fix: portcls `PcValidateConnectRequest` refuses any pin other than a SINK flowing in or
+  out, and the four pin `Init`s (wavecyclic, wavepci, wavert, dmus) return an error instead of
+  spinning or bugchecking. The `dsound.ks` modrun case now runs the path on every arch.
+  Evidence: the hang with prints at each step, `20261128-204057-kt5TAk-smoke-amd64` (pin 1
+  passes validation, then nothing).
 - **Running out of memory while loading Mesa BUGCHECKed 0x1E (FIXED by 2026-11-22; found
   2026-11-05). What remains is a stall: at 512M the guest runs out of physical pages and waits
   instead of failing the allocation (open).** On 2026-11-05 the first modrun process to load
@@ -1091,6 +1158,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would never match it. probes/netshell.c's `replay` lines retrace each step
   (`20261101-150612-t3gz_kkw`). Network Connections stays empty until the netstack registers
   its adapter the way NDIS miniports do.
+  The same name also blocks `netsh interface ip show config|addresses|dns` (ifmon, found
+  2026-11-28, cpp-cluster): iphlpapi's `NhpAllocateAndGetInterfaceInfoFromStack` runs
+  `RtlGUIDFromString` over the interface description, as the C does, so it fails with 87 and
+  ifmon prints nothing. That is also why netcfgx's `ITcpipProperties` (re-translated
+  2026-11-28) cannot be reached in the guest yet: ifmon is its only caller. To re-test, put a
+  stdin case `add helper ifmon.dll` / `interface ip show config` in modrun's netsh suite
+  (20261129-005916-THQoBp). It must be rust-only: `netsh_c.exe` fails `LoadLibrary(ifmon.dll)`
+  with 998. The likely cause, inferred and not checked, is that helpers import `netsh.exe` by
+  name, so a renamed oracle cannot host them.
 - **arm64 Pi 4: `services.exe` calls a null function pointer at boot, so no device installs
   (open, found 2026-11-01, graviton; 1 of 5 Pi 4 boots of master `b2564f11c37`+bwfm).** The kill
   record: `C0000005`, PC=0, LR=0, second chance, `Proc= services.exe`; the boot reaches the desktop
@@ -1354,14 +1430,20 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   82544GC and, through ndisuio, binds, queries the MAC and link, sets the packet filter, sends
   an ARP who-has to slirp's gateway and reads the reply. Getting it green fixed ndisuio's read
   and write (no `DO_BUFFERED_IO`) and the arm64 HAL's missing scatter/gather DMA ops.
-  **Open, both found with an rtl8139 on arm64:** (1) rtl8139's driver accepts only port
-  BARs, and arm64's `virt` machine maps its I/O BAR as memory, so `MiniportInitialize` fails;
-  (2) ndis then still publishes the adapter to protocols: ndisuio bound to one named `\`,
-  the MAC query returned garbage and setting the packet filter bugchecked 0xA in the HAL.
-  (2) is in the Rust too, as the C has it: NdisIPnPStartDevice puts the adapter on the global
-  list BEFORE MiniportInitialize and takes it off only on failure, so a protocol binding in
-  that window finds an adapter that never initialized. Fix with the arm64 rtl8139 repro in
-  hand; (1) is why the payload uses the e1000.
+  **Found with an rtl8139 on arm64:** (1) FIXED 2026-11-29: `MiniportInitialize` failed. The
+  port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
+  firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
+  length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
+  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
+  on the way. The receive loop is the C's logic as translated; not chased yet. (2) FIXED 2026-11-29: ndis published an adapter
+  whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
+  `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
+  list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
+  started" check every bind path goes through) now finds only an adapter in
+  `NdisPnPDeviceStarted`. Repro: rtl8139 with its init deliberately failing gave no binding
+  and no bugcheck; before the fix it bugchecked 0xA. The payload stays on the e1000. Verifying that also caught a
+  shipping e1000 panic: `NICUpdateMulticastList` read a byte-aligned `MacAddress` as `*ULONG`
+  (Rust's misaligned-pointer check), now an unaligned read.
 
 - **x86 conformance never runs the kmtests that write a file** (FIXED 2026-10-10, amd64 and
   i386; conformance lane). The plain livecd puts `\SystemRoot` on read-only CDFS, so every

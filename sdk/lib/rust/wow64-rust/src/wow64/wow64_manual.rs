@@ -9087,10 +9087,15 @@ unsafe extern "C" fn Wow64Manual_NtTerminateThread(a: *mut ULONG) -> NTSTATUS {
         *a.offset(0 as isize) as LONG as LONG_PTR as HANDLE;
     let mut St: NTSTATUS = 0;
     if !Thread.is_null() && Thread != (-(2 as LONG_PTR)) as HANDLE {
-        return NtTerminateThread(
+        let Parked = crate::wow64::wow64::Wow64SuspendLocalThreadForTerminate(Thread);
+        St = NtTerminateThread(
             Thread,
             *a.offset(1 as isize) as NTSTATUS,
         );
+        if St < 0 && Parked {
+            NtResumeThread(Thread, core::ptr::null_mut());
+        }
+        return St;
     }
     Wow64FreeThreadCpuArea();
     St = NtTerminateThread(

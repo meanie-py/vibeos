@@ -79,16 +79,11 @@ extern "C" {
 }
 
 extern "C" {
-    fn FsGetDeviceSpecific(FileId: ULONG) -> *mut DISKCONTEXT;
-    fn MachDiskReadLogicalSectors( DriveNumber: ULONG, SectorOffset: ULONGLONG, ReadSectors: ULONG, Buffer: *mut VOID, ) -> BOOLEAN;
     fn DiskDetectPartitionType(DriveNumber: u8);
     fn sprintf(buf: *mut i8, fmt: *const i8, ...) -> i32;
-    fn AddReactOSArcDiskInfo(ArcName: *const i8, GptDiskGuid: *const core::ffi::c_void, Signature: u32, Checksum: u32, ValidPartitionTable: u8);
-    fn FsRegisterDevice(ArcName: *const i8, Vtbl: *const core::ffi::c_void);
     fn DiskReportError(Enable: u8);
     fn DiskGetPartitionEntry(DriveNumber: u8, PartitionNumber: u32, Entry: *mut PARTITION_TABLE_ENTRY) -> u8;
     fn DiskGetBootPartitionEntry( drive: ULONG, entry: *mut PARTITION_TABLE_ENTRY, partition: *mut ULONG, ) -> BOOLEAN;
-    fn RtlStringCbPrintfA(dest: *mut i8, size: usize, format: *const i8, ...) -> NTSTATUS;
     fn memset(s: *mut core::ffi::c_void, c: i32, n: usize) -> *mut core::ffi::c_void;
     fn DiskGetConfigType(drive: UCHAR) -> CONFIGURATION_TYPE;
     fn FsSetDeviceSpecific(FileId: ULONG, Specific: PVOID);
@@ -110,14 +105,14 @@ extern "C" {
 unsafe fn PxeInit() -> BOOLEAN { 0u8 /* FALSE — no PXE on this build */ }
 
 unsafe extern "C" fn DiskClose(FileId: ULONG) -> ARC_STATUS {
-    let Context = FsGetDeviceSpecific(FileId);
+    let Context = FsGetDeviceSpecific(FileId) as *mut DISKCONTEXT;
     FrLdrTempFree(Context as *mut core::ffi::c_void, TAG_HW_DISK_CONTEXT);
     ESUCCESS
 }
 
 unsafe extern "C" fn DiskGetFileInformation(FileId: ULONG, Information: *mut FILEINFORMATION) -> ARC_STATUS {
 
-    let Context = FsGetDeviceSpecific(FileId);
+    let Context = FsGetDeviceSpecific(FileId) as *mut DISKCONTEXT;
 
     core::ptr::write_bytes(Information, 0, 1);
 
@@ -194,7 +189,7 @@ unsafe extern "C" fn DiskOpen(Path: PCHAR, _OpenMode: OPENMODE, FileId: *mut ULO
 }
 
 unsafe extern "C" fn DiskRead(FileId: ULONG, Buffer: *mut VOID, mut N: ULONG, Count: *mut ULONG) -> ARC_STATUS {
-    let Context = FsGetDeviceSpecific(FileId);
+    let Context = FsGetDeviceSpecific(FileId) as *mut DISKCONTEXT;
     let mut Ptr = Buffer as *mut UCHAR;
     let mut Length: ULONG;
     let mut TotalSectors: ULONG;
@@ -216,7 +211,7 @@ unsafe extern "C" fn DiskRead(FileId: ULONG, Buffer: *mut VOID, mut N: ULONG, Co
         }
 
         ret = MachDiskReadLogicalSectors(
-            ((*Context).DriveNumber) as u32 ,
+            ((*Context).DriveNumber) as UCHAR,
             SectorOffset,
             ReadSectors,
             DiskReadBuffer,
@@ -246,7 +241,7 @@ unsafe extern "C" fn DiskRead(FileId: ULONG, Buffer: *mut VOID, mut N: ULONG, Co
 
 unsafe extern "C" fn DiskSeek(FileId: u32, Position: *mut LARGE_INTEGER, SeekMode: u32) -> ARC_STATUS {
 
-    let Context = FsGetDeviceSpecific(FileId);
+    let Context = FsGetDeviceSpecific(FileId) as *mut DISKCONTEXT;
     let mut NewPosition = *Position;
 
     if SeekMode == SeekAbsolute {
@@ -292,7 +287,7 @@ unsafe fn GetHarddiskInformation(DriveNumber: u8) {
 
     DiskDetectPartitionType(DriveNumber);
 
-    if MachDiskReadLogicalSectors((DriveNumber) as u32 , 0u64, 1, DiskReadBuffer as *mut core::ffi::c_void) == 0 {
+    if MachDiskReadLogicalSectors((DriveNumber) as UCHAR, 0u64, 1, DiskReadBuffer as *mut core::ffi::c_void) == 0 {
         ERR!("Reading MBR failed\n");
         sprintf(Identifier as *mut i8, b"BIOSDISK%d\0".as_ptr() as *const i8, (DriveNumber - FIRST_BIOS_DISK + 1) as i32);
         return;
@@ -319,14 +314,14 @@ unsafe fn GetHarddiskInformation(DriveNumber: u8) {
     AddReactOSArcDiskInfo(ArcName.as_ptr(), core::ptr::null(), Signature, Checksum, ValidPartitionTable);
 
     sprintf(ArcName.as_mut_ptr(), b"multi(0)disk(0)rdisk(%u)partition(0)\0".as_ptr() as *const i8, (DriveNumber - FIRST_BIOS_DISK) as u32);
-    FsRegisterDevice(ArcName.as_ptr(), core::ptr::addr_of!(DiskVtbl) as *const core::ffi::c_void);
+    FsRegisterDevice(ArcName.as_ptr(), (core::ptr::addr_of!(DiskVtbl) as *const core::ffi::c_void).cast());
 
     i = FIRST_PARTITION;
     DiskReportError(0);
     while DiskGetPartitionEntry(DriveNumber, i, core::ptr::addr_of_mut!(PartitionTableEntry)) != 0 {
         if PartitionTableEntry.SystemIndicator != PARTITION_ENTRY_UNUSED {
             sprintf(ArcName.as_mut_ptr(), b"multi(0)disk(0)rdisk(%u)partition(%lu)\0".as_ptr() as *const i8, (DriveNumber - FIRST_BIOS_DISK) as u32, i);
-            FsRegisterDevice(ArcName.as_ptr(), core::ptr::addr_of!(DiskVtbl) as *const core::ffi::c_void);
+            FsRegisterDevice(ArcName.as_ptr(), (core::ptr::addr_of!(DiskVtbl) as *const core::ffi::c_void).cast());
         }
         i += 1;
     }
@@ -369,7 +364,7 @@ unsafe fn EnumerateHarddisks(BootDriveReported: PBOOLEAN) -> u8 {
     DriveNumber = FIRST_BIOS_DISK;
 
     memset(DiskReadBuffer as *mut core::ffi::c_void, 0xcd, DiskReadBufferSize);
-    while MachDiskReadLogicalSectors((DriveNumber) as u32 , 0u64, 1, DiskReadBuffer as *mut core::ffi::c_void) != 0 {
+    while MachDiskReadLogicalSectors((DriveNumber) as UCHAR, 0u64, 1, DiskReadBuffer as *mut core::ffi::c_void) != 0 {
         let mut Changed = 0u8;
         let mut i = 0u32;
         while Changed == 0 && i < DiskReadBufferSize as u32 {
@@ -484,7 +479,7 @@ pub unsafe extern "C" fn PcInitializeBootDevices() -> BOOLEAN {
         let Signature: ULONG;
         let mut i: ULONG;
 
-        if MachDiskReadLogicalSectors((FrldrBootDrive) as u32 , 16u64, 1, DiskReadBuffer as *mut core::ffi::c_void) == 0u8 {
+        if MachDiskReadLogicalSectors((FrldrBootDrive) as UCHAR, 16u64, 1, DiskReadBuffer as *mut core::ffi::c_void) == 0u8 {
             ERR!("Reading MBR failed\n");
             return 0u8;
         }
@@ -508,7 +503,7 @@ pub unsafe extern "C" fn PcInitializeBootDevices() -> BOOLEAN {
         AddReactOSArcDiskInfo((*&raw const FrLdrBootPath).as_ptr() as PCHAR, core::ptr::null(), Signature, Checksum, 1u8);
         crate::frldr::dbgcon(b'B'); crate::frldr::dbgcon(b'D'); crate::frldr::dbgcon(b'8');
 
-        FsRegisterDevice((*&raw const FrLdrBootPath).as_ptr() as PCHAR, &DiskVtbl as *const _ as *const core::ffi::c_void);
+        FsRegisterDevice((*&raw const FrLdrBootPath).as_ptr() as PCHAR, (&DiskVtbl as *const _ as *const core::ffi::c_void).cast());
         crate::frldr::dbgcon(b'B'); crate::frldr::dbgcon(b'D'); crate::frldr::dbgcon(b'9');
         DiskCount = DiskCount.wrapping_add(1);
         TRACE!("Additional boot drive detected: 0x%02X\n", (FrldrBootDrive as i32) as usize);

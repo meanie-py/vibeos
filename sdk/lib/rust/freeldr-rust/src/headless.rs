@@ -12,21 +12,15 @@ use crate::ffi::RtlAssert;
 // (no `@N`). Must be `extern "system"` (matches rs232.rs).
 extern "system" {
     fn CpDoesPortExist(PortAddress: PUCHAR) -> BOOLEAN;
-    fn CpInitialize(Port: *mut CPPORT, PortAddress: PUCHAR, BaudRate: ULONG);
     fn CpPutByte(port: *mut CPPORT, byte: UCHAR);
-    fn CpGetByte(Port: *mut CPPORT, Byte: *mut u8, Wait: u8, Poll: u8) -> u32;
     fn CpEnableFifo(Address: PUCHAR, Enable: BOOLEAN);
 }
 
 extern "C" {
     fn StallExecutionProcessor(Microseconds: ULONG);
-    fn strlen(s: *const i8) -> usize;
-    fn NtLdrGetOption(BootOptions: PCSTR, OptionName: PCSTR) -> PCSTR;
     fn UiDrawStatusText(Text: PCSTR);
-    fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
     fn atoi(s: PCSTR) -> i32;
     fn strncmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
-    fn strtoul(s: PCSTR, endptr: *mut PCSTR, base: i32) -> u32;
     #[cfg(target_pointer_width = "64")]
     fn strtoull(s: PCSTR, endptr: *mut PCHAR, base: i32) -> u64;
 }
@@ -168,14 +162,14 @@ unsafe fn WinLdrPortPutByte(PortId: ULONG, Byte: UCHAR) {
 }
 
 unsafe fn WinLdrPortGetByte(PortId: u32, Byte: *mut u8) -> u8 {
-    (CpGetByte((*&raw mut Port).as_mut_ptr().add(PortId as usize), Byte, 1u8, 0u8) == CP_GET_SUCCESS) as u8
+    (CpGetByte((*&raw mut Port).as_mut_ptr().add(PortId as usize), Byte, 1u8, 0u8) == CP_GET_SUCCESS as USHORT) as u8
 }
 
 unsafe fn WinLdrPortPollOnly(PortId: u32) -> u8 {
     let mut Dummy: u8 = 0;
     
     
-    if CpGetByte(core::ptr::addr_of_mut!(Port[PortId as usize]), &mut Dummy, 0u8, 1u8) == CP_GET_SUCCESS {
+    if CpGetByte(core::ptr::addr_of_mut!(Port[PortId as usize]), &mut Dummy, 0u8, 1u8) == CP_GET_SUCCESS as USHORT {
         1u8
     } else {
         0u8

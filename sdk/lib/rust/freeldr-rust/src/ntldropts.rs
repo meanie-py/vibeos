@@ -4,12 +4,8 @@ use ntkrnl_sys::ddk::{PCCH, PCSTR, PSTR};
 use core::ffi::c_void;
 
 extern "C" {
-    fn strcspn(s: PCSTR, reject: PCSTR) -> usize;
     fn strspn(s: PCSTR, accept: PCSTR) -> usize;
-    fn RtlStringCbCatA(pszDest: PSTR, cbDest: usize, pszSrc: PCSTR) -> i32;
-    fn strlen(s: PCSTR) -> usize;
     fn strncpy(dest: PSTR, src: PCSTR, n: usize) -> PSTR;
-    fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
 }
 
 #[no_mangle]

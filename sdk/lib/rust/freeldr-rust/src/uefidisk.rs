@@ -14,20 +14,15 @@ pub use ntkrnl_sys::ddk::_SEEKMODE_SeekAbsolute as SeekAbsolute;
 pub use ntkrnl_sys::ddk::_SEEKMODE_SeekRelative as SeekRelative;
 
 extern "C" {
-    fn FsGetDeviceSpecific(FileId: u32) -> *mut core::ffi::c_void;
-    fn memcmp(s1: *const core::ffi::c_void, s2: *const core::ffi::c_void, n: usize) -> i32;
     fn DiskGetPartitionEntry(DriveNumber: UCHAR, PartitionNum: ULONG, PartitionTableEntry: PPARTITION_TABLE_ENTRY) -> BOOLEAN;
     // cross-module freeldr fns (FLDRAPI empty → cdecl).
     fn sprintf(buf: *mut i8, fmt: *const i8, ...) -> i32;
-    fn FsRegisterDevice(DeviceName: *const i8, FuncTable: *const DEVVTBL);
-    fn AddReactOSArcDiskInfo(ArcName: *mut i8, GptDiskGuid: *const c_void, Signature: ULONG, Checksum: ULONG, ValidPartitionTable: BOOLEAN);
     fn MmAllocateMemoryWithType(MemorySize: SIZE_T, MemoryType: TYPE_OF_MEMORY) -> PVOID;
     fn FrLdrTempAlloc(Size: SIZE_T, Tag: ULONG) -> PVOID;
     fn FrLdrTempFree(Allocation: PVOID, Tag: ULONG);
     fn DissectArcPath(ArcPath: PCSTR, Path: *mut PCSTR, DriveNumber: PUCHAR, PartitionNumber: PULONG) -> BOOLEAN;
     fn DiskDetectPartitionType(DriveNumber: UCHAR);
     fn FsSetDeviceSpecific(FileId: ULONG, Specific: PVOID);
-    fn RtlStringCbPrintfA(pszDest: *mut i8, cbDest: usize, pszFormat: *const i8, ...) -> i32;
     // cross-module data from uefildr.c.
     static mut GlobalSystemTable: *mut EFI_SYSTEM_TABLE;
     static mut GlobalImageHandle: EFI_HANDLE;

@@ -96,10 +96,17 @@ MACRO(STUBCODE_K, Name, SyscallId, ArgCount)
     ret StackBytes
 ENDM
 #elif defined(_M_AMD64)
+/* Windows' exact x64 stub, `4C 8B D1 B8 <id> 0F 05 C3` (mov r10,rcx; mov eax,id; syscall;
+ * ret), one per 32-byte slot (STUB_U aligns). Software that hooks ntdll checks these bytes
+ * and patches the slot in place: Chrome's sandbox reads 32 bytes, requires that prefix, and
+ * overwrites the first 16 with a jump (sandbox/win/src/service_resolver_64.cc). Our stubs
+ * were `mov eax,id; mov r10,rcx` packed 11 bytes apart, so every interception failed with
+ * SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK, and a patch would have clobbered the next
+ * stub. The assembler encodes `mov r10, rcx` as 49 89 CA, hence the literal bytes. */
 MACRO(STUBCODE_U, Name, SyscallId, ArgCount)
     .ENDPROLOG
+    .byte HEX(4C), HEX(8B), HEX(D1)
     mov eax, SyscallId
-    mov r10, rcx
     syscall
     ret
 ENDM
@@ -202,6 +209,9 @@ ENDM
 
 #ifndef _M_ARM64
 MACRO(STUB_U, Name, ArgCount)
+#ifdef _M_AMD64
+    .align 32
+#endif
     MAKE_LABEL Zw\Name, %ArgCount * 4
     START_PROC Nt\Name, %ArgCount * 4
     STUBCODE_U Name, SyscallId, %ArgCount

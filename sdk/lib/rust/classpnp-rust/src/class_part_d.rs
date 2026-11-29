@@ -119,17 +119,13 @@ use crate::types::{SCSI_PASS_THROUGH32};
 // TracePrint — telemetry no-op (matches ddk_shims/ETW no-op convention); macro swallows the
 // C double-paren `TracePrint!((lvl, flag, fmt, args))` form.
 macro_rules! TracePrint { () => {{}}; ($fmt:expr $(, $arg:expr)* $(,)?) => {{ let _ = || { #[allow(unused_unsafe)] unsafe { let _ = $fmt; $(let _ = $arg;)* } }; }} }
-extern "C" {
-    
-    
-    fn ClasspLogSystemEventWithDeviceNumber(DeviceObject: PDEVICE_OBJECT, ErrorCode: NTSTATUS) -> NTSTATUS;
-}
 
 // ---- link-gap imports + constants (header macros / values not in the import head) ----
 use ntkrnl_sys::ddk::{STORAGE_LB_PROVISIONING_MAP_RESOURCES, DEVICE_RELATION_TYPE, RtlCompareMemory};
 use ntkrnl_sys::inline::ex::ExFreeToNPagedLookasideList;
 use crate::utils::ClassGetLBProvisioningResources;
 use crate::srblib::SrbGetDataBuffer;
+use crate::utils::{ClasspLogSystemEventWithDeviceNumber};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -2138,7 +2134,7 @@ pub unsafe extern "C" fn ClasspCompleteOffloadRequest(
 ) {
     (*Irp).IoStatus.__bindgen_anon_1.Status = CompletionStatus;
     ClassReleaseRemoveLock(DeviceObject, Irp);
-    ClassCompleteRequest(DeviceObject, Irp, IO_NO_INCREMENT as u8);
+    ClassCompleteRequest(DeviceObject, Irp, IO_NO_INCREMENT as CCHAR);
 }
 
 #[no_mangle]

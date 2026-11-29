@@ -104,7 +104,7 @@ pub unsafe extern "system" fn MmInitializeBalancer(
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!(MiMemoryConsumers) as *mut u8,
         0,
-        core::mem::size_of_val(&MiMemoryConsumers),
+        core::mem::size_of_val(&*&raw const MiMemoryConsumers),
     );
 
     MiMinimumAvailablePages = 256;

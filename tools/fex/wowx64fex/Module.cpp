@@ -88,6 +88,7 @@ extern "C" {
 NTSTATUS STDMETHODCALLTYPE BTCpu64ProcessInit(const WOWX64_HOST_SERVICES* Host);
 NTSTATUS STDMETHODCALLTYPE BTCpu64ThreadInit();
 void STDMETHODCALLTYPE BTCpu64ThreadTerm(HANDLE Thread, NTSTATUS ExitStatus);
+NTSTATUS STDMETHODCALLTYPE BTCpu64SuspendLocalThread(HANDLE Thread, ULONG* Count);
 void STDMETHODCALLTYPE BTCpu64ProcessTerm(HANDLE Process, BOOL After, NTSTATUS Status);
 NTSTATUS STDMETHODCALLTYPE BTCpu64GetContext(HANDLE Thread, HANDLE Process, void* Reserved, WOWX64_CONTEXT* Context);
 NTSTATUS STDMETHODCALLTYPE BTCpu64SetContext(HANDLE Thread, HANDLE Process, void* Reserved, const WOWX64_CONTEXT* Context);
@@ -158,7 +159,7 @@ std::unordered_map<DWORD, FEXCore::Core::InternalThreadState*> Threads;
 // InvalidationTracker work, part of its hold; the native call between Before and After is the
 // rest of a bracket's hold, and wowx64's `kernel`.
 namespace LockProfile {
-enum Kind { Alloc, Protect, Free, ReadFile, MapView, Unmap, Fault, Flush, Dirty, ThreadInit, ThreadTerm, Kinds };
+enum Kind { Alloc, Protect, Free, ReadFile, MapView, Unmap, Fault, Flush, Dirty, ThreadInit, ThreadTerm, Suspend, Kinds };
 std::atomic<uint64_t> Calls[Kinds], Contended[Kinds], Wait[Kinds], Hold[Kinds], Blocked[Kinds], Track[Kinds];
 std::atomic<int> Holder {Kinds}; // written only by the holder
 uint64_t HeldSince;              // read and written only under the lock
@@ -207,7 +208,7 @@ void Report() {
   uint64_t Freq;
   asm volatile("mrs %0, cntfrq_el0" : "=r"(Freq));
   static const char* const Names[Kinds] {"alloc", "protect", "free",  "readfile", "mapview",   "unmap",
-                                         "fault", "flush",   "dirty", "threadinit", "threadterm"};
+                                         "fault", "flush",   "dirty", "threadinit", "threadterm", "suspend"};
   const auto Us = [&](const std::atomic<uint64_t>& T) { return T.load(std::memory_order_relaxed) * 1000000 / Freq; };
   for (int K = 0; K < Kinds && Freq; K++) {
     const uint64_t N = Calls[K].load(std::memory_order_relaxed);
@@ -904,6 +905,55 @@ void BTCpu64ThreadTerm(HANDLE Thread, NTSTATUS ExitStatus) {
   }
 }
 
+// Upstream WOW64's BTCpuSuspendLocalThread: suspend another thread of this process at a
+// point where it holds no JIT lock. The OS side calls it before NtTerminateThread on another
+// thread, because the kernel ends a thread wherever it is in user mode, and inside the JIT
+// that can be mid-compile with a FEX lock held. The lock then dies with the thread and the
+// next compile in the process waits forever: apc64 rung 7 hung that way on --smp 2, its
+// main thread in WrKeyedEvent after 16 TerminateThreads. A thread outside the JIT (in a
+// syscall: both syscall paths drop IN_JIT) is suspended as it is; one inside it is
+// interrupted at its next block start through its interrupt page (the VEH above).
+NTSTATUS BTCpu64SuspendLocalThread(HANDLE Thread, ULONG* Count) {
+  THREAD_BASIC_INFORMATION Info;
+  if (NTSTATUS Err = NtQueryInformationThread(Thread, ThreadBasicInformation, &Info, sizeof(Info), nullptr); Err) {
+    return Err;
+  }
+  const auto TID = static_cast<DWORD>(reinterpret_cast<uintptr_t>(Info.ClientId.UniqueThread));
+  if (TID == GetCurrentThreadId()) {
+    return NtSuspendThread(Thread, Count);
+  }
+
+  LockProfile::Held Lock(LockProfile::Suspend);
+  auto it = Threads.find(TID);
+  if (it == Threads.end()) {
+    // Not yet initialized (or already gone): it has never been in the JIT.
+    return NtSuspendThread(Thread, Count);
+  }
+  auto* TD = static_cast<ThreadData*>(reinterpret_cast<__TEB*>(Info.TebBaseAddress)->WOW32Reserved);
+  if (!TD) {
+    return NtSuspendThread(Thread, Count);
+  }
+
+  // Once PAUSED is set, IN_JIT can only be cleared: LockJITContext spins while PAUSED is set.
+  if (TD->ControlWord.fetch_or(ControlBits::PAUSED, std::memory_order::relaxed) & ControlBits::IN_JIT) {
+    void* Page = &it->second->InterruptFaultPage;
+    SIZE_T Size = FEXCore::Utils::FEX_PAGE_SIZE;
+    ULONG Old;
+    NtProtectVirtualMemory(NtCurrentProcess(), &Page, &Size, PAGE_READONLY, &Old);
+  }
+  while (TD->ControlWord.load() & ControlBits::IN_JIT)
+    ;
+
+  NTSTATUS Err = NtSuspendThread(Thread, Count);
+  if (!Err) {
+    // NtSuspendThread can return before the thread has stopped; a context read waits for it.
+    CONTEXT Tmp {.ContextFlags = CONTEXT_INTEGER};
+    std::ignore = NtGetContextThread(Thread, &Tmp);
+  }
+  TD->ControlWord.fetch_and(~ControlBits::PAUSED, std::memory_order::relaxed);
+  return Err;
+}
+
 // NtTerminateProcess(NULL) kills every other thread wherever it is, including
 // between a Notify* Before (ThreadCreationMutex, and for a bracketed read the
 // code-invalidation mutex, taken) and its After: the lock is then held by a
@@ -1065,6 +1115,24 @@ static bool BTCpu64ResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
 
   if (Exception->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
     const auto FaultAddress = static_cast<uint64_t>(Exception->ExceptionInformation[1]);
+
+    // BTCpu64SuspendLocalThread made this thread's interrupt page read-only, and the JIT
+    // polls it at every block start: yield to the suspender at this safe point (upstream
+    // WOW64/Module.cpp HandleSuspendInterrupt).
+    if (FaultAddress == reinterpret_cast<uint64_t>(&Thread->InterruptFaultPage)) {
+      void* Page = reinterpret_cast<void*>(FaultAddress);
+      SIZE_T Size = FEXCore::Utils::FEX_PAGE_SIZE;
+      ULONG Old;
+      NtProtectVirtualMemory(NtCurrentProcess(), &Page, &Size, PAGE_READWRITE, &Old);
+      // Interrupts happen only at block starts, so the reconstructed state is exact.
+      Context::ReconstructThreadState(Thread, Context);
+      Context::UnlockJITContext(TD);
+      Context::LockJITContext(TD);
+      const auto& Config = SignalDelegator->GetConfig();
+      Context->Pc = Config.AbsoluteLoopTopAddressFillSRA;
+      Context->X1 = 0; // ENTRY_FILL_SRA_SINGLE_INST_REG: no single step
+      return true;
+    }
 
     if (FEX::Windows::CallRetStack::HandleAccessViolation(Thread, FaultAddress, Context->X25)) {
       return true;

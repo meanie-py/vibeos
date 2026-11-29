@@ -7,6 +7,10 @@
 //! DC_vPrepareDCsForBlit shipped `ulDirty_ & 0x00000008` for DIRTY_TEXT (0x4),
 //! so a DC with a dirty background re-realized its text brush on every blit and
 //! SetPixel painted black; fillshap and DIRTY_DEFAULT had the same invention.
+//! A generic `Flags` counts only behind a `…Node` receiver (DEVICE_NODE, the
+//! registry's CM_KEY_NODE): PiSetDevNodeProblem shipped `Flags |= 0x00000800`,
+//! DNF_NON_STOPPED_REBALANCE, for DNF_HAS_PROBLEM (0x2000), so no device node with
+//! a problem was ever flagged as having one.
 use crate::{Corpus, Rule};
 use regex::Regex;
 
@@ -25,6 +29,9 @@ const FIELDS: &[&str] = &[
     "CSF_flags",
 ];
 
+/// Generic field names that count only behind a receiver ending in `Node`.
+const NODE_FIELDS: &[&str] = &["Flags", "UserFlags"];
+
 struct Patterns {
     nolint: Regex,
     access: Regex,
@@ -35,10 +42,13 @@ impl Patterns {
     fn new() -> Self {
         let re = |s: &str| Regex::new(s).expect("valid flag-word-raw-hex regex");
         let fields = FIELDS.join("|");
+        let node_fields = NODE_FIELDS.join("|");
         Self {
             nolint: re(r"//\s*nolint(?::\s*flag-word-raw-hex\b|\s*$|:?\s*\()"),
             // `.field` (optionally closed by `)`) followed by a bit operator.
-            access: re(&format!(r"\.(?:{fields})\b\)?\s*(?:&=|\|=|\^=|&[^&]|\|[^|])")),
+            access: re(&format!(
+                r"(?:\.(?:{fields})|Node\)?\.(?:{node_fields}))\b\)?\s*(?:&=|\|=|\^=|&[^&]|\|[^|])"
+            )),
             hex: re(r"\b0[xX][0-9a-fA-F]+"),
         }
     }
@@ -117,6 +127,9 @@ mod tests {
             "    (*(*pdc).pdcattr).ulDirty_ |= 0x00010000 | 0x00000004 | 0x00000008;",
             "    (*Wnd).state2 &= !0x20000000;",
             "    if (*pWnd).ExStyle & (WS_EX_TOOLWINDOW | 0x100) != 0 {",
+            "    (*DeviceNode).Flags |= 0x00000800;",
+            "    if ((*(*context).DeviceNode).Flags & 0x2000) == 0 {",
+            "    if (*Node).Flags & 0x0020 != 0 {",
         ] {
             assert!(scan_line(line, &p), "{line}");
         }
@@ -134,6 +147,9 @@ mod tests {
             "    if a.state && b == 0x1 {",
             "    let style = 0x10; // style |= 0x20",
             "    x.styles & 0x1",
+            "    (*DeviceNode).Flags |= DNF_HAS_PROBLEM;",
+            "    (*Irp).Flags |= 0x10;",
+            "    (*NodeList).Count & 0x1",
         ] {
             assert!(!scan_line(line, &p), "{line}");
         }

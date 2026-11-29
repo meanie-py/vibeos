@@ -8,8 +8,6 @@ use ntkrnl_sys::ddk::{PCONFIGURATION_COMPONENT_DATA, PCSTR, TIMEINFO};
 
 // FreeLDR ERR no-op (variadic to typecheck format args; frldr.rs exports
 // the non-variadic cdecl body — caller-cleans makes the call ABI-safe).
-extern "C" {
-}
 
 // Full machine.h MACHVTBL (30 slots) — file-local shadow. arcemul.rs is
 // the OWNER of MachVtbl (`#[no_mangle] static mut MachVtbl: MACHVTBL`);
@@ -71,7 +69,6 @@ extern "C" {
     fn UefiVideoGetFontsFromFirmware(RomFontPointers: PULONG);
     fn UefiVideoSetTextCursorPosition(X: UCHAR, Y: UCHAR);
     fn UefiVideoHideShowTextCursor(Show: BOOLEAN);
-    fn UefiVideoPutChar(Ch: i32, Attr: UCHAR, X: ::core::ffi::c_uint, Y: ::core::ffi::c_uint);
     fn UefiVideoCopyOffScreenBufferToVRAM(Buffer: PVOID);
     fn UefiVideoIsPaletteFixed() -> BOOLEAN;
     fn UefiVideoSetPaletteColor(Color: UCHAR, Red: UCHAR, Green: UCHAR, Blue: UCHAR);

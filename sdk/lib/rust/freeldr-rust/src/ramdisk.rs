@@ -4,8 +4,6 @@ use ntkrnl_sys::base::*;
 use crate::frldr::*;
 use ntkrnl_sys::ddk::{ARC_STATUS, FILEINFORMATION, LARGE_INTEGER, PCSTR};
 use core::ffi::c_void;
-extern "C" {
-}
 
 // Cross-module freeldr API ramdisk.c calls (real #[no_mangle] owners:
 // fs.rs/arcsupp.rs/mm.rs/ui.rs). File-local extern block — NOT in the
@@ -15,12 +13,9 @@ extern "C" {
     fn FsGetVolumeSize(DeviceId: ULONG, VolumeSize: *mut u64) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: ULONG, Information: *mut FILEINFORMATION) -> ARC_STATUS;
     fn ArcClose(FileId: ULONG) -> ARC_STATUS;
-    fn ArcSeek(FileId: ULONG, Position: *mut LARGE_INTEGER, SeekMode: SEEKMODE) -> ARC_STATUS;
-    fn ArcRead(FileId: ULONG, Buffer: *mut c_void, N: ULONG, Count: *mut ULONG) -> ARC_STATUS;
     fn MmAllocateMemoryWithType(MemorySize: SIZE_T, MemoryType: TYPE_OF_MEMORY) -> PVOID;
     fn UiDrawProgressBarCenter(ProgressText: PCSTR);
     fn UiUpdateProgressBar(Percentage: ULONG, ProgressText: PCSTR);
-    fn UiMessageBox(MessageText: *const i8);
 }
 
 // --- ramdisk.c globals + file-local statics (rustconv drops non-fn
@@ -50,12 +45,8 @@ static RamDiskVtbl: DEVVTBL = DEVVTBL {
 
 extern "C" {
     fn MmFreeMemory(ptr: *mut core::ffi::c_void);
-    fn NtLdrGetOption(LoadOptions: PCSTR, Option: PCSTR) -> PCSTR;
-    fn NtLdrGetOptionEx(LoadOptions: PCSTR, Option: PCSTR, Length: *mut u32) -> PCSTR;
-    fn RtlStringCbCopyNA(Destination: PCSTR, DestinationSize: usize, Source: PCSTR, Count: usize) -> i32;
     fn _atoi64(str: PCSTR) -> i64;
     fn atol(str: PCSTR) -> i32;
-    fn FsRegisterDevice(DeviceName: PCSTR, DeviceVtbl: *const core::ffi::c_void);
 }
 
 unsafe extern "C" fn RamDiskClose(_FileId: ULONG) -> ARC_STATUS {
@@ -284,7 +275,7 @@ pub unsafe extern "C" fn RamDiskInitialize(
             {
                 Option = Option.add(7);
                 FileNameLength -= 7;
-                RtlStringCbCopyNA(FileName.as_mut_ptr() as PCSTR, core::mem::size_of_val(&FileName),
+                RtlStringCbCopyNA(FileName.as_mut_ptr() as PCHAR, core::mem::size_of_val(&FileName),
                                   Option, (FileNameLength as usize) * core::mem::size_of::<i8>());
             }
 
@@ -317,7 +308,7 @@ pub unsafe extern "C" fn RamDiskInitialize(
 
     if RamDiskDeviceRegistered == 0
     {
-        FsRegisterDevice(b"ramdisk(0)\0".as_ptr() as PCSTR, &RamDiskVtbl as *const _ as *const core::ffi::c_void);
+        FsRegisterDevice(b"ramdisk(0)\0".as_ptr() as PCSTR, &RamDiskVtbl as *const _ as *const DEVVTBL);
         RamDiskDeviceRegistered = 1u8;
     }
 

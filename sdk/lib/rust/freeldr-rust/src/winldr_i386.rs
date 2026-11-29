@@ -53,7 +53,6 @@ extern "C" {
     fn MmAllocateMemoryWithType(size: usize, memory_type: u32) -> *mut core::ffi::c_void;
     fn MmSetMemoryType(BaseAddress: *mut core::ffi::c_void, Size: SIZE_T, MemoryType: u32);
     fn MmGetTotalPagesInLookupTable() -> PFN_NUMBER;
-    fn UiMessageBox(message: *const i8);
     fn BugCheck(message: *const i8);
 }
 

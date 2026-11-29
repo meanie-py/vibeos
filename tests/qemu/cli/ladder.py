@@ -74,6 +74,8 @@ DRAIN_FLOOR_ENV = "VIBEOS_LADDER_DRAIN_FLOOR"
 
 STAGED_DIR = "syswow64"
 
+# The default arm64 ramdisk. The ladder itself reads the one beside the boot media
+# (archcfg.arch_build(...).boot_media_rel), which VIBEOS_ARM64_MEDIA_DIR can move.
 RAMDISK_REL = "qemu/ramdisk.img"
 
 GUEST_SOURCE: dict[str, str] = {
@@ -145,7 +147,6 @@ def _config():
         "guest_prereq": GUEST_PREREQ,
         "guest_prereq_x64": GUEST_PREREQ_X64,
         "guest_toolchain": GUEST_TOOLCHAIN,
-        "ramdisk_rel": RAMDISK_REL,
     }
 
 

@@ -878,13 +878,31 @@ until retained private outputs fit N GiB. Its default idle window is 24 hours.
 Protected trees can exceed the budget; they are never sacrificed to meet it.
 Shared caches are outside this budget. Descendant mtimes count as recent activity.
 
-Apply now requires an exclusive host maintenance lock and an exact pinned
-cleanup owner at `<HOSTLOCK_DIR>/maintenance-owner`. Creating
-`<HOSTLOCK_DIR>/maintenance-disabled` stops subsequent directory deletions.
-Updated artifact-consuming CLI commands hold shared leases on that lock.
-**Do not enable the owner until every lane is updated and older/raw jobs are
-drained**; they do not honor the lock. No owner is enabled automatically.
+Apply requires an exact pinned cleanup owner at `<HOSTLOCK_DIR>/maintenance-owner`.
+`prune --pin-owner` sets it from the checkout that will run cleanup, after checking
+that every lane's CLI honours the interlock (it does not need a quiet fleet), and
+refuses to take a pin another checkout holds; `--unpin-owner` releases it. The pin
+is in the host lock dir under `/tmp` on purpose: a reboot disarms `--apply`.
+Creating `<HOSTLOCK_DIR>/maintenance-disabled` stops subsequent deletions.
+
+Every artifact-consuming CLI command holds the host `maintenance.lock` shared and,
+since `WORKTREE_LOCKS`, its own worktree's lock (`<HOSTLOCK_DIR>/worktrees/`) shared
+too. A full `--apply` takes the host lock exclusive, so any running command blocks
+it. `--only X --apply` takes only X's lock exclusive (plus the host lock shared, so
+no full prune overlaps it): a closed lane can be pruned while the fleet works. If a
+target's checked-out CLI predates `WORKTREE_LOCKS` it says so and locks the whole
+host instead; merging master there fixes it. Raw builds and QEMUs, which hold no
+lock, are rechecked before every directory either way.
 See [storage/retention rollout](../../../docs/engineering/rust-output-retention-plan.md).
+
+`--runs` drops CLI run dirs (`/tmp/vibeos-cli`, one per command, never deleted
+before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
+at least 1). It keeps the newest run of each command+arch, any run whose
+summary.json is still `incomplete` under a live pid, any run holding a `.pin` file,
+and any run a kept run's summary.json names (a gate's per-arch children). Only
+`<ts>-<tag>-<command>` dirs are candidates. Failures that matter are already in the
+durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned
+owner; the kill switch still stops it. Dry-run unless `--apply`.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh
@@ -898,7 +916,12 @@ every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 `--idle-hours` (default 24) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
 still stops it. `vibeos-cli build` also trims its OWN tree after every green
-build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up.
+build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
+a lane's `.cache/binary-facts-rust` and `.cache/vibeos-lint/test-target` whole once
+nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
+2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
+an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
+oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
 
 ### `retention [--enable | --disable | --run]`
 

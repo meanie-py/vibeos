@@ -20,7 +20,9 @@ crate-type = ["staticlib"]
 # UEFI link uefisetup.c/vidfb.c/uefildr.c own those symbols, so the
 # Rust defs would dup. `uefi` gates those out; uefi.cmake builds a
 # second archive (libfreeldr_rust_uefi.a) with --features uefi.
-default = []
+# heap.c `#define FREELDR_HEAP_VERIFIER` unconditionally: the redzone verifier is ON.
+default = ["FREELDR_HEAP_VERIFIER"]
+FREELDR_HEAP_VERIFIER = []
 uefi = []
 # rosload — the 2nd-stage loader (rosload.exe). Built as a separate PE
 # binary from freeldr.sys/uefildr.efi. Links libfreeldr_rust_rosload.a
@@ -37,6 +39,13 @@ miscboot-rust-entry = []
 # uefildr.c is the uefildr.exe binary entry source; same translate-and-
 # park pattern as miscboot — Rust translation preserved, C keeps entry.
 uefildr-rust-entry = []
+# C preprocessor switches the translation keeps, OFF as in every C build we ship
+# (each is undefined there). Declared so a misspelt cfg is an error, not a silent false.
+ATA_SUPPORT_32_BIT_IO = []
+ATA_ENABLE_MULTIPLE_MODE = []
+CACHE_MULTI_DRIVES = []
+sarch_xbox = []
+sarch_pc98 = []
 
 [dependencies]
 va-slots-rust = { path = "../va-slots-rust" }

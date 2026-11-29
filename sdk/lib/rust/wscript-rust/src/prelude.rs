@@ -129,7 +129,7 @@ extern "C" {
     pub static IID_IXMLDOMDocument: IID; // mmc-rust/src/prelude.rs
     pub static IID_IXMLDOMElement: IID; // mmc-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn WriteConsoleW( hConsoleOutput: *mut ::core::ffi::c_void, lpBuffer: *const ::core::ffi::c_void, nNumberOfCharsToWrite: u32, lpNumberOfCharsWritten: LPDWORD, lpReserved: *mut ::core::ffi::c_void, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
 }
 extern "system" {

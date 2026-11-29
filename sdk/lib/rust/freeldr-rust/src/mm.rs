@@ -5,12 +5,7 @@ use crate::frldr::*;
 use crate::meminit::*;
 use crate::heap::*;
 use core::ffi::c_void;
-extern "C" {
-}
 
-extern "C" {
-    fn DbgPrint(fmt: *const i8, ...) -> i32;
-}
 
 /// How many lookup-table pages an allocation may come from: the ones the loader can touch.
 /// DIVERGES from the C, which searches the whole table. The loader maps only up to
@@ -600,3 +595,6 @@ pub unsafe extern "C" fn MmGetLoaderPagesSpanned() -> PFN_NUMBER {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(MmGetLoaderPagesSpanned: unsafe extern "C" fn() -> PFN_NUMBER);

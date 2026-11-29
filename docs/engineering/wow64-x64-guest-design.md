@@ -239,10 +239,28 @@ media (and `--arch amd64 --ladder` for wow64.dll). Owed, most valuable first:
    | calc | 20.3 s | 10.7 s |
    | winmine | 10.0 s | 9.2 s |
 
-   The cache stays off unless the tripwire sets `FEX_ENABLECODECACHINGWIP=1`. Still owed:
-   - the full 51-app sweep with the cache, against the 297 s of compile;
-   - making the cache the default;
-   - libwow64fex, the x86 guest's CPU layer.
+   Full sweep with the cache (`20261129-021415-SsDTxr`, 1 CPU, 2026-11-29): pass 1, the
+   generator (72 s, exit 0, 11,111 lines), then pass 2 on the caches. 104 of 106 app runs
+   passed; the two failures are rapps in both passes, an "Error" box unrelated to the cache
+   (it passed pass 1 the day before).
+
+   | | pass 1 (JIT) | pass 2 (cached) |
+   |---|---|---|
+   | x64 processes | 83 | 73 |
+   | blocks compiled | 185,339 | 38,672 |
+   | compile | 228.9 s | 60.8 s (-73%) |
+   | the 51 apps' own time | 969 s | 913 s (-6%) |
+
+   In pass 2, 25 of the 71 processes that exited cleanly compiled nothing at all: their
+   syscall profile printed and their `jit:` line did not, which happens only at 0 blocks.
+   Compile falls by three quarters, but under TCG it was never most of an app's time, and
+   the generator costs 72 s for the set. So the cache stays off unless the tripwire sets
+   `FEX_ENABLECODECACHINGWIP=1`. Turning it on is worth doing once the caches are built
+   with the image rather than in the guest, which removes the generator's cost and the
+   first pass. The previous attempt at this sweep ended in pass 1 on the stack-probe bug
+   (FEX dropped `___chkstk_ms`'s loads; vendor patch "keep dead guest loads").
+
+   Still owed: building caches with the image, and libwow64fex, the x86 guest's CPU layer.
 
 They are graded where the media carries them (`tests/qemu/cli/ladder.py` `STAGED_LADDER`): they
 need build-amd64 to exist at all, so an arm64-only tree does not owe them. `hello64` (no

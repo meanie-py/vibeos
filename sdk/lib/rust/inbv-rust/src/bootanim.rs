@@ -279,7 +279,6 @@ pub unsafe extern "system" fn BitBltAligned(
         BBLT_HORZ_ALIGNMENT::AL_HORIZONTAL_RIGHT => {
             margin_left.wrapping_sub(margin_right).wrapping_add(SCREEN_WIDTH - (*bitmap_info_header).biWidth as ULONG)
         }
-        _ => return,
     };
 
     let y = match vertical_alignment {
@@ -290,7 +289,6 @@ pub unsafe extern "system" fn BitBltAligned(
         BBLT_VERT_ALIGNMENT::AL_VERTICAL_BOTTOM => {
             margin_top.wrapping_sub(margin_bottom).wrapping_add(SCREEN_HEIGHT - (*bitmap_info_header).biHeight as ULONG)
         }
-        _ => return,
     };
 
     BitBltPalette(image, no_palette, x, y);

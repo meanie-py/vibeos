@@ -116,9 +116,6 @@ pub const ISO_ATTR_DIRECTORY: UCHAR = 0x02;
 pub const SECTOR_SIZE: ULONG = SECTORSIZE;  // nolint: shadowed-c-define (iso.c SECTORSIZE (2048); fs.h SECTOR_SIZE is the 512-byte disk sector)
 
 extern "C" {
-    fn ArcSeek(DeviceId: ULONG, Position: *mut LARGE_INTEGER, SeekMode: ULONG) -> ARC_STATUS;
-    fn ArcRead(DeviceId: ULONG, Buffer: PVOID, N: ULONG, Count: *mut ULONG) -> ARC_STATUS;
-    fn ArcOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: *mut ULONG) -> ARC_STATUS;
     fn ArcClose(FileId: ULONG) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: ULONG, Info: *mut FILEINFORMATION) -> ARC_STATUS;
     fn FsGetDeviceId(FileId: ULONG) -> ULONG;
@@ -136,15 +133,10 @@ static Iso9660FuncTable: DEVVTBL = DEVVTBL {
     ServiceName: crate::wide!("cdfs\0"),
 };
 // ---- end restored ----
-extern "C" {
-}
 
 extern "C" {
-    fn FsGetDeviceSpecific(FileId: u32) -> PISO_FILE_INFO;
     fn FsGetFirstNameFromPath(Path: PCHAR, FileName: PCSTR);
     fn FsGetNumPathParts(Path: PCSTR) -> ULONG;
-    fn RtlEqualMemory(Source1: PVOID, Source2: PVOID, Length: usize) -> BOOLEAN;
-    fn strlen(s: PCSTR) -> ULONG;
 }
 
 unsafe fn IsoLastPathSeparator(Path: PCSTR) -> PCSTR {
@@ -370,7 +362,7 @@ unsafe fn IsoLookupFile(mut FileName: PCSTR, DeviceId: ULONG, IsoFileInfo: PISO_
         (*IsoFileInfo).Attributes |= (DirectoryFile) as u8 ;
     }
 
-    (*IsoFileInfo).FileNameLength = strlen(PathPart);
+    (*IsoFileInfo).FileNameLength = strlen(PathPart) as ULONG;
     (*IsoFileInfo).FileNameLength = min((*IsoFileInfo).FileNameLength, (core::mem::size_of_val(&(*IsoFileInfo).FileName) - 1) as ULONG);
     RtlCopyMemory((*IsoFileInfo).FileName.as_mut_ptr() as PVOID, PathPart as PVOID, ((*IsoFileInfo).FileNameLength) as usize );
 
@@ -379,7 +371,7 @@ unsafe fn IsoLookupFile(mut FileName: PCSTR, DeviceId: ULONG, IsoFileInfo: PISO_
 
 unsafe extern "C" fn IsoClose(FileId: u32) -> ARC_STATUS {
     
-    let FileHandle = FsGetDeviceSpecific(FileId);
+    let FileHandle = FsGetDeviceSpecific(FileId) as PISO_FILE_INFO;
     // iso.c:323 frees with TAG_ISO_FILE, and iso.c:364 allocates with it. The
     // literal here was 0x49736F46 -- 'IsoF', TAG_ISO_FILE ('FosI', 0x466F7349)
     // with its bytes reversed -- so EVERY file close on the CD tripped
@@ -390,7 +382,7 @@ unsafe extern "C" fn IsoClose(FileId: u32) -> ARC_STATUS {
 
 unsafe extern "C" fn IsoGetFileInformation(FileId: u32, Information: *mut FILEINFORMATION) -> ARC_STATUS {
 
-    let FileHandle = FsGetDeviceSpecific(FileId);
+    let FileHandle = FsGetDeviceSpecific(FileId) as PISO_FILE_INFO;
 
     RtlZeroMemory(Information as *mut core::ffi::c_void, core::mem::size_of::<FILEINFORMATION>());
     (*Information).EndingAddress.u.LowPart = (*FileHandle).FileSize;
@@ -440,7 +432,7 @@ unsafe extern "C" fn IsoOpen(Path: PCHAR, OpenMode: OPENMODE, FileId: PULONG) ->
 }
 
 unsafe extern "C" fn IsoRead(FileId: u32, Buffer: *mut core::ffi::c_void, N: u32, Count: *mut u32) -> ARC_STATUS {
-    let FileHandle: *mut ISO_FILE_INFO = FsGetDeviceSpecific(FileId);
+    let FileHandle: *mut ISO_FILE_INFO = FsGetDeviceSpecific(FileId) as PISO_FILE_INFO;
     let mut SectorBuffer: [u8; SECTORSIZE as usize] = core::mem::zeroed();
     let mut Position: LARGE_INTEGER = core::mem::zeroed();
     let DeviceId: u32;
@@ -535,7 +527,7 @@ unsafe extern "C" fn IsoRead(FileId: u32, Buffer: *mut core::ffi::c_void, N: u32
 
 unsafe extern "C" fn IsoSeek(FileId: ULONG, Position: *mut LARGE_INTEGER, SeekMode: SEEKMODE) -> ARC_STATUS {
     
-    let FileHandle = FsGetDeviceSpecific(FileId);
+    let FileHandle = FsGetDeviceSpecific(FileId) as PISO_FILE_INFO;
     let mut NewPosition = *Position;
 
     match SeekMode {

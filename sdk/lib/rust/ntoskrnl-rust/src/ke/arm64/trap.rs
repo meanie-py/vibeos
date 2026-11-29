@@ -1220,8 +1220,20 @@ pub unsafe extern "C" fn KiIrqHandler(TrapFrame: PKTRAP_FRAME) {
 /// that blocks is since `UNMASK_IRQ_FROM_SPSR`. The raise/lower then does exactly what
 /// the thread would have done had it lowered IRQL itself: it drains the pending
 /// DISPATCH work and then takes the quantum end or the readied thread.
+///
+/// It is also where a pending USER APC is delivered, as x86's interrupt exit does
+/// before it returns to user mode. The SVC exit (`KiDeliverUserApcArm64`) was the only
+/// other place, so a thread that never makes a syscall never ran one -- and thread
+/// termination is a user APC in the end: `PspExitNormalApc` re-queues the exit as one
+/// and sets `UserApcPending`. A guest spinning in JIT code on another processor
+/// outlived `TerminateProcess` for good (spawn64 rung 14, `--smp 2` only: on one
+/// processor the waking parent preempts the child inside a syscall, whose exit
+/// delivers it).
 #[no_mangle]
-pub unsafe extern "C" fn KiEL0IrqPreempt() {
+pub unsafe extern "C" fn KiEL0IrqPreempt(
+    TrapFrame: PKTRAP_FRAME,
+    ExceptionFrame: ntkrnl_sys::ddk::PKEXCEPTION_FRAME,
+) {
     let Prcb = KeGetCurrentPrcb();
     // A DPC this IRQ retired may have completed an IRP for the interrupted thread,
     // queuing its IopCompleteRequest kernel APC. KiIrqHandler leaves that pending
@@ -1231,7 +1243,8 @@ pub unsafe extern "C" fn KiEL0IrqPreempt() {
     // the program has since reused.
     let Thread = KeGetCurrentThread() as PKTHREAD;
     let KernelApc = kt_ApcState(Thread).KernelApcPending != 0;
-    if (*Prcb).QuantumEnd == 0 && (*Prcb).NextThread.is_null() && !KernelApc {
+    let UserApc = kt_ApcState(Thread).UserApcPending != 0;
+    if (*Prcb).QuantumEnd == 0 && (*Prcb).NextThread.is_null() && !KernelApc && !UserApc {
         return;
     }
     if KeGetCurrentIrql() != PASSIVE_LEVEL {
@@ -1247,6 +1260,8 @@ pub unsafe extern "C" fn KiEL0IrqPreempt() {
         ntkrnl_sys::ddk::KiDeliverApc(0i8 /* KernelMode */, core::ptr::null_mut(), core::ptr::null_mut());
         KfLowerIrql(OldIrql);
     }
+    // Last, because the kernel APC just run may have been the one that queued it.
+    KiDeliverUserApcArm64(TrapFrame, ExceptionFrame);
     core::arch::asm!("msr daifset, #2", options(nomem, nostack));
 }
 

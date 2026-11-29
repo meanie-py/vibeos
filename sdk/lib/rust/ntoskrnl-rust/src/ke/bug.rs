@@ -264,7 +264,7 @@ pub unsafe extern "system" fn KiPcToFileHeader(
     ListHead = if !KeLoaderBlock.is_null() {
         (KeLoaderBlock as *mut LIST_ENTRY).offset(0)
     } else {
-        &mut PsLoadedModuleList as PLIST_ENTRY
+        &raw mut PsLoadedModuleList as PLIST_ENTRY
     };
 
     *InKernel = 0u8;
@@ -640,7 +640,7 @@ unsafe fn KiDoBugCheckCallbacks() {
     let mut LastEntry: PLIST_ENTRY;
     let mut Checksum: ULONG_PTR;
 
-    ListHead = &mut KeBugcheckCallbackListHead as PLIST_ENTRY;
+    ListHead = &raw mut KeBugcheckCallbackListHead as PLIST_ENTRY;
     if (*ListHead).Flink.is_null() || (*ListHead).Blink.is_null() {
         return;
     }
@@ -1181,7 +1181,7 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     }
 
     (*Prcb).DebuggerSavedIRQL = KeGetCurrentIrql();
-    InterlockedIncrement(&mut KiHardwareTrigger as *mut _ as *mut LONG);
+    InterlockedIncrement(&raw mut KiHardwareTrigger as *mut _ as *mut LONG);
 
     RtlCaptureContext(&mut (*Prcb).ProcessorState.ContextFrame);
     KiSaveProcessorControlState(&mut (*Prcb).ProcessorState);
@@ -1367,7 +1367,7 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
     core::arch::asm!("msr daifset, #2", options(nomem, nostack));
     KeRaiseIrql(HIGH_LEVEL, &mut OldIrql);
 
-    if InterlockedDecrement(&mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
+    if InterlockedDecrement(&raw mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
         // bug.c: `#ifdef CONFIG_SMP` — the SMP kernel on every arch, never the UP one.
         // This was gated on x86/x86_64, which froze in UP builds and never on arm64 SMP.
         #[cfg(feature = "smp")]
@@ -1496,7 +1496,7 @@ pub unsafe extern "system" fn KeRegisterBugCheckCallback(
         (*CallbackRecord).Component = Component;
         (*CallbackRecord).CallbackRoutine = CallbackRoutine;
         (*CallbackRecord).State = BufferInserted;
-        InsertTailList(&mut KeBugcheckCallbackListHead, &mut (*CallbackRecord).Entry);
+        InsertTailList(&raw mut KeBugcheckCallbackListHead, &mut (*CallbackRecord).Entry);
         Status = 1u8;
     }
 
@@ -1523,7 +1523,7 @@ pub unsafe extern "system" fn KeRegisterBugCheckReasonCallback(
         (*CallbackRecord).CallbackRoutine = CallbackRoutine;
         (*CallbackRecord).State = BufferInserted;
         (*CallbackRecord).Reason = Reason;
-        InsertTailList(&mut KeBugcheckReasonCallbackListHead, &mut (*CallbackRecord).Entry);
+        InsertTailList(&raw mut KeBugcheckReasonCallbackListHead, &mut (*CallbackRecord).Entry);
         Status = 1u8;
     }
 
@@ -1553,7 +1553,7 @@ pub unsafe extern "system" fn KeRegisterNmiCallback(
     KiAcquireNmiListLock(&mut OldIrql);
     (*NmiData).Next = KiNmiCallbackListHead;
     Next = InterlockedCompareExchangePointer(
-        &mut KiNmiCallbackListHead as *mut _ as *mut PVOID,
+        &raw mut KiNmiCallbackListHead as *mut _ as *mut PVOID,
         NmiData as PVOID,
         (*NmiData).Next as PVOID,
     ) as PKNMI_HANDLER_CALLBACK;
@@ -1570,7 +1570,7 @@ pub unsafe extern "system" fn KeDeregisterNmiCallback(Handle: PVOID) -> NTSTATUS
     let mut Previous: *mut PKNMI_HANDLER_CALLBACK;
 
     KiAcquireNmiListLock(&mut OldIrql);
-    Previous = &mut KiNmiCallbackListHead;
+    Previous = &raw mut KiNmiCallbackListHead;
     NmiData = *Previous;
     while !NmiData.is_null() {
         if (*NmiData).Handle == Handle {
@@ -2076,7 +2076,7 @@ pub unsafe extern "system" fn KeEnterKernelDebugger() {
     #[cfg(target_arch = "aarch64")]
     core::arch::asm!("msr daifset, #2", options(nomem, nostack));
 
-    if InterlockedDecrement(&mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
+    if InterlockedDecrement(&raw mut KeBugCheckCount as *mut _ as *mut LONG) == 0 {
         if (KdDebuggerEnabled == 0) && (KdPitchDebugger == 0) {
             KdInitSystem(0, core::ptr::null_mut());
         }
