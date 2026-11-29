@@ -66,7 +66,7 @@ pub struct xmlnodemap {
 // WINE_DEFAULT_DEBUG_CHANNEL(msxml)
 unsafe extern "C" fn nodemap_get_item(iface: *mut IUnknown, index: LONG, item: *mut VARIANT) -> HRESULT {
     V_VT!(item) = VT_DISPATCH as VARTYPE;
-    return IXMLDOMNamedNodeMap_get_item(iface as *mut IXMLDOMNamedNodeMap, index, V_DISPATCH!(item) as *mut *mut IXMLDOMNode);
+    return IXMLDOMNamedNodeMap_get_item(iface as *mut IXMLDOMNamedNodeMap, index, &raw mut V_DISPATCH!(item) as *mut *mut IXMLDOMNode);
 }
 
 unsafe extern "C" fn impl_from_IXMLDOMNamedNodeMap(

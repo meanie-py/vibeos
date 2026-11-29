@@ -64,8 +64,8 @@ extern "C" {
 // xmlversion.h defines LIBXML_THREAD_ENABLED, so xmlexports.h makes every XML_OP global an
 // accessor: `xmlFree` is `(*__xmlFree())`, a per-thread slot holding the function pointer
 // (XML_DECLARE_GLOBAL / XML_GLOBAL_MACRO). bindgen sees neither the macro nor, since nothing
-// allowlists them, the accessors. Calling through an empty slot faults in the C; here it
-// panics, which is the same crash with a name.
+// allowlists them, the accessors. Calling through an empty slot faults in the C, and does
+// here too: `unwrap_unchecked`, as the widl wrappers do.
 pub type xmlMallocFunc_ = Option<unsafe extern "C" fn(size: usize) -> *mut c_void>;
 extern "C" {
     pub fn __xmlFree() -> *mut xmlFreeFunc;
@@ -74,11 +74,11 @@ extern "C" {
 }
 #[inline(always)]
 pub unsafe fn xmlFree(mem: *mut c_void) {
-    ((*__xmlFree()).expect("xmlFree slot is empty"))(mem)
+    ((*__xmlFree()).unwrap_unchecked())(mem)
 }
 #[inline(always)]
 pub unsafe fn xmlMalloc(size: usize) -> *mut c_void {
-    ((*__xmlMalloc()).expect("xmlMalloc slot is empty"))(size)
+    ((*__xmlMalloc()).unwrap_unchecked())(size)
 }
 
 // xpathInternals.h `xmlXPathSetArityError(ctxt)` is xmlXPathSetError: a STATEMENT macro that

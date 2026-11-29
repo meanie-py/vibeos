@@ -262,13 +262,11 @@ pub unsafe extern "C" fn create_moniker_from_url(url: LPCWSTR, mon: *mut *mut IM
     return hr;
 }
 #[no_mangle]
-pub unsafe extern "C" fn bind_url(mut mon: *mut IMoniker, mut onDataAvailable: Option<
-            unsafe extern "C" fn(
-                *mut ::core::ffi::c_void,
-                *mut ::core::ffi::c_char,
-                DWORD,
-            ) -> HRESULT,
-        >, mut obj: *mut ::core::ffi::c_void, mut ret: *mut *mut bsc_t) -> HRESULT {
+/// bsc.c's `HRESULT (*onDataAvailable)(void*,char*,DWORD)`.
+pub type bsc_on_data_available =
+    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut ::core::ffi::c_char, DWORD) -> HRESULT>;
+
+pub unsafe extern "C" fn bind_url(mut mon: *mut IMoniker, mut onDataAvailable: bsc_on_data_available, mut obj: *mut ::core::ffi::c_void, mut ret: *mut *mut bsc_t) -> HRESULT {
     let mut bsc: *mut bsc_t = ::core::ptr::null_mut::<bsc_t>();
     let mut pbc: *mut IBindCtx = ::core::ptr::null_mut::<IBindCtx>();
     let mut hr: HRESULT = 0;
