@@ -114,6 +114,15 @@ int main(void)
     p = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
     check("main thread (not opted out) still blocked", p != NULL, GetLastError(), FALSE, ERROR_DYNAMIC_CODE_BLOCKED);
 
+    /* A restriction nothing enforces yet (ProcessSignaturePolicy, MicrosoftSignedOnly):
+     * accepted, logged NOT ENFORCED on the debug port, and reported OFF by a query. */
+    DWORD sig = 0x1;
+    ok = set_mit(8, &sig, sizeof sig);
+    check("SetProcessMitigationPolicy(Signature) accepted (not enforced)", ok, GetLastError(), TRUE, 0);
+    got = 0xffffffff;
+    ok = get_mit(GetCurrentProcess(), 8, &got, sizeof got);
+    check("GetProcessMitigationPolicy(Signature) reports it off", ok && got == 0, GetLastError(), TRUE, 0);
+
     /* Strict handle checks (policy 3), last: a reference to a bad handle must now RAISE
      * STATUS_INVALID_HANDLE. The vectored handler reports and ends the probe. */
     DWORD strict = 0x1 | 0x2; /* RaiseExceptionOnInvalidHandleReference | Permanent */

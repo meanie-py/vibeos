@@ -853,28 +853,17 @@ pub unsafe extern "system" fn SetProcessMitigationPolicy(
         SetLastError(ERROR_NOT_SUPPORTED_);
         return FALSE;
     }
-    // The dynamic-code policy (ACG) and strict handle checks are enforced by the kernel
-    // (ps-rust mitigation.rs).
-    if Policy == PROCESS_DYNAMIC_CODE_POLICY || Policy == PROCESS_STRICT_HANDLE_CHECK_POLICY {
-        let mut info = MitigationPolicyInformation { Policy, Flags: ptr::read(lpBuffer as *const u32) };
-        let status = NtSetInformationProcess(
-            NtCurrentProcess(),
-            PROCESS_MITIGATION_POLICY_CLASS as _,
-            &mut info as *mut _ as PVOID,
-            size_of::<MitigationPolicyInformation>() as ULONG,
-        );
-        if !NT_SUCCESS(status) {
-            BaseSetLastNTError(status);
-            return FALSE;
-        }
-        return TRUE;
-    }
-    // Every other class is a one-DWORD flag set that turns restrictions on. A request that
-    // turns nothing on matches the state Get reports, so it is accepted as a no-op; a
-    // request for a restriction cannot be honoured and is refused rather than pretended.
-    let flags = ptr::read(lpBuffer as *const u32);
-    if flags != 0 {
-        SetLastError(ERROR_NOT_SUPPORTED_);
+    // Every policy is the kernel's (ps-rust mitigation.rs): ACG and strict handle checks
+    // are enforced; the rest are accepted there loudly marked NOT ENFORCED.
+    let mut info = MitigationPolicyInformation { Policy, Flags: ptr::read(lpBuffer as *const u32) };
+    let status = NtSetInformationProcess(
+        NtCurrentProcess(),
+        PROCESS_MITIGATION_POLICY_CLASS as _,
+        &mut info as *mut _ as PVOID,
+        size_of::<MitigationPolicyInformation>() as ULONG,
+    );
+    if !NT_SUCCESS(status) {
+        BaseSetLastNTError(status);
         return FALSE;
     }
     TRUE

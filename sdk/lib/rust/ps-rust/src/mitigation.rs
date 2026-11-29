@@ -1,8 +1,8 @@
 //! Process mitigation policies: the dynamic-code policy (ACG), which Chrome's sandbox turns on
 //! for its own browser process (ProhibitDynamicCode + AllowThreadOptOut, so V8's JIT thread
 //! can opt back out), and strict handle checks, which its sandboxed children turn on. Every
-//! other policy keeps kernel32's answer: a request that turns a restriction on is refused
-//! (ERROR_NOT_SUPPORTED), never pretended.
+//! other policy is accepted LOUDLY marked not enforced (a debug-port line and a per-process
+//! bit), per the sandbox contract's bring-up phase; a query reports it off.
 //!
 //! Not in the C: ReactOS has no ProcessMitigationPolicy class. The layout is Windows':
 //! PROCESS_MITIGATION_POLICY_INFORMATION { PROCESS_MITIGATION_POLICY Policy; ULONG Flags },
@@ -167,9 +167,29 @@ pub unsafe fn set_process_mitigation(handle: HANDLE, buffer: PVOID, length: ULON
             STATUS_SUCCESS
         }
     } else if info.policy != PROCESS_DYNAMIC_CODE_POLICY {
-        // The other policies are restrictions nothing here enforces: turning one on is
-        // refused, a request that turns nothing on matches what a query reports.
-        if info.flags == 0 { STATUS_SUCCESS } else { STATUS_NOT_SUPPORTED }
+        // Every other policy is a restriction nothing here enforces yet. Per the sandbox
+        // contract (modern-windows-compat-roadmap.md, "The sandbox"), bring-up ACCEPTS it,
+        // loudly marked not enforced: a debug-port line, and a per-process bit (bits 8+ of
+        // the mitigation word, one per policy number) so the state can be inspected. A query
+        // still reports the policy off, because it is. Chrome's sandboxed children turn on
+        // the signature policy and others and CHECK each call (sandbox quest, step 8).
+        if info.flags != 0 && (1..32).contains(&info.policy) && info.policy != 5 {
+            let bit = 1usize << (8 + info.policy as usize);
+            let atomic = &*(vibe_mitigation_word(process) as *const core::sync::atomic::AtomicUsize);
+            atomic.fetch_or(bit, core::sync::atomic::Ordering::SeqCst);
+            let name = core::ptr::addr_of!((*process).ImageFileName) as *const u8;
+            dbgprint_rust::dbg_print!(
+                b"[PS] %.16s: mitigation policy %d flags 0x%x accepted, NOT ENFORCED\n\0",
+                name,
+                info.policy,
+                info.flags
+            );
+            STATUS_SUCCESS
+        } else if info.flags == 0 {
+            STATUS_SUCCESS
+        } else {
+            STATUS_NOT_SUPPORTED
+        }
     } else if info.flags & !KNOWN != 0 {
         STATUS_NOT_SUPPORTED
     } else {
