@@ -1878,7 +1878,7 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //     {
 //         hr = INetCfgComponentPropertyUi_CancelProperties(This->pItem->pPropertyUi);
 //     }
-//     else 
+//     else
 //     {
 //         hr = S_FALSE;
 //     }

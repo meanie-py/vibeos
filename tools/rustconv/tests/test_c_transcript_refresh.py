@@ -24,3 +24,10 @@ def test_a_file_without_a_transcript_is_left_alone(tmp_path: Path) -> None:
     rs.write_text("fn a() {}\n")
     assert not refresh_c_transcript(rs, "int new(void);")
     assert rs.read_text() == "fn a() {}\n"
+
+
+def test_trailing_blanks_in_the_c_do_not_reach_the_rs(tmp_path: Path) -> None:
+    rs = tmp_path / "x.rs"
+    rs.write_text("fn a() {}\n\n\n" + "\n".join(c_transcript_lines("int x;")) + "\n")
+    assert refresh_c_transcript(rs, "    else \n    {")
+    assert all(line == line.rstrip() for line in rs.read_text().splitlines())

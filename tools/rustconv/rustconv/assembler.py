@@ -195,7 +195,9 @@ def refresh_c_transcript(rs_path: Path, c_source: str) -> bool:
         return False
     tail = end + 2 if end + 1 < len(lines) and lines[end + 1] == _TRANSCRIPT_RULE else end + 1
     new = [*lines[: start - 1], *c_transcript_lines(c_source)[:-1], *lines[tail:]]
-    rs_path.write_text("\n".join(new) + "\n")
+    # Trailing blanks go, as in assemble_file: upstream C carries some (`else `), and `git
+    # diff --check` rejects them in the .rs.
+    rs_path.write_text("\n".join(line.rstrip() for line in new) + "\n")
     return True
 
 
