@@ -85,7 +85,7 @@ extern "C" {
     pub fn wcsspn(s: *const u16, accept: *const u16) -> usize; // msvcrt-crt-rust/src/lib.rs
     pub fn wprintf(format: *const u16, ...) -> c_int; // fltmc-rust/src/prelude.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn GetConsoleMode(hConsoleHandle: *mut ::core::ffi::c_void, lpMode: LPDWORD) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleMode(hConsoleHandle: *mut ::core::ffi::c_void, dwMode: u32) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
 }

@@ -77,7 +77,7 @@ extern "C" {
     pub fn iswctype(c: u16, mask: u16) -> c_int; // cmd-rust/src/prelude.rs
     pub fn malloc(size: usize) -> *mut c_void; // atlclasses-rust/src/lib.rs
 }
-extern "stdcall" {
+extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
     pub fn GetConsoleMode(hConsoleHandle: *mut ::core::ffi::c_void, lpMode: LPDWORD) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleCtrlHandler(HandlerRoutine: PHANDLER_ROUTINE, Add: ::core::ffi::c_int) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs
     pub fn SetConsoleMode(hConsoleHandle: *mut ::core::ffi::c_void, dwMode: u32) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs

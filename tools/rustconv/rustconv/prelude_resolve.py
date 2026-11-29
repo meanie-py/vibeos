@@ -524,6 +524,15 @@ def _abi_class(abi: str | None) -> str:
     return "system" if a in ("system", "stdcall") else a
 
 
+def _portable_abi(abi: str | None) -> str:
+    """The ABI a prelude declaration is WRITTEN with. A declaration harvested from an i386-only
+    bindgen island says `"stdcall"`, but the prelude compiles for every arch, and `"stdcall"`
+    is unsupported off x86 (unsupported_calling_conventions, a future hard error: 20 preludes
+    carried one). `"system"` is stdcall on i386 and the platform ABI elsewhere: the same thing."""
+    a = abi or '"C"'
+    return '"system"' if a.strip('"') == "stdcall" else a
+
+
 def _placeholder_decl(item: Item) -> bool:
     """`fn NtClose(_: usize);` -- a link-only stub some crates keep. Not evidence of a signature."""
     params = re.search(r"\((.*)\)", item.text)
@@ -1878,7 +1887,7 @@ def render(copied: dict[str, Item]) -> str:
     fns: dict[str, list[Item]] = {}
     for i in copied.values():
         if i.kind in ("fn", "static"):
-            fns.setdefault(i.abi or '"C"', []).append(i)
+            fns.setdefault(_portable_abi(i.abi), []).append(i)
     # Each item is `gen:`-stamped, so a hand edit made inside the block is recognised and
     # moved out above it on the next run (`preserve_hand_edits`) instead of being
     # re-derived from the tree, which silently undid it.
