@@ -8,9 +8,8 @@ use core::ffi::c_void;
 //   #define UNIMPLEMENTED DbgPrint("(%s:%i) WIN32K: %s UNIMPLEMENTED\n",
 //                                  __FILE__, __LINE__, __FUNCTION__ )
 // Each translated stub expands it inline as a `DbgPrint(...)` call (see
-// umpdstubs.rs for the same pattern). The bare `pub const UNIMPLEMENTED: () = ();`
-// keeps any stray bare `UNIMPLEMENTED;` statements compilable.
-pub const UNIMPLEMENTED: () = ();
+// umpdstubs.rs for the same pattern). Every stub expands it; a bare `UNIMPLEMENTED;` evaluated a `()`
+// const and printed nothing (path_statements), so there is no such const any more.
 
 // DbgPrint is cdecl variadic. win32k-sys does not re-export it (bindgen
 // scope), so declare it directly here.
@@ -912,7 +911,12 @@ pub unsafe extern "system" fn NtGdiGetETM(
     hdc: HDC,
     petm: *mut EXTTEXTMETRIC,
 ) -> i32 {
-    UNIMPLEMENTED;
+    DbgPrint(
+        b"(%s:%i) WIN32K: %s UNIMPLEMENTED\n\0".as_ptr() as PCHAR,
+        b"stubs.c\0".as_ptr() as PCHAR,
+        line!() as i32,
+        b"NtGdiGetETM\0".as_ptr() as PCHAR,
+    );
     0
 }
 #[no_mangle]
@@ -1009,7 +1013,12 @@ pub unsafe extern "system" fn NtGdiDrawStream(
     cjIn: u32,
     pvIn: *mut core::ffi::c_void,
 ) -> i32 {
-    UNIMPLEMENTED;
+    DbgPrint(
+        b"(%s:%i) WIN32K: %s UNIMPLEMENTED\n\0".as_ptr() as PCHAR,
+        b"stubs.c\0".as_ptr() as PCHAR,
+        line!() as i32,
+        b"NtGdiDrawStream\0".as_ptr() as PCHAR,
+    );
     0
 }
 #[no_mangle]
