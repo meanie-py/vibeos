@@ -6232,6 +6232,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "msxml3-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "msxml3r-cargo"
 version = "0.1.0"
 dependencies = [
