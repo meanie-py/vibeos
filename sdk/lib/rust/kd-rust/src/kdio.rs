@@ -296,7 +296,7 @@ unsafe fn NT_SUCCESS(status: NTSTATUS) -> bool {
 /// RtlCopyMemory — C macro. Wraps copy_nonoverlapping for raw pointers.
 #[inline]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const core::ffi::c_void, len: SIZE_T) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 /// InterlockedExchangeAddUL — atomic add returning previous value (ULONG).

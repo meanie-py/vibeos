@@ -20,7 +20,7 @@ const HRGN_WINDOW: HRGN = 1usize as HRGN;
 // RtlCopyMemory — compiler memcpy intrinsic (no symbol).
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const c_void, len: SIZE_T) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len as usize);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len as usize);
 }
 
 // RECTL_vSetEmptyRect (gdi inline) — mirrors cliprgn.rs.

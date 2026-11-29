@@ -23,6 +23,7 @@ pub mod misaligned_cast;
 pub mod read_after_clear;
 pub mod shadowed_c_define;
 pub mod move_vs_nonoverlapping;
+pub mod copy_helper_nonoverlapping;
 pub mod assert_negated_vs_c;
 pub mod sizeof_vs_c;
 pub mod compare_const_vs_c;
@@ -252,6 +253,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(safe_probe_deref::SafeProbeDeref),
         Box::new(shadowed_c_define::ShadowedCDefine),
         Box::new(move_vs_nonoverlapping::MoveVsNonoverlapping),
+        Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
         Box::new(assert_negated_vs_c::AssertNegatedVsC),
         Box::new(sizeof_vs_c::SizeofVsC),
         Box::new(compare_const_vs_c::CompareConstVsC),

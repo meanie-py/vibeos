@@ -98,7 +98,7 @@ pub mod rtl {
         src: *const core::ffi::c_void,
         n: usize,
     ) {
-        core::ptr::copy_nonoverlapping(src.cast::<u8>(), dst.cast::<u8>(), n);
+        core::ptr::copy(src.cast::<u8>(), dst.cast::<u8>(), n);
     }
 }
 pub mod inline {

@@ -1191,6 +1191,11 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # classpnp's ClassReadDriveCapacity shifted READ_CAPACITY_DATA inside its own _EX this way.
     # The baseline is the triage queue (disjoint copies); new findings fail.
     specs.append(("scan_move_vs_nonoverlapping", ["MISSING"], "stdout"))
+    # A local RtlCopyMemory/CopyMemory helper built on copy_nonoverlapping (native Rust rule,
+    # tools/vibeos-lint/src/rules/copy_helper_nonoverlapping.rs): C callers alias buffers that
+    # memcpy survives, and the Rust UB check panics. win32k's identity-XFORM point copy BSODed
+    # amd64 from user mode this way. Baseline empty; any new helper of this shape fails.
+    specs.append(("scan_copy_helper_nonoverlapping", ["MISSING"], "stdout"))
     # A translated ASSERT whose condition is the NEGATION of its C twin's (native Rust rule,
     # tools/vibeos-lint/src/rules/assert_negated_vs_c.rs). fastfat's FatCommonRead wrapped the
     # C's VerifyThread assert in `!( )`, so it fired on every legitimate I/O failure once armed.

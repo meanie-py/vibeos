@@ -50,7 +50,7 @@ const STATUS_INVALID_IMPORT_OF_NON_DLL: NTSTATUS = 0xC000036Fu32 as NTSTATUS;
 // RtlCopyMemory is a memmove macro, not an export.
 #[inline]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 // RtlInitEmptyUnicodeString / RtlInitEmptyAnsiString are FORCEINLINE in the

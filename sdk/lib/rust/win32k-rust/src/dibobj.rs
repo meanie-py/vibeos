@@ -18,7 +18,7 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] fn abs_i32(x: i32) -> i32 { x.wrapping_abs() }
 #[inline(always)] fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
-#[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, sc: *const c_void, n: usize) { core::ptr::copy_nonoverlapping(sc as *const u8, d as *mut u8, n); }
+#[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, sc: *const c_void, n: usize) { core::ptr::copy(sc as *const u8, d as *mut u8, n); }
 #[inline(always)] unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) { core::ptr::write_bytes(d as *mut u8, 0, n); }
 
 // ---- FORCEINLINE / macro helpers (no exported symbol) ----

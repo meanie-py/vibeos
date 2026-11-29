@@ -86,7 +86,7 @@ extern "system" {
 /// RtlCopyMemory intrinsic (C macro → memcpy). Same shim as win32k-rust/fillshap.rs.
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const core::ffi::c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n);
+    core::ptr::copy(src as *const u8, dst as *mut u8, n);
 }
 
 // ===========================================================================

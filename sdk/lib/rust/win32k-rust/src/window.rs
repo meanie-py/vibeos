@@ -108,7 +108,7 @@ unsafe fn InsertTailList(h: PLIST_ENTRY, e: PLIST_ENTRY) {
 // ---- Rtl mem helpers (RtlCopyMemory/RtlZeroMemory FORCEINLINE). ----
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n);
+    core::ptr::copy(src as *const u8, dst as *mut u8, n);
 }
 
 // ---- unaligned ULONG_PTR access (winnt.h FORCEINLINE). ----

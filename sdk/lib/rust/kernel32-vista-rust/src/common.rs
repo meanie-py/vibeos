@@ -160,7 +160,7 @@ pub fn NT_SUCCESS(Status: NTSTATUS) -> bool {
 /// RtlCopyMemory (NDK macro) — memcpy.
 #[inline]
 pub unsafe fn RtlCopyMemory(Destination: PVOID, Source: *const core::ffi::c_void, Length: SIZE_T) {
-    core::ptr::copy_nonoverlapping(Source as *const u8, Destination as *mut u8, Length as usize);
+    core::ptr::copy(Source as *const u8, Destination as *mut u8, Length as usize);
 }
 
 /// RtlGetProcessHeap (FORCEINLINE) — NtCurrentPeb()->ProcessHeap.
