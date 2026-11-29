@@ -127,3 +127,10 @@ def test_generated_allowlist_excludes_all_caps_and_storage_words():
     assert not any(name.isupper() for name in DDK_ENUM_CONSTANTS)
     for storage_word in ("Status", "Length", "Info", "Buffer", "Flags", "Type"):
         assert storage_word not in DDK_ENUM_CONSTANTS
+
+
+def test_cast_macro_is_never_sealed():
+    """libxml2's `BAD_CAST "dt"` is a cast; sealed, msxml3 got `let _ = BAD_CAST;` x16."""
+    sealed = seal_facts('xmlGetNsProp(node, BAD_CAST "dt", NULL);', dialect="c")
+    assert "BAD_CAST" in sealed.text
+    assert all(f.original != "BAD_CAST" for f in sealed.facts)
