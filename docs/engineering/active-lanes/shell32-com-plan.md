@@ -1,8 +1,16 @@
 # shell32 COM/ATL C++ → Rust (lane: `shell32-com`)
 
-## RESUME HERE (2026-11-28)
+## RESUME HERE (2026-11-29)
 
-The KS hang is FIXED (roadmap "A KS pin create on an AC97 wave filter never returned"). It was
+Landed 2026-11-28/29: the KS bridge-pin fix and the arm64 HAL I/O-window translation
+(25cee70023c), and the rtl8139 port-0 fix (b33f2a2c997). AC97 audio and rtl8139 networking now
+work on arm64. **Next, in order:**
+- ndis publishes an adapter whose MiniportInitialize failed to protocols, then bugchecks 0xA
+  (roadmap NDIS entry, item 2; same in the C). It needs a repro now: a miniport that fails init.
+- rtl8139 logs about 7,700 `Receive failed: 0x0` per ndisprobe run on arm64 and amd64. The chip
+  says not empty, the ring header reads 0. Repro: ndisprobe with `-nic user,model=rtl8139`.
+
+Detail of the 2026-11-28 work: the KS hang is FIXED (roadmap "A KS pin create on an AC97 wave filter never returned"). It was
 never the refused create: the probe's next `KsCreatePin`, on the bridge pin, reached portcls'
 pin `Init` and its `while(TRUE)`. portcls `PcValidateConnectRequest` now refuses
 non-instantiable pins, and `dsound.ks` is a real modrun case. Then the arm64 HAL got PCI I/O-window
