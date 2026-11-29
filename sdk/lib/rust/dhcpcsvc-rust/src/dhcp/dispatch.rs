@@ -39,7 +39,10 @@ pub unsafe extern "system" fn dispatch(hStopEvent: HANDLE) {
             if (*timeouts).when <= cur_time {
                 let t = timeouts;
                 timeouts = (*timeouts).next;
+                // Diagnostic: names the timeout run under the lock if a waiter stalls (ApiLock).
+                crate::dhcp::api::API_HOLDER_ACTIVITY = (*t).func.map_or(0, |f| f as usize);
                 ((*t).func.unwrap_unchecked())((*t).what);
+                crate::dhcp::api::API_HOLDER_ACTIVITY = 0;
                 (*t).next = free_timeouts;
                 free_timeouts = t;
                 continue;
@@ -101,7 +104,9 @@ pub unsafe extern "system" fn dispatch(hStopEvent: HANDLE) {
                     b"Handling %x\n\0".as_ptr() as *const i8,
                     l as u32,
                 );
+                crate::dhcp::api::API_HOLDER_ACTIVITY = (*l).handler.map_or(0, |f| f as usize);
                 ((*l).handler.unwrap_unchecked())(l);
+                crate::dhcp::api::API_HOLDER_ACTIVITY = 0;
             }
             l = (*l).next;
         }

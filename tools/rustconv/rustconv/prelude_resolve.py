@@ -889,8 +889,10 @@ def island_enum_aliases(
                     texts[k] += "\n" + extra.read_text(errors="replace")
     out: dict[str, Item] = {}
     for name in sorted(names):
+        # `_*`: widl names an anonymous IDL enum `__WIDL_<idl>_generated_name_<N>` (msxml3's
+        # Uri_PROPERTY_ABSOLUTE_URI is `__WIDL_urlmon_generated_name_0000001A_..`).
         pat = re.compile(
-            rf"^pub const (_?[A-Za-z][A-Za-z0-9_]*)_{re.escape(name)}\s*:\s*([A-Za-z_]\w*)\s*=",
+            rf"^pub const (_*[A-Za-z][A-Za-z0-9_]*)_{re.escape(name)}\s*:\s*([A-Za-z_]\w*)\s*=",
             re.M,
         )
         enums: set[tuple[str, str]] = set()

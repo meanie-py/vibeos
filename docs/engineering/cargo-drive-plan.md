@@ -649,22 +649,31 @@ extends it from the boot spine to every fully-Rust module.
        usage.o) on all 3 arches. Both now link whole. Method: a member counts as loaded
        iff one of its defined globals is in the linked PE's symbol table.
      - **Owed:**
-       - **`prune --only` per-worktree lock.** tests/qemu/cli/maintenance.py's single
-         global flock lets ANY CLI command block every apply, so an idle lane cannot be
-         pruned while the fleet works. A 45-minute wait never got the lock on 11-22. Fix:
-         commands also hold a per-worktree shared lock, and `--only X` takes X's
-         exclusively. Roll it out only with the fleet parked, since an older CLI copy holds
-         only the global lock.
-       - **`/tmp/vibeos-cli` retention in prune.** It reached 37G (5829 runs, all logs).
-         It was cleared by hand on 11-22 (older than 3 days), so add an age-based retention
-         to prune.
+       - ~~**`prune --only` per-worktree lock.**~~ Done 2026-11-28 (conformance lane). It
+         is a `WORKTREE_LOCKS` marker rather than a protocol bump, so it needs no fleet park:
+         `--only` falls back to the host lock for a target whose CLI predates it. See
+         rust-output-retention-plan.md.
+       - ~~**`/tmp/vibeos-cli` retention in prune.**~~ Done 2026-11-28: `prune --runs
+         [--max-age-days 3]`. A dry run that day: 1583 runs / 9.6 G to drop, 91 kept.
+       - Done 2026-11-28: the owner-pin refusal names `prune --pin-owner`, and the pin
+         stays in /tmp on purpose (rust-output-retention-plan.md).
        - **Artifact store publishes rustc diagnostics** (warnings-burndown's option A). A
          store-served body never runs cargo in the lane, so its warnings were invisible to
          the census and to rust_ub_deny. The census rechecks them for now (38e8ab37488).
          Adding `diagnostics.jsonl` per action changes executor_source.sha256, so every
          action key misses once: do it only in a planned cold-rebuild window, like the next
          park's cold start.
-       - Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).
+       - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
+         Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
+         `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs
+         each convert actually compared against. Marker: a cell link's COFF symbol table carries
+         clang's private `.str.N` labels and a cmake link's carries none (cmake uxtheme and
+         crypt32: 0; their cells: 36+). 773 pre-fix PEs scanned. All 764 conversion baselines
+         have 0; the only 9 hits are `remap/`, which is cell-vs-cell BY DESIGN (the --remap
+         byte-identity proof), so the marker fires on known cells too.
+       - Found by `scan_dropped_shim_members` on the way: uxtheme's cell dropped buffer.o (the
+         BufferedPaint/BufferedAnimation code and its gdi32!SetWindowOrgEx import) that cmake
+         linked. It now links whole.
        - mmc_new's `libmmc_uuids.a` (baselined).
        - git prune: loose objects warn again (gc.log). Run it with the fleet parked.
      - **Lesson from batch 169:** a harness that PARSES a module's CMakeLists text

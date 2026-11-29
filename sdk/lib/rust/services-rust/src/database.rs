@@ -1284,7 +1284,7 @@ unsafe fn ScmGetNoInteractiveServicesValue() {
         &mut hKey,
     );
     if lError == 0 {
-        dwKeySize = core::mem::size_of_val(&*&raw const NoInteractiveServices) as DWORD;
+        dwKeySize = core::mem::size_of::<DWORD>() as DWORD; // NoInteractiveServices
         lError = RegQueryValueExW(
             hKey,
             valueName.as_ptr(),
@@ -2410,7 +2410,7 @@ pub unsafe extern "C" fn ScmInitNamedPipeCriticalSection() {
     ) as DWORD;
 
     if dwError == ERROR_SUCCESS {
-        dwKeySize = core::mem::size_of_val(&*&raw const PipeTimeout) as DWORD;
+        dwKeySize = core::mem::size_of::<DWORD>() as DWORD; // PipeTimeout
         let valueName: [u16; 20] = [
             b'S' as u16, b'e' as u16, b'r' as u16, b'v' as u16, b'i' as u16, b'c' as u16,
             b'e' as u16, b's' as u16, b'P' as u16, b'i' as u16, b'p' as u16, b'e' as u16,

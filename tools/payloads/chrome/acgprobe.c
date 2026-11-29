@@ -51,6 +51,15 @@ int main(void)
         return 1;
     }
 
+    /* ProcessMitigationOptionsMask (5): the supported creation-time mitigation bits.
+     * Chrome CHECKs this call before every sandboxed launch (sandbox quest, step 5). */
+    ULONG64 mask[3] = { ~0ull, ~0ull, ~0ull };
+    BOOL mok = get_mit(GetCurrentProcess(), 5, mask, 2 * sizeof(ULONG64));
+    printf("[ACGPROBE] OptionsMask = 0x%llx 0x%llx\n", mask[0], mask[1]);
+    check("GetProcessMitigationPolicy(OptionsMask, 16 bytes)", mok, GetLastError(), TRUE, 0);
+    mok = get_mit(GetCurrentProcess(), 5, mask, 12);
+    check("GetProcessMitigationPolicy(OptionsMask, 12 bytes) refused", mok, GetLastError(), FALSE, ERROR_INVALID_PARAMETER);
+
     /* Before: executable memory is allowed. */
     void *before = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     check("before ACG: VirtualAlloc(PAGE_EXECUTE_READWRITE)", before != NULL, GetLastError(), TRUE, 0);

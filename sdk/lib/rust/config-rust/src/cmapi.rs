@@ -500,7 +500,7 @@ unsafe fn CmpQueryKeyData(
     let NameLength: u16;
     let mut ClassData: *mut core::ffi::c_void;
 
-    if (*Node).Flags & 0x0020 != 0 {
+    if (*Node).Flags & KEY_COMP_NAME != 0 {
         NameLength = CmpCompressedNameSize(core::ptr::addr_of!((*Node).Name) as *mut u16, (*Node).NameLength as u32) as u16;
     } else {
         NameLength = (*Node).NameLength;
@@ -528,7 +528,7 @@ unsafe fn CmpQueryKeyData(
                     Status = 0x80000005u32 as i32;
                 }
 
-                if (*Node).Flags & 0x0020 != 0 {
+                if (*Node).Flags & KEY_COMP_NAME != 0 {
                     CmpCopyCompressedName(
                         (*Info).__bindgen_anon_1.KeyBasicInformation.Name.as_mut_ptr(),
                         SizeLeft,
@@ -568,7 +568,7 @@ unsafe fn CmpQueryKeyData(
                     Status = 0x80000005u32 as i32;
                 }
 
-                if (*Node).Flags & 0x0020 != 0 {
+                if (*Node).Flags & KEY_COMP_NAME != 0 {
                     CmpCopyCompressedName(
                         (*Info).__bindgen_anon_1.KeyNodeInformation.Name.as_mut_ptr(),
                         SizeLeft,

@@ -181,6 +181,37 @@ pub fn new_findings(cur: &BTreeSet<String>, base: &BTreeSet<String>) -> Vec<Stri
     out
 }
 
+/// Baseline lines no current finding uses up: fixed findings still listed as accepted.
+/// The mirror of [`new_findings`], on the same multiset, so a baseline that lists a key
+/// twice while one occurrence remains reports one stale entry. Informational: a fixed
+/// bug must not bounce whoever fixed it, but an unreported stale entry is a free pass
+/// for the NEXT finding that happens to share its key.
+pub fn stale_findings(cur: &BTreeSet<String>, base: &BTreeSet<String>) -> Vec<String> {
+    let mut budget = BTreeMap::<String, usize>::new();
+    for line in cur {
+        *budget.entry(finding_key(line)).or_default() += 1;
+    }
+    let mut out = Vec::new();
+    for line in base {
+        match budget.get_mut(&finding_key(line)) {
+            Some(n) if *n > 0 => *n -= 1,
+            _ => out.push(line.clone()),
+        }
+    }
+    out
+}
+
+/// "; N stale baseline entries ..." for a stage detail, or "" when there are none.
+fn stale_note(name: &str, stale: &[String]) -> String {
+    match stale.len() {
+        0 => String::new(),
+        n => format!(
+            "{n} stale baseline entr{} (fixed; `vibeos-cli check --update-baseline {name}` drops them)",
+            if n == 1 { "y" } else { "ies" }
+        ),
+    }
+}
+
 /// Repo-relative output, so a baseline captured in one worktree matches another.
 pub fn rel(text: &str, repo: &Path) -> String {
     let root = repo.to_string_lossy();
@@ -300,7 +331,8 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     };
     let text = rel(&text, repo);
     let cur = finding_lines(&text);
-    let new = new_findings(&cur, &baseline(repo, name)?);
+    let base = baseline(repo, name)?;
+    let new = new_findings(&cur, &base);
     // NEW vs baseline is the gate, not the exit code: most scanners exit nonzero
     // whenever any (possibly baselined) finding exists.
     if !new.is_empty() {
@@ -311,8 +343,16 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
             new.into_iter().take(3).collect(),
         ));
     }
+    let stale = stale_findings(&cur, &base);
+    let note = stale_note(name, &stale);
+    let shown: Vec<String> = stale.into_iter().take(3).collect();
     if !cur.is_empty() {
-        return Ok(stage("ok", Some(rc), "baselined", vec![]));
+        let detail = if note.is_empty() {
+            "baselined".to_owned()
+        } else {
+            format!("baselined; {note}")
+        };
+        return Ok(stage("ok", Some(rc), &detail, shown));
     }
     if rc != 0 {
         return Ok(stage(
@@ -322,7 +362,7 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
             head(splitlines(&text), 3),
         ));
     }
-    Ok(stage("ok", Some(0), "", vec![]))
+    Ok(stage("ok", Some(0), &note, shown))
 }
 
 /// Rewrite baselines from completed scans. Refuses the WHOLE update, before writing any
@@ -416,6 +456,17 @@ mod tests {
     fn set(lines: &[&str]) -> BTreeSet<String> {
         lines.iter().map(|s| s.to_string()).collect()
     }
+    #[test]
+    fn stale_entries_are_the_baselined_keys_no_finding_uses_up() {
+        let base = set(&["a.rs:1: x", "a.rs:9: x", "b.rs:2: y", "c.rs:3: z"]);
+        // one `x` remains (at a drifted line), `y` was fixed, `z` remains
+        let cur = set(&["a.rs:5: x", "c.rs:3: z"]);
+        assert_eq!(stale_findings(&cur, &base), vec!["a.rs:9: x", "b.rs:2: y"]);
+        assert!(stale_findings(&base, &base).is_empty());
+        assert_eq!(stale_note("t", &[]), "");
+        assert!(stale_note("t", &["a".into()]).starts_with("1 stale baseline entry"));
+    }
+
     #[test]
     fn count_summaries_are_not_findings() {
         let got = finding_lines(

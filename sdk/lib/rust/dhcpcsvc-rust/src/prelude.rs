@@ -175,6 +175,8 @@ extern "system" {
     pub fn DeleteCriticalSection(lpCriticalSection: *mut CRITICAL_SECTION);
     pub fn EnterCriticalSection(lpCriticalSection: *mut CRITICAL_SECTION);
     pub fn LeaveCriticalSection(lpCriticalSection: *mut CRITICAL_SECTION);
+    pub fn TryEnterCriticalSection(lpCriticalSection: *mut CRITICAL_SECTION) -> BOOL;
+    pub fn GetCurrentThreadId() -> DWORD;
     pub fn DisableThreadLibraryCalls(hLibModule: HANDLE) -> BOOL;
     pub fn GetLastError() -> DWORD;
     pub fn GetTickCount() -> DWORD;

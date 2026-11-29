@@ -25,7 +25,7 @@ from pathlib import Path
 
 from tools import build_infra_compat as native
 
-from . import canon, hostlock, maintenance, trim
+from . import artifacts, canon, hostlock, maintenance, trim
 
 # The decisions are native: tools/vibeos-build/src/prune.rs (which trees are live or building,
 # the protection gates, sizes, the retention budget). This module keeps the maintenance lock,
@@ -81,18 +81,26 @@ def _fmt(n: int) -> str:
 
 
 def prune(args, repo: Path) -> int:
+    if getattr(args, "pin_owner", False) or getattr(args, "unpin_owner", False):
+        return _pin(args, repo)
+    if getattr(args, "runs", False):
+        return _runs(args, repo)
     if getattr(args, "trim", False):
         return _trim(args, repo)
     try:
         if not getattr(args, "apply", False):
             return _prune(args, repo)
-        # Every running vibeos-cli command holds the maintenance lock SHARED, so an exclusive
-        # prune fails whenever anything at all is building or gating. --wait-minutes polls
-        # for the quiet moment rather than leaving the caller to hand-roll a retry loop.
+        targets = _lock_targets(args, repo)
+        # Every running vibeos-cli command holds the maintenance lock SHARED (and, on a CLI
+        # declaring WORKTREE_LOCKS, its own worktree's lock shared). A full prune needs the
+        # host lock exclusive, so it fails whenever anything at all is building or gating;
+        # `--only` lanes that all declare WORKTREE_LOCKS need only THEIR locks, so live
+        # lanes elsewhere do not block it. --wait-minutes polls for the quiet moment rather
+        # than leaving the caller to hand-roll a retry loop.
         deadline = time.monotonic() + 60 * float(getattr(args, "wait_minutes", 0) or 0)
         while True:
             try:
-                with maintenance.activity(repo, exclusive=True):
+                with maintenance.activity(repo, exclusive=not targets, targets=targets):
                     return _prune(args, repo)
             except maintenance.MaintenanceError as exc:
                 if "in progress" not in str(exc) or time.monotonic() >= deadline:
@@ -101,6 +109,131 @@ def prune(args, repo: Path) -> int:
     except maintenance.MaintenanceError as exc:
         print(f"PRUNE_REFUSED: {exc}")
         return 2
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def _lock_targets(args, repo: Path) -> list[Path]:
+    """The `--only` worktrees, when every one of them runs a CLI that holds its own
+    worktree lock; otherwise [] (lock the whole host, as before WORKTREE_LOCKS)."""
+    only = getattr(args, "only", None)
+    if not only:
+        return []
+    names = {wt.name: wt for wt in git_worktrees(repo)}
+    targets = [names[n] for n in only if n in names]
+    if len(targets) != len(only):
+        return []  # _prune names the unknown worktree
+    legacy = [
+        wt.name
+        for wt in targets
+        if not native.call(
+            "retention_worktree_locks",
+            {
+                "maintenance": _read(wt / "tests/qemu/cli/maintenance.py"),
+                "main": _read(wt / "tests/qemu/cli/__main__.py"),
+            },
+        )
+    ]
+    if legacy:
+        print(
+            f"prune: {', '.join(legacy)} predate per-worktree locks (merge master there to "
+            "fix); locking the whole host instead, so every running command blocks this"
+        )
+        return []
+    return targets
+
+
+def _pin(args, repo: Path) -> int:
+    """`--pin-owner` / `--unpin-owner`: arm or disarm --apply for this checkout. The pin is
+    in the host lock dir, which a reboot clears: re-arming is always a deliberate act."""
+    from . import retention  # retention imports this module
+
+    pin = hostlock.HOSTLOCK_DIR / "maintenance-owner"
+    me = str(repo.resolve())
+    current = _read(pin).strip()
+    if getattr(args, "unpin_owner", False):
+        if not current:
+            print(f"prune: no owner is pinned ({pin})")
+            return 0
+        if current != me:
+            print(f"PRUNE_REFUSED: the pin belongs to {current}; unpin it from there")
+            return 2
+        pin.unlink()
+        print(f"prune: unpinned {me}")
+        return 0
+    if current and current != me:
+        print(f"PRUNE_REFUSED: {current} already owns cleanup; unpin it from there first")
+        return 2
+    try:
+        # Every lane's CLI must honour the interlock. A quiet fleet is NOT required: --only
+        # exists to prune closed lanes while live ones work, and the delete loop rechecks
+        # raw builds and QEMUs before every directory.
+        retention.verify_fleet(repo, require_quiet=False)
+    except ValueError as exc:
+        print(f"PRUNE_REFUSED: {exc}")
+        return 2
+    hostlock.HOSTLOCK_DIR.mkdir(parents=True, exist_ok=True)
+    pin.write_text(me + "\n")
+    print(f"prune: pinned {me} as cleanup owner ({pin}); `--unpin-owner` releases it")
+    if (hostlock.HOSTLOCK_DIR / "maintenance-disabled").exists():
+        print("  note: the maintenance-disabled kill switch is present, so --apply still refuses")
+    return 0
+
+
+def _runs(args, repo: Path) -> int:
+    """`--runs`: drop CLI run dirs past the retention window. Like --trim it needs no quiet
+    fleet and no pinned owner: the plan (tools/vibeos-build/src/run_retention.rs) keeps every
+    running, pinned, newest-per-command and still-referenced run, and failures that matter
+    were already preserved to the durable farm. The host kill switch still stops it."""
+    try:
+        plan = native.call(
+            "prune_runs_plan",
+            {
+                "root": str(artifacts.ARTIFACT_ROOT),
+                "now": _num(time.time()),
+                "max_age_days": _num(getattr(args, "max_age_days", None)),
+            },
+        )
+    except native.NativeError as exc:
+        print(f"PRUNE_REFUSED: {exc}")
+        return 2
+    apply = getattr(args, "apply", False)
+    header = "PRUNING" if apply else "DRY-RUN (nothing deleted; pass --apply)"
+    days = plan["max_age_days"]
+    print(
+        f"vibeos-cli prune --runs — {header}  ({artifacts.ARTIFACT_ROOT}, older than {days:g}d)\n"
+    )
+    delete = [(Path(p), int(sz)) for p, sz in plan["delete"]]
+    for why, n, sz in plan["kept"]:
+        print(f"  keep   {_fmt(int(sz))}  {n:5d} runs  ({why})")
+    mark = "PRUNE " if apply else "would "
+    print(f"  {mark} {_fmt(sum(sz for _, sz in delete))}  {len(delete):5d} runs")
+    if not apply:
+        print("\n  → re-run with --apply to delete.")
+        return 0
+    freed = failures = 0
+    for d, sz in delete:
+        # rechecked per run, as the other modes do, so a kill switch stops it mid-way
+        if (hostlock.HOSTLOCK_DIR / "maintenance-disabled").exists():
+            print("PRUNE_REFUSED: host maintenance-disabled kill switch is present")
+            return 2
+        if d.is_symlink() or d.parent != artifacts.ARTIFACT_ROOT:
+            failures += 1
+            print(f"  FAILED {d}: not a run dir directly under {artifacts.ARTIFACT_ROOT}")
+            continue
+        try:
+            shutil.rmtree(d)
+            freed += sz
+        except OSError as e:
+            failures += 1
+            print(f"  FAILED {d}: {e}")
+    print(f"\n  freed {_fmt(freed)} ({len(delete) - failures} runs).")
+    return 1 if failures else 0
 
 
 def _trim(args, repo: Path) -> int:

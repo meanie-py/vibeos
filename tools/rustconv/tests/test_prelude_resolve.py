@@ -96,6 +96,20 @@ def test_rendered_block_round_trips(tmp_path):
     assert set(back) == {"X", "_wcsicmp"} and back["_wcsicmp"].abi == '"C"'
 
 
+def test_a_widl_anonymous_enumerator_is_aliased(tmp_path):
+    # msxml3: urlmon.idl's anonymous Uri_PROPERTY enum, wrapped by rustfmt.
+    for arch in ("i386", "amd64", "arm64"):
+        (tmp_path / f"types_{arch}.rs").write_text(
+            "pub const __WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_ABSOLUTE_URI:\n"
+            "    __WIDL_urlmon_generated_name_0000001A = 0;\n"
+        )
+    got = pr.island_enum_aliases({"Uri_PROPERTY_ABSOLUTE_URI"}, tmp_path)
+    assert got["Uri_PROPERTY_ABSOLUTE_URI"].text == (
+        "const Uri_PROPERTY_ABSOLUTE_URI: __WIDL_urlmon_generated_name_0000001A = "
+        "__WIDL_urlmon_generated_name_0000001A_Uri_PROPERTY_ABSOLUTE_URI;"
+    )
+
+
 def test_a_struct_nested_anonymous_enumerator_is_aliased(tmp_path):
     # winhlp32: `struct tagHlpFileLink { enum {hlp_link_link, ..} cookie; .. }`.
     for arch in ("i386", "amd64", "arm64"):

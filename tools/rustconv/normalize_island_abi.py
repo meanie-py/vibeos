@@ -129,8 +129,13 @@ _ANY = re.compile(r"pub struct (?P<s>\w+)|" + _ALIAS + "|" + _FIELD)
 #
 # Keyed by the parameter's own name, projected from i386 exactly like every other slot — the
 # name is identical across the three islands because bindgen writes the C parameter name.
+#
+# `\b` before the name: without it `(?<!pub )\w+` starts one letter INTO a struct field, so
+# `pub get_item: Option<..>` read as a parameter `et_item`. Every COM vtable's stdcall
+# `get_item` then became the witness for msxml3's cdecl `nodemap_funcs::get_item`, which went
+# `system` on amd64/arm64 only (8 E0308s there, none on i386).
 _PARAM = re.compile(
-    r"(?<!pub )(?P<pname>\w+): (?:::core::option::)?Option<\s*"
+    r"(?<!pub )\b(?P<pname>\w+): (?:::core::option::)?Option<\s*"
     r'unsafe extern "(?P<pabi>\w+)" fn'
 )
 

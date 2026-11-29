@@ -1,0 +1,23 @@
+# nlssort-rust — Windows-10 sort keys and string comparison over media/nls/sortdefault.nls.
+# A port of Wine's kernelbase get_sortkey/compare_string. See src/lib.rs.
+[package]
+name = "nlssort-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[lib]
+# rlib: kernel32-rust pulls it in as a path dependency, like unorm-rust.
+crate-type = ["rlib"]
+
+# No dependencies. Scratch memory beyond the inline buffers comes from the caller's
+# `Heap` (kernel32: the process heap), so the crate itself never allocates.
+[dependencies]
+
+[package.metadata.difftest]
+# Run the #[test]s in `vibeos-cli difftest` (and so in the gate): every pair of Wine's
+# test_unicode_sorting, against the committed sortdefault.nls.
+host-tests = true

@@ -528,9 +528,10 @@ CPortPinDMus::Init(
     }
     else
     {
-        DPRINT("Unexpected Communication %u DataFlow %u\n", KsPinDescriptor->Communication, KsPinDescriptor->DataFlow);
-        DbgBreakPoint();
-        while(TRUE);
+        // Was DbgBreakPoint + `while(TRUE);`. PcValidateConnectRequest now refuses such a pin
+        // before Init; fail rather than spin if a caller ever gets here another way.
+        DPRINT1("Unexpected Communication %u DataFlow %u\n", KsPinDescriptor->Communication, KsPinDescriptor->DataFlow);
+        return STATUS_INVALID_DEVICE_REQUEST;
     }
 
     Status = NewIrpQueue(&m_IrpQueue);

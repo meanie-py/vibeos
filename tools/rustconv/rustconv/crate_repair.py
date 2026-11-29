@@ -97,6 +97,7 @@ RULE_CPP_REFERENCE_ARG = "cpp_reference_argument"
 RULE_FLOAT_LITERAL = "c_float_literal"
 RULE_OBJECT_DEREF = "object_deref"
 RULE_CONST_RECEIVER = "cpp_const_receiver"
+RULE_CONST_VTBL_ADDR = "const_vtbl_addr"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
 #: ``RULE_NUMERIC_CAST`` fire on the same E0308 int->int shape, and the alias is the better
@@ -154,6 +155,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_FLOAT_LITERAL,
     RULE_OBJECT_DEREF,
     RULE_CONST_RECEIVER,
+    RULE_CONST_VTBL_ADDR,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
 #: index on a bindgen ``[T; 1]`` flexible-array member is a RUNTIME panic, and the
@@ -4572,6 +4574,53 @@ def _const_receiver_rule(
     )
 
 
+def _const_vtbl_addr_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """`x.lpVtbl = addr_of_mut!(SomeVtbl)` with an immutable static (E0596): `addr_of!(..) as _`.
+
+    C's vtables are `static const`, and vtbl_gen renders them as immutable statics; C stores
+    the table's address into a non-const `lpVtbl` all the same, and nothing writes through it.
+    msxml3 had eight (`(*dispex).IDispatchEx_iface.lpVtbl = addr_of_mut!(DispatchExVtbl)`,
+    XMLView_*Vtbl). Only the `lpVtbl` slot qualifies: any other mutable borrow of an immutable
+    static stays a loud E0596. `as _` takes the field's own pointer type, `*const` or `*mut`.
+    """
+    if (diagnostic.get("code") or {}).get("code") != "E0596":
+        return [], [], False
+    m = re.search(r"immutable static item `(\w+)`", str(diagnostic.get("message") or ""))
+    span = next((x for x in diagnostic.get("spans") or [] if x.get("is_primary")), None)
+    if m is None or span is None:
+        return [], [], False
+    site = _outermost_call_site(span) if span.get("expansion") else dict(span)
+    file_name = str(site.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    lo, hi = int(site.get("byte_start") or 0), int(site.get("byte_end") or 0)
+    name = re.escape(m.group(1))
+    text = data[lo:hi].decode("utf-8", "replace")
+    form = re.fullmatch(
+        rf"(?:(?:core::)?ptr::)?addr_of_mut!\(\s*{name}\s*\)|&raw\s+mut\s+{name}", text.strip()
+    )
+    before = data[max(0, lo - 200) : lo].decode("utf-8", "replace")
+    if form is None or not re.search(r"\blpVtbl\s*(?:=|:)\s*$", before):
+        return [], [], False
+    if _in_macro_definition(_mask_lexical(data), lo):
+        return [], [], False
+    edit = _simple_edit(
+        RULE_CONST_VTBL_ADDR,
+        file_name,
+        data,
+        lo,
+        hi,
+        f"core::ptr::addr_of!({m.group(1)}) as _",
+        "a C `static const` vtable stored into lpVtbl; nothing writes through it",
+        site,
+        ctx,
+    )
+    return [edit], [], True
+
+
 def _packed_field_ptr_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -6153,6 +6202,7 @@ _RULE_TABLE: dict[
     RULE_ANON_UNION: _anon_union_rule,
     RULE_PACKED_FIELD_PTR: _packed_field_ptr_rule,
     RULE_CONST_RECEIVER: _const_receiver_rule,
+    RULE_CONST_VTBL_ADDR: _const_vtbl_addr_rule,
     RULE_CPP_BASE_FIELD: _cpp_base_field_rule,
     RULE_REFGUID_DEREF: _refguid_deref_rule,
     RULE_MACRO_PLACE_DEREF: _macro_place_deref_rule,

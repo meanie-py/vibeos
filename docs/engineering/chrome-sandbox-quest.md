@@ -41,13 +41,29 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
    be queried or duplicated. NtFilterToken (and NtDuplicateToken) passed a null
    `OBJECT_HANDLE_INFORMATION` where the C passes a stack struct, so the handle had access
    0. Fixed; lint rule `scan_null_out_param`.
-4. **Integrity levels** (open, next). Still ResultCode 49: `tokprobe` shows
-   `TokenIntegrityLevel` query and set, and `TokenLogonSid`, return
-   ERROR_INVALID_PARAMETER. Our TOKEN has no label at all (no `SE_GROUP_INTEGRITY` group,
-   no `IntegrityLevelIndex`). Needed: logon tokens carry Medium and SYSTEM carries System as
-   an integrity group, query/set of the label (a set grows the token's variable part), and
-   then the access check's no-write-up rule. Per the roadmap, until the access check
-   enforces it a set label must say so loudly, never read as a working sandbox.
+4. **Integrity levels** (fixed 2026-11-28; labels NOT ENFORCED). Still ResultCode 49:
+   `tokprobe` showed `TokenIntegrityLevel` query/set and `TokenLogonSid` returning
+   ERROR_INVALID_PARAMETER; our TOKEN had no label at all. Now every token carries one as a
+   `SE_GROUP_INTEGRITY` entry of its groups (se-rust `integrity.rs`, added by
+   `SepCreateToken` when the creator gave none): System for SYSTEM, Untrusted for anonymous,
+   High for Administrators (UAC off: no split token), Medium otherwise. Query scans for it;
+   set rewrites it in place, raising needs SeTcbPrivilege. `TokenLogonSid` returns the
+   `SE_GROUP_LOGON_ID` group, ERROR_NOT_FOUND when there is none (the kernel's SYSTEM token,
+   which is what the payload runs as). **The access check has no no-write-up rule yet**, so
+   a Low token can still write Medium objects; every set prints `[SE] token integrity ...
+   NOT ENFORCED`. Enforcing it is owed before anyone calls this a sandbox.
+5. **`GetProcessMitigationPolicy(ProcessMitigationOptionsMask)`** (fixed 2026-11-28). With step 4 the GPU process launches; the browser then dies on an int3 at
+   chrome.exe+0x7637f, a CHECK that this query succeeds (16 bytes, Win10 shape). It is
+   documented (the supported `PROCESS_CREATION_MITIGATION_POLICY_*` bits); kernel32 refused
+   it. CreateProcess accepts `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` but applies none of
+   it, so the mask is empty. `acgprobe` checks it.
+6. **Interception thunks** (open, next). Now the browser launches its sandboxed children
+   and the GPU process fails with ResultCode 40, `SBOX_ERROR_CANNOT_SETUP_INTERCEPTION_THUNK`
+   (twice), then 18, `SBOX_ERROR_CREATE_PROCESS`; then `FATAL: GPU process isn't usable`
+   (run 20261128-225140-cHlhAG). The broker patches its interceptions into the suspended
+   child's ntdll from outside (VirtualProtectEx / WriteProcessMemory / VirtualAllocEx on
+   the child); find which call fails, with a probe. The one BUGCHECK 0x19 so far (registry)
+   came on this same ground.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

@@ -2413,3 +2413,61 @@ def test_dprint1_goes_back_to_the_c_macro(tmp_path, monkeypatch):
     assert 'TRACE!("(%s, %08lx)\\n"' in out
     assert 'FIXME!(\n    "unimplemented type %d\\n"' in out
     assert 'DPRINT1!("both' in out and 'DPRINT1!("kept' in out and 'DPRINT1!("not in' in out
+
+
+def test_sealed_cast_macro_residue_is_dropped(tmp_path, monkeypatch):
+    """msxml3: the seal made the model plant libxml2's `BAD_CAST` (a cast) as a value."""
+    rs = tmp_path / "xdr.rs"
+    rs.write_text(
+        "fn f() {\n"
+        "    let _fact_0005 = BAD_CAST;\n"
+        "        { BAD_CAST };\n"
+        '    g(concat!(BAD_CAST, "dt\\0").as_ptr() as *mut xmlChar);\n'
+        "    let kept = OTHER;\n"
+        "}\n"
+    )
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [rs])
+    assert port._sealed_cast_macro_residue({}) == 3
+    out = rs.read_text()
+    assert "BAD_CAST" not in out
+    assert 'g("dt\\0".as_ptr() as *mut xmlChar);' in out
+    assert "let kept = OTHER;" in out
+
+
+def test_header_const_redeclared_in_two_modules_goes_to_consensus(tmp_path, monkeypatch):
+    """msxml3: two modules re-declared wine/debug.h's __WINE_DBCL_TRACE; main.c USES it."""
+    mods = tmp_path / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "a.rs").write_text("const __WINE_DBCL_TRACE: u32 = 3;\nconst xmlns: u8 = 0;\n")
+    (mods / "b.rs").write_text("pub const __WINE_DBCL_TRACE: i32 = 3;\nconst xmlns: u8 = 0;\n")
+    (mods / "c.rs").write_text("static TWIN: u8 = 0;\n")
+    (mods / "d.rs").write_text("static TWIN: u8 = 0;\n")
+    cdir = tmp_path / "dll" / "m"
+    cdir.mkdir(parents=True)
+    (cdir / "main.c").write_text(
+        "static const xmlChar xmlns[] = \"xmlns\";\n"
+        "void f(int c) { switch (c) { case __WINE_DBCL_TRACE: dbcl = __WINE_DBCL_TRACE; } }\n"
+    )
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    state = {"module_dir": "dll/m"}
+    assert port._header_const_redeclared("__WINE_DBCL_TRACE", ["a", "b"], mods, state)
+    # A real C static twin is DEFINED in the module's C: still ambiguous.
+    assert not port._header_const_redeclared("xmlns", ["a", "b"], mods, state)
+    # Not a const in every module: never a header value.
+    assert not port._header_const_redeclared("TWIN", ["c", "d"], mods, state)
+
+
+def test_drop_guid_library_copy_stops_at_its_own_commented_closer(tmp_path):
+    """msxml3's xmldoc.rs: `}; // CLSID_XMLDocument`, then 700 lines of functions -- the old
+    pattern ran to the next bare `};` and deleted all of them on every integrate."""
+    f = tmp_path / "xmldoc.rs"
+    f.write_text(
+        "#[no_mangle]\npub static CLSID_XMLDocument: CLSID = CLSID {\n"
+        "    Data1: 0xcfc399af,\n    Data4: [0x9c, 0x10],\n}; // CLSID_XMLDocument\n\n"
+        "unsafe extern \"C\" fn kept() -> u32 {\n    0\n}\n"
+        "static T: V = V {\n    a: 1,\n};\n"
+    )
+    assert port.drop_guid_library_copies(f, {"CLSID_XMLDocument"}) == ["CLSID_XMLDocument"]
+    out = f.read_text()
+    assert "CLSID_XMLDocument" not in out
+    assert "fn kept()" in out and "static T: V" in out

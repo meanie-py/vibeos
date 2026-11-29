@@ -24,6 +24,7 @@ MODULES = [
     "sdk/lib/rust/hal-rust/src/arm64/iort.rs",
     "sdk/lib/rust/hal-rust/src/arm64/bits.rs",
     "sdk/lib/rust/hal-rust/src/arm64/ecam.rs",
+    "sdk/lib/rust/hal-rust/src/arm64/pio.rs",
 ]
 
 

@@ -122,12 +122,18 @@ pub unsafe extern "C" fn PiSetDevNodeState(
     prevState
 }
 
+// ndk/iotypes.h. The first translation wrote the flag here as 0x800, which is
+// DNF_NON_STOPPED_REBALANCE: no node with a problem ever carried DNF_HAS_PROBLEM, so
+// DN_HAS_PROBLEM was never reported, the state machine walked such nodes as healthy, and
+// an enable of a node disabled at boot went straight to START with its problem still set.
+const DNF_HAS_PROBLEM: ULONG = 0x00002000;
+
 #[no_mangle]
 pub unsafe extern "C" fn PiSetDevNodeProblem(
     DeviceNode: PDEVICE_NODE,
     Problem: UINT32,
 ) {
-    (*DeviceNode).Flags |= 0x00000800;
+    (*DeviceNode).Flags |= DNF_HAS_PROBLEM;
     (*DeviceNode).Problem = Problem;
 }
 
@@ -135,7 +141,7 @@ pub unsafe extern "C" fn PiSetDevNodeProblem(
 pub unsafe extern "C" fn PiClearDevNodeProblem(
     DeviceNode: PDEVICE_NODE,
 ) {
-    (*DeviceNode).Flags &= !0x00000800;
+    (*DeviceNode).Flags &= !DNF_HAS_PROBLEM;
     (*DeviceNode).Problem = 0;
 }
 
