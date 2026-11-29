@@ -439,7 +439,7 @@ pub unsafe extern "system" fn ConServerDllInitialization(LoadedServerDll: PCSR_S
     (*LoadedServerDll).ValidTable = (*&raw mut ConsoleServerApiServerValidTable).as_mut_ptr();
     #[cfg(feature = "CSR_DBG")]
     {
-        (*LoadedServerDll).NameTable = ConsoleServerApiNameTable.as_mut_ptr();
+        (*LoadedServerDll).NameTable = (*&raw mut ConsoleServerApiNameTable).as_mut_ptr();
     }
     (*LoadedServerDll).SizeOfProcessData = core::mem::size_of::<CONSOLE_PROCESS_DATA>() as ULONG;
     // CSR_SERVER_DLL callback field types use extern "stdcall" on i386 /

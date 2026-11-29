@@ -207,7 +207,7 @@ pub unsafe extern "system" fn UserServerDllInitialization(
     (*LoadedServerDll).ValidTable = (*&raw mut UserServerApiServerValidTable).as_mut_ptr();
     #[cfg(feature = "CSR_DBG")]
     {
-        (*LoadedServerDll).NameTable = UserServerApiNameTable.as_mut_ptr() as *mut *mut i8;
+        (*LoadedServerDll).NameTable = (*&raw mut UserServerApiNameTable).as_mut_ptr() as *mut *mut i8;
     }
     (*LoadedServerDll).SizeOfProcessData = 0;
     // ConnectCallback / HardErrorCallback / ShutdownProcessCallback are
