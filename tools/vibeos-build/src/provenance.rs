@@ -34,6 +34,9 @@ pub const NON_BUILD_PATHSPEC: &[&str] = &[
     ":(exclude).github",
     ":(exclude).claude",
     ":(exclude)tools/lint-baseline",
+    // Ratchet floors are compared AFTER a boot; no build step reads them. Counting them made
+    // a baseline-only commit refuse `conformance --no-build` as STALE_MEDIA (2026-11-29).
+    ":(exclude)tools/conformance-baseline",
     ":(exclude)tools/cohab-census.txt",
     ":(exclude)tools/pi4",
     ":(exclude)tools/pi5",
@@ -1168,6 +1171,14 @@ pub struct Stamp {
     pub rust_tree_hash: String,
     #[serde(default)]
     pub build_tree_hash: String,
+    /// Files NON_BUILD_PATHSPEC excludes that this build nonetheless DECLARES it reads
+    /// (hidden_build_inputs), with their content hash. The exclusions are a subtraction,
+    /// and these are put back, so an edit to one makes the media stale exactly as it makes
+    /// the build rerun. Empty on a stamp that predates the field: checked as before.
+    #[serde(default)]
+    pub declared_excluded: Vec<String>,
+    #[serde(default)]
+    pub declared_excluded_hash: String,
 }
 impl Stamp {
     pub fn read(build: &Path) -> Option<Self> {
@@ -1181,6 +1192,101 @@ impl Stamp {
         Ok(path)
     }
 }
+/// Repo paths the build DECLARES it reads, from this build dir: every input of every
+/// build.ninja edge (explicit, implicit and order-only, the CMake regeneration edge included)
+/// and every path the cargo link depfiles beside outputs (`<pe>.d`, `<pe>.cargo.d`) name.
+/// Canonical `/tmp/vibeos/` spellings map to repo-relative; build-dir-relative paths are
+/// generated, not sources, and are left out.
+pub fn declared_build_inputs(build: &Path) -> Result<BTreeSet<String>> {
+    fn add(tok: &str, out: &mut BTreeSet<String>) {
+        let tok = tok.trim_end_matches(':').trim_end_matches('\\');
+        if let Some(rel) = tok.strip_prefix(CANON_PREFIX) {
+            if !rel.is_empty() && !rel.starts_with("build-") {
+                out.insert(rel.to_owned());
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    // A cmake-off (cargo-only) build has no build.ninja: it declares only its depfiles.
+    let ninja_path = build.join("build.ninja");
+    let ninja = if ninja_path.is_file() {
+        text(&ninja_path)?.replace("$\n", " ")
+    } else {
+        String::new()
+    };
+    for line in ninja.lines() {
+        let Some(rest) = line.strip_prefix("build ") else {
+            continue;
+        };
+        // `outs | implicit_outs: RULE inputs | implicit || order_only`
+        let Some((_, rhs)) = rest.split_once(": ") else {
+            continue;
+        };
+        for tok in rhs.split_whitespace().skip(1) {
+            if tok != "|" && tok != "||" {
+                add(&tok.replace("$ ", " "), &mut out);
+            }
+        }
+    }
+    let mut stack = vec![build.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            let n = name(&p);
+            if p.is_dir() && !p.is_symlink() {
+                if n != "CMakeFiles" {
+                    stack.push(p);
+                }
+            } else if (n.ends_with(".cargo.d") || n.ends_with(".d")) && n.contains('.') {
+                if let Ok(t) = fs::read_to_string(&p) {
+                    for tok in t.split_whitespace() {
+                        add(tok, &mut out);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+const CANON_PREFIX: &str = "/tmp/vibeos/";
+
+/// Tracked files NON_BUILD_PATHSPEC keeps out of the staleness hash, evaluated by git itself
+/// (`git ls-files` minus `git ls-files -- . <exclusions>`), so the pathspec rules are git's.
+pub fn excluded_tracked(repo: &Path) -> Result<BTreeSet<String>> {
+    let list = |extra: &[String]| -> Result<BTreeSet<String>> {
+        let mut args = vec![
+            "git".to_owned(),
+            "ls-files".into(),
+            "-z".into(),
+            "--".into(),
+        ];
+        args.extend_from_slice(extra);
+        Ok(
+            String::from_utf8_lossy(&run_bytes(&args, repo, &[0], None)?)
+                .split('\0')
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    };
+    let all = list(&[".".into()])?;
+    let kept = list(&build_scope())?;
+    Ok(all.difference(&kept).cloned().collect())
+}
+
+/// Declared build inputs that NON_BUILD_PATHSPEC excludes: each one is a file whose edit
+/// the staleness check would MISS. The exclusion list is conservative-by-subtraction (an
+/// unlisted file counts as an input), and this is the guard that keeps a subtraction from
+/// hiding a real input.
+pub fn hidden_build_inputs(repo: &Path, build: &Path) -> Result<Vec<String>> {
+    let excluded = excluded_tracked(repo)?;
+    Ok(declared_build_inputs(build)?
+        .intersection(&excluded)
+        .cloned()
+        .collect())
+}
+
 fn build_scope() -> Vec<String> {
     let mut paths = vec![".".to_owned()];
     paths.extend(NON_BUILD_PATHSPEC.iter().map(|s| s.to_string()));
@@ -1211,6 +1317,7 @@ fn contributing_hashes(repo: &Path, arch: &str, cfg: &Config) -> BTreeMap<String
 }
 fn make_stamp(repo: &Path, arch: &str, cold: bool, ts: i64, cfg: &Config) -> Result<Stamp> {
     let build = build_dir(repo, arch);
+    let declared_excluded = hidden_build_inputs(repo, &build)?;
     let targets = discover_rust_targets(&build)?
         .iter()
         .map(|p| pathstr(p.strip_prefix(repo).unwrap_or(p)))
@@ -1229,7 +1336,17 @@ fn make_stamp(repo: &Path, arch: &str, cold: bool, ts: i64, cfg: &Config) -> Res
         head_sha: git_head(repo)?,
         rust_tree_hash: tree_content_hash(repo, &rust_scope())?,
         build_tree_hash: tree_content_hash(repo, &build_scope())?,
+        declared_excluded_hash: excluded_hash(repo, &declared_excluded)?,
+        declared_excluded,
     })
+}
+/// The content hash of the declared-but-excluded files ("" for none). A deleted one hashes
+/// differently from the stamp's, so it reads as a change too.
+fn excluded_hash(repo: &Path, files: &[String]) -> Result<String> {
+    if files.is_empty() {
+        return Ok(String::new());
+    }
+    tree_content_hash(repo, files)
 }
 fn src_delta(repo: &Path, stamp: &Stamp) -> String {
     match src_delta_inner(repo, stamp) {
@@ -1373,6 +1490,15 @@ fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) ->
             } else {
                 ""
             }
+        ));
+    }
+    if !stamp.declared_excluded.is_empty()
+        && excluded_hash(repo, &stamp.declared_excluded)? != stamp.declared_excluded_hash
+    {
+        reasons.push(format!(
+            "a file the build reads changed since build, one the source hash excludes ({}): {}",
+            "NON_BUILD_PATHSPEC",
+            stamp.declared_excluded.join(", ")
         ));
     }
     if stamp.build_src_hash.is_empty() {
@@ -1765,6 +1891,9 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
         "provenance_stamp_read" => json!(Stamp::read(&as_path(root, a, "build_dir")?)),
         "provenance_rust_src_hash" => json!(git_fingerprint(&repo, &rust_scope())?),
         "provenance_build_src_hash" => json!(git_fingerprint(&repo, &build_scope())?),
+        "provenance_hidden_build_inputs" => {
+            json!(hidden_build_inputs(&repo, &as_path(root, a, "build_dir")?)?)
+        }
         "provenance_contributing_hashes" => json!(contributing_hashes(&repo, arch()?, &cfg()?)),
         "provenance_make_stamp" => json!(make_stamp(
             &repo,
@@ -1955,6 +2084,130 @@ mod index_copy_controls {
         assert!(ok, "git {args:?}");
     }
     #[test]
+    fn a_baseline_only_change_is_not_a_build_change_but_a_source_change_is() {
+        // `conformance --no-build` refused fresh media as STALE after a baseline-only commit:
+        // ratchet floors are compared after a boot and no build step reads them.
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        git(repo, &["init", "-q"]);
+        for (rel, body) in [
+            ("drivers/x/x.c", "int x;\n"),
+            (
+                "tools/conformance-baseline/amd64/kmtest.txt",
+                "A OK pass=1 fail=0 skip=0\n",
+            ),
+        ] {
+            fs::create_dir_all(repo.join(rel).parent().unwrap()).unwrap();
+            fs::write(repo.join(rel), body).unwrap();
+        }
+        git(repo, &["add", "-A"]);
+        let before = tree_content_hash(repo, &build_scope()).unwrap();
+        fs::write(
+            repo.join("tools/conformance-baseline/amd64/kmtest.txt"),
+            "A OK pass=2 fail=0 skip=0\n",
+        )
+        .unwrap();
+        assert_eq!(
+            tree_content_hash(repo, &build_scope()).unwrap(),
+            before,
+            "a re-seed made the media stale"
+        );
+        fs::write(repo.join("drivers/x/x.c"), "int y;\n").unwrap(); // the control
+        assert_ne!(
+            tree_content_hash(repo, &build_scope()).unwrap(),
+            before,
+            "a real source change must still make the media stale"
+        );
+    }
+    #[test]
+    fn the_guard_reports_a_declared_build_input_an_exclusion_hides() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        git(repo, &["init", "-q"]);
+        for rel in [
+            "drivers/x/x.c",
+            "drivers/x/README.md",
+            "tools/conformance-baseline/amd64/kmtest.txt",
+        ] {
+            fs::create_dir_all(repo.join(rel).parent().unwrap()).unwrap();
+            fs::write(repo.join(rel), "x\n").unwrap();
+        }
+        git(repo, &["add", "-A"]);
+        let build = repo.join("build-amd64");
+        fs::create_dir_all(build.join("drivers/x/CMakeFiles")).unwrap();
+        // a ninja edge reading a source and a README; a cargo link depfile naming a baseline
+        fs::write(
+            build.join("build.ninja"),
+            "build drivers/x/x.sys: LINK /tmp/vibeos/drivers/x/x.c | /tmp/vibeos/drivers/x/README.md || gen.h\n",
+        )
+        .unwrap();
+        fs::write(
+            build.join("drivers/x/x.sys.d"),
+            "drivers/x/x.sys: /tmp/vibeos/tools/conformance-baseline/amd64/kmtest.txt \\\n /tmp/vibeos/drivers/x/x.c\n",
+        )
+        .unwrap();
+        assert_eq!(
+            hidden_build_inputs(repo, &build).unwrap(),
+            vec![
+                "drivers/x/README.md".to_string(),
+                "tools/conformance-baseline/amd64/kmtest.txt".to_string()
+            ]
+        );
+    }
+    #[test]
+    fn an_excluded_file_the_build_reads_is_put_back_into_the_staleness_hash() {
+        // An .rc that pulls a .md in as RCDATA: windres emits no depfile, so reactos-link's
+        // watch_tree declares every file beside the .rc, and the cell's link depfile names
+        // notes.md. `*.md` is excluded from the source hash, so without the re-include an
+        // edit to it would leave the media "fresh" while the build reruns.
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        git(repo, &["init", "-q"]);
+        for (rel, body) in [
+            ("base/app/rsrc.rc", "1 RCDATA \"notes.md\"\n"),
+            ("base/app/notes.md", "v1\n"),
+            (
+                "tools/conformance-baseline/amd64/kmtest.txt",
+                "A OK pass=1 fail=0 skip=0\n",
+            ),
+        ] {
+            fs::create_dir_all(repo.join(rel).parent().unwrap()).unwrap();
+            fs::write(repo.join(rel), body).unwrap();
+        }
+        git(repo, &["add", "-A"]);
+        let build = repo.join("build-amd64");
+        fs::create_dir_all(build.join("base/app")).unwrap();
+        fs::write(build.join("build.ninja"), "rule CUSTOM_COMMAND\n").unwrap();
+        fs::write(
+            build.join("base/app/app.exe.d"),
+            "base/app/app.exe: /tmp/vibeos/base/app/rsrc.rc /tmp/vibeos/base/app/notes.md\n",
+        )
+        .unwrap();
+        let declared = hidden_build_inputs(repo, &build).unwrap();
+        assert_eq!(declared, vec!["base/app/notes.md".to_string()]);
+        let stamped = excluded_hash(repo, &declared).unwrap();
+        assert!(!stamped.is_empty());
+        // a re-seed is not a build change, and touches neither hash
+        fs::write(
+            repo.join("tools/conformance-baseline/amd64/kmtest.txt"),
+            "A OK pass=2 fail=0 skip=0\n",
+        )
+        .unwrap();
+        assert_eq!(excluded_hash(repo, &declared).unwrap(), stamped);
+        // the RCDATA source changing IS: stale
+        fs::write(repo.join("base/app/notes.md"), "v2\n").unwrap();
+        assert_ne!(
+            excluded_hash(repo, &declared).unwrap(),
+            stamped,
+            "false fresh"
+        );
+        assert_eq!(
+            excluded_hash(repo, &[]).unwrap(),
+            "",
+            "none declared, none hashed"
+        );
+    }
+    #[test]
     fn tree_hash_sees_a_same_size_edit_made_with_the_last_git_add() {
         // The stale-media guard hashes the tree through a copy of .git/index. The edit lands in
         // the same second as the `git add`, the hash runs in a later one: a fresh-mtime copy made
@@ -1987,7 +2240,10 @@ mod arm64_media_dir {
         let repo = Path::new("/r");
         assert_eq!(
             media_paths(repo, "arm64", &cfg("qemu/fex/boot.img")),
-            vec![repo.join("qemu/fex/boot.img"), repo.join("qemu/fex/ramdisk.img")]
+            vec![
+                repo.join("qemu/fex/boot.img"),
+                repo.join("qemu/fex/ramdisk.img")
+            ]
         );
         assert_eq!(
             media_paths(repo, "arm64", &cfg("qemu/boot.img"))[1],
