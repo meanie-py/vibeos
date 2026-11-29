@@ -831,20 +831,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   20261128-225120-uPtOjN, plain), same lock `0x7FFB1049EE0` inside dhcpcsvc, 19 timeouts,
   owner tid 0xAC / 0xC0. So `--no-net` is not a precondition. The log cannot name the holder;
   rustconv-speedrun (for cpp-cluster) is adding ApiLock holder/call-site instrumentation.
+  A/B 2026-11-29: master `d3fe032bbfc` alone, 3 of 3 boots clean; the graviton branch
+  from `f9737e55b37` on (Chrome's token-integrity and mitigation-mask queries now succeed),
+  4 of 6 deadlocked, always in the UNSANDBOXED Chrome runs. Inferred: the branch changes what
+  Chrome does and so triggers the latent lock-holding more often; it does not create it.
   Evidence: `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`.
 
-- **Chrome payload: BUGCHECK 0x19 (POOL_CORRUPTED_LIST) during sandboxed Run S (open, found
-  2026-11-28, graviton lane).** Once, in run 20261128-211030-hNd1rR: `BAD_POOL_HEADER(3,
-  0xfffffa800d991458, 0x00000101000f003e, 0x0014000000000002)`, a nonpaged free block whose
-  neighbours no longer link back (parameter 3 looks like a pool header written over a link).
-  Found at an allocation in `ObCreateObject` under `SepPerformTokenFiltering`, which is only
-  where it was DETECTED. It first appeared when sandbox step 5 let Chrome launch sandboxed
-  children (renderer/GPU: token filtering, job objects, interception thunks written into a
-  suspended child), so the corruptor is most likely in code newly reached there. Tokens and
-  their dynamic parts are paged pool, which argues against the token-label code. Did not
-  recur in 1 later plain boot; a `SPECIALPOOL=*` boot hit the dhcpcsvc deadlock above before
-  reaching Run S. Next: `SPECIALPOOL=*` again past the deadlock, or tags of the nonpaged
-  objects Run S creates.
+- **Chrome payload: BUGCHECK 0x19 in sandboxed Run S (FIXED 2026-11-29, graviton lane,
+  `7a2aade8e5d`).** Seen twice (runs 20261128-211030-hNd1rR, subtype 3 in nonpaged pool;
+  20261129-001510-zPwSBt, subtype 5 in paged pool). The second one's page walk had a `Toke`
+  block overrunning into the next header with SID bytes (`01 ?? 00 00 00 00 00 05`).
+  Cause: SepPerformTokenFiltering byte-copied the caller's restricting SID_AND_ATTRIBUTES
+  array (as the C does), so the token's restricted SIDs pointed into NtFilterToken's
+  capture, freed on return; SepDuplicateToken later copied SIDs of whatever length it found
+  there, under a remaining-space bound measured from the wrong base, past the end of the
+  new token. Fix: copy the SIDs into the token; all five bounds measure from VariablePart.
+  Rule `scan_shallow_sid_array_copy`.
 
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
