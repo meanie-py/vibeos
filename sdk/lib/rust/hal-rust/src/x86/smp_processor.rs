@@ -295,8 +295,9 @@ pub unsafe extern "system" fn HalRequestIpiSpecifyVector(TargetSet: KAFFINITY, V
 // (matches up.rs / rtctimer's caller). Uses the AllExcludingSelf shorthand so
 // we don't need to know the target set.
 // ===========================================================================
+crate::fastcall_fn! {
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpBroadcastClockIpi(Vector: UCHAR) {
+pub unsafe fn HalpBroadcastClockIpi(Vector: UCHAR) {
     let icr: u64 = ((Vector as u64) << ICR_VECTOR_SHIFT)
         | (APIC_MT_FIXED << ICR_MT_SHIFT)
         | (APIC_DM_PHYSICAL << ICR_DM_SHIFT)
@@ -305,6 +306,7 @@ pub unsafe extern "fastcall" fn HalpBroadcastClockIpi(Vector: UCHAR) {
         | (APIC_DSH_ALL_EXCL_SELF << ICR_DSH_SHIFT);
     let _ = CLOCK_IPI_VECTOR; // named for reference; caller passes the vector
     apic_write_icr(icr);
+}
 }
 
 // ===========================================================================
