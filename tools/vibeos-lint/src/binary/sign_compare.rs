@@ -24,6 +24,8 @@
 //! another arch's directory is skipped (its own arch's run parses it), and a
 //! TU generated into the build dir lends its flags to the mirrored source dir,
 //! which is how a fully-flipped module (gdi32/wine) still gets its own flags.
+//! The TU's own CMakeLists' unconditional `add_definitions`/`remove_definitions`
+//! are applied over whatever donor it borrows.
 use super::{BinaryContext, CheckOutput};
 use rayon::prelude::*;
 use regex::Regex;
@@ -212,6 +214,58 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The unconditional `add_definitions`/`remove_definitions` `-D` tokens of a
+/// CMakeLists: (adds, removes). Only literal tokens at `if()`-depth 0, since a
+/// donor from another module has none of them and a guessed branch is worse.
+pub(crate) fn cmake_defs(text: &str) -> (Vec<String>, Vec<String>) {
+    let (mut adds, mut removes) = (Vec::new(), Vec::new());
+    let mut depth = 0i32;
+    let mut cur: Option<(bool, String)> = None; // (is_add, args so far)
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("");
+        let t = line.trim_start().to_ascii_lowercase();
+        if cur.is_none() {
+            let word = t
+                .split(|c: char| c == '(' || c.is_whitespace())
+                .next()
+                .unwrap_or("");
+            match word {
+                "if" | "foreach" | "while" | "function" | "macro" => depth += 1,
+                "endif" | "endforeach" | "endwhile" | "endfunction" | "endmacro" => depth -= 1,
+                "add_definitions" | "remove_definitions" if depth == 0 => {
+                    let body = line.split_once('(').map_or("", |x| x.1);
+                    cur = Some((word == "add_definitions", body.to_string()));
+                }
+                _ => {}
+            }
+        } else if let Some((_, acc)) = cur.as_mut() {
+            acc.push(' ');
+            acc.push_str(line);
+        }
+        if let Some((add, acc)) = cur.take() {
+            if let Some((args, _)) = acc.split_once(')') {
+                let toks = args
+                    .split_whitespace()
+                    .filter(|t| t.starts_with("-D") && !t.contains('$'))
+                    .map(String::from);
+                if add {
+                    adds.extend(toks)
+                } else {
+                    removes.extend(toks)
+                }
+            } else {
+                cur = Some((add, acc));
+            }
+        }
+    }
+    (adds, removes)
+}
+
+/// The macro name of a `-DNAME[=value]` token.
+fn def_name(t: &str) -> &str {
+    t.trim_start_matches("-D").split('=').next().unwrap_or("")
+}
+
 fn command(ctx: &BinaryContext, p: &Path, e: &Entry) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
@@ -231,6 +285,26 @@ fn command(ctx: &BinaryContext, p: &Path, e: &Entry) -> Vec<String> {
             continue;
         }
         out.push(a);
+    }
+    // the TU's OWN module's definition edits, which a borrowed donor lacks
+    // (mfplat's _WIN32_WINNT=0x0A00, crt's _CRTBLD): nearest CMakeLists only
+    let own = p
+        .ancestors()
+        .skip(1)
+        .take_while(|d| d.starts_with(&ctx.root) && *d != ctx.root)
+        .find_map(|d| fs::read_to_string(d.join("CMakeLists.txt")).ok());
+    if let Some(text) = own {
+        let (adds, removes) = cmake_defs(&text);
+        out.retain(|a| {
+            !removes.contains(a)
+                && !adds
+                    .iter()
+                    .any(|d| a.starts_with("-D") && def_name(a) == def_name(d))
+        });
+        let at = out.len().min(1);
+        for (i, d) in adds.into_iter().enumerate() {
+            out.insert(at + i, d);
+        }
     }
     let mut x = p.parent().unwrap_or(p).to_path_buf();
     for _ in 0..4 {
@@ -635,6 +709,16 @@ mod tests {
         assert!(!f("amd64", "hal/halx86/generic/dma.c"));
         assert!(!f("i386", "boot/freeldr/freeldr/arch/i386/pc/pcmem.c"));
         assert!(!f("arm64", "ntoskrnl/mm/section.c"));
+    }
+
+    #[test]
+    fn cmake_defs_takes_unconditional_literal_tokens_only() {
+        let text = "remove_definitions(-D_WIN32_WINNT=0x502)\n\
+                    add_definitions(-D_WIN32_WINNT=0x0A00 # comment\n    -D_CRTBLD -D${VAR})\n\
+                    if(MSVC)\n    add_definitions(-DONLY_MSVC)\nendif()\n";
+        let (adds, removes) = cmake_defs(text);
+        assert_eq!(adds, vec!["-D_WIN32_WINNT=0x0A00", "-D_CRTBLD"]);
+        assert_eq!(removes, vec!["-D_WIN32_WINNT=0x502"]);
     }
 
     #[test]
