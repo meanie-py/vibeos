@@ -335,7 +335,7 @@ vjson write "$LOCK_FILE" \
 # watchdog held either, that slot would stay occupied for the full cap even
 # after QEMU exited early. (201 may be unopened for uncapped arches — harmless.)
 setsid bash -c '
-    qpid="$1"; secs="$2"
+    qpid="$1"; secs="$2"; serial="$3"; lock="$4"
     sleep "$secs"
     kill -0 "$qpid" 2>/dev/null || exit 0
     comm=""; { read -r comm < "/proc/$qpid/comm"; } 2>/dev/null
@@ -343,10 +343,15 @@ setsid bash -c '
     pgid=""
     { stat="$(< "/proc/$qpid/stat")"; } 2>/dev/null && { set -- ${stat##*) }; pgid="$3"; }
     [ -n "$pgid" ] || exit 0
+    # Say who killed it, where triage reads: a silent SIGTERM at the cap reads as a crash
+    # or a flake (the native backend had the same gap, batch 214). The lock file gets it too.
+    now="$(date +%s)"
+    [ -n "$serial" ] && printf "\n[vibeos] QEMU stopped by the lifetime cap (VIBEOS_QEMU_MAX_LIFETIME=%ss) at %s\n" "$secs" "$now" >> "$serial" 2>/dev/null
+    [ -n "$lock" ] && [ -f "$lock" ] && printf "{\"killed_by\":\"lifetime_cap\",\"killed_at\":%s}\n" "$now" > "$lock.killed" 2>/dev/null
     kill -TERM -- "-$pgid" 2>/dev/null || true
     sleep 5
     kill -0 "$qpid" 2>/dev/null && kill -KILL -- "-$pgid" 2>/dev/null || true
-' _ "$QEMU_PID" "$QEMU_MAX_LIFETIME_SECONDS" </dev/null >/dev/null 2>&1 200>&- 201>&- &
+' _ "$QEMU_PID" "$QEMU_MAX_LIFETIME_SECONDS" "$SERIAL_LOG" "$LOCK_FILE" </dev/null >/dev/null 2>&1 200>&- 201>&- &
 disown 2>/dev/null || true
 
 # --- wait briefly for QEMU to actually start ------------------------------
