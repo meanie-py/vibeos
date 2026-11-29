@@ -2,8 +2,8 @@
  * (sandbox quest, step 10). After the suspended target is in its job, the broker queries
  * JobObjectExtendedLimitInformation, adds JOB_OBJECT_LIMIT_ACTIVE_PROCESS with
  * ActiveProcessLimit 0 (no further process may start), and sets it back. On vibeos one of
- * the two failed, so every launch ended in SBOX_ERROR_CANNOT_UPDATE_JOB_PROCESS_LIMIT and a
- * kill with exit code 1, thousands of times per run. On Windows every step succeeds. */
+ * the two would end the launch in SBOX_ERROR_CANNOT_UPDATE_JOB_PROCESS_LIMIT (it did not: the
+ * real failure was the apphelp PEB write, checked last). On Windows every step succeeds. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,6 +63,22 @@ int main(int argc, char **argv)
     jeli.BasicLimitInformation.ActiveProcessLimit = 0;
     report("SetInformationJobObject(queried | ACTIVE_PROCESS, limit 0)",
            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof jeli));
+
+    /* Then the broker's apphelp step (sandbox_policy_base.cc ApplyZeroAppShimToSuspendedProcess):
+     * ProcessBasicInformation must return exactly its size, and 8 zero bytes go to the
+     * child's PEB at pShimData (+0x2d8 on x64). vibeos refused the WriteProcessMemory
+     * (NtProtectVirtualMemory on the NoChange PEB VAD): SBOX_ERROR_DISABLING_APPHELP. */
+    typedef LONG (WINAPI *nqip_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+    nqip_fn nqip = (nqip_fn)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationProcess");
+    struct { LONG ExitStatus; PVOID Peb; ULONG_PTR Affinity; LONG Prio; ULONG_PTR Pid, Parent; } pbi;
+    ULONG got = 0;
+    LONG st = nqip ? nqip(pi.hProcess, 0, &pbi, sizeof pbi, &got) : -1;
+    report("NtQueryInformationProcess(BasicInformation) returns its size", st == 0 && got == sizeof pbi);
+    if (st == 0) {
+        SIZE_T zero = 0, written = 0;
+        ok = WriteProcessMemory(pi.hProcess, (char *)pbi.Peb + 0x2d8, &zero, sizeof zero, &written);
+        report("WriteProcessMemory(child PEB + 0x2d8, pShimData = 0)", ok && written == sizeof zero);
+    }
 
     TerminateProcess(pi.hProcess, 0);
     CloseHandle(pi.hThread);
