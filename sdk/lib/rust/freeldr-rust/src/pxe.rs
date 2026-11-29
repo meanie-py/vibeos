@@ -22,11 +22,8 @@ pub use ntkrnl_sys::ddk::_SEEKMODE_SeekAbsolute as SeekAbsolute;
 // pub use ntkrnl_sys::ddk::_SECURITY_LOGON_TYPE_Service as Service;
 
 extern "C" {
-    fn memcmp(s1: *const core::ffi::c_void, s2: *const core::ffi::c_void, n: usize) -> i32;
     fn StallExecutionProcessor(microseconds: ULONG);
-    fn strlen(s: *const i8) -> usize;
     fn tolower(c: i32) -> i32;
-    fn FsRegisterDevice(name: PCHAR, vtbl: PVOID);
 }
 
 // PxeCallApi: per-binary-owner split. BIOS freeldr: defined by
@@ -520,7 +517,7 @@ pub unsafe extern "C" fn PxeInit() -> BOOLEAN {
     Initialized = 1u8;
 
     if !GetPxeStructure().is_null() && GetCachedInfo() != 0u8 {
-        FsRegisterDevice(b"net(0)\0".as_ptr() as PCHAR, &PxeDiskVtbl as *const _ as PVOID);
+        FsRegisterDevice(b"net(0)\0".as_ptr() as PCHAR, (&PxeDiskVtbl as *const _ as PVOID).cast_const().cast());
         Success = 1u8;
     }
 

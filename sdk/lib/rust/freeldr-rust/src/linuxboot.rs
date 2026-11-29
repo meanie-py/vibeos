@@ -15,12 +15,10 @@ extern "C" {
     fn UiDrawStatusText(StatusText: PCSTR);
     fn UiDrawProgressBarCenter(ProgressText: PCSTR);
     fn UiShowMessageBoxesInArgv(Argc: ULONG, Argv: *mut PCHAR);
-    fn UiMessageBox(MessageText: PCSTR, ...);
     fn UiUnInitialize(BootText: PCSTR);
     fn UiUpdateProgressBar(Percentage: ULONG, ProgressText: PCSTR);
 
     // Loader argument / boot path helpers.
-    fn GetArgumentValue(Argc: ULONG, Argv: *mut PCHAR, ArgumentName: PCSTR) -> PCHAR;
     fn ConstructArcPath(ArcPath: PSTR, RelativePath: PCSTR, DriveNumber: UCHAR, PartitionNumber: ULONG);
     fn DriveMapGetBiosDriveNumber(DeviceName: PCSTR) -> UCHAR;
 
@@ -28,8 +26,6 @@ extern "C" {
     fn FsOpenFile(FileName: PCSTR, DefaultPath: PCSTR, OpenMode: u32, FileId: *mut ULONG) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: ULONG, Information: *mut FILEINFORMATION) -> ARC_STATUS;
     fn ArcClose(FileId: ULONG) -> ARC_STATUS;
-    fn ArcSeek(FileId: ULONG, Position: *mut LARGE_INTEGER, SeekMode: u32) -> ARC_STATUS;
-    fn ArcRead(FileId: ULONG, Buffer: *mut c_void, N: ULONG, Count: *mut ULONG) -> ARC_STATUS;
 
     // MM (the freeldr heap, not ntoskrnl MM).
     fn MmAllocateMemoryWithType(MemorySize: SIZE_T, MemoryType: TYPE_OF_MEMORY) -> PVOID;
@@ -41,10 +37,8 @@ extern "C" {
     fn IniCleanup();
 
     // RTL / CRT (strcpy/strrchr come from crate::frldr::*).
-    fn RtlStringCbPrintfA(pszDest: *mut i8, cbDest: usize, pszFormat: *const i8, ...) -> i32;
     fn atoi(s: PCSTR) -> i32;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
-    fn strlen(s: PCSTR) -> usize;
     fn memmove(dst: *mut c_void, src: *const c_void, len: usize) -> *mut c_void;
 
     // linux.S — real-mode trampoline that boots the kernel.

@@ -6,7 +6,6 @@ use core::ffi::c_void;
 extern "C" {
     fn UefiVideoGetDisplaySize(Width: *mut u32, Height: *mut u32, Unused: *mut u32);
     fn FbConsScrollUp(Attr: u32);
-    fn UefiVideoPutChar(c: i32, Attr: u32, X: u32, Y: u32);
     // cross-module data from uefildr.c.
     static mut GlobalSystemTable: *mut EFI_SYSTEM_TABLE;
 }
@@ -94,7 +93,7 @@ pub unsafe extern "C" fn UefiConsPutChar(c: i32) {
     } else if c == b'\t' as i32 {
         CurrentCursorX = (CurrentCursorX + 8) & !7;
     } else {
-        UefiVideoPutChar(c, (CurrentAttr) as u32 , CurrentCursorX, CurrentCursorY);
+        UefiVideoPutChar(c, (CurrentAttr) as UCHAR, CurrentCursorX, CurrentCursorY);
         CurrentCursorX += 1;
     }
     if CurrentCursorX >= Width {

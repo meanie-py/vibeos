@@ -16,6 +16,8 @@
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{LIST_ENTRY, PIMAGE_NT_HEADERS};
 use core::ffi::c_void;
+// One declaration each, in crate::frldr (see the note there).
+pub use crate::frldr::{ArcOpen, ArcRead, ArcSeek, FrLdrHeapAlloc, strchr, strlen};
 
 // ---------------------------------------------------------------------
 // conversion.h FORCEINLINE VaToPa/PaToVa (non-_ZOOM2_ variant):
@@ -171,15 +173,11 @@ pub const DEFAULT_SECURITY_COOKIE: usize = 0x0000_2B99_2DDF_A232;
 pub const COOKIE_MAX: usize = 0x0000_FFFF_FFFF_FFFF;
 
 extern "C" {
-    pub fn ArcOpen(path: *mut CHAR, open_mode: u32, file_id: *mut ULONG) -> ARC_STATUS;
     pub fn ArcClose(file_id: ULONG) -> ARC_STATUS;
-    pub fn ArcRead(file_id: ULONG, buffer: PVOID, n: ULONG, count: *mut ULONG) -> ARC_STATUS;
-    pub fn ArcSeek(file_id: ULONG, position: *mut i64, seek_mode: u32) -> ARC_STATUS;
     pub fn ArcGetRelativeTime() -> ULONG;
 
     pub fn DbgPrint2(mask: ULONG, level: ULONG, file: *const CHAR, line: ULONG, fmt: *const CHAR, ...) -> ULONG;
 
-    pub fn FrLdrHeapAlloc(size: usize, tag: ULONG) -> PVOID;
     pub fn FrLdrHeapFree(p: PVOID, tag: ULONG);
     pub fn MmAllocateMemoryWithType(size: usize, mem_type: u32) -> PVOID;
     pub fn MmAllocateMemoryAtAddress(size: usize, desired: PVOID, mem_type: u32) -> PVOID;
@@ -187,10 +185,8 @@ extern "C" {
 
     pub fn memmove(dst: PVOID, src: *const c_void, n: usize) -> PVOID;
     pub fn memset(dst: PVOID, c: i32, n: usize) -> PVOID;
-    pub fn strchr(s: *const CHAR, c: i32) -> *mut CHAR;
     pub fn strrchr(s: *const CHAR, c: i32) -> *mut CHAR;
     pub fn strcmp(a: *const CHAR, b: *const CHAR) -> i32;
-    pub fn strlen(s: *const CHAR) -> usize;
     pub fn toupper(c: i32) -> i32;
 }
 

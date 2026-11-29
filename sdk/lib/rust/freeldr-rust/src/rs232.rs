@@ -8,12 +8,7 @@ const CP_GET_SUCCESS: u16 = 0;
 
 extern "system" {
     fn CpDoesPortExist(Address: PUCHAR) -> BOOLEAN;
-    fn CpGetByte(P: PCPPORT, B: *mut u8, Wait: u8, Poll: u8) -> u16;
     fn CpPutByte(P: PCPPORT, B: u8);
-    fn CpInitialize(PortInformation: PCPPORT, Address: PUCHAR, BaudRate: ULONG) -> NTSTATUS;
-}
-unsafe extern "C" {
-    fn UlongToPtr(ul: ULONG) -> PUCHAR;
 }
 
 // rs232.c file-statics (rustconv dropped; i386 COM bases).
@@ -44,8 +39,8 @@ pub unsafe extern "C" fn Rs232PortInitialize(
     if ComPort == 0 {
         ComPort = MAX_COM_PORTS;
         while ComPort > 0 {
-            if CpDoesPortExist(UlongToPtr(BaseArray[ComPort as usize])) != 0 {
-                Address = UlongToPtr(BaseArray[ComPort as usize]);
+            if CpDoesPortExist((UlongToPtr(BaseArray[ComPort as usize]) as PUCHAR)) != 0 {
+                Address = (UlongToPtr(BaseArray[ComPort as usize]) as PUCHAR);
                 break;
             }
             ComPort -= 1;
@@ -54,16 +49,16 @@ pub unsafe extern "C" fn Rs232PortInitialize(
             return 0u8;
         }
     } else if ComPort <= MAX_COM_PORTS {
-        if CpDoesPortExist(UlongToPtr(BaseArray[ComPort as usize])) != 0 {
-            Address = UlongToPtr(BaseArray[ComPort as usize]);
+        if CpDoesPortExist((UlongToPtr(BaseArray[ComPort as usize]) as PUCHAR)) != 0 {
+            Address = (UlongToPtr(BaseArray[ComPort as usize]) as PUCHAR);
         } else {
             return 0u8;
         }
     } else if ComPort <= 0xfff8 {
         // Not a COM number but an I/O-port base (DEBUGPORT=COM:0x5000, or the
         // UART an ACPI SPCR describes): no legacy board has one there to guess.
-        if CpDoesPortExist(UlongToPtr(ComPort)) != 0 {
-            Address = UlongToPtr(ComPort);
+        if CpDoesPortExist(UlongToPtr(ComPort).cast()) != 0 {
+            Address = UlongToPtr(ComPort).cast();
         } else {
             return 0u8;
         }

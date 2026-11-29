@@ -2,6 +2,7 @@
 #[allow(dead_code, non_upper_case_globals)] const DbgDefaultChannel: u32 = crate::frldr::DPRINT_INIFILE; // parse.c: DBG_DEFAULT_CHANNEL(INIFILE)
 use ntkrnl_sys::base::*;
 use core::ffi::c_void;
+use crate::frldr::{strlen};
 use crate::frldr::{
     INI_SECTION, _INI_SECTION, PINI_SECTION,
     INI_SECTION_ITEM, _INI_SECTION_ITEM, PINI_SECTION_ITEM,
@@ -10,9 +11,6 @@ use crate::frldr::{
     IniFileSectionCount, IniFileSettingCount, FrLdrTempAlloc, FrLdrTempFree,
 };
 
-extern "C" {
-    fn strlen(s: *const i8) -> usize;
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn IniParseFile(IniFileData: PCHAR, IniFileSize: ULONG) -> BOOLEAN {

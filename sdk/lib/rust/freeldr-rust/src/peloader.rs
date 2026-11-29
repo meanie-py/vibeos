@@ -913,7 +913,7 @@ pub unsafe extern "C" fn PeLdrLoadImageEx(
 
         if SizeOfRawData != 0 {
             Position.QuadPart = (*SectionHeader).PointerToRawData as i64;
-            Status = ArcSeek(FileId, &mut Position as *mut _ as *mut i64, SeekAbsolute);
+            Status = ArcSeek(FileId, &mut Position as *mut _ as *mut ntkrnl_sys::ddk::LARGE_INTEGER, SeekAbsolute);
 
             TRACE!("SH->VA: 0x%X\n", (*SectionHeader).VirtualAddress);
 

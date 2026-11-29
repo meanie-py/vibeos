@@ -6,11 +6,7 @@ use ntkrnl_sys::ddk::{PCSTR};
 use core::ffi::c_void;
 
 extern "C" {
-    fn strlen(s: *const i8) -> usize;
-    fn RtlStringCbPrintfA(pszDest: PCHAR, cbDest: usize, pszFormat: PCHAR, ...) -> NTSTATUS;
-    fn UiDrawText(X: ULONG, Y: ULONG, Text: PCHAR, Attr: UCHAR);
     fn MachConsKbHit() -> BOOLEAN;
-    fn MachConsGetCh() -> ULONG;
     fn VideoCopyOffScreenBufferToVRAM();
     fn UiDrawBackdrop(Height: ULONG);
     fn UiGetScreenHeight() -> ULONG;
@@ -50,9 +46,9 @@ pub unsafe extern "C" fn TuiDisplayMenu(
     }
 
     if MenuTimeOut == 0 && KeyPressFilter.is_some() && MachConsKbHit() != 0 {
-        KeyPress = MachConsGetCh();
+        KeyPress = MachConsGetCh() as ULONG;
         if KeyPress == KEY_EXTENDED {
-            KeyPress = MachConsGetCh();
+            KeyPress = MachConsGetCh() as ULONG;
         }
 
         if KeyPressFilter.unwrap()(KeyPress, DefaultMenuItem, Context) != 0 {
@@ -390,9 +386,9 @@ unsafe extern "C" fn TuiProcessMenuKeyboardEvent(
         TuiDrawMenuTimeout(MenuInfo);
     }
 
-    KeyEvent = MachConsGetCh();
+    KeyEvent = MachConsGetCh() as ULONG;
     if KeyEvent == KEY_EXTENDED {
-        KeyEvent = MachConsGetCh();
+        KeyEvent = MachConsGetCh() as ULONG;
     }
 
     if !KeyPressFilter.is_none() &&

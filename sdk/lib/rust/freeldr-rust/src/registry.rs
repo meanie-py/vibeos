@@ -114,18 +114,13 @@ unsafe fn HvReleaseCell(Hive: PHHIVE, Cell: HCELL_INDEX) {
 }
 
 extern "C" {
-    fn FrLdrHeapAlloc(Size: usize, Tag: u32) -> *mut core::ffi::c_void;
     fn FrLdrHeapFree(ptr: PVOID, flags: ULONG);
     fn FrLdrTempAlloc(Size: usize, Tag: u32) -> *mut core::ffi::c_void;
     fn FrLdrTempFree(ptr: *mut core::ffi::c_void, Tag: u32);
     fn ArcClose(FileId: u32) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: u32, FileInformation: *mut FILEINFORMATION) -> ARC_STATUS;
-    fn ArcOpen(Path: PCSTR, OpenMode: u32, FileId: *mut u32) -> ARC_STATUS;
-    fn ArcRead(FileId: u32, Buffer: *mut core::ffi::c_void, Length: u32, Count: *mut u32) -> ARC_STATUS;
-    fn ArcSeek(FileId: u32, Position: *mut LARGE_INTEGER, SeekMode: u32) -> ARC_STATUS;
     fn MmAllocateMemoryWithType(MemorySize: usize, MemoryType: u32) -> *mut core::ffi::c_void;
     fn PaToVa(Pa: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
-    fn RtlStringCbCatA(pszDest: *mut u8, cbDest: usize, pszSrc: PCSTR) -> i32;
     fn VaToPa(va: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
 }
 // cmlib.h: CMAPI == NTAPI (stdcall on i386) → extern "system".
@@ -252,9 +247,9 @@ unsafe fn RegLoadHiveLog(
     let LogDataPhysical: *mut core::ffi::c_void;
 
     RtlStringCbCopyA(LogPath.as_mut_ptr() as *mut i8 , core::mem::size_of_val(&LogPath), DirectoryPath);
-    RtlStringCbCatA(LogPath.as_mut_ptr(), core::mem::size_of_val(&LogPath), LogName);
+    RtlStringCbCatA(LogPath.as_mut_ptr().cast(), core::mem::size_of_val(&LogPath), LogName);
 
-    Status = ArcOpen(LogPath.as_ptr() as PCSTR, OpenReadOnly, &mut LogId);
+    Status = ArcOpen(LogPath.as_ptr() as PCHAR, OpenReadOnly, &mut LogId);
     if Status != ESUCCESS {
         ERR!("Failed to open %s (ARC code %lu)\n", (LogName) as usize, (Status) as usize);
         return 0u8;
@@ -322,7 +317,7 @@ unsafe fn RegRecoverHeaderHive(
     const HSECTOR_SIZE: u32 = 512;
 
     RtlStringCbCopyA(FullLogFileName.as_mut_ptr() as *mut i8 , core::mem::size_of_val(&FullLogFileName), LogName);
-    RtlStringCbCatA(FullLogFileName.as_mut_ptr(), core::mem::size_of_val(&FullLogFileName), b".LOG\0".as_ptr() as *const i8 );
+    RtlStringCbCatA(FullLogFileName.as_mut_ptr().cast(), core::mem::size_of_val(&FullLogFileName), b".LOG\0".as_ptr() as *const i8 );
     Success = RegLoadHiveLog(DirectoryPath, 0, FullLogFileName.as_ptr() as *const i8 , &mut LogData);
     if Success == 0 {
         ERR!("Failed to read the hive log\n");
@@ -364,7 +359,7 @@ unsafe fn RegRecoverDataHive(
     let HiveBaseBlock: PHBASE_BLOCK;
 
     RtlStringCbCopyA(FullLogFileName.as_mut_ptr() as *mut i8 , 260, LogName);
-    RtlStringCbCatA(FullLogFileName.as_mut_ptr(), 260, b".LOG\0".as_ptr() as *const i8 );
+    RtlStringCbCatA(FullLogFileName.as_mut_ptr().cast(), 260, b".LOG\0".as_ptr() as *const i8 );
     Success = RegLoadHiveLog(DirectoryPath, 4096, FullLogFileName.as_ptr() as *const i8 , &mut LogData);
     if Success == 0 {
         ERR!("Failed to read the hive log\n");

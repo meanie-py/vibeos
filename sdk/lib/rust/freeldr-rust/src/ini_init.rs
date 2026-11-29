@@ -4,6 +4,8 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{ARC_STATUS, FILEINFORMATION};
 use crate::frldr::{TAG_INI_FILE, FrLdrTempAlloc, FrLdrTempFree};
 use core::ffi::c_void;
+use crate::frldr::{ArcRead};
+use crate::frldr::{FrLdrGetBootPath};
 
 const ESUCCESS: ARC_STATUS = 0;
 #[allow(non_upper_case_globals)]
@@ -13,14 +15,12 @@ extern "C" {
     fn FsOpenFile(FileName: *const i8, DeviceName: *const i8, OpenMode: u32, FileId: *mut u32) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: u32, Info: *mut FILEINFORMATION) -> ARC_STATUS;
     fn ArcClose(FileId: u32) -> ARC_STATUS;
-    fn ArcRead(FileId: u32, Buffer: *mut c_void, N: u32, Count: *mut u32) -> ARC_STATUS;
     fn UiMessageBoxCritical(Message: *const i8);
     fn IniParseFile(IniFileData: *const i8, IniFileSize: u32) -> u8;
     // C: `CCHAR FrLdrBootPath[MAX_PATH]` — an ARRAY whose name decays to a
     // pointer at use sites. Declaring it `*const i8` in Rust would create a
     // pointer-shaped SLOT at the symbol's address and read the first 4 bytes
     // of the path string as a pointer (silent garbage). Use the accessor.
-    fn FrLdrGetBootPath() -> *const i8;
 }
 
 #[no_mangle]

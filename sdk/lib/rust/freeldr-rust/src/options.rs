@@ -5,24 +5,7 @@ use core::ffi::c_void;
 use crate::oslist::OperatingSystemItem;
 
 extern "C" {
-    fn DbgPrint(fmt: *const i8, ...) -> i32;
-    fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
-    fn strcat(dest: *mut i8, src: *const i8) -> *mut i8;
-    // ui.h: VOID UiDrawText(ULONG X, ULONG Y, PCSTR Text, UCHAR Attr);
-    fn UiDrawText(x: ULONG, y: ULONG, text: PCSTR, attr: UCHAR);
     // ui.rs / noui.rs co-located fns — declared `pub extern "C"`.
-    fn UiDisplayMenu(
-        MenuHeader: PCSTR,
-        MenuFooter: PCSTR,
-        MenuItemList: *const PCSTR,
-        MenuItemCount: ULONG,
-        DefaultMenuItem: ULONG,
-        MenuTimeOut: LONG,
-        SelectedMenuItem: PULONG,
-        CanEscape: BOOLEAN,
-        KeyPressFilter: *mut c_void,
-        Context: PVOID,
-    ) -> BOOLEAN;
     fn UiDrawBackdrop(DrawHeight: ULONG);
     fn UiEditBox(MessageText: PCSTR, EditTextBuffer: PCHAR, Length: ULONG) -> BOOLEAN;
     fn UiGetScreenHeight() -> ULONG;
@@ -92,13 +75,13 @@ pub unsafe extern "C" fn DoOptionsMenu(OperatingSystem: *mut OperatingSystemItem
     if UiDisplayMenu(
         b"Select an option:\0".as_ptr() as PCSTR,
         core::ptr::null(),
-        OptionsMenuList.0.as_ptr(),
+        OptionsMenuList.0.as_ptr().cast_mut(),
         (core::mem::size_of_val(&OptionsMenuList.0) / core::mem::size_of::<PCSTR>()) as ULONG,
         11,
         -1 as LONG,
         &mut SelectedMenuItem,
         1u8,
-        core::ptr::null_mut(),
+        None,
         core::ptr::null_mut(),
     ) == 0
     {

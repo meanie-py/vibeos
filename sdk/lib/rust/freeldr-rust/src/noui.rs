@@ -5,11 +5,6 @@ use crate::ui::{UiStatusBarFgColor, UiStatusBarBgColor, UiBackdropFgColor, UiBac
 use ntkrnl_sys::ddk::{PCSTR};
 use core::ffi::c_void;
 
-extern "C" {
-    fn printf(fmt: *const i8, ...) -> i32;
-    fn strlen(s: *const i8) -> usize;
-    fn MachConsGetCh();
-}
 
 #[no_mangle]
 pub unsafe extern "C" fn NoUiInitialize() -> u8 {

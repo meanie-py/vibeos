@@ -14,12 +14,10 @@ pub use ntkrnl_sys::ddk::_TYPE_OF_MEMORY_LoaderSpecialMemory as LoaderSpecialMem
 extern "C" {
     fn AddMemoryDescriptor( MemoryMap: PFREELDR_MEMORY_DESCRIPTOR, MaxCount: ULONG, BasePage: PFN_NUMBER, PageCount: PFN_NUMBER, MemoryType: TYPE_OF_MEMORY, ) -> ULONG;
     fn INT386_SUCCESS(regs: REGS) -> BOOLEAN;
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
     fn MmGetSystemMemoryMapTypeString(MemoryType: TYPE_OF_MEMORY) -> PCHAR;
     fn READ_PORT_UCHAR(Port: PUCHAR) -> UCHAR;
     fn WRITE_PORT_UCHAR(Port: PUCHAR, Value: UCHAR);
     // debug.h DECLSPEC_NORETURN cdecl variadic.
-    fn FrLdrBugCheckWithMessage(BugCode: ULONG, File: PCHAR, Line: ULONG, Format: PCHAR, ...);
     // disk.h external freeldr global (defined in disk C).
     static mut DiskReadBufferSize: SIZE_T;
 }

@@ -9,14 +9,10 @@ pub use ntkrnl_sys::ddk::_OPENMODE_OpenReadOnly as OpenReadOnly;
 extern "C" {
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
     fn memset(s: *mut core::ffi::c_void, c: i32, n: usize) -> *mut core::ffi::c_void;
-    fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
-    fn strlen(s: *const i8) -> usize;
     fn atoi(s: *const i8) -> i32;
     fn isspace(c: i32) -> i32;
     fn ArcClose(FileId: ULONG) -> ARC_STATUS;
     fn ArcGetFileInformation(FileId: ULONG, Information: *mut FILEINFORMATION) -> ARC_STATUS;
-    fn ArcOpen(FileName: PSTR, OpenMode: ULONG, FileId: *mut ULONG) -> ARC_STATUS;
-    fn ArcRead(FileId: ULONG, Buffer: *mut core::ffi::c_void, Length: ULONG, Count: *mut ULONG) -> ARC_STATUS;
 }
 
 // ---- rustconv dropped file-local content from inffile.c / inffile.h, restored faithfully ----

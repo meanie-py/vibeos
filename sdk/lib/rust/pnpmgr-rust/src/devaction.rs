@@ -2302,7 +2302,7 @@ unsafe fn IopRemoveDevice(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
 }
 
 /// The Enum key's ConfigFlags, or 0 when it has none.
-unsafe fn config_flags(InstanceKey: HANDLE) -> ULONG {
+pub(crate) unsafe fn config_flags(InstanceKey: HANDLE) -> ULONG {
     let mut kvInfo: PKEY_VALUE_FULL_INFORMATION = core::ptr::null_mut();
     let mut flags: ULONG = 0;
     if IopGetRegistryValue(InstanceKey, w!("ConfigFlags").as_ptr() as PWSTR, &mut kvInfo) >= 0 {

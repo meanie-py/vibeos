@@ -2765,8 +2765,8 @@ pub unsafe extern "system" fn CmpSetVersionData() {
         #[cfg(not(feature = "smp"))] { w!("Uniprocessor").as_ptr() }
     };
     let build_kind: *const u16 = {
-        #[cfg(DBG)] { w!("Checked").as_ptr() }
-        #[cfg(not(DBG))] { w!("Free").as_ptr() }
+        #[cfg(feature = "dbg")] { w!("Checked").as_ptr() }
+        #[cfg(not(feature = "dbg"))] { w!("Free").as_ptr() }
     };
     crate::rtl_string_cb_printf_w!(
         Buffer.as_mut_ptr(),
