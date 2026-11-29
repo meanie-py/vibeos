@@ -62,8 +62,10 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 - **netcfgx upstream re-port: done in the lane, landing.** tcpipconf_notify.c re-translated
   (owner-approved, Haiku 5.5, $0.22), the other four drifted TUs hand-ported, island
   regenerated (now also from netcfgn_undoc.h). rust-port-status's netcfgx row has the detail.
-  Owed: the 88 ERR/FIXME prints the 2026-08 flip dropped in installer/netinstall/propertypage
-  (scan_dropped_prints baseline rows); the crate's prelude now has ERR!/FIXME! for them.
+  The 88 ERR/FIXME prints the 2026-08 flip dropped (installer/netinstall/propertypage) are
+  restored. Lesson for the next print restore: pairing C error exits with Rust exits by
+  position or by guard shape misplaces prints wherever the Rust inlined a `goto` cleanup tail,
+  so check every insertion against the C by its ENCLOSING guard before trusting it.
 - **dhcpcsvc ApiCriticalSection deadlock: recurred 2026-11-28 with the network ON** (rpi-bringup
   20261128-213554-c48sVt, owner tid 0xAC through 19 timeouts). The diagnostic is on its way to
   master (11374ae095b): a waiter stalled 30s prints "DHCPCSVC: ApiLock stalled ... held by tid
