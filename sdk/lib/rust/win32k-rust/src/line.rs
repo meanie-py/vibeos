@@ -7,7 +7,7 @@ use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
-#[inline(always)] unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) { core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n); }
+#[inline(always)] unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) { core::ptr::copy(src as *const u8, dst as *mut u8, n); }
 
 // CRT (cdecl); GDI_Bezier is a real cdecl fn (bezier.c → bezier.rs).
 extern "C" {

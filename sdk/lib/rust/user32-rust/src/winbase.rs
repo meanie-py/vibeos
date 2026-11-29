@@ -106,7 +106,7 @@ pub fn NT_SUCCESS(status: NTSTATUS) -> bool {
 
 #[inline]
 pub unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 #[inline]

@@ -293,7 +293,7 @@ pub unsafe fn ZeroMemory<T>(dst: *mut T, len: usize) {
 }
 #[inline]
 pub unsafe fn CopyMemory<T, U>(dst: *mut T, src: *const U, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len)
+    core::ptr::copy(src as *const u8, dst as *mut u8, len)
 }
 
 // ---------------------------------------------------------------------------

@@ -39,7 +39,7 @@ unsafe fn InsertHeadList(lh: PLIST_ENTRY, entry: PLIST_ENTRY) {
 }
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 // ASSERT_DC_PREPARED (dc.h): NT_ASSERT(pdc->fs & DC_PREPARED).
 #[inline(always)]

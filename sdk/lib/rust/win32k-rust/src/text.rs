@@ -78,7 +78,7 @@ use ntkrnl_sys::base::STATUS_SUCCESS;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 #[inline(always)] fn min<T: Ord>(a: T, b: T) -> T { if a < b { a } else { b } }
-#[inline(always)] unsafe fn RtlCopyMemory(d: *mut core::ffi::c_void, s: *const core::ffi::c_void, n: usize) { core::ptr::copy_nonoverlapping(s as *const u8, d as *mut u8, n); }
+#[inline(always)] unsafe fn RtlCopyMemory(d: *mut core::ffi::c_void, s: *const core::ffi::c_void, n: usize) { core::ptr::copy(s as *const u8, d as *mut u8, n); }
 #[inline(always)] unsafe fn RtlZeroMemory(d: *mut core::ffi::c_void, n: usize) { core::ptr::write_bytes(d as *mut u8, 0, n); }
 #[inline(always)] unsafe fn wcslen(s: *const u16) -> usize { let mut n = 0usize; while *s.add(n) != 0 { n += 1; } n }
 

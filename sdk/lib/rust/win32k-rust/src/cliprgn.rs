@@ -52,7 +52,7 @@ unsafe fn IntSysCreateRectpRgnIndirect(prc: *const RECTL) -> PREGION {
 fn GDI_HANDLE_GET_INDEX(h: HANDLE) -> u32 { (h as usize as u32) & GDI_HANDLE_INDEX_MASK }
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 #[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(s as *const u8, d as *mut u8, n);
+    core::ptr::copy(s as *const u8, d as *mut u8, n);
 }
 // ERR(...) debug channel. NOT a no-op: win32k's ERR is unconditional upstream,
 // and both call sites report a failed region allocation that the code then

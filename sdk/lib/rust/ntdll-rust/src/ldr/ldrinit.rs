@@ -156,7 +156,7 @@ unsafe fn RtlZeroMemory(dest: PVOID, length: usize) {
 }
 #[inline]
 unsafe fn RtlCopyMemory(dest: PVOID, src: *const c_void, length: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dest as *mut u8, length);
+    core::ptr::copy(src as *const u8, dest as *mut u8, length);
 }
 
 // Interlocked intrinsics (not in the ntdll-sys surface). LONG-keyed.

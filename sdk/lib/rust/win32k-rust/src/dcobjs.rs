@@ -20,7 +20,7 @@ extern "system" {
 const TAG_DC: u32 = 0x31616c47;
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 #[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(s as *const u8, d as *mut u8, n);
+    core::ptr::copy(s as *const u8, d as *mut u8, n);
 }
 // GDI object share/lock macros (surface.h/palette.h/path.h/text.h) — inline.
 #[inline(always)] unsafe fn LFONT_ShareUnlockFont(p: PLFONT) { GDIOBJ_vDereferenceObject(p as POBJ); }

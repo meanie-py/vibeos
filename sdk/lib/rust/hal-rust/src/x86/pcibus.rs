@@ -358,7 +358,7 @@ unsafe fn KeAcquireSpinLockAtDpcLevel(_spin_lock: *mut KSPIN_LOCK) {}
 // active slot — buffers are distinct globals).
 #[inline(always)]
 unsafe fn RtlCopyMemory(Destination: PVOID, Source: PVOID, Length: usize) {
-    core::ptr::copy_nonoverlapping(Source as *const u8, Destination as *mut u8, Length);
+    core::ptr::copy(Source as *const u8, Destination as *mut u8, Length);
 }
 
 // RtlZeroMemory is a #define memset macro in C — translate to write_bytes.

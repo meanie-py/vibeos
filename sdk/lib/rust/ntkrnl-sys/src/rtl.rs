@@ -53,7 +53,7 @@ pub use crate::base::{
 /// Inline implementation using core::ptr::copy_nonoverlapping.
 #[inline]
 pub unsafe fn RtlCopyMemory(destination: PVOID, source: PCVOID, length: SIZE_T) {
-    core::ptr::copy_nonoverlapping(source as *const u8, destination as *mut u8, length);
+    core::ptr::copy(source as *const u8, destination as *mut u8, length);
 }
 
 /// InitializeSListHead — zero out SLIST_HEADER.

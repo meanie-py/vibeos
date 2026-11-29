@@ -1170,7 +1170,7 @@ pub unsafe extern "system" fn RtlCopyMemory(
     Source: *const c_void,
     Length: usize,
 ) {
-    core::ptr::copy_nonoverlapping(Source as *const u8, Destination as *mut u8, Length);
+    core::ptr::copy(Source as *const u8, Destination as *mut u8, Length);
 }
 
 // ---------------------------------------------------------------------------

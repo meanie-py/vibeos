@@ -3807,6 +3807,13 @@ UNCOVERED: dict[str, str] = {
         "lowered to copy_nonoverlapping must be flagged, a kept ptr::copy or a nolint must not, "
         "and neither must another module's same-named C function."
     ),
+    "scan_copy_helper_nonoverlapping": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/copy_helper_nonoverlapping.rs: an RtlCopyMemory helper "
+        "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
+        "naming it, and an ordinary function's own disjoint copy must not."
+    ),
     "scan_shadowed_c_define": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
