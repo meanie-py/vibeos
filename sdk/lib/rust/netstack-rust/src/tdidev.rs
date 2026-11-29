@@ -27,6 +27,7 @@ const STATUS_SUCCESS: NTSTATUS = 0;
 const STATUS_NOT_IMPLEMENTED: NTSTATUS = 0xC000_0002u32 as NTSTATUS;
 const STATUS_OBJECT_NAME_COLLISION: NTSTATUS = 0xC000_0035u32 as NTSTATUS;
 const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000_000Du32 as NTSTATUS;
+const STATUS_BUFFER_TOO_SMALL: NTSTATUS = 0xC000_0023u32 as NTSTATUS;
 
 const FILE_DEVICE_NETWORK: u32 = 0x0000_0012;
 
@@ -839,6 +840,20 @@ unsafe fn handle_tdi(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
                 if va == 0 {
                     complete_now(irp, STATUS_INVALID_PARAMETER, 0);
                     return STATUS_INVALID_PARAMETER;
+                }
+                // Answer inline when the worker has published this object's endpoint, as
+                // tcpip does; AFD waits for this under its FCB lock (tditrans, "getsockname
+                // without the worker").
+                if let Some((ip, port)) = tditrans::published_endpoint(id) {
+                    let info = tdi::TdiAddressInfo::new(ip, port);
+                    let need = core::mem::size_of::<tdi::TdiAddressInfo>();
+                    if mdl_len(irp) < need {
+                        complete_now(irp, STATUS_BUFFER_TOO_SMALL, 0);
+                        return STATUS_BUFFER_TOO_SMALL;
+                    }
+                    core::ptr::copy_nonoverlapping(&info as *const _ as *const u8, va as *mut u8, need);
+                    complete_now(irp, STATUS_SUCCESS, need);
+                    return STATUS_SUCCESS;
                 }
                 IoMarkIrpPending(irp);
                 if tditrans::pend(irp) {

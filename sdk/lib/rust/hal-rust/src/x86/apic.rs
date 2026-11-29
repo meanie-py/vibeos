@@ -760,19 +760,25 @@ unsafe fn apic_raise_irql(irql: KIRQL) {
 // HAL files (pic_pic.rs, usage.rs, etc.). All FASTCALL on the C side.
 // ---------------------------------------------------------------------------
 
+crate::fastcall_fn! {
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpIrqToVector(Irq: UCHAR) -> UCHAR {
+pub unsafe fn HalpIrqToVector(Irq: UCHAR) -> UCHAR {
     HalpGsivToVector[Irq as usize]
 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpVectorToIrql(Vector: UCHAR) -> KIRQL {
-    tpr_to_irql(Vector as ULONG)
 }
 
+crate::fastcall_fn! {
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpVectorToIrq(Vector: UCHAR) -> UCHAR {
+pub unsafe fn HalpVectorToIrql(Vector: UCHAR) -> KIRQL {
+    tpr_to_irql(Vector as ULONG)
+}
+}
+
+crate::fastcall_fn! {
+#[unsafe(no_mangle)]
+pub unsafe fn HalpVectorToIrq(Vector: UCHAR) -> UCHAR {
     HalpVectorToIndex[Vector as usize]
+}
 }
 
 // ---------------------------------------------------------------------------
@@ -1407,14 +1413,18 @@ pub unsafe extern "system" fn HalpInitializePICs(EnableInterrupts: BOOLEAN) {
 // Software-interrupt thunks — request/clear via APIC self-IPI.  FASTCALL.
 // ---------------------------------------------------------------------------
 
+crate::fastcall_fn! {
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalRequestSoftwareInterrupt(Irql: KIRQL) {
+pub unsafe fn HalRequestSoftwareInterrupt(Irql: KIRQL) {
     apic_request_self_interrupt(irql_to_soft_vector(Irql), APIC_TGM_EDGE as UCHAR);
 }
+}
 
+crate::fastcall_fn! {
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalClearSoftwareInterrupt(_Irql: KIRQL) {
+pub unsafe fn HalClearSoftwareInterrupt(_Irql: KIRQL) {
     // Nothing to do.
+}
 }
 
 // ---------------------------------------------------------------------------
@@ -1535,9 +1545,10 @@ pub unsafe extern "system" fn HalEndSystemInterrupt(OldIrql: KIRQL, _TrapFrame: 
 // ===========================================================================
 
 // HalpApcInterruptHandler — apic.c:556-603.  DECLSPEC_NORETURN FASTCALL.
+crate::fastcall_fn! {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpApcInterruptHandler(TrapFrame: PKTRAP_FRAME) -> ! {
+pub unsafe fn HalpApcInterruptHandler(TrapFrame: PKTRAP_FRAME) -> ! {
     KiEnterInterruptTrap(TrapFrame);
 
     let mut old_irql: KIRQL = 0;
@@ -1567,11 +1578,13 @@ pub unsafe extern "fastcall" fn HalpApcInterruptHandler(TrapFrame: PKTRAP_FRAME)
     apic_lower_irql(old_irql);
     KiEoiHelper(TrapFrame);
 }
+}
 
 // HalpDispatchInterruptHandler — apic.c:605-644.  DECLSPEC_NORETURN FASTCALL.
+crate::fastcall_fn! {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn HalpDispatchInterruptHandler(TrapFrame: PKTRAP_FRAME) -> ! {
+pub unsafe fn HalpDispatchInterruptHandler(TrapFrame: PKTRAP_FRAME) -> ! {
     KiEnterInterruptTrap(TrapFrame);
 
     let mut old_irql: KIRQL = 0;
@@ -1593,6 +1606,7 @@ pub unsafe extern "fastcall" fn HalpDispatchInterruptHandler(TrapFrame: PKTRAP_F
     apic_lower_irql(old_irql);
     KiEoiHelper(TrapFrame);
 }
+}
 
 // KeGetCurrentIrql — apic.c:824-830.  NTAPI.
 #[cfg(target_arch = "x86")]
@@ -1602,19 +1616,23 @@ pub unsafe extern "system" fn KeGetCurrentIrql() -> KIRQL {
 }
 
 // KfLowerIrql — apic.c:832-847.  FASTCALL.
+crate::fastcall_fn! {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn KfLowerIrql(OldIrql: KIRQL) {
+pub unsafe fn KfLowerIrql(OldIrql: KIRQL) {
     apic_lower_irql(OldIrql);
+}
 }
 
 // KfRaiseIrql — apic.c:849-871.  FASTCALL.  Returns the previous IRQL.
+crate::fastcall_fn! {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub unsafe extern "fastcall" fn KfRaiseIrql(NewIrql: KIRQL) -> KIRQL {
+pub unsafe fn KfRaiseIrql(NewIrql: KIRQL) -> KIRQL {
     let old_irql = apic_get_current_irql();
     apic_raise_irql(NewIrql);
     old_irql
+}
 }
 
 // KeRaiseIrqlToDpcLevel — apic.c:873-878.  NTAPI.

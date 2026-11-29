@@ -680,10 +680,6 @@ unsafe extern "C" fn PrintAdapterDescription(lpClass: PSTR) {
     }
 
     'CLEANUP: {
-        'CLEANUP: {
-            'CLEANUP: {
-                'CLEANUP: {
-                    'CLEANUP: {
                         i = 0;
                         '__forloop: loop {
                             '__body: {
@@ -839,10 +835,6 @@ unsafe extern "C" fn PrintAdapterDescription(lpClass: PSTR) {
                             }
                             i += 1;
                         }
-                    }
-                }
-            }
-        }
     }
 
     if !hBaseKey.is_null() {

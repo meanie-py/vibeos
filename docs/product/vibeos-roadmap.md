@@ -630,9 +630,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     crashing thread.
   - That stage was not meant to boot kmtest. Its media took build-arm64's payload stamp, and
     in that tree the stamp named kmtest. `mkramdisk --fex-out-dir` now stages no payloads
-    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce. rpi-bringup filed a
-    nonpaged-pool 0x19 on amd64 Chrome the same day: possibly the same corruption, not
-    checked.
+    (`82a98a13a81`), so this needs a kmtest-on-arm64 run to reproduce.
+  - Gate dir: `/tmp/vibeos-cli/20261129-054526-6rcqMg-gate-i386+amd64+arm64`
+    (`smoke-arm64-fex-a1/20261129-055218-PMLdGC-smoke-arm64/boot0/serial.log:6660`). The retry
+    (`smoke-arm64-fex-r1`, same media, `-smp 2`) ran 86 kmtest BEGINs and the ladder clean.
+  - NOT the amd64 Chrome 0x19 below. That one was fixed by `a4c156522d0` (batch 211), and batch
+    214's tree already contained the fix. It was also another shape: subtypes 3 and 5, a `Toke`
+    block overrunning into the next header, against subtype 8 here with a pointer into `.bss`.
+  - **Gate coverage gap (integrator, 2026-11-29):** no gate stage now runs the kmtest sweep on
+    arm64 at `-smp 2`. `conformance:arm64` runs all 105 tests, `IoDeviceProperty` included (653
+    pass), but its launch argv has no `-smp`, so one CPU
+    (`20261129-055045-qHAE4e-conformance-arm64/arm64_launch.json`). smoke:arm64 stages no
+    kmtest, and ladder:arm64-fex stopped doing so with `82a98a13a81`. The SMP case was visible
+    only by accident, and is invisible again until a stage runs it.
   - The gate saw it only because the ladder drain ignored the bugcheck and timed out
     (SMOKE_NO_SUMMARY, retried). Fixed by `776be2c3af4`: it now classifies BUGCHECK.
 - **arm64 FEX: every x64 guest that catches an exception jumped to pc 0 (FIXED on branch
@@ -647,6 +657,35 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   owed (merge-integrator):** the gate builds arm64 without `VIBEOS_FEX=1`, so `ladder:arm64`
   skipped and this landed green. A `ladder:arm64-fex` stage on its own `build-arm64-fex`, which
   never skips, is agreed and owed; the integrator writes it after this fix lands.
+- **arm64 SMP: BUGCHECK 0x0A in KiAcquirePrcbLock after an affinity change of a running
+  thread (OPEN; routed to smp-bringup by control-plane 2026-11-29).** 2 of 8 runs of the FEX
+  ladder plus the kmtest payload at `--smp 2` (`VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`, then
+  `smoke --arch arm64 --no-net --smp 2 --ladder`); 0 of 2 kmtest-only runs.
+  - Runs: `20261129-065203-mk18y9` (serial in boot0/; a pre-`776be2c3af4` tree, so SIGTERMed)
+    and `20261129-074738-9XaDCT` (SPECIALPOOL=* armed; it did not fire first).
+  - Both: `0x0A (0x28, 0xC, 0, KiAcquirePrcbLock+0x44)`, a near-NULL PRCB at IRQL 0xC
+    (`vibeos-cli sym --serial`). Both during `[KMTEST:BEGIN KeEvent]`, and in both the
+    crashing thread is the one in the last `[RQAFF] affinity-defer ... affinity=1 setmember=2
+    state=2`. That is the direct KiDeferredReadyThread path in ntkrnl-sys `inline/ke.rs`. No
+    backtrace; the LR is stale.
+  - Possibly related to the 0x19 entry above, whose bogus pool entry sat in ntoskrnl's `.bss`
+    where KiProcessorBlock lives. Unsupported. The 0x19 did not recur in these 10 runs.
+- **arm64 SMP: guest time stops and an x64 AV storm crawls until the VM lifetime cap (OPEN,
+  fex lane; seen once).** Gate batch 217, `ladder:arm64-fex` first pass
+  (`20261129-071451-DFiYD9`, run `smoke-arm64-fex-a1/20261129-071958-aCOJnX`, `--smp 2`);
+  the retry was green. Classified LIFETIME_EXCEEDED.
+  - Observed: fault64 rung 3b's AV storm, which is bounded by 10 s of `GetTickCount` OR 5000
+    AVs, never ended. It got through about 3764 AVs in about 25 min (2.5/s; the green retry
+    did 5000 in 4.6 s). winlogon's 30 s fault64 timeout never fired, and the periodic
+    `[CENSUS]` scan printed nothing after the storm began (last at line 4242, storm from 5344).
+  - Inferred, not checked: guest time stopped advancing while one CPU kept running the storm,
+    i.e. the CPU that ticks the clock was wedged, and the AV path waited on it. The harness
+    sampled no CPU state, so which CPU was where is unknown.
+  - Possibly the same root as the 0x0A above (same SMP, fast x64 thread churn); unsupported.
+    `[RQRUNNING] queuing a RUNNING thread` lines appear in both the hung run and the green
+    retry, so they don't separate them.
+  - What would settle it: a vCPU sample when LIFETIME_EXCEEDED fires, as payload launch
+    timeouts already get (hang-cpustate.txt).
 - **arm64: a new thread was killed as a stack overflow with its stack barely used (FIXED on
   branch wow64-amd64 2026-11-22, landing; fex lane).** apc32 rung 5 under FEX, red since
   2026-11-08. Building an exception or APC frame, KiDispatchException and KiInitializeUserApc
@@ -841,7 +880,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   stale union links. Under `--smp 4` the payload wedged on a different bug, fixed below.
 
 - **Chrome payload: the sweep never finishes after a Chrome hang; dhcpcsvc ApiCriticalSection
-  deadlock (open, found 2026-11-22, graviton lane).** Chrome's Run M sometimes leaves a
+  deadlock (FIX LANDING 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`; soak owed).**
+  Root cause: not dhcpcsvc. AFD's getsockname holds the FCB lock and waits synchronously
+  for TDI_QUERY_ADDRESS_INFO, which netstack queued to its single worker; the worker,
+  completing another IRP of that socket, blocked on the same FCB lock inside AFD's
+  completion routine, and dhcpcsvc's DHCP send (held under ApiLock) waited behind it.
+  Shown by rustconv-speedrun's ApiLock holder diagnostic (holder: dispatch thread in
+  send_discover) and netstack's new worker watchdog (`worker STALLED ... in complete IRP`,
+  run 20261129-060451-ghXo6F); ABBA identified by rustconv-speedrun. netstack now answers
+  the query in the dispatch. 0 of 2 boots since (was ~1 in 3); keep counting. History: Chrome's Run M sometimes leaves a
   thread stuck on a critical section (`[CENSUS] STUCK chrome.exe ... WrKeyedEvent`); before
   2026-11-22 the sweep's 420 s timeout dumped it, killed the tree and went on (runs
   qsFxNa, E1HUIJ: 49 sightings each, sweep `done`). Since kernel32 loads kernelbase.dll
