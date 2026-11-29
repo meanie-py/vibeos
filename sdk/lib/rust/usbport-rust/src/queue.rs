@@ -13,10 +13,11 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{IRP, IoAcquireCancelSpinLock, IoCsqRemoveNextIrp, IoMarkIrpPending, IoReleaseCancelSpinLock, IoSetCancelRoutine, LIST_ENTRY, PDEVICE_OBJECT, PIO_CSQ, PIRP, PKIRQL};
 use core::ffi::c_void;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
+use crate::usbport::{USBPORT_USBDStatusToNtStatus};
 
 extern "system" {
     fn RtlAssert( FailedAssertion: PVOID, FileName: PVOID, LineNumber: ULONG, Message: *mut CHAR, );
-    fn USBPORT_USBDStatusToNtStatus(Urb: PURB, Status: u32) -> NTSTATUS;
     fn USBPORT_CompleteTransfer(Urb: PURB, USBDStatus: USBD_STATUS);
     fn USBPORT_EndpointWorker(Endpoint: PUSBPORT_ENDPOINT, Flag: BOOLEAN) -> BOOLEAN;
     fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJECT);
@@ -27,7 +28,6 @@ extern "system" {
 extern "C" {
     fn IoGetCurrentIrpStackLocation(Irp: PIRP) -> PIO_STACK_LOCATION;
     fn URB_FROM_IRP(Irp: PIRP) -> PURB;
-    fn DbgPrint(Format: *const i8, ...) -> u32;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -775,7 +775,7 @@ pub unsafe extern "system" fn USBPORT_FlushAbortList(Endpoint: PUSBPORT_ENDPOINT
         DeviceHandle = (*Urb).__bindgen_anon_1.UrbHeader.UsbdDeviceHandle as PUSBPORT_DEVICE_HANDLE;
         InterlockedDecrement(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock));
 
-        Status = USBPORT_USBDStatusToNtStatus(Urb, USBD_STATUS_SUCCESS);
+        Status = USBPORT_USBDStatusToNtStatus(Urb, USBD_STATUS_SUCCESS as i32);
 
         // DPRINT_CORE!("USBPORT_FlushAbortList: complete Irp - %p\n", Irp);
 

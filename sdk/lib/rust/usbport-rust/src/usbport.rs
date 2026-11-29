@@ -13,6 +13,8 @@ use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{DEVICE_RELATIONS, ExQueueWorkItem, _KWAIT_REASON_Executive, IoAcquireCancelSpinLock, IoAttachDeviceToDeviceStack, IoCreateDevice, IoFreeMdl, IoGetCurrentIrpStackLocation, IoReleaseCancelSpinLock, IoSetCancelRoutine, IoSkipCurrentIrpStackLocation, KEY_VALUE_FULL_INFORMATION, KeDelayExecutionThread, KeInitializeDpc, KeInitializeEvent, KeInitializeSemaphore, KeInitializeSpinLock, KeInitializeTimer, KeInsertQueueDpc, KeQueryTimeIncrement, KeReleaseSemaphore, KeSetTimer, KeWaitForSingleObject, LARGE_INTEGER, LIST_ENTRY, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PDEVICE_RELATIONS, PDMA_ADAPTER, PDMA_OPERATIONS, PDRIVER_OBJECT, PHYSICAL_ADDRESS, PIO_STACK_LOCATION, PIRP, PKEY_VALUE_FULL_INFORMATION, PKINTERRUPT, PMDL, PRKDPC, PRKEVENT, PUNICODE_STRING, PsCreateSystemThread, PsTerminateSystemThread, _KWAIT_REASON_Suspended, ZwSetValueKey, ZwWaitForSingleObject};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::{RtlInitUnicodeString};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -36,7 +38,6 @@ macro_rules! w {
 
 extern "system" {
     fn IoOpenDeviceRegistryKey( DeviceObject: PDEVICE_OBJECT, DevInstKeyType: ULONG, DesiredAccess: ACCESS_MASK, DevInstRegKey: *mut HANDLE, ) -> NTSTATUS;
-    fn RtlInitUnicodeString(DestinationString: PUNICODE_STRING, SourceString: PCWSTR);
     fn ExAllocatePoolWithTag(PoolType: POOL_TYPE, NumberOfBytes: SIZE_T, Tag: ULONG) -> PVOID;
     fn ExFreePoolWithTag(P: PVOID, Tag: ULONG);
     fn ZwQueryValueKey( KeyHandle: HANDLE, ValueName: PUNICODE_STRING, KeyValueInformationClass: KEY_VALUE_INFORMATION_CLASS, KeyValueInformation: PVOID, Length: ULONG, ResultLength: *mut ULONG, ) -> NTSTATUS;
@@ -64,8 +65,6 @@ extern "system" {
     fn USBPORT_FlushPendingTransfers(Endpoint: PUSBPORT_ENDPOINT);
 }
 extern "C" {
-    fn DbgPrint(Format: PCSTR, ...) -> ULONG;
-    fn RtlStringCbPrintfW( pszDest: *mut u16, cbDest: usize, pszFormat: PCWSTR, ... ) -> NTSTATUS;
     fn _InterlockedCompareExchange( Destination: *mut core::ffi::c_long, Exchange: core::ffi::c_long, Comperand: core::ffi::c_long, ) -> core::ffi::c_long;
 }
 

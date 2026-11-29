@@ -185,7 +185,6 @@ extern "C" {
     fn _snprintf(buf: PCHAR, count: usize, format: PCHAR, ...) -> i32;
     fn _snwprintf(buf: PWCHAR, count: usize, format: *const u16, ...) -> i32;
     fn ExInitializeWorkItem(Item: *mut _WORK_QUEUE_ITEM, Routine: Option<unsafe extern "system" fn(PVOID)>, Context: PVOID);
-    fn CONTAINING_RECORD(ptr: PVOID, ty: PVOID, field: PVOID) -> PVOID;
 }
 extern "system" {
     // IopReadyDeviceObjects is defined in iomgr/device.rs as `extern "system"`

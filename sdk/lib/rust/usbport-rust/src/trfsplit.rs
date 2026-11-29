@@ -9,12 +9,10 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{ExFreePool, LIST_ENTRY, PDEVICE_OBJECT};
 use core::ffi::c_void;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 extern "system" {
     fn USBPORT_DoneTransfer(Transfer: PUSBPORT_TRANSFER);
-}
-extern "C" {
-    fn DbgPrint(Format: PCSTR, ...) -> ULONG;
 }
 
 // ---- file-scope preamble (translated) ----

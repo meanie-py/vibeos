@@ -230,11 +230,11 @@ unsafe fn IopCaptureWow64Iosb32(
     );
     if Latch != IoStatusBlock as usize {
         extern "C" {
-            fn DbgPrint(Format: *const i8, ...) -> u32;
+            fn DbgPrint(format: *const u8, ...) -> u32; // same spelling as irp.rs/volume.rs (clashing_extern)
         }
         DbgPrint(
-            b"[IOSB32] TEB latch %p != IOSB arg %p - ignoring (wow64.dll bug?)\n\0".as_ptr()
-                as *const i8,
+            (b"[IOSB32] TEB latch %p != IOSB arg %p - ignoring (wow64.dll bug?)\n\0".as_ptr()
+                as *const i8).cast(),
             Latch as *const core::ffi::c_void,
             IoStatusBlock,
         );

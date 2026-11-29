@@ -29,6 +29,7 @@ use crate::types::{_FUNCTIONAL_DEVICE_EXTENSION};
 use ntkrnl_sys::ddk::{CCHAR, DISK_DETECTION_INFO};
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{ExFreePool, KPROCESSOR_MODE};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -52,8 +53,6 @@ macro_rules! w {
 
 extern "C" {
     fn TracePrint(level: i32, flag: u32, format: *const i8, ...);
-    fn DbgPrint(format: *const i8, ...);
-    fn StorDebugPrint(level: i32, flags: i32, format: *const i8, ...);
 }
 #[no_mangle]
 pub unsafe extern "C" fn __int2c() {
@@ -317,7 +316,7 @@ pub unsafe extern "system" fn DiskSaveGeometryDetectInfo(
     if keyData.is_null() {
         StorDebugPrint(
             2i32,
-            (TRACE_FLAG_GENERAL as u32) as i32,
+            ((TRACE_FLAG_GENERAL as u32) as i32) as u32,
             b"DiskSaveGeometryDetectInfo: Can't allocate config data buffer\n\0" as *const u8
                 as *const i8,
         );
@@ -336,7 +335,7 @@ pub unsafe extern "system" fn DiskSaveGeometryDetectInfo(
     if !(status >= 0i32) {
         StorDebugPrint(
             2i32,
-            (TRACE_FLAG_GENERAL as u32) as i32,
+            ((TRACE_FLAG_GENERAL as u32) as i32) as u32,
             b"DiskSaveGeometryDetectInfo: Can't query configuration data (%#08lx)\n\0"
                 as *const u8 as *const i8,
         );
@@ -361,7 +360,7 @@ pub unsafe extern "system" fn DiskSaveGeometryDetectInfo(
     {
         StorDebugPrint(
             2i32,
-            (TRACE_FLAG_GENERAL as u32) as i32,
+            ((TRACE_FLAG_GENERAL as u32) as i32) as u32,
             b"DiskSaveGeometryDetectInfo: BIOS header data too small or invalid\n\0"
                 as *const u8 as *const i8,
         );
@@ -392,7 +391,7 @@ pub unsafe extern "system" fn DiskSaveGeometryDetectInfo(
     if DetectInfoList.is_null() {
         StorDebugPrint(
             2i32,
-            (TRACE_FLAG_GENERAL as u32) as i32,
+            ((TRACE_FLAG_GENERAL as u32) as i32) as u32,
             b"DiskSaveGeometryDetectInfo: Couldn't allocate %x bytes for DetectInfoList\n\0"
                 as *const u8 as *const i8,
             length,
@@ -745,7 +744,7 @@ pub unsafe extern "system" fn DiskSaveBusDetectInfo(
         }
         StorDebugPrint(
             2i32,
-            TRACE_FLAG_GENERAL,
+            TRACE_FLAG_GENERAL as u32,
             b"DiskSaveBusDetectInfo: disk entry %#x already has a signature of %#08lx and mbr checksum of %#08lx\n\0"
                 .as_ptr() as *const i8,
             DiskNumber,
@@ -769,7 +768,7 @@ pub unsafe extern "system" fn DiskSaveBusDetectInfo(
     if keyData.is_null() {
         StorDebugPrint(
             2i32,
-            TRACE_FLAG_GENERAL,
+            TRACE_FLAG_GENERAL as u32,
             b"DiskSaveBusDetectInfo: Couldn't allocate space for registry data\n\0"
                 .as_ptr() as *const i8,
         );
@@ -788,7 +787,7 @@ pub unsafe extern "system" fn DiskSaveBusDetectInfo(
     if !(status >= 0) {
         StorDebugPrint(
             2i32,
-            TRACE_FLAG_GENERAL,
+            TRACE_FLAG_GENERAL as u32,
             b"DiskSaveBusDetectInfo: Error %#08lx getting Identifier\n\0"
                 .as_ptr() as *const i8,
             status,
@@ -803,7 +802,7 @@ pub unsafe extern "system" fn DiskSaveBusDetectInfo(
     {
         StorDebugPrint(
             2i32,
-            TRACE_FLAG_GENERAL,
+            TRACE_FLAG_GENERAL as u32,
             b"DiskSaveBusDetectInfo: Saved data was invalid, not enough data in registry!\n\0"
                 .as_ptr() as *const i8,
         );
@@ -834,7 +833,7 @@ pub unsafe extern "system" fn DiskSaveBusDetectInfo(
         if !(status >= 0) {
             StorDebugPrint(
                 2i32,
-                TRACE_FLAG_GENERAL,
+                TRACE_FLAG_GENERAL as u32,
                 b"DiskSaveBusDetectInfo: Error %#08lx converting identifier %wZ into MBR xsum\n\0"
                     .as_ptr() as *const i8,
                 status,
@@ -866,7 +865,7 @@ pub unsafe extern "system" fn DiskSaveBusDetectInfo(
         if !(status >= 0) {
             StorDebugPrint(
                 2i32,
-                TRACE_FLAG_GENERAL,
+                TRACE_FLAG_GENERAL as u32,
                 b"DiskSaveBusDetectInfo: Error %#08lx converting identifier %wZ into disk signature\n\0"
                     .as_ptr() as *const i8,
                 status,
@@ -964,7 +963,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
         {
             StorDebugPrint(
                 4,
-                (TRACE_FLAG_GENERAL) as i32,
+                ((TRACE_FLAG_GENERAL) as i32) as u32,
                 b"DiskUpdateGeometry: found match for signature %#08lx\n\0".as_ptr() as *const i8,
                 (*diskData).__bindgen_anon_1.Mbr.as_ref().Signature,
             );
@@ -976,7 +975,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
         {
             StorDebugPrint(
                 4,
-                (TRACE_FLAG_GENERAL) as i32,
+                ((TRACE_FLAG_GENERAL) as i32) as u32,
                 b"DiskUpdateGeometry: found match for xsum %#08lx\n\0".as_ptr() as *const i8,
                 (*diskData).__bindgen_anon_1.Mbr.as_ref().MbrCheckSum,
             );
@@ -1001,7 +1000,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
         if length == 0 {
             StorDebugPrint(
                 4,
-                (TRACE_FLAG_GENERAL) as i32,
+                ((TRACE_FLAG_GENERAL) as i32) as u32,
                 b"DiskUpdateGeometry: H (%d) or S(%d) is zero\n\0".as_ptr() as *const i8,
                 tracksPerCylinder,
                 sectorsPerTrack,
@@ -1016,7 +1015,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
 
         StorDebugPrint(
             4,
-            (TRACE_FLAG_GENERAL) as i32,
+            ((TRACE_FLAG_GENERAL) as i32) as u32,
             b"DiskUpdateGeometry: BIOS spt %#x, #heads %#x, #cylinders %#x\n\0".as_ptr() as *const i8,
             sectorsPerTrack,
             tracksPerCylinder,
@@ -1030,7 +1029,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
     } else {
         StorDebugPrint(
             2,
-            (TRACE_FLAG_GENERAL) as i32,
+            ((TRACE_FLAG_GENERAL) as i32) as u32,
             b"DiskUpdateGeometry: no match found for signature %#08lx\n\0".as_ptr() as *const i8,
             (*diskData).__bindgen_anon_1.Mbr.as_ref().Signature,
         );
@@ -1046,14 +1045,14 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
                 (*diskData).GeometrySource = DiskGeometryFromPort;
                 StorDebugPrint(
                     4,
-                    (TRACE_FLAG_GENERAL) as i32,
+                    ((TRACE_FLAG_GENERAL) as i32) as u32,
                     b"DiskUpdateGeometry: using Port geometry for disk %#p\n\0".as_ptr() as *const i8,
                     FdoExtension,
                 );
                 if (*diskData).RealGeometry.BytesPerSector == 0 {
                     StorDebugPrint(
                         2,
-                        (TRACE_FLAG_GENERAL) as i32,
+                        ((TRACE_FLAG_GENERAL) as i32) as u32,
                         b"DiskDriverReinit: Port driver failed to set BytesPerSector in the RealGeometry\n\0"
                             .as_ptr() as *const i8,
                     );

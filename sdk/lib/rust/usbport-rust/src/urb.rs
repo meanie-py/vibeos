@@ -10,18 +10,17 @@ use ntkrnl_sys::ke::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{IoAllocateMdl, IoCsqInsertIrp, IoMarkIrpPending, MmBuildMdlForNonPagedPool, PDEVICE_OBJECT, PIRP, PMDL};
 use core::ffi::c_void;
+use crate::usbport::{USBPORT_AllocateTransfer, USBPORT_USBDStatusToNtStatus};
 
 extern "system" {
     fn USBPORT_DumpingSetupPacket(SetupPacket: PUSB_DEFAULT_PIPE_SETUP_PACKET);
     fn USBPORT_QueueTransferUrb(Urb: PURB);
-    fn USBPORT_USBDStatusToNtStatus(Urb: PURB, USBDStatus: USBD_STATUS) -> NTSTATUS;
     fn USBPORT_ValidatePipeHandle( DeviceHandle: PUSBPORT_DEVICE_HANDLE, PipeHandle: PUSBPORT_PIPE_HANDLE, ) -> u8;
     fn USBPORT_AbortEndpoint( FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT, Irp: PIRP, );
     fn USBPORT_DumpingURB(Urb: PURB);
     fn USBPORT_GetEndpointState(Endpoint: PUSBPORT_ENDPOINT) -> ULONG;
     fn USBPORT_SetEndpointState(Endpoint: PUSBPORT_ENDPOINT, EndpointState: ULONG);
     fn USBPORT_Wait(MiniPortExtension: PVOID, Milliseconds: ULONG,) -> NTSTATUS;
-    fn USBPORT_AllocateTransfer( FdoDevice: PDEVICE_OBJECT, Urb: PURB, DeviceHandle: PUSBPORT_DEVICE_HANDLE, Irp: PIRP, Transfer: *mut core::ffi::c_void, ) -> USBD_STATUS;
     fn USBPORT_ValidateDeviceHandle( FdoDevice: PDEVICE_OBJECT, DeviceHandle: PUSBPORT_DEVICE_HANDLE, ) -> BOOLEAN;
     fn USBPORT_HandleSelectConfiguration( FdoDevice: PDEVICE_OBJECT, Irp: PIRP, Urb: PURB, ) -> NTSTATUS;
     fn USBPORT_HandleSelectInterface( FdoDevice: PDEVICE_OBJECT, Irp: PIRP, Urb: PURB, ) -> NTSTATUS;

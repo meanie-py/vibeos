@@ -12,6 +12,8 @@ use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, GUID, _IO_STATUS_BLOCK, IRP, IoAc
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{DISPATCHER_HEADER, HANDLE, IO_STACK_LOCATION, KPRIORITY, KPROCESSOR_MODE, PARTITION_INFORMATION_MBR, PDRIVER_DISPATCH, PDRIVER_UNLOAD, PKEVENT, PRTL_QUERY_REGISTRY_TABLE, _DEVICE_OBJECT, _DRIVER_OBJECT, _GUID, _IRP, _LARGE_INTEGER, _LARGE_INTEGER__bindgen_ty_1, _LIST_ENTRY, _UNICODE_STRING, _PARTITION_INFORMATION_EX__bindgen_ty_1};
+use ntkrnl_sys::ddk::{RtlAssert};
+use crate::symlink::{CreateNewVolumeName, GlobalCreateSymbolicLink, GlobalDeleteSymbolicLink, IsDriveLetter};
 
 extern "C" {
     static OfflinePath: *const u16;
@@ -37,7 +39,6 @@ extern "C" {
 extern "system" {
     fn MountMgrDeviceControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS;
     fn KeGetCurrentIrql() -> KIRQL;
-    fn RtlAssert( FailedAssertion: PVOID, FileName: PVOID, LineNumber: ULONG, Message: *mut CHAR, );
     fn ExAllocatePoolWithTag(PoolType: u32, NumberOfBytes: usize, Tag: u32) -> *mut core::ffi::c_void;
     fn ExFreePoolWithTag(p: *mut core::ffi::c_void, Tag: u32);
     fn FreePool(p: *mut core::ffi::c_void);
@@ -286,7 +287,7 @@ pub unsafe extern "C" fn CreateNewDriveLetterName(
     } else if Letter != 0 {
         // Use the letter given by the caller
         *buffer.add(DosDevices.Length as usize / core::mem::size_of::<u16>()) = Letter as u16;
-        status = GlobalCreateSymbolicLink(DriveLetter, DeviceName);
+        status = GlobalCreateSymbolicLink(DriveLetter, DeviceName.cast_mut());
         if status >= 0 {
             DbgPrint(
                 c"[MNTMGR] assigned drive %c: to %wZ\n".as_ptr(),
@@ -312,7 +313,7 @@ pub unsafe extern "C" fn CreateNewDriveLetterName(
     // Try to affect a letter (up to Z, ofc) until it's possible
     while Letter <= b'Z' {
         *buffer.add(DosDevices.Length as usize / core::mem::size_of::<u16>()) = Letter as u16;
-        status = GlobalCreateSymbolicLink(DriveLetter, DeviceName);
+        status = GlobalCreateSymbolicLink(DriveLetter, DeviceName.cast_mut());
         if status >= 0 {
             DbgPrint(
                 c"[MNTMGR] assigned drive %c: to %wZ\n".as_ptr(),
@@ -3767,10 +3768,7 @@ unsafe extern "system" {
     fn _InterlockedExchange(Target: *mut i32, Value: i32) -> i32;
 }
 unsafe extern "C" {
-    fn IsDriveLetter(name: PUNICODE_STRING) -> u8;
-    fn GlobalCreateSymbolicLink(SymbolicLinkName: *mut _UNICODE_STRING, DeviceName: *const _UNICODE_STRING) -> NTSTATUS;
     fn CreateNoDriveLetterEntry(UniqueId: *mut MOUNTDEV_UNIQUE_ID);
-    fn GlobalDeleteSymbolicLink(DosName: *mut _UNICODE_STRING) -> i32;
     fn QuerySuggestedLinkName( SymbolicName: PUNICODE_STRING, SuggestedLinkName: PUNICODE_STRING, UseOnlyIfThereAreNoOtherLinks: *mut BOOLEAN, ) -> NTSTATUS;
     fn RemoveSavedLinks( DeviceExtension: PDEVICE_EXTENSION, UniqueId: PMOUNTDEV_UNIQUE_ID, ) -> PSAVED_LINK_INFORMATION;
     fn RedirectSavedLink( SavedLinkInformation: PSAVED_LINK_INFORMATION, SymLinkName: PUNICODE_STRING, TargetDeviceName: PUNICODE_STRING, ) -> BOOLEAN;
@@ -3782,7 +3780,6 @@ unsafe extern "C" {
     fn HasNoDriveLetterEntry(UniqueId: PMOUNTDEV_UNIQUE_ID) -> BOOLEAN;
     fn DeleteFromLocalDatabase(SymLinkName: PUNICODE_STRING, UniqueId: PMOUNTDEV_UNIQUE_ID);
     fn QuerySymbolicLinkNamesFromStorage( DeviceExtension: PDEVICE_EXTENSION, DeviceInformation: PDEVICE_INFORMATION, SuggestedLinkName: PUNICODE_STRING, UseOnlyIfThereAreNoOtherLinks: BOOLEAN, SymLinks: *mut PUNICODE_STRING, SymLinkCount: *mut u32, HasGuid: BOOLEAN, StableGuid: *mut GUID, ) -> NTSTATUS;
-    fn CreateNewVolumeName(VolumeName: PUNICODE_STRING, Guid: *const GUID) -> NTSTATUS;
 }
 // DriverEntry(IN PDRIVER_OBJECT DriverObject,
 //             IN PUNICODE_STRING RegistryPath)

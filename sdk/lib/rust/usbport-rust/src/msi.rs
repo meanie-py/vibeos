@@ -14,6 +14,7 @@
 
 use core::mem::size_of;
 use core::ptr::null_mut;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 use ntkrnl_sys::ddk::{
     IoOpenDeviceRegistryKey, ZwClose, ZwCreateKey, ZwOpenKey, ZwQueryValueKey, ZwSetValueKey,
@@ -38,9 +39,6 @@ macro_rules! utf16 {
     }};
 }
 
-extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 const PLUGPLAY_REGKEY_DEVICE: ULONG = 1;
 const KEY_ALL_ACCESS: ULONG = 0xF003F;
@@ -116,7 +114,7 @@ unsafe fn tripwire_value(key: &[u16]) -> Option<u32> {
 pub unsafe fn opt_in(pdo: PDEVICE_OBJECT) {
     let mut device_key: HANDLE = null_mut();
     if IoOpenDeviceRegistryKey(pdo, PLUGPLAY_REGKEY_DEVICE, KEY_ALL_ACCESS, &mut device_key) < 0 {
-        DbgPrint(b"[USBPORT] could not open the xHCI device key; line interrupt only\n\0".as_ptr());
+        DbgPrint((b"[USBPORT] could not open the xHCI device key; line interrupt only\n\0".as_ptr()).cast());
         return;
     }
     let messages = tripwire_value(utf16!("XHCI_MSI_MESSAGES")).unwrap_or(1);
@@ -130,6 +128,6 @@ pub unsafe fn opt_in(pdo: PDEVICE_OBJECT) {
     }
     ZwClose(device_key);
     if messages > 1 {
-        DbgPrint(b"[USBPORT] xHCI: asking for %u messages (tripwire)\n\0".as_ptr(), messages);
+        DbgPrint((b"[USBPORT] xHCI: asking for %u messages (tripwire)\n\0".as_ptr()).cast(), messages);
     }
 }

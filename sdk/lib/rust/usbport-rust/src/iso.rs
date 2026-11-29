@@ -5,10 +5,8 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{PDEVICE_OBJECT};
 use core::ffi::c_void;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
-extern "C" {
-    fn DbgPrint(Format: PCSTR, ...) -> u32;
-}
 
 // ---- file-scope preamble (translated) ----
 // #define NDEBUG  — function-like/empty macro, skipped

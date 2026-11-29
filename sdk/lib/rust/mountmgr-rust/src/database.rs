@@ -35,6 +35,10 @@ use ntkrnl_sys::ddk::{
     DEVICE_OBJECT, HANDLE, _UNICODE_STRING,
 };
 use core::ffi::c_void;
+use crate::mountmgr::{FindDeviceInfo};
+use crate::notify::{PostOnlineNotification};
+use crate::point::{MountMgrCreatePointWorker};
+use crate::symlink::{IsDriveLetter};
 
 // NTAPI kernel exports — extern "system" (stdcall on i386, _Name@N).
 unsafe extern "system" {
@@ -51,7 +55,6 @@ const FileReparsePointInformation: u32 = _FILE_INFORMATION_CLASS_FileReparsePoin
 const CreateFileTypeNone: u32 = _CREATE_FILE_TYPE_CreateFileTypeNone;
 
 extern "C" {
-    fn MountMgrCreatePointWorker(DeviceExtension: *mut DEVICE_EXTENSION, SymbolicString: *const _UNICODE_STRING, DeviceName: *const _UNICODE_STRING) -> u32;
     static mut Unloading: i32;
     static mut UnloadEvent: KEVENT;
     static mut SafeVolumes: _UNICODE_STRING;
@@ -688,8 +691,8 @@ pub unsafe extern "C" fn WriteUniqueIdToMaster(
     if next_entry != list_head {
         MountMgrCreatePointWorker(
             DeviceExtension,
-            &symbolic_string as *const _UNICODE_STRING,
-            &(*device_information).DeviceName as *const _UNICODE_STRING,
+            (&raw const symbolic_string).cast_mut(),
+            &raw mut (*device_information).DeviceName,
         );
     }
 
@@ -1225,7 +1228,7 @@ pub unsafe extern "system" fn ReconcileThisDatabaseWithMasterWorker(Parameter: *
         );
         Status = FindDeviceInfo(
             DeviceExtension,
-            &SymbolicName,
+            (&raw const SymbolicName).cast_mut(),
             0u8,
             &mut ListDeviceInfo,
         );
@@ -1249,7 +1252,7 @@ pub unsafe extern "system" fn ReconcileThisDatabaseWithMasterWorker(Parameter: *
             }
 
             if (*ListDeviceInfo).SkipNotifications == 0 {
-                PostOnlineNotification(DeviceExtension, &(*ListDeviceInfo).SymbolicName);
+                PostOnlineNotification(DeviceExtension, &raw mut (*ListDeviceInfo).SymbolicName);
             }
         }
         KeReleaseSemaphore(
@@ -1851,7 +1854,7 @@ pub unsafe extern "C" fn OnlineMountedVolumes(
 
         status = FindDeviceInfo(
             DeviceExtension,
-            &raw const symbolic_name as *const _UNICODE_STRING,
+            (&raw const symbolic_name).cast_mut(),
             0u8,
             &raw mut volume_device_information,
         );
@@ -1863,7 +1866,7 @@ pub unsafe extern "C" fn OnlineMountedVolumes(
         if (*DeviceInformation).SkipNotifications == 0 {
             PostOnlineNotification(
                 DeviceExtension,
-                &raw const (*volume_device_information).SymbolicName as *const _UNICODE_STRING,
+                &raw mut (*volume_device_information).SymbolicName,
             );
         }
     }
@@ -2239,7 +2242,7 @@ pub unsafe extern "system" fn DeleteDriveLetterRoutine(
     let mut RegistryEntry: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut RegistryEntry, ValueName as *const u16);
 
-    if IsDriveLetter(&RegistryEntry) != 0 {
+    if IsDriveLetter((&raw const RegistryEntry).cast_mut()) != 0 {
         RtlDeleteRegistryValue(
             RTL_REGISTRY_ABSOLUTE,
             DatabasePath as *const u16,
@@ -4387,11 +4390,6 @@ unsafe extern "system" {
     fn MOUNTMGR_IS_VOLUME_NAME(name: *const _UNICODE_STRING) -> u8; // BOOLEAN
     fn AllocatePool(NumberOfBytes: u32) -> *mut core::ffi::c_void;
     fn FreePool(P: *mut core::ffi::c_void);
-}
-unsafe extern "C" {
-    fn FindDeviceInfo( DeviceExtension: *mut DEVICE_EXTENSION, SymbolicName: *const _UNICODE_STRING, Boolean: u8, ListDeviceInfo: *mut *mut DEVICE_INFORMATION, ) -> NTSTATUS;
-    fn PostOnlineNotification( DeviceExtension: *mut DEVICE_EXTENSION, SymbolicName: *const _UNICODE_STRING, );
-    fn IsDriveLetter(SymbolicName: *const _UNICODE_STRING) -> BOOLEAN;
 }
 // DeleteNoDriveLetterEntryRoutine(IN PWSTR ValueName,
 //                                 IN ULONG ValueType,

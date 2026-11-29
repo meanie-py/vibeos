@@ -5,10 +5,8 @@ use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{PCH, PDEVICE_CAPABILITIES, RtlAssert};
 use core::ffi::c_void;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
-extern "C" {
-    fn DbgPrint(Format: *const ::core::ffi::c_char, ...) -> u32;
-}
 
 // ---- file-scope preamble (translated) ----
 // No constant declarations to emit; NDEBUG, NDEBUG_USBPORT_MINIPORT,

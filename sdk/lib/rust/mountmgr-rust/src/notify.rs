@@ -51,13 +51,14 @@ use ntkrnl_sys::ddk::{
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{DEVICE_OBJECT, DEVICE_RELATIONS, FILE_OBJECT, IO_STACK_LOCATION, KPRIORITY, KPROCESSOR_MODE, WORK_QUEUE_ITEM, _LIST_ENTRY, _UNICODE_STRING};
+use ntkrnl_sys::ddk::{RtlAssert};
+use crate::uniqueid::{MountMgrUniqueIdChangeRoutine};
 
 extern "system" {
     fn ExAllocatePoolWithTag(PoolType: u32, NumberOfBytes: usize, Tag: u32) -> *mut core::ffi::c_void;
     fn ExFreePoolWithTag(P: *mut core::ffi::c_void, Tag: u32);
     fn KeAcquireSpinLockRaiseToDpc(SpinLock: *mut KSPIN_LOCK) -> KIRQL;
     fn ExQueueWorkItem(WorkItem: *mut WORK_QUEUE_ITEM, QueueType: i32);
-    fn RtlAssert(FailedAssertion: PVOID, FileName: PVOID, LineNumber: u32, Message: *mut i8);
     fn PsGetCurrentThread() -> *mut core::ffi::c_void;
     fn AllocatePool(size: u32) -> *mut core::ffi::c_void;
     fn FreePool(p: *mut core::ffi::c_void);
@@ -590,7 +591,7 @@ pub unsafe extern "system" fn UniqueIdChangeNotifyWorker(
     let dst = &raw mut (*NewUniqueId).UniqueId as *mut u8;
     core::ptr::copy_nonoverlapping(src, dst, (*UniqueIdChange).NewUniqueIdLength as usize);
 
-    MountMgrUniqueIdChangeRoutine((*WorkItem).DeviceExtension as *mut c_void, OldUniqueId, NewUniqueId);
+    MountMgrUniqueIdChangeRoutine(((*WorkItem).DeviceExtension as *mut c_void).cast(), OldUniqueId, NewUniqueId);
     IssueUniqueIdChangeNotifyWorker(WorkItem, NewUniqueId);
 
     ExFreePoolWithTag(NewUniqueId as *mut core::ffi::c_void, 1098149453u32);
@@ -1361,7 +1362,6 @@ pub unsafe extern "C" fn IssueUniqueIdChangeNotify(
 unsafe extern "C" {
     fn MountMgrSendSyncDeviceIoCtl( ioctl: u32, device_object: PDEVICE_OBJECT, input_buffer: *mut core::ffi::c_void, input_buffer_length: u32, output_buffer: *mut core::ffi::c_void, output_buffer_length: u32, file_object: PFILE_OBJECT, ) -> NTSTATUS;
     fn ReconcileThisDatabaseWithMaster(DeviceExtension: PDEVICE_EXTENSION, DeviceInformation: PDEVICE_INFORMATION);
-    fn MountMgrUniqueIdChangeRoutine(DeviceExtension: *mut core::ffi::c_void, OldUniqueId: *mut MOUNTDEV_UNIQUE_ID, NewUniqueId: *mut MOUNTDEV_UNIQUE_ID);
 }
 // UniqueIdChangeNotifyCompletion(IN PDEVICE_OBJECT DeviceObject,
 //                                IN PIRP Irp,

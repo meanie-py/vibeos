@@ -11,6 +11,7 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PDEVICE_RELATIONS};
 use core::ffi::c_void;
+use crate::endpoint::{USBPORT_OpenPipe};
 
 extern "system" {
     fn USBPORT_FlushCancelList(Endpoint: PUSBPORT_ENDPOINT);
@@ -19,7 +20,6 @@ extern "system" {
 extern "system" {
     fn USBPORT_FindCompanionControllers(USB2FdoDevice: PDEVICE_OBJECT, IsObRefer: BOOLEAN, IsFDOsReturned: BOOLEAN,) -> PDEVICE_RELATIONS;
     fn USBPORT_AddDeviceHandle(FdoDevice: PDEVICE_OBJECT, DeviceHandle: PUSBPORT_DEVICE_HANDLE);
-    pub fn USBPORT_OpenPipe( FdoDevice: PDEVICE_OBJECT, DeviceHandle: PUSBPORT_DEVICE_HANDLE, PipeHandle: PUSBPORT_PIPE_HANDLE, UsbdStatus: PUSBD_STATUS, ) -> NTSTATUS;
     fn USBPORT_HcQueueWakeDpc(FdoDevice: PDEVICE_OBJECT);
     fn USBPORT_InvalidateEndpointHandler( FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT, Type: ULONG, );
     pub fn USBPORT_Wait(MiniPortExtension: PVOID, Milliseconds: ULONG,) -> NTSTATUS;
@@ -28,8 +28,6 @@ extern "system" {
 // ---- file-scope preamble (translated) ----
 // (no translatable declarations; NDEBUG macros are build flags)
 
-unsafe extern "C" {
-}
 
 const RH_STATUS_NO_CHANGES: RHSTATUS = 0x01;
 const RH_STATUS_SUCCESS: RHSTATUS = 0x00;

@@ -9,20 +9,19 @@ use ntkrnl_sys::ddk::{IoGetCurrentIrpStackLocation, MOUNTMGR_MOUNT_POINT, MOUNTM
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::ddk::{GUID, IO_STACK_LOCATION, IRP, _UNICODE_STRING};
+use ntkrnl_sys::ddk::{RtlEqualUnicodeString};
+use crate::notify::{PostOnlineNotification};
+use crate::symlink::{GlobalCreateSymbolicLink, GlobalDeleteSymbolicLink, IsDriveLetter};
 
 // driver-internal cdecl decls (types_*.rs authority = extern "C").
 unsafe extern "C" {
     fn QueryDeviceInformation( _: *mut _UNICODE_STRING, _: *mut _UNICODE_STRING, _: *mut *mut MOUNTDEV_UNIQUE_ID, _: *mut u8, _: *mut u8, _: *mut u8, _: *mut GUID, _: *mut u8, ) -> i32;
-    fn GlobalCreateSymbolicLink(_: *mut _UNICODE_STRING, _: *mut _UNICODE_STRING) -> i32;
-    fn GlobalDeleteSymbolicLink(_: *mut _UNICODE_STRING) -> i32;
-    fn IsDriveLetter(_: *mut _UNICODE_STRING) -> u8;
     fn HasDriveLetter(_: *mut DEVICE_INFORMATION) -> u8;
     fn DeleteRegistryDriveLetter(_: *mut MOUNTDEV_UNIQUE_ID);
     fn DeleteNoDriveLetterEntry(_: *mut MOUNTDEV_UNIQUE_ID);
     fn SendLinkCreated(_: *mut _UNICODE_STRING);
     fn MountMgrNotify(_: *mut DEVICE_EXTENSION);
     fn MountMgrNotifyNameChange(_: *mut DEVICE_EXTENSION, _: *mut _UNICODE_STRING, _: u8);
-    fn PostOnlineNotification(_: *mut DEVICE_EXTENSION, _: *mut _UNICODE_STRING);
     fn ReconcileThisDatabaseWithMaster(_: *mut DEVICE_EXTENSION, _: *mut DEVICE_INFORMATION);
 }
 
@@ -30,7 +29,6 @@ extern "system" {
     fn AllocatePool(_: u32) -> *mut core::ffi::c_void;
     fn FreePool(_: *mut core::ffi::c_void);
     fn RtlCompareMemory( Source1: *const core::ffi::c_void, Source2: *const core::ffi::c_void, Length: usize, ) -> usize;
-    fn RtlEqualUnicodeString( String1: *const _UNICODE_STRING, String2: *const _UNICODE_STRING, CaseInSensitive: BOOLEAN, ) -> BOOLEAN;
 }
 
 // ---- file-scope preamble (translated) ----

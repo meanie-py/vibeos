@@ -217,7 +217,7 @@ unsafe fn KeRaiseIrql(new_irql: KIRQL, old_irql: *mut KIRQL) {
     *old_irql = KfRaiseIrql(new_irql);
 }
 #[cfg(not(target_arch = "x86"))]
-extern "C" {
+extern "system" {
     fn KeRaiseIrql(NewIrql: KIRQL, OldIrql: *mut KIRQL);
 }
 
@@ -230,7 +230,7 @@ unsafe fn KeLowerIrql(new_irql: KIRQL) {
     KfLowerIrql(new_irql);
 }
 #[cfg(not(target_arch = "x86"))]
-extern "C" {
+extern "system" {
     fn KeLowerIrql(NewIrql: KIRQL);
 }
 
