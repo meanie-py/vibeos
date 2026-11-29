@@ -31,7 +31,7 @@
 
 #include <stdint.h>
 
-#define WOWX64_CONTRACT_VERSION 4
+#define WOWX64_CONTRACT_VERSION 5
 
 /* Register arguments of a guest system service: r10 (the stub's copy of rcx),
  * rdx, r8, r9. The rest are on the guest stack at rsp+0x28 and are read by the
@@ -131,6 +131,12 @@ typedef struct _WOWX64_HOST_SERVICES {
  *       before its own NtTerminateThread (nothing of the JIT runs after), or
  *       for another thread of the process once it has DIED. Never for a live
  *       other thread: freeing state a running JIT is using is not cleanup.
+ *   int32_t BTCpu64SuspendLocalThread(void *Thread, uint32_t *Count);  -- (v5)
+ *       Suspends another thread of this process where it holds no JIT lock:
+ *       a thread outside the JIT as it is, one inside it at its next block
+ *       start. Called before NtTerminateThread on another thread, which the
+ *       kernel otherwise ends wherever it is -- mid-compile, with a JIT lock
+ *       the rest of the process then waits on forever (apc64 rung 7).
  *   void    BTCpu64ProcessTerm(void *Process, int After, int32_t Status);  -- (v4)
  *       Brackets NtTerminateProcess(NULL), which kills every OTHER thread
  *       wherever it is -- including between a Notify* Before and its After,
