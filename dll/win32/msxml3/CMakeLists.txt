@@ -77,3 +77,5 @@ add_cargo_module(msxml3 msxml3-cargo msxml3.dll
     BODY_CRATE msxml3-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS msxml3_shims psdk ${CMAKE_CURRENT_BINARY_DIR}/msxml3_v1.tlb uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
