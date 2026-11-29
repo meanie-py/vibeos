@@ -67,13 +67,12 @@ Owed, in order:
    line's `first:`. Expect no new hits: none of the ~25 files parsed this way had one. On a fresh provision, run
    `build --arch <a> --headers-only` and then the audit once per arch; if it prints a
    generate command, run that and audit again.
-2. The shim-member audit is now a rule, `scan_dropped_shim_members` (babb247062f, 2026-11-28),
-   committed on this branch but NOT submitted: it is only fixture-tested. To prove it, wait for
-   a quiet host (`host-status`: 0 waiting, low slots), then do LINKED cold builds i386 → amd64 →
-   arm64 and run the rule per arch. Negative control: drop pcix's `.whole_c_objects`, rebuild
-   pcix, and expect `DROPPED ... usage.o`. Only then submit it.
-   The same builds serve control-plane's owed "audit earlier waves for a cell proven against a
-   stale baseline" (cargo-drive-plan.md, 11-08), which is the reason to pay for them once.
+2. ~~Shim-member audit as a rule.~~ Done 2026-11-29: `scan_dropped_shim_members`, proven on
+   linked i386 and amd64 (306 / 304 links checked; arm64 stopped mid-build to free disk for
+   batch 209). It found uxtheme's dropped buffer.o, which the cmake baseline PE demonstrably
+   carried, so that was the positive control. Not yet run on arm64. ~18 cells per arch are
+   `#NOT-LINKED`: kernel/boot cells (freeldr, kdstub, dxgthk, kernelbase), whose outputs
+   have no depfile naming the cell's objs dir. Coverage gap, owed.
 3. ~~bank_drift residue: 18 moved hashes.~~ Closed 2026-11-22, no shipping bug. Replaying the
    36 scanner.py versions committed on the buying branches (cpp-cluster, cells-wdmaud/gicv3,
    msvcrt-homebrew, rustconv-speedrun, shell32-com; blob-deduped against the 26 master
