@@ -154,6 +154,21 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )]),
         );
     }
+    // The override is smoke-side only: a build under it would stamp the other
+    // directory's media sha, and judge qemu/'s freshly mastered images against it.
+    let media_dir = a["env"][crate::arm64_media::ENV].as_str().unwrap_or("").trim();
+    if !media_dir.is_empty() && media_dir != crate::arm64_media::DEFAULT_DIR {
+        return fail(
+            host,
+            "BAD_ENV",
+            "media-dir",
+            format!(
+                "{}={media_dir:?} is set: it moves where smoke boots arm64 media from, not where build writes it",
+                crate::arm64_media::ENV
+            ),
+            json!([format!("unset {} for the build; master other media with qemu/mkramdisk.sh --fex-out-dir", crate::arm64_media::ENV)]),
+        );
+    }
     if arch == "arm64" && a["env"]["VIBEOS_FEX"] == "1" {
         let missing = fact(host, "fex_prerequisites", json!({}))?;
         if missing.as_array().is_some_and(|v| !v.is_empty()) {
