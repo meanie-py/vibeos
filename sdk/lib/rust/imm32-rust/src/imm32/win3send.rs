@@ -1240,7 +1240,9 @@ pub unsafe extern "system" fn ImmSendIMEMessageExA(hWnd: HWND, lParam: LPARAM) -
 
 #[no_mangle]
 pub unsafe extern "system" fn ImmSendIMEMessageExW(hWnd: HWND, lParam: LPARAM) -> LRESULT {
-    if cfg!(imm_win3_support) {
+    // CMake option IMM_WIN3_SUPPORT is ON; `cfg!(imm_win3_support)` named nothing, so
+    // the W export always returned 0 while ImmSendIMEMessageExA forwarded.
+    if true {
         return Imm32SendIMEMessageExAW(hWnd, lParam as HGLOBAL, (FALSE) as BOOL);
     } else {
         return 0;

@@ -373,7 +373,7 @@ pub unsafe extern "C" fn Query(mut ServiceArgs: *mut LPCTSTR, mut ArgCount: DWOR
     let mut pszServiceName: LPCTSTR = core::ptr::null();
     let mut i: DWORD;
 
-    #[cfg(scdbg)]
+    #[cfg(feature = "scdbg")]
     {
         let mut TmpArgs: *mut LPCTSTR = ServiceArgs;
         let mut TmpCnt: INT = ArgCount as INT;
@@ -402,7 +402,7 @@ pub unsafe extern "C" fn Query(mut ServiceArgs: *mut LPCTSTR, mut ArgCount: DWOR
         return (FALSE) as BOOL;
     }
 
-    #[cfg(scdbg)]
+    #[cfg(feature = "scdbg")]
     {
         _tprintf((&[0x0053, 0x0065, 0x0072, 0x0076, 0x0069, 0x0063, 0x0065, 0x0020, 0x0074, 0x0079, 0x0070, 0x0065, 0x003a, 0x0020, 0x0025, 0x006c, 0x0078, 0x000a, 0x0000u16]).as_ptr() /* _T "Service type: %lx\n" */, dwServiceType);
         _tprintf((&[0x0053, 0x0065, 0x0072, 0x0076, 0x0069, 0x0063, 0x0065, 0x0020, 0x0073, 0x0074, 0x0061, 0x0074, 0x0065, 0x003a, 0x0020, 0x0025, 0x006c, 0x0078, 0x000a, 0x0000u16]).as_ptr() /* _T "Service state: %lx\n" */, dwServiceState);
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn Query(mut ServiceArgs: *mut LPCTSTR, mut ArgCount: DWOR
             i = i.wrapping_add(1);
         }
 
-        #[cfg(scdbg)]
+        #[cfg(feature = "scdbg")]
         {
             _tprintf((&[0x006e, 0x0075, 0x006d, 0x0062, 0x0065, 0x0072, 0x0020, 0x003a, 0x0020, 0x0025, 0x006c, 0x0075, 0x000a, 0x0000u16]).as_ptr() /* _T "number : %lu\n" */, NumServices);
         }

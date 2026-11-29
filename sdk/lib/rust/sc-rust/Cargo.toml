@@ -10,6 +10,10 @@ name = "sc_rust"
 path = "src/lib.rs"
 crate-type = ["staticlib"]
 
+[features]
+# C preprocessor switch kept by the translation, OFF as in the C build we ship.
+scdbg = []
+
 [dependencies]
 strsafe-rust = { path = "../strsafe-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }

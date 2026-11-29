@@ -2158,8 +2158,7 @@ unsafe fn co_WinPosSetWindowPos(
         return 1;
     }
 
-    #[cfg(DBG)]
-    dump_winpos_flags(flags);
+    dump_winpos_flags(flags); // C `#if DBG`, and CMake builds DBG=1
 
     bPointerInWindow = IntPtInWindow(Window, (*pusi(gpsi)).ptCursor.x, (*pusi(gpsi)).ptCursor.y);
 
