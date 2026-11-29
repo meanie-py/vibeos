@@ -66,8 +66,12 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
   (-version=0x600+) both run unorm_rust::win32, Wine's length contract (estimate
   srclen*3 / *18, past 64 max(64, srclen + srclen/8); short buffer -> -needed). Host-tested
   against test_NormalizeString's overflow and estimate cases; the guest test is 0x600-only.
-  Owed: ntdll RtlNormalizeString / RtlIsNormalizedString (spec -stub at 0x600+; they belong
-  in the shared rtl crates, which ntoskrnl links too) and the IDN form 13.
+  RtlNormalizeString / RtlIsNormalizedString: DONE in ntdll_vista (rtl-vista-rust
+  normalize.rs; user mode only, so ntoskrnl does not carry the tables), forwarded from
+  ntdll below 0x600, with form 13 (IDNA: B.1/B.2 map + NFKC, no checks). Exporting it woke
+  test_IdnToNameprepUnicode's 19 RtlNormalizeString(13) checks; all pass. Owed: ntdll's
+  own 0x600+ rows are still -stub (a 0x600 build needs ntdll to link the body, or the
+  forward kept on).
 - The CompareString half of test_unicode_sorting is compiled only at 0x600; nlssort's host
   test covers it meanwhile.
 

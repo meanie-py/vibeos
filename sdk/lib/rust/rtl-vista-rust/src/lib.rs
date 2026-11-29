@@ -24,6 +24,11 @@ pub use rtl_sync::waitaddr::*;
 // (ntdll_vista.spec); the crate's other #[no_mangle] bodies are just unexported copies.
 pub use rtl_threadpool::threadpool::*;
 
+// RtlNormalizeString / RtlIsNormalizedString over unorm-rust (user mode only).
+pub mod normalize;
+// The generated nameprep tables (normalize.rs) `use crate::prelude::*`; they need nothing from it.
+mod prelude {}
+
 // Standalone staticlib (no_std) needs its own panic handler; the final
 // ntdll_vista.dll link already tolerates the sibling utf8/ntdll-rust handlers.
 #[cfg(not(test))]

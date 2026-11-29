@@ -8281,6 +8281,7 @@ dependencies = [
  "panic-common",
  "rtl-sync",
  "rtl-threadpool",
+ "unorm-rust",
 ]
 
 [[package]]
