@@ -805,6 +805,25 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   clean, Chrome's hang still occurring and recovered from (run 20261122-145506-oOy0eZ).
   Kept open on watch: those hangs were shorter than the failing ones. If it returns, the
   Deadlock line names the owner; send the run to cpp-cluster.
+  **Returned 2026-11-28, with the network on**: 2 of 4 Chrome-payload boots of tip
+  `f9737e55b37` / `3a0e9c5cbaf` (runs 20261128-213554-c48sVt, which had special pool on, and
+  20261128-225120-uPtOjN, plain), same lock `0x7FFB1049EE0` inside dhcpcsvc, 19 timeouts,
+  owner tid 0xAC / 0xC0. So `--no-net` is not a precondition. The log cannot name the holder;
+  rustconv-speedrun (for cpp-cluster) is adding ApiLock holder/call-site instrumentation.
+  Evidence: `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`.
+
+- **Chrome payload: BUGCHECK 0x19 (POOL_CORRUPTED_LIST) during sandboxed Run S (open, found
+  2026-11-28, graviton lane).** Once, in run 20261128-211030-hNd1rR: `BAD_POOL_HEADER(3,
+  0xfffffa800d991458, 0x00000101000f003e, 0x0014000000000002)`, a nonpaged free block whose
+  neighbours no longer link back (parameter 3 looks like a pool header written over a link).
+  Found at an allocation in `ObCreateObject` under `SepPerformTokenFiltering`, which is only
+  where it was DETECTED. It first appeared when sandbox step 5 let Chrome launch sandboxed
+  children (renderer/GPU: token filtering, job objects, interception thunks written into a
+  suspended child), so the corruptor is most likely in code newly reached there. Tokens and
+  their dynamic parts are paged pool, which argues against the token-label code. Did not
+  recur in 1 later plain boot; a `SPECIALPOOL=*` boot hit the dhcpcsvc deadlock above before
+  reaching Run S. Next: `SPECIALPOOL=*` again past the deadlock, or tags of the nonpaged
+  objects Run S creates.
 
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
