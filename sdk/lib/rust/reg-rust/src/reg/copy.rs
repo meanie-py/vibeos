@@ -70,7 +70,7 @@ unsafe extern "C" fn ask_overwrite_value(mut path: *mut WCHAR, mut value: *mut W
         &raw mut defval as *mut WCHAR
     };
 
-    while true {
+    loop {
         output_message(STRING_COPY_CONFIRM as ::core::ffi::c_uint, path, str);
         output_message(STRING_YESNOALL as ::core::ffi::c_uint);
 
