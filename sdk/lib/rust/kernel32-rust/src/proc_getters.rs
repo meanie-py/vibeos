@@ -659,6 +659,21 @@ pub unsafe extern "system" fn TerminateProcess(
     hProcess: HANDLE,
     uExitCode: UINT,
 ) -> BOOL {
+    // TEMP DIAG (sandbox quest, step 10): Chrome's broker kills every renderer target from
+    // its SpawnTarget failure exit with the sandbox ResultCode in r12d. Read r12 before
+    // anything here can reuse it, and print it when another process is the target.
+    #[cfg(target_arch = "x86_64")]
+    {
+        let r12: u64;
+        core::arch::asm!("mov {}, r12", out(reg) r12, options(nomem, nostack, preserves_flags));
+        if hProcess != (-1isize) as HANDLE {
+            static mut N: u32 = 0;
+            if N < 16 {
+                N += 1;
+                DbgPrint(b"[K32] TerminateProcess(other, %u) caller r12=0x%llx\n\0".as_ptr() as PCSTR, uExitCode, r12);
+            }
+        }
+    }
     /* Check if no handle was passed in */
     if hProcess.is_null() {
         /* Set error code */
