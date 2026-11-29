@@ -7308,6 +7308,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7332,6 +7333,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7363,6 +7365,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7393,6 +7396,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7419,6 +7423,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7450,6 +7455,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7481,6 +7487,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7512,6 +7519,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7545,6 +7553,7 @@
       ],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7575,6 +7584,7 @@
       "package": [],
       "include_declarations": true,
       "crates": null,
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7599,6 +7609,7 @@
       "package": [],
       "include_declarations": false,
       "crates": "fixture",
+      "update_baseline": false,
       "lint": false,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
@@ -7629,6 +7640,7 @@
       "package": [],
       "include_declarations": false,
       "crates": null,
+      "update_baseline": false,
       "lint": true,
       "fn": {
         "callable": "tests.qemu.cli.rustlints:standalone"
