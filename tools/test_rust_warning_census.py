@@ -322,6 +322,56 @@ def test_lane_actions_read_the_arch_from_the_cell_dir_and_only_this_lane(tmp_pat
         c.lane_actions(tmp_path / "store", lane)
 
 
+def test_store_hits_are_read_from_the_actions_published_diagnostics(tmp_path):
+    import json
+
+    import pytest
+
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    store = tmp_path / "store"
+    for d in ("v1/refs", "v1/actions"):
+        (store / d).mkdir(parents=True)
+    out = (
+        "/tmp/vibeos/sdk/lib/rust/target/cell-link-v1-amd64-3/"
+        "x86_64-pc-windows-gnu/release/build/b/out"
+    )
+
+    def serve(name, body, key, diagnostics):
+        consumer = f"cargo:beep-cargo|{out}|{body}|[]|true|false"
+        (store / "v1/refs" / name).write_text(
+            json.dumps({"lane": str(lane), "consumer": consumer, "action_key": key})
+        )
+        outputs = [{"name": "body.a", "role": "archive", "sha256": "0" * 64}]
+        if diagnostics is not None:
+            sha = "ab" + str(len(name)) * 62
+            blob = store / "v1/blobs/sha256" / sha[:2] / sha
+            blob.parent.mkdir(parents=True, exist_ok=True)
+            blob.write_text("".join(json.dumps(row) + "\n" for row in diagnostics))
+            outputs.append({"name": "diagnostics.jsonl", "role": "diagnostics", "sha256": sha})
+        (store / "v1/actions" / f"{key}.json").write_text(json.dumps({"outputs": outputs}))
+
+    ub = json.loads(_diag("beep-rust/src/lib.rs", 7, "static_mut_refs", "creating a reference"))
+    serve(
+        "a.json",
+        "beep-rust",
+        "k1",
+        [
+            {"unit": "beep-rust-0123456789abcdef", "messages": [ub]},
+            {"unit": "dep-rust-fedcba9876543210", "messages": []},
+        ],
+    )
+    found, n = c.store_diagnostics(lane, "amd64", {"beep-rust", "dep-rust"}, store)
+    assert n == 1
+    assert sorted(found) == ["beep-rust", "dep-rust"]  # a clean unit still counts as seen
+    assert [(s.lint, s.line) for s in found["beep-rust"]] == [("static_mut_refs", 7)]
+    assert found["dep-rust"] == []
+    # an action published before the store kept diagnostics fails loud, never "0 warnings"
+    serve("bb.json", "old-rust", "k2", None)
+    with pytest.raises(c.StoreError, match="no diagnostics record"):
+        c.store_diagnostics(lane, "amd64", {"old-rust"}, store)
+
+
 def test_check_output_counts_a_crate_only_when_cargo_compiled_it():
     import json
 

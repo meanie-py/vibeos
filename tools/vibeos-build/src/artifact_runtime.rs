@@ -916,6 +916,19 @@ fn body_build<H: RuntimeHost>(
     }
     let report = host.execute(Path::new(s(state, "broker")?), &output)?;
     let archive = PathBuf::from(report["archive"]["path"].as_str().unwrap_or(""));
+    let diagnostics = PathBuf::from(report["diagnostics"]["path"].as_str().unwrap_or(""));
+    let inside = |p: &Path| -> Result<bool> {
+        Ok(p.is_absolute()
+            && regular(p)
+            && af::resolve(p)?.starts_with(af::resolve(scratch)?)
+            && af::resolve(p)? != af::resolve(scratch)?)
+    };
+    if !inside(&diagnostics)? {
+        return Err(fail(format!(
+            "isolated worker published no diagnostics record; evidence {}",
+            output.display()
+        )));
+    }
     if report["action_key"] != expected
         || report["context"] != *context
         || report["compile_status"] != "success"
@@ -946,7 +959,18 @@ fn body_build<H: RuntimeHost>(
     let provenance = json!({"runtime_schema":SCHEMA,"source_projection_key":discovery["source_projection_key"],"worker":worker});
     builds.push(report);
     Ok(storage::BuildResult {
-        outputs: BTreeMap::from([("body.a".into(), storage::Output::archive(archive))]),
+        // The rustc diagnostics ride beside the archive, so a lane served this body still
+        // sees its warnings (rust_ub_deny, the census) without compiling it.
+        outputs: BTreeMap::from([
+            ("body.a".into(), storage::Output::archive(archive)),
+            (
+                "diagnostics.jsonl".into(),
+                storage::Output {
+                    path: diagnostics,
+                    role: "diagnostics".into(),
+                },
+            ),
+        ]),
         input_inventory: discovery["provenance"]["reads"].clone(),
         dependency_actions: vec![],
         provenance,
@@ -1172,10 +1196,14 @@ fn repair_request<H: RuntimeHost>(
     if req["profile"] != "release" || req["invocation"] != "cargo build --lib" {
         return Err(fail("repair requires a manifest staticlib release recipe"));
     }
+    let outputs = arr(manifest, "outputs")?;
+    let archives: Vec<_> = outputs.iter().filter(|o| o["role"] == "archive").collect();
     if !arr(manifest, "dependency_actions")?.is_empty()
-        || arr(manifest, "outputs")?.len() != 1
-        || manifest["outputs"][0]["name"] != "body.a"
-        || manifest["outputs"][0]["role"] != "archive"
+        || archives.len() != 1
+        || archives[0]["name"] != "body.a"
+        || outputs
+            .iter()
+            .any(|o| o["role"] != "archive" && o["role"] != "diagnostics")
     {
         return Err(fail("repair requires one standalone body archive"));
     }

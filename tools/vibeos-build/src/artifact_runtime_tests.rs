@@ -12,6 +12,7 @@ struct Control {
     changed_tool: bool,
     mismatch_prepare: bool,
     invalid_report: bool,
+    no_diagnostics: bool,
     nondeterministic: bool,
     source_edit: bool,
     edit_on_revalidation: bool,
@@ -148,12 +149,19 @@ impl RuntimeHost for FakeHost {
             }
         );
         fs::write(&archive, payload)?;
+        let diagnostics = out.join("diagnostics.jsonl");
+        if !c.no_diagnostics {
+            fs::write(
+                &diagnostics,
+                "{\"unit\":\"a-0000000000000000\",\"messages\":[]}\n",
+            )?;
+        }
         if c.source_edit {
             fs::write(self.source(), "changed while compiling")?;
             c.source_edit = false;
         }
         Ok(
-            json!({"action_key":prepared["action_key"],"context":prepared["context"],"archive":{"path":archive},"compile_status":"success","lane_input_revalidation":if c.invalid_report{"changed"}else{"identical"},"toolchain_postcheck":"identical","sampled_target_peak_allocated_bytes":1234,"compile_seconds":0.25}),
+            json!({"action_key":prepared["action_key"],"context":prepared["context"],"archive":{"path":archive},"diagnostics":{"path":diagnostics},"compile_status":"success","lane_input_revalidation":if c.invalid_report{"changed"}else{"identical"},"toolchain_postcheck":"identical","sampled_target_peak_allocated_bytes":1234,"compile_seconds":0.25}),
         )
     }
     fn audit_scope(&mut self, _: &Path, _: &Path) -> Result<Value> {
@@ -383,13 +391,16 @@ fn nondeterminism_fails_without_bind_or_success_receipt() {
 }
 #[test]
 fn rejected_worker_context_report_and_compiler_never_publish() {
-    for failure in ["prepare", "report", "execute"] {
+    // "diagnostics": a worker that published no diagnostics record never publishes either:
+    // a served body without one would read as "0 warnings" to rust_ub_deny.
+    for failure in ["prepare", "report", "execute", "diagnostics"] {
         let mut h = Harness::new();
         {
             let mut c = h.host.control.borrow_mut();
             c.mismatch_prepare = failure == "prepare";
             c.invalid_report = failure == "report";
             c.fail_execute = failure == "execute";
+            c.no_diagnostics = failure == "diagnostics";
         }
         let mut s = h.open(Default::default()).unwrap();
         assert!(h.request(s.path(), "body:a").is_err(), "{failure}");
@@ -670,7 +681,9 @@ fn native_broker_command_is_compile_only_and_uses_native_executor() {
     assert_eq!(args[4], "--root");
     assert_eq!(
         args[5],
-        crate::artifact_executor::implementation_repo().to_str().unwrap()
+        crate::artifact_executor::implementation_repo()
+            .to_str()
+            .unwrap()
     );
     assert_eq!(&args[6..8], &["artifact-executor", "run"]);
     assert_eq!(args[8], output.to_str().unwrap());

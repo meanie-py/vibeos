@@ -476,6 +476,160 @@ fn merge_sites(units: &[Unit]) -> Vec<Site> {
     merged.sort_by_key(|s| (s.path.clone(), s.line, s.col));
     merged
 }
+/// The artifact store root, as vibeos-build's cargo_orchestrate and the census resolve it.
+fn store_root() -> PathBuf {
+    std::env::var_os("VIBEOS_ARTIFACT_STORE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                .join("vibeos-artifact-store")
+        })
+}
+
+/// A store-served unit's site path: a worker compiles a workspace SNAPSHOT, so an absolute
+/// span names `<staging>/.../sdk/lib/rust/<crate>/...`; map it to the lane's form.
+fn store_site_path(path: String) -> String {
+    match path.rfind("/sdk/lib/rust/") {
+        Some(i) if path.starts_with('/') => path[i + "/sdk/lib/rust/".len()..].to_string(),
+        _ => path,
+    }
+}
+
+/// The consumer OUT_DIRs this arch's CURRENT links read: every `/out/` prefix a linked
+/// output's depfile (`<pe>.d`, `<pe>.cargo.d`) names, in the canonical spelling refs use.
+fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
+    fn go(dir: &Path, out: &mut BTreeSet<String>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for p in rd.flatten().map(|e| e.path()) {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if p.is_dir() && !p.is_symlink() {
+                if name != "CMakeFiles" {
+                    go(&p, out);
+                }
+                continue;
+            }
+            let pe = name
+                .strip_suffix(".cargo.d")
+                .or_else(|| name.strip_suffix(".d"));
+            if !pe.is_some_and(|pe| pe.contains('.')) {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&p) else {
+                continue;
+            };
+            for tok in text.split_whitespace() {
+                let tok = tok.trim_end_matches(':').trim_end_matches('\\');
+                if let Some(i) = tok.find("/out/") {
+                    out.insert(tok[..i + "/out".len()].to_string());
+                }
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    go(build, &mut out);
+    out
+}
+
+/// What the store served this lane on `arch`: (sites, units, actions) from the
+/// `diagnostics.jsonl` each served action published. A body served from the store never
+/// compiles in the lane, so without this its warnings were invisible here (115 UB sites
+/// after a cold build, 2026-11-29). A ref counts when it is this lane's and its consumer
+/// OUT_DIR is one this arch's current links read: stricter than the store's GC liveness
+/// (the OUT_DIR merely exists), so a not-yet-trimmed old shard's ref cannot fail the gate.
+/// A counted ref whose action has no diagnostics record is an error, never "0 warnings".
+fn store_served(
+    lane: &Path,
+    build: &Path,
+    arch: &str,
+    store: &Path,
+) -> Result<(Vec<Site>, usize, usize), String> {
+    let linked = linked_out_dirs(build);
+    let refs = store.join("v1/refs");
+    let Ok(entries) = fs::read_dir(&refs) else {
+        return Ok((vec![], 0, 0)); // this host has no store: nothing was served
+    };
+    let lane_s = lane.to_string_lossy().into_owned();
+    let marks = [
+        format!("/cell-link-v1-{arch}-"),
+        format!("-{arch}-cargo-link/"),
+    ];
+    let mut actions: BTreeMap<String, String> = BTreeMap::new(); // key -> body
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.extension().is_none_or(|x| x != "json") {
+            continue;
+        }
+        let text = fs::read_to_string(&p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+        if !text.contains(&lane_s) {
+            continue; // cheap pre-filter: most of the fleet's refs are other lanes'
+        }
+        let r: Value =
+            serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+        if r["lane"].as_str() != Some(lane_s.as_str()) {
+            continue;
+        }
+        let consumer = r["consumer"].as_str().unwrap_or("");
+        let Some(rest) = consumer.strip_prefix("cargo:") else {
+            continue;
+        };
+        let fields: Vec<&str> = rest.split('|').collect();
+        if fields.len() < 3 || !marks.iter().any(|m| fields[1].contains(m.as_str())) {
+            continue;
+        }
+        if !linked.contains(fields[1].trim_end_matches('/')) {
+            continue; // not what this arch's current build links
+        }
+        let key = r["action_key"]
+            .as_str()
+            .ok_or_else(|| format!("store ref {} has no action_key", p.display()))?;
+        actions.insert(key.to_string(), fields[2].to_string());
+    }
+    let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
+    for (key, body) in &actions {
+        let path = store.join("v1/actions").join(format!("{key}.json"));
+        let action: Value = serde_json::from_str(
+            &fs::read_to_string(&path)
+                .map_err(|e| format!("store action {}: {e}", path.display()))?,
+        )
+        .map_err(|e| format!("store action {}: {e}", path.display()))?;
+        let record = action["outputs"]
+            .as_array()
+            .and_then(|o| o.iter().find(|o| o["role"] == "diagnostics"));
+        let Some(sha) = record.and_then(|r| r["sha256"].as_str()) else {
+            missing.push(format!("{body} (action {})", &key[..12]));
+            continue;
+        };
+        let blob = store.join("v1/blobs/sha256").join(&sha[..2]).join(sha);
+        let text = fs::read_to_string(&blob)
+            .map_err(|e| format!("store diagnostics {} for {body}: {e}", blob.display()))?;
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let row: Value = serde_json::from_str(line)
+                .map_err(|e| format!("store diagnostics {} for {body}: {e}", blob.display()))?;
+            units += 1;
+            for m in row["messages"].as_array().into_iter().flatten() {
+                if let Some(mut site) = site_of(m) {
+                    site.path = store_site_path(site.path);
+                    sites.push(site);
+                }
+            }
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} store-served bod{} carry no diagnostics record, so their warnings cannot be read \
+             (served before the store published diagnostics): {}; fix: rebuild this lane \
+             (./vibeos-cli build --arch {arch}) so the store re-publishes them",
+            missing.len(),
+            if missing.len() == 1 { "y" } else { "ies" },
+            missing.join(", ")
+        ));
+    }
+    Ok((sites, units, actions.len()))
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let packages = package_dirs(&ctx.root);
     let mut units = read_units(&ctx.build_dir, &ctx.root, &packages)?;
@@ -505,7 +659,17 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             stderr.push_str(&format!("   {arch}:{crate_name}: {why}\n"));
         }
     }
-    let sites = merge_sites(&units);
+    let mut sites = merge_sites(&units);
+    let (served, served_units, served_actions) =
+        store_served(&ctx.root, &ctx.build_dir, &arch, &store_root())?;
+    let seen: BTreeSet<_> = sites.iter().map(Site::key).collect();
+    let mut extra_sites: Vec<Site> = served
+        .into_iter()
+        .filter(|s| !seen.contains(&s.key()))
+        .collect();
+    extra_sites.sort_by_key(Site::key);
+    extra_sites.dedup_by_key(|s| s.key());
+    sites.extend(extra_sites);
     let hits: Vec<&Site> = sites.iter().filter(|s| denied(&s.lint)).collect();
     let mut stdout = String::new();
     for s in &hits {
@@ -517,7 +681,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut deny = DENIED.iter().copied().collect::<Vec<_>>();
     deny.sort();
     stderr.push_str(&format!(
-        "{} site(s) of a denied lint ({}); {} fresh unit(s) read from {} and {} cell target dir(s)\n",
+        "{} site(s) of a denied lint ({}); {} fresh unit(s) read from {} and {} cell target dir(s), \
+         {served_units} unit(s) from {served_actions} store-served bod(ies)\n",
         hits.len(),
         deny.join(", "),
         fresh.len(),
@@ -535,6 +700,86 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn a_store_served_bodys_ub_is_read_from_its_diagnostics_and_a_missing_record_fails() {
+        let root = temp();
+        let (lane, build, store) = (
+            root.join("lane"),
+            root.join("lane/build-amd64"),
+            root.join("store"),
+        );
+        for d in ["v1/refs", "v1/actions", "v1/blobs/sha256/ab"] {
+            fs::create_dir_all(store.join(d)).unwrap();
+        }
+        let out = |n: u32, c: &str| {
+            format!("/tmp/vibeos/sdk/lib/rust/target/cell-link-v1-amd64-{n}/x86_64-pc-windows-gnu/release/build/{c}-cargo-0123456789abcdef/out")
+        };
+        // the PE's depfile names files under cell 1's and cell 3's OUT_DIRs, not cell 2's
+        write(
+            &build.join("drivers/beep/beep.sys.d"),
+            &format!(
+                "drivers/beep/beep.sys: {}/objs/libmemcmp.a {}/libbody.a\n",
+                out(1, "beep"),
+                out(3, "nod")
+            ),
+        );
+        let msg = r#"{"$message_type":"diagnostic","level":"warning","message":"creating a mutable reference to mutable static","code":{"code":"static_mut_refs"},"spans":[{"is_primary":true,"file_name":"beep-rust/src/lib.rs","line_start":7,"column_start":9}]}"#;
+        let sha = format!("ab{}", "0".repeat(62));
+        write(
+            &store.join(format!("v1/blobs/sha256/ab/{sha}")),
+            &format!("{{\"unit\":\"beep-rust-1\",\"messages\":[{msg}]}}\n{{\"unit\":\"dep-2\",\"messages\":[]}}\n"),
+        );
+        let key = |c: char| c.to_string().repeat(64);
+        let action = |k: &str, with: bool| {
+            let mut outputs =
+                vec![serde_json::json!({"name":"body.a","role":"archive","sha256":"x"})];
+            if with {
+                outputs.push(serde_json::json!({"name":"diagnostics.jsonl","role":"diagnostics","sha256":sha}));
+            }
+            write(
+                &store.join(format!("v1/actions/{k}.json")),
+                &serde_json::json!({"outputs":outputs}).to_string(),
+            );
+        };
+        action(&key('a'), true);
+        action(&key('b'), true);
+        let reference = |name: &str, lane: &Path, n: u32, c: &str, k: &str| {
+            write(
+                &store.join(format!("v1/refs/{name}.json")),
+                &serde_json::json!({"lane":lane,"action_key":k,
+                    "consumer":format!("cargo:{c}-cargo|{}|{c}-rust|[]|true|false", out(n, c))})
+                .to_string(),
+            );
+        };
+        reference("served", &lane, 1, "beep", &key('a'));
+        reference("unlinked", &lane, 2, "old", &key('b')); // an old shard: not linked now
+        reference("other-lane", &root.join("elsewhere"), 1, "beep", &key('b'));
+        let (sites, units, actions) = store_served(&lane, &build, "amd64", &store).unwrap();
+        assert_eq!((units, actions), (2, 1));
+        assert_eq!(sites.len(), 1);
+        assert_eq!(
+            (sites[0].path.as_str(), sites[0].line),
+            ("beep-rust/src/lib.rs", 7)
+        );
+        assert_eq!(sites[0].lint, "static_mut_refs");
+        assert!(store_served(&lane, &build, "i386", &store)
+            .unwrap()
+            .0
+            .is_empty());
+        // a LINKED body served before diagnostics existed is an error, not "0 warnings"
+        action(&key('c'), false);
+        reference("pre-diagnostics", &lane, 3, "nod", &key('c'));
+        let err = store_served(&lane, &build, "amd64", &store).unwrap_err();
+        assert!(
+            err.contains("nod-rust") && err.contains("no diagnostics record"),
+            "{err}"
+        );
+        assert!(
+            store_site_path("/x/staging/k/snapshot/sdk/lib/rust/a/src/b.rs".into()) == "a/src/b.rs"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
     fn temp() -> PathBuf {
         // A counter, not just the clock: parallel test threads can read the same instant.
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -754,7 +999,10 @@ mod tests {
         // of another, so the pattern's trailing `-` keeps it out.
         assert_eq!(
             names,
-            ["body-storage-v1-amd64-64aded1bfa14ba8d-0-rustlib", "cell-link-v1-amd64-14"]
+            [
+                "body-storage-v1-amd64-64aded1bfa14ba8d-0-rustlib",
+                "cell-link-v1-amd64-14"
+            ]
         );
         assert!(unit_dirs(&temp(), "amd64").unwrap().is_empty());
         let _ = fs::remove_dir_all(root);
