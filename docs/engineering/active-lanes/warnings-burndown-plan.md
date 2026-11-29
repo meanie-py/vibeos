@@ -63,8 +63,23 @@ diagnostics.jsonl lands, the census needs `--cargo-recheck` on trees built befor
 
 
 
-**Next on resume:** batch 210 LANDED (25cee70023c); check batch 211's verdict, then LOGIC
-(clashing_extern 415 across 31 crates first), then NOISE by volume (unused_unsafe 511, unused_imports 455,
+**Afternoon of 2026-11-29 (batches 211/212 LANDED; classpnp + UNCLASSIFIED sent after).**
+classpnp clashing_extern 45 -> 0 (814bb937ad3; KeSetCoalescableTimer DueTime was a pointer).
+UNCLASSIFIED: 20 prelude `extern "stdcall"` blocks (unsupported off x86, future hard error)
+are `"system"`, and `rustconv port resolve` now writes "system" for an i386-island
+"stdcall" (`_portable_abi`). classpnp debug.rs asm_sub_register was a real amd64 bug:
+`lock cmpxchg [m], rcx` on an i32 compared/stored 8 bytes across the adjacent
+Initializing/Initialized LONGs (and claimed preserves_flags); now AtomicI32 everywhere.
+UNCLASSIFIED 57 -> 0 by end of day: hal's x86 FASTCALL fns use a hal `fastcall_fn!` (as
+iomgr/pnpmgr/user32/gdi32 do) and its extern blocks a cfg'd fastcall/C pair; ke-inlines'
+not(x86) block is "C". The 23 shadowed labels: imm32 win3.rs was a REAL fall-through
+(a successful IR_STRINGEX report went on to send IR_STRING and the chars too); conime
+and ipconfig were harmless stacks, collapsed. The census now ranks shadowed_label,
+asm_sub_register and unsupported_calling_conventions as LOGIC. clashing_extern left: win32k 209
+(mostly width-equal type spellings), ntoskrnl 50 (64-bit ABI-string only: every i386 copy
+is correctly cfg'd fastcall), + 21 smaller crates.
+
+**Next on resume:** check batches 216/217/218's verdicts, then LOGIC (clashing_extern, unused_assignments 371 -- C-faithful mostly, see weekend 1), then NOISE by volume (unused_unsafe 511, unused_imports 455,
 dead_code 123). Scratch tools for this weekend, in
 `~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
 externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from

@@ -147,7 +147,13 @@ unsafe extern "system" {
 // (FASTCALL — `@ObfReferenceObject@4` on i386, undecorated on amd64;
 // `extern "fastcall"` resolves correctly per-arch — matches the proven
 // legacy_halpnpdd.rs i386 decl).
+#[cfg(target_arch = "x86")]
 unsafe extern "fastcall" {
+    fn ObfReferenceObject(Object: PVOID);
+}
+// FASTCALL is the platform ABI off x86.
+#[cfg(not(target_arch = "x86"))]
+unsafe extern "C" {
     fn ObfReferenceObject(Object: PVOID);
 }
 
@@ -164,7 +170,13 @@ unsafe fn io_call_driver(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS {
     unsafe {
         // IoCallDriver -> IofCallDriver (FASTCALL — `@IofCallDriver@8` on
         // i386; `extern "fastcall"` matches legacy_halpnpdd.rs).
+        #[cfg(target_arch = "x86")]
         unsafe extern "fastcall" {
+            fn IofCallDriver(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS;
+        }
+        // FASTCALL is the platform ABI off x86.
+        #[cfg(not(target_arch = "x86"))]
+        unsafe extern "C" {
             fn IofCallDriver(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS;
         }
         IofCallDriver(device, irp)

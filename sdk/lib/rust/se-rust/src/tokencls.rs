@@ -1538,11 +1538,18 @@ pub unsafe extern "system" fn NtSetInformationToken(
                             } else {
                                 crate::integrity::write_label_sid((*entry).Sid, new_rid);
                                 ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
-                                crate::dbg_print!(
-                                    b"[SE] token integrity 0x%x -> 0x%x: label recorded, NOT ENFORCED (the access check has no no-write-up rule)\n\0",
-                                    old_rid,
-                                    new_rid
-                                );
+                                // Loud but bounded: Chrome sets Low on every sandboxed child's
+                                // tokens, over a thousand per boot, and each line costs serial time.
+                                static LABEL_SETS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+                                let n = LABEL_SETS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
+                                if n <= 8 || n % 128 == 0 {
+                                    crate::dbg_print!(
+                                        b"[SE] token integrity 0x%x -> 0x%x: label recorded, NOT ENFORCED (the access check has no no-write-up rule) [set #%u]\n\0",
+                                        old_rid,
+                                        new_rid,
+                                        n
+                                    );
+                                }
                             }
                         }
                     }

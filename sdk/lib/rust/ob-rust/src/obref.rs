@@ -7,6 +7,7 @@ use ntkrnl_sys::ps::PsGetCurrentProcess;
 use super::oblife::{ObpDeleteObject, ObpFreeObjectNameBuffer};
 use super::obname::ObpLookupObjectName;
 
+use ntkrnl_sys::ddk::KeRaiseUserException;
 use ntkrnl_sys::ddk::{
     _EPROCESS, _ETHREAD, _UNICODE_STRING,
     POBJECT_HEADER, POBJECT_TYPE, PHANDLE_TABLE,
@@ -42,6 +43,8 @@ pub const MAX_FAST_REFS: LONG = 7;
 
 extern "C" {
     static mut PsThreadType: POBJECT_TYPE;
+    /// ps-rust mitigation.rs: the process has strict handle checks on.
+    fn PsVibeStrictHandleChecks(process: PVOID) -> u8;
 }
 extern "system" {
     fn PsGetCurrentThread() -> *mut _ETHREAD;
@@ -747,8 +750,9 @@ pub unsafe extern "system" fn ObReferenceObjectByHandle(
             return STATUS_INVALID_HANDLE;
         }
     } else {
-        let handle_table = (*(PsGetCurrentProcess() as *mut _EPROCESS)).ObjectTable;
-        return ObReferenceObjectByHandleInternal(
+        let process = PsGetCurrentProcess();
+        let handle_table = (*(process as *mut _EPROCESS)).ObjectTable;
+        let status = ObReferenceObjectByHandleInternal(
             Handle,
             DesiredAccess,
             ObjectType,
@@ -757,6 +761,12 @@ pub unsafe extern "system" fn ObReferenceObjectByHandle(
             HandleInformation,
             handle_table,
         );
+        // Strict handle checks (ps-rust mitigation.rs): a user-mode reference to a handle the
+        // process does not have raises STATUS_INVALID_HANDLE in it, as on Windows.
+        if status == STATUS_INVALID_HANDLE && AccessMode != 0i8 && PsVibeStrictHandleChecks(process as PVOID) != 0 {
+            return KeRaiseUserException(STATUS_INVALID_HANDLE);
+        }
+        return status;
     }
 }
 

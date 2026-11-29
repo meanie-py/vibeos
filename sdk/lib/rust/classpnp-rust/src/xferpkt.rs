@@ -60,22 +60,16 @@ use crate::srblib::{SrbGetDataBuffer, SrbGetDataTransferLength, SrbGetSenseInfoB
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{max};
 use ntkrnl_sys::ddk::RtlAssert;
+use crate::ddk_shims::{FREE_PORT_ALLOCATED_SENSE_BUFFER_EX, PORT_ALLOCATED_SENSE_EX, SrbAssignSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetOriginalRequest, SrbSetRequestAttribute, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength};
+use crate::residual_part_b::{ClassAcquireRemoveLockEx};
 
 extern "C" {
-    fn DbgPrint(format: *const u8, ...);
     fn __int2c();
     
 }
 extern "system" {
-    fn SrbSetRequestAttribute(srb: *mut core::ffi::c_void, attribute: u8);
     fn SrbSetCdbLength(srb: *mut core::ffi::c_void, length: u8);
-    fn SrbSetOriginalRequest(srb: *mut core::ffi::c_void, irp: PIRP);
-    fn SrbSetSenseInfoBuffer(srb: *mut core::ffi::c_void, sense_info: *mut core::ffi::c_void);
-    fn SrbSetSenseInfoBufferLength(srb: *mut core::ffi::c_void, length: u8);
     fn SrbSetTimeOutValue(srb: *mut core::ffi::c_void, timeout: u32);
-    fn SrbSetDataBuffer(srb: *mut core::ffi::c_void, buffer: *mut core::ffi::c_void);
-    fn SrbSetDataTransferLength(srb: *mut core::ffi::c_void, length: u32);
-    fn SrbAssignSrbFlags(srb: *mut core::ffi::c_void, flags: u32);
     fn SrbGetCdb(srb: *mut core::ffi::c_void) -> *mut CDB;
 }
 
@@ -98,7 +92,6 @@ const SRB_FLAGS_FREE_SENSE_BUFFER: u32 = 0x0400;
 
 extern "C" {
     fn RtlULongAdd(augend: u32, addend: u32, result: *mut u32) -> NTSTATUS;
-    fn StorDebugPrint(debug_print_level: i32, debug_print_flags: u32, debug_message: PCCHAR, ...);
     fn Int64ShrlMod32(value: u64, shift: u32) -> u64;
     fn ClasspSrbSetOriginalIrp(srb: PSTORAGE_REQUEST_BLOCK_HEADER, irp: PIRP);
     fn ClasspIsIdleRequest(irp: PIRP) -> BOOLEAN;
@@ -108,8 +101,6 @@ extern "C" {
     fn MmPrepareMdlForReuse(mdl: PMDL);
     fn IoSetMasterIrpStatus(irp: PIRP, status: NTSTATUS);
     fn ClasspGetCurrentTime() -> LARGE_INTEGER;
-    fn PORT_ALLOCATED_SENSE_EX(fdo_extension: PFUNCTIONAL_DEVICE_EXTENSION, srb: PSTORAGE_REQUEST_BLOCK_HEADER) -> BOOLEAN;
-    fn FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdo_extension: PFUNCTIONAL_DEVICE_EXTENSION, srb: PSTORAGE_REQUEST_BLOCK_HEADER);
     fn SimpleInitSlistHdr(header: *mut SINGLE_LIST_ENTRY);
     fn SimplePushSlist(header: *mut SINGLE_LIST_ENTRY, entry: PSINGLE_LIST_ENTRY);
     fn SimplePopSlist(header: *mut SINGLE_LIST_ENTRY) -> PSINGLE_LIST_ENTRY;
@@ -461,7 +452,7 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
         status = RtlULongAdd((*fdoData).HwMaxXferLen, PAGE_SIZE as ULONG, &mut transferLength);
         if status < 0 {
             StorDebugPrint(
-                2 as i32,
+                2,
                 TRACE_FLAG_RW,
                 b"Integer overflow in calculating transfer packet size.\0" as *const u8 as *const i8 as PCCHAR,
             );
@@ -478,7 +469,7 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
         ) as PTRANSFER_PACKET;
         if newPkt.is_null() {
             StorDebugPrint(
-                3 as i32,
+                3,
                 TRACE_FLAG_RW,
                 b"Failed to allocate transfer packet.\0" as *const u8 as *const i8 as PCCHAR,
             );
@@ -509,7 +500,7 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
 
             if status != STATUS_SUCCESS {
                 StorDebugPrint(
-                    3 as i32,
+                    3,
                     TRACE_FLAG_RW,
                     b"Failed to allocate SRB.\0" as *const u8 as *const i8 as PCCHAR,
                 );
@@ -524,7 +515,7 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
         (*newPkt).Irp = IoAllocateIrp((*Fdo).StackSize, 0u8);
         if (*newPkt).Irp.is_null() {
             StorDebugPrint(
-                3 as i32,
+                3,
                 TRACE_FLAG_RW,
                 b"Failed to allocate IRP for transfer packet.\0" as *const u8 as *const i8 as PCCHAR,
             );
@@ -554,7 +545,7 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
         );
         if (*newPkt).PartialMdl.is_null() {
             StorDebugPrint(
-                3 as i32,
+                3,
                 TRACE_FLAG_RW,
                 b"Failed to allocate MDL for transfer packet.\0" as *const u8 as *const i8 as PCCHAR,
             );
@@ -603,7 +594,7 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
 
         if (*newPkt).RetryHistory.is_null() {
             StorDebugPrint(
-                3 as i32,
+                3,
                 TRACE_FLAG_RW,
                 b"Failed to allocate MDL for transfer packet.\0" as *const u8 as *const i8 as PCCHAR,
             );
@@ -725,7 +716,7 @@ pub unsafe extern "C" fn EnqueueFreeTransferPacket(Fdo: PDEVICE_OBJECT, Pkt: PTR
             let isRemoved: ULONG;
             let workItem: PIO_WORKITEM = IoAllocateWorkItem(Fdo);
 
-            isRemoved = ClassAcquireRemoveLockEx(Fdo, workItem as PVOID, b"\0".as_ptr(), 0);
+            isRemoved = ClassAcquireRemoveLockEx(Fdo, workItem as PVOID, (b"\0".as_ptr()).cast(), 0);
 
             if !workItem.is_null() && isRemoved == 0 {
                 TracePrint(
@@ -1206,7 +1197,7 @@ pub unsafe extern "system" fn TransferPktComplete(
         NT_ASSERT!((*Irp).IoStatus.__bindgen_anon_1.Status >= 0);
         transferLength = SrbGetDataTransferLength((*pkt).Srb as PVOID);
         (*fdoData).LoggedTURFailureSinceLastIO = 0u8;
-        NT_ASSERT!(PORT_ALLOCATED_SENSE_EX(fdoExt, (*pkt).Srb) == 0);
+        NT_ASSERT!(PORT_ALLOCATED_SENSE_EX(fdoExt.cast(), (*pkt).Srb.cast()) == 0);
         InterlockedExchangeAdd(
             &raw mut (*(*pkt).OriginalIrp).IoStatus.Information as *mut LONG,
             transferLength as LONG,
@@ -1267,14 +1258,14 @@ pub unsafe extern "system" fn TransferPktComplete(
 
         ClassAcquireRemoveLock(fdo, (&raw mut uniqueAddr as PVOID).cast());
 
-        if PORT_ALLOCATED_SENSE_EX(fdoExt, (*pkt).Srb) != 0 {
+        if PORT_ALLOCATED_SENSE_EX(fdoExt.cast(), (*pkt).Srb.cast()) != 0 {
             TracePrint(
                 TRACE_LEVEL_INFORMATION,
                 TRACE_FLAG_RW,
                 b"Freeing port-allocated sense buffer for pkt %ph.\0".as_ptr() as PCCHAR,
                 pkt,
             );
-            FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExt, (*pkt).Srb);
+            FREE_PORT_ALLOCATED_SENSE_BUFFER_EX(fdoExt.cast(), (*pkt).Srb.cast());
             SrbSetSenseInfoBuffer(
                 (*pkt).Srb as PVOID,
                 &raw mut (*pkt).SrbErrorSenseData as PVOID,
@@ -1540,7 +1531,7 @@ pub unsafe extern "C" fn SetupModeSenseTransferPacket(
 
     SrbSetRequestAttribute(((*Pkt).Srb).cast(), (SRB_SIMPLE_TAG_REQUEST) as _);
     SrbSetCdbLength(((*Pkt).Srb).cast(), 6u8);
-    SrbSetOriginalRequest(((*Pkt).Srb).cast(), (*Pkt).Irp);
+    SrbSetOriginalRequest(((*Pkt).Srb).cast(), ((*Pkt).Irp).cast());
     SrbSetSenseInfoBuffer(((*Pkt).Srb).cast(), core::ptr::addr_of_mut!((*Pkt).SrbErrorSenseData) as _);
     SrbSetSenseInfoBufferLength(((*Pkt).Srb).cast(), (core::mem::size_of_val(&(*Pkt).SrbErrorSenseData) as u32) as _);
     SrbSetTimeOutValue(((*Pkt).Srb).cast(), (*fdoExt).TimeOutValue);
@@ -1651,7 +1642,7 @@ pub unsafe extern "C" fn SetupDriveCapacityTransferPacket(
         srbLength = (*((*fdoData).SrbTemplate as PSTORAGE_REQUEST_BLOCK)).SrbLength;
         if !((*((*Pkt).Srb as PSTORAGE_REQUEST_BLOCK)).SrbLength >= srbLength) {
             DbgPrint(
-                b"Assertion failed at %s(%d): %s\n\0".as_ptr(),
+                (b"Assertion failed at %s(%d): %s\n\0".as_ptr()).cast(),
                 b"drivers/storage/class/classpnp/xferpkt.c\0"
                     .as_ptr(),
                 1495i32,
@@ -1695,7 +1686,7 @@ pub unsafe extern "C" fn SetupDriveCapacityTransferPacket(
         if Use16ByteCdb == 1u8 {
             if !(ReadCapacityBufferLen as usize >= core::mem::size_of::<READ_CAPACITY_DATA_EX>()) {
                 DbgPrint(
-                    b"Assertion failed at %s(%d): %s\n\0".as_ptr(),
+                    (b"Assertion failed at %s(%d): %s\n\0".as_ptr()).cast(),
                     b"drivers/storage/class/classpnp/xferpkt.c\0".as_ptr(),
                     1516i32,
                     b"ReadCapacityBufferLen >= sizeof(READ_CAPACITY_DATA_EX)\0".as_ptr(),
@@ -1738,7 +1729,7 @@ pub unsafe extern "system" fn CleanupTransferPacketToWorkingSetSizeWorker(
     // PAGED_CODE() expansion
     if KeGetCurrentIrql() > APC_LEVEL {
         DbgPrint(
-            b"NTDDK: Pageable code called at IRQL > APC_LEVEL (%d)\n\0" as *const u8 as *const u8,
+            (b"NTDDK: Pageable code called at IRQL > APC_LEVEL (%d)\n\0" as *const u8 as *const u8).cast(),
             (KeGetCurrentIrql()) as i32,
         );
         // ASSERT always fires (c2rust pattern: if (0 == 0) which is always true)
@@ -1870,7 +1861,7 @@ unsafe fn ClasspSetupReceiveWriteUsingTokenInformationTransferPacket(
 
     SrbSetRequestAttribute(((*Pkt).Srb).cast(), (SRB_SIMPLE_TAG_REQUEST) as _);
     SrbSetCdbLength(((*Pkt).Srb).cast(), 16);
-    SrbSetOriginalRequest(((*Pkt).Srb).cast(), (*Pkt).Irp);
+    SrbSetOriginalRequest(((*Pkt).Srb).cast(), ((*Pkt).Irp).cast());
     SrbSetSenseInfoBuffer(
         ((*Pkt).Srb).cast(),
         core::ptr::addr_of_mut!((*Pkt).SrbErrorSenseData) as *mut core::ffi::c_void,
@@ -1930,11 +1921,7 @@ unsafe fn ClasspSetupReceiveWriteUsingTokenInformationTransferPacket(
 
 
 // ---- ABI-corrected extern decls (CC matched to in-crate definition) ----
-extern "C" {
-    
-}
 extern "system" {
-    fn ClassAcquireRemoveLockEx(DeviceObject: PDEVICE_OBJECT, Tag: PVOID, File: *const u8, Line: ULONG) -> ULONG;
     fn ClassReleaseRemoveLock(Device: PDEVICE_OBJECT, Irp: PIRP);
 }
 

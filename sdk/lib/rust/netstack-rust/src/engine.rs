@@ -97,6 +97,8 @@ pub fn start() {
         nsprint!("[NETSTACK] FAIL: PsCreateSystemThread {:#010x}\n", status as u32);
         // No worker will ever drain the TDI inbox.
         crate::tditrans::mark_engine_dead();
+    } else {
+        crate::watch::start();
     }
 }
 
@@ -742,7 +744,10 @@ unsafe extern "system" fn worker(_context: PVOID) {
     // TDI transport state (connections/addresses driven by AFD via tdidev).
     let mut tdi_state = crate::tditrans::TdiState::new();
 
+    crate::watch::set_worker();
     loop {
+        crate::watch::beat();
+        crate::watch::phase(crate::watch::Phase::Poll, 0);
         // An NDIS miniport bound: a link of its own.
         if ndis && links.len() < crate::netcfg::ADAPTER_SLOTS {
             if let Some(mac) = crate::ndis::poll_bound() {
@@ -853,6 +858,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
 
         // TDI data path: drain AFD's commands + run the completion bridge.
         crate::tditrans::pump(iface, &mut sockets, &mut tdi_state);
+        crate::watch::phase(crate::watch::Phase::Other, 0);
 
         if dhcp_configured {
             sntp.poll(iface, &mut sockets, dns_handle, ts.total_millis() as i64);
@@ -1044,6 +1050,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
             // Frames looped back during this pass: receive them now.
             continue;
         }
+        crate::watch::phase(crate::watch::Phase::Wait, 0);
         if polled || nevents == 0 {
             delay_ms(pending.map(|d| d.clamp(1, 10)).unwrap_or(10));
         } else {

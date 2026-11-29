@@ -306,7 +306,13 @@ unsafe extern "system" {
     fn HalpOpenRegistryKey(KeyHandle: *mut HANDLE, RootKey: HANDLE, KeyName: PUNICODE_STRING, DesiredAccess: u32, Create: BOOLEAN) -> NTSTATUS;
 }
 
+#[cfg(target_arch = "x86")]
 unsafe extern "fastcall" {
+    fn KeAcquireSpinLockRaiseToSynch(SpinLock: *mut KSPIN_LOCK) -> KIRQL;
+}
+// FASTCALL is the platform ABI off x86.
+#[cfg(not(target_arch = "x86"))]
+unsafe extern "C" {
     fn KeAcquireSpinLockRaiseToSynch(SpinLock: *mut KSPIN_LOCK) -> KIRQL;
 }
 

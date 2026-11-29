@@ -427,3 +427,14 @@ def test_a_lint_no_toolchain_knows_is_refused_not_counted_as_zero(tmp_path, monk
     monkeypatch.setattr(c, "known_lints", lambda tc: frozenset({"dead_code"}))
     assert c.main(["--lint", "function_casts_as_integer", str(repo / "build-i386")]) == 2
     assert c.main(["--lint", "dead_code", str(repo / "build-i386")]) == 0
+
+
+def test_a_shadowed_label_has_no_rustc_lint_name_but_is_ranked_logic():
+    import json
+
+    diag = json.loads(_diag("imm32-rust/src/imm32/win3.rs", 1637, "dead_code", "x"))
+    diag["code"] = None
+    diag["message"] = "label name `'FINALIZE` shadows a label name that is already in scope"
+    site = c._site_of(diag)
+    assert site is not None and site.lint == "shadowed_label"
+    assert c.tier_of("shadowed_label") == "LOGIC"

@@ -26,6 +26,23 @@
 #![no_std]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+// Emit a fn twice: `extern "fastcall"` on i386 (the FASTCALL symbol decoration, e.g.
+// `@HalpBroadcastClockIpi@4`, is load-bearing), `extern "C"` elsewhere, where FASTCALL
+// is the platform ABI and rustc rejects "fastcall" (unsupported_calling_conventions, a
+// future hard error). Same macro as iomgr/pnpmgr/user32/gdi32's fastcall_fn!.
+#[macro_export]
+macro_rules! fastcall_fn {
+    ($(#[$attr:meta])* $vis:vis unsafe fn $name:ident($($params:tt)*) $(-> $ret:ty)? $body:block) => {
+        $(#[$attr])*
+        #[cfg(target_arch = "x86")]
+        $vis unsafe extern "fastcall" fn $name($($params)*) $(-> $ret)? $body
+
+        $(#[$attr])*
+        #[cfg(not(target_arch = "x86"))]
+        $vis unsafe extern "C" fn $name($($params)*) $(-> $ret)? $body
+    };
+}
+
 // ============================================================================
 // arch-portable submodules (no cfg, pure logic)
 // ============================================================================
