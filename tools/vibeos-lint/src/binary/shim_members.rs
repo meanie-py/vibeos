@@ -12,8 +12,9 @@
 //! COFF symbol table. Members that define none (an empty TU, a .rdata-only stub) carry
 //! nothing an archive could drop. The PE and its archive come from the build dir's own
 //! ninja depfiles: `add_cargo_module` writes `<output>.d` (or `.cargo.d`) beside each
-//! linked output, naming the exact `lib<t>_shims.a` it consumed. So no cargo target dir is
-//! globbed and no CMakeLists is parsed (cells declared in a loop, `d3dx9_${ver}`, resolve
+//! linked output, naming files inside the cell's build-script `out/objs` dir, which is
+//! where `lib<t>_shims.a` is built. So no cargo target dir is globbed and no CMakeLists
+//! is parsed (cells declared in a loop, `d3dx9_${ver}`, resolve
 //! like any other). It needs a LINKED tree (`vibeos-cli build --arch <a>`; `--headers-only`
 //! links nothing) and exits 1 when a member was dropped.
 //!
@@ -35,19 +36,33 @@ pub(crate) fn archive_shims(build_rs: &str) -> Vec<String> {
         .collect()
 }
 
-/// The `<stem>` of a depfile token naming `lib<stem>_shims.a`, with the token as a path.
-fn shim_token(tok: &str) -> Option<(String, PathBuf)> {
-    let tok = tok.trim_end_matches(':').trim_end_matches('\\');
-    let file = Path::new(tok).file_name()?.to_str()?;
-    let stem = file.strip_prefix("lib")?.strip_suffix(".a")?;
-    stem.ends_with("_shims")
-        .then(|| (stem.to_string(), PathBuf::from(tok)))
+const CANON: &str = "/tmp/vibeos"; // builds run at the canonical bind-mount path
+
+/// The cargo crate and its build-script `out/objs` dir, from a depfile token inside it
+/// (`.../release/build/pcix-cargo-e24f0b832a465f9a/out/objs/libmemcmp.a`). The depfile
+/// names the C sources and the other archives there, not `lib<t>_shims.a` itself, but
+/// the shims archive is built into that same dir.
+fn objs_dir(root: &Path, tok: &str) -> Option<(String, PathBuf)> {
+    static R: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let r = R.get_or_init(|| {
+        Regex::new(r"^(.*/release/build/([A-Za-z0-9_.-]+)-[0-9a-f]{16}/out/objs)/").unwrap()
+    });
+    let c = r.captures(tok.trim_end_matches(':').trim_end_matches('\\'))?;
+    let dir = &c[1];
+    let real = match dir.strip_prefix(CANON) {
+        Some(rest) if rest.starts_with('/') => root.join(&rest[1..]),
+        _ => PathBuf::from(dir),
+    };
+    Some((c[2].to_string(), real))
 }
 
-/// Every `lib*_shims.a` a linked output's depfile names: stem -> [(output, archive)].
-/// Only depfiles beside outputs (`<pe>.d`, `<pe>.cargo.d`); CMakeFiles holds per-object ones.
-pub(crate) fn depfile_index(build: &Path) -> BTreeMap<String, Vec<(PathBuf, PathBuf)>> {
-    fn go(dir: &Path, out: &mut BTreeMap<String, Vec<(PathBuf, PathBuf)>>) {
+/// Every linked output's cargo crate(s): crate -> [(output, out/objs dir)]. Only depfiles
+/// beside outputs (`<pe>.d`, `<pe>.cargo.d`); CMakeFiles holds the per-object ones.
+pub(crate) fn depfile_index(
+    root: &Path,
+    build: &Path,
+) -> BTreeMap<String, Vec<(PathBuf, PathBuf)>> {
+    fn go(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<(PathBuf, PathBuf)>>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
         for p in rd.flatten().map(|e| e.path()) {
             let Some(name) = p.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
@@ -55,7 +70,7 @@ pub(crate) fn depfile_index(build: &Path) -> BTreeMap<String, Vec<(PathBuf, Path
             };
             if p.is_dir() && !p.is_symlink() {
                 if name != "CMakeFiles" {
-                    go(&p, out);
+                    go(root, &p, out);
                 }
                 continue;
             }
@@ -67,9 +82,9 @@ pub(crate) fn depfile_index(build: &Path) -> BTreeMap<String, Vec<(PathBuf, Path
             let Ok(text) = fs::read_to_string(&p) else {
                 continue;
             };
-            for (stem, archive) in text.split_whitespace().filter_map(shim_token) {
-                let e = out.entry(stem).or_default();
-                let pair = (dir.join(pe), archive);
+            for (krate, objs) in text.split_whitespace().filter_map(|t| objs_dir(root, t)) {
+                let e = out.entry(krate).or_default();
+                let pair = (dir.join(pe), objs);
                 if !e.contains(&pair) {
                     e.push(pair);
                 }
@@ -77,7 +92,7 @@ pub(crate) fn depfile_index(build: &Path) -> BTreeMap<String, Vec<(PathBuf, Path
         }
     }
     let mut out = BTreeMap::new();
-    go(build, &mut out);
+    go(root, build, &mut out);
     out
 }
 
@@ -128,7 +143,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         ));
     }
     let nm = nm.to_string_lossy().into_owned();
-    let linked = depfile_index(&ctx.build_dir);
+    let linked = depfile_index(&ctx.root, &ctx.build_dir);
     let mut cells: Vec<(String, String)> = Vec::new(); // (crate dir, shims)
     let rd = fs::read_dir(ctx.root.join("sdk/lib/rust")).map_err(|e| e.to_string())?;
     let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
@@ -147,20 +162,22 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let arg = |p: &Path| p.to_string_lossy().into_owned();
     let (mut out, mut checked, mut missing, mut found) = (String::new(), 0, 0, 0);
     for (krate, shims) in &cells {
-        let Some(pairs) = linked.get(shims) else {
+        let Some(pairs) = linked.get(krate) else {
             missing += 1;
             out.push_str(&format!(
-                "#NOT-LINKED {krate} {shims}: no output's depfile names it\n"
+                "#NOT-LINKED {krate} {shims}: no output's depfile names its build dir\n"
             ));
             continue;
         };
-        for (pe, archive) in pairs {
+        for (pe, objs) in pairs {
+            let archive = &objs.join(format!("lib{shims}.a"));
             let output = pe.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             if !pe.is_file() || !archive.is_file() {
                 missing += 1;
                 out.push_str(&format!(
-                    "#NOT-LINKED {krate} {shims}: {} or its archive is gone\n",
-                    pe.display()
+                    "#NOT-LINKED {krate} {shims}: {} or {} is gone\n",
+                    pe.display(),
+                    archive.display()
                 ));
                 continue;
             }
@@ -221,29 +238,31 @@ mod tests {
     }
 
     #[test]
-    fn depfiles_beside_outputs_map_each_shim_archive_to_its_pe() {
+    fn depfiles_beside_outputs_map_each_crate_to_its_objs_dir() {
         let dir = std::env::temp_dir().join(format!("vibeos-shim-members-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let b = dir.as_path();
+        let b = dir.join("build-amd64");
         fs::create_dir_all(b.join("drivers/bus/pcix/CMakeFiles/x.dir")).unwrap();
+        let objs = "sdk/lib/rust/target/cell-link-v1-amd64-16/x86_64-pc-windows-gnu/release/\
+                    build/pcix-cargo-e24f0b832a465f9a/out/objs";
         fs::write(
             b.join("drivers/bus/pcix/pcix.sys.d"),
-            "drivers/bus/pcix/pcix.sys: /t/objs/libpcix_shims.a \\\n  /t/libpcix_rust.a\n",
+            format!(
+                "drivers/bus/pcix/pcix.sys: /tmp/vibeos/drivers/bus/pcix/usage.c \\\n  \
+                 /tmp/vibeos/{objs}/libmemcmp.a /tmp/vibeos/{objs}/module.rc.res\n"
+            ),
         )
         .unwrap();
         fs::write(
             b.join("drivers/bus/pcix/CMakeFiles/x.dir/a.c.o.d"),
-            "a.o: /t/objs/libother_shims.a\n",
+            format!("a.o: /tmp/vibeos/{objs}/x.h\n"),
         )
         .unwrap();
-        let idx = depfile_index(b);
-        assert_eq!(idx.keys().collect::<Vec<_>>(), vec!["pcix_shims"]);
+        let idx = depfile_index(&dir, &b);
+        assert_eq!(idx.keys().collect::<Vec<_>>(), vec!["pcix-cargo"]);
         assert_eq!(
-            idx["pcix_shims"],
-            vec![(
-                b.join("drivers/bus/pcix/pcix.sys"),
-                PathBuf::from("/t/objs/libpcix_shims.a")
-            )]
+            idx["pcix-cargo"],
+            vec![(b.join("drivers/bus/pcix/pcix.sys"), dir.join(objs))]
         );
         let _ = fs::remove_dir_all(&dir);
     }
