@@ -14799,6 +14799,17 @@ keeps a second normal APC out, while special APCs still run inside a normal rout
 stored in the wrong place. `[IO-STRANDED]` (iomgr `IofCallDriver`) now names any driver whose
 final status leaves its own completion APC queued.
 
+### A port-I/O PCI device on arm64 binds, then never answers
+Symptom: the driver loads and START fails on its first register read (AC97: `PrimaryCodecReady
+timed out!`), while the same device works on x86. Cause: arm64 has no I/O instructions; the
+host bridge decodes a window of memory as I/O space (QEMU virt: 64 KiB at `0x3eff0000`), and a
+port BAR is meaningful only translated into it. Fix: `hal-rust/src/arm64/pio.rs` reads the window
+from the host bridge's `_CRS` (Address Space descriptor, ResourceType 1, `_TRA` = CPU base);
+`HalTranslateBusAddress` puts the port there and `READ_PORT_*` maps it. Trap on the way: QEMU
+writes the bridge's `_HID` as the *string* `"PNP0A08"`, not an EISAID. The HAL's
+`[ACPI] DSDT PCI0 _HID PNP0A08` log line prints both forms the same way, so a matcher for only
+one looks right in the log and finds nothing.
+
 ## WoW64 / FEX: 32↔64 divergences
 
 Every entry here is one shape: **a size, offset or index that differs between guest and host.**

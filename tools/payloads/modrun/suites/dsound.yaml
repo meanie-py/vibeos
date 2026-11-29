@@ -19,7 +19,6 @@ stage:
   - {src: 'build-{arch}/dll/directx/wine/dsound/dsound_c.dll', dest: bin/modrun/dsound_c.dll}
 cases:
   - id: logic
-    arches: [i386, amd64]
     expect: ['device present', 'probe done']
     timeout: 300
     diverge: &volume
@@ -29,20 +28,11 @@ cases:
     - why: "the C reads waveOutGetVolume's output on failure: an uninitialised stack word"
       c: '^  prim vol '
       rust: '^  prim vol -600$'
-  # arm64 binds the AC97 (its INF now has an NTARM64 section) but the codec never answers:
-  # the HAL does not translate PCI I/O BARs into the host bridge's PIO window, so READ_PORT_*
-  # dereferences a raw port number (roadmap "Known bugs"). Until it does, arm64 grades the
-  # device-free half, and says so -- this case fails the day a device appears.
-  - id: logic-nodevice
-    arches: [arm64]
-    expect: ['no device: mixer not graded', 'probe done']
-    timeout: 300
   # Only the formats the C divides by zero on: no frame size (nBlockAlign 0: zero channels,
   # 4-bit mono ADPCM -- dwBufferBytes % nBlockAlign), and 0 Hz (freqAdjust 0, divided by in
   # DSOUND_secpos_to_bufpos). The C faults 0xc0000094; the Rust rejects them
   # DSERR_INVALIDPARAM, as Windows does. (Before that fix it panicked on both.)
   - id: invalid
-    arches: [i386, amd64]
     args: invalid
     expect: ['device present', 'probe done']
     timeout: 120
@@ -51,7 +41,6 @@ cases:
   # KsCreatePin straight through ksuser -> ks -> portcls -> AC97 on each render filter pin,
   # including the bridge pin that once spun portcls forever and a refused bad format.
   - id: ks
-    arches: [i386, amd64]  # arm64: no answering codec, so no render filter (logic-nodevice above)
     args: ks
     expect: ['pin 0 bad-format create=', 'ks render filters', 'probe done']
     timeout: 120
