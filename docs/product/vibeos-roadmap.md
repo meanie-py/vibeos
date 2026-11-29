@@ -602,6 +602,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **arm64 -smp 2: BUGCHECK 0x0A at KiAcquirePrcbLock with a NULL PRCB (open, about 1 in 4,
+  found 2026-11-29 by the fex lane, smp lane owns it).** `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`,
+  `smoke --arch arm64 --no-net --smp 2 --ladder`, during `[KMTEST:BEGIN KeEvent]` while FEX's
+  apc64 rungs create and kill x64 threads. Serial
+  `/tmp/vibeos-cli/20261129-065203-mk18y9-smoke-arm64/boot0/serial.log:8289`:
+  `0x0A (0x28, 0xC, 0, KiAcquirePrcbLock+0x44)`, and 0x28 is `PrcbLock`'s offset in the arm64
+  `_KPRCB`, so the PRCB pointer was NULL: `KiProcessorBlock[n]` for an n with no CPU. Just
+  before it, `[RQAFF] affinity-defer thr=..6bf0 affinity=1 setmember=2`: a thread pinned to
+  CPU0 was readied on CPU1. The bugcheck LR is stale (it resolves to dbgprint). Next, a run
+  with the caller's LR captured at a NULL PRCB.
+
 - **arm64 FEX: every x64 guest that catches an exception jumped to pc 0 (FIXED on branch
   wow64-amd64 2026-11-22, landing; fex lane).** Since `536a9761765` (OutputDebugStringA raises
   `DBG_PRINTEXCEPTION_C` for real, which is correct), every arm64 FEX x64 ladder guest that
