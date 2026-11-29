@@ -700,16 +700,25 @@ impl Corpus {
             );
         }
         let materialize_started = std::time::Instant::now();
-        let files: Result<Vec<_>, String> = entries
+        // A listed path deleted before it is read is gone, not a scanner failure: the
+        // same rule as a tracked deletion above. Any other read error stays fatal.
+        let vanished = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+        let files: Result<Vec<Option<SourceFile>>, String> = entries
             .par_iter()
             .map(|(path, scopes)| {
-                let directory = fs::metadata(path)
-                    .map_err(|e| format!("{}: {e}", path.display()))?
-                    .is_dir();
+                let directory = match fs::metadata(path) {
+                    Ok(m) => m.is_dir(),
+                    Err(e) if vanished(&e) => return Ok(None),
+                    Err(e) => return Err(format!("{}: {e}", path.display())),
+                };
                 let bytes = if directory {
                     Vec::new()
                 } else {
-                    fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?
+                    match fs::read(path) {
+                        Ok(b) => b,
+                        Err(e) if vanished(&e) => return Ok(None),
+                        Err(e) => return Err(format!("{}: {e}", path.display())),
+                    }
                 };
                 // Path.read_text() uses universal newlines in the Python oracles.
                 let text = String::from_utf8_lossy(&bytes);
@@ -722,7 +731,12 @@ impl Corpus {
                     SourceFile::new(path.strip_prefix(&root).unwrap_or(path).to_owned(), text);
                 let resolved = path
                     .canonicalize()
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                    .map_err(|e| (vanished(&e), format!("{}: {e}", path.display())));
+                let resolved = match resolved {
+                    Ok(r) => r,
+                    Err((true, _)) => return Ok(None),
+                    Err((false, m)) => return Err(m),
+                };
                 file.resolved = Some(resolved.strip_prefix(&root).unwrap_or(&resolved).to_owned());
                 file.directory = directory;
                 file.inventory_order = traversal.get(path).copied().unwrap_or(usize::MAX);
@@ -734,9 +748,11 @@ impl Corpus {
                     file.raw = Some(bytes.into());
                 }
                 file.scopes = *scopes;
-                Ok(file)
+                Ok(Some(file))
             })
             .collect();
+        let files: Result<Vec<SourceFile>, String> =
+            files.map(|f| f.into_iter().flatten().collect());
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
                 "TIMING\tsource_materialize\t{:.3}",
@@ -880,10 +896,26 @@ fn collect_scopes_with_sets(
         return Ok(());
     }
     let mut directories = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    // A directory that vanished between its parent's listing and this read (a configure's
+    // TryCompile scratch) is simply gone, like an entry that vanishes mid-listing.
+    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    let listing = match fs::read_dir(dir) {
+        Ok(l) => l,
+        Err(e) if gone(&e) => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for entry in listing {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) if gone(&e) => continue,
+            Err(e) => return Err(e),
+        };
         let path = entry.path();
-        let kind = entry.file_type()?;
+        let kind = match entry.file_type() {
+            Ok(k) => k,
+            Err(e) if gone(&e) => continue,
+            Err(e) => return Err(e),
+        };
         // A link to a directory is not followed, and a dangling link (a ramdisk
         // stage's link to a deleted payload under build-<arch>/) has nothing to
         // read: skip both rather than fail the whole traversal on its ENOENT.
