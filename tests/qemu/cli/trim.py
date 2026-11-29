@@ -87,6 +87,7 @@ class TrimPlan:
     adhoc_dirs: int = 0
     dead_targets: int = 0
     retired_dirs: int = 0
+    idle_caches: int = 0
 
     @property
     def total(self) -> int:
@@ -100,6 +101,7 @@ def _plan(value: dict) -> TrimPlan:
         adhoc_dirs=value["adhoc_dirs"],
         dead_targets=value["dead_targets"],
         retired_dirs=value["retired_dirs"],
+        idle_caches=value.get("idle_caches", 0),
     )
 
 
@@ -138,6 +140,7 @@ def apply(worktree: Path, plan: TrimPlan) -> tuple[int, int]:
         "adhoc_dirs": plan.adhoc_dirs,
         "dead_targets": plan.dead_targets,
         "retired_dirs": plan.retired_dirs,
+        "idle_caches": plan.idle_caches,
     }
     result = native.call("trim_apply", {"root": str(worktree), "plan": plan_json})
     for line in result["failures"]:
