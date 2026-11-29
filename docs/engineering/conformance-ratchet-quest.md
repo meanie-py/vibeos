@@ -55,8 +55,11 @@ boot --smp 2 on all three arches, kmtest-smp2 re-seeded: stale since 10-17, plus
 `count-varies:` baseline marker on MmMdl) and 224 (scan_self_recursive per-arch baseline,
 --update-baseline refused for rules without one), 226 (provenance: baselines are not build
 sources, plus the hidden-build-inputs guard), 227 (shim rule's NOT-LINKED gap) and 231 (win32k
-xform overlap, below). Submitted, verdict pending at park: 236 (copy-helper lint plus 45 helpers)
-and 237 (characterize venv). The park's last batch: store-published rustc
+xform overlap, below), 236 (scan_copy_helper_nonoverlapping plus 45 helpers moved to ptr::copy),
+237 (characterize re-execs under the harness venv; a serial-less round reports the boot rc and
+stderr) and 238 (ExResource's documented 10ms sites :480/:518/:620 banked `assert?`, floor 870;
+ExResourceBounded stays strict. The ratchet had held the unsettled copy strict, and batch 236's
+gate tripped it once). The park's last batch: store-published rustc
 diagnostics and the rust_ub_deny ratchet (seeded EMPTY on all arches; one fleet-wide store miss).
 After it lands, a standalone `lint --rules rust_ub_deny` on a tree built before it fails loud
 ("no diagnostics record ... rebuild") until that tree is rebuilt. Builds and gates rebuild first.
