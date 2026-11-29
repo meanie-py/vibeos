@@ -157,7 +157,7 @@ extern "C" {
 
 extern "system" {
     fn KdSendPacket(packet_type: ULONG, header: PSTRING, data: PSTRING, context: *mut KD_CONTEXT);
-    fn KdReceivePacket(packet_type: ULONG, header: PSTRING, data: PSTRING, length: *mut ULONG, context: *mut KD_CONTEXT) -> KDSTATUS;
+    pub fn KdReceivePacket(packet_type: ULONG, header: PSTRING, data: PSTRING, length: *mut ULONG, context: *mut KD_CONTEXT) -> KDSTATUS; // the one declaration (kdlock, kdprint import it)
     fn KdpAddBreakpoint(address: PVOID) -> ULONG;
     fn KdpDeleteBreakpoint(handle: ULONG) -> BOOLEAN;
     fn KdpDeleteBreakpointRange(start: PVOID, end: PVOID) -> BOOLEAN;
@@ -182,7 +182,7 @@ extern "system" {
     fn KdD0Transition();
     fn KdD3Transition();
     fn KxSwitchKdProcessor(index: ULONG) -> ULONG;
-    fn KeGetCurrentThread() -> PVOID;
+    pub fn KeGetCurrentThread() -> ntkrnl_sys::ddk::PKTHREAD; // the one declaration
     fn KdpPortLock();
 }
 extern "C" {
@@ -198,7 +198,7 @@ unsafe extern "system" {
     fn KeLowerIrql(NewIrql: KIRQL);
 }
 extern "C" {
-    fn KeGetContextPc(context: PCONTEXT) -> ULONG_PTR;
+    pub fn KeGetContextPc(context: PCONTEXT) -> usize; // the one declaration (ULONG_PTR: pointer width)
 }
 #[cfg(target_arch = "x86")]
 extern "fastcall" {

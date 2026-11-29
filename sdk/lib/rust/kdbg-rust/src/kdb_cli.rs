@@ -75,6 +75,9 @@ pub struct ROSSYM_AGGREGATE {
 // for non-i386 builds, and use bindgen forms on i386.
 #[cfg(target_arch = "x86")]
 use ntkrnl_sys::ddk::{KDESCRIPTOR, PKDESCRIPTOR, KGDTENTRY, KTSS, PKTSS};
+use crate::kdb::{KdbpSafeReadMemory};
+use crate::kdb_symbols::{KdbSymPrintAddress};
+use crate::kdb::{KeGetContextPc, _strnicmp};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -190,7 +193,6 @@ extern "C" {
         ErrOffset: *mut LONG,
         ErrMsg: *mut u8,
     ) -> BOOLEAN;
-    fn KdbSymPrintAddress(Address: PVOID, Context: PCONTEXT) -> BOOLEAN;
     fn KdbpSymFindModule(
         Address: PVOID,
         Index: INT,
@@ -278,7 +280,6 @@ extern "C" {
     fn strtoul(nptr: *const i8, endptr: *mut *mut i8, base: i32) -> u32;
     fn strtoull(nptr: *const i8, endptr: *mut *mut i8, base: i32) -> u64;
     fn _stricmp(s1: *const i8, s2: *const i8) -> i32;
-    fn KdbpSafeReadMemory(Destination: PVOID, Source: PVOID, Size: usize) -> NTSTATUS;
     fn Ke386GetGlobalDescriptorTable(Limit: PUSHORT);
     fn strrchr(s: *const i8, c: i32) -> *mut i8;
     fn strlen(s: *const i8) -> usize;
@@ -292,7 +293,6 @@ extern "C" {
     // lives in a C shim (kdbg_rust_shims.c), we never call them from Rust.
     fn isspace(c: i32) -> i32;
     fn strncmp(s1: *const u8, s2: *const u8, n: usize) -> i32;
-    fn _strnicmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
     // KDB_ACCESS_TYPE_TO_STRING / NPX_STATE_TO_STRING / KDB_ENTER_CONDITION_TO_STRING
     // moved to super::tables (translated 2026-05-07); imported below.
     fn KdbpGetNextBreakPointNr(StartNr: ULONG) -> LONG;
@@ -389,10 +389,6 @@ extern "C" {
 extern "C" {
     /// `Ke386GetLocalDescriptorTable` is exported by kdbg_rust_shims.c as cdecl.
     fn Ke386GetLocalDescriptorTable(Limit: *mut USHORT);
-    /// KeGetContextPc / KeSetContextPc are cdecl (no NTAPI in their declarations
-    /// in `internal/i386/ke.h`). Out-of-line definitions live in
-    /// shim_exports.rs (KeGetContextPc) and elsewhere.
-    fn KeGetContextPc(Context: PCONTEXT) -> ULONG_PTR;
     fn KeSetContextPc(Context: PCONTEXT, Pc: ULONG_PTR);
 }
 
@@ -982,7 +978,7 @@ pub unsafe extern "C" fn KdbpCmdDisassembleX(
                 if !NT_SUCCESS(KdbpSafeReadMemory(
                     &mut ul as *mut ULONG as PVOID,
                     Address as PVOID,
-                    core::mem::size_of::<ULONG>(),
+                    (core::mem::size_of::<ULONG>()) as u32,
                 )) {
                     crate::kdbp_print!(b" ????????\0");
                 } else {
@@ -1230,7 +1226,7 @@ unsafe fn KdbpRetrieveTss(
     if !NT_SUCCESS(KdbpSafeReadMemory(
         core::ptr::addr_of_mut!(Desc) as PVOID,
         (Gdtr.Base as ULONG_PTR + TssSelector as ULONG_PTR) as PVOID,
-        core::mem::size_of::<KGDTENTRY>()
+        (core::mem::size_of::<KGDTENTRY>()) as u32
     )) {
         return core::ptr::null_mut();
     }
@@ -1276,7 +1272,7 @@ unsafe fn KdbpIsNestedTss(
     if !NT_SUCCESS(KdbpSafeReadMemory(
         core::ptr::addr_of_mut!(Backlink) as PVOID,
         core::ptr::addr_of_mut!((*Tss).Backlink) as PVOID,
-        core::mem::size_of::<USHORT>(),
+        (core::mem::size_of::<USHORT>()) as u32,
     )) {
         return 0u8;
     }
@@ -1310,7 +1306,7 @@ unsafe fn KdbpContextFromPrevTss(
     if !NT_SUCCESS(KdbpSafeReadMemory(
         core::ptr::addr_of_mut!(Backlink) as PVOID,
         core::ptr::addr_of_mut!((*Tss).Backlink) as PVOID,
-        core::mem::size_of::<USHORT>(),
+        (core::mem::size_of::<USHORT>()) as u32,
     )) {
         return 0u8;
     }
@@ -1323,7 +1319,7 @@ unsafe fn KdbpContextFromPrevTss(
     if !NT_SUCCESS(KdbpSafeReadMemory(
         core::ptr::addr_of_mut!(Eip) as PVOID,
         core::ptr::addr_of_mut!((*Tss).Eip) as PVOID,
-        core::mem::size_of::<ULONG_PTR>(),
+        (core::mem::size_of::<ULONG_PTR>()) as u32,
     )) {
         return 0u8;
     }
@@ -1331,7 +1327,7 @@ unsafe fn KdbpContextFromPrevTss(
     if !NT_SUCCESS(KdbpSafeReadMemory(
         core::ptr::addr_of_mut!(Ebp) as PVOID,
         core::ptr::addr_of_mut!((*Tss).Ebp) as PVOID,
-        core::mem::size_of::<ULONG_PTR>(),
+        (core::mem::size_of::<ULONG_PTR>()) as u32,
     )) {
         return 0u8;
     }
@@ -1375,7 +1371,7 @@ unsafe fn GetNextFrame(
         if !NT_SUCCESS(KdbpSafeReadMemory(
             core::ptr::addr_of_mut!(Rip) as PVOID,
             (*Context).Rsp as PVOID,
-            core::mem::size_of::<DWORD64>(),
+            (core::mem::size_of::<DWORD64>()) as u32,
         )) {
             return 0u8;
         }
@@ -1567,7 +1563,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
         if !NT_SUCCESS(KdbpSafeReadMemory(
             core::ptr::addr_of_mut!(Address) as PVOID,
             (Frame + core::mem::size_of::<ULONG_PTR>()) as PVOID,
-            core::mem::size_of::<ULONG_PTR>(),
+            (core::mem::size_of::<ULONG_PTR>()) as u32,
         )) {
             crate::kdbp_print!(b"Couldn't access memory at 0x%p!\n\0",
                 Frame + core::mem::size_of::<ULONG_PTR>(),
@@ -1642,7 +1638,7 @@ pub unsafe extern "C" fn KdbpCmdBackTrace(
         GotNextFrame = NT_SUCCESS(KdbpSafeReadMemory(
             core::ptr::addr_of_mut!(Frame) as PVOID,
             Frame as PVOID,
-            core::mem::size_of::<ULONG_PTR>(),
+            (core::mem::size_of::<ULONG_PTR>()) as u32,
         )) as BOOLEAN;
         if GotNextFrame != 0 {
             KeSetContextFrameRegister(core::ptr::addr_of_mut!(Context), Frame);
@@ -2105,7 +2101,7 @@ pub unsafe extern "C" fn KdbpCmdThread(
                 Pc = 0;
 
                 if !Frame.is_null() {
-                    KdbpSafeReadMemory(core::ptr::addr_of_mut!(Pc) as *mut core::ffi::c_void, Frame.offset(1) as *mut core::ffi::c_void, core::mem::size_of::<ULONG_PTR>());
+                    KdbpSafeReadMemory(core::ptr::addr_of_mut!(Pc) as *mut core::ffi::c_void, Frame.offset(1) as *mut core::ffi::c_void, (core::mem::size_of::<ULONG_PTR>()) as u32);
                 }
             }
 
@@ -2443,7 +2439,7 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
 
         i = 0;
         while (i + core::mem::size_of::<[ULONG; 2]>() as INT - 1) <= Reg.Limit as INT {
-            if !NT_SUCCESS(KdbpSafeReadMemory(SegDesc.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, core::mem::size_of::<[ULONG; 2]>())) {
+            if !NT_SUCCESS(KdbpSafeReadMemory(SegDesc.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, (core::mem::size_of::<[ULONG; 2]>()) as u32)) {
                 crate::kdbp_print!(b"Couldn't access memory at 0x%p!\n\0", (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID);
                 return 1u8;
             }
@@ -2503,7 +2499,7 @@ pub unsafe extern "C" fn KdbpCmdGdtLdtIdt(
         crate::kdbp_print!(b"  Idx  Sel.    Type         Base        Limit       DPL  Attribs\n\0");
 
         while (i + core::mem::size_of::<[ULONG; 2]>() as INT - 1) <= Reg.Limit as INT {
-            if !NT_SUCCESS(KdbpSafeReadMemory(SegDesc.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, core::mem::size_of::<[ULONG; 2]>())) {
+            if !NT_SUCCESS(KdbpSafeReadMemory(SegDesc.as_mut_ptr() as PVOID, (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID, (core::mem::size_of::<[ULONG; 2]>()) as u32)) {
                 crate::kdbp_print!(b"Couldn't access memory at 0x%p!\n\0", (Reg.Base as ULONG_PTR + i as ULONG_PTR) as PVOID);
                 return 1u8;
             }

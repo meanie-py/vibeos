@@ -9,6 +9,7 @@ use ntkrnl_sys::opaque_ptr;
 use ntkrnl_sys::inline::ke::KeQuerySystemTime;
 #[cfg(target_arch = "x86")]
 use ntkrnl_sys::ddk::KeQuerySystemTime;
+use crate::inlines::{HvGetCell, HvReleaseCell};
 use ntkrnl_sys::ddk::{
     CM_HASH_CACHE_STACK, CM_KEY_BODY, CM_KEY_CONTROL_BLOCK, CM_KEY_NODE,
     CmpAcquireKcbLockExclusiveByIndex, CmpAddSubKey, CmpAssignSecurityDescriptor,
@@ -87,8 +88,6 @@ extern "system" {
     fn CmpUnlockRegistry();
 }
 extern "C" {
-    fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> *mut core::ffi::c_void;
-    fn HvReleaseCell(Hive: PHHIVE, Cell: HCELL_INDEX);
     fn CMP_ASSERT_KCB_LOCK(Kcb: PCM_KEY_CONTROL_BLOCK);
     fn HvGetCellType(Cell: HCELL_INDEX) -> u32;
 }

@@ -23,6 +23,7 @@ use ntkrnl_sys::ddk::{
     STRING,
 };
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
+use crate::kdapi::{KdEnterDebugger, KdReceivePacket};
 
 extern "system" {
     static mut KdPrintCircularBuffer: PCHAR;
@@ -36,16 +37,12 @@ extern "system" {
     static mut KdDebuggerNotPresent: BOOLEAN;
     fn KdSendPacket( PacketType: ULONG, MessageHeader: PSTRING, MessageData: PSTRING, Context: *mut KD_CONTEXT, );
     fn KdpPollBreakInWithPortLock() -> BOOLEAN;
-    fn KdReceivePacket( PacketType: ULONG, MessageHeader: PSTRING, MessageData: PSTRING, DataLength: *mut ULONG, Context: *mut KD_CONTEXT, ) -> KDSTATUS;
-    fn KdEnterDebugger(TrapFrame: PKTRAP_FRAME, ExceptionFrame: PKEXCEPTION_FRAME) -> BOOLEAN;
     fn KdExitDebugger(Enable: BOOLEAN);
     fn KdpReportCommandStringStateChange( NameString: PSTRING, CommandString: PSTRING, ContextRecord: PCONTEXT, );
     fn KdpReportLoadSymbolsStateChange( DllPath: PSTRING, SymbolInfo: PKD_SYMBOLS_INFO, Unload: BOOLEAN, ContextRecord: PCONTEXT, );
     fn NtQueryDebugFilterState(ComponentId: ULONG, Level: ULONG) -> NTSTATUS;
 }
 
-extern "C" {
-}
 unsafe extern "system" {
     fn KeRaiseIrql(NewIrql: KIRQL, OldIrql: *mut KIRQL);
     fn KeLowerIrql(NewIrql: KIRQL);
@@ -272,7 +269,7 @@ pub unsafe extern "system" fn KdpCommandString(
         return;
     }
 
-    let enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+    let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(
@@ -313,7 +310,7 @@ pub unsafe extern "system" fn KdpSymbol(
         return;
     }
 
-    let enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+    let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
     KdpMoveMemory(
@@ -403,7 +400,7 @@ pub unsafe extern "system" fn KdpPrompt(
 
         KdLogDbgPrint(&mut prompt_buffer as PSTRING);
 
-        let enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+        let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
         loop {
             resend = KdpPromptString(&mut prompt_buffer as PSTRING, &mut response_buffer as PSTRING);
@@ -438,7 +435,7 @@ pub unsafe extern "system" fn KdpPrompt(
 
         KdLogDbgPrint(&mut prompt_buffer as PSTRING);
 
-        let enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+        let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
         loop {
             resend = KdpPromptString(&mut prompt_buffer as PSTRING, &mut response_buffer as PSTRING);
@@ -537,7 +534,7 @@ pub unsafe extern "system" fn KdpPrint(
         return STATUS_DEVICE_NOT_CONNECTED;
     }
 
-    let enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+    let enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
     if KdpPrintString(&mut output_string as PSTRING) != 0 {
         status = STATUS_BREAKPOINT;
@@ -796,7 +793,7 @@ pub unsafe extern "system" fn KdpPrint(
 //     if ((PreviousMode != KernelMode) || (KdDebuggerNotPresent)) return;
 //
 //     /* Enter the debugger */
-//     Enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+//     Enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 //
 //     /* Save the CPU Control State and save the context */
 //     KiSaveProcessorControlState(&Prcb->ProcessorState);
@@ -836,7 +833,7 @@ pub unsafe extern "system" fn KdpPrint(
 //     if ((PreviousMode != KernelMode) || (KdDebuggerNotPresent)) return;
 //
 //     /* Enter the debugger */
-//     Enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+//     Enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 //
 //     /* Save the CPU Control State and save the context */
 //     KiSaveProcessorControlState(&Prcb->ProcessorState);
@@ -921,7 +918,7 @@ pub unsafe extern "system" fn KdpPrint(
 //     KdLogDbgPrint(&PromptBuffer);
 //
 //     /* Enter the debugger */
-//     Enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+//     Enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 //
 //     /* Enter prompt loop */
 //     do
@@ -1064,7 +1061,7 @@ pub unsafe extern "system" fn KdpPrint(
 //     }
 //
 //     /* Enter the debugger */
-//     Enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+//     Enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 //
 //     /* Print the string */
 //     if (KdpPrintString(&OutputString))

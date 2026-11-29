@@ -9,6 +9,7 @@ use ntkrnl_sys::ddk::{
 };
 
 use super::kdapi::KdpMoveMemory;
+use crate::kdapi::{KdEnterDebugger, KeGetContextPc};
 
 // Breakpoint sub-ID constants from kdtypes.h
 const BREAKPOINT_BREAK: ULONG = 0;
@@ -97,7 +98,6 @@ extern "system" {
     static KdAutoEnableOnEvent: BOOLEAN;
     static KdPreviouslyEnabled: BOOLEAN;
     static KdDebuggerEnabled: BOOLEAN;
-    fn KdEnterDebugger(TrapFrame: PKTRAP_FRAME, ExceptionFrame: PKEXCEPTION_FRAME) -> BOOLEAN;
     fn KdExitDebugger(Enable: BOOLEAN);
     fn KdpReportExceptionStateChange( ExceptionRecord: PEXCEPTION_RECORD, ContextRecord: PCONTEXT, SecondChanceException: BOOLEAN, ) -> BOOLEAN;
     fn KdpPrint( ComponentId: ULONG, Level: ULONG, String: PCHAR, Length: USHORT, PreviousMode: KPROCESSOR_MODE, TrapFrame: PKTRAP_FRAME, ExceptionFrame: PKEXCEPTION_FRAME, Handled: *mut BOOLEAN, ) -> NTSTATUS;
@@ -107,7 +107,6 @@ extern "system" {
     fn KdEnableDebugger() -> NTSTATUS;
 }
 extern "C" {
-    fn KeGetContextPc(Context: PCONTEXT) -> ULONG_PTR;
     fn KeSetContextPc(Context: PCONTEXT, ProgramCounter: ULONG_PTR);
     fn KeSetContextReturnRegister(Context: PCONTEXT, ReturnValue: ULONG_PTR);
 }
@@ -166,7 +165,7 @@ pub unsafe extern "system" fn KdpReport(
         return 0;
     }
 
-    enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+    enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 
     prcb = KeGetCurrentPrcb() as *mut _KPRCB;
     KiSaveProcessorControlState(core::ptr::addr_of_mut!((*prcb).ProcessorState));
@@ -551,7 +550,7 @@ pub unsafe extern "system" fn KdIsThisAKdTrap(
 //     }
 //
 //     /* Enter the debugger */
-//     Enable = KdEnterDebugger(TrapFrame, ExceptionFrame);
+//     Enable = KdEnterDebugger(TrapFrame.cast(), ExceptionFrame.cast());
 //
 //     /*
 //      * Get the KPRCB and save the CPU Control State manually instead of

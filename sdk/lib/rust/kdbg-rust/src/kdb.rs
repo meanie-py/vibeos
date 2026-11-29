@@ -314,8 +314,8 @@ extern "C" {
     fn KdpScreenRelease();
     fn strchr(s: PCSTR, c: i32) -> PCSTR;
     fn strlen(s: PCSTR) -> usize;
-    fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
-    fn KeGetContextPc(Context: PCONTEXT) -> ULONG_PTR;
+    pub fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32; // the one declaration (kdb_cli, kdb_symbols import it)
+    pub fn KeGetContextPc(Context: PCONTEXT) -> ULONG_PTR; // the one declaration
     fn KeSetContextPc(Context: PCONTEXT, Pc: ULONG_PTR);
     static mut KdbInitFileBuffer: PCHAR;
     static mut KdbpBugCheckRequested: BOOLEAN;
