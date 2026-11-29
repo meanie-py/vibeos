@@ -62,7 +62,12 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
   5.2 payload skips it (and GetNLSVersionEx's half of test_GetNLSVersion); grade it at a
   0x600+ build. GetNLSVersion(Ex) now reports sortdefault.nls's NLSVERSION 0x00060305 and
   the real sort GUIDs (fr ...0003, ja ...0046, unlisted names the default ...0001).
-- NormalizeString / IsNormalizedString / RtlNormalizeString unwired (unorm-rust has them).
+- NormalizeString / IsNormalizedString: DONE, normaliz.dll (all versions) and kernel32
+  (-version=0x600+) both run unorm_rust::win32, Wine's length contract (estimate
+  srclen*3 / *18, past 64 max(64, srclen + srclen/8); short buffer -> -needed). Host-tested
+  against test_NormalizeString's overflow and estimate cases; the guest test is 0x600-only.
+  Owed: ntdll RtlNormalizeString / RtlIsNormalizedString (spec -stub at 0x600+; they belong
+  in the shared rtl crates, which ntoskrnl links too) and the IDN form 13.
 - The CompareString half of test_unicode_sorting is compiled only at 0x600; nlssort's host
   test covers it meanwhile.
 
