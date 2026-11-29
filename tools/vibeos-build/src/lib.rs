@@ -147,8 +147,9 @@ pub mod cargo_orchestrate;
 pub mod build_policy;
 pub mod diskspace;
 pub mod prune;
-pub mod retention;
 pub mod repro;
+pub mod retention;
+pub mod run_retention;
 pub mod trim;
 pub mod warmth;
 

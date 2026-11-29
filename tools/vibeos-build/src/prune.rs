@@ -648,6 +648,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
                 "budget": p.budget,
             }))
         }
+        "prune_runs_plan" => crate::run_retention::dispatch_plan(a),
         op => Err(format!("unknown prune operation {op}").into()),
     }
 }

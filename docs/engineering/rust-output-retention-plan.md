@@ -55,6 +55,28 @@ absolute path of the one pinned cleanup checkout. A stamp at
 `<HOSTLOCK_DIR>/maintenance-disabled` stops subsequent directory deletions.
 Both are outside worktrees. **No owner stamp is installed by this change.**
 
+**The pin stays in `/tmp`, deliberately (2026-11-28).** A reboot clearing it disarms
+`--apply`, and re-arming after a reboot should be a deliberate act; a durable pin would
+leave cleanup armed on a box nobody has looked at since it came back. What was wrong
+was the refusal, which said only "pin maintenance-owner". It now names the absent path
+and the command, `./vibeos-cli prune --pin-owner`, which checks that every lane's CLI
+honours the interlock and refuses to take another checkout's pin (`--unpin-owner`
+releases it). Pinning no longer needs a quiet fleet, because nothing is deleted at pin
+time and the delete loop rechecks raw builds and QEMUs before every directory.
+
+**Per-worktree locks (2026-11-28).** The quiet-fleet requirement above is lifted for
+`prune --only`. Each command also holds its own worktree's lock shared
+(`<HOSTLOCK_DIR>/worktrees/<name>-<hash>.lock`), and `--only X --apply` takes X's
+exclusively plus the host lock shared. It is a marker (`WORKTREE_LOCKS = 1` in
+`maintenance.py`), NOT an `INTERLOCK_PROTOCOL` bump: it adds a lock and removes none,
+so lanes without it stay compatible with a full prune and scheduled retention. Hence
+no fleet park is needed to roll it out. `--only` reads each target's checked-out CLI,
+and for one without the marker it falls back to the host-exclusive path and says so.
+The remaining gap is a command that STARTED before its lane merged the marker: it holds
+only the host lock, so `--only` on that lane does not see it. The per-directory
+raw-activity recheck covers its builds and QEMUs, not a pure reader. Merging lanes
+before targeting them closes it.
+
 Rollout prerequisite: update every lane that can start artifact work and drain
 older CLI/raw jobs before pinning the owner. Older clients and raw build tools
 do not obey the new lock; process scanning cannot close their start/delete

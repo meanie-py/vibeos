@@ -649,15 +649,14 @@ extends it from the boot spine to every fully-Rust module.
        usage.o) on all 3 arches. Both now link whole. Method: a member counts as loaded
        iff one of its defined globals is in the linked PE's symbol table.
      - **Owed:**
-       - **`prune --only` per-worktree lock.** tests/qemu/cli/maintenance.py's single
-         global flock lets ANY CLI command block every apply, so an idle lane cannot be
-         pruned while the fleet works. A 45-minute wait never got the lock on 11-22. Fix:
-         commands also hold a per-worktree shared lock, and `--only X` takes X's
-         exclusively. Roll it out only with the fleet parked, since an older CLI copy holds
-         only the global lock.
-       - **`/tmp/vibeos-cli` retention in prune.** It reached 37G (5829 runs, all logs).
-         It was cleared by hand on 11-22 (older than 3 days), so add an age-based retention
-         to prune.
+       - ~~**`prune --only` per-worktree lock.**~~ Done 2026-11-28 (conformance lane). It
+         is a `WORKTREE_LOCKS` marker rather than a protocol bump, so it needs no fleet park:
+         `--only` falls back to the host lock for a target whose CLI predates it. See
+         rust-output-retention-plan.md.
+       - ~~**`/tmp/vibeos-cli` retention in prune.**~~ Done 2026-11-28: `prune --runs
+         [--max-age-days 3]`. A dry run that day: 1583 runs / 9.6 G to drop, 91 kept.
+       - Done 2026-11-28: the owner-pin refusal names `prune --pin-owner`, and the pin
+         stays in /tmp on purpose (rust-output-retention-plan.md).
        - **Artifact store publishes rustc diagnostics** (warnings-burndown's option A). A
          store-served body never runs cargo in the lane, so its warnings were invisible to
          the census and to rust_ub_deny. The census rechecks them for now (38e8ab37488).
