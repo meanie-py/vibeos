@@ -251,17 +251,17 @@ unsafe extern "C" fn InstallNetDevice(
             break 'cleanup;
         }
 
-        rc = RegSetValueExW(hInterfaceKey, w!("DefaultGateway") as LPCWSTR, 0, (REG_SZ) as u32, w!("0.0.0.0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
+        rc = RegSetValueExW(hInterfaceKey, w!("DefaultGateway") as LPCWSTR, 0, (REG_MULTI_SZ) as u32, w!("0.0.0.0\0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 2) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
             break 'cleanup;
         }
 
-        rc = RegSetValueExW(hInterfaceKey, w!("IPAddress") as LPCWSTR, 0, (REG_SZ) as u32, w!("0.0.0.0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
+        rc = RegSetValueExW(hInterfaceKey, w!("IPAddress") as LPCWSTR, 0, (REG_MULTI_SZ) as u32, w!("0.0.0.0\0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 2) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
             break 'cleanup;
         }
 
-        rc = RegSetValueExW(hInterfaceKey, w!("SubnetMask") as LPCWSTR, 0, (REG_SZ) as u32, w!("0.0.0.0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
+        rc = RegSetValueExW(hInterfaceKey, w!("SubnetMask") as LPCWSTR, 0, (REG_MULTI_SZ) as u32, w!("0.0.0.0\0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 2) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
             break 'cleanup;
         }
@@ -778,9 +778,9 @@ pub unsafe extern "system" fn NetClassInstaller(
 // static
 // LONG
 // AppendStringToMultiSZ(
-//      HKEY hKey,
-//      PCWSTR ValueName,
-//      PCWSTR ValueToAppend)
+//     IN HKEY hKey,
+//     IN PCWSTR ValueName,
+//     IN PCWSTR ValueToAppend)
 // {
 //     PWSTR Buffer = NULL;
 //     DWORD dwRegType;
@@ -853,8 +853,8 @@ pub unsafe extern "system" fn NetClassInstaller(
 // static
 // DWORD
 // GetUniqueConnectionName(
-//      HKEY hNetworkKey,
-//      PWSTR *ppszNameBuffer)
+//     _In_ HKEY hNetworkKey,
+//     _Out_ PWSTR *ppszNameBuffer)
 // {
 //     int Length = 0;
 //     PWSTR pszDefaultName = NULL;
@@ -907,8 +907,8 @@ pub unsafe extern "system" fn NetClassInstaller(
 // static
 // DWORD
 // InstallNetDevice(
-//      HDEVINFO DeviceInfoSet,
-//      PSP_DEVINFO_DATA DeviceInfoData,
+//     IN HDEVINFO DeviceInfoSet,
+//     IN PSP_DEVINFO_DATA DeviceInfoData,
 //     LPCWSTR UuidString,
 //     DWORD Characteristics,
 //     LPCWSTR BusType)
@@ -926,7 +926,7 @@ pub unsafe extern "system" fn NetClassInstaller(
 //     HKEY hConnectionKey = NULL;
 //     DWORD dwShowIcon, dwLength, dwValue;
 //     PWSTR pszNameBuffer = NULL;
-//     PWSTR ptr;
+//     DWORD dwRegType;
 //
 //     DeviceInstallParams.cbSize = sizeof(DeviceInstallParams);
 //     if (!SetupDiGetDeviceInstallParamsW(DeviceInfoSet,
@@ -981,19 +981,6 @@ pub unsafe extern "system" fn NetClassInstaller(
 //         goto cleanup;
 //     }
 //
-//     ComponentId = HeapAlloc(GetProcessHeap(), 0, dwLength * sizeof(WCHAR));
-//     if (!ComponentId)
-//     {
-//         ERR("HeapAlloc() failed\n");
-//         rc = ERROR_NOT_ENOUGH_MEMORY;
-//         goto cleanup;
-//     }
-//
-//     wcscpy(ComponentId, InstanceId);
-//     ptr = wcsrchr(ComponentId, L'\\');
-//     if (ptr != NULL)
-//         *ptr = UNICODE_NULL;
-//
 //     /* Create device name */
 //     DeviceName = HeapAlloc(GetProcessHeap(), 0, (wcslen(L"\\Device\\") + wcslen(UuidString)) * sizeof(WCHAR) + sizeof(UNICODE_NULL));
 //     if (!DeviceName)
@@ -1031,21 +1018,21 @@ pub unsafe extern "system" fn NetClassInstaller(
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hInterfaceKey, L"DefaultGateway", 0, REG_SZ, (const BYTE*)L"0.0.0.0", (wcslen(L"0.0.0.0") + 1) * sizeof(WCHAR));
+//     rc = RegSetValueExW(hInterfaceKey, L"DefaultGateway", 0, REG_MULTI_SZ, (const BYTE*)L"0.0.0.0\0", (wcslen(L"0.0.0.0") + 2) * sizeof(WCHAR));
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hInterfaceKey, L"IPAddress", 0, REG_SZ, (const BYTE*)L"0.0.0.0", (wcslen(L"0.0.0.0") + 1) * sizeof(WCHAR));
+//     rc = RegSetValueExW(hInterfaceKey, L"IPAddress", 0, REG_MULTI_SZ, (const BYTE*)L"0.0.0.0\0", (wcslen(L"0.0.0.0") + 2) * sizeof(WCHAR));
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hInterfaceKey, L"SubnetMask", 0, REG_SZ, (const BYTE*)L"0.0.0.0", (wcslen(L"0.0.0.0") + 1) * sizeof(WCHAR));
+//     rc = RegSetValueExW(hInterfaceKey, L"SubnetMask", 0, REG_MULTI_SZ, (const BYTE*)L"0.0.0.0\0", (wcslen(L"0.0.0.0") + 2) * sizeof(WCHAR));
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
@@ -1061,7 +1048,11 @@ pub unsafe extern "system" fn NetClassInstaller(
 //     }
 //
 //     /* Write 'Linkage' key in hardware key */
+// #if _WIN32_WINNT >= 0x502
 //     hKey = SetupDiOpenDevRegKey(DeviceInfoSet, DeviceInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_READ | KEY_WRITE);
+// #else
+//     hKey = SetupDiOpenDevRegKey(DeviceInfoSet, DeviceInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_ALL_ACCESS);
+// #endif
 //     if (hKey == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND)
 //         hKey = SetupDiCreateDevRegKeyW(DeviceInfoSet, DeviceInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, NULL, NULL);
 //     if (hKey == INVALID_HANDLE_VALUE)
@@ -1086,7 +1077,34 @@ pub unsafe extern "system" fn NetClassInstaller(
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hKey, L"ComponentId", 0, REG_SZ, (const BYTE*)ComponentId, (wcslen(ComponentId) + 1) * sizeof(WCHAR));
+//     /* Get ComponentId (from MatchingDeviceId value) */
+//     rc = RegQueryValueExW(hKey, L"MatchingDeviceId", 0, &dwRegType, NULL, &dwLength);
+//     if (rc != ERROR_SUCCESS)
+//     {
+//         ERR("RegQueryValueExW() failed with error 0x%lx\n", rc);
+//         goto cleanup;
+//     }
+//     if (dwRegType != REG_SZ)
+//     {
+//         ERR("Invalid registry type for 'MatchingDeviceId'\n");
+//         rc = ERROR_GEN_FAILURE;
+//         goto cleanup;
+//     }
+//     ComponentId = HeapAlloc(GetProcessHeap(), 0, dwLength);
+//     if (!ComponentId)
+//     {
+//         ERR("HeapAlloc() failed\n");
+//         rc = ERROR_NOT_ENOUGH_MEMORY;
+//         goto cleanup;
+//     }
+//     rc = RegQueryValueExW(hKey, L"MatchingDeviceId", 0, &dwRegType, (BYTE*)ComponentId, &dwLength);
+//     if (rc != ERROR_SUCCESS)
+//     {
+//         ERR("RegQueryValueExW() failed with error 0x%lx\n", rc);
+//         goto cleanup;
+//     }
+//
+//     rc = RegSetValueExW(hKey, L"ComponentId", 0, REG_SZ, (const BYTE*)ComponentId, dwLength);
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
@@ -1279,9 +1297,9 @@ pub unsafe extern "system" fn NetClassInstaller(
 // DWORD
 // WINAPI
 // NetClassInstaller(
-//      DI_FUNCTION InstallFunction,
-//      HDEVINFO DeviceInfoSet,
-//      PSP_DEVINFO_DATA DeviceInfoData )
+//     IN DI_FUNCTION InstallFunction,
+//     IN HDEVINFO DeviceInfoSet,
+//     IN PSP_DEVINFO_DATA DeviceInfoData OPTIONAL)
 // {
 //     SP_DRVINFO_DATA_W DriverInfoData;
 //     SP_DRVINFO_DETAIL_DATA_W DriverInfoDetail;

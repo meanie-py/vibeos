@@ -2,18 +2,8 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-pub struct INetCfgComponentImpl {
-    pub lpVtbl: *const INetCfgComponent,
-    pub lpVtblBindings: *const INetCfgComponentBindings,
-    pub lpVtblPrivate: *const INetCfgComponentPrivate,
-    pub ref_: LONG,
-    pub pItem: *mut NetCfgComponentItem,
-    pub pProperty: *mut INetCfgComponentPropertyUi,
-    pub pNCfg: *mut INetCfg,
-}
-
-pub type PINetCfgComponentImpl = *mut INetCfgComponentImpl;
+// INetCfgComponentImpl moved to precomp.h upstream (tcpipconf_notify.c reaches the component
+// through it too), so it is the island's now; pProperty became pItem->pPropertyUi.
 
 #[repr(C)]
 pub struct IEnumNetCfgComponentImpl {
@@ -80,7 +70,50 @@ pub unsafe extern "system" fn INetCfgComponentBindings_fnSupportsBindingInterfac
     dwFlags: DWORD,
     pszwInterfaceName: LPCWSTR,
 ) -> HRESULT {
-    E_NOTIMPL
+    let pComponent: *mut INetCfgComponentImpl = impl_from_INetCfgComponentBindings(iface);
+
+    if !((dwFlags & NCF_UPPER as DWORD) != 0 || (dwFlags & NCF_LOWER as DWORD) != 0) {
+        return E_INVALIDARG;
+    }
+
+    if pszwInterfaceName.is_null() {
+        return E_POINTER;
+    }
+
+    let pszRange: PWSTR = if (dwFlags & NCF_UPPER as DWORD) != 0 {
+        (*(*pComponent).pItem).pszUpperRange
+    } else {
+        (*(*pComponent).pItem).pszLowerRange
+    };
+    DPRINT!("Range: %S\n", pszRange);
+
+    // DIVERGENCE: the C walks pszRange unchecked, but either range is NULL whenever the
+    // component's NDI\Interfaces key lacks that value (EnumClientServiceProtocol and
+    // EnumerateNetworkAdapter leave it NULL) -- wcschr(NULL) faults. No range supports nothing.
+    if pszRange.is_null() {
+        return S_FALSE;
+    }
+
+    let mut pszStart: PWSTR = pszRange;
+    loop {
+        let pszEnd: PWSTR = wcschr(pszStart, b',' as u16);
+        if pszEnd.is_null() {
+            DPRINT!("%S -- %S\n", pszStart, pszwInterfaceName);
+            return if _wcsicmp(pszStart, pszwInterfaceName) != 0 { S_FALSE } else { S_OK };
+        } else {
+            *pszEnd = 0;
+            DPRINT!("%S -- %S\n", pszStart, pszwInterfaceName);
+            if _wcsicmp(pszStart, pszwInterfaceName) == 0 {
+                // DIVERGENCE: the C returns here with the ',' still overwritten, truncating
+                // the component's stored range at this entry for every later caller.
+                *pszEnd = b',' as u16;
+                return S_OK;
+            }
+
+            *pszEnd = b',' as u16;
+            pszStart = pszEnd.add(1);
+        }
+    }
 }
 #[no_mangle]
 pub unsafe extern "system" fn INetCfgComponentBindings_fnIsBoundTo(
@@ -197,31 +230,39 @@ pub unsafe extern "system" fn INetCfgComponentPrivate_fnRelease(
 }
 
 #[no_mangle]
-// Upstream-sync 2026-09-20. This vtable slot is `Unknown1(THIS_ REFIID riid, void **ppv)`
-// (sdk/include/reactos/netcfgx_undoc.h) — a QueryInterface-shaped call, NOT the two DWORDs
-// the pre-merge stub was translated from. Upstream has since given it a real body:
-// CreateNotifyObject(This, ...) then delegate to This->pItem->pControl's QueryInterface.
-// Neither CreateNotifyObject nor the pItem/pControl fields exist in netcfgx-rust yet, so
-// the body stays unimplemented — but the SIGNATURE and the RETURN are fixed here, because
-// the merge made this reachable and dangerous:
-//
-//   dll/win32/ifmon/ip.c:189 (upstream's new `netsh interface ip`, +2409 lines, which we
-//   now build) does
-//       hr = INetCfgComponentPrivate_Unknown1(p, &IID_ITcpipProperties, (PVOID*)&pProps);
-//       if (hr != S_OK) goto exit;
-//   and then dereferences pProps. The old stub returned S_OK WITHOUT WRITING ppv, so the
-//   caller sailed past its own error check straight into an uninitialized stack pointer.
-//
-// Returning E_NOTIMPL with *ppv cleared makes the caller take the path it already has.
+// The slot is `Unknown1(THIS_ REFIID riid, void **ppv)` (netcfgx_undoc.h): create the notify
+// object, then delegate to its QueryInterface. ifmon's `netsh interface ip` (ip.c:189) calls
+// it for IID_ITcpipProperties and dereferences the result after `if (hr != S_OK) goto exit`.
+// DIVERGENCE: with no notify object the C returns S_OK WITHOUT writing *ppvObj, which sends
+// that caller into an uninitialized pointer; here *ppvObj is cleared first and that path is
+// E_NOINTERFACE.
 pub unsafe extern "system" fn INetCfgComponentPrivate_fnUnknown1(
-    _iface: *mut INetCfgComponentPrivate,
-    _riid: *const GUID,
+    iface: *mut INetCfgComponentPrivate,
+    iid: REFIID,
     ppvObj: *mut LPVOID,
 ) -> HRESULT {
+    // The C prints the IID via wine_dbgstr_guid; the trace is compiled out, so %p it.
+    DPRINT!("INetCfgComponentPrivate_fnUnknown1(%p %p %p)\n", iface, iid, ppvObj);
+
     if !ppvObj.is_null() {
         *ppvObj = core::ptr::null_mut();
     }
-    E_NOTIMPL
+
+    let This: *mut INetCfgComponentImpl = impl_from_INetCfgComponentPrivate(iface);
+    let hr: HRESULT = CreateNotifyObject(This, This as *mut INetCfgComponent);
+    if hr < 0 {
+        return hr;
+    }
+
+    DPRINT!("This->pItem %p\n", (*This).pItem);
+    if !(*This).pItem.is_null() {
+        DPRINT!("This->pItem->pControl %p\n", (*(*This).pItem).pControl);
+        if !(*(*This).pItem).pControl.is_null() {
+            return INetCfgComponentControl_QueryInterface((*(*This).pItem).pControl, iid, ppvObj);
+        }
+    }
+
+    E_NOINTERFACE
 }
 
 #[no_mangle]
@@ -582,10 +623,9 @@ pub unsafe extern "system" fn INetCfgComponent_fnOpenParamKey(
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn CreateNotificationObject(
+pub unsafe extern "C" fn CreateNotifyObject(
     This: *mut INetCfgComponentImpl,
     iface: *mut INetCfgComponent,
-    pUnk: *mut IUnknown,
 ) -> HRESULT {
     let mut szName: [u16; 150] = [0; 150];
     let mut hKey: HKEY = core::ptr::null_mut();
@@ -593,12 +633,20 @@ pub unsafe extern "C" fn CreateNotificationObject(
     let mut dwType: u32 = 0;
     let mut CLSID_NotifyObject: GUID = core::mem::zeroed();
     let mut pStr: LPOLESTR = core::ptr::null_mut();
-    let mut pNCCPU: *mut INetCfgComponentPropertyUi = core::ptr::null_mut();
-    let mut pNCCC: *mut INetCfgComponentControl = core::ptr::null_mut();
+    let mut pControl: *mut INetCfgComponentControl = core::ptr::null_mut();
+    let mut pPropertyUi: *mut INetCfgComponentPropertyUi = core::ptr::null_mut();
+    let mut pSetup: *mut INetCfgComponentSetup = core::ptr::null_mut();
+    let mut pNotifyBinding: *mut INetCfgComponentNotifyBinding = core::ptr::null_mut();
+    let mut pNotifyGlobal: *mut INetCfgComponentNotifyGlobal = core::ptr::null_mut();
+    let mut pUpperEdge: *mut INetCfgComponentUpperEdge = core::ptr::null_mut();
     let mut hr: HRESULT;
     let mut lRet: i32;
     let mut ClassGUID: CLSID = core::mem::zeroed();
     let mut InstanceGUID: CLSID = core::mem::zeroed();
+
+    if !(*(*This).pItem).pControl.is_null() {
+        return S_OK;
+    }
 
     wcscpy(szName.as_mut_ptr(), w!("SYSTEM\\CurrentControlSet\\Control\\Network\\") as LPCWSTR);
 
@@ -648,37 +696,46 @@ pub unsafe extern "C" fn CreateNotificationObject(
         return E_FAIL;
     }
 
-    hr = CoCreateInstance(&CLSID_NotifyObject, core::ptr::null_mut(), CLSCTX_INPROC_SERVER, &IID_INetCfgComponentPropertyUi, &mut pNCCPU as *mut *mut INetCfgComponentPropertyUi as *mut LPVOID);
+    hr = CoCreateInstance(&CLSID_NotifyObject, core::ptr::null_mut(), CLSCTX_INPROC_SERVER, &IID_INetCfgComponentControl, &mut pControl as *mut *mut INetCfgComponentControl as *mut LPVOID);
     if hr < 0 {
         return E_FAIL;
     }
 
-    hr = INetCfgComponentPropertyUi_QueryInterface(pNCCPU, &IID_INetCfgComponentControl, &mut pNCCC as *mut *mut INetCfgComponentControl as *mut LPVOID);
-    if hr < 0 {
-        INetCfgComponentPropertyUi_Release(pNCCPU);
-        return hr;
+    (*(*This).pItem).pControl = pControl;
+
+    hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentPropertyUi, &mut pPropertyUi as *mut *mut INetCfgComponentPropertyUi as *mut LPVOID);
+    if hr >= 0 {
+        (*(*This).pItem).pPropertyUi = pPropertyUi;
     }
 
-    hr = INetCfgComponentPropertyUi_QueryPropertyUi(pNCCPU, pUnk);
-    if hr < 0 {
-        INetCfgComponentPropertyUi_Release(pNCCPU);
-        return hr;
+    hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentSetup, &mut pSetup as *mut *mut INetCfgComponentSetup as *mut LPVOID);
+    if hr >= 0 {
+        (*(*This).pItem).pSetup = pSetup;
     }
 
-    hr = INetCfgComponentControl_Initialize(pNCCC, iface, (*This).pNCfg, (FALSE) as i32);
-    if hr < 0 {
-        INetCfgComponentControl_Release(pNCCC);
-        INetCfgComponentPropertyUi_Release(pNCCPU);
-        return hr;
+    hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentNotifyBinding, &mut pNotifyBinding as *mut *mut INetCfgComponentNotifyBinding as *mut LPVOID);
+    if hr >= 0 {
+        (*(*This).pItem).pNotifyBinding = pNotifyBinding;
     }
 
-    hr = INetCfgComponentPropertyUi_SetContext(pNCCPU, pUnk);
-    if hr < 0 {
-        INetCfgComponentPropertyUi_Release(pNCCPU);
-        return hr;
+    hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentNotifyGlobal, &mut pNotifyGlobal as *mut *mut INetCfgComponentNotifyGlobal as *mut LPVOID);
+    if hr >= 0 {
+        (*(*This).pItem).pNotifyGlobal = pNotifyGlobal;
     }
-    (*This).pProperty = pNCCPU;
-    (*(*This).pItem).pNCCC = pNCCC;
+
+    hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentUpperEdge, &mut pUpperEdge as *mut *mut INetCfgComponentUpperEdge as *mut LPVOID);
+    if hr >= 0 {
+        (*(*This).pItem).pUpperEdge = pUpperEdge;
+    }
+
+    INetCfgComponentControl_Initialize(pControl, iface, (*This).pNCfg, (FALSE) as i32);
+
+    if !(*(*This).pItem).pNotifyGlobal.is_null() {
+        INetCfgComponentNotifyGlobal_GetSupportedNotifications(
+            (*(*This).pItem).pNotifyGlobal,
+            addr_of_mut!((*(*This).pItem).dwSupportedNotifications),
+        );
+    }
 
     S_OK
 }
@@ -724,22 +781,27 @@ pub unsafe extern "system" fn INetCfgComponent_fnRaisePropertyUi(
     let iResult: INT_PTR;
     let This = iface as *mut INetCfgComponentImpl;
 
-    if (*This).pProperty.is_null() {
-        hr = CreateNotificationObject(This, iface, pUnk);
-        if hr < 0 {
-            return hr;
-        }
+    hr = CreateNotifyObject(This, iface);
+    if hr < 0 {
+        return hr;
     }
 
-    if dwFlags == NCRP_QUERY_PROPERTY_UI {
-        return S_OK;
+    if (*(*This).pItem).pPropertyUi.is_null() {
+        return E_FAIL;
     }
+
+    if (dwFlags & NCRP_QUERY_PROPERTY_UI as u32) != 0 {
+        return INetCfgComponentPropertyUi_QueryPropertyUi((*(*This).pItem).pPropertyUi, pUnk);
+    }
+
+    // The C assigns this hr and overwrites it unread at MergePropPages.
+    let _ = INetCfgComponentPropertyUi_SetContext((*(*This).pItem).pPropertyUi, pUnk);
 
     dwDefPages = 0;
     Pages = 0;
 
     hr = INetCfgComponentPropertyUi_MergePropPages(
-        (*This).pProperty,
+        (*(*This).pItem).pPropertyUi,
         &mut dwDefPages,
         &mut hppages as *mut *mut HPROPSHEETPAGE as *mut LPBYTE,
         &mut Pages,
@@ -770,10 +832,20 @@ pub unsafe extern "system" fn INetCfgComponent_fnRaisePropertyUi(
     iResult = PropertySheetW(&mut pinfo);
     CoTaskMemFree(hppages as LPVOID);
     if iResult > 0 {
-        (*(*This).pItem).bChanged = (TRUE) as i32;
-        return S_OK;
+        hr = INetCfgComponentPropertyUi_ApplyProperties((*(*This).pItem).pPropertyUi);
+        /* indicate that settings should be stored */
+        if hr == S_OK {
+            (*(*This).pItem).bChanged = (TRUE) as i32;
+        }
+    } else if iResult == 0 {
+        hr = INetCfgComponentPropertyUi_CancelProperties((*(*This).pItem).pPropertyUi);
+    } else {
+        hr = S_FALSE;
     }
-    S_FALSE
+
+    INetCfgComponentPropertyUi_SetContext((*(*This).pItem).pPropertyUi, core::ptr::null_mut());
+
+    hr
 }
 
 #[no_mangle]
@@ -797,7 +869,6 @@ pub unsafe extern "system" fn INetCfgComponent_Constructor(
     (*This).lpVtbl = &vt_NetCfgComponent as *const INetCfgComponentVtbl as *const INetCfgComponent;
     (*This).lpVtblBindings = &vt_NetCfgComponentBindings as *const INetCfgComponentBindingsVtbl as *const INetCfgComponentBindings;
     (*This).lpVtblPrivate = &vt_NetCfgComponentPrivate as *const INetCfgComponentPrivateVtbl as *const INetCfgComponentPrivate;
-    (*This).pProperty = core::ptr::null_mut();
     (*This).pItem = pItem;
     (*This).pNCfg = pNCfg;
 
@@ -980,16 +1051,7 @@ pub static vt_NetCfgComponentPrivate: INetCfgComponentPrivateVtbl = INetCfgCompo
     QueryInterface: Some(INetCfgComponentPrivate_fnQueryInterface),
     AddRef: Some(INetCfgComponentPrivate_fnAddRef),
     Release: Some(INetCfgComponentPrivate_fnRelease),
-    // The bindgen island still carries the PRE-merge `(DWORD, DWORD)` shape for this
-    // slot; the merged netcfgx_undoc.h says `(REFIID, void**)` and that is what the C
-    // callers use. Transmute past the stale field type — same precedent as fltmgr's
-    // CloseProcedure and ob's SecurityProcedure — until the island is regenerated.
-    Unknown1: Some(unsafe {
-        core::mem::transmute::<
-            unsafe extern "system" fn(*mut INetCfgComponentPrivate, *const GUID, *mut LPVOID) -> HRESULT,
-            unsafe extern "system" fn(*mut INetCfgComponentPrivate, u32, u32) -> HRESULT,
-        >(INetCfgComponentPrivate_fnUnknown1)
-    }),
+    Unknown1: Some(INetCfgComponentPrivate_fnUnknown1),
 };
 
 /// inetcfgcomp_iface.c:727 `static const INetCfgComponentVtbl vt_NetCfgComponent`  (slot order: rust:types_amd64.rs)
@@ -1031,23 +1093,14 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //
 // typedef struct
 // {
-//     const INetCfgComponent *lpVtbl;
-//     const INetCfgComponentBindings *lpVtblBindings;
-//     const INetCfgComponentPrivate  *lpVtblPrivate;
-//     LONG  ref;
-//     NetCfgComponentItem * pItem;
-//     INetCfgComponentPropertyUi * pProperty;
-//     INetCfg * pNCfg;
-// } INetCfgComponentImpl;
-//
-// typedef struct
-// {
 //     const IEnumNetCfgComponent * lpVtbl;
 //     LONG  ref;
 //     NetCfgComponentItem * pCurrent;
 //     NetCfgComponentItem * pHead;
 //     INetCfg * pNCfg;
 // } IEnumNetCfgComponentImpl;
+//
+// HRESULT CreateNotifyObject(INetCfgComponentImpl * This, INetCfgComponent * iface);
 //
 // static __inline INetCfgComponentImpl* impl_from_INetCfgComponentBindings(INetCfgComponentBindings *iface)
 // {
@@ -1117,7 +1170,42 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //     DWORD dwFlags,
 //     LPCWSTR pszwInterfaceName)
 // {
-//     return E_NOTIMPL;
+//     INetCfgComponentImpl *pComponent;
+//     PWSTR pszRange, pszStart, pszEnd;
+//
+//     pComponent = impl_from_INetCfgComponentBindings(iface);
+//
+//     if (!((dwFlags & NCF_UPPER) || (dwFlags & NCF_LOWER)))
+//         return E_INVALIDARG;
+//
+//     if (!pszwInterfaceName)
+//         return E_POINTER;
+//
+//     pszRange = (dwFlags & NCF_UPPER) ? pComponent->pItem->pszUpperRange : pComponent->pItem->pszLowerRange;
+//     TRACE("Range: %S\n", pszRange);
+//
+//     pszStart = pszRange;
+//     for (;;)
+//     {
+//         pszEnd = wcschr(pszStart, L',');
+//         if (pszEnd == NULL)
+//         {
+//             TRACE("%S -- %S\n", pszStart, pszwInterfaceName);
+//             return (_wcsicmp(pszStart, pszwInterfaceName)) ? S_FALSE : S_OK;
+//         }
+//         else
+//         {
+//             *pszEnd = UNICODE_NULL;
+//             TRACE("%S -- %S\n", pszStart, pszwInterfaceName);
+//             if (_wcsicmp(pszStart, pszwInterfaceName) == 0)
+//                 return S_OK;
+//
+//             *pszEnd = L',';
+//             pszStart = pszEnd + 1;
+//         }
+//     }
+//
+//     return S_FALSE;
 // }
 //
 // HRESULT
@@ -1250,11 +1338,28 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 // WINAPI
 // INetCfgComponentPrivate_fnUnknown1(
 //     INetCfgComponentPrivate *iface,
-//     DWORD dwParam1,
-//     DWORD dwParam2)
+//     REFIID iid,
+//     LPVOID *ppvObj)
 // {
-// //    INetCfgComponentImpl *This = impl_from_INetCfgComponentPrivate(iface);
-//     ERR("INetCfgComponentPrivate_fnUnknown1(%p %lx %lx)\n", iface, dwParam1, dwParam2);
+//     HRESULT hr;
+//
+//     TRACE("INetCfgComponentPrivate_fnUnknown1(%p %s %p)\n", iface, wine_dbgstr_guid(iid), ppvObj);
+//
+//     INetCfgComponentImpl *This = impl_from_INetCfgComponentPrivate(iface);
+//     hr = CreateNotifyObject(This, (INetCfgComponent*)This);
+//     if (FAILED(hr))
+//         return hr;
+//
+//     TRACE("This->pItem %p\n", This->pItem);
+//     if (This->pItem)
+//     {
+//         TRACE("This->pItem->pControl %p\n", This->pItem->pControl);
+//         if (This->pItem->pControl)
+//         {
+//             return INetCfgComponentControl_QueryInterface(This->pItem->pControl, iid, ppvObj);
+//         }
+//     }
+//
 //     return S_OK;
 // }
 //
@@ -1582,22 +1687,28 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //
 //
 // HRESULT
-// CreateNotificationObject(
-//     INetCfgComponentImpl * This,
-//     INetCfgComponent * iface,
-//     IUnknown  *pUnk)
+// CreateNotifyObject(
+//     INetCfgComponentImpl *This,
+//     INetCfgComponent *iface)
 // {
 //     WCHAR szName[150];
 //     HKEY hKey;
 //     DWORD dwSize, dwType;
 //     GUID CLSID_NotifyObject;
 //     LPOLESTR pStr;
-//     INetCfgComponentPropertyUi * pNCCPU;
-//     INetCfgComponentControl * pNCCC;
+//     INetCfgComponentControl *pControl;
+//     INetCfgComponentPropertyUi *pPropertyUi;
+//     INetCfgComponentSetup *pSetup;
+//     INetCfgComponentNotifyBinding *pNotifyBinding;
+//     INetCfgComponentNotifyGlobal *pNotifyGlobal;
+//     INetCfgComponentUpperEdge *pUpperEdge;
 //     HRESULT hr;
 //     LONG lRet;
 //     CLSID ClassGUID;
 //     CLSID InstanceGUID;
+//
+//     if (This->pItem->pControl)
+//         return S_OK;
 //
 //     wcscpy(szName,L"SYSTEM\\CurrentControlSet\\Control\\Network\\");
 //
@@ -1642,45 +1753,54 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //     if (FAILED(hr))
 //         return E_FAIL;
 //
-//     hr = CoCreateInstance(&CLSID_NotifyObject, NULL, CLSCTX_INPROC_SERVER, &IID_INetCfgComponentPropertyUi, (LPVOID*)&pNCCPU);
+//     hr = CoCreateInstance(&CLSID_NotifyObject, NULL, CLSCTX_INPROC_SERVER, &IID_INetCfgComponentControl, (LPVOID*)&pControl);
 //     if (FAILED(hr))
 //         return E_FAIL;
 //
-//     hr = INetCfgComponentPropertyUi_QueryInterface(pNCCPU, &IID_INetCfgComponentControl, (LPVOID*)&pNCCC);
-//     if (FAILED(hr))
+//     This->pItem->pControl = pControl;
+//
+//     hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentPropertyUi, (LPVOID*)&pPropertyUi);
+//     if (SUCCEEDED(hr))
 //     {
-//         INetCfgComponentPropertyUi_Release(pNCCPU);
-//         return hr;
+//         This->pItem->pPropertyUi = pPropertyUi;
 //     }
 //
-//     hr = INetCfgComponentPropertyUi_QueryPropertyUi(pNCCPU, pUnk);
-//     if (FAILED(hr))
+//     hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentSetup, (LPVOID*)&pSetup);
+//     if (SUCCEEDED(hr))
 //     {
-//         INetCfgComponentPropertyUi_Release(pNCCPU);
-//         return hr;
+//         This->pItem->pSetup = pSetup;
 //     }
 //
-//     hr = INetCfgComponentControl_Initialize(pNCCC, iface, This->pNCfg, FALSE);
-//     if (FAILED(hr))
+//     hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentNotifyBinding, (LPVOID*)&pNotifyBinding);
+//     if (SUCCEEDED(hr))
 //     {
-//         INetCfgComponentControl_Release(pNCCC);
-//         INetCfgComponentPropertyUi_Release(pNCCPU);
-//         return hr;
+//         This->pItem->pNotifyBinding = pNotifyBinding;
 //     }
 //
-//     hr = INetCfgComponentPropertyUi_SetContext(pNCCPU, pUnk);
-//     if (FAILED(hr))
+//     hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentNotifyGlobal, (LPVOID*)&pNotifyGlobal);
+//     if (SUCCEEDED(hr))
 //     {
-//         INetCfgComponentPropertyUi_Release(pNCCPU);
-//         return hr;
+//         This->pItem->pNotifyGlobal = pNotifyGlobal;
 //     }
-//     This->pProperty = pNCCPU;
-//     This->pItem->pNCCC = pNCCC;
+//
+//     hr = INetCfgComponentControl_QueryInterface(pControl, &IID_INetCfgComponentUpperEdge, (LPVOID*)&pUpperEdge);
+//     if (SUCCEEDED(hr))
+//     {
+//         This->pItem->pUpperEdge = pUpperEdge;
+//     }
+//
+//     INetCfgComponentControl_Initialize(pControl, iface, This->pNCfg, FALSE);
+//
+//     if (This->pItem->pNotifyGlobal)
+//     {
+//         INetCfgComponentNotifyGlobal_GetSupportedNotifications(This->pItem->pNotifyGlobal,
+//                                                                &This->pItem->dwSupportedNotifications);
+//     }
 //
 //     return S_OK;
 // }
 //
-// static int __stdcall
+// static int CALLBACK
 // PropSheetProc(HWND hwndDlg, UINT uMsg, LPARAM lParam)
 // {
 //     // NOTE: This callback is needed to set large icon correctly.
@@ -1701,9 +1821,9 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 // WINAPI
 // INetCfgComponent_fnRaisePropertyUi(
 //     INetCfgComponent * iface,
-//      HWND  hwndParent,
-//      DWORD  dwFlags,
-//      IUnknown  *pUnk)
+//     IN HWND  hwndParent,
+//     IN DWORD  dwFlags,
+//     IN IUnknown  *pUnk)
 // {
 //     HRESULT hr;
 //     DWORD dwDefPages;
@@ -1713,20 +1833,22 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //     INT_PTR iResult;
 //     INetCfgComponentImpl * This = (INetCfgComponentImpl*)iface;
 //
-//     if (!This->pProperty)
-//     {
-//          hr = CreateNotificationObject(This,iface, pUnk);
-//          if (FAILED(hr))
-//              return hr;
-//     }
+//     hr = CreateNotifyObject(This, iface);
+//     if (FAILED(hr))
+//         return hr;
 //
-//     if (dwFlags == NCRP_QUERY_PROPERTY_UI)
-//         return S_OK;
+//     if (This->pItem->pPropertyUi == NULL)
+//         return E_FAIL;
+//
+//     if (dwFlags & NCRP_QUERY_PROPERTY_UI)
+//         return INetCfgComponentPropertyUi_QueryPropertyUi(This->pItem->pPropertyUi, pUnk);
+//
+//     hr = INetCfgComponentPropertyUi_SetContext(This->pItem->pPropertyUi, pUnk);
 //
 //     dwDefPages = 0;
 //     Pages = 0;
 //
-//     hr = INetCfgComponentPropertyUi_MergePropPages(This->pProperty, &dwDefPages, (BYTE**)&hppages, &Pages, hwndParent, NULL);
+//     hr = INetCfgComponentPropertyUi_MergePropPages(This->pItem->pPropertyUi, &dwDefPages, (BYTE**)&hppages, &Pages, hwndParent, NULL);
 //     if (FAILED(hr) || !Pages)
 //     {
 //         return hr;
@@ -1747,12 +1869,25 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //     CoTaskMemFree(hppages);
 //     if (iResult > 0)
 //     {
+//         hr = INetCfgComponentPropertyUi_ApplyProperties(This->pItem->pPropertyUi);
 //         /* indicate that settings should be stored */
-//         This->pItem->bChanged = TRUE;
-//         return S_OK;
+//         if (hr == S_OK)
+//             This->pItem->bChanged = TRUE;
 //     }
-//     return S_FALSE;
+//     else if (iResult == 0)
+//     {
+//         hr = INetCfgComponentPropertyUi_CancelProperties(This->pItem->pPropertyUi);
+//     }
+//     else 
+//     {
+//         hr = S_FALSE;
+//     }
+//
+//     INetCfgComponentPropertyUi_SetContext(This->pItem->pPropertyUi, NULL);
+//
+//     return hr;
 // }
+//
 // static const INetCfgComponentVtbl vt_NetCfgComponent =
 // {
 //     INetCfgComponent_fnQueryInterface,
@@ -1789,7 +1924,6 @@ pub static vt_EnumNetCfgComponent: IEnumNetCfgComponentVtbl = IEnumNetCfgCompone
 //     This->lpVtbl = (const INetCfgComponent*)&vt_NetCfgComponent;
 //     This->lpVtblBindings = (const INetCfgComponentBindings*)&vt_NetCfgComponentBindings;
 //     This->lpVtblPrivate = (const INetCfgComponentPrivate*)&vt_NetCfgComponentPrivate;
-//     This->pProperty = NULL;
 //     This->pItem = pItem;
 //     This->pNCfg = pNCfg;
 //

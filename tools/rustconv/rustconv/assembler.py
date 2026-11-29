@@ -163,6 +163,42 @@ def _c_source_for_slice(
     return "\n".join(out), elided
 
 
+_TRANSCRIPT_RULE = "// " + "=" * 76
+
+
+def c_transcript_lines(c_source: str) -> list[str]:
+    """The ORIGINAL C SOURCE block a translated file carries after its Rust. The C-vs-Rust
+    lints (scan_dropped_prints and friends) read THIS copy, not the .c on disk."""
+    out = [_TRANSCRIPT_RULE, "// ORIGINAL C SOURCE", _TRANSCRIPT_RULE, "//"]
+    out += [f"// {line}" if line else "//" for line in c_source.splitlines()]
+    out += ["//", _TRANSCRIPT_RULE, "// END ORIGINAL C SOURCE", _TRANSCRIPT_RULE, ""]
+    return out
+
+
+def refresh_c_transcript(rs_path: Path, c_source: str) -> bool:
+    """Replace a translated file's C transcript with `c_source` (the C it now ports).
+
+    For a HAND re-port after upstream drift: once the Rust follows the new C, the transcript
+    must too, or every C-vs-Rust lint keeps grading the port against C that no longer exists
+    (dhcpcsvc 2026-11-22, netcfgx 2026-11-28). Returns False when the file has no transcript.
+    """
+    text = rs_path.read_text()
+    lines = text.splitlines()
+    try:
+        start = next(
+            i
+            for i in range(1, len(lines))
+            if lines[i] == "// ORIGINAL C SOURCE" and lines[i - 1] == _TRANSCRIPT_RULE
+        )
+        end = next(i for i in range(start, len(lines)) if lines[i] == "// END ORIGINAL C SOURCE")
+    except StopIteration:
+        return False
+    tail = end + 2 if end + 1 < len(lines) and lines[end + 1] == _TRANSCRIPT_RULE else end + 1
+    new = [*lines[: start - 1], *c_transcript_lines(c_source)[:-1], *lines[tail:]]
+    rs_path.write_text("\n".join(new) + "\n")
+    return True
+
+
 def assemble_file(
     result: TranslationResult,
     subsystem: str,
@@ -284,20 +320,7 @@ def assemble_file(
     content_parts.append(rust_code.rstrip())
     content_parts.append("")
     content_parts.append("")
-    content_parts.append("// " + "=" * 76)
-    content_parts.append("// ORIGINAL C SOURCE")
-    content_parts.append("// " + "=" * 76)
-    content_parts.append("//")
-    for line in c_source.splitlines():
-        if line:
-            content_parts.append(f"// {line}")
-        else:
-            content_parts.append("//")
-    content_parts.append("//")
-    content_parts.append("// " + "=" * 76)
-    content_parts.append("// END ORIGINAL C SOURCE")
-    content_parts.append("// " + "=" * 76)
-    content_parts.append("")
+    content_parts.extend(c_transcript_lines(c_source))
 
     # Strip per-line trailing whitespace. A model that wraps a call argument list leaves a
     # space after the comma, which `git diff --check` flags on every commit of generated

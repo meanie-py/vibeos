@@ -195,6 +195,16 @@ pub unsafe extern "system" fn INetCfgPnpReconfigCallback_fnSendPnpReconfig(
     pvData: PVOID,
     dwSizeOfData: DWORD,
 ) -> HRESULT {
+    DPRINT!(
+        "INetCfgPnpReconfigCallback_fnSendPnpReconfig(%lu %S %S %p %lu)\n",
+        Layer,
+        pszwUpper,
+        pszwLower,
+        pvData,
+        dwSizeOfData
+    );
+
+    /* FIXME */
     E_NOTIMPL
 }
 #[no_mangle]
@@ -243,6 +253,7 @@ pub unsafe extern "C" fn EnumClientServiceProtocol(hKey: HKEY, pGuid: *const GUI
     let mut szText: [u16; 100] = [0; 100];
     let mut hSubKey: HKEY = core::ptr::null_mut();
     let mut hNDIKey: HKEY = core::ptr::null_mut();
+    let mut hInterfacesKey: HKEY = core::ptr::null_mut();
     let mut pLast: *mut NetCfgComponentItem = core::ptr::null_mut();
     let mut pCurrent: *mut NetCfgComponentItem;
 
@@ -315,6 +326,37 @@ pub unsafe extern "C" fn EnumClientServiceProtocol(hKey: HKEY, pGuid: *const GUI
                             }
                         }
                     }
+
+                    if RegOpenKeyExW(hNDIKey, w!("Interfaces") as LPCWSTR, 0, KEY_READ, &mut hInterfacesKey) == (ERROR_SUCCESS) as i32 {
+                        /* retrieve LowerRange */
+                        dwSize = core::mem::size_of_val(&szText) as u32;
+                        if RegQueryValueExW(hInterfacesKey, w!("LowerRange") as LPCWSTR, core::ptr::null_mut(), &mut dwType, szText.as_mut_ptr() as LPBYTE, &mut dwSize) == (ERROR_SUCCESS) as i32 {
+                            if dwType == REG_SZ as DWORD {
+                                szText[(core::mem::size_of_val(&szText) / core::mem::size_of::<u16>()) - 1] = 0u16;
+                                (*pCurrent).pszLowerRange = CoTaskMemAlloc(((wcslen(szText.as_ptr()) + 1) * core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
+                                if !(*pCurrent).pszLowerRange.is_null() {
+                                    wcscpy((*pCurrent).pszLowerRange, szText.as_ptr());
+                                    DPRINT!("LowerRange: %S\n", (*pCurrent).pszLowerRange);
+                                }
+                            }
+                        }
+
+                        /* retrieve UpperRange */
+                        dwSize = core::mem::size_of_val(&szText) as u32;
+                        if RegQueryValueExW(hInterfacesKey, w!("UpperRange") as LPCWSTR, core::ptr::null_mut(), &mut dwType, szText.as_mut_ptr() as LPBYTE, &mut dwSize) == (ERROR_SUCCESS) as i32 {
+                            if dwType == REG_SZ as DWORD {
+                                szText[(core::mem::size_of_val(&szText) / core::mem::size_of::<u16>()) - 1] = 0u16;
+                                (*pCurrent).pszUpperRange = CoTaskMemAlloc(((wcslen(szText.as_ptr()) + 1) * core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
+                                if !(*pCurrent).pszUpperRange.is_null() {
+                                    wcscpy((*pCurrent).pszUpperRange, szText.as_ptr());
+                                    DPRINT!("UpperRange: %S\n", (*pCurrent).pszUpperRange);
+                                }
+                            }
+                        }
+
+                        RegCloseKey(hInterfacesKey);
+                    }
+
                     RegCloseKey(hNDIKey);
                 }
                 RegCloseKey(hSubKey);
@@ -377,6 +419,7 @@ pub unsafe extern "C" fn EnumerateNetworkAdapter(pHead: *mut *mut NetCfgComponen
     let hInfo: HDEVINFO;
     let mut DevInfo: SP_DEVINFO_DATA = core::mem::zeroed();
     let mut hKey: HKEY = core::ptr::null_mut();
+    let mut hInterfacesKey: HKEY = core::ptr::null_mut();
     let mut szNetCfg: [u16; 50] = [0; 50];
     let mut szAdapterNetCfg: [u16; (MAX_DEVICE_ID_LEN) as usize] = [0; (MAX_DEVICE_ID_LEN) as usize];
     let mut szDetail: [u16; 200] = [0; 200];
@@ -448,6 +491,32 @@ pub unsafe extern "C" fn EnumerateNetworkAdapter(pHead: *mut *mut NetCfgComponen
             if !(*pCurrent).szDisplayName.is_null() {
                 wcscpy((*pCurrent).szDisplayName, szAdapterNetCfg.as_ptr());
             }
+        }
+
+        if RegOpenKeyExW(hKey, w!("NDI\\Interfaces") as LPCWSTR, 0, KEY_READ, &mut hInterfacesKey) == (ERROR_SUCCESS) as i32 {
+            // The C reads both values with no type check and no forced terminator (the
+            // protocol walk above does both); kept as-is, the key is setup-written REG_SZ.
+            /* retrieve LowerRange */
+            dwSize = core::mem::size_of_val(&szAdapterNetCfg) as u32;
+            if RegQueryValueExW(hInterfacesKey, w!("LowerRange") as LPCWSTR, core::ptr::null_mut(), core::ptr::null_mut(), szAdapterNetCfg.as_mut_ptr() as LPBYTE, &mut dwSize) == (ERROR_SUCCESS) as i32 {
+                (*pCurrent).pszLowerRange = CoTaskMemAlloc(((wcslen(szAdapterNetCfg.as_ptr()) + 1) * core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
+                if !(*pCurrent).pszLowerRange.is_null() {
+                    wcscpy((*pCurrent).pszLowerRange, szAdapterNetCfg.as_ptr());
+                    DPRINT!("LowerRange: %S\n", (*pCurrent).pszLowerRange);
+                }
+            }
+
+            /* retrieve UpperRange */
+            dwSize = core::mem::size_of_val(&szAdapterNetCfg) as u32;
+            if RegQueryValueExW(hInterfacesKey, w!("UpperRange") as LPCWSTR, core::ptr::null_mut(), core::ptr::null_mut(), szAdapterNetCfg.as_mut_ptr() as LPBYTE, &mut dwSize) == (ERROR_SUCCESS) as i32 {
+                (*pCurrent).pszUpperRange = CoTaskMemAlloc(((wcslen(szAdapterNetCfg.as_ptr()) + 1) * core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
+                if !(*pCurrent).pszUpperRange.is_null() {
+                    wcscpy((*pCurrent).pszUpperRange, szAdapterNetCfg.as_ptr());
+                    DPRINT!("UpperRange: %S\n", (*pCurrent).pszUpperRange);
+                }
+            }
+
+            RegCloseKey(hInterfacesKey);
         }
 
         RegCloseKey(hKey);
@@ -618,6 +687,7 @@ pub unsafe extern "C" fn ApplyOrCancelChanges(
     mut pHead: *mut NetCfgComponentItem,
     lpClassGUID: *const CLSID,
     bApply: u8,
+    pCallback: *mut INetCfgPnpReconfigCallback,
 ) {
     let mut hKey: HKEY = core::ptr::null_mut();
     let mut szName: [u16; 200] = [0; 200];
@@ -661,13 +731,16 @@ pub unsafe extern "C" fn ApplyOrCancelChanges(
                         }
                     }
                 }
-            } else if !(*pHead).pNCCC.is_null() {
+            } else if !(*pHead).pControl.is_null() {
                 if bApply != 0 {
-                    INetCfgComponentControl_ApplyRegistryChanges((*pHead).pNCCC);
+                    INetCfgComponentControl_ApplyRegistryChanges((*pHead).pControl);
+                    INetCfgComponentControl_ApplyPnpChanges((*pHead).pControl, pCallback);
                 } else {
-                    INetCfgComponentControl_CancelChanges((*pHead).pNCCC);
+                    INetCfgComponentControl_CancelChanges((*pHead).pControl);
                 }
             }
+
+            (*pHead).bChanged = FALSE;
         }
         pHead = (*pHead).pNext;
     }
@@ -679,6 +752,8 @@ pub unsafe extern "C" fn FreeComponentItem(pItem: *mut NetCfgComponentItem) {
     CoTaskMemFree(((*pItem).szId).cast());
     CoTaskMemFree(((*pItem).szBindName).cast());
     CoTaskMemFree(((*pItem).szNodeId).cast());
+    CoTaskMemFree(((*pItem).pszUpperRange).cast());
+    CoTaskMemFree(((*pItem).pszLowerRange).cast());
     CoTaskMemFree(((*pItem).pszBinding).cast());
     CoTaskMemFree(pItem as LPVOID);
 }
@@ -732,10 +807,10 @@ pub unsafe extern "system" fn INetCfg_fnApply(
         return (NETCFG_E_NOT_INITIALIZED) as i32;
     }
 
-    ApplyOrCancelChanges((*This).pNet, &GUID_DEVCLASS_NET, (TRUE) as u8);
-    ApplyOrCancelChanges((*This).pClient, &GUID_DEVCLASS_NETCLIENT, (TRUE) as u8);
-    ApplyOrCancelChanges((*This).pService, &GUID_DEVCLASS_NETSERVICE, (TRUE) as u8);
-    ApplyOrCancelChanges((*This).pProtocol, &GUID_DEVCLASS_NETTRANS, (TRUE) as u8);
+    ApplyOrCancelChanges((*This).pNet, &GUID_DEVCLASS_NET, (TRUE) as u8, addr_of_mut!((*This).lpVtblPnpReconfigCallback) as *mut INetCfgPnpReconfigCallback);
+    ApplyOrCancelChanges((*This).pClient, &GUID_DEVCLASS_NETCLIENT, (TRUE) as u8, addr_of_mut!((*This).lpVtblPnpReconfigCallback) as *mut INetCfgPnpReconfigCallback);
+    ApplyOrCancelChanges((*This).pService, &GUID_DEVCLASS_NETSERVICE, (TRUE) as u8, addr_of_mut!((*This).lpVtblPnpReconfigCallback) as *mut INetCfgPnpReconfigCallback);
+    ApplyOrCancelChanges((*This).pProtocol, &GUID_DEVCLASS_NETTRANS, (TRUE) as u8, addr_of_mut!((*This).lpVtblPnpReconfigCallback) as *mut INetCfgPnpReconfigCallback);
 
     S_OK
 }
@@ -749,9 +824,9 @@ pub unsafe extern "system" fn INetCfg_fnCancel(
         return (NETCFG_E_NOT_INITIALIZED) as i32;
     }
 
-    ApplyOrCancelChanges((*This).pClient, &GUID_DEVCLASS_NETCLIENT, (FALSE) as u8);
-    ApplyOrCancelChanges((*This).pService, &GUID_DEVCLASS_NETSERVICE, (FALSE) as u8);
-    ApplyOrCancelChanges((*This).pProtocol, &GUID_DEVCLASS_NETTRANS, (FALSE) as u8);
+    ApplyOrCancelChanges((*This).pClient, &GUID_DEVCLASS_NETCLIENT, (FALSE) as u8, core::ptr::null_mut());
+    ApplyOrCancelChanges((*This).pService, &GUID_DEVCLASS_NETSERVICE, (FALSE) as u8, core::ptr::null_mut());
+    ApplyOrCancelChanges((*This).pProtocol, &GUID_DEVCLASS_NETTRANS, (FALSE) as u8, core::ptr::null_mut());
 
     return S_OK;
 }
@@ -1124,6 +1199,9 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     PVOID pvData,
 //     DWORD dwSizeOfData)
 // {
+//     TRACE("INetCfgPnpReconfigCallback_fnSendPnpReconfig(%lu %S %S %p %lu)\n",
+//           Layer, pszwUpper, pszwLower, pvData, dwSizeOfData);
+//
 //     /* FIXME */
 //     return E_NOTIMPL;
 // }
@@ -1184,7 +1262,7 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     DWORD dwType;
 //     WCHAR szName[100];
 //     WCHAR szText[100];
-//     HKEY hSubKey, hNDIKey;
+//     HKEY hSubKey, hNDIKey, hInterfacesKey;
 //     NetCfgComponentItem * pLast = NULL, *pCurrent;
 //
 //     *pHead = NULL;
@@ -1270,6 +1348,44 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //                                 wcscpy(pCurrent->szBindName, szText);
 //                         }
 //                     }
+//
+//                     if (RegOpenKeyExW(hNDIKey, L"Interfaces", 0, KEY_READ, &hInterfacesKey) == ERROR_SUCCESS)
+//                     {
+//                         /* retrieve LowerRange */
+//                         dwSize = sizeof(szText);
+//                         if (RegQueryValueExW(hInterfacesKey, L"LowerRange", NULL, &dwType, (LPBYTE)szText, &dwSize) == ERROR_SUCCESS)
+//                         {
+//                             if (dwType == REG_SZ)
+//                             {
+//                                 szText[(sizeof(szText)/sizeof(WCHAR))-1] = L'\0';
+//                                 pCurrent->pszLowerRange = CoTaskMemAlloc((wcslen(szText)+1)* sizeof(WCHAR));
+//                                 if (pCurrent->pszLowerRange)
+//                                 {
+//                                     wcscpy(pCurrent->pszLowerRange, szText);
+//                                     TRACE("LowerRange: %S\n", pCurrent->pszLowerRange);
+//                                 }
+//                             }
+//                         }
+//
+//                         /* retrieve UpperRange */
+//                         dwSize = sizeof(szText);
+//                         if (RegQueryValueExW(hInterfacesKey, L"UpperRange", NULL, &dwType, (LPBYTE)szText, &dwSize) == ERROR_SUCCESS)
+//                         {
+//                             if (dwType == REG_SZ)
+//                             {
+//                                 szText[(sizeof(szText)/sizeof(WCHAR))-1] = L'\0';
+//                                 pCurrent->pszUpperRange = CoTaskMemAlloc((wcslen(szText)+1)* sizeof(WCHAR));
+//                                 if (pCurrent->pszUpperRange)
+//                                 {
+//                                     wcscpy(pCurrent->pszUpperRange, szText);
+//                                     TRACE("UpperRange: %S\n", pCurrent->pszUpperRange);
+//                                 }
+//                             }
+//                         }
+//
+//                         RegCloseKey(hInterfacesKey);
+//                     }
+//
 //                     RegCloseKey(hNDIKey);
 //                 }
 //                 RegCloseKey(hSubKey);
@@ -1305,7 +1421,7 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     hr = StringFromCLSID(pGuid, &pszGuid);
 //     if (SUCCEEDED(hr))
 //     {
-//         swprintf(szName, L"SYSTEM\\CurrentControlSet\\Control\\Network\\%s", pszGuid);
+//         _swprintf(szName, L"SYSTEM\\CurrentControlSet\\Control\\Network\\%s", pszGuid);
 //         if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, szName, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
 //         {
 //             hr = EnumClientServiceProtocol(hKey, pGuid, pHead);
@@ -1322,7 +1438,7 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     DWORD dwSize, dwIndex;
 //     HDEVINFO hInfo;
 //     SP_DEVINFO_DATA DevInfo;
-//     HKEY hKey;
+//     HKEY hKey, hInterfacesKey;
 //     WCHAR szNetCfg[50];
 //     WCHAR szAdapterNetCfg[MAX_DEVICE_ID_LEN];
 //     WCHAR szDetail[200] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\";
@@ -1390,6 +1506,35 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //             pCurrent->szDisplayName = CoTaskMemAlloc((wcslen(szAdapterNetCfg)+1) * sizeof(WCHAR));
 //             if (pCurrent->szDisplayName)
 //                 wcscpy(pCurrent->szDisplayName, szAdapterNetCfg);
+//         }
+//
+//         if (RegOpenKeyExW(hKey, L"NDI\\Interfaces", 0, KEY_READ, &hInterfacesKey) == ERROR_SUCCESS)
+//         {
+//             /* retrieve LowerRange */
+//             dwSize = sizeof(szAdapterNetCfg);
+//             if (RegQueryValueExW(hInterfacesKey, L"LowerRange", NULL, NULL, (LPBYTE)szAdapterNetCfg, &dwSize) == ERROR_SUCCESS)
+//             {
+//                 pCurrent->pszLowerRange = CoTaskMemAlloc((wcslen(szAdapterNetCfg) + 1) * sizeof(WCHAR));
+//                 if (pCurrent->pszLowerRange)
+//                 {
+//                     wcscpy(pCurrent->pszLowerRange, szAdapterNetCfg);
+//                     TRACE("LowerRange: %S\n", pCurrent->pszLowerRange);
+//                 }
+//             }
+//
+//             /* retrieve UpperRange */
+//             dwSize = sizeof(szAdapterNetCfg);
+//             if (RegQueryValueExW(hInterfacesKey, L"UpperRange", NULL, NULL, (LPBYTE)szAdapterNetCfg, &dwSize) == ERROR_SUCCESS)
+//             {
+//                 pCurrent->pszUpperRange = CoTaskMemAlloc((wcslen(szAdapterNetCfg) + 1) * sizeof(WCHAR));
+//                 if (pCurrent->pszUpperRange)
+//                 {
+//                     wcscpy(pCurrent->pszUpperRange, szAdapterNetCfg);
+//                     TRACE("UpperRange: %S\n", pCurrent->pszUpperRange);
+//                 }
+//             }
+//
+//             RegCloseKey(hInterfacesKey);
 //         }
 //
 //         RegCloseKey(hKey);
@@ -1557,13 +1702,14 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 // ApplyOrCancelChanges(
 //     NetCfgComponentItem *pHead,
 //     const CLSID * lpClassGUID,
-//     BOOL bApply)
+//     BOOL bApply,
+//     INetCfgPnpReconfigCallback *pCallback)
 // {
 //     HKEY hKey;
 //     WCHAR szName[200];
 //     LPOLESTR pszGuid;
 //
-//     while(pHead)
+//     while (pHead)
 //     {
 //         if (pHead->bChanged)
 //         {
@@ -1573,7 +1719,7 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //                 {
 //                     if (StringFromCLSID(&pHead->InstanceId, &pszGuid) == NOERROR)
 //                     {
-//                         swprintf(szName, L"SYSTEM\\CurrentControlSet\\Control\\Network\\%s", pszGuid);
+//                         _swprintf(szName, L"SYSTEM\\CurrentControlSet\\Control\\Network\\%s", pszGuid);
 //                         CoTaskMemFree(pszGuid);
 //
 //                         if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, szName, 0, KEY_READ, &hKey) == ERROR_SUCCESS)
@@ -1584,20 +1730,20 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //                     }
 //                 }
 //             }
-//             else if (pHead->pNCCC)
+//             else if (pHead->pControl)
 //             {
 //                 if (bApply)
 //                 {
-//                     INetCfgComponentControl_ApplyRegistryChanges(pHead->pNCCC);
-//                     //FIXME
-//                     // implement INetCfgPnpReconfigCallback and pass it to
-//                     //INetCfgComponentControl_ApplyPnpChanges(pHead->pNCCC, NULL);
+//                     INetCfgComponentControl_ApplyRegistryChanges(pHead->pControl);
+//                     INetCfgComponentControl_ApplyPnpChanges(pHead->pControl, pCallback);
 //                 }
 //                 else
 //                 {
-//                     INetCfgComponentControl_CancelChanges(pHead->pNCCC);
+//                     INetCfgComponentControl_CancelChanges(pHead->pControl);
 //                 }
 //             }
+//
+//             pHead->bChanged = FALSE;
 //         }
 //         pHead = pHead->pNext;
 //     }
@@ -1611,6 +1757,8 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     CoTaskMemFree(pItem->szId);
 //     CoTaskMemFree(pItem->szBindName);
 //     CoTaskMemFree(pItem->szNodeId);
+//     CoTaskMemFree(pItem->pszUpperRange);
+//     CoTaskMemFree(pItem->pszLowerRange);
 //     CoTaskMemFree(pItem->pszBinding);
 //     CoTaskMemFree(pItem);
 // }
@@ -1674,10 +1822,10 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     if (!This->bInitialized)
 //         return NETCFG_E_NOT_INITIALIZED;
 //
-//     ApplyOrCancelChanges(This->pNet, &GUID_DEVCLASS_NET, TRUE);
-//     ApplyOrCancelChanges(This->pClient, &GUID_DEVCLASS_NETCLIENT, TRUE);
-//     ApplyOrCancelChanges(This->pService, &GUID_DEVCLASS_NETSERVICE, TRUE);
-//     ApplyOrCancelChanges(This->pProtocol, &GUID_DEVCLASS_NETTRANS, TRUE);
+//     ApplyOrCancelChanges(This->pNet, &GUID_DEVCLASS_NET, TRUE, (INetCfgPnpReconfigCallback *)&This->lpVtblPnpReconfigCallback);
+//     ApplyOrCancelChanges(This->pClient, &GUID_DEVCLASS_NETCLIENT, TRUE, (INetCfgPnpReconfigCallback *)&This->lpVtblPnpReconfigCallback);
+//     ApplyOrCancelChanges(This->pService, &GUID_DEVCLASS_NETSERVICE, TRUE, (INetCfgPnpReconfigCallback *)&This->lpVtblPnpReconfigCallback);
+//     ApplyOrCancelChanges(This->pProtocol, &GUID_DEVCLASS_NETTRANS, TRUE, (INetCfgPnpReconfigCallback *)&This->lpVtblPnpReconfigCallback);
 //
 //     return S_OK;
 // }
@@ -1692,9 +1840,9 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //     if (!This->bInitialized)
 //         return NETCFG_E_NOT_INITIALIZED;
 //
-//     ApplyOrCancelChanges(This->pClient, &GUID_DEVCLASS_NETCLIENT, FALSE);
-//     ApplyOrCancelChanges(This->pService, &GUID_DEVCLASS_NETSERVICE, FALSE);
-//     ApplyOrCancelChanges(This->pProtocol, &GUID_DEVCLASS_NETTRANS, FALSE);
+//     ApplyOrCancelChanges(This->pClient, &GUID_DEVCLASS_NETCLIENT, FALSE, NULL);
+//     ApplyOrCancelChanges(This->pService, &GUID_DEVCLASS_NETSERVICE, FALSE, NULL);
+//     ApplyOrCancelChanges(This->pProtocol, &GUID_DEVCLASS_NETTRANS, FALSE, NULL);
 //
 //     return S_OK;
 // }
@@ -1736,6 +1884,10 @@ pub static vt_NetCfg: INetCfgVtbl = INetCfgVtbl {
 //
 //     if (!This->bInitialized)
 //         return NETCFG_E_NOT_INITIALIZED;
+//
+//     hr = FindNetworkComponent(This->pNet, pszwComponentId, pComponent, iface);
+//     if (hr == S_OK)
+//         return hr;
 //
 //     hr = FindNetworkComponent(This->pClient, pszwComponentId, pComponent, iface);
 //     if (hr == S_OK)
