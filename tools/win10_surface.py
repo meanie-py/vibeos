@@ -59,7 +59,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1325,7 +1325,9 @@ def cmd_forwards(args: argparse.Namespace) -> int:
     return 0
 
 
-def check_forward_chains(dlls: dict[str, PE], start: str) -> list[str]:
+def check_forward_chains(
+    dlls: dict[str, PE], start: str, load: Callable[[str], PE | None] | None = None
+) -> list[str]:
     """Follow every forward `start` exports (one module's built PE) to a real body.
 
     A forward can only be judged on the BUILT images: the specs say what each module
@@ -1334,6 +1336,10 @@ def check_forward_chains(dlls: dict[str, PE], start: str) -> list[str]:
     name the build does not have. A chain that leaves and re-enters a module under a
     DIFFERENT name is fine (kernel32_vista's GetSystemTimePreciseAsFileTime is
     kernel32.GetSystemTimeAsFileTime).
+
+    `load` fetches a module a chain reaches that `dlls` lacks (cached into `dlls`): a chain
+    may leave the providers, as kernel32's GetFileVersionInfoW does for version.dll, and
+    without it that read as "missing" when version.dll exports the name.
     """
     problems = []
     for name, exp in sorted(dlls[start].exports.items()):
@@ -1344,6 +1350,10 @@ def check_forward_chains(dlls: dict[str, PE], start: str) -> list[str]:
         while True:
             mod, _, fn = cur.partition(".")
             key = (mod.lower() + ".dll", fn)
+            if key[0] not in dlls and load is not None:
+                loaded = load(key[0])
+                if loaded is not None:
+                    dlls[key[0]] = loaded
             pe = dlls.get(key[0])
             if pe is None or fn not in pe.exports:
                 problems.append(f"{start}!{name}: forward chain ends at missing {cur}")
@@ -1369,7 +1379,12 @@ def cmd_forwards_check(builds: list[str]) -> int:
             if not hits:
                 sys.exit(f"win10_surface: no {n} under {build}; fix: ./vibeos-cli build")
             found[n] = read_pe_file(hits[0])
-        problems = [p for m in PROVIDERS for p in check_forward_chains(found, m)]
+
+        def load(n: str, build: str = build) -> PE | None:
+            hits = [p for p in Path(build).rglob(n) if "CMakeFiles" not in p.parts]
+            return read_pe_file(hits[0]) if hits else None
+
+        problems = [p for m in PROVIDERS for p in check_forward_chains(found, m, load)]
         fwd = sum(1 for m in PROVIDERS for e in found[m].exports.values() if e.forward)
         for p in problems:
             print(f"  {build}: {p}")
