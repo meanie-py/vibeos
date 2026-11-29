@@ -10,10 +10,6 @@ fn Int32x32To64(a: i32, b: i32) -> i64 { (a as i64) * (b as i64) }
 fn FIX2LONG(x: i32) -> i32 { (x + 8) >> 4 }
 #[inline(always)]
 fn LONG2FIX(x: i32) -> i32 { x << 4 }
-#[inline(always)]
-unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
-}
 
 // XFORMOBJ_pmx / XFORMOBJ_vInit are FORCEINLINE (xformobj.h) — no symbol. The
 // win32k-internal XFORMOBJ is EXFORMOBJ {MATRIX *pmx} (xformobj.h #defines
@@ -398,9 +394,15 @@ unsafe fn XFORMOBJ_bXformFixPoints(
     flAccel = (*pmx).flAccel;
 
     if (flAccel & (XFORM_SCALE | XFORM_UNITY)) == (XFORM_SCALE | XFORM_UNITY) {
-        RtlCopyMemory(
-            pptOut as *mut core::ffi::c_void,
-            pptIn as *const core::ffi::c_void,
+        // pptIn may BE pptOut: EXFORMOBJ_bApplyXform converts LONG points to FIX in place
+        // and then passes the same buffer as both. The C's RtlCopyMemory (memcpy) onto itself
+        // is a harmless no-op in practice; copy_nonoverlapping's precondition check panics on
+        // it, a deterministic RUST_PANIC (0xE0525354) from user mode via ExtCreateRegion
+        // with an identity XFORM (gdi32_apitest ExtCreateRegion, 2026-11-29). Copying points
+        // means memmove semantics, so use ptr::copy.
+        core::ptr::copy(
+            pptIn as *const u8,
+            pptOut as *mut u8,
             (cPoints as usize) * core::mem::size_of::<POINTL>(),
         );
     } else if (flAccel & XFORM_INTEGER) != 0 {
