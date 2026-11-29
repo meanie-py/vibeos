@@ -37,6 +37,9 @@ pub const RETRYABLE: &[&str] = &[
     // The guest was graded; the harness could not prove its VM stopped.
     "VM_CLEANUP_FAIL",
 ];
+/// The arm64 FEX ladder lane (gate_child::fex_ladder) and the builds its media is mastered from.
+pub const FEX_LANE: &str = "arm64-fex";
+pub const FEX_NEEDS: &[&str] = &["i386", "amd64", "arm64"];
 pub fn retryable(cls: &str, summary: &Value) -> bool {
     RETRYABLE.contains(&cls)
         || (cls == "HANG_TIMEOUT"
@@ -72,6 +75,10 @@ struct Gate<'a> {
     diff_started: bool,
     dependencies: BTreeSet<String>,
     ready: BTreeSet<String>,
+    // `ladder:arm64-fex`: required whenever the gate builds all three arches, because its
+    // media takes guests from build-i386 and build-amd64 as well as build-arm64.
+    fex: bool,
+    fex_started: bool,
 }
 impl Gate<'_> {
     fn stage(
@@ -175,6 +182,12 @@ impl Gate<'_> {
         }
         if self.stor {
             self.submit("lane", &format!("stor:{arch}"), 1, json!([]))?;
+        }
+        if self.fex && !self.fex_started && FEX_NEEDS.iter().all(|a| self.ready.contains(*a)) {
+            self.fex_started = true;
+            let extra = json!(["--ladder"]);
+            self.ladder.insert(FEX_LANE.into(), extra.clone());
+            self.submit("lane", FEX_LANE, 1, extra)?;
         }
         if self.do_lint {
             self.submit("lint", arch, 1, Value::Null)?;
@@ -341,6 +354,8 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             .cloned()
             .collect(),
         ready: BTreeSet::new(),
+        fex: FEX_NEEDS.iter().all(|a| requested.iter().any(|r| r == a)),
+        fex_started: false,
     };
     if (args["artifact_store_verify"] == true && args["artifact_store"].is_null())
         || (!args["artifact_store"].is_null() && !do_build)
@@ -360,6 +375,21 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return g.host.call("finalize", json!({}));
     }
     let gated = g.host.call("gate_tree_state", json!({}))?;
+    if !g.fex && requested.iter().any(|a| a == "arm64") {
+        // A partial gate never mints a push stamp, so this cannot let anything land.
+        g.stage(
+            &format!("ladder:{FEX_LANE}"),
+            "skip",
+            format!(
+                "partial gate: the FEX media takes guests from build-{}, so it runs only when the gate builds {}",
+                FEX_NEEDS.join(", build-"),
+                FEX_NEEDS.join("+")
+            ),
+            0,
+            0.,
+            vec![],
+        )?;
+    }
     if g.conf {
         let provision = g.host.call("gate_kmtest", json!({"arches":requested}))?;
         if provision[0] != true {
@@ -492,6 +522,24 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
         }
     }
+    if g.fex && !g.fex_started {
+        let missing = FEX_NEEDS
+            .iter()
+            .filter(|a| !g.ready.contains(**a))
+            .map(|a| format!("build:{a}"))
+            .collect::<Vec<_>>();
+        g.stage(
+            &format!("ladder:{FEX_LANE}"),
+            "fail",
+            format!(
+                "not run: its media is mastered from {}, which did not build",
+                missing.join(", ")
+            ),
+            1,
+            0.,
+            vec![],
+        )?;
+    }
     // Retrying lanes remain parallel; each lane has only one attempt alive at a time.
     let lanes = g.results.keys().cloned().collect::<Vec<_>>();
     for lane in &lanes {
@@ -538,6 +586,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if g.stor {
         presentation.extend(requested.iter().map(|a| format!("stor:{a}")))
     }
+    if g.fex {
+        presentation.push(FEX_LANE.into())
+    }
     for lane in &presentation {
         let Some(r) = g.results.get(lane).cloned() else {
             continue;
@@ -573,6 +624,8 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             format!("conformance:{a}")
         } else if let Some(a) = lane.strip_prefix("stor:") {
             format!("stortest:{a}")
+        } else if lane == FEX_LANE {
+            format!("ladder:{lane}")
         } else {
             format!("smoke:{lane}")
         };
@@ -602,6 +655,9 @@ pub fn run(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if g.stor {
             needed.push(format!("stor:{a}"))
         }
+    }
+    if g.fex {
+        needed.push(FEX_LANE.into())
     }
     let all_ok = !g.failed
         && !g.results.is_empty()

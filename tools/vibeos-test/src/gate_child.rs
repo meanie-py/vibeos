@@ -151,6 +151,74 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":arch,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":salient(&summary)}),
     )
 }
+/// Where the gate masters the arm64 FEX media, repo-relative. Plain `qemu/{boot,ramdisk}.img`
+/// stays what smoke:arm64, cohab and tooling read while this stage runs beside them.
+pub const FEX_MEDIA_DIR: &str = "qemu/fex";
+/// The arm64 FEX ladder (gate stage `ladder:arm64-fex`). VIBEOS_FEX=1 changes no ninja output,
+/// only what mkramdisk stages, so this masters the gate's own build-arm64 binaries a second
+/// time with the FEX guests into FEX_MEDIA_DIR and runs the ordinary ladder smoke on that
+/// media, instead of a second arm64 build of identical binaries. It never skips: the plain
+/// gate's arm64 ladder reports "skip" on media without guests, which is how an arm64 FEX x64
+/// regression (536a9761765) landed green in batch 179. Each step that cannot do its job is a
+/// red result naming that step, and mkramdisk's `--fex-out-dir` mode fails on every guest or
+/// closure it would otherwise leave out.
+pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let root = PathBuf::from(s(a, "root", ""));
+    fs::create_dir_all(&root)?;
+    let start = Instant::now();
+    let ambient = env(a);
+    let steps: [(&str, &str, Vec<String>); 2] = [
+        (
+            "FEX_BUILD_FAIL",
+            "build-fex",
+            // refresh_cpu keeps build-fex-arm64 current on every arm64 build, but only once it
+            // is configured; this provisions it in a tree that never had one. Incremental.
+            vec![
+                "bash".into(),
+                repo.join("tools/fex/build-fex.sh")
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
+        ),
+        (
+            "FEX_MEDIA_FAIL",
+            "fex-media",
+            vec![
+                "bash".into(),
+                repo.join("qemu/mkramdisk.sh")
+                    .to_string_lossy()
+                    .into_owned(),
+                "--fex-out-dir".into(),
+                FEX_MEDIA_DIR.into(),
+            ],
+        ),
+    ];
+    for (class, step, cmd) in steps {
+        let cp = execute(host, repo, &root, json!(cmd), ambient.clone(), Value::Null)?;
+        let rc = cp["returncode"].as_i64().unwrap_or(1);
+        let out = console(&cp);
+        let log = root.join(format!("{step}.log"));
+        fs::write(&log, &out)?;
+        if rc != 0 {
+            return Ok(json!({
+                "arch":"arm64-fex","verdict":"FAIL","classification":class,"ok":false,
+                "retryable":false,"exit":rc,"seconds":start.elapsed().as_secs_f64(),
+                "run_dir":root,
+                "salient":format!("{step}: `{}` exited {rc}: {}  (full: {})",
+                    cmd.join(" "),last_words(&out,240),log.display()),
+            }));
+        }
+    }
+    let mut smoke_args = a.clone();
+    smoke_args["arch"] = json!("arm64");
+    let mut smoke_env = ambient;
+    smoke_env["VIBEOS_ARM64_MEDIA_DIR"] = json!(FEX_MEDIA_DIR);
+    smoke_args["env"] = smoke_env;
+    let mut r = smoke(repo, &smoke_args, host)?;
+    r["arch"] = json!("arm64-fex");
+    r["seconds"] = json!(start.elapsed().as_secs_f64());
+    Ok(r)
+}
 pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
     fs::create_dir_all(&root)?;
@@ -550,6 +618,7 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
     let a = &r["kwargs"];
     Ok(match r["op"].as_str().unwrap_or("") {
         "gate_child_smoke" => smoke(repo, a, host)?,
+        "gate_child_fex_ladder" => fex_ladder(repo, a, host)?,
         "gate_child_conformance" => conformance(repo, a, host)?,
         "gate_child_stortest" => stortest(repo, a, host)?,
         "gate_child_net" => net(repo, a, host)?,
@@ -566,4 +635,69 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_child_classification" => json!(classification(s(a, "stdout", ""))),
         op => return Err(Error::new(format!("unknown gate child operation {op}"))),
     })
+}
+#[cfg(test)]
+mod fex_ladder_tests {
+    use super::*;
+    /// Records every `gate_command`; a command whose argv mentions `fail_on` exits 1.
+    struct Fake {
+        calls: Vec<Value>,
+        fail_on: &'static str,
+    }
+    impl Host for Fake {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            assert_eq!(op, "gate_command");
+            let fail = !self.fail_on.is_empty() && a["argv"].to_string().contains(self.fail_on);
+            self.calls.push(a);
+            Ok(json!({"returncode": if fail {1} else {0}, "stdout": "out", "stderr": ""}))
+        }
+    }
+    fn run(fail_on: &'static str) -> (Value, Vec<Value>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Fake {
+            calls: vec![],
+            fail_on,
+        };
+        let a =
+            json!({"root": dir.path().join("run"), "extra": ["--ladder"], "env": {"PATH": "/bin"}});
+        let r = fex_ladder(Path::new("/repo"), &a, &mut host).unwrap();
+        (r, host.calls, dir)
+    }
+    #[test]
+    fn provisions_fex_masters_its_own_media_then_boots_the_ladder_on_it() {
+        let (r, calls, _d) = run("");
+        let argv: Vec<String> = calls.iter().map(|c| c["argv"].to_string()).collect();
+        assert!(argv[0].contains("tools/fex/build-fex.sh"), "{argv:?}");
+        assert!(
+            argv[1].contains("mkramdisk.sh")
+                && argv[1].contains("--fex-out-dir")
+                && argv[1].contains(FEX_MEDIA_DIR),
+            "{argv:?}"
+        );
+        assert!(
+            argv[2].contains("\"smoke\"")
+                && argv[2].contains("\"arm64\"")
+                && argv[2].contains("--ladder"),
+            "{argv:?}"
+        );
+        // Only the smoke is pointed at the FEX media; the steps that master it run plain.
+        assert_eq!(calls[2]["env"]["VIBEOS_ARM64_MEDIA_DIR"], FEX_MEDIA_DIR);
+        assert!(calls[1]["env"].get("VIBEOS_ARM64_MEDIA_DIR").is_none());
+        assert_eq!(r["arch"], "arm64-fex");
+    }
+    #[test]
+    fn a_step_that_cannot_do_its_job_is_red_and_never_boots() {
+        for (step, class) in [
+            ("build-fex.sh", "FEX_BUILD_FAIL"),
+            ("mkramdisk.sh", "FEX_MEDIA_FAIL"),
+        ] {
+            let (r, calls, _d) = run(step);
+            assert_eq!(r["ok"], false);
+            assert_eq!(r["classification"], class);
+            assert_eq!(r["retryable"], false);
+            assert!(!calls
+                .iter()
+                .any(|c| c["argv"].to_string().contains("\"smoke\"")));
+        }
+    }
 }

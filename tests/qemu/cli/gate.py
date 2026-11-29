@@ -147,6 +147,10 @@ def _smoke_once(repo, arch, root, extra):
     return _child("smoke", repo, arch=arch, root=root, extra=extra)
 
 
+def _fex_ladder_once(repo, root, extra):
+    return _child("fex_ladder", repo, root=root, extra=extra)
+
+
 def _ensure_kmtest_payload(repo, arches):
     return tuple(_child("kmtest", repo, arches=arches))
 
