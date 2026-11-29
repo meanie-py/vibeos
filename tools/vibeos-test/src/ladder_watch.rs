@@ -81,6 +81,14 @@ pub fn watch(
         if finished && now(stream)? - start >= floor {
             break;
         }
+        // A dead guest reports no more verdicts, and every guest still pending would extend the
+        // deadline by `optional_extra`: an arm64 FEX ladder bugchecked 0x19 and kept draining
+        // for 30 minutes until QEMU was SIGTERMed, which the gate read as SMOKE_NO_SUMMARY and
+        // retried green (batch 214, 20261129-055218-PMLdGC). Stop, and let the post-boot check
+        // classify the BUGCHECK / RUST_PANIC from this serial.
+        if crate::verdict::fatal_stop(&out) {
+            break;
+        }
         for suite in sweeping {
             if extended.insert(format!("{suite}:--list")) {
                 deadline = finite(deadline + winetest_extra, "deadline")?
@@ -191,6 +199,21 @@ mod tests {
             chunks: chunks.into(),
             reads: 0,
         }
+    }
+    #[test]
+    fn a_bugcheck_ends_the_drain_instead_of_waiting_out_every_pending_guest() {
+        let c = Config::default();
+        let mut s = script(vec![
+            "[WINLOGON] apc32.exe exit = 0x600d\n".into(),
+            "*** BUGCHECK: 0x00000019 (0x0000000000000008, 0x0000000000000000, 0x00000000000000d5, 0xfffff8004243b000)\n".into(),
+        ]);
+        let out = watch(&mut s, &c, 1000., "", &[], false, 0., 360., 200.).unwrap();
+        assert!(out.contains("BUGCHECK"));
+        assert!(
+            s.reads <= 3,
+            "kept draining after the bugcheck: {} reads",
+            s.reads
+        );
     }
     #[test]
     fn earlier_verdicts_and_staged_unlaunched_guests_are_honored() {
