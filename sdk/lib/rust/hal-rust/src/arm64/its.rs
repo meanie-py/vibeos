@@ -35,10 +35,8 @@ use super::acpi::{for_each_table, rd, XSDT_PA};
 use super::bits::{next_cpu_after, nth_cpu, Bits};
 use super::gic3;
 use super::iort;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 unsafe extern "system" {
     /// ntoskrnl tripwire.rs: is this exact tripwire token set for this boot?
@@ -277,7 +275,7 @@ unsafe fn command(i: &mut Its, c: [u64; 4]) -> bool {
     for _ in 0..1_000_000 {
         let creadr = rd64(i.va + GITS_CREADR);
         if creadr & GITS_CREADR_STALLED != 0 {
-            DbgPrint(b"[HAL] GICv3 ITS %u: command %llx STALLED - the ITS rejected it\n\0".as_ptr(), i.id, c[0]);
+            DbgPrint((b"[HAL] GICv3 ITS %u: command %llx STALLED - the ITS rejected it\n\0".as_ptr()).cast(), i.id, c[0]);
             return false;
         }
         if creadr as usize & !(COMMAND_SIZE - 1) == next {
@@ -285,7 +283,7 @@ unsafe fn command(i: &mut Its, c: [u64; 4]) -> bool {
         }
         core::hint::spin_loop();
     }
-    DbgPrint(b"[HAL] GICv3 ITS %u: command %llx never consumed\n\0".as_ptr(), i.id, c[0]);
+    DbgPrint((b"[HAL] GICv3 ITS %u: command %llx never consumed\n\0".as_ptr()).cast(), i.id, c[0]);
     false
 }
 
@@ -315,7 +313,7 @@ unsafe fn enable_lpis(cpu: u32, properties_pa: u64) -> bool {
         return false;
     }
     if rd32(rd + gic3::GICR_CTLR) & GICR_CTLR_ENABLE_LPIS != 0 {
-        DbgPrint(b"[HAL] GICv3 ITS: CPU%u's redistributor has LPIs on with firmware's tables - no MSIs there\n\0".as_ptr(), cpu);
+        DbgPrint((b"[HAL] GICv3 ITS: CPU%u's redistributor has LPIs on with firmware's tables - no MSIs there\n\0".as_ptr()).cast(), cpu);
         return false;
     }
     let Some((_, pending_pa)) = table((1usize << LPI_ID_BITS) / 8, 0x1_0000) else {
@@ -381,7 +379,7 @@ unsafe fn provision_tables(i: &mut Its, device_bits: u32) -> bool {
                 | (pages as u64 - 1),
         );
         if rd64(reg) & BASER_VALID == 0 {
-            DbgPrint(b"[HAL] GICv3 ITS %u: GITS_BASER%u refused its table\n\0".as_ptr(), i.id, n as u32);
+            DbgPrint((b"[HAL] GICv3 ITS %u: GITS_BASER%u refused its table\n\0".as_ptr()).cast(), i.id, n as u32);
             return false;
         }
         if kind == BASER_TYPE_DEVICES {
@@ -449,7 +447,7 @@ unsafe fn bring_up_its(id: u32, pa: u64, cpus: u64) -> Option<Its> {
     // (17:13), PTA (19).
     let typer = rd64(va + GITS_TYPER);
     if typer & 1 == 0 {
-        DbgPrint(b"[HAL] GICv3 ITS %u at %p does not do physical LPIs\n\0".as_ptr(), id, pa as ddk::PVOID);
+        DbgPrint((b"[HAL] GICv3 ITS %u at %p does not do physical LPIs\n\0".as_ptr()).cast(), id, pa as ddk::PVOID);
         return None;
     }
     let mut i = Its {
@@ -468,7 +466,7 @@ unsafe fn bring_up_its(id: u32, pa: u64, cpus: u64) -> Option<Its> {
         wr32(va + GITS_CTLR, rd32(va + GITS_CTLR) & !GITS_CTLR_ENABLED);
     }
     if !(0..1_000_000).any(|_| rd32(va + GITS_CTLR) & GITS_CTLR_QUIESCENT != 0) {
-        DbgPrint(b"[HAL] GICv3 ITS %u at %p never went quiescent\n\0".as_ptr(), id, pa as ddk::PVOID);
+        DbgPrint((b"[HAL] GICv3 ITS %u at %p never went quiescent\n\0".as_ptr()).cast(), id, pa as ddk::PVOID);
         return None;
     }
     let (queue, queue_pa) = table(COMMAND_QUEUE, PAGE)?;
@@ -491,7 +489,7 @@ unsafe fn bring_up_its(id: u32, pa: u64, cpus: u64) -> Option<Its> {
         }
     }
     DbgPrint(
-        b"[HAL] GICv3 ITS %u at %p: DeviceIDs below %u (%s table, %u-byte entries), %u-byte ITT entries\n\0".as_ptr(),
+        (b"[HAL] GICv3 ITS %u at %p: DeviceIDs below %u (%s table, %u-byte entries), %u-byte ITT entries\n\0".as_ptr()).cast(),
         id,
         pa as ddk::PVOID,
         i.device_limit,
@@ -513,7 +511,7 @@ unsafe fn bring_up() -> bool {
     // LPI tables: the GIC must implement LPIs and enough INTID bits for ours.
     let id_bits = gic3::id_bits();
     if id_bits < LPI_ID_BITS {
-        DbgPrint(b"[HAL] GICv3 implements %u INTID bits, too few for LPIs\n\0".as_ptr(), id_bits);
+        DbgPrint((b"[HAL] GICv3 implements %u INTID bits, too few for LPIs\n\0".as_ptr()).cast(), id_bits);
         return false;
     }
     let total = 1usize << LPI_ID_BITS;
@@ -536,7 +534,7 @@ unsafe fn bring_up() -> bool {
         }
     }
     if cpus & 1 == 0 {
-        DbgPrint(b"[HAL] GICv3 ITS: the boot CPU takes no LPIs - no MSIs\n\0".as_ptr());
+        DbgPrint((b"[HAL] GICv3 ITS: the boot CPU takes no LPIs - no MSIs\n\0".as_ptr()).cast());
         return false;
     }
     CPUS.store(cpus, Ordering::Relaxed);
@@ -559,7 +557,7 @@ unsafe fn bring_up() -> bool {
     ITS_COUNT.store(up, Ordering::Release);
     LPI_COUNT.store(LPI_SLOTS.min((total - LPI_BASE as usize) as u32), Ordering::Relaxed);
     DbgPrint(
-        b"[HAL] GICv3 ITS: %u of %u up, LPIs %u-%u spread over CPUs %llx\n\0".as_ptr(),
+        (b"[HAL] GICv3 ITS: %u of %u up, LPIs %u-%u spread over CPUs %llx\n\0".as_ptr()).cast(),
         up as u32,
         count as u32,
         LPI_BASE,
@@ -577,7 +575,7 @@ unsafe fn probe() -> bool {
         const MISSTEER: &[u8] = b"ITS_MISSTEER";
         if VibeTripwireHasToken(MISSTEER.as_ptr(), MISSTEER.len()) != 0 {
             MISSTEERING.store(true, Ordering::Relaxed);
-            DbgPrint(b"[HAL] GICv3 ITS: tripwire ITS_MISSTEER - every LPI is bound one CPU over, for MOVI to fix\n\0".as_ptr());
+            DbgPrint((b"[HAL] GICv3 ITS: tripwire ITS_MISSTEER - every LPI is bound one CPU over, for MOVI to fix\n\0".as_ptr()).cast());
         }
         let ok = bring_up();
         STATE.store(if ok { READY } else { ABSENT }, Ordering::Release);
@@ -618,20 +616,20 @@ unsafe fn route(requester: u32) -> Option<(usize, u32)> {
     };
     let index = (0..ITS_COUNT.load(Ordering::Acquire)).find(|&n| its(n).id == its_id);
     if index.is_none() {
-        DbgPrint(b"[HAL] GICv3 ITS: requester %04x routes to ITS %u, which is not up\n\0".as_ptr(), requester, its_id);
+        DbgPrint((b"[HAL] GICv3 ITS: requester %04x routes to ITS %u, which is not up\n\0".as_ptr()).cast(), requester, its_id);
     }
     Some((index?, device))
 }
 
 unsafe fn report_route_error(requester: u32, e: iort::Error) {
     match e {
-        iort::Error::Malformed => DbgPrint(b"[HAL] IORT: malformed - no MSI route for requester %04x\n\0".as_ptr(), requester),
-        iort::Error::NoRootComplex(s) => DbgPrint(b"[HAL] IORT: no root complex for segment %u\n\0".as_ptr(), s),
+        iort::Error::Malformed => DbgPrint((b"[HAL] IORT: malformed - no MSI route for requester %04x\n\0".as_ptr()).cast(), requester),
+        iort::Error::NoRootComplex(s) => DbgPrint((b"[HAL] IORT: no root complex for segment %u\n\0".as_ptr()).cast(), s),
         iort::Error::NoMapping { node, id } => {
-            DbgPrint(b"[HAL] IORT: node at %x maps no ID %x (requester %04x)\n\0".as_ptr(), node, id, requester)
+            DbgPrint((b"[HAL] IORT: node at %x maps no ID %x (requester %04x)\n\0".as_ptr()).cast(), node, id, requester)
         }
-        iort::Error::Unsupported(kind) => DbgPrint(b"[HAL] IORT: requester %04x's path reaches a type %u node\n\0".as_ptr(), requester, kind as u32),
-        iort::Error::TooDeep => DbgPrint(b"[HAL] IORT: requester %04x's path never reaches an ITS\n\0".as_ptr(), requester),
+        iort::Error::Unsupported(kind) => DbgPrint((b"[HAL] IORT: requester %04x's path reaches a type %u node\n\0".as_ptr()).cast(), requester, kind as u32),
+        iort::Error::TooDeep => DbgPrint((b"[HAL] IORT: requester %04x's path never reaches an ITS\n\0".as_ptr()).cast(), requester),
     };
 }
 
@@ -716,7 +714,7 @@ pub(crate) unsafe fn allocate_message_block(count: u32, requested: ddk::KAFFINIT
     let mut allowed = cpus & requested as u64;
     if allowed == 0 {
         DbgPrint(
-            b"[HAL] GICv3 ITS: LPI %u asked for CPUs %llx, none of which take LPIs (%llx) - spreading it\n\0".as_ptr(),
+            (b"[HAL] GICv3 ITS: LPI %u asked for CPUs %llx, none of which take LPIs (%llx) - spreading it\n\0".as_ptr()).cast(),
             LPI_BASE + n,
             requested as u64,
             cpus,
@@ -733,7 +731,7 @@ pub(crate) unsafe fn allocate_message_block(count: u32, requested: ddk::KAFFINIT
         LPI_ORDER[m as usize].store(count.trailing_zeros() as u8, Ordering::Relaxed);
     }
     if count > 1 {
-        DbgPrint(b"[HAL] GICv3 ITS: LPIs %u-%u, an MSI block of %u, on CPU%u\n\0".as_ptr(), LPI_BASE + n, LPI_BASE + n + count - 1, count, cpu);
+        DbgPrint((b"[HAL] GICv3 ITS: LPIs %u-%u, an MSI block of %u, on CPU%u\n\0".as_ptr()).cast(), LPI_BASE + n, LPI_BASE + n + count - 1, count, cpu);
     }
     Some((LPI_BASE + n, super::clock::DEVICE_IRQL, 1 << cpu))
 }
@@ -753,12 +751,12 @@ pub(crate) unsafe fn release_message_vector(lpi: u32) -> bool {
     }
     let n = lpi - LPI_BASE;
     if !LPIS.is_set(n) {
-        DbgPrint(b"[HAL] GICv3 ITS: LPI %u released, but it was not handed out\n\0".as_ptr(), lpi);
+        DbgPrint((b"[HAL] GICv3 ITS: LPI %u released, but it was not handed out\n\0".as_ptr()).cast(), lpi);
         return false;
     }
     let (first, size) = block_of(n);
     if first != n {
-        DbgPrint(b"[HAL] GICv3 ITS: LPI %u released alone, but it is inside an MSI block\n\0".as_ptr(), lpi);
+        DbgPrint((b"[HAL] GICv3 ITS: LPI %u released alone, but it is inside an MSI block\n\0".as_ptr()).cast(), lpi);
         return false;
     }
     (n..n + size).fold(true, |ok, m| release_one(m) && ok)
@@ -787,12 +785,12 @@ unsafe fn release_one(n: u32) -> bool {
                 // MAPD with Valid clear: the device has no events left.
                 if d.events.iter().all(|&w| w == 0) && command(i, [0x08 | ((b.device as u64) << 32), 0, 0, 0]) {
                     *d = NO_DEVICE;
-                    DbgPrint(b"[HAL] GICv3 ITS %u: DeviceID %x unmapped, its last event gone\n\0".as_ptr(), i.id, b.device);
+                    DbgPrint((b"[HAL] GICv3 ITS %u: DeviceID %x unmapped, its last event gone\n\0".as_ptr()).cast(), i.id, b.device);
                 }
             }
             (*bindings)[n] = Binding { its: 0, device: NO_REQUESTER, event: 0 };
             DbgPrint(
-                b"[HAL] GICv3 ITS %u: LPI %u released (DeviceID %x event %u)%s\n\0".as_ptr(),
+                (b"[HAL] GICv3 ITS %u: LPI %u released (DeviceID %x event %u)%s\n\0".as_ptr()).cast(),
                 i.id,
                 lpi,
                 b.device,
@@ -822,7 +820,7 @@ unsafe fn steer(lpi: u32, cpu: u32) {
         if !command(i, [0x01 | ((b.device as u64) << 32), b.event as u64, cpu as u64, 0]) || !sync(i, from) {
             return;
         }
-        DbgPrint(b"[HAL] GICv3 ITS %u: LPI %u moved from CPU%u to CPU%u\n\0".as_ptr(), i.id, lpi, from, cpu);
+        DbgPrint((b"[HAL] GICv3 ITS %u: LPI %u moved from CPU%u to CPU%u\n\0".as_ptr()).cast(), i.id, lpi, from, cpu);
     }
     LPI_CPU[n].store(cpu as u8, Ordering::Relaxed);
 }
@@ -848,7 +846,7 @@ pub(crate) unsafe fn message_target(lpi: u32, requester: u32) -> Option<(u64, u3
     }
     let (index, device) = route(requester)?;
     if device >= its(index).device_limit {
-        DbgPrint(b"[HAL] GICv3 ITS %u: DeviceID %x is past its device table\n\0".as_ptr(), its(index).id, device);
+        DbgPrint((b"[HAL] GICv3 ITS %u: DeviceID %x is past its device table\n\0".as_ptr()).cast(), its(index).id, device);
         return None;
     }
     if !prepare_device(index, device) {
@@ -870,7 +868,7 @@ pub(crate) unsafe fn message_target(lpi: u32, requester: u32) -> Option<(u64, u3
     let words = (*devices)[slot].events;
     let free = |e: u32| words[e as usize / 64] & (1 << (e % 64)) == 0;
     let Some(base_event) = (0..limit).step_by(size as usize).find(|&e| e + size <= limit && (e..e + size).all(free)) else {
-        DbgPrint(b"[HAL] GICv3 ITS %u: DeviceID %x has no %u free events left of %u\n\0".as_ptr(), i.id, device, size, limit);
+        DbgPrint((b"[HAL] GICv3 ITS %u: DeviceID %x has no %u free events left of %u\n\0".as_ptr()).cast(), i.id, device, size, limit);
         return None;
     };
     // MAPTI: DeviceID, EventID -> pINTID, ICID (the CPU it was handed out for).
@@ -884,7 +882,7 @@ pub(crate) unsafe fn message_target(lpi: u32, requester: u32) -> Option<(u64, u3
         (*devices)[slot].events[event as usize / 64] |= 1 << (event % 64);
         (*bindings)[m] = Binding { its: index as u8, device, event };
         DbgPrint(
-            b"[HAL] GICv3 ITS %u: requester %04x (DeviceID %x) event %u -> LPI %u on CPU%u\n\0".as_ptr(),
+            (b"[HAL] GICv3 ITS %u: requester %04x (DeviceID %x) event %u -> LPI %u on CPU%u\n\0".as_ptr()).cast(),
             i.id,
             requester,
             device,

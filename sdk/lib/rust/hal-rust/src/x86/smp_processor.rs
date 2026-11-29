@@ -125,12 +125,10 @@ use crate::x86::halacpi::{
     HalpApPtScratch, HalpApPtScratchPhysicalAddress, HalpLowStub, HalpLowStubPhysicalAddress,
 };
 use crate::x86::madt::{HalpApicInfoTable, HalpProcessorIdentity};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 // Serial diagnostics for the FALSE paths — a silent FALSE here surfaces as a
 // bare HAL1_INITIALIZATION_FAILED bugcheck with no clue which guard tripped.
-unsafe extern "C" {
-    fn DbgPrint(Format: ntkrnl_sys::hal_ddk::PCSTR, ...) -> ULONG;
-}
 
 // ---------------------------------------------------------------------------
 // MMIO + intrinsics — mirror apic.rs (private there).

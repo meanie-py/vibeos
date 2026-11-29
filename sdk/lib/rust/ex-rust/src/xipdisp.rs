@@ -9,7 +9,7 @@ use ntkrnl_sys::ddk::{
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "C" {
-    fn strstr(s1: PCHAR, s2: PCHAR) -> PCHAR;
+    fn strstr(haystack: *const i8, needle: *const i8) -> *mut i8;
 }
 
 #[no_mangle]

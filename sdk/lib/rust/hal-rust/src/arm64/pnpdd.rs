@@ -45,6 +45,7 @@ use super::acpi::{
     AcpiDevice,
 };
 use ntkrnl_sys::ddk;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 use ntkrnl_sys::ddk::{
     BOOLEAN, GUID, NTSTATUS, PDEVICE_OBJECT, PDRIVER_OBJECT, PIRP, PIO_STACK_LOCATION, PUNICODE_STRING, PVOID,
     ULONG, USHORT,
@@ -156,9 +157,6 @@ unsafe extern "system" {
     ) -> NTSTATUS;
     fn PoStartNextPowerIrp(Irp: PIRP);
     fn PoCallDriver(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS;
-}
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
 }
 
 const EXT_FDO: ULONG = 0xC1;
@@ -764,7 +762,7 @@ unsafe fn create_pdo(driver: PDRIVER_OBJECT, child: Child, x: AcpiDevice, window
         &mut dev,
     );
     if status < 0 {
-        DbgPrint(b"[HAL] ACPI child: IoCreateDevice failed 0x%x\n\0".as_ptr(), status);
+        DbgPrint((b"[HAL] ACPI child: IoCreateDevice failed 0x%x\n\0".as_ptr()).cast(), status);
         return core::ptr::null_mut();
     }
     let pdo = (*dev).DeviceExtension as *mut PdoExtension;
@@ -775,7 +773,7 @@ unsafe fn create_pdo(driver: PDRIVER_OBJECT, child: Child, x: AcpiDevice, window
     match child {
         Child::Xhci => init_xhci(pdo),
         Child::VirtioBlk => DbgPrint(
-            b"[HAL] ACPI virtio-mmio block (LNRO0005 #%u): regs %p+0x%x, GSIV %u %s\n\0".as_ptr(),
+            (b"[HAL] ACPI virtio-mmio block (LNRO0005 #%u): regs %p+0x%x, GSIV %u %s\n\0".as_ptr()).cast(),
             x.uid,
             x.mmio as PVOID,
             x.mmio_len as u32,
@@ -784,7 +782,7 @@ unsafe fn create_pdo(driver: PDRIVER_OBJECT, child: Child, x: AcpiDevice, window
         ),
         Child::PciRoot => match window {
             Some(w) => DbgPrint(
-                b"[HAL] PCI segment %u: root bus %u-%u published for pci.sys\n\0".as_ptr(),
+                (b"[HAL] PCI segment %u: root bus %u-%u published for pci.sys\n\0".as_ptr()).cast(),
                 w.segment as u32,
                 w.start as u32,
                 w.end as u32,
@@ -792,7 +790,7 @@ unsafe fn create_pdo(driver: PDRIVER_OBJECT, child: Child, x: AcpiDevice, window
             None => 0,
         },
         Child::Genet | Child::Sdhc | Child::Sdhc5 | Child::Rp1Gem | Child::Wifi => DbgPrint(
-            b"[HAL] ACPI %s: regs %p+0x%x, GSIV %u %s\n\0".as_ptr(),
+            (b"[HAL] ACPI %s: regs %p+0x%x, GSIV %u %s\n\0".as_ptr()).cast(),
             match child {
                 Child::Genet => b"GENET (BCM6E4E)\0".as_ptr(),
                 Child::Sdhc5 => b"SD host (BRCM5D12)\0".as_ptr(),
@@ -826,7 +824,7 @@ unsafe fn init_xhci(pdo: *mut PdoExtension) -> u32 {
         cfg_access(pdo, true, cmd.as_mut_ptr(), PCI_COMMAND, 2);
     }
     DbgPrint(
-        b"[HAL] ACPI xHCI (PNP0D10 #%u): regs %p+0x%x, GSIV %u %s, config %p (%04x:%04x)\n\0".as_ptr(),
+        (b"[HAL] ACPI xHCI (PNP0D10 #%u): regs %p+0x%x, GSIV %u %s, config %p (%04x:%04x)\n\0".as_ptr()).cast(),
         x.uid,
         x.mmio as PVOID,
         x.mmio_len as u32,
@@ -930,7 +928,7 @@ unsafe extern "system" fn DriverEntry(driver: PDRIVER_OBJECT, _registry: PUNICOD
         &mut root,
     );
     if status < 0 {
-        DbgPrint(b"[HAL] IoReportDetectedDevice failed 0x%x\n\0".as_ptr(), status);
+        DbgPrint((b"[HAL] IoReportDetectedDevice failed 0x%x\n\0".as_ptr()).cast(), status);
         return status;
     }
     (*root).Flags &= !DO_DEVICE_INITIALIZING;
@@ -950,7 +948,7 @@ pub unsafe extern "system" fn HaliInitPnpDriver() -> NTSTATUS {
     name.Buffer = DRIVER_NAME.as_ptr() as *mut u16;
     let status = IoCreateDriver(&mut name, DriverEntry);
     if status < 0 {
-        DbgPrint(b"[HAL] HaliInitPnpDriver: IoCreateDriver failed 0x%x\n\0".as_ptr(), status);
+        DbgPrint((b"[HAL] HaliInitPnpDriver: IoCreateDriver failed 0x%x\n\0".as_ptr()).cast(), status);
         return STATUS_UNSUCCESSFUL;
     }
     status

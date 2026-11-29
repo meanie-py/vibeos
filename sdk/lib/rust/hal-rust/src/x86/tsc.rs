@@ -19,6 +19,7 @@ use ntkrnl_sys::hal_ddk::{
 };
 
 use crate::x86::pcr::{KeGetCurrentPrcb, KeGetPcr};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 // ---------------------------------------------------------------------------
 // Constants — matched against the C source / shared headers.
@@ -356,24 +357,21 @@ pub unsafe extern "system" fn HalpInitializeTsc() {
     // the fallback, and both are named so a bad clock rate is visible in the boot log --
     // QPC on the APIC HAL is the raw TSC at this rate.
     {
-        unsafe extern "C" {
-            fn DbgPrint(Format: *const u8, ...) -> i32;
-        }
         let rtc_khz = (HalpCpuClockFrequency.QuadPart / 1000) as u32;
         match calibrate_tsc_pit() {
             Some(hz) => {
                 HalpCpuClockFrequency.QuadPart = hz as i64;
                 DbgPrint(
-                    b"[HAL] TSC %u kHz (PIT, 50 ms); RTC 4-tick estimate was %u kHz\n\0".as_ptr(),
+                    (b"[HAL] TSC %u kHz (PIT, 50 ms); RTC 4-tick estimate was %u kHz\n\0".as_ptr()).cast(),
                     (hz / 1000) as u32,
                     rtc_khz,
                 );
             }
             None => {
                 DbgPrint(
-                    b"[HAL] TSC %u kHz from the RTC estimate: PIT channel 2 never reached \
+                    (b"[HAL] TSC %u kHz from the RTC estimate: PIT channel 2 never reached \
                       terminal count, so QPC may drift\n\0"
-                        .as_ptr(),
+                        .as_ptr()).cast(),
                     rtc_khz,
                 );
             }

@@ -19,13 +19,13 @@ use crate::scsiport::ScsiPortIsr;
 use crate::types::{ACCESS_RANGE, CDB, DEVICE_QUALIFIER_NOT_SUPPORTED, SCSI_PORT_SCAN_IN_PROGRESS, INQUIRYDATA, INQUIRYDATABUFFERSIZE, IOCTL_SCSI_EXECUTE_IN, LUNEX_FROZEN_QUEUE, PINQUIRYDATA, PSCSI_PORT_DEVICE_EXTENSION, PSENSE_DATA, SCSIOP_INQUIRY, SCSI_BUS_INFO, SCSI_PORT_DEVICE_EXTENSION, SCSI_PORT_DISCONNECT_ALLOWED, SCSI_PORT_LUN_EXTENSION, SCSI_PORT_NOTIFICATION_NEEDED, SCSI_REQUEST_BLOCK, SCSI_SENSE_ILLEGAL_REQUEST, _PORT_CONFIGURATION_INFORMATION as PORT_CONFIGURATION_INFORMATION, SRB_FLAGS_DATA_IN, SRB_FLAGS_DISABLE_SYNCH_TRANSFER, SRB_FUNCTION_EXECUTE_SCSI, SRB_STATUS_AUTOSENSE_VALID, SRB_STATUS_BAD_FUNCTION, SRB_STATUS_BAD_SRB_BLOCK_LENGTH, SRB_STATUS_DATA_OVERRUN, SRB_STATUS_NO_DEVICE, SRB_STATUS_QUEUE_FROZEN, SRB_STATUS_SELECTION_TIMEOUT, SRB_STATUS_SUCCESS};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{LPVOID, STATUS_ADAPTER_HARDWARE_ERROR, STATUS_IO_DEVICE_ERROR};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 extern "C" {
     fn wcslen(s: *const u16) -> usize;
 }
 extern "C" {
     fn SpiGetNextRequestFromLun( DeviceExtension: *mut SCSI_PORT_DEVICE_EXTENSION, LunExtension: *mut SCSI_PORT_LUN_EXTENSION, Irql: *mut KIRQL, );
-    fn DbgPrint(format: *const u8, ...) -> i32;
     fn swprintf(buffer: *mut u16, format: *const u16, ...) -> i32;
     pub fn RegistryInitAdapterKey(DeviceExtension: PSCSI_PORT_DEVICE_EXTENSION) -> NTSTATUS;
     fn GetLunByPath( PortExtension: *mut SCSI_PORT_DEVICE_EXTENSION, PathId: u8, TargetId: u8, Lun: u8, ) -> *mut SCSI_PORT_LUN_EXTENSION;
@@ -371,21 +371,21 @@ pub unsafe extern "C" fn FdoCallHWInitialize(
     {
         (*DeviceExtension).InterruptCount = 0u32;
         if DbgPrint(
-            b"(%s:%d) Interrupt Count: 0\n\0" as *const u8 as *const u8,
+            (b"(%s:%d) Interrupt Count: 0\n\0" as *const u8 as *const u8).cast(),
             b"drivers/storage/port/scsiport/fdo.c\0"
                 as *const u8 as *const i8,
             376i32,
         ) != 0
         {
             DbgPrint(
-                b"(%s:%d) DbgPrint() failed!\n\0" as *const u8 as *const u8,
+                (b"(%s:%d) DbgPrint() failed!\n\0" as *const u8 as *const u8).cast(),
                 b"drivers/storage/port/scsiport/fdo.c\0"
                     as *const u8 as *const i8,
                 376i32,
             );
         }
         DbgPrint(
-            b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const u8,
+            (b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const u8).cast(),
             b"FdoCallHWInitialize\0" as *const u8 as *const i8,
             b"drivers/storage/port/scsiport/fdo.c\0"
                 as *const u8 as *const i8,
@@ -463,8 +463,8 @@ pub unsafe extern "C" fn FdoCallHWInitialize(
                 Affinity[i as usize],
                 (0i32) as u8,
             );
-            DbgPrint(b"[SCSIPORT] connect intr: level=%u vec=%u mapped=%u dirql=%u mode=%u share=%u st=%08x\n\0"
-                .as_ptr(),
+            DbgPrint((b"[SCSIPORT] connect intr: level=%u vec=%u mapped=%u dirql=%u mode=%u share=%u st=%08x\n\0"
+                .as_ptr()).cast(),
                 (*DeviceExtension).InterruptLevel[i as usize],
                 InterruptVector[i as usize], MappedIrq[i as usize],
                 Dirql[i as usize] as u32, InterruptMode[i as usize] as u32,
@@ -472,7 +472,7 @@ pub unsafe extern "C" fn FdoCallHWInitialize(
 
             if !(Status >= 0) {
                 if DbgPrint(
-                    b"(%s:%d) Could not connect interrupt %d\n\0" as *const u8 as *const u8,
+                    (b"(%s:%d) Could not connect interrupt %d\n\0" as *const u8 as *const u8).cast(),
                     b"drivers/storage/port/scsiport/fdo.c\0"
                         as *const u8 as *const i8,
                     448i32,
@@ -480,7 +480,7 @@ pub unsafe extern "C" fn FdoCallHWInitialize(
                 ) != 0
                 {
                     DbgPrint(
-                        b"(%s:%d) DbgPrint() failed!\n\0" as *const u8 as *const u8,
+                        (b"(%s:%d) DbgPrint() failed!\n\0" as *const u8 as *const u8).cast(),
                         b"drivers/storage/port/scsiport/fdo.c\0"
                             as *const u8 as *const i8,
                         448i32,
@@ -523,14 +523,14 @@ pub unsafe extern "C" fn FdoCallHWInitialize(
     ) == 0
     {
         if DbgPrint(
-            b"(%s:%d) HwInitialize() failed!\n\0" as *const u8 as *const u8,
+            (b"(%s:%d) HwInitialize() failed!\n\0" as *const u8 as *const u8).cast(),
             b"drivers/storage/port/scsiport/fdo.c\0"
                 as *const u8 as *const i8,
             487i32,
         ) != 0
         {
             DbgPrint(
-                b"(%s:%d) DbgPrint() failed!\n\0" as *const u8 as *const u8,
+                (b"(%s:%d) DbgPrint() failed!\n\0" as *const u8 as *const u8).cast(),
                 b"drivers/storage/port/scsiport/fdo.c\0"
                     as *const u8 as *const i8,
                 487i32,
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn FdoCallHWInitialize(
     }
 
     KeLowerIrql(OldIrql);
-    DbgPrint(b"[SCSIPORT] FdoCallHWInitialize done\n\0".as_ptr()); // ahci marker
+    DbgPrint((b"[SCSIPORT] FdoCallHWInitialize done\n\0".as_ptr()).cast()); // ahci marker
     return STATUS_SUCCESS;
 }
 #[no_mangle]

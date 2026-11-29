@@ -11,12 +11,12 @@ use ntkrnl_sys::ddk::{LPCSTR, PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP, PSTORAGE
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::types::{DUMP_POINTERS, IO_SCSI_CAPABILITIES, PDUMP_POINTERS, PINQUIRYDATA, PSCSI_ADAPTER_BUS_INFO, PSCSI_ADDRESS, PSCSI_BUS_DATA, PSCSI_BUS_INFO, PSCSI_INQUIRY_DATA, PSCSI_PASS_THROUGH, PSCSI_PORT_COMMON_EXTENSION, PSCSI_PORT_DEVICE_EXTENSION, PSCSI_PORT_LUN_EXTENSION, SCSI_ADAPTER_BUS_INFO, SCSI_ADDRESS, SCSI_BUS_DATA, SCSI_INQUIRY_DATA, SCSI_PORT_DEVICE_EXTENSION, SCSI_PORT_LUN_EXTENSION, STORAGE_ADAPTER_DESCRIPTOR_WIN8, _SCSI_PORT_DEVICE_EXTENSION};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 // resolve_imports.py: explicit kernel/private-type imports
 // resolve_imports.py: explicit kernel/private-type imports
 
 extern "C" {
     fn GetLunByPath( portExt: PSCSI_PORT_DEVICE_EXTENSION, pathId: u8, targetId: u8, lun: u8, ) -> PSCSI_PORT_LUN_EXTENSION;
-    fn DbgPrint(format: *const i8, ...) -> i32;
 }
 
 // ---- file-scope preamble (translated) ----
