@@ -2066,7 +2066,7 @@ pub unsafe extern "system" fn MiProtectVirtualMemory(
         Status = MiCheckSecuredVad(
             Vad,
             StartingAddress as PVOID,
-            (EndingAddress - StartingAddress + 1) as SIZE_T,
+            (EndingAddress - StartingAddress + 1) as _,
             ProtectionMask,
         );
         if Status < 0 {
