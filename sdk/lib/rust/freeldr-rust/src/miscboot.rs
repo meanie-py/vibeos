@@ -12,22 +12,17 @@ const EINVAL: ARC_STATUS = 7;  // nolint: const-contradiction (ARC_STATUS enumer
 const EIO: ARC_STATUS = 8; // nolint: const-contradiction (ARC_CODES enumerator, arc.h:40 — not errno EIO=5)
 
 extern "C" {
-    fn GetArgumentValue(Argc: u32, Argv: *mut PSTR, ArgName: PCSTR) -> PCSTR;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
     fn UiShowMessageBoxesInArgv(Argc: u32, Argv: *mut PSTR);
     fn DriveMapGetBiosDriveNumber(Name: PCSTR) -> u8;
     fn atoi(s: PCSTR) -> i32;
     fn DissectArcPath(Path: PCSTR, FileName: *mut PCSTR, DriveNumber: *mut u8, PartitionNumber: *mut u32) -> BOOLEAN;
-    fn UiMessageBox(fmt: PCSTR, ...);
     fn ConstructArcPath(Path: PSTR, FileName: PCSTR, DriveNumber: u8, PartitionNumber: u32);
     fn strrchr(s: PCSTR, c: i32) -> PSTR;
-    fn strstr(haystack: PCSTR, needle: PCSTR) -> PCSTR;
     fn FrldrGetBootDrive() -> u8;
     fn FrldrGetBootPartition() -> u32;
     fn FsOpenFile(FileName: PCSTR, BootPath: PCSTR, OpenMode: u32, FileId: *mut u32) -> ARC_STATUS;
-    fn ArcOpen(Path: PSTR, OpenMode: u32, FileId: *mut u32) -> ARC_STATUS;
     fn MachGetBootSectorLoadAddress(DriveNumber: u8) -> u32;
-    fn ArcRead(FileId: u32, Buffer: *mut core::ffi::c_void, N: u32, Count: *mut u32) -> ARC_STATUS;
     fn ArcClose(FileId: u32) -> ARC_STATUS;
     fn UiUnInitialize(Status: PCSTR);
     fn IniCleanup();

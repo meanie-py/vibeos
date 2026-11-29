@@ -14,6 +14,7 @@
 
 use ntkrnl_sys::base::{UCHAR, ULONG, LONG, CHAR, BOOLEAN, PVOID, PCHAR, NTSTATUS, SHORT};
 use ntkrnl_sys::ddk::PCSTR;
+use crate::frldr::{RtlStringCbPrintfA};
 
 // ---- ui.h shared UI progress-bar / menu types ----
 #[repr(C)]
@@ -204,5 +205,4 @@ extern "C" {
     pub fn VideoFadeOut(ColorCount: ULONG);
     pub fn MachVideoSetDisplayMode(DisplayMode: *const i8, Init: BOOLEAN) -> VIDEODISPLAYMODE;
     pub fn ArcGetTime() -> *mut TIMEINFO;
-    pub fn RtlStringCbPrintfA(pszDest: *mut i8, cbDest: usize, pszFormat: *const i8, ...) -> NTSTATUS;
 }

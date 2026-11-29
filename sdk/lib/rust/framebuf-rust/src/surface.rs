@@ -2,7 +2,7 @@ use win32k_sys::win32k::*;
 
 use crate::framebuf::*;
 use crate::palette::IntSetPalette;
-#[cfg(feature = "experimental_mouse_cursor")]
+#[cfg(feature = "experimental_mouse_cursor_support")]
 use crate::pointer::DrvSetPointerShape;
 
 #[no_mangle]
@@ -91,7 +91,7 @@ pub unsafe extern "system" fn DrvDisableSurface(dhpdev: DHPDEV) {
     EngDeleteSurface((*ppdev).hSurfEng);
     (*ppdev).hSurfEng = core::ptr::null_mut();
 
-    #[cfg(feature = "experimental_mouse_cursor")]
+    #[cfg(feature = "experimental_mouse_cursor_support")]
     DrvSetPointerShape(
         core::ptr::null_mut(),
         core::ptr::null_mut(),

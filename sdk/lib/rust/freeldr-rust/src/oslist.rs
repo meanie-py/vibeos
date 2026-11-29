@@ -8,27 +8,15 @@ use core::ffi::c_void;
 use crate::ffi::{ESUCCESS, OpenReadOnly};
 
 extern "C" {
-    fn FrLdrHeapAlloc(size: usize, tag: u32) -> PSTR;
-    fn strlen(s: PCSTR) -> usize;
-    fn strcpy(dest: PSTR, src: PCSTR) -> PSTR;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
-    fn ArcOpen(Path: PSTR, OpenMode: u32, FileId: *mut u32) -> u32;
     fn ArcClose(FileId: u32) -> u32;
     fn ArcGetTime() -> *mut TIMEINFO;
     fn GetBootMgrInfo() -> *mut BOOTMGRINFO;
-    fn IniOpenSection(SectionName: PCSTR, SectionId: *mut usize) -> BOOLEAN;
     fn IniGetNumSectionItems(SectionId: usize) -> u32;
-    fn IniReadSettingByNumber(
-        SectionId: usize, SettingNumber: u32,
-        SettingName: PCHAR, NameSize: ULONG,
-        SettingValue: PCHAR, ValueSize: ULONG) -> BOOLEAN;
-    fn IniReadSettingByName(SectionId: usize, SettingName: PCSTR, Buffer: PCHAR, BufferSize: ULONG) -> BOOLEAN;
     fn IniAddSection(SectionName: PCSTR, SectionId: *mut usize) -> BOOLEAN;
     fn IniAddSettingValueToSection(SectionId: usize, SettingName: PCSTR, SettingValue: PCSTR) -> BOOLEAN;
     fn IniModifySettingValue(SectionId: usize, SettingName: PCSTR, SettingValue: PCSTR) -> BOOLEAN;
     fn RtlStringCbCopyA(dest: PCHAR, cb_dest: usize, src: PCSTR) -> NTSTATUS;
-    fn RtlStringCbCatA(dest: PCHAR, cb_dest: usize, src: PCSTR) -> NTSTATUS;
-    fn RtlStringCbPrintfA(dest: PCHAR, cb_dest: usize, fmt: PCSTR, ...) -> NTSTATUS;
 }
 
 // oslist.h defines `typedef struct tagOperatingSystemItem { ULONG_PTR
@@ -51,7 +39,7 @@ unsafe fn CopyString(Source: PCSTR) -> PCSTR {
         return core::ptr::null();
     }
 
-    Dest = FrLdrHeapAlloc(strlen(Source) + 1, TAG_STRING);
+    Dest = FrLdrHeapAlloc(strlen(Source) + 1, TAG_STRING) as PSTR;
     if !Dest.is_null() {
         strcpy(Dest, Source);
     }

@@ -6,9 +6,6 @@ use crate::frldr::*;
 // from the freeldr-rust keystone (frldr.rs). REGS is a `union` (b/w/x/d
 // aliases over the same 40-byte buffer), so field access uses `.b.field`
 // / `.w.field` / `.x.field` — same shape as the C `REGS` typedef.
-extern "C" {
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
-}
 
 // pcbios.h: #define EFLAGS_ZF HEX(40) — zero flag bit in EFLAGS.
 const EFLAGS_ZF: u32 = 0x40;

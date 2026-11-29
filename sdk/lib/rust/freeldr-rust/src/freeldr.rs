@@ -12,11 +12,8 @@ use core::ffi::c_void;
 extern "C" {
     // CRT shim provided by ntoskrnl-side ctype tables / sdk/lib/crt.
     fn _isctype(c: i32, mask: i32) -> i32;
-    // printf — exported by tui.rs (#[no_mangle] pub extern "C" fn printf).
-    fn printf(fmt: *const i8, ...) -> i32;
     // RtlStringCb is the variadic-printf-family shim (lib/strsafe_shim.c on
     // the C side, since stable Rust can't host c_variadic DEFs).
-    fn RtlStringCbPrintfA(pszDest: PCHAR, cbDest: usize, fmt: PCSTR, ...) -> NTSTATUS;
     // BootMain dependencies — implemented across other freeldr-rust modules
     // (settings.rs, debug.rs, machpc.rs/uefisetup.rs, ui.rs/directui.rs/noui.rs,
     // meminit.rs, fs.rs, peloader.rs, custom.rs/uefildr.rs, pchw.rs).
@@ -45,8 +42,6 @@ extern "C" {
     static FrldrBootPartition: ULONG;
 }
 
-extern "C" {
-}
 
 // freeldr.c global: `CCHAR FrLdrBootPath[MAX_PATH] = ""` — MAX_PATH==260.
 // Exported (hwdisk.rs etc. consume via `extern { static mut FrLdrBootPath: ... }`).
@@ -368,3 +363,6 @@ pub unsafe extern "C" fn FrLdrFindSmbiosEntryPoint() -> ULONG_PTR {
         0
     }
 }
+
+// One declaration lives in crate::frldr; this pins it to the definition here.
+crate::pin_decl!(FrLdrGetBootPath: unsafe extern "C" fn() -> *mut i8);

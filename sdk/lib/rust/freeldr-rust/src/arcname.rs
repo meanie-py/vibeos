@@ -4,12 +4,8 @@ use ntkrnl_sys::ddk::{PCCH, PCSTR};
 use core::ffi::c_void;
 
 extern "C" {
-    fn _strnicmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
     fn atoi(s: *const i8) -> i32;
-    fn strchr(s: *const i8, c: i32) -> *const i8;
     fn sscanf(s: *const i8, format: *const i8, ...) -> i32;
-    fn strcpy(dest: PCHAR, src: *const i8) -> PCHAR;
-    fn strcat(dest: PCHAR, src: *const i8) -> PCHAR;
     fn sprintf(s: PCHAR, format: *const i8, ...) -> i32;
 }
 

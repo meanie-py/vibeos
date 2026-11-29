@@ -13,9 +13,6 @@ pub use ntkrnl_sys::ddk::_CONFIGURATION_TYPE_DisplayController as DisplayControl
 pub use ntkrnl_sys::ddk::_CONFIGURATION_TYPE_MultiFunctionAdapter as MultiFunctionAdapter;
 
 extern "C" {
-    fn memcmp(s1: *const core::ffi::c_void, s2: *const core::ffi::c_void, n: usize) -> i32;
-    fn FldrCreateComponentKey( Parent: PCONFIGURATION_COMPONENT_DATA, Class: u32, Type: u32, Flags: ULONG, Key: ULONG, Affinity: ULONG, Identifier: *const i8, Data: PCM_PARTIAL_RESOURCE_LIST, Size: ULONG, ComponentKey: *mut PCONFIGURATION_COMPONENT_DATA, );
-    fn FrLdrHeapAlloc(MemorySize: usize, Tag: ULONG) -> *mut core::ffi::c_void;
     fn FldrCreateSystemKey( SystemKey: *mut PCONFIGURATION_COMPONENT_DATA, SystemClass: *const i8, );
     // cross-module data from uefildr.c / uefimem.c / uefivid.c.
     static mut GlobalSystemTable: *mut EFI_SYSTEM_TABLE;

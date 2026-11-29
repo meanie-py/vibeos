@@ -10,14 +10,7 @@ use ntkrnl_sys::ddk::{CONFIGURATION_COMPONENT, CONFIGURATION_COMPONENT_DATA,
     PCM_PARTIAL_RESOURCE_LIST, PCONFIGURATION_COMPONENT, PCONFIGURATION_COMPONENT_DATA,
     PCSTR, PSTR};
 use core::ffi::c_void;
-extern "C" {
-}
 
-extern "C" {
-    fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
-    fn strlen(s: PCSTR) -> usize;
-    fn FrLdrHeapAlloc(size: usize, tag: u32) -> *mut core::ffi::c_void;
-}
 
 // ---- file-scope preamble (translated) ----
 pub const ArcTypes: [PCSTR; (MaximumType + 1) as usize] = [
@@ -82,7 +75,7 @@ pub const TAG_HW_NAME: u32 = u32::from_le_bytes(*b"mNwH");
 
 #[no_mangle]
 pub unsafe extern "C" fn AddReactOSArcDiskInfo(
-    ArcName: PSTR,
+    ArcName: ntkrnl_sys::ddk::PCSTR, // archwsup.h: _In_ PCSTR
     // The disk GUID of a GPT disk, else NULL (upstream 7779fb44597). Without it IsGpt stayed
     // 0 and the kernel's IopVerifyDiskSignature could never match a GPT boot disk: 0x7B.
     GptDiskGuid: *const core::ffi::c_void,
@@ -541,3 +534,7 @@ pub unsafe extern "C" fn ArcGetDiskInfo(Index: u32) -> *mut ARC_DISK_SIGNATURE_E
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// One declaration of each lives in crate::frldr; these pin it to the definitions here.
+crate::pin_decl!(FldrCreateComponentKey: unsafe extern "C" fn(ntkrnl_sys::ddk::PCONFIGURATION_COMPONENT_DATA, CONFIGURATION_CLASS, CONFIGURATION_TYPE, IDENTIFIER_FLAG, ULONG, ULONG, ntkrnl_sys::ddk::PCSTR, ntkrnl_sys::ddk::PCM_PARTIAL_RESOURCE_LIST, ULONG, *mut ntkrnl_sys::ddk::PCONFIGURATION_COMPONENT_DATA));
+crate::pin_decl!(AddReactOSArcDiskInfo: unsafe extern "C" fn(ntkrnl_sys::ddk::PCSTR, *const c_void, ULONG, ULONG, BOOLEAN));

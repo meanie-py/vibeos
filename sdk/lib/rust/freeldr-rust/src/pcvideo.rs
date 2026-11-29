@@ -10,9 +10,6 @@ use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut};
 
 // freeldr's own (debug.rs): formats, and reaches COM1 whenever freeldr.ini sets Debug=.
-unsafe extern "C" {
-    fn DbgPrint(fmt: *const i8, ...) -> u32;
-}
 
 // settings.h _BOOTMGRINFO (external freeldr C global, defined in settings.c).
 #[repr(C)]
@@ -26,7 +23,6 @@ pub struct BOOTMGRINFO {
 }
 
 extern "C" {
-    fn Int386(vector: i32, in_regs: *mut REGS, out_regs: *mut REGS);
     fn WRITE_PORT_UCHAR(Port: *mut UCHAR, Value: UCHAR);
     fn WRITE_PORT_USHORT(Port: *mut USHORT, Value: USHORT);
     fn READ_PORT_UCHAR(Port: *mut UCHAR) -> UCHAR;
@@ -34,13 +30,9 @@ extern "C" {
     // TRACE_printf/printf are #[no_mangle]-defined in tui.rs (non-variadic
     // cdecl defs; caller-cleans → variadic call sites here are ABI-safe).
     fn TRACE_printf(fmt: PCSTR, ...);
-    fn printf(fmt: PCSTR, ...) -> i32;
     // pccons.c console input (external C, not in pc-hw unit).
     fn PcConsGetCh() -> i32;
     // crt string/stdlib (external freeldr libcntpr).
-    fn _strnicmp(s1: PCSTR, s2: PCSTR, n: usize) -> i32;
-    fn strcspn(s: PCSTR, control: PCSTR) -> usize;
-    fn strtoul(s: PCSTR, endptr: *mut *mut i8, radix: i32) -> ULONG;
     // settings.c global.
     static BootMgrInfo: BOOTMGRINFO;
 }

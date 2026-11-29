@@ -3,9 +3,6 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{TIMEINFO};
 use core::ffi::c_void;
 
-extern "C" {
-    fn Int386(interrupt: i32, in_regs: *mut REGS, out_regs: *mut REGS);
-}
 
 unsafe fn BCD_INT(Bcd: u8) -> u8 {
     ((Bcd & 0xF0) >> 4) * 10 + (Bcd & 0x0F)

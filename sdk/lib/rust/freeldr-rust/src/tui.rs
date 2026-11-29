@@ -17,22 +17,18 @@ extern "C" {
     // machpc.rs #[no_mangle] def matches machine.h; the rustconv `i8`
     // decl was the outlier).
     fn MachConsPutChar(c: i32);
-    fn strlen(s: *const i8) -> usize;
-    fn strcpy(dest: *mut i8, src: *const i8) -> *mut i8;
     fn MachVideoClearScreen(attr: u8);
     fn MachVideoHideShowTextCursor(show: BOOLEAN);
     fn MachVideoSetTextCursorPosition(x: u32, y: u32);
     fn VideoAllocateOffScreenBuffer() -> *mut core::ffi::c_void;
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
     fn VideoCopyOffScreenBufferToVRAM();
-    fn UiDrawText(X: u32, Y: u32, Text: PCSTR, Attr: UCHAR);
     fn UiInitProgressBar(Left: ULONG, Top: ULONG, Right: ULONG, Bottom: ULONG, ProgressText: PCSTR);
     fn MachVideoIsPaletteFixed() -> BOOLEAN;
     fn UiGetScreenHeight() -> ULONG;
     fn VideoFadeIn(palette: PPALETTE_ENTRY, count: ULONG);
     fn VideoSavePaletteState(palette: PPALETTE_ENTRY, count: ULONG);
     fn VideoSetAllColorsToBlack(count: ULONG);
-    fn MachConsGetCh() -> i8;
     fn MachConsKbHit() -> u8;
     fn MachHwIdle();
     fn UiDrawStatusText(Text: PCSTR);
@@ -822,9 +818,9 @@ pub unsafe extern "C" fn TuiMessageBoxCritical(
 
     loop {
         if MachConsKbHit() != 0 {
-            key = MachConsGetCh();
+            key = MachConsGetCh() as i8;
             if key == 0 {
-                key = MachConsGetCh();
+                key = MachConsGetCh() as i8;
             }
 
             if (key == 13) || (key == 32) || (key == 27) {
@@ -1105,10 +1101,10 @@ pub unsafe extern "C" fn TuiEditBox(MessageText: PCSTR, EditTextBuffer: PCHAR, L
     loop {
         if MachConsKbHit() != 0 {
             Extended = 0u8;
-            key = MachConsGetCh();
+            key = MachConsGetCh() as i8;
             if key == ((KEY_EXTENDED) as i8) {
                 Extended = 1u8;
-                key = MachConsGetCh();
+                key = MachConsGetCh() as i8;
             }
 
             if key == ((KEY_ENTER) as i8) {
