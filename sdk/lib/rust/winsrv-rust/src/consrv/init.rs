@@ -435,8 +435,8 @@ pub unsafe extern "system" fn ConServerDllInitialization(LoadedServerDll: PCSR_S
 
     (*LoadedServerDll).ApiBase = CONSRV_FIRST_API_NUMBER;
     (*LoadedServerDll).HighestApiSupported = ConsolepMaxApiNumber;
-    (*LoadedServerDll).DispatchTable = ConsoleServerApiDispatchTable.as_mut_ptr() as *mut PCSR_API_ROUTINE;
-    (*LoadedServerDll).ValidTable = ConsoleServerApiServerValidTable.as_mut_ptr();
+    (*LoadedServerDll).DispatchTable = (*&raw mut ConsoleServerApiDispatchTable).as_mut_ptr() as *mut PCSR_API_ROUTINE;
+    (*LoadedServerDll).ValidTable = (*&raw mut ConsoleServerApiServerValidTable).as_mut_ptr();
     #[cfg(feature = "CSR_DBG")]
     {
         (*LoadedServerDll).NameTable = ConsoleServerApiNameTable.as_mut_ptr();

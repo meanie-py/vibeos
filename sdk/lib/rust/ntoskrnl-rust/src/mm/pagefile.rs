@@ -338,7 +338,7 @@ pub unsafe extern "system" fn MiReadPageFile(
 
 #[no_mangle]
 pub unsafe extern "system" fn MmInitPagingFile() {
-    KeInitializeGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeInitializeGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 
     MiFreeSwapPages = 0;
     MiUsedSwapPages = 0;
@@ -355,7 +355,7 @@ pub unsafe extern "system" fn MmFreeSwapPage(Entry: SWAPENTRY) {
     let i = FILE_FROM_ENTRY(Entry) as usize;
     let off = OFFSET_FROM_ENTRY(Entry) - 1;
 
-    KeAcquireGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeAcquireGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 
     let paging_file = MmPagingFile[i] as PMMPAGING_FILE;
     if paging_file.is_null() {
@@ -364,7 +364,7 @@ pub unsafe extern "system" fn MmFreeSwapPage(Entry: SWAPENTRY) {
         mm_guard_trip!("pagefile.MmFreeSwapPage no-paging-file", 8, "index" => i);
         #[cfg(target_arch = "aarch64")]
         {
-            KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+            KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
             return;
         }
         #[cfg(not(target_arch = "aarch64"))]
@@ -382,15 +382,15 @@ pub unsafe extern "system" fn MmFreeSwapPage(Entry: SWAPENTRY) {
     MiUsedSwapPages -= 1;
     // MmTotalCommittedPages is the commit charge (ARM3/commit.rs), not swap in use: upstream's UpdateTotalCommittedPages(-1) here is dropped.
 
-    KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn MmAllocSwapPage() -> SWAPENTRY {
-    KeAcquireGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeAcquireGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 
     if MiFreeSwapPages == 0 {
-        KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+        KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
         return 0;
     }
 
@@ -399,21 +399,21 @@ pub unsafe extern "system" fn MmAllocSwapPage() -> SWAPENTRY {
             let off = RtlFindClearBitsAndSet((*(MmPagingFile[i] as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).Bitmap as *mut RTL_BITMAP, 1, 0);
             if off == 0xFFFFFFFF {
                 KeBugCheck(MEMORY_MANAGEMENT);
-                KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+                KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
                 return STATUS_UNSUCCESSFUL as SWAPENTRY;
             }
             MiUsedSwapPages += 1;
             MiFreeSwapPages -= 1;
             // (commit charge, not swap in use: upstream's UpdateTotalCommittedPages(1) dropped)
 
-            KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+            KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 
             let entry = ENTRY_FROM_FILE_OFFSET(i as ULONG, (off + 1) as ULONG_PTR);
             return entry;
         }
     }
 
-    KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
     // No paging file had a free page. x86 calls that fatal; arm64 returns 0 and
     // lets the caller cope. Arm it so a swap-exhaustion round is distinguishable
     // from a corruption round rather than both reading as "the sweep stalled".
@@ -642,7 +642,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
 
         let mut paging_file: PMMPAGING_FILE = core::ptr::null_mut();
 
-        KeAcquireGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+        KeAcquireGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 
         for i in 0..MmNumberOfPagingFiles as usize {
             if (*(MmPagingFile[i] as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).FileObject == file_object {
@@ -652,7 +652,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
         }
 
         if paging_file.is_null() {
-            KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+            KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
             ObDereferenceObject(file_object as PVOID);
             ZwClose(file_handle);
             status = STATUS_NOT_FOUND;
@@ -662,7 +662,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
         }
 
         if (*(paging_file as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).MinimumSize > ((safe_minimum_size.QuadPart as ntkrnl_sys::ddk::PFN_NUMBER) >> 12) {
-            KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+            KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
             ObDereferenceObject(file_object as PVOID);
             ZwClose(file_handle);
             status = STATUS_INVALID_PARAMETER_2;
@@ -672,7 +672,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
         }
 
         if ((safe_maximum_size.QuadPart as ntkrnl_sys::ddk::PFN_NUMBER) >> 12) < (*(paging_file as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).MaximumSize {
-            KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+            KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
             ObDereferenceObject(file_object as PVOID);
             ZwClose(file_handle);
             status = STATUS_INVALID_PARAMETER_3;
@@ -681,7 +681,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
             return status;
         }
 
-        KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+        KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
         ObDereferenceObject(file_object as PVOID);
         ZwClose(file_handle);
         status = STATUS_NOT_IMPLEMENTED;
@@ -794,7 +794,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
     );
     RtlClearAllBits((*(paging_file as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).Bitmap as *mut RTL_BITMAP);
 
-    KeAcquireGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeAcquireGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
     MmPagingFile[MmNumberOfPagingFiles as usize] = paging_file as PVOID;
     MmNumberOfPagingFiles += 1;
     MiFreeSwapPages = MiFreeSwapPages + (*(paging_file as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).FreeSpace as PFN_COUNT;
@@ -802,7 +802,7 @@ pub unsafe extern "system" fn NtCreatePagingFile(
     // against (ARM3/commit.rs) by its size.
     crate::ARM3::mminit::MmTotalCommitLimit +=
         (*(paging_file as *mut ntkrnl_sys::ddk::_MMPAGING_FILE)).FreeSpace as SIZE_T;
-    KeReleaseGuardedMutex(&mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
+    KeReleaseGuardedMutex(&raw mut MmPageFileCreationLock as *mut KGUARDED_MUTEX);
 
     MmSwapSpaceMessage = 0;
 

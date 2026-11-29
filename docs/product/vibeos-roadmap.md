@@ -831,20 +831,36 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   20261128-225120-uPtOjN, plain), same lock `0x7FFB1049EE0` inside dhcpcsvc, 19 timeouts,
   owner tid 0xAC / 0xC0. So `--no-net` is not a precondition. The log cannot name the holder;
   rustconv-speedrun (for cpp-cluster) is adding ApiLock holder/call-site instrumentation.
+  A/B 2026-11-29: master `d3fe032bbfc` alone, 3 of 3 boots clean; the graviton branch
+  from `f9737e55b37` on (Chrome's token-integrity and mitigation-mask queries now succeed),
+  4 of 6 deadlocked, always in the UNSANDBOXED Chrome runs. Inferred: the branch changes what
+  Chrome does and so triggers the latent lock-holding more often; it does not create it.
   Evidence: `~/vibeos-graviton-artifacts/20261128-chrome-sandbox-runs/`.
+  **Holder named 2026-11-29** (cpp-cluster's ApiLock diagnostic, master `25cee70023c`; run
+  20261129-034342-HtA1dL, 1 of 4 boots on trees with it). "DHCPCSVC: ApiLock stalled ... at
+  adapter.rs:783 (tid 0x270): held by tid 0x1e8 since dispatch.rs:83 ... activity
+  0x7FFB10297A0". The line is glued to a chrome log line, so grep unanchored. Observed: the
+  holder is dhcpcsvc's dispatch thread, inside the `send_discover` timeout (the activity
+  pointer is `dhclient::send_discover+0` in a dhcpcsvc.dll whose layout matches the guest's,
+  with ApiCriticalSection at .data+0x2F08). The address moved to `...F08` because the
+  diagnostic's statics are 0x28 bytes. Observed: its last traffic is a SEND_DATAGRAM to
+  255.255.255.255:67, and from there netstack prints nothing for the rest of the boot
+  (about 6000 lines), right after a busy chrome localhost CONNECT/LISTEN burst. Chrome stalls
+  at the same moment. **Inferred, unproven: the netstack tditrans worker wedges or stops
+  draining its inbox**. SEND_DATAGRAM is always pended and only the worker completes it
+  (tditrans.rs:684), so `sendto` never returns and dhcpcsvc is a victim holding ApiLock.
+  Next: a worker heartbeat or cmd taken/done trace in tditrans.
 
-- **Chrome payload: BUGCHECK 0x19 (POOL_CORRUPTED_LIST) during sandboxed Run S (open, found
-  2026-11-28, graviton lane).** Once, in run 20261128-211030-hNd1rR: `BAD_POOL_HEADER(3,
-  0xfffffa800d991458, 0x00000101000f003e, 0x0014000000000002)`, a nonpaged free block whose
-  neighbours no longer link back (parameter 3 looks like a pool header written over a link).
-  Found at an allocation in `ObCreateObject` under `SepPerformTokenFiltering`, which is only
-  where it was DETECTED. It first appeared when sandbox step 5 let Chrome launch sandboxed
-  children (renderer/GPU: token filtering, job objects, interception thunks written into a
-  suspended child), so the corruptor is most likely in code newly reached there. Tokens and
-  their dynamic parts are paged pool, which argues against the token-label code. Did not
-  recur in 1 later plain boot; a `SPECIALPOOL=*` boot hit the dhcpcsvc deadlock above before
-  reaching Run S. Next: `SPECIALPOOL=*` again past the deadlock, or tags of the nonpaged
-  objects Run S creates.
+- **Chrome payload: BUGCHECK 0x19 in sandboxed Run S (FIXED 2026-11-29, graviton lane,
+  `7a2aade8e5d`).** Seen twice (runs 20261128-211030-hNd1rR, subtype 3 in nonpaged pool;
+  20261129-001510-zPwSBt, subtype 5 in paged pool). The second one's page walk had a `Toke`
+  block overrunning into the next header with SID bytes (`01 ?? 00 00 00 00 00 05`).
+  Cause: SepPerformTokenFiltering byte-copied the caller's restricting SID_AND_ATTRIBUTES
+  array (as the C does), so the token's restricted SIDs pointed into NtFilterToken's
+  capture, freed on return; SepDuplicateToken later copied SIDs of whatever length it found
+  there, under a remaining-space bound measured from the wrong base, past the end of the
+  new token. Fix: copy the SIDs into the token; all five bounds measure from VariablePart.
+  Rule `scan_shallow_sid_array_copy`.
 
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
@@ -963,8 +979,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `0x3eff0000`, under a *string* `_HID "PNP0A08"`). `HalTranslateBusAddress` turns a PCI port
   into its address in that window, and `READ_PORT_*`/`WRITE_PORT_*` reach such an address
   through the window's mapping. The codec answers, and the modrun dsound suite grades the
-  device (logic, invalid, ks) on arm64 too. Not yet tried: rtl8139's port BAR (the NDIS entry
-  below), which goes through the same translation.
+  device (logic, invalid, ks) on arm64 too. rtl8139's port BAR goes through it too and now works (the NDIS
+  entry below).
 - **A KS pin create on an AC97 wave filter never returned (FIXED 2026-11-28; found
   2026-11-05, amd64).** First filed as "a second create on the AC97's render pin never
   completes", which was the probe's own `pack(1)` `KSPIN_CONNECT`. Then filed as "a create the
@@ -1113,6 +1129,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would never match it. probes/netshell.c's `replay` lines retrace each step
   (`20261101-150612-t3gz_kkw`). Network Connections stays empty until the netstack registers
   its adapter the way NDIS miniports do.
+  The same name also blocks `netsh interface ip show config|addresses|dns` (ifmon, found
+  2026-11-28, cpp-cluster): iphlpapi's `NhpAllocateAndGetInterfaceInfoFromStack` runs
+  `RtlGUIDFromString` over the interface description, as the C does, so it fails with 87 and
+  ifmon prints nothing. That is also why netcfgx's `ITcpipProperties` (re-translated
+  2026-11-28) cannot be reached in the guest yet: ifmon is its only caller. To re-test, put a
+  stdin case `add helper ifmon.dll` / `interface ip show config` in modrun's netsh suite
+  (20261129-005916-THQoBp). It must be rust-only: `netsh_c.exe` fails `LoadLibrary(ifmon.dll)`
+  with 998. The likely cause, inferred and not checked, is that helpers import `netsh.exe` by
+  name, so a renamed oracle cannot host them.
 - **arm64 Pi 4: `services.exe` calls a null function pointer at boot, so no device installs
   (open, found 2026-11-01, graviton; 1 of 5 Pi 4 boots of master `b2564f11c37`+bwfm).** The kill
   record: `C0000005`, PC=0, LR=0, second chance, `Proc= services.exe`; the boot reaches the desktop
@@ -1376,14 +1401,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   82544GC and, through ndisuio, binds, queries the MAC and link, sets the packet filter, sends
   an ARP who-has to slirp's gateway and reads the reply. Getting it green fixed ndisuio's read
   and write (no `DO_BUFFERED_IO`) and the arm64 HAL's missing scatter/gather DMA ops.
-  **Open, both found with an rtl8139 on arm64:** (1) rtl8139's driver accepts only port
-  BARs, and arm64's `virt` machine maps its I/O BAR as memory, so `MiniportInitialize` fails;
-  (2) ndis then still publishes the adapter to protocols: ndisuio bound to one named `\`,
+  **Found with an rtl8139 on arm64:** (1) FIXED 2026-11-29: `MiniportInitialize` failed. The
+  port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
+  firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
+  length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
+  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
+  on the way. The receive loop is the C's logic as translated; not chased yet. (2) Still open:
+  ndis still publishes an adapter whose MiniportInitialize failed to protocols: ndisuio bound to one named `\`,
   the MAC query returned garbage and setting the packet filter bugchecked 0xA in the HAL.
   (2) is in the Rust too, as the C has it: NdisIPnPStartDevice puts the adapter on the global
   list BEFORE MiniportInitialize and takes it off only on failure, so a protocol binding in
-  that window finds an adapter that never initialized. Fix with the arm64 rtl8139 repro in
-  hand; (1) is why the payload uses the e1000.
+  that window finds an adapter that never initialized. (1) no longer reproduces it: the repro now
+  needs a miniport that fails init (any NIC whose driver refuses its resources). The payload
+  stays on the e1000.
 
 - **x86 conformance never runs the kmtests that write a file** (FIXED 2026-10-10, amd64 and
   i386; conformance lane). The plain livecd puts `\SystemRoot` on read-only CDFS, so every

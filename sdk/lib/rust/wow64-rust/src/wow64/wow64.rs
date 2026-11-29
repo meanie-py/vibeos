@@ -106,6 +106,11 @@ static mut Wow64pBTCpuNotifyMemoryFree: Option<
 
 static mut Wow64pBTCpuNotifyMemoryDirty: Option<unsafe extern "C" fn(PVOID, SIZE_T) -> ()> = None;
 
+/* BTCpuSuspendLocalThread(Thread, PreviousCount): the CPU layer's suspend, which parks a
+ * thread of this process outside its JIT (at a block boundary, no JIT lock held) before
+ * NtSuspendThread. Wow64TerminateLocalThread uses it. */
+static mut Wow64pBTCpuSuspendLocalThread: Option<unsafe extern "C" fn(HANDLE, *mut ULONG) -> NTSTATUS> = None;
+
 static mut Wow64pBTCpuNotifyUnmapViewOfSection: Option<
     unsafe extern "C" fn(PVOID, BOOL, ULONG) -> (),
 > = None;
@@ -658,6 +663,19 @@ pub unsafe extern "C" fn Wow64pResolveNotifyContract(CpuDll: PVOID) {
         {
             *(core::ptr::addr_of_mut!(Wow64pBTCpuFlushInstructionCache2) as *mut PVOID) = Addr;
             Wired += 1;
+        }
+    }
+
+    {
+        let mut Addr: PVOID = core::ptr::null_mut();
+        RtlInitAnsiString(
+            (core::ptr::addr_of_mut!(ProcName) as *mut _STRING),
+            b"BTCpuSuspendLocalThread\0".as_ptr() as *const i8,
+        );
+        if LdrGetProcedureAddress(CpuDll, (core::ptr::addr_of_mut!(ProcName) as *mut _STRING), 0, core::ptr::addr_of_mut!(Addr)) >= 0
+            && !Addr.is_null()
+        {
+            *(core::ptr::addr_of_mut!(Wow64pBTCpuSuspendLocalThread) as *mut PVOID) = Addr;
         }
     }
 
@@ -2257,6 +2275,43 @@ unsafe extern "C" fn Wow64pRemoteModuleBase(Process: HANDLE, Peb64: ULONGLONG, N
         Guard = Guard.wrapping_add(1);
     }
     return 0 as ULONGLONG;
+}
+/* Before NtTerminateThread on ANOTHER thread of this process: park it with the CPU
+ * layer's suspend. The kernel ends a thread wherever it is in user mode, which for a
+ * guest thread can be inside the JIT holding a JIT lock (compiling its next block, say):
+ * the lock then dies with it, and the next thread to compile blocks forever. apc32
+ * rung 7 hung that way on --smp 2, its main thread in WrKeyedEvent after TerminateThread
+ * on a thread that had just signalled it was running. This is the order upstream FEX's
+ * BTCpuThreadTerm and Wine's wow64 keep: suspend at a safe point, then terminate.
+ * Returns whether the thread was suspended, so a refused terminate can resume it. */
+pub unsafe fn Wow64SuspendLocalThreadForTerminate(Thread: HANDLE) -> bool {
+    let Suspend = match Wow64pBTCpuSuspendLocalThread {
+        Some(f) => f,
+        None => return false, /* a native CPU layer: nothing of it to protect */
+    };
+    let mut Tbi: [ULONGLONG; 6] = [0; 6];
+    let mut Me: [ULONGLONG; 6] = [0; 6];
+    /* Only a thread of THIS process: the CPU layer finds a thread's state through its
+     * TEB, which for another process's thread is an address in a different space. */
+    if NtQueryInformationThread(
+        Thread,
+        0 as ULONG, /* ThreadBasicInformation */
+        &raw mut Tbi as *mut ULONGLONG as PVOID,
+        core::mem::size_of::<[ULONGLONG; 6]>() as ULONG,
+        core::ptr::null_mut(),
+    ) < 0 as LONG
+        || NtQueryInformationProcess(
+            WOW64_CURRENT_PROCESS,
+            0 as ULONG, /* ProcessBasicInformation */
+            &raw mut Me as *mut ULONGLONG as PVOID,
+            core::mem::size_of::<[ULONGLONG; 6]>() as ULONG,
+            core::ptr::null_mut(),
+        ) < 0 as LONG
+        || Tbi[2 as usize] != Me[4 as usize]
+    {
+        return false;
+    }
+    Suspend(Thread, core::ptr::null_mut()) >= 0
 }
 #[no_mangle]
 pub unsafe extern "C" fn Wow64pApcRoutineFor(Thread: HANDLE) -> PVOID {

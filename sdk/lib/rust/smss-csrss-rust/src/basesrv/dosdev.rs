@@ -261,7 +261,7 @@ unsafe fn BroadcastDriveLetterChange(
     }
 
     /* Get the Csr procedure, and keep it forever */
-    if PBROADCASTSYSTEMMESSAGEEXW.is_none() {
+    if (*&raw const PBROADCASTSYSTEMMESSAGEEXW).is_none() {
         hUser32 = core::ptr::null_mut();
         RtlInitUnicodeString(
             &mut User32U,
@@ -293,7 +293,7 @@ unsafe fn BroadcastDriveLetterChange(
         }
 
         /* If we failed to get broadcast procedure, no more actions left */
-        if PBROADCASTSYSTEMMESSAGEEXW.is_none() {
+        if (*&raw const PBROADCASTSYSTEMMESSAGEEXW).is_none() {
             return Status;
         }
     }

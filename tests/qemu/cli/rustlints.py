@@ -136,6 +136,7 @@ PORTED = frozenset(
         "scan_ptr_highword_mask",
         "scan_queued_lock_plain_acquire",
         "scan_null_out_param",
+        "scan_shallow_sid_array_copy",
         "scan_raw_bitfield",
         "scan_raw_uart_writes",
         "scan_typed_byte_copy",

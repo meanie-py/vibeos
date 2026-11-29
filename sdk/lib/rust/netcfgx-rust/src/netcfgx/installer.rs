@@ -127,6 +127,7 @@ unsafe extern "C" fn GetUniqueConnectionName(
         core::ptr::null_mut(),
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        ERR!(c"RegQueryInfoKeyW: Error %lu\n".as_ptr(), dwError);
         return dwError;
     }
 
@@ -194,6 +195,7 @@ unsafe extern "C" fn InstallNetDevice(
         DeviceInstallParams.cbSize = core::mem::size_of::<SP_DEVINSTALL_PARAMS_W>() as u32;
         if SetupDiGetDeviceInstallParamsW(DeviceInfoSet, DeviceInfoData, &mut DeviceInstallParams) == 0 {
             rc = GetLastError() as i32;
+            ERR!(c"SetupDiGetDeviceInstallParamsW() failed (Error %lu)\n".as_ptr(), rc);
             break 'cleanup;
         }
 
@@ -201,33 +203,39 @@ unsafe extern "C" fn InstallNetDevice(
 
         if SetupDiSetDeviceInstallParamsW(DeviceInfoSet, DeviceInfoData, &mut DeviceInstallParams) == 0 {
             rc = GetLastError() as i32;
+            ERR!(c"SetupDiSetDeviceInstallParamsW() failed (Error %lu)\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         if SetupDiInstallDevice(DeviceInfoSet, DeviceInfoData) == 0 {
             rc = GetLastError() as i32;
+            ERR!(c"SetupDiInstallDevice() failed (Error %lu)\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         if SetupDiGetDeviceInstanceIdW(DeviceInfoSet, DeviceInfoData, core::ptr::null_mut(), 0, &mut dwLength) != 0 {
             rc = (ERROR_GEN_FAILURE) as i32;
+            ERR!(c"SetupDiGetDeviceInstanceIdW() returned TRUE. FALSE expected\n".as_ptr());
             break 'cleanup;
         }
 
         InstanceId = HeapAlloc(GetProcessHeap(), 0,(dwLength as usize * core::mem::size_of::<u16>()) as SIZE_T) as LPWSTR;
         if InstanceId.is_null() {
             rc = (ERROR_NOT_ENOUGH_MEMORY) as i32;
+            ERR!(c"HeapAlloc() failed\n".as_ptr());
             break 'cleanup;
         }
 
         if SetupDiGetDeviceInstanceIdW(DeviceInfoSet, DeviceInfoData, InstanceId, dwLength, core::ptr::null_mut()) == 0 {
             rc = GetLastError() as i32;
+            ERR!(c"SetupDiGetDeviceInstanceIdW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         DeviceName = HeapAlloc(GetProcessHeap(), 0,((wcslen(w!("\\Device\\") as LPCWSTR) + wcslen(UuidString)) * core::mem::size_of::<u16>() + core::mem::size_of_val(&UNICODE_NULL)) as SIZE_T) as LPWSTR;
         if DeviceName.is_null() {
             rc = (ERROR_NOT_ENOUGH_MEMORY) as i32;
+            ERR!(c"HeapAlloc() failed\n".as_ptr());
             break 'cleanup;
         }
         wcscpy(DeviceName, w!("\\Device\\") as LPCWSTR);
@@ -236,6 +244,7 @@ unsafe extern "C" fn InstallNetDevice(
         ExportName = HeapAlloc(GetProcessHeap(), 0,((wcslen(w!("\\Device\\Tcpip_") as LPCWSTR) + wcslen(UuidString)) * core::mem::size_of::<u16>() + core::mem::size_of_val(&UNICODE_NULL)) as SIZE_T) as LPWSTR;
         if ExportName.is_null() {
             rc = (ERROR_NOT_ENOUGH_MEMORY) as i32;
+            ERR!(c"HeapAlloc() failed\n".as_ptr());
             break 'cleanup;
         }
         wcscpy(ExportName, w!("\\Device\\Tcpip_") as LPCWSTR);
@@ -243,32 +252,38 @@ unsafe extern "C" fn InstallNetDevice(
 
         rc = RegCreateKeyExW(HKEY_LOCAL_MACHINE, w!("SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces") as LPCWSTR, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, KEY_WRITE, core::ptr::null_mut(), &mut hInterfacesKey, core::ptr::null_mut());
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegCreateKeyExW(hInterfacesKey, UuidString, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, KEY_WRITE, core::ptr::null_mut(), &mut hInterfaceKey, core::ptr::null_mut());
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
-        rc = RegSetValueExW(hInterfaceKey, w!("DefaultGateway") as LPCWSTR, 0, (REG_SZ) as u32, w!("0.0.0.0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
+        rc = RegSetValueExW(hInterfaceKey, w!("DefaultGateway") as LPCWSTR, 0, (REG_MULTI_SZ) as u32, w!("0.0.0.0\0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 2) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
-        rc = RegSetValueExW(hInterfaceKey, w!("IPAddress") as LPCWSTR, 0, (REG_SZ) as u32, w!("0.0.0.0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
+        rc = RegSetValueExW(hInterfaceKey, w!("IPAddress") as LPCWSTR, 0, (REG_MULTI_SZ) as u32, w!("0.0.0.0\0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 2) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
-        rc = RegSetValueExW(hInterfaceKey, w!("SubnetMask") as LPCWSTR, 0, (REG_SZ) as u32, w!("0.0.0.0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
+        rc = RegSetValueExW(hInterfaceKey, w!("SubnetMask") as LPCWSTR, 0, (REG_MULTI_SZ) as u32, w!("0.0.0.0\0") as *const BYTE, ((wcslen(w!("0.0.0.0") as LPCWSTR) + 2) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         dwValue = 1;
         rc = RegSetValueExW(hInterfaceKey, w!("EnableDHCP") as LPCWSTR, 0, (REG_DWORD) as u32, &dwValue as *const _ as *const u8, core::mem::size_of::<u32>() as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
@@ -279,67 +294,80 @@ unsafe extern "C" fn InstallNetDevice(
         if hKey == (INVALID_HANDLE_VALUE).cast() {
             hKey = core::ptr::null_mut();
             rc = GetLastError() as i32;
+            ERR!(c"SetupDiCreateDevRegKeyW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hKey, w!("NetCfgInstanceId") as LPCWSTR, 0, (REG_SZ) as u32, UuidString as *const u8, ((wcslen(UuidString) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hKey, w!("Characteristics") as LPCWSTR, 0, (REG_DWORD) as u32, &Characteristics as *const _ as *const u8, core::mem::size_of::<u32>() as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         /* Get ComponentId (from MatchingDeviceId value) */
         rc = RegQueryValueExW(hKey, w!("MatchingDeviceId") as LPCWSTR, core::ptr::null_mut(), &mut dwRegType, core::ptr::null_mut(), &mut dwLength);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegQueryValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
         if dwRegType != (REG_SZ) as u32 {
             rc = (ERROR_GEN_FAILURE) as i32;
+            ERR!(c"Invalid registry type for 'MatchingDeviceId'\n".as_ptr());
             break 'cleanup;
         }
         ComponentId = HeapAlloc(GetProcessHeap(), 0, dwLength as SIZE_T) as LPWSTR;
         if ComponentId.is_null() {
             rc = (ERROR_NOT_ENOUGH_MEMORY) as i32;
+            ERR!(c"HeapAlloc() failed\n".as_ptr());
             break 'cleanup;
         }
         rc = RegQueryValueExW(hKey, w!("MatchingDeviceId") as LPCWSTR, core::ptr::null_mut(), &mut dwRegType, ComponentId as *mut BYTE, &mut dwLength);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegQueryValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hKey, w!("ComponentId") as LPCWSTR, 0, (REG_SZ) as u32, ComponentId as *const u8, dwLength);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         if !BusType.is_null() {
             rc = RegSetValueExW(hKey, w!("BusType") as LPCWSTR, 0, (REG_SZ) as u32, BusType as *const u8, ((wcslen(BusType) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
             if rc != (ERROR_SUCCESS) as i32 {
+                ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
                 break 'cleanup;
             }
         }
 
         rc = RegCreateKeyExW(hKey, w!("Linkage") as LPCWSTR, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, core::ptr::null_mut(), &mut hLinkageKey, core::ptr::null_mut());
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hLinkageKey, w!("Export") as LPCWSTR, 0, (REG_SZ) as u32, DeviceName as *const u8, ((wcslen(DeviceName) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hLinkageKey, w!("RootDevice") as LPCWSTR, 0, (REG_SZ) as u32, UuidString as *const u8, ((wcslen(UuidString) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hLinkageKey, w!("UpperBind") as LPCWSTR, 0, (REG_SZ) as u32, w!("Tcpip") as *const BYTE, ((wcslen(w!("Tcpip") as LPCWSTR) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
         RegCloseKey(hKey);
@@ -347,16 +375,19 @@ unsafe extern "C" fn InstallNetDevice(
 
         rc = RegCreateKeyExW(HKEY_LOCAL_MACHINE, w!("SYSTEM\\CurrentControlSet\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}") as LPCWSTR, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, KEY_CREATE_SUB_KEY | KEY_QUERY_VALUE, core::ptr::null_mut(), &mut hNetworkKey, core::ptr::null_mut());
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = (GetUniqueConnectionName(hNetworkKey, &mut pszNameBuffer)) as i32;
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"GetUniqueConnectionName() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegCreateKeyExW(hNetworkKey, UuidString, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, KEY_CREATE_SUB_KEY, core::ptr::null_mut(), &mut hKey, core::ptr::null_mut());
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
@@ -364,44 +395,53 @@ unsafe extern "C" fn InstallNetDevice(
         RegCloseKey(hKey);
         hKey = core::ptr::null_mut();
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hConnectionKey, w!("Name") as LPCWSTR, 0, (REG_SZ) as u32, pszNameBuffer as *const u8, ((wcslen(pszNameBuffer) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegSetValueExW(hConnectionKey, w!("PnpInstanceID") as LPCWSTR, 0, (REG_SZ) as u32, InstanceId as *const u8, ((wcslen(InstanceId) + 1) * (core::mem::size_of::<u16>() as u32) as usize) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         dwShowIcon = 1;
         rc = RegSetValueExW(hConnectionKey, w!("ShowIcon") as LPCWSTR, 0, (REG_DWORD) as u32, &dwShowIcon as *const _ as *const u8, core::mem::size_of_val(&dwShowIcon) as u32);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         rc = RegCreateKeyExW(HKEY_LOCAL_MACHINE, w!("SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Linkage") as LPCWSTR, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, KEY_QUERY_VALUE | KEY_SET_VALUE, core::ptr::null_mut(), &mut hKey, core::ptr::null_mut());
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
         rc = AppendStringToMultiSZ(hKey, w!("Bind") as PCWSTR, DeviceName);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"AppendStringToMultiSZ() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
         rc = AppendStringToMultiSZ(hKey, w!("Export") as PCWSTR, ExportName);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"AppendStringToMultiSZ() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
         rc = AppendStringToMultiSZ(hKey, w!("Route") as PCWSTR, UuidString);
         if rc != (ERROR_SUCCESS) as i32 {
+            ERR!(c"AppendStringToMultiSZ() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
         if SetupDiRestartDevices(DeviceInfoSet, DeviceInfoData) == 0 {
             rc = GetLastError() as i32;
+            ERR!(c"SetupDiRestartDevices() failed with error 0x%lx\n".as_ptr(), rc);
             break 'cleanup;
         }
 
@@ -437,17 +477,17 @@ unsafe extern "C" fn InstallNetDevice(
 }
 
 unsafe extern "C" fn InstallNetClient() -> DWORD {
-    // FIXME("Installation of network clients is not yet supported\n");
+    FIXME!("Installation of network clients is not yet supported\n");
     ERROR_GEN_FAILURE
 }
 
 unsafe extern "C" fn InstallNetService() -> DWORD {
-    // FIXME("Installation of network services is not yet supported\n");
+    FIXME!("Installation of network services is not yet supported\n");
     ERROR_GEN_FAILURE
 }
 
 unsafe extern "C" fn InstallNetTransport() -> DWORD {
-    // FIXME("Installation of network protocols is not yet supported\n");
+    FIXME!("Installation of network protocols is not yet supported\n");
     ERROR_GEN_FAILURE
 }
 
@@ -480,6 +520,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     DriverInfoData.cbSize = core::mem::size_of::<SP_DRVINFO_DATA_W>() as u32;
     if SetupDiGetSelectedDriverW(DeviceInfoSet, DeviceInfoData, &mut DriverInfoData) == 0 {
         rc = GetLastError() as i32;
+        ERR!(c"SetupDiGetSelectedDriverW() failed with error 0x%lx\n".as_ptr(), rc);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -505,6 +546,7 @@ pub unsafe extern "system" fn NetClassInstaller(
         && GetLastError() != ERROR_INSUFFICIENT_BUFFER
     {
         rc = GetLastError() as i32;
+        ERR!(c"SetupDiGetDriverInfoDetailW() failed with error 0x%lx\n".as_ptr(), rc);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -526,6 +568,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     );
     if hInf == INVALID_HANDLE_VALUE {
         rc = GetLastError() as i32;
+        ERR!(c"SetupOpenInfFileW() failed with error 0x%lx\n".as_ptr(), rc);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -549,6 +592,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     ) == 0
     {
         rc = GetLastError() as i32;
+        ERR!(c"SetupDiGetActualSectionToInstallW() failed with error 0x%lx\n".as_ptr(), rc);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -570,6 +614,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     ) == 0
     {
         rc = GetLastError() as i32;
+        ERR!(c"Unable to find key %S in section %S of file %S (error 0x%lx)\n".as_ptr(), w!("Characteristics"), SectionName.as_ptr(), core::ptr::addr_of!(DriverInfoDetail.InfFileName) as *const u16, rc);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -585,6 +630,7 @@ pub unsafe extern "system" fn NetClassInstaller(
 
     if SetupGetIntField(&mut InfContext, 1, &mut CharacteristicsInt) == 0 {
         rc = GetLastError() as i32;
+        ERR!(c"SetupGetIntField() failed with error 0x%lx\n".as_ptr(), rc);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -616,6 +662,7 @@ pub unsafe extern "system" fn NetClassInstaller(
             ) == 0
             {
                 rc = GetLastError() as i32;
+                ERR!(c"SetupGetStringFieldW() failed with error 0x%lx\n".as_ptr(), rc);
                 return loop {
                     if hInf != INVALID_HANDLE_VALUE {
                         SetupCloseInfFile(hInf);
@@ -635,6 +682,7 @@ pub unsafe extern "system" fn NetClassInstaller(
             ) as LPWSTR;
             if BusType.is_null() {
                 rc = (ERROR_NOT_ENOUGH_MEMORY) as i32;
+                ERR!(c"HeapAlloc() failed\n".as_ptr());
                 return loop {
                     if hInf != INVALID_HANDLE_VALUE {
                         SetupCloseInfFile(hInf);
@@ -657,6 +705,7 @@ pub unsafe extern "system" fn NetClassInstaller(
             ) == 0
             {
                 rc = GetLastError() as i32;
+                ERR!(c"SetupGetStringFieldW() failed with error 0x%lx\n".as_ptr(), rc);
                 return loop {
                     if hInf != INVALID_HANDLE_VALUE {
                         SetupCloseInfFile(hInf);
@@ -675,6 +724,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     RpcStatus = UuidCreate(&mut Uuid);
     if RpcStatus != RPC_S_OK && RpcStatus != (RPC_S_UUID_LOCAL_ONLY) as i32 {
         rc = (ERROR_GEN_FAILURE) as i32;
+        ERR!(c"UuidCreate() failed with RPC status 0x%lx\n".as_ptr(), RpcStatus);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -691,6 +741,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     RpcStatus = UuidToStringW(&mut Uuid, &mut UuidRpcString);
     if RpcStatus != RPC_S_OK {
         rc = (ERROR_GEN_FAILURE) as i32;
+        ERR!(c"UuidToStringW() failed with RPC status 0x%lx\n".as_ptr(), RpcStatus);
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -711,6 +762,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     ) as LPWSTR;
     if UuidString.is_null() {
         rc = (ERROR_NOT_ENOUGH_MEMORY) as i32;
+        ERR!(c"HeapAlloc() failed\n".as_ptr());
         return loop {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -737,6 +789,7 @@ pub unsafe extern "system" fn NetClassInstaller(
     } else if IsEqualIID!(core::ptr::addr_of!((*DeviceInfoData).ClassGuid), &GUID_DEVCLASS_NETTRANS) {
         rc = InstallNetTransport() as i32;
     } else {
+        ERR!(c"Invalid class guid\n".as_ptr());
         rc = (ERROR_GEN_FAILURE) as i32;
     }
 
@@ -778,9 +831,9 @@ pub unsafe extern "system" fn NetClassInstaller(
 // static
 // LONG
 // AppendStringToMultiSZ(
-//      HKEY hKey,
-//      PCWSTR ValueName,
-//      PCWSTR ValueToAppend)
+//     IN HKEY hKey,
+//     IN PCWSTR ValueName,
+//     IN PCWSTR ValueToAppend)
 // {
 //     PWSTR Buffer = NULL;
 //     DWORD dwRegType;
@@ -853,8 +906,8 @@ pub unsafe extern "system" fn NetClassInstaller(
 // static
 // DWORD
 // GetUniqueConnectionName(
-//      HKEY hNetworkKey,
-//      PWSTR *ppszNameBuffer)
+//     _In_ HKEY hNetworkKey,
+//     _Out_ PWSTR *ppszNameBuffer)
 // {
 //     int Length = 0;
 //     PWSTR pszDefaultName = NULL;
@@ -907,8 +960,8 @@ pub unsafe extern "system" fn NetClassInstaller(
 // static
 // DWORD
 // InstallNetDevice(
-//      HDEVINFO DeviceInfoSet,
-//      PSP_DEVINFO_DATA DeviceInfoData,
+//     IN HDEVINFO DeviceInfoSet,
+//     IN PSP_DEVINFO_DATA DeviceInfoData,
 //     LPCWSTR UuidString,
 //     DWORD Characteristics,
 //     LPCWSTR BusType)
@@ -926,7 +979,7 @@ pub unsafe extern "system" fn NetClassInstaller(
 //     HKEY hConnectionKey = NULL;
 //     DWORD dwShowIcon, dwLength, dwValue;
 //     PWSTR pszNameBuffer = NULL;
-//     PWSTR ptr;
+//     DWORD dwRegType;
 //
 //     DeviceInstallParams.cbSize = sizeof(DeviceInstallParams);
 //     if (!SetupDiGetDeviceInstallParamsW(DeviceInfoSet,
@@ -981,19 +1034,6 @@ pub unsafe extern "system" fn NetClassInstaller(
 //         goto cleanup;
 //     }
 //
-//     ComponentId = HeapAlloc(GetProcessHeap(), 0, dwLength * sizeof(WCHAR));
-//     if (!ComponentId)
-//     {
-//         ERR("HeapAlloc() failed\n");
-//         rc = ERROR_NOT_ENOUGH_MEMORY;
-//         goto cleanup;
-//     }
-//
-//     wcscpy(ComponentId, InstanceId);
-//     ptr = wcsrchr(ComponentId, L'\\');
-//     if (ptr != NULL)
-//         *ptr = UNICODE_NULL;
-//
 //     /* Create device name */
 //     DeviceName = HeapAlloc(GetProcessHeap(), 0, (wcslen(L"\\Device\\") + wcslen(UuidString)) * sizeof(WCHAR) + sizeof(UNICODE_NULL));
 //     if (!DeviceName)
@@ -1031,21 +1071,21 @@ pub unsafe extern "system" fn NetClassInstaller(
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hInterfaceKey, L"DefaultGateway", 0, REG_SZ, (const BYTE*)L"0.0.0.0", (wcslen(L"0.0.0.0") + 1) * sizeof(WCHAR));
+//     rc = RegSetValueExW(hInterfaceKey, L"DefaultGateway", 0, REG_MULTI_SZ, (const BYTE*)L"0.0.0.0\0", (wcslen(L"0.0.0.0") + 2) * sizeof(WCHAR));
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hInterfaceKey, L"IPAddress", 0, REG_SZ, (const BYTE*)L"0.0.0.0", (wcslen(L"0.0.0.0") + 1) * sizeof(WCHAR));
+//     rc = RegSetValueExW(hInterfaceKey, L"IPAddress", 0, REG_MULTI_SZ, (const BYTE*)L"0.0.0.0\0", (wcslen(L"0.0.0.0") + 2) * sizeof(WCHAR));
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hInterfaceKey, L"SubnetMask", 0, REG_SZ, (const BYTE*)L"0.0.0.0", (wcslen(L"0.0.0.0") + 1) * sizeof(WCHAR));
+//     rc = RegSetValueExW(hInterfaceKey, L"SubnetMask", 0, REG_MULTI_SZ, (const BYTE*)L"0.0.0.0\0", (wcslen(L"0.0.0.0") + 2) * sizeof(WCHAR));
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
@@ -1061,7 +1101,11 @@ pub unsafe extern "system" fn NetClassInstaller(
 //     }
 //
 //     /* Write 'Linkage' key in hardware key */
+// #if _WIN32_WINNT >= 0x502
 //     hKey = SetupDiOpenDevRegKey(DeviceInfoSet, DeviceInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_READ | KEY_WRITE);
+// #else
+//     hKey = SetupDiOpenDevRegKey(DeviceInfoSet, DeviceInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_ALL_ACCESS);
+// #endif
 //     if (hKey == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND)
 //         hKey = SetupDiCreateDevRegKeyW(DeviceInfoSet, DeviceInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, NULL, NULL);
 //     if (hKey == INVALID_HANDLE_VALUE)
@@ -1086,7 +1130,34 @@ pub unsafe extern "system" fn NetClassInstaller(
 //         goto cleanup;
 //     }
 //
-//     rc = RegSetValueExW(hKey, L"ComponentId", 0, REG_SZ, (const BYTE*)ComponentId, (wcslen(ComponentId) + 1) * sizeof(WCHAR));
+//     /* Get ComponentId (from MatchingDeviceId value) */
+//     rc = RegQueryValueExW(hKey, L"MatchingDeviceId", 0, &dwRegType, NULL, &dwLength);
+//     if (rc != ERROR_SUCCESS)
+//     {
+//         ERR("RegQueryValueExW() failed with error 0x%lx\n", rc);
+//         goto cleanup;
+//     }
+//     if (dwRegType != REG_SZ)
+//     {
+//         ERR("Invalid registry type for 'MatchingDeviceId'\n");
+//         rc = ERROR_GEN_FAILURE;
+//         goto cleanup;
+//     }
+//     ComponentId = HeapAlloc(GetProcessHeap(), 0, dwLength);
+//     if (!ComponentId)
+//     {
+//         ERR("HeapAlloc() failed\n");
+//         rc = ERROR_NOT_ENOUGH_MEMORY;
+//         goto cleanup;
+//     }
+//     rc = RegQueryValueExW(hKey, L"MatchingDeviceId", 0, &dwRegType, (BYTE*)ComponentId, &dwLength);
+//     if (rc != ERROR_SUCCESS)
+//     {
+//         ERR("RegQueryValueExW() failed with error 0x%lx\n", rc);
+//         goto cleanup;
+//     }
+//
+//     rc = RegSetValueExW(hKey, L"ComponentId", 0, REG_SZ, (const BYTE*)ComponentId, dwLength);
 //     if (rc != ERROR_SUCCESS)
 //     {
 //         ERR("RegSetValueExW() failed with error 0x%lx\n", rc);
@@ -1279,9 +1350,9 @@ pub unsafe extern "system" fn NetClassInstaller(
 // DWORD
 // WINAPI
 // NetClassInstaller(
-//      DI_FUNCTION InstallFunction,
-//      HDEVINFO DeviceInfoSet,
-//      PSP_DEVINFO_DATA DeviceInfoData )
+//     IN DI_FUNCTION InstallFunction,
+//     IN HDEVINFO DeviceInfoSet,
+//     IN PSP_DEVINFO_DATA DeviceInfoData OPTIONAL)
 // {
 //     SP_DRVINFO_DATA_W DriverInfoData;
 //     SP_DRVINFO_DETAIL_DATA_W DriverInfoDetail;

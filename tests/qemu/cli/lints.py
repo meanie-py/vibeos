@@ -1594,6 +1594,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # address a call fills (NtFilterToken's HandleInfo: every restricted token had access 0).
     # Rust-only (tools/vibeos-lint); baseline is EMPTY.
     specs.append(("scan_null_out_param", ["MISSING"], "stdout"))
+    # A byte copy of a SID_AND_ATTRIBUTES array: the Sid pointers still point at the source
+    # (SepPerformTokenFiltering's restricting SIDs, freed by NtFilterToken: BUGCHECK 0x19).
+    # Rust-only (tools/vibeos-lint); baseline is EMPTY.
+    specs.append(("scan_shallow_sid_array_copy", ["MISSING"], "stdout"))
     # A `++`/`--` inside a CALL ARGUMENT whose effect a later operand of the same expression
     # observes. Rust has no `++`, so the translation must split it, and where the second
     # statement lands is the whole meaning — msvcrt's demangler hoisted one out of an `if`

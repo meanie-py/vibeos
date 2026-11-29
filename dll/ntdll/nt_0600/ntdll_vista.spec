@@ -18,7 +18,7 @@
 @ stdcall RtlWaitOnAddress(ptr ptr long ptr)
 @ stdcall RtlWakeAddressAll(ptr)
 @ stdcall RtlWakeAddressSingle(ptr)
-# Unicode normalization. Bodies: rtl-vista-rust normalize.rs (unorm-rust).
+# Unicode normalization. Bodies: ntdll-rust rtl/normalize.rs (unorm-rust).
 @ stdcall RtlNormalizeString(long ptr long ptr ptr)
 @ stdcall RtlIsNormalizedString(long ptr long ptr)
 # user32's client-callback tables (upstream rtl_vista ntuserpfn.c). Bodies: ntdll-rust rtl/ntuserpfn.rs.

@@ -452,7 +452,7 @@ unsafe fn apply_token(tok: &[u8]) {
     } else if let Some(val) = token_val(tok, b"SVCFAIL") {
         // Log every system call from the named image (a case-insensitive prefix of its
         // 15-char ImageFileName, or `*` for all) that returns an NTSTATUS error.
-        let n = val.len().min(SVCFAIL_IMAGE.len());
+        let n = val.len().min((*&raw const SVCFAIL_IMAGE).len());
         SVCFAIL_IMAGE[..n].copy_from_slice(&val[..n]);
         SVCFAIL_IMAGE_LEN = n;
         VibeSvcTraceArmed = 1;

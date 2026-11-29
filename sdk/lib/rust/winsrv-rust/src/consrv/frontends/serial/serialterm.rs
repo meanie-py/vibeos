@@ -615,7 +615,7 @@ static mut SerialVtbl: FRONTEND_VTBL = FRONTEND_VTBL {
 };
 
 pub(crate) unsafe fn InitSerialVtblIfNeeded() {
-    if SerialVtbl.InitFrontEnd.is_some() {
+    if (*&raw const SerialVtbl.InitFrontEnd).is_some() {
         return;
     }
     SerialVtbl = FRONTEND_VTBL {

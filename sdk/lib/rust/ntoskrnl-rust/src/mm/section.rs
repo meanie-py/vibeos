@@ -1711,7 +1711,7 @@ pub unsafe extern "system" fn MmPurgeSegment(
 
         if IS_WRITE_SSE(entry) {
             MmUnlockSectionSegment(segment as PVOID);
-            KeDelayExecutionThread(0i8, 0u8, &mut TINY_TIME);
+            KeDelayExecutionThread(0i8, 0u8, &raw mut TINY_TIME);
             MmLockSectionSegment(segment as PVOID);
             continue;
         }
@@ -1814,7 +1814,7 @@ pub unsafe extern "system" fn MmMakeSegmentDirty(
 
         while MM_IS_WAIT_PTE(entry) {
             MmUnlockSectionSegment(segment as PVOID);
-            KeDelayExecutionThread(0i8, 0u8, &mut TINY_TIME);
+            KeDelayExecutionThread(0i8, 0u8, &raw mut TINY_TIME);
             MmLockSectionSegment(segment as PVOID);
             entry = MmGetPageEntrySectionSegment(segment as PVOID, core::ptr::addr_of!(range_start.QuadPart));
         }

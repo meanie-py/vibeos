@@ -6805,6 +6805,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "unorm-rust",
 ]
 
 [[package]]
@@ -8281,7 +8282,6 @@ dependencies = [
  "panic-common",
  "rtl-sync",
  "rtl-threadpool",
- "unorm-rust",
 ]
 
 [[package]]

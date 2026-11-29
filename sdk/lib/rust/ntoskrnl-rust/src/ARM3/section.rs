@@ -533,7 +533,7 @@ unsafe fn MiInsertInSystemSpace(
         let hash_size = (*session).SystemSpaceHashSize * 2;
         let old_table = (*session).SystemSpaceViewTable;
         (*session).SystemSpaceViewTable = ExAllocatePoolWithTag(
-            if session as *mut u8 == &mut MmSession as *mut MMSESSION as *mut u8 {
+            if session as *mut u8 == &raw mut MmSession as *mut MMSESSION as *mut u8 {
                 NonPagedPool
             } else {
                 PagedPool
@@ -983,7 +983,7 @@ pub unsafe extern "C" fn MiMapViewInSystemSpace(
         MiDereferenceControlArea(control_area);
         return STATUS_NO_MEMORY;
     }
-    if session as *mut u8 == &mut MmSession as *mut MMSESSION as *mut u8 {
+    if session as *mut u8 == &raw mut MmSession as *mut MMSESSION as *mut u8 {
         MiFillSystemPageDirectory(base, buckets as SIZE_T * MI_SYSTEM_VIEW_BUCKET_SIZE);
         status = STATUS_SUCCESS;
     } else {
@@ -1096,7 +1096,7 @@ unsafe fn MiMapViewOfDataSection(
         let mut pointer_pte = (*vad).FirstPrototypePte as PMMPTE;
         let last_pte = pointer_pte.add(BYTES_TO_PAGES(commit_size) as usize);
         let temp_pte = *(core::ptr::addr_of!((*segment).SegmentPteTemplate) as *const MMPTE);
-        KeAcquireGuardedMutex(&mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
+        KeAcquireGuardedMutex(&raw mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
         let mut quota_excess = 0;
         while pointer_pte < last_pte {
             if (*pointer_pte).Long == 0 {
@@ -1108,7 +1108,7 @@ unsafe fn MiMapViewOfDataSection(
         }
         quota_charge -= quota_excess;
         (*segment).NumberOfCommittedPages += quota_charge;
-        KeReleaseGuardedMutex(&mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
+        KeReleaseGuardedMutex(&raw mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
         super::commit::MiReturnCommitment(quota_excess as usize, core::ptr::null_mut());
     }
     let mut start_address = if !(*base_address).is_null() {
@@ -1122,9 +1122,9 @@ unsafe fn MiMapViewOfDataSection(
     if status < 0 {
         ExFreePoolWithTag(vad as PVOID, 0x6C646156);
         MiDereferenceControlArea(control_area);
-        KeAcquireGuardedMutex(&mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
+        KeAcquireGuardedMutex(&raw mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
         (*segment).NumberOfCommittedPages -= quota_charge;
-        KeReleaseGuardedMutex(&mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
+        KeReleaseGuardedMutex(&raw mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
         super::commit::MiReturnCommitment(quota_charge as usize, core::ptr::null_mut());
         return status;
     }
@@ -1148,9 +1148,9 @@ unsafe fn MiMapViewOfDataSection(
     if status < 0 {
         ExFreePoolWithTag(vad as PVOID, 0x6C646156);
         MiDereferenceControlArea(control_area);
-        KeAcquireGuardedMutex(&mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
+        KeAcquireGuardedMutex(&raw mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
         (*segment).NumberOfCommittedPages -= quota_charge;
-        KeReleaseGuardedMutex(&mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
+        KeReleaseGuardedMutex(&raw mut MmSectionCommitMutex as *mut _ as PKGUARDED_MUTEX);
         super::commit::MiReturnCommitment(quota_charge as usize, core::ptr::null_mut());
         PsReturnProcessNonPagedPoolQuota(PsGetCurrentProcess() as PVOID, core::mem::size_of::<_MMVAD_LONG>());
         return status;
@@ -1806,17 +1806,17 @@ pub unsafe extern "system" fn MmCreateArm3Section(
 
     // Is this a "based" allocation, in which all mappings are identical?
     if (allocation_attributes & SEC_BASED) != 0 {
-        KeAcquireGuardedMutex(&mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
+        KeAcquireGuardedMutex(&raw mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
         if (*control_area).u.Flags.BeingCreated() == 1 {
             status = MiFindEmptyAddressRangeDownBasedTree(
                 (*(*control_area).Segment).SizeOfSegment as _,
                 MmHighSectionBase as _,
                 _64K as _,
-                &mut MmSectionBasedRoot as *mut _ as *mut ntkrnl_sys::ddk::_MM_AVL_TABLE,
+                &raw mut MmSectionBasedRoot as *mut _ as *mut ntkrnl_sys::ddk::_MM_AVL_TABLE,
                 &mut (*(*control_area).Segment).BasedAddress as *mut PVOID as *mut _,
             );
             if status < 0 {
-                KeReleaseGuardedMutex(&mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
+                KeReleaseGuardedMutex(&raw mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
                 (*control_area).u.Flags.set_Based(0);
                 (*new_section).u.Flags.set_Based(0);
                 ObDereferenceObject(new_section as *mut c_void);
@@ -1840,7 +1840,7 @@ pub unsafe extern "system" fn MmCreateArm3Section(
             }
             MiInsertBasedSection(new_section);
         }
-        KeReleaseGuardedMutex(&mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
+        KeReleaseGuardedMutex(&raw mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
     }
 
     // The control area is not being created anymore
@@ -2068,7 +2068,7 @@ pub unsafe extern "system" fn MmUnmapViewInSystemSpace(mapped_base: PVOID) -> NT
         return status;
     }
     MmUnlockAddressSpace(MmGetKernelAddressSpace() as PVOID);
-    MiUnmapViewInSystemSpace(&mut MmSession, mapped_base)
+    MiUnmapViewInSystemSpace(&raw mut MmSession, mapped_base)
 }
 
 #[no_mangle]
@@ -2085,9 +2085,9 @@ pub unsafe extern "system" fn MiDeleteARM3Section(object_body: PVOID) {
     let object_body = opaque_ptr(object_body);
     let section_object = object_body as PSECTION;
     if (*((section_object as PSECTION) as *mut _SECTION)).u.Flags.Based() == 1 {
-        KeAcquireGuardedMutex(&mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
-        MiRemoveNode(&mut (*((section_object as PSECTION) as *mut _SECTION)).Address as *mut _ as *mut _MMADDRESS_NODE, &mut MmSectionBasedRoot);
-        KeReleaseGuardedMutex(&mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
+        KeAcquireGuardedMutex(&raw mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
+        MiRemoveNode(&mut (*((section_object as PSECTION) as *mut _SECTION)).Address as *mut _ as *mut _MMADDRESS_NODE, &raw mut MmSectionBasedRoot);
+        KeReleaseGuardedMutex(&raw mut MmSectionBasedMutex as *mut _ as PKGUARDED_MUTEX);
     }
     let old_irql = MiAcquirePfnLock();
     let control_area = (*(*((section_object as PSECTION) as *mut _SECTION)).Segment).ControlArea;
@@ -2761,7 +2761,7 @@ pub unsafe extern "system" fn MiInitializeSystemSpaceMap(
         view_start = MiSessionViewStart;
         size = super::mminit::MmSessionViewSize;
     } else {
-        session = &mut MmSession as *mut MMSESSION;
+        session = &raw mut MmSession as *mut MMSESSION;
         view_start = MiSystemViewStart;
         size = super::mminit::MmSystemViewSize;
     }
@@ -2804,7 +2804,7 @@ pub unsafe extern "system" fn MiInitializeSystemSpaceMap(
 
     /* Allocate and zero the view table */
     (*session).SystemSpaceViewTable = ExAllocatePoolWithTag(
-        if session as *mut u8 == &mut MmSession as *mut MMSESSION as *mut u8 {
+        if session as *mut u8 == &raw mut MmSession as *mut MMSESSION as *mut u8 {
             NonPagedPool
         } else {
             PagedPool

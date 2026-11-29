@@ -19,7 +19,7 @@ pub unsafe extern "system" fn CsrCallServerFromServer(
     ServerId = (((*ReceiveMsg).__bindgen_anon_1.__bindgen_anon_1.ApiNumber) >> 16) & 0xFFFF;
 
     if (ServerId >= CSR_SERVER_DLL_MAX) || {
-        ServerDll = *CsrLoadedServerDll.as_ptr().add(ServerId as usize);
+        ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(ServerId as usize);
         ServerDll.is_null()
     } {
         (*ReplyMsg).__bindgen_anon_1.__bindgen_anon_1.Status = STATUS_ILLEGAL_FUNCTION;
@@ -279,7 +279,7 @@ pub unsafe extern "system" fn CsrApiRequestThread(Parameter: PVOID) -> NTSTATUS 
                 if CsrpStaticThreadCount != 0 {
                     i = 0;
                     while i < CSR_SERVER_DLL_MAX {
-                        ServerDll = *CsrLoadedServerDll.as_ptr().add(i as usize);
+                        ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(i as usize);
                         if !ServerDll.is_null() && (*ServerDll).HardErrorCallback.is_some() {
                             ((*ServerDll).HardErrorCallback.unwrap())(
                                 core::ptr::null_mut(),
@@ -312,7 +312,7 @@ pub unsafe extern "system" fn CsrApiRequestThread(Parameter: PVOID) -> NTSTATUS 
                 ServerDll = core::ptr::null_mut();
 
                 if (ServerId >= CSR_SERVER_DLL_MAX) || {
-                    ServerDll = *CsrLoadedServerDll.as_ptr().add(ServerId as usize);
+                    ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(ServerId as usize);
                     ServerDll.is_null()
                 } {
                     ReplyMsg = core::ptr::null_mut();
@@ -392,7 +392,7 @@ pub unsafe extern "system" fn CsrApiRequestThread(Parameter: PVOID) -> NTSTATUS 
                 if CsrpStaticThreadCount != 0 {
                     i = 0;
                     while i < CSR_SERVER_DLL_MAX {
-                        ServerDll = *CsrLoadedServerDll.as_ptr().add(i as usize);
+                        ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(i as usize);
                         if !ServerDll.is_null() && (*ServerDll).HardErrorCallback.is_some() {
                             ((*ServerDll).HardErrorCallback.unwrap())(CsrThread, HardErrorMsg);
                             if (*HardErrorMsg).Response != ResponseNotHandled {
@@ -429,7 +429,7 @@ pub unsafe extern "system" fn CsrApiRequestThread(Parameter: PVOID) -> NTSTATUS 
         ServerDll = core::ptr::null_mut();
 
         if (ServerId >= CSR_SERVER_DLL_MAX) || {
-            ServerDll = *CsrLoadedServerDll.as_ptr().add(ServerId as usize);
+            ServerDll = *(*&raw const CsrLoadedServerDll).as_ptr().add(ServerId as usize);
             ServerDll.is_null()
         } {
             crate::dbg_print!(
@@ -636,7 +636,7 @@ pub unsafe extern "system" fn CsrConnectToUser() -> PCSR_THREAD {
     let CsrThread: PCSR_THREAD;
     let Connected: BOOLEAN;
 
-    if CsrClientThreadSetup.is_none() {
+    if (*&raw const CsrClientThreadSetup).is_none() {
         static DLL_STR: [u8; 7] = [b'u', b's', b'e', b'r', b'3', b'2', 0];
         DllName.Buffer = DLL_STR.as_ptr() as *mut i8;
         DllName.Length = 6;

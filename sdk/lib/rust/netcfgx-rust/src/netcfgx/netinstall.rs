@@ -64,6 +64,7 @@ unsafe extern "C" fn InstallInfSections(
                     core::ptr::null_mut(),
                 );
                 if ret == (FALSE) as i32 {
+                    ERR!(c"SetupInstallFromInfSectionW(%S) failed (Error %lx)\n".as_ptr(), InfSection, GetLastError());
                     ret = (FALSE) as i32;
                 } else {
                     wcscpy(Buffer.as_mut_ptr(), InfSection);
@@ -71,6 +72,7 @@ unsafe extern "C" fn InstallInfSections(
 
                     ret = SetupInstallServicesFromInfSectionW(hInf, Buffer.as_ptr(), 0);
                     if ret == (FALSE) as i32 {
+                        ERR!(c"SetupInstallServicesFromInfSectionW(%S) failed (Error %lx)\n".as_ptr(), Buffer.as_ptr(), GetLastError());
                         ret = (FALSE) as i32;
                     }
                 }
@@ -108,11 +110,13 @@ unsafe extern "C" fn CreateInstanceKey(
 
     RpcStatus = (UuidCreate(&mut Uuid)) as u32;
     if RpcStatus != (RPC_S_OK) as u32 && RpcStatus != RPC_S_UUID_LOCAL_ONLY {
+        ERR!(c"UuidCreate() failed with RPC status 0x%lx\n".as_ptr(), RpcStatus);
         return ret;
     }
 
     RpcStatus = (UuidToStringW(&mut Uuid, &mut UuidString)) as u32;
     if RpcStatus != (RPC_S_OK) as u32 {
+        ERR!(c"UuidToStringW() failed with RPC status 0x%lx\n".as_ptr(), RpcStatus);
         return ret;
     }
 
@@ -133,6 +137,7 @@ unsafe extern "C" fn CreateInstanceKey(
         core::ptr::null_mut(),
     )) as u32;
     if rc != ERROR_SUCCESS {
+        ERR!(c"RegCreateKeyExW() failed with error 0x%lx\n".as_ptr(), rc);
         return ret;
     }
 
@@ -146,6 +151,7 @@ unsafe extern "C" fn CreateInstanceKey(
     )) as u32;
     if rc != ERROR_SUCCESS {
         RegCloseKey(hInstanceKey);
+        ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
         return ret;
     }
 
@@ -159,6 +165,7 @@ unsafe extern "C" fn CreateInstanceKey(
     )) as u32;
     if rc != ERROR_SUCCESS {
         RegCloseKey(hInstanceKey);
+        ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
         return ret;
     }
 
@@ -172,6 +179,7 @@ unsafe extern "C" fn CreateInstanceKey(
     )) as u32;
     if rc != ERROR_SUCCESS {
         RegCloseKey(hInstanceKey);
+        ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
         return ret;
     }
 
@@ -185,6 +193,7 @@ unsafe extern "C" fn CreateInstanceKey(
     )) as u32;
     if rc != ERROR_SUCCESS {
         RegCloseKey(hInstanceKey);
+        ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
         return ret;
     }
 
@@ -198,6 +207,7 @@ unsafe extern "C" fn CreateInstanceKey(
     )) as u32;
     if rc != ERROR_SUCCESS {
         RegCloseKey(hInstanceKey);
+        ERR!(c"RegSetValueExW() failed with error 0x%lx\n".as_ptr(), rc);
         return ret;
     }
 
@@ -229,6 +239,8 @@ unsafe extern "C" fn CheckInfFile(
         core::ptr::null_mut(),
     );
     if hInf == INVALID_HANDLE_VALUE {
+        // The C prints a bare "\n"; wine prefixes the function name, so it is spelled here.
+        ERR!(c"CheckInfFile\n".as_ptr());
         return FALSE;
     }
 
@@ -239,6 +251,7 @@ unsafe extern "C" fn CheckInfFile(
         &mut MfgContext,
     ) == 0
     {
+        ERR!(c"No Manufacurer section found!\n".as_ptr());
         {
             if hInf != INVALID_HANDLE_VALUE {
                 SetupCloseInfFile(hInf);
@@ -488,6 +501,8 @@ unsafe extern "C" fn StartNetworkServices(
         (SC_MANAGER_ALL_ACCESS) as u32,
     );
     if hManager == core::ptr::null_mut() {
+        // The C prints a bare "\n"; wine prefixes the function name, so it is spelled here.
+        ERR!(c"StartNetworkServices\n".as_ptr());
         'done: loop {
             if !pServiceSection.is_null() {
                 HeapFree(GetProcessHeap(), 0, pServiceSection as *mut _);
@@ -512,6 +527,7 @@ unsafe extern "C" fn StartNetworkServices(
         core::ptr::null_mut(),
     );
     if hInf == INVALID_HANDLE_VALUE {
+        ERR!(c"StartNetworkServices\n".as_ptr());
         'done: loop {
             if !pServiceSection.is_null() {
                 HeapFree(GetProcessHeap(), 0, pServiceSection as *mut _);
@@ -534,6 +550,7 @@ unsafe extern "C" fn StartNetworkServices(
         0,((wcslen((*pComponentInfo).pszInfSection) + wcslen(w!(".Service") as LPCWSTR) + 1) * core::mem::size_of::<u16>()) as SIZE_T,
     ) as PWSTR;
     if pServiceSection == core::ptr::null_mut() {
+        ERR!(c"StartNetworkServices\n".as_ptr());
         'done: loop {
             if !pServiceSection.is_null() {
                 HeapFree(GetProcessHeap(), 0, pServiceSection as *mut _);
@@ -561,6 +578,7 @@ unsafe extern "C" fn StartNetworkServices(
         &mut Context,
     ) == 0
     {
+        ERR!(c"StartNetworkServices\n".as_ptr());
         'done: loop {
             if !pServiceSection.is_null() {
                 HeapFree(GetProcessHeap(), 0, pServiceSection as *mut _);
@@ -594,6 +612,7 @@ unsafe extern "C" fn StartNetworkServices(
         );
         if !hService.is_null() {
             if StartService(hService, 0, core::ptr::null_mut()) == 0 {
+                ERR!(c"StartService() %S failed %lu\n".as_ptr(), szServiceName.as_ptr(), GetLastError());
             }
 
             CloseServiceHandle(hService);
@@ -670,6 +689,7 @@ pub unsafe extern "C" fn InstallNetworkComponent(
         core::ptr::addr_of_mut!(ComponentInfo),
         core::ptr::addr_of_mut!(hInstanceKey)
     ) == 0 {
+        ERR!(c"CreateInstanceKey() failed (Error %lx)\n".as_ptr(), GetLastError());
         return 'done: {
             if !hInstanceKey.is_null() {
                 RegCloseKey(hInstanceKey);
@@ -709,6 +729,7 @@ pub unsafe extern "C" fn InstallNetworkComponent(
         ComponentInfo.pszInfPath,
         ComponentInfo.pszInfSection
     ) == 0 {
+        ERR!(c"InstallInfSections() failed (Error %lx)\n".as_ptr(), GetLastError());
         return 'done: {
             if !hInstanceKey.is_null() {
                 RegCloseKey(hInstanceKey);

@@ -65,8 +65,8 @@ pub unsafe extern "system" fn ConioProcessKey(Console: PCONSRV_CONSOLE, msg: *mu
     Down = ((*msg).message == WM_KEYDOWN || (*msg).message == WM_CHAR ||
             (*msg).message == WM_SYSKEYDOWN || (*msg).message == WM_SYSCHAR) as BOOL;
 
-    GetKeyboardState(KeyState.as_mut_ptr());
-    ShiftState = ConioGetShiftState(KeyState.as_mut_ptr(), (*msg).lParam);
+    GetKeyboardState((*&raw mut KeyState).as_mut_ptr());
+    ShiftState = ConioGetShiftState((*&raw mut KeyState).as_mut_ptr(), (*msg).lParam);
 
     if (*msg).message == WM_CHAR || (*msg).message == WM_SYSCHAR {
         VirtualKeyCode = LastVirtualKey;
@@ -79,7 +79,7 @@ pub unsafe extern "system" fn ConioProcessKey(Console: PCONSRV_CONSOLE, msg: *mu
         RetChars = ToUnicodeEx(
             VirtualKeyCode,
             VirtualScanCode,
-            KeyState.as_mut_ptr(),
+            (*&raw mut KeyState).as_mut_ptr(),
             Chars.as_mut_ptr(),
             2,
             0,

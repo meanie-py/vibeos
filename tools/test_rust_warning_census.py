@@ -328,7 +328,9 @@ def test_store_hits_are_read_from_the_actions_published_diagnostics(tmp_path):
     import pytest
 
     lane = tmp_path / "lane"
-    lane.mkdir()
+    for crate in ("beep-rust", "dep-rust", "old-rust"):
+        (lane / "sdk/lib/rust" / crate).mkdir(parents=True)
+        (lane / "sdk/lib/rust" / crate / "Cargo.toml").write_text("")
     store = tmp_path / "store"
     for d in ("v1/refs", "v1/actions"):
         (store / d).mkdir(parents=True)
@@ -359,17 +361,21 @@ def test_store_hits_are_read_from_the_actions_published_diagnostics(tmp_path):
         [
             {"unit": "beep-rust-0123456789abcdef", "messages": [ub]},
             {"unit": "dep-rust-fedcba9876543210", "messages": []},
+            {"unit": "libc-0123456789abcdef", "messages": [ub]},  # registry: not ours
         ],
     )
-    found, n = c.store_diagnostics(lane, "amd64", {"beep-rust", "dep-rust"}, store)
+    # every served body AND its workspace deps count, minus what fresh local units cover
+    found, n = c.store_diagnostics(lane, "amd64", set(), store)
     assert n == 1
     assert sorted(found) == ["beep-rust", "dep-rust"]  # a clean unit still counts as seen
     assert [(s.lint, s.line) for s in found["beep-rust"]] == [("static_mut_refs", 7)]
     assert found["dep-rust"] == []
+    found, _ = c.store_diagnostics(lane, "amd64", {"beep-rust"}, store)
+    assert sorted(found) == ["dep-rust"]  # beep-rust is covered by a fresh local unit
     # an action published before the store kept diagnostics fails loud, never "0 warnings"
     serve("bb.json", "old-rust", "k2", None)
     with pytest.raises(c.StoreError, match="no diagnostics record"):
-        c.store_diagnostics(lane, "amd64", {"old-rust"}, store)
+        c.store_diagnostics(lane, "amd64", set(), store)
 
 
 def test_check_output_counts_a_crate_only_when_cargo_compiled_it():
@@ -403,6 +409,27 @@ def test_check_output_counts_a_crate_only_when_cargo_compiled_it():
     found, compiled = c.parse_check_output(out, {"acpi-rust", "ntkrnl-sys", "other-rust"})
     assert compiled == {"acpi-rust", "ntkrnl-sys"}  # a build script is not the crate
     assert [(s.path, s.lint) for s in found["acpi-rust"]] == [("acpi-rust/src/osl.rs", "dead_code")]
+
+
+def test_check_output_without_a_list_keeps_every_workspace_crate_and_no_registry_one():
+    # The store recheck passes None: a store-served body's dependencies (amd64
+    # ntoskrnl-rust inside `kernel-rust`) were compiled nowhere else, so they count.
+    import json
+
+    def art(pkg):
+        return json.dumps(
+            {"reason": "compiler-artifact", "package_id": pkg, "target": {"kind": ["lib"]}}
+        )
+
+    out = "\n".join(
+        [
+            art("path+file:///r/sdk/lib/rust/kernel-rust#0.1.0"),
+            art("path+file:///r/sdk/lib/rust/ntoskrnl-rust#0.1.0"),
+            art("registry+https://github.com/rust-lang/crates.io-index#bitflags@2.6.0"),
+        ]
+    )
+    _found, compiled = c.parse_check_output(out, None)
+    assert compiled == {"kernel-rust", "ntoskrnl-rust"}
 
 
 def test_cell_target_dirs_follow_the_list_the_deny_gate_reads(tmp_path):
