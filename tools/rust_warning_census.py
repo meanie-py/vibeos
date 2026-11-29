@@ -619,6 +619,35 @@ def recheck(
 
 
 UNIT_HASH = re.compile(r"^(?P<crate>.+)-[0-9a-f]{16}$")
+PACKAGE_NAME = re.compile(r'^\s*name\s*=\s*"([^"]+)"', re.M)
+
+
+def workspace_packages(repo: Path) -> set[str]:
+    """Every path package's NAME under sdk/lib/rust, from each tracked Cargo.toml's
+    `[package]` table. A diagnostics unit carries no package_id, so this stands in for the
+    cargo recheck's `path+file` filter. It reads names, not directories: 3 of 1333 packages
+    live where their dir name differs (delayimp-rust/hooks/failure is
+    delayimp-failure-hook), and a dir test would drop them."""
+    cp = subprocess.run(
+        ["git", "-C", str(repo), "ls-files", "-z", "--", "sdk/lib/rust/*Cargo.toml"],
+        capture_output=True,
+        check=False,
+    )
+    if cp.returncode != 0:
+        raise StoreError(f"cannot list workspace manifests: {cp.stderr.decode(errors='replace')}")
+    names: set[str] = set()
+    for rel in filter(None, cp.stdout.decode().split("\0")):
+        try:
+            text = (repo / rel).read_text(errors="replace")
+        except OSError:
+            continue  # a deleted-but-tracked manifest names no package
+        _, sep, table = text.partition("[package]")
+        if sep:
+            table = table.split("\n[", 1)[0]  # the [package] table only
+            m = PACKAGE_NAME.search(table)
+            if m:
+                names.add(m.group(1))
+    return names
 
 
 def store_diagnostics(
@@ -634,7 +663,7 @@ def store_diagnostics(
     "0 warnings"."""
     actions = lane_actions(store, repo)
     keys = sorted({k for (a, _body), ks in actions.items() if a == arch for k in ks})
-    workspace = repo / "sdk" / "lib" / "rust"
+    workspace = workspace_packages(repo)
     found: dict[str, list[Site]] = defaultdict(list)
     compiled: set[str] = set()
     for key in keys:
@@ -663,7 +692,7 @@ def store_diagnostics(
             crate = m.group("crate") if m else ""
             # workspace packages only, as the cargo recheck's `path+file` filter: registry
             # and vendored crates are not ours to count (cargo caps their lints anyway)
-            if not crate or crate in covered or not (workspace / crate / "Cargo.toml").is_file():
+            if not crate or crate in covered or crate not in workspace:
                 continue
             compiled.add(crate)
             for msg in row.get("messages") or []:

@@ -324,13 +324,25 @@ def test_lane_actions_read_the_arch_from_the_cell_dir_and_only_this_lane(tmp_pat
 
 def test_store_hits_are_read_from_the_actions_published_diagnostics(tmp_path):
     import json
+    import subprocess
 
     import pytest
 
     lane = tmp_path / "lane"
-    for crate in ("beep-rust", "dep-rust", "old-rust"):
-        (lane / "sdk/lib/rust" / crate).mkdir(parents=True)
-        (lane / "sdk/lib/rust" / crate / "Cargo.toml").write_text("")
+    # a package whose NAME differs from its dir (delayimp-rust/hooks/failure is really
+    # delayimp-failure-hook) must still count as a workspace package
+    for rel, name in (
+        ("beep-rust", "beep-rust"),
+        ("old-rust", "old-rust"),
+        ("deps/hooks/dep", "dep-rust"),
+    ):
+        (lane / "sdk/lib/rust" / rel).mkdir(parents=True)
+        (lane / "sdk/lib/rust" / rel / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\n\n[dependencies]\nname = "x"\n'
+        )
+    subprocess.run(["git", "init", "-q", str(lane)], check=True)
+    subprocess.run(["git", "-C", str(lane), "add", "sdk"], check=True)
+    assert c.workspace_packages(lane) == {"beep-rust", "old-rust", "dep-rust"}
     store = tmp_path / "store"
     for d in ("v1/refs", "v1/actions"):
         (store / d).mkdir(parents=True)

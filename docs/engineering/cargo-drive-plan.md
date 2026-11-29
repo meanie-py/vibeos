@@ -657,12 +657,21 @@ extends it from the boot spine to every fully-Rust module.
          [--max-age-days 3]`. A dry run that day: 1583 runs / 9.6 G to drop, 91 kept.
        - Done 2026-11-28: the owner-pin refusal names `prune --pin-owner`, and the pin
          stays in /tmp on purpose (rust-output-retention-plan.md).
-       - **Artifact store publishes rustc diagnostics** (warnings-burndown's option A). A
-         store-served body never runs cargo in the lane, so its warnings were invisible to
-         the census and to rust_ub_deny. The census rechecks them for now (38e8ab37488).
-         Adding `diagnostics.jsonl` per action changes executor_source.sha256, so every
-         action key misses once: do it only in a planned cold-rebuild window, like the next
-         park's cold start.
+       - ~~**Artifact store publishes rustc diagnostics**~~ Done 2026-11-29 (conformance
+         lane), submitted as the last batch before that night's park because it changes
+         executor_source.sha256: every action key misses once, and the next cold start
+         absorbs it. Each action publishes `diagnostics.jsonl` (cargo's replay files for
+         every unit the worker built) as a second output, role `diagnostics`. A worker that
+         publishes none publishes nothing. rust_ub_deny reads it for refs this arch's
+         current links name, for crates no fresh local unit covers, and a counted ref with
+         no record is an error. The census's --recheck-store-hits reads the same records;
+         `cargo check` stays as --cargo-recheck. rust_ub_deny is now a ratchet
+         (tools/lint-baseline/rust_ub_deny.txt, `lint --update-baseline`), seeded EMPTY on
+         all three arches at master d35bb200823 (UB 115 -> 0 after warnings-burndown's
+         batch 212). Negative control: a probe static_mut_refs in store-only classpnp-rust
+         was reported NEW after a genuine store hit.
+       - scan_self_recursive.txt is still hand-edited. `lint --update-baseline` needs an
+         arch column in that file first, or a per-arch update drops other arches' entries.
        - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
          Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
          `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs
