@@ -11,24 +11,21 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{KeInitializeSpinLock, KeInsertQueueDpc, KeStallExecutionProcessor, LARGE_INTEGER, PDEVICE_OBJECT};
 use core::ffi::c_void;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
+use crate::usbport::{USBPORT_AllocateCommonBuffer, USBPORT_USBDStatusToNtStatus};
 
 extern "system" {
     fn RtlAssert( FailedAssertion: PVOID, FileName: PVOID, LineNumber: ULONG, Message: *mut CHAR, );
     fn USBPORT_CancelSplitTransfer(Transfer: PUSBPORT_TRANSFER);
     pub fn USBPORT_FreeCommonBuffer( FdoDevice: PDEVICE_OBJECT, HeaderBuffer: PUSBPORT_COMMON_BUFFER_HEADER, );
-    fn USBPORT_AllocateCommonBuffer( FdoDevice: PDEVICE_OBJECT, BufferLength: SIZE_T, ) -> PUSBPORT_COMMON_BUFFER_HEADER;
     fn USBPORT_Wait(MiniPortExtension: PVOID, Milliseconds: ULONG,) -> NTSTATUS;
     fn USBPORT_FreeBandwidthUSB2(FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT);
     fn USBPORT_SignalWorkerThread(FdoDevice: PDEVICE_OBJECT);
     fn USBPORT_UpdateAllocatedBwTt(TtExtension: PUSB2_TT_EXTENSION);
     fn USBPORT_AllocateBandwidthUSB2( FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT, ) -> BOOLEAN;
-    pub fn USBPORT_USBDStatusToNtStatus(Urb: PURB, USBDStatus: USBD_STATUS) -> NTSTATUS;
     fn USBPORT_FlushCancelList(Endpoint: PUSBPORT_ENDPOINT);
     fn USBPORT_FlushAbortList(Endpoint: PUSBPORT_ENDPOINT);
     fn USBPORT_RootHubEndpointWorker(Endpoint: PUSBPORT_ENDPOINT);
-}
-extern "C" {
-    fn DbgPrint(Format: PCSTR, ...) -> ULONG;
 }
 
 // ---- file-scope preamble (translated) ----

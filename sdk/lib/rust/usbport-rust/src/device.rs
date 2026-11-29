@@ -10,17 +10,16 @@ use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAllocateMdl, KEVENT, KeInitializeEvent, KeReleaseSemaphore, KeWaitForSingleObject, MmBuildMdlForNonPagedPool, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PIRP, PMDL, RtlCompareMemory, _KWAIT_REASON_Suspended};
 use core::ffi::c_void;
+use crate::endpoint::{USBPORT_OpenPipe};
+use crate::usbport::{USBPORT_AllocateTransfer, USBPORT_USBDStatusToNtStatus};
 
 extern "system" {
     fn USBD_SUCCESS(Status: USBD_STATUS) -> bool;
-    fn USBPORT_AllocateTransfer( FdoDevice: PDEVICE_OBJECT, Urb: PURB, UsbdPipeHandle: PVOID, Irp: PIRP, Event: *mut KEVENT, ) -> USBD_STATUS;
     fn USBPORT_QueueTransferUrb(Urb: PURB);
-    fn USBPORT_USBDStatusToNtStatus(Urb: PURB, USBDStatus: USBD_STATUS) -> NTSTATUS;
     fn USBPORT_ClosePipe( DeviceHandle: PUSBPORT_DEVICE_HANDLE, FdoDevice: PDEVICE_OBJECT, PipeHandle: PUSBPORT_PIPE_HANDLE, );
     fn USBPORT_EndpointHasQueuedTransfers( FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT, CompletedCount: *mut ULONG, ) -> BOOLEAN;
     fn USB2_InitTT(HcExtension: PUSB2_HC_EXTENSION, Tt: PUSB2_TT,);
     fn USBPORT_UpdateAllocatedBwTt(TtExtension: PUSB2_TT_EXTENSION);
-    fn USBPORT_OpenPipe( FdoDevice: PDEVICE_OBJECT, DeviceHandle: PUSBPORT_DEVICE_HANDLE, PipeHandle: PUSBPORT_PIPE_HANDLE, Irp: PIRP, ) -> NTSTATUS;
     fn USBPORT_ReopenPipe(FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT) -> NTSTATUS;
     fn USBPORT_Wait(MiniPortExtension: PVOID, Milliseconds: ULONG,) -> NTSTATUS;
     fn MiniportCloseEndpoint(FdoDevice: PDEVICE_OBJECT, Endpoint: PUSBPORT_ENDPOINT);
@@ -490,7 +489,7 @@ pub unsafe extern "system" fn USBPORT_OpenInterface(
                     FdoDevice,
                     DeviceHandle,
                     PipeHandle,
-                    (core::ptr::addr_of_mut!(USBDStatus) as PIRP),
+                    ((core::ptr::addr_of_mut!(USBDStatus) as PIRP)).cast(),
                 );
 
                 if !NT_SUCCESS(Status) {

@@ -648,3 +648,8 @@ pub unsafe extern "C" fn RtlStringCbPrintfExW_v(
     }
     status
 }
+
+// ONE declaration (pnp.rs / usbport.rs each carried a copy: clashing_extern).
+extern "C" {
+    pub fn RtlStringCbPrintfW(pszDest: *mut u16, cbDest: usize, pszFormat: *const u16, ...) -> NTSTATUS;
+}
