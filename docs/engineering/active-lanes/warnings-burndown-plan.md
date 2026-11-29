@@ -63,8 +63,22 @@ diagnostics.jsonl lands, the census needs `--cargo-recheck` on trees built befor
 
 
 
-**Next on resume:** batch 210 LANDED (25cee70023c); check batch 211's verdict, then LOGIC
-(clashing_extern 415 across 31 crates first), then NOISE by volume (unused_unsafe 511, unused_imports 455,
+**Afternoon of 2026-11-29 (batches 211/212 LANDED; classpnp + UNCLASSIFIED sent after).**
+classpnp clashing_extern 45 -> 0 (814bb937ad3; KeSetCoalescableTimer DueTime was a pointer).
+UNCLASSIFIED: 20 prelude `extern "stdcall"` blocks (unsupported off x86, future hard error)
+are `"system"`, and `rustconv port resolve` now writes "system" for an i386-island
+"stdcall" (`_portable_abi`). classpnp debug.rs asm_sub_register was a real amd64 bug:
+`lock cmpxchg [m], rcx` on an i32 compared/stored 8 bytes across the adjacent
+Initializing/Initialized LONGs (and claimed preserves_flags); now AtomicI32 everywhere.
+Still open in UNCLASSIFIED: hal x86 `extern "fastcall"` x12 compiled on amd64 (needs a
+cfg'd x86/non-x86 pair or a macro -- there is no portable alias like "system"), and 23
+UNATTRIBUTED `'EXIT` label-shadowing sites in conime/imm32/ipconfig (rank, then check
+each `break 'EXIT` exits the block the C's goto meant). clashing_extern left: win32k 209
+(mostly width-equal type spellings), ntoskrnl 50 (64-bit ABI-string only: every i386 copy
+is correctly cfg'd fastcall), + 21 smaller crates.
+
+**Next on resume:** check batch 215's verdict, then the two UNCLASSIFIED items above,
+then LOGIC (clashing_extern, unused_assignments 371 -- C-faithful mostly, see weekend 1), then NOISE by volume (unused_unsafe 511, unused_imports 455,
 dead_code 123). Scratch tools for this weekend, in
 `~/vibeos-rust-staging/warnings-burndown/`: `dedup_externs.py` (collapse re-declared
 externs into one module), `ptr_cast_fix.py` (span-exact E0308 pointer-cast fixer from

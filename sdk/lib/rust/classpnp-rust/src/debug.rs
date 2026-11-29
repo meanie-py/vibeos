@@ -99,18 +99,10 @@ pub unsafe extern "C" fn ClasspInitializeDebugGlobals() {
     let initializing_ptr = core::ptr::addr_of_mut!(ClasspnpGlobals.Initializing);
     let cmp_result: i32;
 
-    // InterlockedCompareExchange(Initializing, 1, 0) — one-time init guard.
-    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    {
-        core::arch::asm!(
-            "lock cmpxchg [{dest}], {src}",
-            dest = in(reg) initializing_ptr,
-            src = in(reg) 1i32,
-            inout("eax") 0i32 => cmp_result,
-            options(nostack, preserves_flags)
-        );
-    }
-    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    // InterlockedCompareExchange(Initializing, 1, 0) — one-time init guard. On every arch:
+    // the x86 inline asm this replaces named a 64-bit register for the i32 on amd64
+    // (`lock cmpxchg [m], rcx`: an 8-byte compare-and-store into a 4-byte LONG, clobbering
+    // the next field) and claimed preserves_flags across cmpxchg, which sets ZF.
     {
         let atomic = &*(initializing_ptr as *const core::sync::atomic::AtomicI32);
         cmp_result = match atomic.compare_exchange(
@@ -136,18 +128,8 @@ pub unsafe extern "C" fn ClasspInitializeDebugGlobals() {
         ClasspnpGlobals.UseBufferedDebugPrint = 0u32;
         KeReleaseSpinLock(core::ptr::addr_of_mut!(ClasspnpGlobals.SpinLock), irql);
 
-        // InterlockedExchange(Initialized, 1)
+        // InterlockedExchange(Initialized, 1) -- atomic on every arch (same 8-byte xchg bug).
         let initialized_ptr = core::ptr::addr_of_mut!(ClasspnpGlobals.Initialized);
-        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-        {
-            core::arch::asm!(
-                "lock xchg [{dest}], {src}",
-                dest = in(reg) initialized_ptr,
-                src = inout(reg) 1i32 => _,
-                options(nostack, preserves_flags)
-            );
-        }
-        #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
         {
             (&*(initialized_ptr as *const core::sync::atomic::AtomicI32))
                 .swap(1, core::sync::atomic::Ordering::SeqCst);
