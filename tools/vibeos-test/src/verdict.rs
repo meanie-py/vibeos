@@ -136,6 +136,11 @@ pub fn kernel_asserts(serial: &str) -> Vec<String> {
         .map(|l| l.trim().to_owned())
         .collect()
 }
+/// Whether the serial already shows the guest is dead (a bugcheck or a Rust panic), so a
+/// watcher waiting for more verdicts will never get them.
+pub fn fatal_stop(serial: &str) -> bool {
+    bug_code(serial).is_some() || panic_loc(serial).is_some()
+}
 fn panic_loc(serial: &str) -> Option<String> {
     if let Some(c) = re(r"(?s)RUST PANIC HIT.*?PANIC LOC:\s*(\S+)").captures(serial) {
         return Some(c[1].to_owned());
