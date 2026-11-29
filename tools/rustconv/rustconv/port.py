@@ -3624,7 +3624,7 @@ def _dprint1_as_c_macro(state: dict) -> int:
         text = path.read_text()
         rust_heads = [(h.start(), h.group(1)) for h in _RUST_FN_HEAD.finditer(text)]
 
-        def swap(m: re.Match) -> str:
+        def swap(m: re.Match, rust_heads: list = rust_heads) -> str:
             nonlocal n
             macros = c_macros.get(m.group(2), set())
             if len(macros) != 1:
