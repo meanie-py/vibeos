@@ -19,39 +19,49 @@ backlog. Registry redirection was the third item here until E24 landed it. See
 
 Owner: `wow64-amd64` lane.
 
-**RESUME HERE (2026-11-29, weekend in progress).** Sent to merge-integrator:
-- `150f7712a1e`: arm64 delivers user APCs on the IRQ exit to EL0. A thread spinning in user
-  mode survived TerminateProcess on `--smp 2` (spawn64 rung 14).
-- `9e870ffa2cf`: FEX vendor patch "keep dead guest loads". FEX dropped `___chkstk_ms`'s probe
-  loads, so a frame over a page on a fresh thread AV'd below the guard page. Adds thread32/64
-  rung 10.
-- The media half of the `ladder:arm64-fex` gate stage (`72af2f1641e`):
-  `qemu/mkramdisk.sh --fex-out-dir D` (strict, VIBEOS_FEX implied) and
-  `VIBEOS_ARM64_MEDIA_DIR`, which the boot, the ladder and provenance all honour.
-The integrator owns the stage itself (branch `integrator-arm64-fex`, batch 211). Check
-`land-status` before assuming any of these landed.
+**RESUME HERE (2026-11-29, Sunday).** Landed this weekend (master through `08705f96be2`;
+check `land-status` for anything later):
+- `150f7712a1e`: arm64 delivers user APCs on the IRQ exit to EL0, so TerminateProcess ends a
+  thread spinning in user mode on SMP (spawn64 rung 14).
+- `9e870ffa2cf`: FEX vendor patch "keep dead guest loads". FEX's DCE dropped
+  `___chkstk_ms`'s probes, so a frame over a page AV'd below the guard page. Also adds
+  thread32/64 rung 10.
+- `e0ede806b7d`: suspend a thread outside the JIT before TerminateThread on it. wow64 calls
+  libwow64fex's BTCpuSuspendLocalThread; wowx64fex gains BTCpu64SuspendLocalThread
+  (contract v5). Without it, apc32/apc64 rung 7 hung on a dead thread's JIT lock.
+- The `ladder:arm64-fex` gate stage (integrator, `b574a1d314a`), on my
+  `mkramdisk --fex-out-dir` plus `VIBEOS_ARM64_MEDIA_DIR`. Since `82a98a13a81` its media is the
+  guests only, never build-arm64's payload stamp. Every full gate now runs the FEX ladder at
+  `--smp 2`.
 
 FEX ladder by hand, as the stage runs it: `./vibeos-cli build --arch arm64`,
 `tools/fex/build-fex.sh`, `bash qemu/mkramdisk.sh --fex-out-dir qemu/fex`, then
 `VIBEOS_ARM64_MEDIA_DIR=qemu/fex ./vibeos-cli smoke --arch arm64 --no-net --smp 2 --ladder`.
-Run it at `--smp 2`: a single CPU hid rung 14 for weeks.
+
+Open (roadmap registry has both):
+- arm64 0x19 BAD_POOL_HEADER (mine). Seen once in gate batch 214; 0 of 10 repro runs since
+  (kmtest-only, FEX+kmtest, and FEX+kmtest with SPECIALPOOL=*).
+- arm64 SMP 0x0A in KiAcquirePrcbLock after an affinity change (smp-bringup, via
+  control-plane). 2 of 8 FEX+kmtest runs at `--smp 2`, during kmtest KeEvent.
 
 The cached appstorm64 sweep ran (`20261129-021415-SsDTxr`; design doc item 7). Compile fell
-229 s -> 61 s, but app time only 969 s -> 913 s. The cache stays opt-in until caches are built
-with the image.
+229 s -> 61 s, app time only 969 s -> 913 s, so the cache stays opt-in. rapps failed both
+passes with "The attempt to connect to the server failed." That was the server, not us: from
+the host, rapps.reactos.org timed out over both IPv4 (78.46.247.105) and IPv6 while
+reactos.org answered (2026-11-29). The test stays strict, because rapps is the sweep's only
+internet check.
 
 Next:
-- rapps shows an "Error" box in both sweep passes (it passed the day before). Not the cache.
-- Build x64 code caches with the image (fexcachegen64 at media time) and drop the in-guest
-  generator pass.
-- The libwow64fex (x86) cache loader. It needs the same `JITGuardPage` guard: patch upstream
-  `Source/Windows/Common/JITGuardPage.h` (it derefs `Thread` unchecked, and `WOW64/Module.cpp`
-  calls it before its `if (Thread)`). It also needs a port of wowx64fex's `CodeCacheFiles`,
-  which the x86 layer has no counterpart of.
-- Pi 4 TSO A/B (design doc item 5).
-- The amd64-bios hang in the roadmap registry.
-- gui32's GetPixel readback mismatched once (0x600e, 1 in 15 arm64 runs,
-  `20261122-142936-4WjeDg`). Watch it.
+- Caches with the image. The generator compiles from code maps that a run of the apps writes,
+  and it is an arm64 Windows program. So this means a training boot (pass 1 plus the
+  generator) whose `<SystemRoot>\fex-emu\cache` is carried out of the guest and staged into
+  the image, keyed to the guest binaries it was built from so a rebuild invalidates it. Then
+  an ordinary boot runs cached from its first process.
+- The libwow64fex (x86) cache loader: a port of wowx64fex's `CodeCacheFiles`, which the x86
+  layer has no counterpart of, plus `Thread &&` in upstream `Common/JITGuardPage.h`
+  (`WOW64/Module.cpp` calls it before its `if (Thread)`).
+- Pi 4 TSO A/B (design doc item 5); the amd64-bios hang (registry); gui32 GetPixel 0x600e,
+  seen once (`20261122-142936-4WjeDg`).
 
 Predecessor: `fex-bringup-plan.md` (rungs 0–3; this doc was its rung 4+).
 
