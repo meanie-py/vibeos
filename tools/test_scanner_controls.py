@@ -872,6 +872,13 @@ pub unsafe extern "system" fn DllMain(hInstDll: HANDLE, dwReason: ULONG, Reserve
 pub unsafe extern "C" fn CreateShellLink() -> i32 {
     0
 }
+// hal's pnpdd: an unmangled DriverEntry handed to IoCreateDriver by pointer is fine.
+unsafe extern "system" fn DriverEntry(driver: PDRIVER_OBJECT, _r: PUNICODE_STRING) -> NTSTATUS {
+    0
+}
+unsafe fn start() {
+    IoCreateDriver(&mut name, DriverEntry);
+}
 """
 # scan_container_ptr_read. Seeded from fontext (2026-10-18): the font cache was a bitwise
 # copy of a list the list then freed.

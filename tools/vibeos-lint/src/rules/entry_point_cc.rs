@@ -10,6 +10,13 @@
 //! `STDAPI_(BOOL)` as no convention). scan_cc_mismatch cannot see it: nothing in the crate
 //! declares DllMain. The authority is Windows, so the table is fixed. Per-arch
 //! `*_amd64.rs`/`*_arm64.rs` files are skipped (only i386 has a second convention).
+//!
+//! Same failure, other spelling: an entry point defined WITHOUT `#[no_mangle]` (or
+//! `export_name`) has a Rust-mangled symbol, so the CRT/loader lookup BY NAME binds the
+//! default and the module's own never runs. msxml3's DllMain shipped that way (no
+//! xmlInitParser, no schemasInit; Wine's schema suite hit its asserts). A definition the
+//! file itself references (hal's `IoCreateDriver(&mut name, DriverEntry)` passes it by
+//! pointer) is not looked up by name and passes.
 //! Suppress a verified false positive with `// nolint: entry-point-cc (reason)`.
 use crate::{Corpus, Rule};
 use regex::Regex;
@@ -35,6 +42,13 @@ impl Rule for EntryPointCc {
                 findings.push(format!(
                     "{}:{line}: {name} defined extern \"{abi}\"; Windows calls it WINAPI \
                      (stdcall on i386): extern \"system\"",
+                    file.path.display()
+                ));
+            }
+            for (line, name) in scan_unmangled(&file.text) {
+                findings.push(format!(
+                    "{}:{line}: {name} defined without #[no_mangle]; the loader and CRT find \
+                     it by name, so the module's own never runs",
                     file.path.display()
                 ));
             }
@@ -99,9 +113,70 @@ fn scan_text(text: &str) -> Vec<(usize, String, String)> {
     out
 }
 
+fn unmangled_definition() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    // A top-level (column 0) function definition, with the attribute lines above it.
+    RE.get_or_init(|| {
+        Regex::new(
+            r#"(?m)(?P<attrs>(?:^#\[[^\n]*\n)*)^(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:extern\s+(?:"[^"]+"\s+)?)?fn\s+(?P<name>\w+)\b"#,
+        )
+        .unwrap()
+    })
+}
+
+fn scan_unmangled(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for caps in unmangled_definition().captures_iter(text) {
+        let name = &caps["name"];
+        if !ENTRY_POINTS.contains(&name) {
+            continue;
+        }
+        let attrs = &caps["attrs"];
+        if attrs.contains("no_mangle") || attrs.contains("export_name") {
+            continue;
+        }
+        let uses = Regex::new(&format!(r"\b{}\b", regex::escape(name)))
+            .unwrap()
+            .find_iter(text)
+            .count();
+        if uses > 1 {
+            continue; // referenced in the file: called or passed by pointer, not by name
+        }
+        let whole = caps.get(0).unwrap();
+        let eol = text[whole.end()..]
+            .find('\n')
+            .map_or(text.len(), |n| whole.end() + n);
+        if text[whole.start()..eol].contains("nolint: entry-point-cc") {
+            continue;
+        }
+        let at = caps.name("name").unwrap().start();
+        out.push((text[..at].matches('\n').count() + 1, name.to_owned()));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
-    use super::scan_text;
+    use super::{scan_text, scan_unmangled};
+
+    #[test]
+    fn an_unmangled_dllmain_is_found() {
+        // msxml3: `pub unsafe extern "system" fn DllMain` with no #[no_mangle].
+        let text = "}\n#[allow(dead_code)]\npub unsafe extern \"system\" fn DllMain(h: HINSTANCE) -> BOOL {\n";
+        assert_eq!(scan_unmangled(text), vec![(3, "DllMain".into())]);
+    }
+
+    #[test]
+    fn a_no_mangle_or_a_pointer_use_passes() {
+        assert!(scan_unmangled("#[no_mangle]\npub extern \"system\" fn DllMain() {}").is_empty());
+        assert!(scan_unmangled("#[export_name = \"DllMain\"]\nfn DllMain() {}").is_empty());
+        // hal's pnpdd: passed to IoCreateDriver, never looked up by name.
+        let hal = "unsafe extern \"system\" fn DriverEntry(d: P) -> NTSTATUS { 0 }\n\
+                   fn f() { IoCreateDriver(&mut name, DriverEntry); }\n";
+        assert!(scan_unmangled(hal).is_empty());
+        // Indented (an impl or a nested module): not a top-level definition.
+        assert!(scan_unmangled("    pub extern \"system\" fn DllMain() {}").is_empty());
+    }
 
     fn hits(text: &str) -> Vec<(usize, String, String)> {
         scan_text(text)
