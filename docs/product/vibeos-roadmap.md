@@ -997,11 +997,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - setupapi's `SetupDiChangeState` writes ConfigFlags through `CM_DRP_CONFIGFLAGS`, instead
     of opening the driver key, which failed with error 0.
 
-  Proven by sysfbprobe step 3 on all three arches (`sysfb-pnp-design.md`). Still owed:
+  Proven by sysfbprobe step 3 on all three arches (`sysfb-pnp-design.md`). Since then:
   - The kernel-initiated path (`IopPrepareDeviceForRemoval`, used for failed starts and
-    ejects) still REMOVEs a node's children before its siblings are asked, so a veto there
-    leaves part of the subtree torn down.
-  - `CONFIGFLAG_DISABLED` honoured at boot is not yet proven by a reboot test.
+    surprise removals, and `IoRequestDeviceEject`) REMOVEd a node's children before its
+    siblings were asked, so a veto there left part of the subtree torn down. Since
+    2026-11-29 it shares the user-mode path's rule: collect the set, ask every started node,
+    leaves first, and remove nothing until all of them agree.
+  - `CONFIGFLAG_DISABLED` across a reboot is proven by the install smoke's persist stage
+    (2026-11-28, "Installed system never installed a device" above).
   - `SetupDiSetClassInstallParamsA` and `SetupDiGetClassInstallParamsA/W` were stubs (as in
     Wine/upstream); implemented 2026-11-21, and sysfbprobe's root enable now goes through the
     A entry point with a W readback (amd64 `20261121-202950-RndahK`, i386 `20261121-203902-TYmBQB`).

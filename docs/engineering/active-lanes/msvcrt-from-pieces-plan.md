@@ -1,33 +1,34 @@
 # msvcrt / ucrtbase from pieces — lane plan
 
-## RESUME HERE (2026-11-28)
+## RESUME HERE (parked 2026-11-29; the lane stays up for one more weekend, for the bench items)
 
 The lane's current stretch is sysfb PnP and the INSTALLED system, which no gate boots past
-Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`. Landed 11-22:
-the kernel zero-length probe fix and userenv `LoadUserProfileW` (services.exe died on an
-installed system), the opt-in persist stage. 11-28: the persist stage PASSES (run
-`20261128-221208-itM22b`, resumed stage-1 disk) after four fixes, listed in the roadmap bug
-registry under "Installed system never installed a device": winlogon reports the logon to
-PnP, umpnpmgr accepts LocalSystem, machine.inf null-installs the devices netstack/vioblk
-serve, `IoReportDetectedDevice` honors CONFIGFLAG_DISABLED, and `PiSetDevNodeProblem` sets
-DNF_HAS_PROBLEM (0x2000, was 0x800).
+Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`. Landed
+11-28 (master 25cee70023c): the installed system installs its devices and keeps a disable
+across a reboot (four fixes, roadmap bug registry "Installed system never installed a
+device"), and install-smoke's persist stage is ON by default. Submitted 11-29: kernel-initiated
+removal (`IopPrepareDeviceForRemoval`, `IoRequestDeviceEject`) asks the whole removal set
+before removing any of it (roadmap, "No device could be disabled", Since then). Gate
+`20261129-121947-qpBv90`, all green.
 
-Owed, in order:
-1. The persist stage is ON by default since 2026-11-28 (full install PASS,
-   `20261128-233912-8zudaB`; `VIBEOS_INSTALL_PERSIST=0` skips it). To iterate without text
-   setup: `VIBEOS_INSTALL_STAGE1_DISK=<COPY of ~/vibeos-install-disks/stage1-amd64-20261122.qcow2>
-   VIBEOS_INSTALL_REFRESH=<every binary or .inf changed since 11-22>`, ~5 min per run, vs ~48
-   min for a full install. Left over: `HTREE\ROOT\0` goes to newdev at every boot and fails
-   with error 2 (no hardware IDs); harmless, because it is tried non-interactively.
-2. The Pi 5 PlugPlay START_PENDING stall (roadmap bug registry): 1 in 17 boots; the probe
-   prints the checkpoint, so the next stall names where `ServiceMain` stopped.
-3. sysfb step 5 on the OptiPlex, once rpi-bringup's freeldr fix is on master (their bench; ask).
-4. The kernel-initiated `IopPrepareDeviceForRemoval` ordering (roadmap, "No device could be
-   disabled").
-5. Proposed to the user, not started: ruff on changed `.py` inside `vibeos-cli check`. Also
+Owed, in order. **Items 1 and 2 need the physical bench**, which the user provides; do not
+start them without it:
+1. The Pi 5 PlugPlay START_PENDING stall (roadmap bug registry): 1 in 17 boots; the probe
+   prints the checkpoint, so the next stall names where `ServiceMain` stopped. Pi 5 env:
+   `PI5_PICO_HOST=picousb PI5_PLUG=shellyplugusg4-acebe6f18e28 PI5_HDMI_VID=534d`; the Pi 4
+   and Pi 5 share one Pico.
+2. sysfb step 5 on the OptiPlex, once rpi-bringup's freeldr fix is on master (their bench; ask).
+3. Proposed to the user, not started: ruff on changed `.py` inside `vibeos-cli check`. Also
    seen 11-22: `check`'s reconfigure stage reported build-i386 fresh while its build.ninja was
    older than three CMakeLists, and the whole scanner aborted (SCANNER_ERROR).
 The Pi 4 sysfb check is owed but low value (same root-instance GOP path).
+
+Iterating on the installed system without text setup: `VIBEOS_INSTALL_STAGE1_DISK=<COPY of
+~/vibeos-install-disks/stage1-amd64-20261122.qcow2> VIBEOS_INSTALL_REFRESH=<every binary or
+.inf changed since 11-22>`, ~5 min per run, vs ~48 min for a full install.
+`VIBEOS_INSTALL_PERSIST=0` skips the reboot stage. Left over: `HTREE\ROOT\0` goes to newdev at
+every boot and fails with error 2 (no hardware IDs); harmless, because it is tried
+non-interactively.
 
 > **Lane:** `msvcrt-homebrew` · **Status:** the DLL is done; the debt is GRADING (2026-08-07) · **Size:** M–L
 >
