@@ -469,9 +469,16 @@ pub unsafe extern "C" fn DOMDocument_version(v: MSXML_VERSION) -> *const CLSID {
         MSXML3 => return core::ptr::addr_of!(CLSID_DOMDocument30),
         MSXML4 => return core::ptr::addr_of!(CLSID_DOMDocument40),
         MSXML6 => return core::ptr::addr_of!(CLSID_DOMDocument60),
-        MSXML_DEFAULT | _ => return core::ptr::addr_of!(CLSID_DOMDocument),
+        // main.c includes msxml2.h, whose `#define CLSID_DOMDocument CLSID_DOMDocument2` makes
+        // this DOMDocument2 (factory.c #undefs it; this TU does not). Wine's domdoc.c:2191.
+        MSXML_DEFAULT | _ => return core::ptr::addr_of!(CLSID_DOMDocument2),
     }
 }
+
+// The PE entry (DllMainCRTStartup) finds DllMain BY NAME. Without #[no_mangle] it bound the
+// CRT's default stub and none of this ran: no xmlInitParser, no input callbacks, no
+// schemasInit (datatypes_src stayed NULL: schema.rs's assert, Wine's schema tests).
+#[no_mangle]
 pub unsafe extern "system" fn DllMain(hInstDLL: HINSTANCE, fdwReason: DWORD, reserved: LPVOID) -> BOOL {
     MSXML_hInstance = hInstDLL;
 

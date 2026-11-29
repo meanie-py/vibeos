@@ -1187,8 +1187,11 @@ unsafe extern "C" fn iterate_endprefix_index(
 
 unsafe extern "C" fn bstr_pool_insert(pool: *mut bstrpool, pool_entry: BSTR) -> BOOL {
     if (*pool).pool.is_null() {
+        // C: 16 * sizeof(*pool->pool), and *pool->pool is a BSTR (a pointer), not an OLECHAR.
+        // Sized as OLECHAR it was 32 bytes for 16 pointers: the 9th insert overran the heap
+        // block (Wine's saxreader suite crashed at parseURL; page heap faulted here).
         (*pool).pool = malloc(
-            (16 as usize).wrapping_mul(core::mem::size_of::<OLECHAR>()),
+            (16 as usize).wrapping_mul(core::mem::size_of::<BSTR>()),
         ) as *mut BSTR;
         if (*pool).pool.is_null() {
             return (FALSE) as BOOL;
@@ -1199,7 +1202,7 @@ unsafe extern "C" fn bstr_pool_insert(pool: *mut bstrpool, pool_entry: BSTR) -> 
         let new_pool: *mut BSTR = realloc(
             (*pool).pool as *mut core::ffi::c_void,
             (((*pool).len as usize).wrapping_mul(2 as usize))
-                .wrapping_mul(core::mem::size_of::<OLECHAR>()),
+                .wrapping_mul(core::mem::size_of::<BSTR>()),
         ) as *mut BSTR;
 
         if new_pool.is_null() {

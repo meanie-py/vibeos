@@ -1,7 +1,8 @@
 # msxml3's runtime oracle: Wine's msxml3 suite against the pre-flip C. build.sh builds
 # msxml3_c.dll (`python -m rustconv.c_oracle dll/win32/msxml3`), ships it as msxmlc.dll with
 # a copy of the test exe whose msxml3 references read msxmlc, and REGISTERS it first
-# (regsvr32), because the suite reaches msxml3 through CoCreateInstance. Diff the
+# (regsvr32), because the suite reaches msxml3 through CoCreateInstance; msxml2/4/6
+# copies that forward to it are registered too (build.sh says why). Diff the
 # [APITEST:...] lines against msxml3winetest's run.
 name: msxml3winetestc
 description: Wine msxml3 conformance suite against msxml3's pre-flip C (the Rust port's oracle)
@@ -24,6 +25,12 @@ binaries:
     dest: bin/msxmlc.dll
   - src: tools/payloads/msxml3winetestc/regsvr32-{arch}.exe
     dest: bin/regsvr32.exe
+  - src: tools/payloads/msxml3winetestc/msxmlb-{arch}.dll
+    dest: bin/msxmlb.dll
+  - src: tools/payloads/msxml3winetestc/msxmld-{arch}.dll
+    dest: bin/msxmld.dll
+  - src: tools/payloads/msxml3winetestc/msxmlf-{arch}.dll
+    dest: bin/msxmlf.dll
 
 test:
   launch_marker: "[APITEST-SWEEP] done"
