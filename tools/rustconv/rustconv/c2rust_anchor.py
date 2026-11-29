@@ -157,12 +157,19 @@ def _find_db_entries(c_file: Path, arch: str | None = None) -> list[tuple[dict, 
         # (macro_authority): a surviving sibling TU's flags with this file substituted in, or,
         # for ntoskrnl, which compiles no C through CMake at all, the command synthesized from
         # the derived kernel profile. win32k's job.c (never built as C here) is the first case.
-        from .macro_authority import _derived_kernel_entry, _sibling_target_entry
+        # A fully cargo-linked Win32 module (netcfgx) is the kernel's shape in user mode.
+        from .macro_authority import (
+            _derived_cargo_user_entry,
+            _derived_kernel_entry,
+            _sibling_target_entry,
+        )
 
         for bd in order:
             arch = bd.removeprefix("build-")
-            argv = _sibling_target_entry(REACTOS_ROOT, arch, c_file) or _derived_kernel_entry(
-                REACTOS_ROOT, arch, c_file
+            argv = (
+                _sibling_target_entry(REACTOS_ROOT, arch, c_file)
+                or _derived_kernel_entry(REACTOS_ROOT, arch, c_file)
+                or _derived_cargo_user_entry(REACTOS_ROOT, arch, c_file)
             )
             if argv is not None:
                 entry = {"file": cf, "arguments": argv, "directory": str(REACTOS_ROOT / bd)}

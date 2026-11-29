@@ -1107,6 +1107,18 @@ def parse_cmakelists(
             # Without this a cargo-linked module had no owner for its own flipped sources, so
             # `port replay` refused every one of them ("no proven CMake source owner").
             kept = _kept_on_disk(raw_text) if flipped_sources else []
+            if flipped_sources:
+                # ~47 cargo modules (netcfgx, lsasrv, ws2_32, scsiport, ...) were already
+                # flipped when cargo_cell_gen wrote their "kept on disk" block, so it is empty
+                # (or, in netcfgx, holds only a prose line that happens to start with a file
+                # name) and their translated C is still the commented `list(APPEND SOURCE ...)`
+                # that uncomment_flipped_source_lists restored above. Without this their own
+                # sources had no owner and `translate` refused every one.
+                kept += [
+                    s
+                    for s in restored_sources
+                    if s.endswith((".c", ".cpp", ".cc")) and s not in kept
+                ]
             restored_sources.extend(k for k in kept if k not in restored_sources)
             exe = "win32exe" in args_raw
             targets[args[0]] = ("executable" if exe else "library", kept)

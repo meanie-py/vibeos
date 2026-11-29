@@ -17,9 +17,66 @@ pub unsafe extern "system" fn ApiInit() {
 }
 
 // ---- ApiLock ----
-#[no_mangle]
-pub unsafe extern "system" fn ApiLock() {
-    EnterCriticalSection(core::ptr::addr_of_mut!(ApiCriticalSection));
+/// Who holds ApiCriticalSection: the `ApiLock()` call site, the thread, when it took the lock,
+/// and (set by the dispatch loop) the timeout or protocol handler it is running under it.
+/// Diagnostic only -- written by the holder, read racily by a stalled waiter.
+static mut API_HOLDER_FILE: &str = "";
+static mut API_HOLDER_LINE: u32 = 0;
+static mut API_HOLDER_TID: DWORD = 0;
+static mut API_HOLDER_TICK: DWORD = 0;
+pub static mut API_HOLDER_ACTIVITY: usize = 0;
+
+/// How long a waiter tries before naming the holder. Well under rtl-sync's CS timeout, so the
+/// line lands before the STATUS_POSSIBLE_DEADLOCK reports and says WHERE the lock was taken.
+const API_STALL_REPORT_MS: DWORD = 30_000;
+
+/// api.c's ApiLock is a bare EnterCriticalSection. Divergence, diagnostic only: the lock
+/// records its holder, and a waiter stalled for 30s prints that holder before it blocks. The
+/// dhcp service deadlocked on this lock (2026-11-22 --no-net and 2026-11-28 net-on, chrome
+/// sweeps) with the owner never identified -- rtl-sync's Deadlock line names a thread id, not
+/// what that thread was doing. Not exported (api.c's is not in dhcpcsvc.spec either), so
+/// `#[track_caller]` can carry the site.
+#[track_caller]
+pub unsafe fn ApiLock() {
+    let cs = core::ptr::addr_of_mut!(ApiCriticalSection);
+    if TryEnterCriticalSection(cs) == 0 {
+        let start = GetTickCount();
+        loop {
+            Sleep(10);
+            if TryEnterCriticalSection(cs) != 0 {
+                break;
+            }
+            let waited = GetTickCount().wrapping_sub(start);
+            if waited >= API_STALL_REPORT_MS {
+                let file = API_HOLDER_FILE;
+                DbgPrint(
+                    b"DHCPCSVC: ApiLock stalled %lu ms at %.*s:%u (tid 0x%lx): held by tid 0x%lx since %.*s:%u, %lu ms ago, activity %p\n\0"
+                        .as_ptr() as *const i8,
+                    waited,
+                    core::panic::Location::caller().file().len() as i32,
+                    core::panic::Location::caller().file().as_ptr(),
+                    core::panic::Location::caller().line(),
+                    GetCurrentThreadId(),
+                    API_HOLDER_TID,
+                    file.len() as i32,
+                    file.as_ptr(),
+                    API_HOLDER_LINE,
+                    GetTickCount().wrapping_sub(API_HOLDER_TICK),
+                    API_HOLDER_ACTIVITY as *const c_void,
+                );
+                EnterCriticalSection(cs);
+                break;
+            }
+        }
+    }
+    if (*cs).RecursionCount == 1 {
+        let site = core::panic::Location::caller();
+        API_HOLDER_FILE = site.file();
+        API_HOLDER_LINE = site.line();
+        API_HOLDER_TID = GetCurrentThreadId();
+        API_HOLDER_TICK = GetTickCount();
+        API_HOLDER_ACTIVITY = 0;
+    }
 }
 
 // ---- ApiUnlock ----
