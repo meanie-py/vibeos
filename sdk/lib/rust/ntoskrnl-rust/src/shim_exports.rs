@@ -1781,6 +1781,23 @@ pub unsafe extern "C" fn KiSetThreadSwapBusy(thread: PKTHREAD) {
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn KiAcquirePrcbLock(prcb: PKPRCB) {
+    // arm64 -smp 2 0x0A hunt (roadmap: "NULL PRCB"): a NULL PRCB faults at PrcbLock (+0x28)
+    // with a stale LR. Fail loud with the CALLER's return address, read before anything
+    // here can clobber x30. 0x96/0x64: P2 = caller LR, P3 = current CPU.
+    #[cfg(all(feature = "smp", target_arch = "aarch64"))]
+    {
+        let lr: usize;
+        core::arch::asm!("mov {}, x30", out(reg) lr, options(nomem, nostack));
+        if prcb.is_null() {
+            ntkrnl_sys::ddk::KeBugCheckEx(
+                ntkrnl_sys::bugcodes::INVALID_WORK_QUEUE_ITEM,
+                (0x64u64 << 40) as _,
+                lr as _,
+                (*ntkrnl_sys::inline::ke::KeGetCurrentPrcb()).Number as _,
+                0,
+            );
+        }
+    }
     ntkrnl_sys::inline::ke::KiAcquirePrcbLock(prcb)
 }
 
