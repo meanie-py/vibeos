@@ -51,6 +51,7 @@
 #define T32_FAIL_CONCURRENT  0xBAD9
 #define T32_FAIL_STACKS      0xBADA
 #define T32_FAIL_MULTICREATE 0xBADB
+#define T32_FAIL_PROBE       0xBADC
 #define T32_PASS             0x600D
 
 #define T32_PARAM   0xC0FFEE01u
@@ -237,6 +238,56 @@ static DWORD WINAPI Worker(LPVOID Parameter)
     }
 
     return T32_RETVAL;
+}
+
+/* ---- rung 10: stack probes reach the guard page -------------------------- */
+
+/* A fresh thread has one committed page above a guard page, and grows only when
+ * something touches the guard. A frame bigger than a page gets there through the
+ * compiler's stack probe (___chkstk_ms), which steps down a page at a time with
+ * `test reg,(reg)`: a load whose value nobody uses and whose flags the next
+ * instruction overwrites. A translator that drops dead loads never touches the
+ * guard, and the frame's first real access lands pages below it, an access
+ * violation. That is how appstorm64's sampler thread died (a 138 KB frame). The
+ * guests link -nostdlib, so this is the probe's shape written out -- with SUB after
+ * the probe, as ___chkstk_ms has, never DEC: DEC leaves CF alone, which keeps TEST's
+ * flags (and so its load) live, and the rung then passes on the broken translator. */
+#define T32_PROBE_PAGES 48
+#define T32_PROBE_OK    0x5EED0010u
+
+static DWORD WINAPI ProbeWorker(LPVOID Parameter)
+{
+    ULONG_PTR Bottom;
+    (void)Parameter;
+#ifdef _WIN64
+    __asm__ volatile("mov %%rsp, %%rcx\n\t"
+                     "mov %1, %%eax\n"
+                     "1:\n\t"
+                     "sub $0x1000, %%rcx\n\t"
+                     "test %%rcx, (%%rcx)\n\t"
+                     "sub $1, %%eax\n\t"
+                     "jnz 1b\n\t"
+                     "mov %%rcx, %0"
+                     : "=r"(Bottom)
+                     : "i"(T32_PROBE_PAGES)
+                     : "rax", "rcx", "cc", "memory");
+#else
+    __asm__ volatile("mov %%esp, %%ecx\n\t"
+                     "mov %1, %%eax\n"
+                     "1:\n\t"
+                     "sub $0x1000, %%ecx\n\t"
+                     "test %%ecx, (%%ecx)\n\t"
+                     "sub $1, %%eax\n\t"
+                     "jnz 1b\n\t"
+                     "mov %%ecx, %0"
+                     : "=r"(Bottom)
+                     : "i"(T32_PROBE_PAGES)
+                     : "eax", "ecx", "cc", "memory");
+#endif
+    /* The frame's first real access, at the bottom of what the probe walked. */
+    if (*(volatile ULONG_PTR *)Bottom != 0)
+        return 0;
+    return T32_PROBE_OK;
 }
 
 /* ---- rungs 8-9: concurrency --------------------------------------------- */
@@ -446,6 +497,17 @@ int start(void) /* i386 symbol _start (-e _start); x64 symbol start (-e start) *
         }
     }
     Say("[THREAD32] rung9 PASS: every thread had its own stack\n");
+
+    /* -- rung 10: a probed frame on a fresh thread ------------------------- */
+    Thread = CreateThread(NULL, 0, ProbeWorker, NULL, 0, NULL);
+    if (!Thread || WaitForSingleObject(Thread, 30000) != WAIT_OBJECT_0 ||
+        !GetExitCodeThread(Thread, &Code) || Code != T32_PROBE_OK)
+    {
+        SayHex("[THREAD32] FAIL rung10: probed thread's exit code", Code);
+        ExitProcess(T32_FAIL_PROBE);
+    }
+    CloseHandle(Thread);
+    Say("[THREAD32] rung10 PASS: stack probes grew a fresh thread's stack\n");
 
     TlsFree(g_TlsIndex);
     Say("[THREAD32] ALL PASS\n");
