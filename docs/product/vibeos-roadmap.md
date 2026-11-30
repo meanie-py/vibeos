@@ -28,6 +28,16 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
 
 ### Tier 1 — Finish the high-value unlocks
 
+- **De-brand the desktop (user ask 2026-11-29, for the 12-05 weekend).** The taskbar Start
+  button still shows the ReactOS logo, and the desktop background still says "ReactOS".
+  Replace the logo with the 💫 emoji and the name with "VibeOS v0.0.1".
+  - Starting points: explorer's Start bitmap `IDB_START` → `res/bmp/143.bmp` in
+    `base/shell/explorer/explorer.rc`, the desktop version text painted by win32k's desktop
+    code, and the version strings, which winver and shell32's About box also read.
+  - Search for every user-visible "ReactOS" on the boot-to-desktop path first.
+  - The smoke marker and screenshots must still pass on all 3 arches.
+  - Unowned; to be assigned at the restart.
+
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
 - **DUMMY_PSEH resolution** — decide + execute the path off the SEH-is-dead-code hack across
   all arches (spike + open-question doc landed). **It does NOT block the system-cursor bug.**
