@@ -17,14 +17,20 @@ registry), never left to rot in an archived doc.
 | `conformance-ratchet` | [../conformance-ratchet-quest.md](../conformance-ratchet-quest.md) *(paused 2026-10-12; resume from its last progress-log entry)* |
 | `smp-bringup` | [smp-bringup-quest.md](smp-bringup-quest.md) |
 | `msvcrt-homebrew` | [native-base-translation.md](native-base-translation.md) — native ReactOS base not covered by other lanes *(A′ audio 2026-10-16; batch H — reactos.exe, blue, ndisuio, netio, rtl8139, tdi, tzlib — 2026-10-17; next: tdihelpers shared crate, audio difftests)* · CRT: [msvcrt-from-pieces-plan.md](msvcrt-from-pieces-plan.md) |
-| `shell32-com` | [shell32-com-plan.md](shell32-com-plan.md) *(translation driven by Codex, not rustconv)* |
-| `warnings-burndown` | [warnings-burndown-plan.md](warnings-burndown-plan.md) *(follow-on from the closed `rust-warnings` lane)* |
 | `qemu-perf` | [qemu-perf-plan.md](qemu-perf-plan.md) *(QEMU execution layer: windows-host backend, TCG-vs-WHPX, boot concurrency)* |
 | `cpp-cluster` | [cpp-cluster-plan.md](cpp-cluster-plan.md) *(C++ apps via `port cppapp`; paused 2026-10-12, next is rapps)* |
 | `research` / `win11-flip` | [research-win11.md](research-win11.md) — **RESUME HERE** (parked 2026-11-01) · [../modern-windows-compat-roadmap.md](../modern-windows-compat-roadmap.md) — the API surface left after the NT 10.0 flip (landed `558865d4c44`) · [../winref.md](../winref.md) — the Windows 11 reference VM · older: [x64-primary-plan.md](x64-primary-plan.md) |
 | `upstream-sync` | [upstream-sync-plan.md](upstream-sync-plan.md) — strategy · [upstream-sync-merge-decisions.md](upstream-sync-merge-decisions.md) — **what the merge decided, and what it owes** · [upstream-sync-phase4-review-queue.md](upstream-sync-phase4-review-queue.md) — the 194-file review queue *(ONGOING: upstream is a bug oracle, not a patch queue; the big merge landed 2026-09-20, phase 4 is the lane now)* |
 
 *Recently landed & closed:*
+- `warnings-burndown` (**RETIRED 2026-11-29**; UB 115 -> 0, now held by the `rust_ub_deny`
+  ratchet; UNCLASSIFIED -> 0; the bug-yielding LOGIC classes cleared. Doc archived to
+  [../archive/warnings-burndown-plan.md](../archive/warnings-burndown-plan.md), whose HANDOFF
+  lists what is left with a yield note per class and how to re-measure with the census).
+- `shell32-com` (**RETIRED 2026-11-29**; quest closed 2026-07-18, later weekends were
+  DirectX/audio/NDIS grading. Doc archived to
+  [../archive/shell32-com-plan.md](../archive/shell32-com-plan.md), whose HANDOFF names each
+  leftover item's new owner).
 - `i386-apic-hal` (Phase A landed 2026-07-16 — APIC is now the i386 default HAL, legacy
   PIC behind `--hal-pic`; doc graduated to [../i386-apic-hal-plan.md](../i386-apic-hal-plan.md);
   Phase B lives on in [smp-bringup-quest.md](smp-bringup-quest.md)).

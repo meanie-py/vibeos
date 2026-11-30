@@ -107,7 +107,7 @@ unsafe fn UserHMGetHandle<T>(obj: *mut T) -> HANDLE {
 // RtlCopyMemory — core memcpy.
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 // ReleaseCapturedUnicodeString (probe.h static __inline): free the captured buffer.
@@ -1861,7 +1861,7 @@ pub unsafe extern "C" fn IntUnhookWindowsHook(HookId: INT, pfnFilterProc: HOOKPR
     IntUnhookWindowsHook_impl(HookId, pfnFilterProc)
 }
 
-#[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/active-lanes/warnings-burndown-plan.md)
+#[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/archive/warnings-burndown-plan.md)
 unsafe fn IntUnhookWindowsHook_impl(HookId: INT, pfnFilterProc: HOOKPROC) -> BOOL {
     let mut Hook: PHOOK;
     let pLastHead: PLIST_ENTRY;

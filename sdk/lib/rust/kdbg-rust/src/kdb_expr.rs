@@ -6,6 +6,7 @@ use ntkrnl_sys::ex::*;
 use ntkrnl_sys::mm::*;
 
 use core::ffi::c_void;
+use crate::kdb::{KdbpSafeReadMemory};
 
 type RPN_BINARY_OPERATOR = Option<unsafe extern "C" fn(ULONGLONG, ULONGLONG) -> ULONGLONG>;
 
@@ -419,16 +420,13 @@ unsafe fn isspace(c: u8) -> bool {
     c == b' ' || c == b'\t' || c == b'\n' || c == b'\r'
 }
 
-extern "C" {
-    fn KdbpSafeReadMemory(dest: *mut c_void, src: *const c_void, size: usize) -> NTSTATUS;
-}
 
 type KDB_KTRAP_FRAME = c_void;
 type PKDB_KTRAP_FRAME = *mut KDB_KTRAP_FRAME;
 
 const TAG_KDBG: u32 = u32::from_le_bytes(*b"KDBG");
 
-#[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/active-lanes/warnings-burndown-plan.md)
+#[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/archive/warnings-burndown-plan.md)
 unsafe fn RpnpParseExpression(
     Stack: PRPN_STACK,
     Expression: *mut u8,
@@ -822,7 +820,7 @@ unsafe fn RpnpParseExpression(
     1u8
 }
 
-#[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/active-lanes/warnings-burndown-plan.md)
+#[allow(unpredictable_function_pointer_comparisons)] // FNPTR-CMP(audited): intentional identity compare mirroring the C source; revisit -> core::ptr::fn_addr_eq (see docs/engineering/archive/warnings-burndown-plan.md)
 unsafe fn RpnpEvaluateStack(
     Stack: PRPN_STACK,
     TrapFrame: PKDB_KTRAP_FRAME,
@@ -903,25 +901,25 @@ unsafe fn RpnpEvaluateStack(
 
                 match (*Op).Data.DerefMemorySize {
                     1 => {
-                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut uc as *mut c_void, p, core::mem::size_of::<UCHAR>())) {
+                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut uc as *mut c_void, p, (core::mem::size_of::<UCHAR>()) as u32)) {
                             IsOk = 1u8;
                             ull = uc as ULONGLONG;
                         }
                     }
                     2 => {
-                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut us as *mut c_void, p, core::mem::size_of::<USHORT>())) {
+                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut us as *mut c_void, p, (core::mem::size_of::<USHORT>()) as u32)) {
                             IsOk = 1u8;
                             ull = us as ULONGLONG;
                         }
                     }
                     4 => {
-                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut ul as *mut c_void, p, core::mem::size_of::<ULONG>())) {
+                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut ul as *mut c_void, p, (core::mem::size_of::<ULONG>()) as u32)) {
                             IsOk = 1u8;
                             ull = ul as ULONGLONG;
                         }
                     }
                     8 => {
-                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut ull as *mut c_void, p, core::mem::size_of::<ULONGLONG>())) {
+                        if NT_SUCCESS(KdbpSafeReadMemory(&raw mut ull as *mut c_void, p, (core::mem::size_of::<ULONGLONG>()) as u32)) {
                             IsOk = 1u8;
                         }
                     }

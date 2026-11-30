@@ -1,0 +1,27 @@
+# Wine's msxml3 conformance suite, run by the apitest sweep runner.
+#
+# msxml3's 33 C TUs are Rust (msxml3-rust); smoke reaches almost none of its DOM, SAX,
+# XSLT, schema or writer code. Wine's own suite is the oracle. Before/after: payload
+# `msxml3winetestc` runs this list against the pre-flip C; diff the [APITEST:...] lines.
+name: msxml3winetest
+description: Wine msxml3 conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests msxml3 && bash tools/payloads/msxml3winetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/msxml3winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/msxml3winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/msxml3winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/msxml3/msxml3_winetest.exe
+    dest: bin/msxml3_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

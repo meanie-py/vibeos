@@ -9,6 +9,13 @@ edition = "2021"
 name = "classpnp_rust"
 path = "src/lib.rs"
 crate-type = ["staticlib"]
+[features]
+# CMake builds DBG=1 (`#if DBG`).
+default = ["dbg"]
+dbg = []
+# NTDDI_VERSION >= NTDDI_WINTHRESHOLD: off (we build 0x05020400). Was spelt WINTRHESHOLD.
+NTDDI_WINTHRESHOLD = []
+
 [dependencies]
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }

@@ -175,10 +175,10 @@ pub fn host_bridge_windows(aml: &[u8], out: &mut [Option<IoWindow>; MAX_IO_WINDO
 #[cfg(target_arch = "aarch64")]
 mod live {
     use super::*;
+    // Inside `live`: the standalone firmware-table test (tools/test_arm64_firmware_tables.py)
+    // compiles this file without ntkrnl-sys and never sees this module.
+    use ntkrnl_sys::driver_ddk::DbgPrint;
 
-    unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> u32;
-    }
 
     const UNPROBED: u8 = 0;
     const PROBING: u8 = 1;
@@ -200,13 +200,13 @@ mod live {
             phys.QuadPart = win.cpu as i64;
             let va = ddk::MmMapIoSpace(phys, win.len as ddk::SIZE_T, ddk::_MEMORY_CACHING_TYPE_MmNonCached) as usize;
             if va == 0 {
-                DbgPrint(b"[HAL] PCI: I/O window at %p could not be mapped\n\0".as_ptr(), win.cpu as ddk::PVOID);
+                DbgPrint((b"[HAL] PCI: I/O window at %p could not be mapped\n\0".as_ptr()).cast(), win.cpu as ddk::PVOID);
                 *w = None;
                 continue;
             }
             (*(&raw mut VAS))[i] = va;
             DbgPrint(
-                b"[HAL] PCI: I/O ports %x-%x are physical %p\n\0".as_ptr(),
+                (b"[HAL] PCI: I/O ports %x-%x are physical %p\n\0".as_ptr()).cast(),
                 win.bus as u32,
                 (win.bus + win.len - 1) as u32,
                 win.cpu as ddk::PVOID,

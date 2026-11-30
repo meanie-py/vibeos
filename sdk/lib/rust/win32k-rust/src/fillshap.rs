@@ -77,7 +77,7 @@ unsafe fn RECTL_bIsEmptyRect(rc: *const RECTL) -> BOOL {
 // RtlCopyMemory intrinsic.
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n);
+    core::ptr::copy(src as *const u8, dst as *mut u8, n);
 }
 
 // coord.h transform chain (static inline / macros — no symbols).

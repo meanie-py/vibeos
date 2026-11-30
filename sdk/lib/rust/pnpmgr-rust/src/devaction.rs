@@ -2222,59 +2222,36 @@ pub unsafe extern "C" fn IopQueryRemoveDeviceRelations(DeviceRelations: PDEVICE_
     STATUS_SUCCESS
 }
 
+/// Ask a device, its subtree and their removal relations whether they can go, and when all
+/// of them agree, REMOVE everything but the device itself (its caller sends that, or a
+/// SURPRISE_REMOVAL). `Force` (a device already gone) asks nobody.
+///
+/// The C walked the device's children one at a time, each through this same function, so a
+/// child that agreed had its own children REMOVED before its siblings were asked: a veto
+/// from a later sibling then cancelled the queries but could not bring back what was
+/// already torn down. Here the whole set is asked first, leaves first, as the user-mode
+/// removal (PiQueryRemoveDevice) does.
 #[no_mangle]
 pub unsafe extern "C" fn IopPrepareDeviceForRemoval(DeviceObject: PDEVICE_OBJECT, Force: BOOLEAN) -> NTSTATUS {
     let DeviceObject = opaque_ptr(DeviceObject);
     let DeviceNode = IopGetDeviceNode(DeviceObject);
-    let mut Stack: _IO_STACK_LOCATION = core::mem::zeroed();
-    let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut DeviceRelations: PDEVICE_RELATIONS;
-    let mut Status: NTSTATUS;
 
     if ((*DeviceNode).UserFlags & DNUF_NOT_DISABLEABLE) != 0 && Force == 0 {
         return STATUS_UNSUCCESSFUL;
     }
 
-    if Force == 0 && IopQueryRemoveDevice(DeviceObject) != STATUS_SUCCESS {
-        IopCancelRemoveDevice(DeviceObject);
-
-        return STATUS_UNSUCCESSFUL;
-    }
-
-    Stack.Parameters.QueryDeviceRelations.Type = RemovalRelations;
-
-    Status = IopInitiatePnpIrp(
-        DeviceObject,
-        &mut IoStatusBlock as *mut _,
-        IRP_MN_QUERY_DEVICE_RELATIONS,
-        &mut Stack as *mut _,
-    );
+    let mut List = NodeList::new();
+    let mut Status = PiCollectRemovalSet(DeviceNode, core::ptr::null_mut(), &mut List);
     if Status < 0 {
-        DeviceRelations = core::ptr::null_mut();
-    } else {
-        DeviceRelations = IoStatusBlock.Information as PDEVICE_RELATIONS;
-    }
-
-    if !DeviceRelations.is_null() {
-        Status = IopQueryRemoveDeviceRelations(DeviceRelations, Force);
-        if Status < 0 {
-            return Status;
-        }
-    }
-
-    Status = IopQueryRemoveChildDevices(DeviceNode, Force);
-    if Status < 0 {
-        if !DeviceRelations.is_null() {
-            IopCancelRemoveDeviceRelations(DeviceRelations);
-        }
+        List.release();
         return Status;
     }
-
-    if !DeviceRelations.is_null() {
-        IopSendRemoveDeviceRelations(DeviceRelations);
+    if Force == 0 && !PiAskRemovalSet(&List, &mut Status).is_null() {
+        List.release();
+        return Status;
     }
-    IopSendRemoveChildDevices(DeviceNode);
-
+    PiRemoveSet(&List, DeviceNode);
+    List.release();
     STATUS_SUCCESS
 }
 
@@ -2378,8 +2355,22 @@ impl NodeList {
 /// Everything that goes when `Target` goes: its subtree and the removal relations of
 /// every started node in it, breadth first, so each node is listed after its parent and
 /// after the node that named it a relation. The removal walks the list backwards.
-unsafe fn PiCollectRemovalSet(Target: PDEVICE_NODE, List: &mut NodeList) -> NTSTATUS {
+///
+/// `Extra` (may be null) is a relations list the caller queried itself, such as an eject's
+/// EjectionRelations; its nodes join the set with their subtrees, and the list is freed.
+unsafe fn PiCollectRemovalSet(Target: PDEVICE_NODE, Extra: PDEVICE_RELATIONS, List: &mut NodeList) -> NTSTATUS {
     let mut Status = List.push_new(Target);
+    if !Extra.is_null() {
+        for r in 0..(*Extra).Count {
+            let object = device_relations_object(Extra, r);
+            let related = IopGetDeviceNode(object);
+            if Status >= 0 && !related.is_null() {
+                Status = List.push_new(related);
+            }
+            ObDereferenceObject(object as PVOID);
+        }
+        ExFreePool(Extra as PVOID);
+    }
     let mut i = 0;
     while Status >= 0 && i < List.len {
         let node = List.get(i);
@@ -2419,6 +2410,51 @@ unsafe fn PiCollectRemovalSet(Target: PDEVICE_NODE, List: &mut NodeList) -> NTST
         ExFreePool(Relations as PVOID);
     }
     Status
+}
+
+/// Send QUERY_REMOVE to every started node in `List`, leaves first. On a refusal, cancel
+/// every query already sent (the refusing node's included) in the reverse order, put the
+/// nodes back in DeviceNodeStarted, and return the refusing node with its status in
+/// `Status`. Null when every node agreed; each is then in DeviceNodeQueryRemoved.
+unsafe fn PiAskRemovalSet(List: &NodeList, Status: &mut NTSTATUS) -> PDEVICE_NODE {
+    let mut asked = 0usize;
+    let mut refused: PDEVICE_NODE = core::ptr::null_mut();
+    for i in (0..List.len).rev() {
+        let node = List.get(i);
+        if (*node).State != DeviceNodeStarted {
+            continue;
+        }
+        asked = List.len - i;
+        *Status = IopQueryRemoveDevice((*node).PhysicalDeviceObject);
+        if *Status < 0 {
+            refused = node;
+            break;
+        }
+        PiSetDevNodeState(node, DeviceNodeQueryRemoved);
+    }
+    if !refused.is_null() {
+        for i in (List.len - asked)..List.len {
+            let node = List.get(i);
+            if node == refused || (*node).State == DeviceNodeQueryRemoved {
+                IopCancelRemoveDevice((*node).PhysicalDeviceObject);
+                if (*node).State == DeviceNodeQueryRemoved {
+                    PiSetDevNodeState(node, DeviceNodeStarted);
+                }
+            }
+        }
+    }
+    refused
+}
+
+/// REMOVE every node in `List` but `Keep` (may be null), leaves first. A node already
+/// removed (a failed start, an earlier disable) has no stack left to tell.
+unsafe fn PiRemoveSet(List: &NodeList, Keep: PDEVICE_NODE) {
+    for i in (0..List.len).rev() {
+        let node = List.get(i);
+        if node != Keep && (*node).State != DeviceNodeRemoved {
+            IopSendRemoveDevice((*node).PhysicalDeviceObject);
+        }
+    }
 }
 
 unsafe fn set_veto(Context: *mut PI_QUERY_REMOVE_CONTEXT, VetoType: ULONG, Node: PDEVICE_NODE) {
@@ -2463,7 +2499,7 @@ unsafe fn PiQueryRemoveDevice(Target: PDEVICE_NODE, Context: *mut PI_QUERY_REMOV
     }
 
     let mut List = NodeList::new();
-    let mut Status = PiCollectRemovalSet(Target, &mut List);
+    let mut Status = PiCollectRemovalSet(Target, core::ptr::null_mut(), &mut List);
     if Status < 0 {
         List.release();
         return Status;
@@ -2479,23 +2515,7 @@ unsafe fn PiQueryRemoveDevice(Target: PDEVICE_NODE, Context: *mut PI_QUERY_REMOV
         }
     }
 
-    // Ask, leaves first.
-    let mut asked = 0usize;
-    let mut refused: PDEVICE_NODE = core::ptr::null_mut();
-    for i in (0..List.len).rev() {
-        let node = List.get(i);
-        if (*node).State != DeviceNodeStarted {
-            continue;
-        }
-        asked = List.len - i;
-        Status = IopQueryRemoveDevice((*node).PhysicalDeviceObject);
-        if Status < 0 {
-            refused = node;
-            break;
-        }
-        PiSetDevNodeState(node, DeviceNodeQueryRemoved);
-    }
-
+    let refused = PiAskRemovalSet(&List, &mut Status);
     if !refused.is_null() {
         crate::dbg_print!(
             b"[PNP] remove of %wZ vetoed by %wZ: 0x%08lx\r\n\0",
@@ -2503,29 +2523,12 @@ unsafe fn PiQueryRemoveDevice(Target: PDEVICE_NODE, Context: *mut PI_QUERY_REMOV
             core::ptr::addr_of!((*refused).InstancePath),
             Status as u32
         );
-        // Cancel in the reverse order of the queries, the refusing device first.
-        for i in (List.len - asked)..List.len {
-            let node = List.get(i);
-            if node == refused || (*node).State == DeviceNodeQueryRemoved {
-                IopCancelRemoveDevice((*node).PhysicalDeviceObject);
-                if (*node).State == DeviceNodeQueryRemoved {
-                    PiSetDevNodeState(node, DeviceNodeStarted);
-                }
-            }
-        }
         set_veto(Context, PNP_VetoDevice, refused);
         List.release();
         return STATUS_PLUGPLAY_QUERY_VETOED;
     }
 
-    // Remove, leaves first. A node already removed (a failed start, an earlier disable)
-    // has no stack left to tell.
-    for i in (0..List.len).rev() {
-        let node = List.get(i);
-        if (*node).State != DeviceNodeRemoved {
-            IopSendRemoveDevice((*node).PhysicalDeviceObject);
-        }
-    }
+    PiRemoveSet(&List, core::ptr::null_mut());
     if disable {
         PiSetDevNodeProblem(Target, CM_PROB_DISABLED);
     }
@@ -2677,10 +2680,10 @@ pub unsafe extern "system" fn IopSendEject(DeviceObject: PDEVICE_OBJECT) -> NTST
 ///   2. Query device capabilities.
 ///   3. Issue IRP_MN_QUERY_DEVICE_RELATIONS / EjectionRelations to gather
 ///      siblings that must be removed together.
-///   4. Walk the relations + child devices and run query-remove on each;
-///      bail to the veto path on any failure (cancelling already-prepared
-///      devices in reverse order).
-///   5. Send remove IRPs to all the devices, mark the PDO as
+///   4. Ask every device in the removal set (the PDO, its subtree, the ejection
+///      and removal relations and theirs) with query-remove, leaves first; on
+///      any refusal cancel every query sent and take the veto path.
+///   5. Send remove IRPs to all the devices but the PDO, mark the PDO as
 ///      CM_PROB_HELD_FOR_EJECT, and (if `EjectSupported`) issue the
 ///      hardware-eject IRP.
 ///   6. On success: GUID_DEVICE_EJECT. On any failure: GUID_DEVICE_EJECT_VETOED.
@@ -2720,35 +2723,24 @@ pub unsafe extern "system" fn IoRequestDeviceEject(PhysicalDeviceObject: PDEVICE
             DeviceRelations = IoStatusBlock.Information as PDEVICE_RELATIONS;
         }
 
-        if !DeviceRelations.is_null() {
-            Status = IopQueryRemoveDeviceRelations(DeviceRelations, 0);
-            if Status < 0 {
-                break 'cleanup;
-            }
-        }
-
-        Status = IopQueryRemoveChildDevices(DeviceNode, 0);
-        if Status < 0 {
-            if !DeviceRelations.is_null() {
-                IopCancelRemoveDeviceRelations(DeviceRelations);
-            }
+        // The device, its subtree, its ejection and removal relations and theirs are all
+        // asked before any of them is removed (see IopPrepareDeviceForRemoval); the device
+        // itself is not removed but held for the eject.
+        let mut List = NodeList::new();
+        Status = PiCollectRemovalSet(DeviceNode, DeviceRelations, &mut List);
+        if Status < 0 || !PiAskRemovalSet(&List, &mut Status).is_null() {
+            List.release();
             break 'cleanup;
         }
-
-        if IopPrepareDeviceForRemoval(PhysicalDeviceObject, 0) != 0 {
-            if !DeviceRelations.is_null() {
-                IopCancelRemoveDeviceRelations(DeviceRelations);
-            }
-            IopCancelRemoveChildDevices(DeviceNode);
-            break 'cleanup;
+        PiRemoveSet(&List, DeviceNode);
+        List.release();
+        // Not removed, so not left query-removed either: the C never changed its state.
+        if (*DeviceNode).State == DeviceNodeQueryRemoved {
+            PiSetDevNodeState(DeviceNode, DeviceNodeStarted);
         }
 
-        if !DeviceRelations.is_null() {
-            IopSendRemoveDeviceRelations(DeviceRelations);
-        }
-        IopSendRemoveChildDevices(DeviceNode);
-
-        (*DeviceNode).Problem = CM_PROB_HELD_FOR_EJECT;
+        // Through the setter, so DNF_HAS_PROBLEM is set with it (the C assigned the field).
+        PiSetDevNodeProblem(DeviceNode, CM_PROB_HELD_FOR_EJECT);
         if Capabilities.EjectSupported() != 0 {
             if IopSendEject(PhysicalDeviceObject) != 0 {
                 break 'cleanup;

@@ -14,8 +14,12 @@ crate-type = ["staticlib"]
 # Phase 5 audit (project_phase5_winsrv_audit) called for a dedicated
 # winsrv-sys bindgen substrate when the GUI/console paths come in.
 # Until then, the init.c + concfg leaf spike only needs ntdll-sys.
-default = ["ntddi_ws03"]
+default = ["ntddi_ws03", "CSR_DBG"]
 ntddi_ws03 = []
+# csrsrv.h: `#if DBG #define CSR_DBG` -- CMake builds DBG=1.
+CSR_DBG = []
+# NTDDI_VERSION >= NTDDI_WIN8: off (we build 0x05020400).
+win8 = []
 # Reserved per-binary cohab feature for winsrv.dll. Off by default;
 # the winsrv.dll cmake selects it via `--no-default-features --features
 # winsrv_dll_only,ntddi_ws03` once the cohab flip is wired up.

@@ -138,7 +138,7 @@ struct LUID {
 
 #[cfg(target_arch = "aarch64")]
 unsafe fn _se_trace(msg: &[u8]) {
-    extern "C" {
+    extern "system" {
         static mut Arm64UartKernelBase: PVOID;
         fn Arm64UartPutChar(c: u8);
     }

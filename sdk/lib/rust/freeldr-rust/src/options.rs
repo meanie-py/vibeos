@@ -3,6 +3,8 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{PCSTR};
 use core::ffi::c_void;
 use crate::oslist::OperatingSystemItem;
+use crate::bootmgr::EditOperatingSystemEntry;
+use crate::custom::{OptionMenuCustomBoot, OptionMenuReboot};
 
 extern "C" {
     // ui.rs / noui.rs co-located fns — declared `pub extern "C"`.
@@ -135,15 +137,17 @@ pub unsafe extern "C" fn DoOptionsMenu(OperatingSystem: *mut OperatingSystemItem
             VgaMode = 0u8;
             DebuggingMode = 0u8;
         }
-        #[cfg(HAS_OPTION_MENU_EDIT_CMDLINE)]
+        // options.h #defines HAS_OPTION_MENU_EDIT_CMDLINE and _CUSTOM_BOOT, and today's
+        // options.c offers Reboot unconditionally. These arms were cfg'd on names nothing
+        // set, so the three menu entries the list shows did nothing when chosen.
         12 => {
-            EditOperatingSystemEntry(OperatingSystem);
+            if !OperatingSystem.is_null() {
+                EditOperatingSystemEntry(OperatingSystem);
+            }
         }
-        #[cfg(HAS_OPTION_MENU_CUSTOM_BOOT)]
         13 => {
             OptionMenuCustomBoot();
         }
-        #[cfg(HAS_OPTION_MENU_REBOOT)]
         14 => {
             OptionMenuReboot();
         }

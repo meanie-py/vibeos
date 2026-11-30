@@ -18,13 +18,13 @@ use core::ptr::addr_of_mut;
 use crate::types::{INQUIRYDATA, PINQUIRYDATA, PSCSI_BUS_INFO, PSCSI_PORT_DEVICE_EXTENSION, PSCSI_PORT_LUN_EXTENSION, PSCSI_REQUEST_BLOCK_INFO, SCSI_PORT_DEVICE_EXTENSION, SCSI_PORT_LUN_EXTENSION, _SCSI_REQUEST_BLOCK_INFO};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{FILE_DEVICE_DISK, IRP_MN_QUERY_CAPABILITIES, SP_UNTAGGED};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 extern "C" {
     fn sprintf(buffer: *mut i8, format: *const i8, ...) -> i32;
     fn strlen(s: *const i8) -> usize;
 }
 extern "C" {
-    fn DbgPrint(format: *const i8, ...) -> i32;
     fn GetIRPMinorFunctionString(minor: u8) -> *const i8;
     fn DbgGetDeviceIDString(IdType: u32) -> *const i8;
     pub fn RegistryInitLunKey(LunExtension: PSCSI_PORT_LUN_EXTENSION) -> NTSTATUS;

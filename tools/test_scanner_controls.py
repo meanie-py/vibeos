@@ -872,6 +872,13 @@ pub unsafe extern "system" fn DllMain(hInstDll: HANDLE, dwReason: ULONG, Reserve
 pub unsafe extern "C" fn CreateShellLink() -> i32 {
     0
 }
+// hal's pnpdd: an unmangled DriverEntry handed to IoCreateDriver by pointer is fine.
+unsafe extern "system" fn DriverEntry(driver: PDRIVER_OBJECT, _r: PUNICODE_STRING) -> NTSTATUS {
+    0
+}
+unsafe fn start() {
+    IoCreateDriver(&mut name, DriverEntry);
+}
 """
 # scan_container_ptr_read. Seeded from fontext (2026-10-18): the font cache was a bitwise
 # copy of a list the list then freed.
@@ -3799,6 +3806,13 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/move_vs_nonoverlapping.rs: classpnp's RtlMoveMemory "
         "lowered to copy_nonoverlapping must be flagged, a kept ptr::copy or a nolint must not, "
         "and neither must another module's same-named C function."
+    ),
+    "scan_copy_helper_nonoverlapping": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/copy_helper_nonoverlapping.rs: an RtlCopyMemory helper "
+        "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
+        "naming it, and an ordinary function's own disjoint copy must not."
     ),
     "scan_shadowed_c_define": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "

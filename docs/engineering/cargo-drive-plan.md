@@ -626,6 +626,31 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
+     weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
+     batches 208-239 landed.
+     - **Fleet changes decided by the user on 11-29:**
+       - Retired: shell32 (handoffs in archive/shell32-com-plan.md) and warnings-burndown
+         (archive/warnings-burndown-plan.md).
+       - CRT stays one more weekend, for bench items only.
+       - smp-bringup's last weekend is next weekend. After that, conformance takes on
+         periodic SMP testing and triage, as well as M5.
+       - upstream-sync refocuses on the overdue upstream sync (none since 10-31).
+       - research may merge into rustconv-speedrun later; no rush.
+     - **Disk:** the 11-28 crunch (153G to 49G free) came from `.cache/binary-facts-rust`,
+       whose key included the lint binary, so every lint rebuild re-extracted everything.
+       Fixed in 3cc096c40ac: 8 GiB cap, 7-day eviction, and `prune --trim` covers idle caches.
+       `prune --trim --only` now honours --only (b3ac4ce2ab8). Before that fix it trimmed
+       vibeos-lint's caches too. /data was 661G free after pruning the two retired worktrees.
+     - **Landed at this park (batch 239):** store `diagnostics.jsonl` plus the rust_ub_deny
+       in-rule ratchet, with an empty seed. Every action key misses once, so next weekend's
+       first builds are near-cold everywhere. Expect that; it is not a regression.
+     - **Gate now:** ladder:arm64-fex at --smp 2 (it never skips), and conformance lanes at
+       --smp 2 on all arches, with a count-varies marker for MmMdl. A fatal stop in the
+       serial is never retried.
+     - **Owed (control plane):** git prune with the fleet parked; the 11 old shell32 stashes
+       (stash@{99} may be paid recyclebin output) await the user; CRT's ruff proposal awaits
+       the user; the winref reinstall runs tonight (research).
    - **RESUME HERE (2026-11-22, Sunday park).** The cmake_linked_modules ratchet is at
      **13**, from 31 on 11-21. Eighteen cells landed 11-21/22 (shdocvw, shlwapi, browseui,
      rshell, explorer, filebrowser, dbghelp, libtirpc, rapps.com, libtiff, glu32, ufat,
@@ -657,12 +682,21 @@ extends it from the boot spine to every fully-Rust module.
          [--max-age-days 3]`. A dry run that day: 1583 runs / 9.6 G to drop, 91 kept.
        - Done 2026-11-28: the owner-pin refusal names `prune --pin-owner`, and the pin
          stays in /tmp on purpose (rust-output-retention-plan.md).
-       - **Artifact store publishes rustc diagnostics** (warnings-burndown's option A). A
-         store-served body never runs cargo in the lane, so its warnings were invisible to
-         the census and to rust_ub_deny. The census rechecks them for now (38e8ab37488).
-         Adding `diagnostics.jsonl` per action changes executor_source.sha256, so every
-         action key misses once: do it only in a planned cold-rebuild window, like the next
-         park's cold start.
+       - ~~**Artifact store publishes rustc diagnostics**~~ Done 2026-11-29 (conformance
+         lane), submitted as the last batch before that night's park because it changes
+         executor_source.sha256: every action key misses once, and the next cold start
+         absorbs it. Each action publishes `diagnostics.jsonl` (cargo's replay files for
+         every unit the worker built) as a second output, role `diagnostics`. A worker that
+         publishes none publishes nothing. rust_ub_deny reads it for refs this arch's
+         current links name, for crates no fresh local unit covers, and a counted ref with
+         no record is an error. The census's --recheck-store-hits reads the same records;
+         `cargo check` stays as --cargo-recheck. rust_ub_deny is now a ratchet
+         (tools/lint-baseline/rust_ub_deny.txt, `lint --update-baseline`), seeded EMPTY on
+         all three arches at master d35bb200823 (UB 115 -> 0 after warnings-burndown's
+         batch 212). Negative control: a probe static_mut_refs in store-only classpnp-rust
+         was reported NEW after a genuine store hit.
+       - scan_self_recursive.txt is still hand-edited. `lint --update-baseline` needs an
+         arch column in that file first, or a per-arch update drops other arches' entries.
        - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
          Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
          `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs

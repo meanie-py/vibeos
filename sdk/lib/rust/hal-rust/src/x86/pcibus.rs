@@ -47,6 +47,7 @@ use ntkrnl_sys::hal_ddk::{
 };
 
 use core::ffi::c_void;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 pub type PPCI_COMMON_CONFIG = PPCI_COMMON_HEADER;
 
@@ -317,9 +318,6 @@ unsafe extern "C" {
 }
 
 // DbgPrint variadic — must use extern "C" (variadic + system is unstable).
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 // KeInitializeSpinLock is the kernel macro `*sl = 0` (UP + DUMMY_PSEH) on
 // every arch, and is NOT linkable in the FreeLDR mini-HAL build (no
@@ -360,7 +358,7 @@ unsafe fn KeAcquireSpinLockAtDpcLevel(_spin_lock: *mut KSPIN_LOCK) {}
 // active slot — buffers are distinct globals).
 #[inline(always)]
 unsafe fn RtlCopyMemory(Destination: PVOID, Source: PVOID, Length: usize) {
-    core::ptr::copy_nonoverlapping(Source as *const u8, Destination as *mut u8, Length);
+    core::ptr::copy(Source as *const u8, Destination as *mut u8, Length);
 }
 
 // RtlZeroMemory is a #define memset macro in C — translate to write_bytes.
@@ -1881,7 +1879,7 @@ pub unsafe extern "system" fn HalpInitializePciStubs() {
 
         _ => {
             /* Invalid type */
-            DbgPrint(b"HAL: Unknown PCI type\n\0".as_ptr());
+            DbgPrint((b"HAL: Unknown PCI type\n\0".as_ptr()).cast());
         }
     }
 

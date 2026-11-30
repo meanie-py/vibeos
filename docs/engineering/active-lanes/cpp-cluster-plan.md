@@ -58,7 +58,34 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
-**RESUME HERE (2026-11-29):**
+**RESUME HERE (2026-11-29, park):** shlwapi's C++ tail is BOUGHT and mid-repair, parked
+on branch `cpp-cluster-shlwapi-cpp-wip` (388307d48b0; never sent to merge, because a red
+workspace member would break everyone's cargo check). To resume:
+- Merge that branch into cpp-cluster. It holds `shlwapi_autocomp-rust` and
+  `shlwapi_shims-rust`, their gen_driver_types.sh arms and the workspace members.
+- Spend: 154 functions, Haiku 5.5, $0.17 (owner-approved via control-plane, $2 cap).
+  Banked under tools/rustconv/.responses/cppapp__{autocomp,policy,querysrc,propbag,utils}_cpp__*;
+  hand fixes are in ~/vibeos-rust-staging/port/<stem>/hand/, so `port replay <stem>` rebuilds
+  them at $0.
+- `shlwapi_autocomp-rust`: 0 cargo-check errors on i386, amd64 and arm64.
+- `shlwapi_shims-rust`: 23 errors on amd64 to go. They are, roughly:
+  - `CComVariant` (4): not in atlclasses-rust yet, so port it there from atlcomcli.h;
+  - CW2A/CA2W (3): use `CStringA`/`CStringW::from_ansi`/`from_wide`;
+  - a `CStringW(..)` constructor and an `ATL::` path;
+  - `CRegistrySource::ExposeFeature<_WIN32_WINNT_*>` (2): a template call cppapp
+    mis-rendered as a path;
+  - `CViewStatePropertyBag` Get/assign (3): a CComPtr of a module class;
+  - `*mut IStream as IUnknown`;
+  - about 6 type-only casts.
+  Then crate-repair on all three arches, and bank each hand fix (`port hand`).
+- After 0 errors: flip, i.e. drop the .cpp files from `shlwapi_shims`/`shlwapi_autocomp` and
+  add both crates to shlwapi-cargo's `BODY_CRATES`. Then grade with Wine's shlwapi suite
+  (`shlwapiwinetest` vs `shlwapiwinetestc`) on all three arches before landing.
+- Tool fixes this forced are on cpp-cluster: daca0cb04fa and 580a92d3c97 (genex defines,
+  cross-interface overloads, COM-only virtual dtor, derived re-install of base interface
+  tables, nothrow new, DECLARE_INTERFACE_IID_, IStream Vtbl unblock, REFIID reborrow).
+
+**Earlier RESUME HERE (2026-11-29):**
 - **netcfgx upstream re-port: LANDED** (b33f2a2c997, batch 211, gate 20261129-035612-1fnpOF OK). tcpipconf_notify.c re-translated
   (owner-approved, Haiku 5.5, $0.22), the other four drifted TUs hand-ported, island
   regenerated (now also from netcfgn_undoc.h). rust-port-status's netcfgx row has the detail.
@@ -190,8 +217,29 @@ array passed by value into variadic ConPrintf (`rapps /?`). Bring-up method that
 
 ## Queue after rapps
 
-Shell extensions: zipfldr, fontext, netshell, stobject, acppage, cabview, mydocs, sendmail,
-ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telnet, portcls, hdaudbus,
+**First: shlwapi's C++ tail** (handed over by smp-bringup 2026-11-29; its notes are in
+smp-bringup-quest.md, "shlwapi's C++ tail" and item 5). That's 5 .cpp files, 3,576 lines:
+propbag 1985, querysrc 596, utils 465, policy 301, autocomp 229 (ATL CAutoComplete). They
+still compile as C++ OBJECT libraries (`shlwapi_shims`, `shlwapi_autocomp`) linked into
+`shlwapi-cargo` beside the 17 graded `.c` TUs in `shlwapi-rust`. It goes first because it is
+small and finishes a core system DLL rather than a leaf app, and it has an oracle already:
+Wine's shlwapi suite, `shlwapiwinetest` vs `shlwapiwinetestc`.
+Design, scoped 2026-11-29: do NOT run cppapp into `shlwapi-rust`. Its island serves the
+landed, graded C port, and a C++/ATL re-derive of it could regress shipping shlwapi.
+`port derive --stem shlwapi_cpp` gives the tail its own crate with its own C++ island (the
+tool already refuses a foreign crate and points at --stem). `shlwapi-cargo` then links both
+body crates. Settled at $0 on 2026-11-29:
+- Two stems, one per OBJECT target. `profile_derive dll/win32/shlwapi --target shlwapi_shims`
+  sees policy/querysrc/propbag/utils.cpp. `--target shlwapi_autocomp` sees autocomp.cpp, with
+  atlbase.h/atlcom.h/browseui_undoc.h/shlguid_undoc.h in its closure.
+- `add_cargo_module` already takes `BODY_CRATES` (gcc.cmake:736), and `crt-shared-cargo` links
+  three body crates, so shlwapi-cargo linking extra crates is not new.
+- The C shims (`rust_cohab_stub.c`, `rust_varargs_shim.c`) stay in `shlwapi_shims`.
+Estimated $0.3-0.6 on Haiku, inferred from rapps ($0.58 for 607 functions). Grade with Wine's
+suite on all three arches before the flip, as the .c half was graded.
+
+Shell extensions (DONE): zipfldr, fontext, netshell, stobject, acppage, cabview, mydocs,
+sendmail, ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telnet, portcls, hdaudbus,
 browseui (C++ part), framedyn, iernonce, shimgvw, tftpd, rshell. (explorer.exe is already
 Rust — don't requeue it.)
 

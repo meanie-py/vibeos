@@ -1602,6 +1602,25 @@ _DECLARED = r"^\s*pub\s+(?:fn|static(?:\s+mut)?)\s+([A-Za-z_]\w*)\b[^{;=]*;"
 _IMPORTLIBS = re.compile(r"add_(?:delay_)?importlibs\(\s*\S+\s+([^)]*)\)")
 
 
+_GRAMMAR_TARGET = re.compile(r"\b(?:FLEX|BISON)_TARGET\(\s*\w+\s+(\S+\.[ly])\b")
+_C_DEFINITION = re.compile(
+    r"^(?!static\b)[A-Za-z_][\w \t\*]*?\b([A-Za-z_]\w*)\s*\([^;{}()]*\)\s*\{", re.M
+)
+
+
+def _grammar_definitions(module_dir: Path, cmake_text: str) -> set[str]:
+    """Non-static functions the module's flex/bison grammars define, which stay C after a
+    flip and link into the module like any of its own TUs. msxml3's xslpattern.l defines
+    XSLPattern_to_XPath; with no spec exporting it, resolve dropped selection.rs's extern
+    as "a header inline" once the flipped CMakeLists made the export check authoritative."""
+    out: set[str] = set()
+    for rel in _GRAMMAR_TARGET.findall(cmake_text):
+        src = module_dir / rel
+        if src.is_file():
+            out |= set(_C_DEFINITION.findall(src.read_text(errors="replace")))
+    return out
+
+
 def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set[str] | None:
     """Names the module's import libraries export on EVERY arch; None when unknowable.
 
@@ -1633,9 +1652,11 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
         if not found:
             return None  # an import lib we cannot read: no authority, decide nothing
         specs += [repo / f for f in found]
+    grammar = _grammar_definitions(module_dir, cmake.read_text())
     per_arch = [
         set().union(*(parse_spec(spec, arch).keys() for spec in specs))
         | _static_lib_symbols(cmake.read_text(), repo, arch)
+        | grammar
         for arch in ("i386", "amd64", "arm64")
     ]
     if not per_arch:

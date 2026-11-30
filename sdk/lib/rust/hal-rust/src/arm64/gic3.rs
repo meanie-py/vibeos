@@ -26,10 +26,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use ntkrnl_sys::ddk;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
-unsafe extern "C" {
-    fn DbgPrint(Format: *const u8, ...) -> u32;
-}
 
 // Distributor.
 const GICD_CTLR: usize = 0x0000;
@@ -294,14 +292,14 @@ pub(crate) unsafe fn init(gicd_va: usize) -> bool {
     let len = GICR_LEN.load(Ordering::SeqCst);
     let gicr = ddk::MmMapIoSpace(pa, len as ddk::SIZE_T, ddk::_MEMORY_CACHING_TYPE_MmNonCached) as usize;
     if gicr == 0 {
-        DbgPrint(b"[GIC] GICv3: could not map %u bytes of redistributors - no interrupts\n\0".as_ptr(), len as u32);
+        DbgPrint((b"[GIC] GICv3: could not map %u bytes of redistributors - no interrupts\n\0".as_ptr()).cast(), len as u32);
         return false;
     }
     GICD.store(gicd_va, Ordering::SeqCst);
     GICR.store(gicr, Ordering::SeqCst);
     init_distributor(gicd_va);
     DbgPrint(
-        b"[GIC] GICv3: distributor %p, %u bytes of redistributors at %p, %u INTID bits\n\0".as_ptr(),
+        (b"[GIC] GICv3: distributor %p, %u bytes of redistributors at %p, %u INTID bits\n\0".as_ptr()).cast(),
         GICD_PA.load(Ordering::SeqCst) as ddk::PVOID,
         len as u32,
         GICR_PA.load(Ordering::SeqCst) as ddk::PVOID,
@@ -336,7 +334,7 @@ pub(crate) unsafe fn percpu_init(ipi_intid: u32, ipi_priority: u8, pmr: u8) -> b
     AFFINITY[cpu as usize].store(affinity, Ordering::SeqCst);
     let Some(offset) = find_frame(gicr, affinity) else {
         DbgPrint(
-            b"[GIC] CPU%u: no redistributor names affinity %llx - this CPU takes no interrupts\n\0".as_ptr(),
+            (b"[GIC] CPU%u: no redistributor names affinity %llx - this CPU takes no interrupts\n\0".as_ptr()).cast(),
             cpu,
             affinity,
         );
@@ -370,7 +368,7 @@ pub(crate) unsafe fn percpu_init(ipi_intid: u32, ipi_priority: u8, pmr: u8) -> b
         && rd32(rd + GICR_ISENABLER0) & (1 << ipi_intid) != 0
         && rd32(rd + GICR_IGROUPR0) & (1 << ipi_intid) != 0;
     DbgPrint(
-        b"[GIC] CPU%u percpu (GICv3): affinity %llx, redistributor %u, awake=%u SRE=%u SGI%u enabled=%u%s\n\0".as_ptr(),
+        (b"[GIC] CPU%u percpu (GICv3): affinity %llx, redistributor %u, awake=%u SRE=%u SGI%u enabled=%u%s\n\0".as_ptr()).cast(),
         cpu,
         affinity,
         (offset / GICR_FRAME) as u32,
@@ -479,7 +477,7 @@ pub(crate) unsafe fn send_sgi(intid: u32, targets: u64) {
             None => break,
         };
         if affinity == u64::MAX {
-            DbgPrint(b"[GIC] IPI to CPU%u, which has no redistributor yet - DROPPED\n\0".as_ptr(), cpu as u32);
+            DbgPrint((b"[GIC] IPI to CPU%u, which has no redistributor yet - DROPPED\n\0".as_ptr()).cast(), cpu as u32);
             continue;
         }
         icc_write!("S3_0_C12_C11_5", sgi1r(intid, affinity));
@@ -499,7 +497,7 @@ pub(crate) unsafe fn dump() {
     let gicd = distributor();
     let cpu = super::halstubs::halp_cpu_number();
     DbgPrint(
-        b"[GIC] GICv3 GICD_CTLR=%x PMR=%02x RPR=%02x IGRPEN1=%x soft-IRQL=%u cpu=%u affinity=%llx\n\0".as_ptr(),
+        (b"[GIC] GICv3 GICD_CTLR=%x PMR=%02x RPR=%02x IGRPEN1=%x soft-IRQL=%u cpu=%u affinity=%llx\n\0".as_ptr()).cast(),
         rd32(gicd + GICD_CTLR),
         icc_read!("S3_0_C4_C6_0") as u32,
         icc_read!("S3_0_C12_C11_3") as u32,
@@ -510,7 +508,7 @@ pub(crate) unsafe fn dump() {
     );
     if let Some(rd) = frame(cpu) {
         DbgPrint(
-            b"[GIC] redistributor (INTID 0..31): group1=%08x enabled=%08x pending=%08x active=%08x WAKER=%x CTLR=%x\n\0".as_ptr(),
+            (b"[GIC] redistributor (INTID 0..31): group1=%08x enabled=%08x pending=%08x active=%08x WAKER=%x CTLR=%x\n\0".as_ptr()).cast(),
             rd32(rd + GICR_IGROUPR0),
             rd32(rd + GICR_ISENABLER0),
             rd32(rd + GICR_ISPENDR0),
@@ -521,7 +519,7 @@ pub(crate) unsafe fn dump() {
     }
     for bank in 1..3usize {
         DbgPrint(
-            b"[GIC] bank%u (INTID %u..%u): group1=%08x enabled=%08x pending=%08x active=%08x\n\0".as_ptr(),
+            (b"[GIC] bank%u (INTID %u..%u): group1=%08x enabled=%08x pending=%08x active=%08x\n\0".as_ptr()).cast(),
             bank as u32,
             (bank * 32) as u32,
             (bank * 32 + 31) as u32,

@@ -391,9 +391,6 @@ pub unsafe extern "system" fn HalpAllocateAndInitPciBusHandler(
     BusNo: ULONG,
     TestAllocation: BOOLEAN,
 ) -> PBUS_HANDLER {
-    unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> NTSTATUS;
-    }
 
     let Bus: PBUS_HANDLER;
     let BusData: PPCIPBUSDATA;
@@ -459,7 +456,7 @@ pub unsafe extern "system" fn HalpAllocateAndInitPciBusHandler(
             (*BusData).MaxDevice = 16;
         }
         _ => {
-            DbgPrint(b"HAL: Unknown PCI type\n\0".as_ptr());
+            DbgPrint((b"HAL: Unknown PCI type\n\0".as_ptr()).cast());
         }
     }
 
@@ -526,9 +523,6 @@ pub unsafe extern "system" fn HalpGetChipHacks(
     RevisionId: UCHAR,
     HackFlags: *mut ULONG,
 ) -> NTSTATUS {
-    unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> ULONG;
-    }
 
     #[inline]
     unsafe fn halp_hack_flags(flags: ULONG) -> ULONG {
@@ -600,13 +594,13 @@ pub unsafe extern "system" fn HalpGetChipHacks(
     
     if Status >= 0 {
         let msg1: &[u8] = b"\tFound HackFlags for your chipset\n\0";
-        DbgPrint(msg1.as_ptr());
+        DbgPrint(msg1.as_ptr().cast());
         
         *HackFlags = *(PartialInfo.Data.as_ptr() as *const ULONG);
         
         let msg2: &[u8] = b"\t\tHack Flags: %lx (Hack Revision: %lx-Your Revision: %lx)\n\0";
         DbgPrint(
-            msg2.as_ptr(),
+            msg2.as_ptr().cast(),
             *HackFlags,
             halp_revision_from_hack_flags(*HackFlags),
             RevisionId as ULONG,
@@ -620,7 +614,7 @@ pub unsafe extern "system" fn HalpGetChipHacks(
         
         if *HackFlags == 0 {
             let msg3: &[u8] = b"\tNo HackFlags for your chipset's revision!\n\0";
-            DbgPrint(msg3.as_ptr());
+            DbgPrint(msg3.as_ptr().cast());
         }
     }
 
@@ -897,22 +891,19 @@ pub unsafe extern "system" fn ShowSize(x: ULONG) {
         return;
     }
     
-    unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> ULONG;
-    }
     
     unsafe {
-        DbgPrint(b" [size=\0".as_ptr());
+        DbgPrint((b" [size=\0".as_ptr()).cast());
         if x < 1024 {
-            DbgPrint(b"%d\0".as_ptr(), x as i32);
+            DbgPrint((b"%d\0".as_ptr()).cast(), x as i32);
         } else if x < 1048576 {
-            DbgPrint(b"%dK\0".as_ptr(), (x / 1024) as i32);
+            DbgPrint((b"%dK\0".as_ptr()).cast(), (x / 1024) as i32);
         } else if x < 0x80000000 {
-            DbgPrint(b"%dM\0".as_ptr(), (x / 1048576) as i32);
+            DbgPrint((b"%dM\0".as_ptr()).cast(), (x / 1048576) as i32);
         } else {
-            DbgPrint(b"%d\0".as_ptr(), x);
+            DbgPrint((b"%d\0".as_ptr()).cast(), x);
         }
-        DbgPrint(b"]\0".as_ptr());
+        DbgPrint((b"]\0".as_ptr()).cast());
     }
 }
 
@@ -923,6 +914,7 @@ pub unsafe extern "system" fn ShowSize(x: ULONG) {
 // no definition is the existing, working arrangement; keep it identical.
 #[cfg(target_arch = "x86")]
 use crate::x86::pcidata::{ClassTable, VendorTable};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 #[cfg(target_arch = "x86_64")]
 unsafe extern "C" {
     static ClassTable: [u8; 0];
@@ -991,7 +983,6 @@ pub unsafe extern "system" fn HalpDebugPciDumpBus(
     PciData: PPCI_COMMON_CONFIG,
 ) {
     unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> ULONG;
         fn sprintf(Buffer: *mut u8, Format: *const u8, ...) -> i32;
     }
     unsafe extern "system" {
@@ -1151,7 +1142,7 @@ pub unsafe extern "system" fn HalpDebugPciDumpBus(
 
     // --- Print out the data ---
     DbgPrint(
-        b"%02x:%02x.%x %s [%02x%02x]: %s %s [%04x:%04x] (rev %02x)\n\0".as_ptr(),
+        (b"%02x:%02x.%x %s [%02x%02x]: %s %s [%04x:%04x] (rev %02x)\n\0".as_ptr()).cast(),
         i,
         j,
         k,
@@ -1167,7 +1158,7 @@ pub unsafe extern "system" fn HalpDebugPciDumpBus(
 
     if header_type == PCI_DEVICE_TYPE as u8 {
         DbgPrint(
-            b"\tSubsystem: %s [%04x:%04x]\n\0".as_ptr(),
+            (b"\tSubsystem: %s [%04x:%04x]\n\0".as_ptr()).cast(),
             b_subvendor.as_ptr(),
             (*PciData).u.type0.SubVendorID as i32,
             (*PciData).u.type0.SubSystemID as i32,
@@ -1175,50 +1166,50 @@ pub unsafe extern "system" fn HalpDebugPciDumpBus(
     }
 
     // --- Flags ---
-    DbgPrint(b"\tFlags:\0".as_ptr());
+    DbgPrint((b"\tFlags:\0".as_ptr()).cast());
     if (*PciData).Command as u32 & PCI_ENABLE_BUS_MASTER != 0 {
-        DbgPrint(b" bus master,\0".as_ptr());
+        DbgPrint((b" bus master,\0".as_ptr()).cast());
     }
     if (*PciData).Status as u32 & PCI_STATUS_66MHZ_CAPABLE != 0 {
-        DbgPrint(b" 66MHz,\0".as_ptr());
+        DbgPrint((b" 66MHz,\0".as_ptr()).cast());
     }
     match (*PciData).Status as u32 & PCI_STATUS_DEVSEL {
-        0x000 => { DbgPrint(b" fast devsel,\0".as_ptr()); }
-        0x200 => { DbgPrint(b" medium devsel,\0".as_ptr()); }
-        0x400 => { DbgPrint(b" slow devsel,\0".as_ptr()); }
-        0x600 => { DbgPrint(b" unknown devsel,\0".as_ptr()); }
+        0x000 => { DbgPrint((b" fast devsel,\0".as_ptr()).cast()); }
+        0x200 => { DbgPrint((b" medium devsel,\0".as_ptr()).cast()); }
+        0x400 => { DbgPrint((b" slow devsel,\0".as_ptr()).cast()); }
+        0x600 => { DbgPrint((b" unknown devsel,\0".as_ptr()).cast()); }
         _ => {}
     }
-    DbgPrint(b" latency %d\0".as_ptr(), (*PciData).LatencyTimer as i32);
+    DbgPrint((b" latency %d\0".as_ptr()).cast(), (*PciData).LatencyTimer as i32);
     if (*PciData).u.type0.InterruptPin != 0
         && (*PciData).u.type0.InterruptLine != 0
         && (*PciData).u.type0.InterruptLine != 0xFF
     {
-        DbgPrint(b", IRQ %02d\0".as_ptr(), (*PciData).u.type0.InterruptLine as i32);
+        DbgPrint((b", IRQ %02d\0".as_ptr()).cast(), (*PciData).u.type0.InterruptLine as i32);
     } else if (*PciData).u.type0.InterruptPin != 0 {
-        DbgPrint(b", IRQ assignment required\0".as_ptr());
+        DbgPrint((b", IRQ assignment required\0".as_ptr()).cast());
     }
-    DbgPrint(b"\n\0".as_ptr());
+    DbgPrint((b"\n\0".as_ptr()).cast());
 
     if header_type == PCI_BRIDGE_TYPE as u8 {
-        DbgPrint(b"\tBridge:\0".as_ptr());
+        DbgPrint((b"\tBridge:\0".as_ptr()).cast());
         DbgPrint(
-            b" primary bus %d,\0".as_ptr(),
+            (b" primary bus %d,\0".as_ptr()).cast(),
             (*PciData).u.type1.PrimaryBus as i32,
         );
         DbgPrint(
-            b" secondary bus %d,\0".as_ptr(),
+            (b" secondary bus %d,\0".as_ptr()).cast(),
             (*PciData).u.type1.SecondaryBus as i32,
         );
         DbgPrint(
-            b" subordinate bus %d,\0".as_ptr(),
+            (b" subordinate bus %d,\0".as_ptr()).cast(),
             (*PciData).u.type1.SubordinateBus as i32,
         );
         DbgPrint(
-            b" secondary latency %d\0".as_ptr(),
+            (b" secondary latency %d\0".as_ptr()).cast(),
             (*PciData).u.type1.SecondaryLatency as i32,
         );
-        DbgPrint(b"\n\0".as_ptr());
+        DbgPrint((b"\n\0".as_ptr()).cast());
     }
 
     // --- Scan addresses (BARs) ---
@@ -1269,7 +1260,7 @@ pub unsafe extern "system" fn HalpDebugPciDumpBus(
                     size <<= 1;
                 }
                 DbgPrint(
-                    b"\tI/O ports at %04lx\0".as_ptr(),
+                    (b"\tI/O ports at %04lx\0".as_ptr()).cast(),
                     mem & PCI_ADDRESS_IO_ADDRESS_MASK,
                 );
                 ShowSize(size);
@@ -1289,14 +1280,14 @@ pub unsafe extern "system" fn HalpDebugPciDumpBus(
                     64
                 };
                 DbgPrint(
-                    b"\tMemory at %08lx (%d-bit, %sprefetchable)\0".as_ptr(),
+                    (b"\tMemory at %08lx (%d-bit, %sprefetchable)\0".as_ptr()).cast(),
                     mem & PCI_ADDRESS_MEMORY_ADDRESS_MASK,
                     bits,
                     prefetch,
                 );
                 ShowSize(size);
             }
-            DbgPrint(b"\n\0".as_ptr());
+            DbgPrint((b"\n\0".as_ptr()).cast());
         }
     }
 }
@@ -1315,9 +1306,6 @@ pub unsafe extern "system" fn HalpInitializePciBus() {}
 #[cfg(not(feature = "minihal"))]
 #[no_mangle]
 pub unsafe extern "system" fn HalpInitializePciBus() {
-    unsafe extern "C" {
-        fn DbgPrint(Format: *const u8, ...) -> NTSTATUS;
-    }
 
     let PciRegistryInfo: PPCI_REGISTRY_INFO_INTERNAL;
     let mut PciType: UCHAR;
@@ -1335,7 +1323,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
     PciRegistryInfo = HalpQueryPciRegistryInfo();
     if PciRegistryInfo.is_null() {
         KeInitializeSpinLock(&raw mut HalpPCIConfigLock);
-        DbgPrint(b"HAL: No PCI registry info, probing type 1 bus 0\n\0".as_ptr());
+        DbgPrint((b"HAL: No PCI registry info, probing type 1 bus 0\n\0".as_ptr()).cast());
         HalpAllocateAndInitPciBusHandler(1, 0, 0);
         HalpFixupPciSupportedRanges(1);
         HalpGetNMICrashFlag();
@@ -1397,7 +1385,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
 
     HalpFixupPciSupportedRanges((*PciRegistryInfo).NoBuses as ULONG);
 
-    DbgPrint(b"\n====== PCI BUS HARDWARE DETECTION =======\n\n\0".as_ptr());
+    DbgPrint((b"\n====== PCI BUS HARDWARE DETECTION =======\n\n\0".as_ptr()).cast());
     PciSlot = core::mem::zeroed();
     PciSlot.u.bits.set_Reserved(0);
 
@@ -1429,7 +1417,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
                 HalpDebugPciDumpBus(BusHandler, PciSlot, i, j, k, PciData);
 
                 if PCI_CONFIGURATION_TYPE(PciData) == PCI_CARDBUS_BRIDGE_TYPE {
-                    DbgPrint(b"\tDevice is a PCI Cardbus Bridge. It will not work!\n\0".as_ptr());
+                    DbgPrint((b"\tDevice is a PCI Cardbus Bridge. It will not work!\n\0".as_ptr()).cast());
                     k += 1;
                     continue;
                 }
@@ -1441,7 +1429,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
                         if ((*PciData).u.type1.InterruptLine as u32) < 16 {
                             if HalpIsIdeDevice(PciData) == 0 {
                                 DbgPrint(
-                                    b"\tDevice is using IRQ %d! ISA Cards using that IRQ may fail!\n\0".as_ptr(),
+                                    (b"\tDevice is using IRQ %d! ISA Cards using that IRQ may fail!\n\0".as_ptr()).cast(),
                                     ((*PciData).u.type1.InterruptLine as u32),
                                 );
                                 HalpPciIrqMask |= 1 << ((*PciData).u.type1.InterruptLine as u32);
@@ -1454,7 +1442,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
                     if ((*PciData).DeviceID == 0x04A3) &&
                        ((*PciData).RevisionID < 0x11)
                     {
-                        DbgPrint(b"\tDevice is a broken Intel 82430 PCI Controller. It will not work!\n\n\0".as_ptr());
+                        DbgPrint((b"\tDevice is a broken Intel 82430 PCI Controller. It will not work!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
@@ -1462,7 +1450,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
                     if ((*PciData).DeviceID == 0x0484) &&
                        ((*PciData).RevisionID <= 3)
                     {
-                        DbgPrint(b"\tDevice is a broken Intel 82378 PCI-to-ISA Bridge. It will not work!\n\n\0".as_ptr());
+                        DbgPrint((b"\tDevice is a broken Intel 82378 PCI-to-ISA Bridge. It will not work!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
@@ -1470,7 +1458,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
                     if ((*PciData).DeviceID == 0x84C4) &&
                        ((*PciData).RevisionID <= 4)
                     {
-                        DbgPrint(b"\tDevice is a Intel Orion 82450 PCI Bridge. It will not work!\n\n\0".as_ptr());
+                        DbgPrint((b"\tDevice is a Intel Orion 82450 PCI Bridge. It will not work!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
@@ -1483,7 +1471,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
                         HALP_CARD_FEATURE_FULL_DECODE,
                     ) != 0
                     {
-                        DbgPrint(b"\tDevice has Extended Address Decoding. It may fail to work on older BIOSes!\n\0".as_ptr());
+                        DbgPrint((b"\tDevice has Extended Address Decoding. It may fail to work on older BIOSes!\n\0".as_ptr()).cast());
                         ExtendedAddressDecoding = 1;
                     }
                 }
@@ -1497,31 +1485,31 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
 
                 if Status >= 0 {
                     if (HackFlags & HAL_PCI_CHIP_HACK_DISABLE_ACPI_IRQ_ROUTING) != 0 {
-                        DbgPrint(b"This chipset has broken ACPI IRQ Routing! Be aware!\n\n\0".as_ptr());
+                        DbgPrint((b"This chipset has broken ACPI IRQ Routing! Be aware!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
 
                     if (HackFlags & HAL_PCI_CHIP_HACK_BROKEN_ACPI_TIMER) != 0 {
-                        DbgPrint(b"This chipset has a broken ACPI timer! Be aware!\n\n\0".as_ptr());
+                        DbgPrint((b"This chipset has a broken ACPI timer! Be aware!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
 
                     if (HackFlags & HAL_PCI_CHIP_HACK_DISABLE_HIBERNATE) != 0 {
-                        DbgPrint(b"This chipset has a broken PCI device which is incompatible with hibernation. Be aware!\n\n\0".as_ptr());
+                        DbgPrint((b"This chipset has a broken PCI device which is incompatible with hibernation. Be aware!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
 
                     if (HackFlags & HAL_PCI_CHIP_HACK_USB_SMI_DISABLE) != 0 {
-                        DbgPrint(b"This chipset has a USB controller which generates SMIs. ReactOS will likely fail to boot!\n\n\0".as_ptr());
+                        DbgPrint((b"This chipset has a USB controller which generates SMIs. ReactOS will likely fail to boot!\n\n\0".as_ptr()).cast());
                         k += 1;
                         continue;
                     }
                 }
 
-                DbgPrint(b"\n\0".as_ptr());
+                DbgPrint((b"\n\0".as_ptr()).cast());
                 k += 1;
             }
             j += 1;
@@ -1534,7 +1522,7 @@ pub unsafe extern "system" fn HalpInitializePciBus() {
     ExFreePoolWithTag(PciRegistryInfo as PVOID, TAG_HAL);
 
     HalpMarkChipsetDecode(ExtendedAddressDecoding);
-    DbgPrint(b"====== PCI BUS DETECTION COMPLETE =======\n\n\0".as_ptr());
+    DbgPrint((b"====== PCI BUS DETECTION COMPLETE =======\n\n\0".as_ptr()).cast());
 }
 
 #[cfg(not(feature = "minihal"))]

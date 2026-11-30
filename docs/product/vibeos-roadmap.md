@@ -597,6 +597,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `-fno-builtin-exp2` on those TUs); classpnp's local `KeRaiseIrql`/`KeLowerIrql` stubs (hang if
   ever called); `ftfd.dll`'s `rust_begin_unwind` written as `loop {}` (a panic that hangs
   silently — should adopt `panic-common`); `cdrom.sys: abort`. Tracked and owed, not accepted.
+- [ ] **Rust warnings tail, from the retired `warnings-burndown` lane** (added 2026-11-29):
+  clashing_extern ~260 (win32k 209, ntoskrnl 50 -- mostly harmless spellings),
+  unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
+  `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
+  Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
@@ -616,6 +621,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   reached KeEvent). The 0x96/0x64 and 0x96/0x65 NULL-PRCB guards stay in. The read one past
   `KiProcessorBlock` lands in ntoskrnl .bss, which may explain the arm64 0x19 below (fex is
   rechecking).
+
 - **vibeos-test: `publication::tests::warm_cache_hit_does_not_invoke_the_copy_path` overflows
   its stack under `cargo test --release` only (OPEN, unowned; 2026-11-29).** Reproduced on
   clean master b3ac4ce2ab8: `cargo test --lib <that test>` passes, and the same with
@@ -667,18 +673,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   skipped and this landed green. A `ladder:arm64-fex` stage on its own `build-arm64-fex`, which
   never skips, is agreed and owed; the integrator writes it after this fix lands.
 - **arm64 SMP: BUGCHECK 0x0A in KiAcquirePrcbLock after an affinity change of a running
-  thread (OPEN; routed to smp-bringup by control-plane 2026-11-29).** 2 of 8 runs of the FEX
-  ladder plus the kmtest payload at `--smp 2` (`VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`, then
-  `smoke --arch arm64 --no-net --smp 2 --ladder`); 0 of 2 kmtest-only runs.
-  - Runs: `20261129-065203-mk18y9` (serial in boot0/; a pre-`776be2c3af4` tree, so SIGTERMed)
-    and `20261129-074738-9XaDCT` (SPECIALPOOL=* armed; it did not fire first).
-  - Both: `0x0A (0x28, 0xC, 0, KiAcquirePrcbLock+0x44)`, a near-NULL PRCB at IRQL 0xC
-    (`vibeos-cli sym --serial`). Both during `[KMTEST:BEGIN KeEvent]`, and in both the
-    crashing thread is the one in the last `[RQAFF] affinity-defer ... affinity=1 setmember=2
-    state=2`. That is the direct KiDeferredReadyThread path in ntkrnl-sys `inline/ke.rs`. No
-    backtrace; the LR is stale.
-  - Possibly related to the 0x19 entry above, whose bogus pool entry sat in ntoskrnl's `.bss`
-    where KiProcessorBlock lives. Unsupported. The 0x19 did not recur in these 10 runs.
+  thread (FIXED 2026-11-29, master f42328be774).** The same bug as the "NULL PRCB" entry at
+  the top of this list, which has the cause (an AP idle thread left uninitialized, Affinity
+  0) and the evidence. Runs that first showed it: `20261129-065203-mk18y9`,
+  `20261129-074738-9XaDCT`.
 - **arm64 SMP: guest time stops and an x64 AV storm crawls until the VM lifetime cap (OPEN,
   fex lane; seen once).** Gate batch 217, `ladder:arm64-fex` first pass
   (`20261129-071451-DFiYD9`, run `smoke-arm64-fex-a1/20261129-071958-aCOJnX`, `--smp 2`);
@@ -951,6 +949,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   new token. Fix: copy the SIDs into the token; all five bounds measure from VariablePart.
   Rule `scan_shallow_sid_array_copy`.
 
+- **AFD: BUGCHECK 0x19 (subtype 0xA) in `ws2_32_apitest close` on amd64 (FIXED
+  2026-11-29, graviton lane `7a3761b173c`; verified: `ws2_32_apitest.exe close OK pass=17
+  fail=0`, characterize run 20261129-153018-KbgEnz; found by conformance's first apitest sweep, run
+  20261129-142556-rhvVUn, serial characterize-amd64-efFJYN/round01).** Double free of an
+  AFD_ACTIVE_POLL (`Afap`) block: `KillSelectsForFCB` (afd-rust select.rs) kept scanning a
+  poll's handle array after `SignalSocket` had freed the poll and completed its IRP, so a
+  select() naming the closing socket twice signalled the freed poll again (the C has the
+  same loop). Fix: stop at the first match.
+
 - **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
   2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
   20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
@@ -997,11 +1004,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - setupapi's `SetupDiChangeState` writes ConfigFlags through `CM_DRP_CONFIGFLAGS`, instead
     of opening the driver key, which failed with error 0.
 
-  Proven by sysfbprobe step 3 on all three arches (`sysfb-pnp-design.md`). Still owed:
+  Proven by sysfbprobe step 3 on all three arches (`sysfb-pnp-design.md`). Since then:
   - The kernel-initiated path (`IopPrepareDeviceForRemoval`, used for failed starts and
-    ejects) still REMOVEs a node's children before its siblings are asked, so a veto there
-    leaves part of the subtree torn down.
-  - `CONFIGFLAG_DISABLED` honoured at boot is not yet proven by a reboot test.
+    surprise removals, and `IoRequestDeviceEject`) REMOVEd a node's children before its
+    siblings were asked, so a veto there left part of the subtree torn down. Since
+    2026-11-29 it shares the user-mode path's rule: collect the set, ask every started node,
+    leaves first, and remove nothing until all of them agree.
+  - `CONFIGFLAG_DISABLED` across a reboot is proven by the install smoke's persist stage
+    (2026-11-28, "Installed system never installed a device" above).
   - `SetupDiSetClassInstallParamsA` and `SetupDiGetClassInstallParamsA/W` were stubs (as in
     Wine/upstream); implemented 2026-11-21, and sysfbprobe's root enable now goes through the
     A entry point with a W readback (amd64 `20261121-202950-RndahK`, i386 `20261121-203902-TYmBQB`).
@@ -1059,7 +1069,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   now also run on i386. Field manual: "A user-mode heap that reserves a new segment for space
   it already freed". **Still owed:** when every attribs request fails, wined3d silently keeps
   a compatibility-profile bootstrap context it never asked for, and its legacy-only quirk
-  tests then fault in Mesa. It should fail the adapter init loudly instead.
+  tests then fault in Mesa. It should fail the adapter init loudly instead. **Owner: none, by decision (2026-11-29):** it
+  looks deliberate upstream (old drivers); reopen only on a real failure.
 - **arm64: PCI I/O-space BARs were never translated, so a port-I/O PCI device could not
   work (FIXED 2026-11-28; found 2026-11-05).** The AC97 bound and then failed START
   (`PrimaryCodecReady timed out!`): its port resources reached it untranslated (`0x500`), and
@@ -1496,7 +1507,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
   also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. (2) FIXED 2026-11-29: ndis published an adapter
+  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
+  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
   whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
   `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
   list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
@@ -5405,6 +5417,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   The two ExResource failures the baseline KEEPS (`:441`/`:488`, renumbered from 409/455 by the
   helper) are NT6 `ActiveCount` bookkeeping checked against the test's WS03 branch -- upstream
   semantics, accepted, not this race.
+  **2026-11-29, batch 236's gate:** `conformance:amd64` (`--smp 2`) failed once on
+  `ExResource.c:480` (`ExGetExclusiveWaiterCount(Res) = 0, expected 1`, 873/1) and went green on
+  retry. In that same boot `ExResourceBounded` passed 874/0, so the settled copy proves ERESOURCE
+  counts the waiter: this is the documented race, not an SMP bug. The ratchet had banked the
+  unsettled copy strict 874/0 although its source marks the three sites EXPECTED FLAKE. All six
+  native baselines now carry `assert? ExResource.c:480/:518/:620` with floor 870;
+  `ExResourceBounded` stays strict, pinned by a conformance.rs test over the real baseline files.
 - **`NpfsFileInfo.c:57` "bistable" — ROOT-CAUSED 2026-09-26: the conformance PARSER, not npfs.**
   npfs returns `Information = 158` (Windows: 154 -- it subtracts the padded
   `sizeof(FILE_NAME_INFORMATION)`, 8, where Windows uses `FIELD_OFFSET(.., FileName)`, 4; upstream

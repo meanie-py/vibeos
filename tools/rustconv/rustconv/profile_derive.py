@@ -966,6 +966,24 @@ _CARGO_USER_RE = re.compile(
 _KEPT_ON_DISK = "# The translated C, kept on disk:"
 
 
+_TARGET_PROPERTY_DEFS = re.compile(r"^-D\$<TARGET_PROPERTY:([\w.+-]+),COMPILE_DEFINITIONS>$")
+
+
+def _expand_target_property_defs(defs: list[str], per_target: dict[str, list[str]]) -> list[str]:
+    """`target_compile_definitions(a PRIVATE $<TARGET_PROPERTY:b,COMPILE_DEFINITIONS>)` --
+    shlwapi_autocomp borrows shlwapi_shims' definitions this way. Left literal, the generator
+    expression reached gen_driver_types.sh as `-D$<TARGET_PROPERTY:...>` and broke the shell
+    script. Expanded to b's own target definitions (one level; a self-reference is dropped)."""
+    out: list[str] = []
+    for d in defs:
+        m = _TARGET_PROPERTY_DEFS.match(d)
+        if m is None:
+            out.append(d)
+            continue
+        out.extend(x for x in per_target.get(m.group(1), []) if not _TARGET_PROPERTY_DEFS.match(x))
+    return out
+
+
 def _kept_on_disk(raw_text: str) -> list[str]:
     """The `# a.c  # replaced by Rust (...)` entries cargo_cell_gen carried into its block."""
     out: list[str] = []
@@ -1222,7 +1240,9 @@ def parse_cmakelists(
             if e.kind == "tu" and e.path is not None:
                 sibling_tus.setdefault(e.path.resolve(), other)
 
-    definitions.extend(per_target_defs.get(target, []))
+    definitions.extend(
+        _expand_target_property_defs(per_target_defs.get(target, []), per_target_defs)
+    )
     # A linked library's `target_include_directories(<lib> INTERFACE dir)` is on this target's
     # include path too. cmlib.h reaches ntoskrnl's internal/cm.h only this way, and upstream
     # moved evtlib/arbiter/infros/skiplist/concfg headers to the same mechanism.
@@ -4333,6 +4353,12 @@ def opaque_types_to_unblock(dp: DerivedProfile, arch: str = "amd64") -> list[str
         names = [tag, plain, f"P{plain}"]
         if any(re.search(rf"\b{re.escape(n)}\b", own) for n in names):
             out.extend(dict.fromkeys(names))
+            # An interface comes with its vtable: unblocking `IStream` alone left the island
+            # `IStream { lpVtbl: *const IStreamVtbl }` with no IStreamVtbl (still the -sys
+            # crate's opaque one), so it got no methods and shlwapi's propbag.cpp could not
+            # Seek/Read/CopyTo. Every hand-written arm that uses IStream lists both.
+            if f"{tag}Vtbl" in opaque:
+                out.append(f"{tag}Vtbl")
     if not out:
         return out
     # Typedefs over an unblocked type, to a fixed point (`LPSTREAM = *mut IStream`).

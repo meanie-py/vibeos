@@ -35,3 +35,16 @@ def test_length_must_be_kept():
     except ValueError:
         return
     raise AssertionError("a length-changing rename must be refused")
+
+
+def test_export_forwarders_are_renamed():
+    """msxml6.dll forwards DllGetClassObject to msxml3; the oracle copy must forward to the C."""
+    data = (
+        b"\x00msxml3.DllGetClassObject\x00\x00notmsxml3.X\x00msxml3.dll.Y\x00"
+        b"\x00_msxml3.DllCanUnloadNow\x00"  # i386's decorated spelling
+    )
+    out, counts = rmr.rename(data, "msxml3", "msxmlc")
+    assert b"\x00msxmlc.DllGetClassObject\x00" in out
+    assert b"\x00_msxmlc.DllCanUnloadNow\x00" in out
+    assert b"notmsxml3.X" in out
+    assert counts["forwarder msxml3.*"] == 2

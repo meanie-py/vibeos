@@ -35,7 +35,7 @@ extern "system" {
 // ---- inline helpers (C macros / FORCEINLINEs that have no exported symbol) ----
 #[inline(always)] fn NT_SUCCESS(s: NTSTATUS) -> bool { s >= 0 }
 #[inline(always)] unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n);
+    core::ptr::copy(src as *const u8, dst as *mut u8, n);
 }
 #[inline(always)] fn max(a: INT, b: INT) -> INT { if a > b { a } else { b } }
 #[inline(always)] fn min(a: INT, b: INT) -> INT { if a < b { a } else { b } }

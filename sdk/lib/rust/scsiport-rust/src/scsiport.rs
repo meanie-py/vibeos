@@ -39,7 +39,6 @@ extern "C" {
 extern "C" {
     fn FdoDispatchPnp(DeviceObject: *mut DEVICE_OBJECT, Irp: *mut IRP) -> NTSTATUS;
     fn PdoDispatchPnp(DeviceObject: *mut DEVICE_OBJECT, Irp: *mut IRP) -> NTSTATUS;
-    fn DbgPrint(format: *const i8, ...);
     fn GetLunByPath( DeviceExtension: *mut SCSI_PORT_DEVICE_EXTENSION, PathId: u8, TargetId: u8, Lun: u8, ) -> *mut SCSI_PORT_LUN_EXTENSION;
     fn SpiGetSrbData(DeviceExtension: *mut SCSI_PORT_DEVICE_EXTENSION, LunExtension: *mut SCSI_PORT_LUN_EXTENSION, QueueTag: u8) -> *mut SCSI_REQUEST_BLOCK_INFO;
     fn _strnicmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
@@ -85,6 +84,7 @@ use crate::scsi::{ScsiPortStartPacket, ScsiPortStartIo, ScsiPortDispatchScsi, Sc
 use crate::ioctl::ScsiPortDeviceControl;
 use crate::power::ScsiPortDispatchPower;
 use crate::types::{SCSI_PORT_NEXT_REQUEST_READY, SCSI_PORT_RESET_REPORTED, SCSI_PORT_TIMER_NEEDED};
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 
 #[no_mangle]
 pub unsafe extern "system" fn DriverEntry(DriverObject: *mut DRIVER_OBJECT, RegistryPath: *mut _UNICODE_STRING) -> i32 {

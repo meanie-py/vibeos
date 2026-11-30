@@ -180,7 +180,18 @@ pub fn run(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         let serial = boot_dir.join(format!("{pa}_serial.log"));
         if !serial.is_file() {
-            return Err(Error::new(format!("no serial from this characterization round at {}; refusing to select another run's log",serial.display())));
+            // Say WHY the round produced nothing: a boot step that died before QEMU started
+            // (a python without pytest exits 1 in 0.1s) is invisible behind the refusal alone.
+            let stderr = boot["stderr"].as_str().unwrap_or("");
+            let tail: Vec<&str> = stderr.lines().rev().take(6).collect();
+            let tail: Vec<&str> = tail.into_iter().rev().collect();
+            return Err(Error::new(format!(
+                "no serial from this characterization round at {}; refusing to select another run's log.\n  boot step: returncode {} timed_out {}{}",
+                serial.display(),
+                boot["returncode"],
+                boot["timed_out"],
+                if tail.is_empty() { String::new() } else { format!("\n  boot stderr (tail):\n    {}", tail.join("\n    ")) }
+            )));
         }
         let serial = archive(&serial, &run_dir, round)?;
         let (rows, meta) = conformance::parse_apitest(&vibeos_build::read(&serial)?)?;
@@ -344,11 +355,16 @@ mod tests {
             let env = &a["env"];
             assert_eq!(env["VIBEOS_QEMU_MAX_LIFETIME"], "8400");
             assert!(a["argv"].as_array().unwrap().contains(&json!("7800")));
+            let stderr = if serial == "MISSING" {
+                "/usr/bin/python3: No module named pytest"
+            } else {
+                ""
+            };
             if serial != "MISSING" {
                 let dir = Path::new(env["VIBEOS_ARTIFACT_DIR"].as_str().unwrap());
                 fs::write(dir.join("amd64-uefi_serial.log"), serial)?;
             }
-            Ok(json!({"returncode":1,"stdout":harness,"stderr":"","timed_out":false}))
+            Ok(json!({"returncode":1,"stdout":harness,"stderr":stderr,"timed_out":false}))
         }
     }
     fn request(base: &Path) -> Value {
@@ -452,6 +468,12 @@ mod tests {
         };
         let error = run(t.path(), &request(t.path()), &mut host).unwrap_err();
         assert!(error.message.contains("refusing to select another run"));
+        assert!(error.message.contains("returncode 1"), "{}", error.message);
+        assert!(
+            error.message.contains("No module named pytest"),
+            "{}",
+            error.message
+        );
         assert!(!t.path().join("result.txt").exists());
     }
     #[test]

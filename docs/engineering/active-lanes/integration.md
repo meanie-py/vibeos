@@ -34,48 +34,57 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (fleet park, 2026-11-22)
+## RESUME HERE (fleet park, 2026-11-29)
 
-Parked clean after batches 175-206 (2026-11-21/22). **Master was `d1233231e29`** with its last full
-gate green on all 3 arches: `/tmp/vibeos-cli/20261122-173032-SdYcTz-gate-i386+amd64+arm64`;
-/tmp does not survive a reboot, so re-gate master if you need a fresh artifact. The queue was
-empty and every lane's RESUME HERE is on master.
+Parked clean after batches 207-239 (2026-11-28/29). **Master is `f13b571851e`**. Its last full gate
+was green on every stage of all 3 arches: `/tmp/vibeos-cli/20261129-174022-AFubDX-gate-i386+amd64+arm64`.
+/tmp does not survive a reboot, so re-gate master if you need a fresh artifact. The park batch, 239,
+was conformance's store-published diagnostics plus the `rust_ub_deny` ratchet, seeded empty. It
+changes the artifact executor, so every lane's first build next weekend misses the store once; that
+is expected. The queue was empty. Every lane's RESUME HERE is on master, and shell32-com and
+warnings-burndown are RETIRED, with their plans in `archive/`.
 
-**`ladder:arm64-fex` is DONE (batch 212, master `b574a1d314a`, 2026-11-29).** Every full 3-arch
-gate now runs the arm64 FEX ladder at `--smp 2` and never skips it; its first green is
-`/tmp/vibeos-cli/20261129-043302-unBrMx-gate-i386+amd64+arm64`. As built, which differs from the
-11-22 plan above it replaced:
-- No second arm64 build. `VIBEOS_FEX=1` changes no ninja output (its only readers are mkramdisk,
-  the fex_prerequisites preflight and refresh_guests), so the stage masters the gate's own
-  `build-arm64` into `qemu/fex/` with `mkramdisk.sh --fex-out-dir` (strict: every soft skip is a
-  failure) and boots that with `VIBEOS_ARM64_MEDIA_DIR=qemu/fex`. Plain `qemu/` stays smoke:arm64's.
-- Two gate tasks (`gate_child.rs` fex_media / fex_ladder). The media task runs `build-fex.sh`,
-  `build-hello-compute.sh` when the x86-64 CPU layer is absent, then the master; it counts as a
-  BUILD, so the deferred source lint waits for it (batch 210's first try raced a CMake
-  TryCompile dir). It starts once build:i386, build:amd64 (post-restage) and build:arm64 are all
-  ready, and is red if any of them failed. A partial gate shows it as skip and never stamps.
-- It caught three real arm64 bugs on the way in, all fixed by fex in this batch: user APCs only
-  delivered on the SVC exit (rung 14), FEX dead-load elimination turning `___chkstk_ms` into a
-  no-op, and TerminateThread landing inside FEX's JIT with its lock held (apc32 rung 7).
+**What the gate runs now (new this weekend):**
+- `ladder:arm64-fex` runs on every full 3-arch gate at `--smp 2` and never skips.
+  - It masters the gate's own `build-arm64` into `qemu/fex/` (`mkramdisk.sh --fex-out-dir`, strict,
+    guests only, no payloads) and boots `smoke --arch arm64 --ladder` with
+    `VIBEOS_ARM64_MEDIA_DIR=qemu/fex`.
+  - The media step (`gate_child.rs` fex_media) counts as a build, so the deferred source lint waits
+    for it. It provisions `build-fex-arm64` and the x86-64 CPU layer when absent.
+  - A partial gate shows it as skip and never stamps.
+  - Bringing it up turned up three arm64 bugs, all fixed by fex before it first went green in
+    batch 212. Two came from fex's own --smp 2 and appstorm runs of its configuration: user APCs
+    delivered only on the SVC exit (rung 14), and FEX dead-load elimination making `___chkstk_ms`
+    a no-op. The third, a TerminateThread landing inside FEX's JIT (apc32 rung 7), came from the
+    stage's own gate run in batch 211. fex's runs of the same configuration plus kmtest also found
+    the 0x0A that smp-bringup fixed in batch 221.
+- The conformance lanes boot `--smp 2` on all three arches (`CONFORMANCE_SMP`, gate_child.rs) and
+  ratchet against `kmtest-smp2.txt`, re-seeded in batch 223.
+- A smoke with no summary is checked before it can be retried. A bugcheck or panic in its serial is
+  BUGCHECK / RUST_PANIC, not retryable. A VM lifetime stop with a clean serial is
+  LIFETIME_EXCEEDED, retryable. The ladder drain stops on a fatal stop, and it samples vCPU state
+  60 s before the lifetime cap into `boot<N>/hang-cpustate.txt`. Batch 214 is why: a real arm64
+  0x19 landed as "recovered-after-flake".
+- `trim` never deletes a cargo-target path that a linked output's depfile still names. The batch
+  207 park STALE_MEDIA came from trim deleting exactly such paths.
 
-**Disk.** `/data` ran down from 224G (after the AI caches moved to D:) to ~80G in a day of
-gates. Batch 175 failed DISK_ADMISSION_FAIL before that move. `vibeos-cli prune` cannot get its
-exclusive lock while any CLI command runs, so it only applies with the fleet idle; a
-per-worktree lock is owed in control-plane's lane. Check `vibeos-cli disk-status` before a
-batch: a cold 3-arch gate requests ~36G above the 20G floor.
+**Open, not mine (all in the roadmap registry):**
+- arm64 0x19 under the kmtest sweep: owner fex, seen once, 0/5 since.
+- fault64 rung3b AV-storm hang at `--smp 2`, LIFETIME_EXCEEDED: fex. The next hit will leave a
+  hang-cpustate.txt.
+- Release-only stack overflow in a vibeos-test publication test: unowned.
 
-**Flakes.** The arm64 ZwAllocateVirtualMemory "race" was a kmtest bug (conformance,
-`5d426a3dcaa`, batch 197) and is fixed. The `test_ladder` drain-test flake is fixed
-(`afd0d2b91f6`). The /proc ESRCH race class is now a lint (`scan_proc_esrch`). Still open:
-`test_artifact_runtime_real` timing out under load (not seen here), WSL vsock in
-`test_bench_windows`, and the gui32 GetPixel readback fex saw 1 in 15 on arm64 FEX.
+**Watch next weekend:** the first gate after a lane turns on a cfg can surface `rust_ub_deny` hits in
+newly compiled code. That is how batch 239 first went red: the `CSR_DBG` NameTable reads in winsrv
+(fixed in `ce4dfdaa327`). Treat a hit as real; the seed is empty on purpose.
 
-**Load.** Load average 25-30 stretched builds; batches from 198 used
-`VIBEOS_BUILD_TIMEOUT=7200`. Gates ran 7-65 min.
+**Disk:** `/data` fell to 49G free during the day (batch 209 DISK_ADMISSION_FAIL). The cause was the
+unbounded lint fact cache, now bounded by conformance and covered by `prune --trim`. `prune` now
+holds per-worktree locks and honours `--only`. Check `vibeos-cli disk-status` before a batch: a cold
+3-arch gate wants about 40G above the 20G floor.
 
-**Not for merge unless the lane asks:** `smp-bringup-msxml3-wip` (the msxml3 Rust crate,
-parked). `graviton-diag-ctxwait` and `smp-bringup-crypt32-wip` still exist and were never
-submitted; crypt32 itself was flipped from `smp-bringup` in batch 187.
+**My side worktree** `/home/curi/Projects/os-playground/vibeos-arm64fex` holds only landed or scratch
+branches. It has no build dirs, so it's safe to remove.
 
 ## A merge request
 

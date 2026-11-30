@@ -49,6 +49,7 @@ extern "system" {
     fn VibeTripwireRead(out: *mut u8, cap: usize) -> usize;
 }
 use core::ffi::c_void;
+use crate::inlines::{CMP_ASSERT_FLUSH_LOCK, HvGetCell, HvInitialize, HvReleaseCell, HvSyncHive};
 
 // w! macro: convert a string literal to a NUL-terminated UTF-16 array literal.
 // Use at compile time so the array has 'static lifetime.
@@ -347,21 +348,6 @@ extern "C" {
 extern "system" {
     fn CmCheckRegistry(CmHive: PCMHIVE, Flags: u32) -> u32;
     fn KeQuerySystemTime(CurrentTime: *mut LARGE_INTEGER);
-    fn HvInitialize(
-        Hive: PHHIVE,
-        Operation: u32,
-        FileType: u32,
-        OpFlags: u32,
-        HiveData: PVOID,
-        Allocate: PVOID,
-        Free: PVOID,
-        FileSetSize: PVOID,
-        FileWrite: PVOID,
-        FileRead: PVOID,
-        FileFlush: PVOID,
-        Cluster: u32,
-        FileName: PCUNICODE_STRING,
-    ) -> NTSTATUS;
     fn HvFreeHive(Hive: PHHIVE);
     fn HvFlushHive(Hive: PHHIVE) -> u8;
 }
@@ -585,14 +571,10 @@ unsafe fn ExInitializeWorkItem(_item: PVOID, _routine: PVOID, _ctx: PVOID) {}
 extern "system" {
     fn HvAllocateCell(Hive: PHHIVE, Size: u32, Type: u32, Nil: u32) -> u32;
     fn ExIsResourceAcquiredShared(Resource: *mut core::ffi::c_void) -> u32;
-    fn HvSyncHive(Hive: PHHIVE);
     fn HvWriteAlternateHive(Hive: PHHIVE) -> u8;
 }
 extern "C" {
-    fn HvGetCell(Hive: PHHIVE, Cell: u32) -> *mut core::ffi::c_void;
-    fn HvReleaseCell(Hive: PHHIVE, Cell: u32);
     fn CMP_ASSERT_REGISTRY_LOCK_OR_LOADING(Hive: PCMHIVE);
-    fn CMP_ASSERT_FLUSH_LOCK(Hive: PCMHIVE);
     fn CMP_ASSERT_REGISTRY_LOCK();
     fn GET_HASH_INDEX(key: ULONG) -> ULONG;
     fn PtrToUlong(ptr: *mut core::ffi::c_void) -> u32;
@@ -2426,7 +2408,7 @@ pub unsafe extern "system" fn CmpUnlockHiveFlusher(Hive: PCMHIVE) {
     let Hive = opaque_ptr(Hive);
 
     CMP_ASSERT_REGISTRY_LOCK_OR_LOADING(Hive);
-    CMP_ASSERT_FLUSH_LOCK(Hive);
+    CMP_ASSERT_FLUSH_LOCK(Hive.cast());
 
     ExReleaseResourceLite((*Hive).FlusherLock);
 }

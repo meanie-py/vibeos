@@ -1,6 +1,7 @@
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
+use crate::kdb::{KeGetContextPc};
 use ntkrnl_sys::ddk::{
     CONTEXT, EXCEPTION_RECORD64, KDSTATUS, PDBGKD_ANY_WAIT_STATE_CHANGE,
     PDBGKD_MANIPULATE_STATE64, PKD_CONTEXT, PLDR_DATA_TABLE_ENTRY, PSTRING,
@@ -25,7 +26,6 @@ extern "C" {
     fn KdbSymProcessSymbols(LdrEntry: PLDR_DATA_TABLE_ENTRY, Load: BOOLEAN);
     fn KdbEnterDebuggerException( ExceptionRecord: *mut EXCEPTION_RECORD64, PreviousMode: BOOLEAN, Context: *mut CONTEXT, FirstChance: BOOLEAN, ) -> KD_CONTINUE_TYPE;
     fn KeSetContextPc(Context: *mut CONTEXT, Pc: ULONG_PTR);
-    fn KeGetContextPc(Context: *const CONTEXT) -> ULONG_PTR;
 }
 
 // Constants
@@ -120,7 +120,7 @@ pub unsafe extern "system" fn KdbgSendPacket(
         let ManipulateState = (*MessageHeader).Buffer as PDBGKD_MANIPULATE_STATE64;
         if (*ManipulateState).ApiNumber == DbgKdGetContextApi {
             if KdbgExceptionRecord.ExceptionCode == STATUS_ASSERTION_FAILURE {
-                KeSetContextPc(&raw mut KdbgContext, KeGetContextPc(&raw const KdbgContext) + 2);
+                KeSetContextPc(&raw mut KdbgContext, KeGetContextPc(&raw mut KdbgContext) + 2);
             }
 
             let Result = KdbEnterDebuggerException(

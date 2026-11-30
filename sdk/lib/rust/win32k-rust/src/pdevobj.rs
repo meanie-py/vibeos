@@ -44,7 +44,7 @@ unsafe fn InterlockedDecrement(p: *mut LONG) -> LONG {
 /// RtlCopyMemory adapter — memcpy. Takes win32k-sys PVOID/SIZE_T.
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const core::ffi::c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 /// NT_SUCCESS adapter — bridges win32k-sys NTSTATUS to ntkrnl-sys NTSTATUS.

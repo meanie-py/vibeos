@@ -37,7 +37,7 @@ unsafe fn NT_SUCCESS(s: NTSTATUS) -> bool {
 // RtlCopyMemory is a memmove macro, not an export.
 #[inline]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const core::ffi::c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 // RtlGetProcessHeap is a TEB inline (NtCurrentTeb()->ProcessEnvironmentBlock->ProcessHeap).

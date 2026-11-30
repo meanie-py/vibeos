@@ -39,6 +39,12 @@ pub mod ddk {
 
 #[path = __SHIPPING_MODULE__]
 mod shipping;
+// config-rust's crate::inlines: the shipping module imports the hive cell accessors from there
+// rather than declaring them extern (one declaration per symbol, 1e0ecf68de5). The stand-ins
+// below take their place.
+mod inlines {
+    pub(crate) use super::{HvGetCell, HvReleaseCell};
+}
 
 #[derive(Default)]
 struct State {

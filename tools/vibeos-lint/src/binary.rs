@@ -508,7 +508,7 @@ fn checked_command(root: &Path, tool: &Path, args: &[String]) -> Result<String, 
 /// The rules that keep their own baseline and implement `lint --update-baseline`. Any
 /// other rule refuses the flag rather than run a normal scan and leave the caller thinking
 /// a baseline was written.
-pub const UPDATES_BASELINE: &[&str] = &["scan_self_recursive"];
+pub const UPDATES_BASELINE: &[&str] = &["scan_self_recursive", "rust_ub_deny"];
 
 pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
     for n in names {

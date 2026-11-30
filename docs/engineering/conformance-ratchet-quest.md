@@ -47,6 +47,67 @@ Everything below is LANDED (master d6de9cac1d2); nothing unlanded, nothing in /t
   `sdk/lib/rust/target/cell-link-v1-<arch>-*/<triple>/release/build/<crate>-*/out/objs/`.
 - test_ladder's two 0.01 s drain tests run on the `drain_clock` fixture (afd0d2b91f6): batch 196's tooling flake.
 
+2026-11-29 (Sunday park). Landed this weekend: batches 208 (sign-compare audit), 209 (prune
+per-worktree locks, --runs, --pin-owner, stale-baseline report), 210 (scan_dropped_shim_members,
+uxtheme shims, stale-baseline cell audit: none), 211 (bounded binary-facts cache, idle_caches
+trim, walker skips build-*/.cache), 220 (prune --trim honours --only), 223 (conformance lanes
+boot --smp 2 on all three arches, kmtest-smp2 re-seeded: stale since 10-17, plus the
+`count-varies:` baseline marker on MmMdl) and 224 (scan_self_recursive per-arch baseline,
+--update-baseline refused for rules without one), 226 (provenance: baselines are not build
+sources, plus the hidden-build-inputs guard), 227 (shim rule's NOT-LINKED gap) and 231 (win32k
+xform overlap, below), 236 (scan_copy_helper_nonoverlapping plus 45 helpers moved to ptr::copy),
+237 (characterize re-execs under the harness venv; a serial-less round reports the boot rc and
+stderr) and 238 (ExResource's documented 10ms sites :480/:518/:620 banked `assert?`, floor 870;
+ExResourceBounded stays strict. The ratchet had held the unsettled copy strict, and batch 236's
+gate tripped it once). The park's last batch: store-published rustc
+diagnostics and the rust_ub_deny ratchet (seeded EMPTY on all arches; one fleet-wide store miss).
+After it lands, a standalone `lint --rules rust_ub_deny` on a tree built before it fails loud
+("no diagnostics record ... rebuild") until that tree is rebuilt. Builds and gates rebuild first.
+
+**Incoming role (control-plane, 2026-11-29):** once smp-bringup retires (likely after next
+weekend), this lane takes on periodic multiprocessor testing and SMP bugcheck triage: the
+`conformance --arch <a> --smp 2 --repeat 5` soaks (deterministic on i386/arm64; on amd64 only
+MmMdl's count varies, marked) and bugchecks like 2026-11-29's arm64 0x0A. The arm64 0x19
+BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
+
+**Main quest: M5**, the apitest then winetest ratchet. Only kmtest baselines exist
+(tools/conformance-baseline/<arch>/kmtest*.txt). Scoped on amd64 on 2026-11-29:
+
+- **How it runs.** `tools/payloads/apitest/characterize.py --arch amd64 [--rounds N]
+  [--no-quarantine] [--only suite.exe[:subtest]]` regenerates the suite and skip lists,
+  builds `--apitests` (128 suite exes), boots the in-guest `sweep.c` and parses the serial into
+  the parse_apitest table (`<suite> <subtest> <OK|FAIL-EXIT|…> pass= fail= skip= exit=` plus
+  `assert file:line` rows). Any python works since batch 237: it re-execs under the harness
+  venv.
+- **Cost.** The first rostests/apitests build is about 23 min cold and about 2 min warm. A
+  sweep took 22 / 11 / 7 min cold to warm, and 20 min once it reached 521 subtests.
+- **What blocked it (3/3 sweeps), both now fixed.** First, `gdi32_apitest ExtCreateRegion`:
+  a RUST_PANIC from copy_nonoverlapping on aliased buffers in win32k's identity-XFORM path. It
+  landed in batch 231, and its whole class (45 helpers plus `scan_copy_helper_nonoverlapping`)
+  is batch 236. Second, `ws2_32_apitest close`: BUGCHECK 0x19, an AFD KillSelectsForFCB double
+  free, fixed by rpi-bringup as graviton d7cffec468d. With both fixes a sweep went 115 to 521
+  subtests, then stopped at the 0x19. No sweep has reached `done` yet.
+- **No flake profile yet.** The three pre-fix sweeps each died at the panic, so their row
+  sets (465/461/456) differ only by how far they got. That is not stability data.
+
+M5 next steps, in order:
+1. After d7cffec468d and 236 land: `characterize.py --arch amd64 --rounds 3 --no-quarantine`
+   on a fresh master build. Either it reaches `done`, or the next crasher is named. Treat a
+   crasher as a bug to hand off (each so far was a real OS bug); quarantine only what the owning
+   lane parks.
+2. Compare the 3 rounds row by row. Rows identical across rounds are baseline material; rows
+   that vary get the existing `count-varies:` marker, or a skip with its reason.
+3. First slice, not yet a gate stage: a baseline `tools/conformance-baseline/amd64/apitest.txt`
+   for ONE suite family (ntdll_apitest first: kernel-facing, and fewest GUI-timing rows),
+   written by `cli_baseline_write("apitest")`, with a compare through conformance.rs `compare()`
+   (pass floor, fail ceiling, assert identities), the same contract as kmtest.
+4. Then widen family by family, add i386/arm64, and only then decide whether a per-gate stage
+   is affordable (about 7-20 min per arch per gate as measured) or it belongs in a nightly or
+   farm cadence.
+- Open class to keep watching: copy-in-place aliasing that memcpy survives. Arming
+  debug-assertions (#72) will surface more call sites that a helper-name lint cannot see,
+  inline `copy_nonoverlapping(p, p, n)`-shaped calls among them.
+
 Owed, in order:
 1. The sign-compare audit's partly-parsed tail, now 33/34/37 (amd64/i386/arm64), down from
    62/64/75 on 2026-11-28. That day's fixes: the TU's own module's unconditional

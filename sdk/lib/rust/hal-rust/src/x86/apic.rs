@@ -57,6 +57,7 @@ const DISPATCH_VECTOR: ULONG = 0x41;
 const CLOCK_IPI_VECTOR: ULONG = 0xD2;
 
 use crate::x86::pcr::KeGetPcr;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 use crate::x86::madt::{
     HalpApicInfoTable, HALP_ISA_IRQ_COUNT, INTERRUPT_ACTIVE_HIGH, INTERRUPT_ACTIVE_LOW, INTERRUPT_POLARITY_UNKNOWN,
 };
@@ -472,7 +473,6 @@ unsafe extern "C" {
     fn HalpIpiInterrupt();
     // Variadic cdecl, resolved via the ntoskrnl import lib: the i386 serial flavor
     // banner, and where each message vector goes.
-    fn DbgPrint(fmt: *const u8, ...) -> u32;
 }
 
 // ---------------------------------------------------------------------------
@@ -922,7 +922,7 @@ pub unsafe extern "system" fn HalpGetRootInterruptVector(
     // redirection entry to read or program, so refuse it and say why.
     if find_io_apic(BusInterruptLevel).is_none() {
         DbgPrint(
-            b"[HAL] no I/O APIC serves interrupt line %lu (inputs end at %lu): no vector\n\0".as_ptr(),
+            (b"[HAL] no I/O APIC serves interrupt line %lu (inputs end at %lu): no vector\n\0".as_ptr()).cast(),
             BusInterruptLevel,
             HalpMaxGsi,
         );
@@ -1011,7 +1011,7 @@ pub unsafe extern "system" fn HalVibeosIoApicInputs() -> ULONG {
 pub unsafe extern "system" fn HalVibeosSetInterruptLine(Gsi: ULONG, LevelSensitive: BOOLEAN, ActiveLow: BOOLEAN) -> BOOLEAN {
     if find_io_apic(Gsi).is_none() {
         DbgPrint(
-            b"[HAL] firmware routes an interrupt to GSI %lu, which no I/O APIC serves\n\0".as_ptr(),
+            (b"[HAL] firmware routes an interrupt to GSI %lu, which no I/O APIC serves\n\0".as_ptr()).cast(),
             Gsi,
         );
         return 0;
@@ -1030,7 +1030,7 @@ pub unsafe extern "system" fn HalVibeosSetInterruptLine(Gsi: ULONG, LevelSensiti
     write_eflags(eflags);
     if changed {
         DbgPrint(
-            b"[HAL] GSI %lu: %s, active-%s\n\0".as_ptr(),
+            (b"[HAL] GSI %lu: %s, active-%s\n\0".as_ptr()).cast(),
             Gsi,
             if LevelSensitive != 0 { b"level\0".as_ptr() } else { b"edge\0".as_ptr() },
             if low { b"low\0".as_ptr() } else { b"high\0".as_ptr() },
@@ -1123,7 +1123,7 @@ pub(crate) unsafe fn allocate_message_vector(requested: KAFFINITY) -> Option<(u3
     let (vector, irql) = got?;
     let cpu = next_message_cpu(requested);
     claim_message_vectors(vector, 1, cpu);
-    DbgPrint(b"[HAL] APIC: message vector %u at IRQL %u -> CPU%u\n\0".as_ptr(), vector as u32, irql as u32, cpu as u32);
+    DbgPrint((b"[HAL] APIC: message vector %u at IRQL %u -> CPU%u\n\0".as_ptr()).cast(), vector as u32, irql as u32, cpu as u32);
     Some((vector as u32, irql, 1 << cpu))
 }
 
@@ -1152,7 +1152,7 @@ pub(crate) unsafe fn allocate_message_block(count: u32, requested: KAFFINITY) ->
                 let cpu = next_message_cpu(requested);
                 claim_message_vectors(first, count, cpu);
                 DbgPrint(
-                    b"[HAL] APIC: message vectors %u-%u (an MSI block of %u) at IRQL %u -> CPU%u\n\0".as_ptr(),
+                    (b"[HAL] APIC: message vectors %u-%u (an MSI block of %u) at IRQL %u -> CPU%u\n\0".as_ptr()).cast(),
                     first as u32,
                     first as u32 + count - 1,
                     count,
@@ -1183,7 +1183,7 @@ pub(crate) unsafe fn release_message_vector(vector: u32) -> bool {
         MessageBlock[v] = 0;
         HalpVectorToIndex[v] = APIC_FREE_VECTOR;
     }
-    DbgPrint(b"[HAL] APIC: message vectors %u-%u released\n\0".as_ptr(), vector, vector + count - 1);
+    DbgPrint((b"[HAL] APIC: message vectors %u-%u released\n\0".as_ptr()).cast(), vector, vector + count - 1);
     true
 }
 
@@ -1214,7 +1214,7 @@ pub(crate) unsafe fn message_target(vector: u32, _requester: u32) -> Option<(u64
 unsafe fn map_io_apic(phys: u64, input_base: u32) {
     if IoApicCount == HALP_MAX_IOAPICS || input_base as usize >= HALP_MAX_INPUTS {
         DbgPrint(
-            b"[HAL] I/O APIC at %p with input base %lu ignored\n\0".as_ptr(),
+            (b"[HAL] I/O APIC at %p with input base %lu ignored\n\0".as_ptr()).cast(),
             phys as usize as *const u8,
             input_base,
         );
@@ -1228,7 +1228,7 @@ unsafe fn map_io_apic(phys: u64, input_base: u32) {
         pa.QuadPart = phys as i64;
         let va = super::memory::HalpMapPhysicalMemory64(pa, 1);
         if va.is_null() {
-            DbgPrint(b"[HAL] I/O APIC at %p: no address space to map it\n\0".as_ptr(), phys as usize as *const u8);
+            DbgPrint((b"[HAL] I/O APIC at %p: no address space to map it\n\0".as_ptr()).cast(), phys as usize as *const u8);
             return;
         }
         va as usize
@@ -1236,7 +1236,7 @@ unsafe fn map_io_apic(phys: u64, input_base: u32) {
     // Nothing decodes the address when all bits read back set.
     let version = io_apic_read(base, IOAPIC_VER);
     if version == 0xFFFF_FFFF {
-        DbgPrint(b"[HAL] no I/O APIC responds at %p\n\0".as_ptr(), phys as usize as *const u8);
+        DbgPrint((b"[HAL] no I/O APIC responds at %p\n\0".as_ptr()).cast(), phys as usize as *const u8);
         return;
     }
     // Bits 23:16 hold the index of the last redirection entry.
@@ -1247,7 +1247,7 @@ unsafe fn map_io_apic(phys: u64, input_base: u32) {
     IoApicCount += 1;
     HalpMaxGsi = HalpMaxGsi.max(input_base + count);
     DbgPrint(
-        b"[HAL] I/O APIC %lu at %p: GSIs %lu-%lu\n\0".as_ptr(),
+        (b"[HAL] I/O APIC %lu at %p: GSIs %lu-%lu\n\0".as_ptr()).cast(),
         (IoApicCount - 1) as ULONG,
         phys as usize as *const u8,
         input_base,
@@ -1368,7 +1368,7 @@ pub unsafe extern "system" fn HalpInitializePICs(EnableInterrupts: BOOLEAN) {
     // (LAPIC/IOAPIC/TPR, lazy IRQL, RTC system clock).  i386 only; amd64 boot
     // path is unchanged.
     #[cfg(target_arch = "x86")]
-    DbgPrint(b"[HAL] i386 APIC flavor active: LAPIC/IOAPIC/TPR, lazy-IRQL, RTC clock\n\0".as_ptr());
+    DbgPrint(b"[HAL] i386 APIC flavor active: LAPIC/IOAPIC/TPR, lazy-IRQL, RTC clock\n\0".as_ptr().cast());
 
     HalpInitializeLegacyPICs();
     ApicInitializeIOApic();

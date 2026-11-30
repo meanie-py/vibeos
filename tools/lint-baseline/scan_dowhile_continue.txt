@@ -20,6 +20,7 @@ sdk/lib/rust/kernel32-rust/src/file/filename.rs: fn GetTempFileNameW: loop ends 
 sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_case_weights: `continue` skips the while loop's trailing `len2` update
 sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_diacritic_weights: `continue` skips the while loop's trailing `len2` update
 sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_unicode_weights: `continue` skips the while loop's trailing `len2` update
+sdk/lib/rust/msxml3-rust/src/msxml3/element.rs: fn variant_from_dt: `continue` skips the while loop's trailing `len_0` update
 sdk/lib/rust/netcfgx-rust/src/netcfgx/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/ntdll-rust/src/ldr/ldrinit.rs: fn LdrpInitializeTls: `continue` skips the while loop's trailing `LdrpNumberOfTlsEntries` update
 sdk/lib/rust/ntoskrnl-rust/src/ARM3/contmem.rs: fn MiFindContiguousPages: loop ends in a do-while condition that `continue` skips

@@ -97,7 +97,7 @@ pub unsafe fn ZeroMemory(dst: *mut c_void, len: usize) {
 }
 #[inline(always)]
 pub unsafe fn CopyMemory(dst: *mut c_void, src: *const c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len)
+    core::ptr::copy(src as *const u8, dst as *mut u8, len)
 }
 
 // ================= consts bindgen cannot emit ===================================================

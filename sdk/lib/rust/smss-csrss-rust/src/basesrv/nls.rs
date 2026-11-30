@@ -3,7 +3,7 @@ use ntdll_sys::nt::*;
 // RtlCopyMemory is a memmove macro (C). Re-translate as memcpy.
 #[inline]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const core::ffi::c_void, len: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len);
 }
 
 // InitializeObjectAttributes + NtCurrentProcess are C macros, not

@@ -20,6 +20,7 @@ use ntkrnl_sys::ddk::{
 };
 
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
+use crate::inlines::{HvGetCell, HvInitialize};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -54,26 +55,8 @@ extern "C" {
 }
 
 extern "system" {
-    fn HvInitialize(
-        RegistryHive: PHHIVE,
-        OperationType: u32,
-        HiveFlags: u32,
-        FileType: u32,
-        HiveData: *mut core::ffi::c_void,
-        Allocate: *mut core::ffi::c_void,
-        Free: *mut core::ffi::c_void,
-        SetSize: *mut core::ffi::c_void,
-        Write: *mut core::ffi::c_void,
-        Read: *mut core::ffi::c_void,
-        Flush: *mut core::ffi::c_void,
-        Cluster: u32,
-        FileName: PCUNICODE_STRING,
-    ) -> i32;
     fn HvMarkCellDirty(Hive: PHHIVE, Cell: HCELL_INDEX, Unpin: u8) -> u8;
     fn HvFree(Hive: PHHIVE);
-}
-extern "C" {
-    fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> *mut core::ffi::c_void;
 }
 
 #[inline(always)]

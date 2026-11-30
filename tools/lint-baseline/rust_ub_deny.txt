@@ -1,0 +1,6 @@
+# rust_ub_deny baseline: PRE-EXISTING denied-lint sites, per arch, by (path, lint) count.
+# Owed, not accepted: the gate fails when any (arch, path, lint) count rises above this.
+# Seeded 2026-11-29 when the deny gate first saw store-served bodies (the artifact store
+# publishes their rustc diagnostics). Regenerate one arch with
+#   ./vibeos-cli lint --arch <arch> --rules rust_ub_deny --update-baseline
+# which rewrites only that arch's lines.

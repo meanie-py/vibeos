@@ -9185,7 +9185,7 @@ mod path_wave {
 
     #[inline]
     unsafe fn RtlCopyMemory(d: PVOID, s: *const core::ffi::c_void, len: usize) {
-        core::ptr::copy_nonoverlapping(s as *const u8, d as *mut u8, len);
+        core::ptr::copy(s as *const u8, d as *mut u8, len);
     }
     #[inline]
     unsafe fn RtlZeroMemory(d: PVOID, len: usize) {

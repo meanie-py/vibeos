@@ -2119,3 +2119,23 @@ def test_an_exclusion_only_some_tus_define_stays_out_of_the_island():
     both = ["#define WIN32_LEAN_AND_MEAN", '#include "shlwapi.h"']
     assert partial_exclusions([ordinal, url]) == {"NO_SHLWAPI_PATH"}
     assert partial_exclusions([both, both]) == set()
+
+
+def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
+    # shlwapi_autocomp: target_compile_definitions(... $<TARGET_PROPERTY:shlwapi_shims,
+    # COMPILE_DEFINITIONS>) reached gen_driver_types.sh literally and broke the script.
+    from rustconv.profile_derive import parse_cmakelists
+
+    mod = tmp_path / "dll" / "m"
+    mod.mkdir(parents=True)
+    (mod / "a.cpp").write_text("")
+    (mod / "b.c").write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        "add_library(m_a OBJECT a.cpp)\n"
+        "target_compile_definitions(m_a PRIVATE $<TARGET_PROPERTY:m_b,COMPILE_DEFINITIONS>)\n"
+        "add_library(m_b OBJECT b.c)\n"
+        "target_compile_definitions(m_b PRIVATE UNICODE _UNICODE)\n"
+    )
+    m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
+    assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
+    assert not any("TARGET_PROPERTY" in d for d in m.definitions)

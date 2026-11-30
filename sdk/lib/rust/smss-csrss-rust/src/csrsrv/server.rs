@@ -23,6 +23,10 @@ static mut CsrSrvSharedSection: HANDLE = core::ptr::null_mut();
 // directly (system-ABI fn-ptr -> stdcall-ABI Option<fn-ptr>; same
 // size + ABI on i386, const-safe — no ptr->int cast).
 type SrvFn = unsafe extern "system" fn(PCSR_API_MESSAGE, *mut CSR_REPLY_CODE) -> NTSTATUS;
+// server.c: `#if (NTDDI_VERSION < NTDDI_WS03)` IdentifyAlertableThread/SetPriorityClass
+// `#else` CsrSrvUnusedFunction, valid FALSE. We build WS03 (feature ntddi_ws03, default on);
+// the cfgs used to say `ws03`, a feature that does not exist, so the legacy APIs were live.
+#[cfg(not(feature = "ntddi_ws03"))]
 static CsrServerApiDispatchTable: [PCSR_API_ROUTINE; 5] = unsafe {
     [
         core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvClientConnect),
@@ -32,17 +36,35 @@ static CsrServerApiDispatchTable: [PCSR_API_ROUTINE; 5] = unsafe {
         core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvSetPriorityClass),
     ]
 };
+#[cfg(feature = "ntddi_ws03")]
+static CsrServerApiDispatchTable: [PCSR_API_ROUTINE; 5] = unsafe {
+    [
+        core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvClientConnect),
+        core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvUnusedFunction),
+        core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvUnusedFunction),
+        core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvUnusedFunction),
+        core::mem::transmute::<SrvFn, PCSR_API_ROUTINE>(CsrSrvUnusedFunction),
+    ]
+};
 
+#[cfg(not(feature = "ntddi_ws03"))]
 static CsrServerApiServerValidTable: [BOOLEAN; 5] = [1, 0, 0, 1, 1];
+#[cfg(feature = "ntddi_ws03")]
+static CsrServerApiServerValidTable: [BOOLEAN; 5] = [1, 0, 0, 0, 0];
 
+// A static of raw pointers is not Sync; the table is read-only, never shared mutably.
 #[cfg(feature = "csr_dbg")]
-static CSR_SERVER_API_NAME_TABLE: [*const i8; 5] = [
+struct ApiNameTable([*const i8; 5]);
+#[cfg(feature = "csr_dbg")]
+unsafe impl Sync for ApiNameTable {}
+#[cfg(feature = "csr_dbg")]
+static CSR_SERVER_API_NAME_TABLE: ApiNameTable = ApiNameTable([
     b"ClientConnect\0".as_ptr() as *const i8,
     b"ThreadConnect\0".as_ptr() as *const i8,
     b"ProfileControl\0".as_ptr() as *const i8,
     b"IdentifyAlertableThread\0".as_ptr() as *const i8,
     b"SetPriorityClass\0".as_ptr() as *const i8,
-];
+]);
 
 #[no_mangle]
 pub unsafe extern "system" fn CsrServerDllInitialization(
@@ -54,7 +76,7 @@ pub unsafe extern "system" fn CsrServerDllInitialization(
     (*LoadedServerDll).ValidTable = CsrServerApiServerValidTable.as_ptr() as *mut BOOLEAN;
     #[cfg(feature = "csr_dbg")]
     {
-        (*LoadedServerDll).NameTable = CSR_SERVER_API_NAME_TABLE.as_ptr() as *mut *mut i8;
+        (*LoadedServerDll).NameTable = CSR_SERVER_API_NAME_TABLE.0.as_ptr() as *mut *mut i8;
     }
     (*LoadedServerDll).SizeOfProcessData = 0;
     (*LoadedServerDll).ConnectCallback = None;
@@ -523,7 +545,7 @@ pub unsafe extern "system" fn CsrSrvAttachSharedSection(
     STATUS_SUCCESS
 }
 
-#[cfg(not(feature = "ws03"))]
+#[cfg(not(feature = "ntddi_ws03"))]
 #[no_mangle]
 pub unsafe extern "system" fn CsrSrvIdentifyAlertableThread(
     _ApiMessage: PCSR_API_MESSAGE,
@@ -536,7 +558,7 @@ pub unsafe extern "system" fn CsrSrvIdentifyAlertableThread(
     STATUS_SUCCESS
 }
 
-#[cfg(not(feature = "ws03"))]
+#[cfg(not(feature = "ntddi_ws03"))]
 #[no_mangle]
 pub unsafe extern "system" fn CsrSrvSetPriorityClass(
     _ApiMessage: PCSR_API_MESSAGE,

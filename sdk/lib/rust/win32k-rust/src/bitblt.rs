@@ -69,7 +69,7 @@ unsafe fn GetBValue(rgb: u32) -> u32 { (rgb >> 16) & 0xFF }
 unsafe fn RGB(r: u32, g: u32, b: u32) -> u32 { (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16) }
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut core::ffi::c_void, src: *const core::ffi::c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n);
+    core::ptr::copy(src as *const u8, dst as *mut u8, n);
 }
 // C macro from win32ss/gdi/dib/dib.h:136:
 //   #define DIB_GetSource(SourceSurf,sx,sy,ColorTranslation) \

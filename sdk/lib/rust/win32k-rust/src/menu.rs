@@ -88,7 +88,7 @@ unsafe fn GetW32ProcessInfo() -> PPROCESSINFO {
 // RtlCopyMemory / RtlZeroMemory — compiler intrinsics.
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: PVOID, src: *const c_void, len: SIZE_T) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len as usize);
+    core::ptr::copy(src as *const u8, dst as *mut u8, len as usize);
 }
 #[inline(always)]
 unsafe fn RtlZeroMemory(dst: PVOID, len: SIZE_T) {

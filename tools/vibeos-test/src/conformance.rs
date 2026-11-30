@@ -1254,6 +1254,58 @@ mod tests {
         r
     }
     #[test]
+    fn exresource_tolerates_only_its_documented_10ms_sites_and_bounded_stays_strict() {
+        // batch 236's gate: conformance:amd64 failed once on ExResource.c:480 (873/1) while
+        // ExResourceBounded, the settled copy, passed 874/0 in the same boot.
+        let failing = |name: &str, site: &str, pass: u64| {
+            let mut r = ok(name, pass, 1);
+            r.asserts.insert(site.into());
+            r
+        };
+        for text in [
+            include_str!("../../conformance-baseline/amd64/kmtest.txt"),
+            include_str!("../../conformance-baseline/amd64/kmtest-smp2.txt"),
+            include_str!("../../conformance-baseline/i386/kmtest.txt"),
+            include_str!("../../conformance-baseline/i386/kmtest-smp2.txt"),
+            include_str!("../../conformance-baseline/arm64/kmtest.txt"),
+            include_str!("../../conformance-baseline/arm64/kmtest-smp2.txt"),
+        ] {
+            let base = load_baseline_text(text).unwrap();
+            // compare() also reports every baseline row this one-row result never launched
+            let compare = |r: &[TestResult], base: &Value, o: Option<&[Value]>| {
+                compare(r, base, o).map(|v| {
+                    v.into_iter()
+                        .filter(|x| !x.ends_with("never launched"))
+                        .collect::<Vec<_>>()
+                })
+            };
+            for site in ["ExResource.c:480", "ExResource.c:518", "ExResource.c:620"] {
+                let r = compare(&[failing("ExResource", site, 873)], &base, None).unwrap();
+                assert!(r.is_empty(), "{site}: {r:?}");
+                let r = compare(&[failing("ExResourceBounded", site, 873)], &base, None).unwrap();
+                assert!(
+                    !r.is_empty(),
+                    "ExResourceBounded must stay strict at {site}"
+                );
+            }
+            assert!(compare(&[ok("ExResource", 874, 0)], &base, None)
+                .unwrap()
+                .is_empty());
+            let new = compare(
+                &[failing("ExResource", "ExResource.c:441", 873)],
+                &base,
+                None,
+            )
+            .unwrap();
+            assert!(
+                new.iter().any(|r| r.contains("NEW failing assertion")),
+                "{new:?}"
+            );
+            let low = compare(&[ok("ExResource", 869, 0)], &base, None).unwrap();
+            assert!(low.iter().any(|r| r.contains("dropped")), "{low:?}");
+        }
+    }
+    #[test]
     fn a_count_varies_row_skips_the_pass_floor_but_must_run_and_not_fail() {
         let text = "MmMdl OK pass=724 fail=0 skip=0\n    count-varies: MmAllocatePagesForMdl-until-exhausted\nB OK pass=5 fail=0 skip=0\n";
         let base = load_baseline_text(text).unwrap();

@@ -30,6 +30,7 @@ use ntkrnl_sys::ddk::{
 use core::ffi::c_void;
 
 use ntkrnl_sys::opaque_ptr;
+use crate::inlines::{HvGetCell, HvReleaseCell};
 // Type alias: bindgen renames the hash-table entry struct, but the C source
 // uses an internal alias `CmpHashTableEntry` for the same type.
 pub type CmpHashTableEntry = CM_KEY_HASH_TABLE_ENTRY;
@@ -66,8 +67,6 @@ extern "C" {
     pub fn CmpAcquireNcbLockExclusiveByKey(ConvKey: ULONG);
     pub fn CmpReleaseNcbLockByKey(ConvKey: ULONG);
     pub fn CmpIsKcbLockedExclusive(Kcb: PCM_KEY_CONTROL_BLOCK) -> BOOLEAN;
-    pub fn HvGetCell(Hive: PHHIVE, Cell: HCELL_INDEX) -> *mut core::ffi::c_void;
-    pub fn HvReleaseCell(Hive: PHHIVE, Cell: HCELL_INDEX);
 }
 
 // FIELD_OFFSET — emulate the C macro using core::mem::offset_of! values.

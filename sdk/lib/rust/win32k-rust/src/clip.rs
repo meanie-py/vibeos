@@ -9,7 +9,7 @@ extern "C" {
 // for byte-count copies. Keeping the function declaration here for parity with
 // other GDI eng files that pull the kernel symbol.
 unsafe fn RtlCopyMemory(dst: *mut c_void, src: *const c_void, n: usize) {
-    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, n);
+    core::ptr::copy(src as *const u8, dst as *mut u8, n);
 }
 
 // ---- file-scope preamble (translated) ----

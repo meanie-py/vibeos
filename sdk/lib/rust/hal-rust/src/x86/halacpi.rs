@@ -98,6 +98,7 @@ use ntkrnl_sys::hal_ddk::_CM_SHARE_DISPOSITION_CmResourceShareShared as CmResour
 use ntkrnl_sys::hal_ddk::_MEMORY_CACHING_TYPE_MmNonCached as MmNonCached;
 use ntkrnl_sys::hal_ddk::_POOL_TYPE_NonPagedPool as NonPagedPool;
 use ntkrnl_sys::hal_ddk::_POOL_TYPE_PagedPool as PagedPool;
+use ntkrnl_sys::driver_ddk::{DbgPrint};
 // LIST_ENTRY helpers — `ntkrnl_sys::base` and `hal_ddk` ship the same
 // underlying struct under different module paths. Wrap the base helpers to
 // take `*mut hal_ddk::LIST_ENTRY` for ergonomics in this file.
@@ -1240,9 +1241,6 @@ pub unsafe extern "system" fn HalpSetupAcpiPhase0(
     STATUS_SUCCESS
 }
 
-unsafe extern "C" {
-    fn DbgPrint(Format: PCSTR, ...) -> ULONG;
-}
 // HalAddressToPte = MiAddressToPte (FORCEINLINE in halp.h → internal/
 // {amd64,i386}/mm.h). Arch-split self-map math, matching the established
 // in-tree convention (cf. hal-rust/src/x86/memory.rs + bios.rs):
