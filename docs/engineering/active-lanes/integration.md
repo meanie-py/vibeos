@@ -36,8 +36,10 @@ request and tell it to merge master.
 
 ## RESUME HERE (fleet park, 2026-11-29)
 
-Parked clean after batches 207-239 (2026-11-28/29). **Master is `f13b571851e`**. Its last full gate
-was green on every stage of all 3 arches: `/tmp/vibeos-cli/20261129-174022-AFubDX-gate-i386+amd64+arm64`.
+Parked clean after batches 207-242 (2026-11-28/29). **Master is `edaf6eb1256`**. Its last full gate
+was green on every stage of all 3 arches: `/tmp/vibeos-cli/20261129-203144-LKSi8X-gate-i386+amd64+arm64`.
+That was batch 242, research's HANDLE_LIST + PARENT_PROCESS change, gated after the park on
+control-plane's word because the host was idle.
 /tmp does not survive a reboot, so re-gate master if you need a fresh artifact. The park batch, 239,
 was conformance's store-published diagnostics plus the `rust_ub_deny` ratchet, seeded empty. It
 changes the artifact executor, so every lane's first build next weekend misses the store once; that
