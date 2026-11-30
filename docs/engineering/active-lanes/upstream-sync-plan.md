@@ -66,13 +66,17 @@ then `./vibeos-cli smoke --arch i386 --payload k32winetest`; result in
   merge's refreshed dead C is the new Phase 4 queue; the standing queue
   (upstream-sync-phase4-review-queue.md, 194 TUs + the 63 B1 deleted files) has no per-file
   progress marks, so add them as you review.
-- locale.c:7064: GetThreadPreferredUILanguages(0, ...) with a short buffer; Windows reports
-  the ID-form size (6) where we report the name form (7). Wine marks it todo_wine too; no
-  evidence in the tree for what Windows does with flags 0 here. Needs a Windows trace: the
-  probe is tools/payloads/hostapps/uilang.c (every flag set: size query, the list, the
-  size reported for short buffers). Run it on winref (research's go first: one VM at a time;
-  winref was being reinstalled 2026-11-29), save the output as uilang.win11.txt, and the
-  same exe runs in our guest through the hostapps payload (amd64).
+- locale.c:7064: ROOT-CAUSED by the Windows trace (winref
+  20261129-192654-onGnqL-winref-run-x64; research commits it as
+  tools/payloads/hostapps/uilang.win11.txt). Windows 11's THREAD list has two entries, the
+  locale and its neutral parent: `en-US|en||` (names, 10 units; flags 0 is the name form)
+  and `0409|0009||` (IDs, 11). The USER list is only `en-US||` (7) / `0409||` (6). A short
+  buffer always gets the full required size back. So the test's flags-0 short call returns
+  10 == size_id - 1 and passes; ours has no neutral entry (7 vs size_id 6) and fails. Fix:
+  GetThreadPreferredUILanguages (kernel32-vista-rust vista.rs, write_ui_language_list) adds
+  the neutral parent after each language when building the thread list (fallback merged),
+  not the user list. About an hour; uilang.exe on our amd64 hostapps payload should then
+  match the .win11.txt line for line.
 - IsValidNLSVersion is implemented (Wine's) but exported only at -version=0xA00+, so the
   5.2 payload skips it (and GetNLSVersionEx's half of test_GetNLSVersion); grade it at a
   0x600+ build. GetNLSVersion(Ex) now reports sortdefault.nls's NLSVERSION 0x00060305 and
