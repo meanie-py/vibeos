@@ -15,11 +15,9 @@ from live in the docs below; this file holds only the lane's state.
 
 **State:** everything is landed or in this branch's last merge. Landed this weekend:
 `3a084207574` (PARENT_PROCESS, ppid probe, never-expiring winref password), `5f0d58e21d3`
-(`winref install` refuses a busy host), `1cb50e1c7e8` (cdfs/fastfat DBCS macros). NOT yet
-landed: PARENT_PROCESS combined with HANDLE_LIST plus the three Windows columns (fsaudit-2
-`edaf6eb1256` and this docs commit), sent to the integrator after the fleet parked at batch
-239, so it is held as next weekend's first batch unless control-plane said otherwise. First
-thing next session: `./vibeos-cli land-status --tip <fsaudit-2 tip>`, and resend if NOT LANDED.
+(`winref install` refuses a busy host), `1cb50e1c7e8` (cdfs/fastfat DBCS macros), and
+`edaf6eb1256` (PARENT_PROCESS combined with HANDLE_LIST, the three Windows columns; batch 242,
+cold 3-arch gate `20261129-203144-LKSi8X` green). Nothing unlanded.
 
 **winref is up again** (down 2026-11-22..29: the autologon password expired). The base was
 reinstalled on a quiet host; a reinstall at load ~25 came out broken. winref.md has the record.
