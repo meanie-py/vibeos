@@ -11,41 +11,33 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-11-29)
+## RESUME HERE (2026-11-29, evening)
 
-**State:** everything through 2026-11-22 is landed (`6f395eed157`, `4804d979d88`,
-`2ea58ab9976`, `b895e8fddbf`, `09657ac1b49`, `d1233231e29` HANDLE_LIST).
+**State:** everything is landed or in this branch's last merge. Landed this weekend:
+`3a084207574` (PARENT_PROCESS, ppid probe, never-expiring winref password), `5f0d58e21d3`
+(`winref install` refuses a busy host), `1cb50e1c7e8` (cdfs/fastfat DBCS macros). Last merge:
+PARENT_PROCESS combined with HANDLE_LIST, and the three Windows columns.
 
-**winref is DOWN since 2026-11-22:** the autologon password expired 42 days after install,
-so every run hangs at the logon screen (the three "timeouts under load" on 2026-11-22 were
-this). setup/maint now make it never expire, but the stuck base could not be repaired and a
-reinstall on 2026-11-29 failed (autologon rejected, then a 0x3B bugcheck at first logon).
-winref.md's table has the evidence. Every `*.win11.txt` below is owed until winref works.
+**winref is up again** (down 2026-11-22..29: the autologon password expired). The base was
+reinstalled on a quiet host; a reinstall at load ~25 came out broken. winref.md has the record.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
-kernel32 enforces Windows' ERROR_INVALID_PARAMETER cases and stages the list on the creating
-thread through a private NtSetInformationThread class (`0x56420001`, defined in both
-crates). ob-rust resolves the list to parent handle-table entries, and ObpDuplicateHandleCallback
-inherits only those. The hostapps `inhlist` probe grades it against `inhlist.win11.txt`.
+kernel32 checks bInheritHandles and stages `[parent, handles...]` on the creating thread
+through a private NtSetInformationThread class (`0x56420001`, defined in both crates). ob-rust
+references the parent (PROCESS_CREATE_PROCESS), resolves the handles in ITS table, refuses
+invalid / non-inheritable / repeated ones with STATUS_INVALID_PARAMETER, and
+ObpDuplicateHandleCallback inherits only those when ObInitProcess inherits from that parent.
+
+**Graded against Windows 11** (winref `20261129-192654-onGnqL`): `inhlist` and `ppid` match on
+every `same=` (identity) value and every error code (hostapps `20261129-195501-gKGqRe`). Only
+`open=` differs, where our and Windows' allocators reuse a value for an unrelated handle.
+`uilang.win11.txt` is upstream-sync's (its root cause is in their RESUME HERE).
 
 **Next, in order:**
-0. `inhlist` now has an identity column (`same=`: the events are named and the child reads
-   each handle's object name). Ours, hostapps `20261128-205651-GDYHGp`: under `list {A}` only
-   A is same=1; B and C read open but same=0 (the child's own handles). Owed: the Windows
-   `same=` column; `inhlist.win11.txt` still holds the pre-`same=` lines.
-1. `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is applied: kernel32 passes the handle to
-   NtCreateProcessEx, so the child records it as parent, inherits ITS inheritable handles and
-   a handle without PROCESS_CREATE_PROCESS fails with 5 (hostapps `20261129-014115-o8Wqku`,
-   probe `ppid.c`). Owed: `ppid.win11.txt`, and PARENT_PROCESS combined with HANDLE_LIST. Our
-   list is validated and resolved in the CALLER's table (list {Hi} fails 87; list {Pi}
-   filters nothing). Expected from the Windows design, unmeasured: the kernel validates and
-   resolves it in the parent's table. If so, stage the parent with the list and move the
-   duplicate/inheritable checks into ObVibeStageInheritList.
-2. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
+0. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
    soak with the hostapps payload, where it was seen.
-3. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
-4. Done 2026-11-29: the cdfs FsRtlIsLeadDbcsCharacter stand-in and fastfat's SBCS-only
-   RtlOemStringToCountedUnicodeSize now follow the DDK macros. Untested on a DBCS code page.
+1. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
+2. The cdfs/fastfat DBCS macro fixes (`1cb50e1c7e8`) are untested on a DBCS code page.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for
 control-plane's prune.

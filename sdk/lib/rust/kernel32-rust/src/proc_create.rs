@@ -378,14 +378,19 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     /* PROC_THREAD_ATTRIBUTE_PARENT_PROCESS: the kernel creates the process as that
      * process's child. NtCreateProcessEx references the handle for PROCESS_CREATE_PROCESS,
      * records it as InheritedFromUniqueProcessId, takes its token, and inherits ITS
-     * inheritable handles (probe tools/payloads/hostapps/ppid.c; its Windows column is owed
-     * while winref is down). Combined with HANDLE_LIST the list is still checked against
-     * this process's handles, not the parent's: unmeasured on Windows. */
+     * inheritable handles (tools/payloads/hostapps/ppid.win11.txt). A HANDLE_LIST then
+     * names handles in that parent's table (below). */
     let ParentProcess: HANDLE = crate::client::vista_ex::parent_process_of(AttributeList)
         .unwrap_or(NtCurrentProcess());
     if let Some((handles, count)) = HandleList {
+        /* With a PARENT_PROCESS the list names handles in the PARENT's table (Windows 11:
+         * one of its inheritable handles is accepted, a value valid only here fails with 87;
+         * ppid.win11.txt), which only the kernel can read: ob-rust inherit_list.rs resolves
+         * and validates the staged list there, in every case. The checks below repeat it for
+         * a list read in this process, failing before any work is done. */
         let mut ok = bInheritHandles != 0;
-        for i in 0..count {
+        let local = ParentProcess == NtCurrentProcess();
+        for i in 0..if local { count } else { 0 } {
             let h = *handles.add(i);
             let mut flags: DWORD = 0;
             if !ok
@@ -1787,14 +1792,25 @@ pub unsafe extern "system" fn CreateProcessInternalW(
 
             /* PROC_THREAD_ATTRIBUTE_HANDLE_LIST: stage it on this thread for the kernel's
              * handle inheritance (ob-rust inherit_list.rs), and clear it right after. */
+            /* The staged buffer is the parent the list is read in, then the list. */
             let StagedHandleList = match HandleList {
                 Some((handles, count)) if bInheritHandles != 0 => {
+                    let Size = (count + 1) * core::mem::size_of::<HANDLE>();
+                    let Staged = RtlAllocateHeap(RtlGetProcessHeap(), 0, Size as SIZE_T) as *mut HANDLE;
+                    if Staged.is_null() {
+                        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+                        Result = FALSE;
+                        break 'quickie;
+                    }
+                    *Staged = ParentProcess;
+                    core::ptr::copy_nonoverlapping(handles, Staged.add(1), count);
                     Status = NtSetInformationThread(
                         NtCurrentThread(),
                         VIBE_THREAD_INHERIT_HANDLE_LIST_CLASS as THREADINFOCLASS,
-                        handles as PVOID,
-                        (count * core::mem::size_of::<HANDLE>()) as ULONG,
+                        Staged as PVOID,
+                        Size as ULONG,
                     );
+                    RtlFreeHeap(RtlGetProcessHeap(), 0, Staged as PVOID);
                     if !NT_SUCCESS(Status) {
                         BaseSetLastNTError(Status);
                         Result = FALSE;

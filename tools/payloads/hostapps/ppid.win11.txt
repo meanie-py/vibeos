@@ -1,0 +1,24 @@
+# ppid on Windows 11 (winref 20261129-192654-onGnqL-winref-run-x64).
+no attribute, inherit:
+  child parent=P
+  child Hi open=1 same=0
+  child Hn open=0 same=0
+  child Pi open=1 same=1
+parent H, inherit:
+  child parent=H
+  child Hi open=1 same=1
+  child Hn open=0 same=0
+  child Pi open=0 same=0
+parent H, no inherit:
+  child parent=H
+  child Hi open=0 same=0
+  child Hn open=0 same=0
+  child Pi open=0 same=0
+parent H (query-limited handle), inherit: CreateProcess err=5
+parent H, inherit, list {Hi}:
+  child parent=H
+  child Hi open=1 same=1
+  child Hn open=0 same=0
+  child Pi open=0 same=0
+parent H, inherit, list {Pi}: CreateProcess err=87
+ppid done

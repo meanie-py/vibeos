@@ -38,7 +38,7 @@ multi-edition ISO, unactivated (the generic Pro install key selects the edition)
 | VM sat at the desktop after setup | `Stop-Computer` from FirstLogonCommands came back as a RESTART; the launcher presses the ACPI power button once the guest prints its finish line |
 | Runner never fired | task XML in `System32\Tasks` but unknown to Task Scheduler; setup and maint now verify `Get-ScheduledTask`. Not a battery issue: Windows reports line=Online |
 | 20 GB snapshot copy: `ENOMEM` | DrvFS `sendfile`; copies go through Windows `Copy-Item` |
-| From 2026-11-22 every run stopped at "Your password has expired and must be changed" and timed out (first blamed on host load) | Windows' default 42-day maximum password age, counted from install. `setup.ps1` and `maint-runner.ps1` now make it never expire. A base already stuck cannot be fixed in place: the change-password form answered over QMP said "Access is denied" (same or new password), `-rtc base=` before the expiry still prompted, and hard-killed boots left NTFS too dirty for an offline SAM edit. **Still broken (2026-11-29):** a reinstall of the same ISO (`install --force`, then `--resume`, 5 h under TCG) got through OOBE, but the first autologon said "The user name or password is incorrect" (Panther: account created, password set); typing the password over QMP logged on and Windows then bugchecked, SYSTEM_SERVICE_EXCEPTION (0x3B), stuck at "80% complete" for 2.5 h. Same QEMU binary (2026-05-01) as the October install that worked. The partial install is `install.qcow2`; the October base is unchanged. Config diffed against October (argv, OVMF bytes, ISO, unattend): identical; the partial install also failed its first logon under WHPX, so the IMAGE is bad. Only difference: user OOBE exited early (CloudExperienceHostBroker `Exit [1]` vs October's taskhostw `[2]` after events 101-103), at host load ~25. So `winref install` now refuses when the 5-min load is above a third of the CPUs (`--allow-busy` overrides with a loud warning) and records `host_load_start/max/mean` in its summary, to confirm or kill the load theory |
+| From 2026-11-22 every run stopped at "Your password has expired and must be changed" and timed out (first blamed on host load) | Windows' default 42-day maximum password age, counted from install. `setup.ps1` and `maint-runner.ps1` now make it never expire. A base already stuck cannot be fixed in place: the change-password form answered over QMP said "Access is denied" (same or new password), `-rtc base=` before the expiry still prompted, and hard-killed boots left NTFS too dirty for an offline SAM edit. **Fixed 2026-11-29, by a reinstall on a quiet host:** a reinstall of the same ISO at load ~25 (5 h under TCG) got through OOBE but the first autologon said "The user name or password is incorrect", and typing the password over QMP logged on into a 0x3B bugcheck (TCG) or straight back to the lock screen (WHPX), so that image was bad, not the accelerator. Its launch argv, OVMF bytes, ISO and unattend were identical to October's; the one difference was user OOBE exiting early (Panther: CloudExperienceHostBroker `Exit [1]`, where October ran events 101-103 and exited `[2]`). The same install at load mean 0.1 (`20261129-180221-tdra9H`) took 84 min, autologon worked and setup.ps1 ran to `done`. Load is the likely cause, not proven. `winref install` now refuses a 5-min load above a third of the CPUs (`--allow-busy` overrides, loudly) and records `host_load_start/max/mean` so the next install can confirm or kill it |
 
 ## What the first payload found
 
@@ -145,23 +145,26 @@ code (0x139's first parameter is which check failed), and the base boots with
 Without them, three bugchecks in one run left Windows in Automatic Repair, waiting for a
 key press until the run's timeout.
 
-## State on disk (2026-10-12, evening)
+## State on disk (2026-11-29)
 
 `D:\vibeos-winref\` (Windows path; `/mnt/d/vibeos-winref` from WSL):
 
 | Item | What |
 |---|---|
-| `base.qcow2` + `base-vars.fd` | the live base = `runner-v4`: `runner-v3` plus recovery off (a crash reboots into the runner, never Automatic Repair) |
-| `snapshots/runner-v4` | = current base |
-| `snapshots/post-install` | pristine result of the install (runner task NOT registered: needs `maint`) |
-| `snapshots/runner-v2` | task re-registered, old runner (runs off the CD) |
-| `snapshots/runner-v3` | payloads from `C:\winref\payload`, recovery still on |
-| `logs/<ts>/` | `winref logs` extractions |
+| `base.qcow2` + `base-vars.fd` | the live base: installed 2026-11-29 19:25 (`state.json`). setup.ps1 registers the runner task (`known=True`) and makes the password never expire, so no `maint` is needed after an install |
+| `snapshots/post-install` | = the current base, as installed |
+| `snapshots/post-install-2026-10-11`, `runner-v2..v4` | the October image. Its password has expired, so it cannot log on; kept only because nothing needed the space |
+| `logs/<ts>/` | `winref logs` extractions, including the failed 2026-11-29 install's Panther logs |
+
+**Deleted 2026-11-29 (the user approved):** the October live base, replaced by the reinstall,
+and the partial `install.qcow2` from the failed load-~25 install.
 
 Unactivated retail Pro (public multi-edition ISO, generic install key): no licence expiry to
-plan around, unlike an evaluation image (the ACCOUNT password did expire; see the table above). A reinstall is `winref install --iso <iso>` (~2 h, TCG).
-Last green payload: `winref run` of kernel32 `sync`/`version` + ntdll `rtl`, run
-`20261011-211134-zx72269t-winref-run-x64` (0 failures, 1m26s, WHPX).
+plan around, unlike an evaluation image (the ACCOUNT password did expire; see the table above).
+A reinstall is `winref install --iso <iso> --force` (84 min under TCG on a quiet host).
+Defender exclusions fail on this image (`0x800106ba`, setup.ps1 reports it and carries on).
+Last green payload: `winref run` of hostapps `inhlist`, `ppid` and `uilang`, run
+`20261129-192654-onGnqL-winref-run-x64` (no keys typed: the runner ran from autologon).
 
 ## Owed
 

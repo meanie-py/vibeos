@@ -118,7 +118,7 @@ const ObInheritHandle: OB_OPEN_REASON = _OB_OPEN_REASON_ObInheritHandle;
 #[no_mangle]
 pub static mut ObpKernelHandleTable: PHANDLE_TABLE = core::ptr::null_mut();
 
-unsafe fn ObReferenceProcessHandleTable(process: PEPROCESS) -> PHANDLE_TABLE {
+pub(crate) unsafe fn ObReferenceProcessHandleTable(process: PEPROCESS) -> PHANDLE_TABLE {
     let process = process as *mut _EPROCESS;
     let mut handle_table = core::ptr::null_mut();
 
@@ -132,7 +132,7 @@ unsafe fn ObReferenceProcessHandleTable(process: PEPROCESS) -> PHANDLE_TABLE {
     handle_table
 }
 
-unsafe fn ObDereferenceProcessHandleTable(process: PEPROCESS) {
+pub(crate) unsafe fn ObDereferenceProcessHandleTable(process: PEPROCESS) {
     let process = process as *mut _EPROCESS;
     ExReleaseRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect));
 }
@@ -1589,10 +1589,10 @@ pub unsafe extern "system" fn ObInitProcess(
             return STATUS_PROCESS_IS_TERMINATING;
         }
 
-        // A staged PROC_THREAD_ATTRIBUTE_HANDLE_LIST names entries of the creating process's
-        // own table, so it can only filter inheritance from that process.
-        let filtering = parent as usize == PsGetCurrentProcess() as usize
-            && crate::inherit_list::set_active(true);
+        // A staged PROC_THREAD_ATTRIBUTE_HANDLE_LIST names entries of the table it was
+        // resolved in: that of the parent this creation inherits from (the creator, or the
+        // PROC_THREAD_ATTRIBUTE_PARENT_PROCESS process).
+        let filtering = crate::inherit_list::begin(parent);
         object_table = ExDupHandleTable(
             process,
             parent_table,
@@ -1600,7 +1600,7 @@ pub unsafe extern "system" fn ObInitProcess(
             OBJ_INHERIT as _,
         );
         if filtering {
-            crate::inherit_list::set_active(false);
+            crate::inherit_list::end();
         }
     } else {
         parent_table = core::ptr::null_mut();

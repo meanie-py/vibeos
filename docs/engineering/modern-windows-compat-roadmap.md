@@ -965,9 +965,8 @@ Ruled out on the way, each by a probe measured against Windows 11:
 inherits only the listed handles, and the list's error cases match Windows 11 (hostapps
 `inhlist`, `inhlist.win11.txt`; kernel32 stages the list, ob-rust `inherit_list.rs` filters
 inheritance). `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` is applied too (2026-11-29): the child
-records the given process as parent and inherits ITS handles (hostapps `ppid`). Still owed:
-the two combined, where the list should presumably be read in the parent's handle table, and
-the Windows columns `ppid.win11.txt` and inhlist's `same=` (winref is down, see winref.md).
+records the given process as parent and inherits ITS handles, and a HANDLE_LIST given with it
+names handles in the parent's table, as on Windows 11 (hostapps `ppid`, `ppid.win11.txt`).
 
 ### Rung 2 status (2026-11-06): pages over the network
 

@@ -1,0 +1,41 @@
+# uilang on Windows 11 (winref 20261129-192654-onGnqL-winref-run-x64).
+thread flags=0x00 query: ret=1 err=3735928559 count=2 size=10
+thread flags=0x00 full: ret=1 count=2 size=10 list=en-US|en||
+thread flags=0x00 short(need-1=9): ret=0 err=122 size=10
+thread flags=0x00 short(need-2=8): ret=0 err=122 size=10
+thread flags=0x00 short(need-3=7): ret=0 err=122 size=10
+thread flags=0x04 query: ret=1 err=3735928559 count=2 size=11
+thread flags=0x04 full: ret=1 count=2 size=11 list=0409|0009||
+thread flags=0x04 short(need-1=10): ret=0 err=122 size=11
+thread flags=0x04 short(need-2=9): ret=0 err=122 size=11
+thread flags=0x04 short(need-3=8): ret=0 err=122 size=11
+thread flags=0x08 query: ret=1 err=3735928559 count=2 size=10
+thread flags=0x08 full: ret=1 count=2 size=10 list=en-US|en||
+thread flags=0x08 short(need-1=9): ret=0 err=122 size=10
+thread flags=0x08 short(need-2=8): ret=0 err=122 size=10
+thread flags=0x08 short(need-3=7): ret=0 err=122 size=10
+thread flags=0x30 query: ret=1 err=3735928559 count=2 size=10
+thread flags=0x30 full: ret=1 count=2 size=10 list=en-US|en||
+thread flags=0x30 short(need-1=9): ret=0 err=122 size=10
+thread flags=0x30 short(need-2=8): ret=0 err=122 size=10
+thread flags=0x30 short(need-3=7): ret=0 err=122 size=10
+thread flags=0x34 query: ret=1 err=3735928559 count=2 size=11
+thread flags=0x34 full: ret=1 count=2 size=11 list=0409|0009||
+thread flags=0x34 short(need-1=10): ret=0 err=122 size=11
+thread flags=0x34 short(need-2=9): ret=0 err=122 size=11
+thread flags=0x34 short(need-3=8): ret=0 err=122 size=11
+user flags=0x00 query: ret=1 err=3735928559 count=1 size=7
+user flags=0x00 full: ret=1 count=1 size=7 list=en-US||
+user flags=0x00 short(need-1=6): ret=0 err=122 size=7
+user flags=0x00 short(need-2=5): ret=0 err=122 size=7
+user flags=0x00 short(need-3=4): ret=0 err=122 size=7
+user flags=0x04 query: ret=1 err=3735928559 count=1 size=6
+user flags=0x04 full: ret=1 count=1 size=6 list=0409||
+user flags=0x04 short(need-1=5): ret=0 err=122 size=6
+user flags=0x04 short(need-2=4): ret=0 err=122 size=6
+user flags=0x04 short(need-3=3): ret=0 err=122 size=6
+user flags=0x08 query: ret=1 err=3735928559 count=1 size=7
+user flags=0x08 full: ret=1 count=1 size=7 list=en-US||
+user flags=0x08 short(need-1=6): ret=0 err=122 size=7
+user flags=0x08 short(need-2=5): ret=0 err=122 size=7
+user flags=0x08 short(need-3=4): ret=0 err=122 size=7
