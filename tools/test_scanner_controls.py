@@ -3824,6 +3824,14 @@ UNCOVERED: dict[str, str] = {
         "CERT_CHAIN_CONTEXT for a CertificateChain must be flagged, the faithful body must not, "
         "and neither must a C sizeof(var) the Rust spells as the variable's type."
     ),
+    "scan_guid_alias_vs_c": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/guid_alias_vs_c.rs: msxml3's DOMDocument_version naming "
+        "CLSID_DOMDocument in a TU that includes msxml2.h must be flagged; naming "
+        "CLSID_DOMDocument2, an #undef TU, or a crate re-export must not; and a crate "
+        "re-export used in an #undef TU must be flagged."
+    ),
     "scan_move_vs_nonoverlapping": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

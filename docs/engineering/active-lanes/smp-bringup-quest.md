@@ -40,8 +40,13 @@ msxml3 --replay-only` rebuilds the crate for $0.
   msxml3 (`BSTR *pool` vs `struct bstrpool pool`). It compares scalar/pointer WIDTHS where a
   resolved deref is involved, and flags the real pre-fix msxml3 `bstr_pool_insert`
   (54fbdbb7c35~1) at both sites. 0 new findings on the tree.
-- Owed, deferred: a per-TU GUID-alias pass for headers that `#define CLSID_X CLSID_Y`
-  (msxml2.h).
+- Done 2026-12-04: `scan_guid_alias_vs_c`. A Rust fn naming X, where its C twin's TU includes
+  a header or IDL `#define X Y` (directly or via a same-dir private header) and does not
+  `#undef X`, must name Y, unless the crate re-exports `Y as X` (the generator's `// sdk
+  alias` prelude lines). The inverse is flagged too: a crate re-export used in a TU that
+  `#undef`s X. It catches the real pre-fix msxml3 DOMDocument_version (54fbdbb7c35~1). The
+  tree is at 0 after crate re-exports were honoured; the first cut flagged 6 sites that
+  sxs/dsound/jsproxy/wscript already settle in their preludes.
 - **shlwapi's C++ tail: recommend handing it to the C++ cluster lane.** shlwapi's port
   state has no `.cpp` TUs (derive left them out). The 5 files (3.6K lines, ATL
   CAutoComplete and the property bags) need a re-derive with ATL/C++ headers, in an island

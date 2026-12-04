@@ -8,6 +8,7 @@ pub mod entry_point_cc;
 pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
+pub mod guid_alias_vs_c;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -266,6 +267,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
         Box::new(assert_negated_vs_c::AssertNegatedVsC),
         Box::new(sizeof_vs_c::SizeofVsC),
+        Box::new(guid_alias_vs_c::GuidAliasVsC),
         Box::new(compare_const_vs_c::CompareConstVsC),
         Box::new(devobj_as_extension::DevobjAsExtension),
         Box::new(shared_system_time::SharedSystemTime),

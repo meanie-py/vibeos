@@ -174,6 +174,7 @@ PORTED = frozenset(
         "scan_copy_helper_nonoverlapping",
         "scan_assert_negated_vs_c",
         "scan_sizeof_vs_c",
+        "scan_guid_alias_vs_c",
         "scan_compare_const_vs_c",
         "scan_devobj_as_extension",
         "scan_shared_system_time",
