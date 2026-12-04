@@ -568,12 +568,20 @@ pub fn rewrite_text(cmake: &Path, input: &str, cell: &Cell) -> Result<String> {
         .trim_end()
         .to_owned()
         + "\n";
+    // Its own C still compiled beside the body (skiplist_test over skiplist-rust): calling it
+    // "all Rust" and "the C stays uncompiled" would be false. Generated stubs are not its C.
+    let own_c = cell.c_shims.iter().any(|c| !cell.generated.contains(c));
     let mut block = vec![
         String::new(),
         if cell.body_crate.is_empty() {
             format!(
                 "# {} is C, and cargo compiles and links it:",
                 cell.output_name
+            )
+        } else if own_c {
+            format!(
+                "# {} is its own C over {} (Rust), and cargo compiles and links it:",
+                cell.output_name, cell.body_crate
             )
         } else {
             format!(
@@ -586,7 +594,7 @@ pub fn rewrite_text(cmake: &Path, input: &str, cell: &Cell) -> Result<String> {
             cell.crate_name()
         ),
     ];
-    if !cell.body_crate.is_empty() {
+    if !cell.body_crate.is_empty() && !own_c {
         block.push("# The C stays on disk, uncompiled.".into())
     }
     if !carried.is_empty() {
@@ -596,6 +604,12 @@ pub fn rewrite_text(cmake: &Path, input: &str, cell: &Cell) -> Result<String> {
     }
     let mut extra = Vec::new();
     let shims = format!("{}_shims", cell.target);
+    // A cell built only on request keeps its shim compile out of ALL too.
+    let efa = if cell.exclude_from_all {
+        " EXCLUDE_FROM_ALL"
+    } else {
+        ""
+    };
     let mut shim_lines = Vec::new();
     let guarded = !cell.arch_shims.is_empty();
     if !cell.c_shims.is_empty() || guarded {
@@ -640,10 +654,13 @@ pub fn rewrite_text(cmake: &Path, input: &str, cell: &Cell) -> Result<String> {
                 }
             }
             block.push(format!("set({var}_TARGET)"));
-            shim_lines.push(format!("add_library({shims} OBJECT ${{{var}}})"));
+            shim_lines.push(format!("add_library({shims} OBJECT{efa} ${{{var}}})"));
             shim_lines.push(format!("set({var}_TARGET {shims})"));
         } else {
-            shim_lines.push(format!("add_library({shims} OBJECT {})", names.join(" ")));
+            shim_lines.push(format!(
+                "add_library({shims} OBJECT{efa} {})",
+                names.join(" ")
+            ));
         }
         // set_module_type(kmdfdriver) linked the wdfdriverentry INTERFACE library, whose usage
         // (the KMDF include dir and WDF defines) cdrom's sources compiled with; the cell drops
@@ -851,6 +868,9 @@ pub fn rewrite_text(cmake: &Path, input: &str, cell: &Cell) -> Result<String> {
     }
     if cell.no_cab {
         call.push("    NO_CAB".into())
+    }
+    if cell.exclude_from_all {
+        call.push("    EXCLUDE_FROM_ALL".into())
     }
     if !pefixup.is_empty() {
         call.push(format!("    PEFIXUP {}", pefixup.join(" ")));

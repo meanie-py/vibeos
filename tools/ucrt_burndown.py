@@ -46,15 +46,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from verify_ucrtbase_cohab import (  # noqa: E402
     OURS_REFERENCE,
+    _cell_own_objects,
     _nm_defined,
     _spec_exports,
+    _ucrt_archive,
 )
 
 SPEC = REPO / "dll" / "win32" / "ucrtbase" / "ucrtbase.spec"
 UCRT_OBJ_DIR = Path("sdk/lib/ucrt/CMakeFiles/ucrt.dir")
-#: ucrtbase's own TUs, and the Rust archive, which live outside OURS_REFERENCE.
-OWN_OBJ_DIR = Path("dll/win32/ucrtbase/CMakeFiles/ucrtbase.dir")
-RUST_ARCHIVE = Path("dll/win32/ucrtbase/libcrt_shared_cargo.a")
 
 
 def _undecorate(name: str) -> str:
@@ -86,9 +85,12 @@ def classify(arch: str) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     ours_paths: list[Path] = []
     for rel in OURS_REFERENCE.values():
         ours_paths += sorted((build / rel).rglob("*.obj"))
-    ours_paths += sorted((build / OWN_OBJ_DIR).rglob("*.obj"))
-    if (build / RUST_ARCHIVE).is_file():
-        ours_paths.append(build / RUST_ARCHIVE)
+    # ucrtbase's own objects and its Rust archive live outside OURS_REFERENCE, in the
+    # cargo cell's OUT_DIR, named by the depfile beside ucrtbase.dll.
+    ours_paths += _cell_own_objects(build)
+    archive = _ucrt_archive(build, "")
+    if archive is not None:
+        ours_paths.append(archive)
 
     ours = _nm_defined(ours_paths)
     if ours is None:

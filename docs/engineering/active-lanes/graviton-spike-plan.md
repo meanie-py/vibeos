@@ -25,23 +25,23 @@
 > commits: summary, payload serial logs, hang CPU state). TEMP diagnostics (`[STARVE]`,
 > `[CTXWAIT]`, RQ5A stamps) stay parked on branch `graviton-diag-ctxwait` @ `a09f763602a`,
 > not for landing. Next, in order:
-> 1. **Sandbox step 12: sandboxed children CHECK `GlobalMemoryStatusEx`** (fix landed
->    2026-12-04: a thread's failed access check zeroed its PROCESS's pseudo-handle access);
->    read the next Run S, then the utility CHECK and the probe's refused `CreateDesktop`
->    ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md), step 12; step 11, the alternate
->    desktop, was fixed 2026-12-04). Steps 4-10 landed 2026-11-28/29 (master `1cb50e1c7e8`; labels and unenforced
->    mitigations are NOT enforced; ACG and strict handle checks are). Temporary diagnostics
->    that found steps 10-11 are on branch `graviton-diag-kill` (not for landing). The dhcpcsvc
->    deadlock is FIXED (netstack getsockname ABBA; 0 of 8 boots since). Owed: the access
->    check's no-write-up rule.
-> 2. netstack BUGCHECK 0xA in the TCP receive bridge (registry entry; 1 in ~20 boots).
->    Also netstack-adjacent, handed over from shell32 (2026-11-29), low priority: rtl8139
->    logs ~7,700 `Receive failed: 0x0` per ndisprobe run (arm64 and amd64; probe still
->    PASSes). A header without ROK is skipped with PacketLength 0, i.e. 4 bytes per step,
->    so ~8,192 steps is one lap of the 32 KiB ring after a single desync between
->    ReceiveOffset and the chip's write pointer; find what desyncs it (initial CAPR, or the
->    overflow path) in rtl8139-rust interrupt.rs. Repro: ndisprobe payload.yaml
->    `qemu_extra_args: "-nic user,model=rtl8139"`, VIBEOS_PAYLOAD=ndisprobe build + smoke.
+> 1. **The sandbox renders a page** (2026-12-04): Run S dumps `hello.html` with its script's
+>    output and exits 0 (run 20261204-040529-Vv1CeP). Steps 11-13 are in
+>    [chrome-sandbox-quest.md](../chrome-sandbox-quest.md). Still owed there: the
+>    probe's refused `CreateDesktop` in the services' station (step 12, "Open beside it"); the
+>    one-off start-up `CHECK(CreateAlternateDesktop)`; the access check's no-write-up rule.
+>    Next rung: a sandboxed Run S that stays green across repeats (`--repeat`), then a page
+>    over the network. Steps 4-10 landed 2026-11-28/29; labels and unenforced mitigations
+>    are NOT enforced (ACG and strict handle checks are). Temporary diagnostics that found
+>    steps 10-11 are on branch `graviton-diag-kill` (not for landing).
+>    The magenta L over "My Computer" on amd64 screenshots (2026-12-04) was not a rendering bug:
+>    the WOW64 ladder's `gui32` rung PatBlt'ed it onto the live desktop and never restored it.
+>    It now restores the pixels it drew over.
+> 2. netstack BUGCHECK 0xA in the TCP receive bridge: FIXED 2026-12-04 by ordering (cancel
+>    posted before completion; registry entry). Watch `farm` runs for a recurrence.
+>    The rtl8139 "Receive failed" flood handed over from shell32 is FIXED (2026-12-04): the
+>    driver resyncs its receive offset after an RCR write, which QEMU's model treats as a
+>    ring reset (roadmap registry, ndisprobe entry).
 > 3. RQ5A (smp-bringup's §9.56 guard): settle false positive vs. real double-link with a
 >    pre-`RemoveEntryList` neighbour check at the 9002 site; hand them a tested diff.
 > 4. The generated WOW64 struct marshallers (tools/vibeos-codegen `marshal`) SIGN-extend

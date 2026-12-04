@@ -55,6 +55,9 @@ pub struct Cell {
     pub msvcrtex: Option<String>,
     pub static_libs: BTreeMap<String, Vec<String>>,
     pub spec: Option<(String, String)>,
+    /// spec2def(... NO_DBG): reactos-link `Linker::spec2def_no_dbg`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spec_no_dbg: bool,
     pub spec_stubs: bool,
     pub c_shims: Vec<String>,
     pub rc: Option<String>,
@@ -91,6 +94,9 @@ pub struct Cell {
     pub link_order: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub no_cab: bool,
+    /// cmake's `EXCLUDE_FROM_ALL`: the cell builds only on request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclude_from_all: bool,
     #[serde(default)]
     pub kernel_kind: String,
     #[serde(default = "default_empty_object")]
@@ -119,6 +125,10 @@ pub struct Cell {
     /// (reactos-link `Linker::shell_less`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shell_less: bool,
+    /// cmake's `link_strict()`: no --allow-multiple-definition, no clang_rt builtins
+    /// (reactos-link `Linker::strict`). The CRT DLLs, each one Rust graph.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strict: bool,
     /// A module with no set_module_type (genincdata, a data DLL native-geninc reads): no
     /// link of it sets set_module_type_toolchain's 5.01 image/OS versions, so lld's
     /// defaults (image 0.0, OS 6.0) stand.
@@ -159,6 +169,7 @@ impl Default for Cell {
             msvcrtex: Default::default(),
             static_libs: Default::default(),
             spec: Default::default(),
+            spec_no_dbg: false,
             spec_stubs: Default::default(),
             c_shims: Default::default(),
             rc: Default::default(),
@@ -179,6 +190,7 @@ impl Default for Cell {
             arch_destinations: Default::default(),
             link_order: Default::default(),
             no_cab: Default::default(),
+            exclude_from_all: false,
             kernel_kind: Default::default(),
             custom_body: default_empty_object(),
             arch_shims: Default::default(),
@@ -189,6 +201,7 @@ impl Default for Cell {
             arches: Default::default(),
             body_depends: Default::default(),
             shell_less: false,
+            strict: false,
             no_module_type: false,
             stub_specs: Vec::new(),
             sibling_shims: Vec::new(),

@@ -40,7 +40,7 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
     About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
     strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
-    authorship lines, the `X:\reactos` system root. Not yet: other languages' .rc files, and the
+    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". Not yet: other languages' .rc files, and the
     boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
@@ -993,14 +993,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   select() naming the closing socket twice signalled the freed poll again (the C has the
   same loop). Fix: stop at the first match.
 
-- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
-  2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
+- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (FIXED 2026-12-04,
+  graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one vCPU; run
   20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
   `fffff8807406815c` (Param1), from smoltcp `tcp::Socket::recv_slice` called by
   netstack-rust `tditrans.rs` `bridge` (the legacy receive-IRP path, `buf` captured when
   the IRP was queued), with afd.sys `DisconnectComplete` on the same stack. Suspected: a
   queued receive whose buffer AFD released on disconnect is still filled by the bridge.
-  Resolve driver frames with `vibeos-cli sym --serial <log> netstack.sys+0x...`.
+  Cause: netstack's cancel routine completed the IRP and only then posted `Cmd::Cancel`. AFD's
+  completion routine issued the next TDI request from the same lookaside slot, so the worker
+  found the address pending again and kept the dead IRP's `(irp, buf)` receive entry. Fixed in
+  `tditrans.rs` by posting the cancel before completing (FIFO inbox). It reproduced too rarely
+  to verify by recurrence; the ordering argument is in the code. Field manual: "Bookkeeping
+  keyed by an IRP's address outlives the IRP".
 
 - **amd64 `-smp 4` Chrome payload: a CPU spins forever releasing a thread's ApcQueueLock
   (FIXED 2026-11-21, graviton lane).** 3 of 3 boots wedged right after chrome.exe spawned
@@ -1311,6 +1316,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   CPU. It is now i386-only and calls the HAL's `KfAcquireSpinLock`. Fixed 2026-11-29: cdfs's `FsRtlIsLeadDbcsCharacter` stand-in
   (always FALSE) and fastfat's `RtlOemStringToCountedUnicodeSize` (Length*2) now follow the
   DDK macros, so DBCS OEM code pages (932/936/949/950) split and size names correctly.
+  (cdfs's caller is `CdGenerate8dot3Name`, not CdIsLegalName as first written.) Checked
+  2026-12-04 by disassembly of amd64 cdfs.sys: one load through `__imp_NlsMbOemCodePageTag`
+  for the flag and one through `__imp_NlsOemLeadByteInfo` for the table pointer, indexed only
+  when the flag is set, which is ntifs.h's macro. Still untested at run time: nothing can boot
+  the guest on a DBCS OEM code page yet (`hivesys.inf` fixes OEMCP 437, and payloads can add
+  files but not hive values), although `c_932.nls` and friends are on the media. Owed: a
+  payload key that contributes a hive `.inf`, then a short-name probe on 932.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
@@ -1330,6 +1342,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   at 29-54, below `COMMIT_CHECKED_CHUNKS` (3 passes per checked chunk). The arm64 floor is 570,
   the most that race can cost (`a5f44ee4fcd`, header note). Why the order flipped is NOT
   explained; a scheduling change from the NT 10.0 client-scheduler move is the first suspect.
+  Re-measured 2026-12-04 on master (`20261204-055834-nXsBHo-conformance-arm64`): the branch's
+  order is now master's, thread 2 finishing first at 34 chunks and thread 1 at 453, pass 579
+  against the 570 floor. Thread 1's count is within 5% of October's, so commit available to
+  the test did not shrink. Which thread runs out first is the scheduler's call, not a contract
+  of the test, and the floor already prices it in: no action unless the floor is hit.
 - **i386 under `SPECIALPOOL=*` bugchecked `0x0F` SPIN_LOCK_ALREADY_OWNED in boot (FIXED
   2026-11-21, research; found 2026-10-19).** `MmDeleteSectionAssociation` freed its rmap entry
   under the PFN lock. rmap.c releases the lock first, but the Rust's lock-guard conversion had
@@ -1541,9 +1558,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
-  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
-  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
+  also logged ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not
+  empty). FIXED 2026-12-04 (graviton-spike): QEMU's model resets the receive ring on every
+  RCR write, and `NICApplyPacketFilter` rewrites RCR when ndisuio sets a filter mid-run; the
+  driver kept its own offset (chip at 0x48 with CAPR 0xFFF0, driver at 0x6E8) and walked the
+  ring. It now reloads its offset from CAPR after the write. 7,743 -> 0 on amd64. (2) FIXED 2026-11-29: ndis published an adapter
   whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
   `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
   list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
@@ -4074,8 +4093,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   handshake through the genuine backend) passes 5/5.
   Still open, in order of exposure: **adns 1.0 -> 1.7.0** (DNS parser on untrusted input;
   a re-port, the Windows port's upstream is gone), **libtirpc 0.2.1 -> 1.3.8** (RPC wire
-  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (boot
-  path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
+  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (OWNED by the CRT lane since
+  2026-12-04, `docs/engineering/freetype-2.14-plan.md`; boot path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
   undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
   sfnt/cff/type1 parsers we build). libxml2 is one minor line behind by policy (needs
   kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.

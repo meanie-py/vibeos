@@ -282,8 +282,10 @@ missing functions, 541 -> 356 import sites (-34%).
 - kernel32: `QueryThreadCycleTime`/`QueryProcessCycleTime` (CPU time in 100 ns units, not
   cycles), `GetTimeZoneInformationForYear`, `GetDynamicTimeZoneInformation`,
   `GetProcessGroupAffinity`, `GetNumaNodeProcessorMaskEx`, `CallbackMayRunLong`,
-  `WerGet/SetFlags`, and `GetNamedPipeServerProcessId`, which fails with
-  ERROR_NOT_SUPPORTED because npfs has no `FSCTL_PIPE_GET_PIPE_ATTRIBUTE` (owed).
+  `WerGet/SetFlags`, and `GetNamedPipeServerProcessId`. Since 2026-12-04 that one and
+  `GetNamedPipe{Server,Client}SessionId` are real: npfs records each instance's creating
+  process and session and answers `FSCTL_PIPE_GET_PIPE_ATTRIBUTE` by Windows 11's rules
+  (hostapps `pipeattr`, matched line for line against `pipeattr.win11.txt`).
 - Every structure the agents laid out by hand (`MIB_IF_ROW2`, the `DISPLAYCONFIG_*` set,
   `POINTER_INFO`) carries compile-time size/offset asserts measured from the SDK headers.
 
@@ -551,8 +553,7 @@ runs it.
   `AllocateAdapterChannelEx`, `MapTransferEx`, `FlushAdapterBuffersEx`, `FreeAdapterObject`,
   ...), which every slot of both HALs' tables leaves NULL; until then accepting v3 would hand
   KMDF null calls. No in-tree KMDF driver uses DMA; the risk is third-party ones.
-- **Bodies that answer honestly but not fully:** `GetNamedPipeServerProcessId` (npfs has
-  no attribute FSCTL); `GetProcessInformation(ProcessMachineTypeInfo)` (no
+- **Bodies that answer honestly but not fully:** `GetProcessInformation(ProcessMachineTypeInfo)` (no
   NtQuerySystemInformationEx); Get/SetRestrictedErrorInfo stay E_NOTIMPL as in Wine.
 - **Then the version flip to 10.0** (Windows 11 is 10.0 too, build 22000+): report it,
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the

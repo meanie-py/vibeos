@@ -364,6 +364,116 @@ pub fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
 }
 
 /// `disk-status`: read-only — never creates the policy or reaps a lease.
+/// A held disk reservation: a `lease-<hex>.json` holding its metadata under our flock.
+/// Dropping it unlinks the file while still holding the lock, so a reaper never mistakes
+/// a live reservation for an orphan; a killed holder instead releases the flock, and the
+/// next claim reaps the file. Field for field what `diskspace.reserve` writes.
+pub struct Lease {
+    path: PathBuf,
+    _file: File,
+    pub meta: Value,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn lease_name() -> io::Result<String> {
+    let mut bytes = [0u8; 16];
+    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(format!(
+        "lease-{}.json",
+        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    ))
+}
+
+/// One admission attempt under the host's `admission.lock`: the lease, or the claim's
+/// `contention` / `admission` refusal. A filesystem failure before anything is reserved is
+/// an `admission` refusal too: the command never runs unprotected.
+pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) -> Result<Lease> {
+    let unavailable =
+        |e: io::Error| Error::classified("admission", format!("disk reservation unavailable: {e}"));
+    fs::create_dir_all(root).map_err(unavailable)?;
+    let lock = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(root.join("admission.lock"))
+        .map_err(unavailable)?;
+    // SAFETY: flock on a descriptor we own; released when `lock` drops at return.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(unavailable(io::Error::last_os_error()));
+    }
+    let granted = claim(root, kind, volumes)?;
+    let meta = json!({
+        "version": 1,
+        "pid": std::process::id(),
+        "kind": kind,
+        "worktree": fs::canonicalize(worktree).unwrap_or_else(|_| worktree.to_path_buf()),
+        "reservations": granted["reservations"],
+    });
+    let path = root.join(lease_name().map_err(unavailable)?);
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(unavailable)?;
+    let lease = |file| Lease {
+        path: path.clone(),
+        _file: file,
+        meta: meta.clone(),
+    };
+    if !try_lock(&file).map_err(unavailable)? {
+        return Err(Error::classified(
+            "admission",
+            format!("disk reservation unavailable: {} is locked", path.display()),
+        ));
+    }
+    let written = file
+        .write_all(meta.to_string().as_bytes())
+        .and_then(|()| file.flush());
+    let held = lease(file); // from here a failure still unlinks it
+    written.map_err(unavailable)?;
+    Ok(held)
+}
+
+/// `diskspace.reserve`: claim the kind's budget for the life of the returned lease. A disk
+/// too full for it even with nobody else's claim refuses at once. One short only because of
+/// other jobs' live reservations waits, polling with the admission lock released, until
+/// `wait_s` has passed, then refuses the same way. `say` hears the single waiting notice.
+pub fn reserve(
+    root: &Path,
+    kind: &str,
+    volumes: &[Value],
+    worktree: &Path,
+    wait_s: f64,
+    poll_s: f64,
+    say: &mut dyn FnMut(&str),
+) -> Result<Lease> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(wait_s.max(0.0));
+    let mut said = false;
+    loop {
+        match claim_lease(root, kind, volumes, worktree) {
+            Err(e)
+                if e.kind.as_deref() == Some("contention")
+                    && std::time::Instant::now() < deadline =>
+            {
+                if !said {
+                    say(&format!(
+                        "disk admission: waiting for other jobs' reservations ({})",
+                        e.message
+                    ));
+                    said = true;
+                }
+                std::thread::sleep(std::time::Duration::from_secs_f64(poll_s));
+            }
+            other => return other,
+        }
+    }
+}
+
 pub fn status(
     root: &Path,
     hostlock: &Path,
@@ -697,6 +807,72 @@ mod tests {
         lease["version"] = json!(1);
         (&f).write_all(lease.to_string().as_bytes()).unwrap();
         f
+    }
+
+    #[test]
+    fn a_lease_is_live_while_held_and_gone_when_dropped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let v = volume(ONE_BUILD);
+        let lease = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
+        // what a Python reader (diskspace.status, another lane's claim) sees
+        let seen = live(&root, false).unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["kind"], "build");
+        assert_eq!(seen[0]["pid"], json!(std::process::id()));
+        assert_eq!(seen[0]["reservations"]["1"], json!(12u64 << 30));
+        let second = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {});
+        assert_eq!(second.err().unwrap().kind.as_deref(), Some("contention"));
+        drop(lease);
+        assert!(live(&root, false).unwrap().is_empty());
+        let names: Vec<_> = fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert!(
+            names
+                .iter()
+                .all(|n| !n.to_string_lossy().starts_with("lease-")),
+            "{names:?}"
+        );
+    }
+
+    #[test]
+    fn contention_waits_once_and_a_full_disk_refuses_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let v = volume(ONE_BUILD);
+        let _first = reserve(&root, "build", &v, tmp.path(), 0.0, 0.01, &mut |_| {}).unwrap();
+        let mut heard = Vec::new();
+        let t = std::time::Instant::now();
+        let e = reserve(&root, "build", &v, tmp.path(), 0.2, 0.05, &mut |m| {
+            heard.push(m.to_owned())
+        })
+        .err()
+        .unwrap();
+        assert_eq!(e.kind.as_deref(), Some("contention"));
+        assert!(t.elapsed().as_secs_f64() >= 0.2, "it waited out the window");
+        assert_eq!(
+            heard.len(),
+            1,
+            "one waiting notice, not one per poll: {heard:?}"
+        );
+        assert!(heard[0].starts_with("disk admission: waiting for other jobs' reservations ("));
+        let t = std::time::Instant::now();
+        let full = reserve(
+            &root,
+            "build",
+            &volume(5 << 30),
+            tmp.path(),
+            30.0,
+            0.05,
+            &mut |_| {},
+        )
+        .err()
+        .unwrap();
+        assert_eq!(full.kind.as_deref(), Some("admission"));
+        assert!(t.elapsed().as_secs_f64() < 5.0, "a full disk does not wait");
     }
 
     #[test]
