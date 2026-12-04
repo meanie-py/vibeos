@@ -2125,9 +2125,13 @@ def _headline_shared_fatal(
         text.strip().splitlines()[-1] if text.strip() else "shared scanner failed",
     )
     names = set(ported)
-    for stage in run.stages:
-        if stage.name in names and stage.status == "fail":
-            stage.salient = []
+    failed_stages = [s for s in run.stages if s.name in names and s.status == "fail"]
+    if not failed_stages:
+        # The scanners' own stages say nothing failed (a caller that grades them itself, as
+        # the partition-inventory test does): there is no buried cause to headline.
+        return
+    for stage in failed_stages:
+        stage.salient = []
     run.extra["scanner_error_cause"] = cause
     run.add(
         Stage(

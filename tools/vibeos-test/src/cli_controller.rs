@@ -175,6 +175,13 @@ impl Host for Bindings<'_> {
                 let env: Environment = std::env::vars().collect();
                 crate::farm::host_quiet_facts(self.repo, &env)
             }
+            "payload_stamp" => {
+                // Which payloads this tree's build-<arch> media carries (Python's
+                // `payload_compile.read_stamp`, already a native operation).
+                let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
+                let dir = self.repo.join(format!("build-{arch}"));
+                Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
+            }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
                 &a["record"]
             ))),

@@ -9805,14 +9805,14 @@ def test_a_shared_scanner_fatal_is_said_once_last_and_in_the_summary():
     run = FakeRun()
     for n in ported:
         run.add(Stage(n, exit=2, status="fail", detail="SCANNER_ERROR: x", salient=["t1"]))
-    lints._headline_shared_fatal(run, ported, done)
+    lints._headline_shared_fatal(cast(Any, run), ported, done)
     assert [s.salient for s in run.stages[:3]] == [[], [], []]
     assert run.stages[-1].name == "scanner-cause" and run.stages[-1].salient == [err]
     assert run.extra["scanner_error_cause"] == err
     # Scanners that ran keep their own story.
     done["c"] = subprocess.CompletedProcess([], 0, "", "")
     other = FakeRun()
-    lints._headline_shared_fatal(other, ported, done)
+    lints._headline_shared_fatal(cast(Any, other), ported, done)
     assert other.stages == []
 
 
@@ -9851,7 +9851,7 @@ def test_a_replayed_rerere_resolution_is_a_warn_stage():
 
     run = FakeRun()
     land._note_rerere(
-        run,
+        cast(Any, run),
         "Auto-merging vibeos-cli\nCONFLICT (content): Merge conflict in vibeos-cli\n"
         "Resolved 'vibeos-cli' using previous resolution.\n"
         "Staged 'tools/vibeos-test/src/cli_front.rs' using previous resolution.\n",
@@ -9863,5 +9863,5 @@ def test_a_replayed_rerere_resolution_is_a_warn_stage():
         "Staged 'tools/vibeos-test/src/cli_front.rs' using previous resolution.",
     ]
     quiet = FakeRun()
-    land._note_rerere(quiet, "Merge made by the 'ort' strategy.\n")
+    land._note_rerere(cast(Any, quiet), "Merge made by the 'ort' strategy.\n")
     assert quiet.stages == []
