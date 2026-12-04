@@ -7,8 +7,9 @@
 # Second pass, same night: opengl32, msgina, powrprof (whole), advapi32 RtlEncryptMemory,
 # afd send and iphlpapi x3 ran in one --ignore-quarantine sweep with no crash or timeout
 # (some FAIL-EXIT, which is a row, not a quarantine reason). umkm SystemCall was a real
-# BUGCHECK 0x1E at PC 0, fixed by deriving the NT service limit from MainSSDT. The user32
-# entries are still LIVE: that sweep stopped at umkm before reaching user32.
+# BUGCHECK 0x1E at PC 0, fixed by deriving the NT service limit from MainSSDT. The six user32
+# entries followed: user32_apitest alone with --ignore-quarantine on master 645e5410012 +
+# this lane reached `done`, 65 subtests, no crash or timeout. The file now has NO live entry.
 # apitest quarantine — amd64.
 # One suite name per line; gen_suites.py subtracts these from what the build
 # produced. A name here that matches nothing is reported, not ignored.
@@ -247,11 +248,11 @@
 
 # characterize.py round 3: sweep stopped here — BUGCHECK 0x000000F4.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-143716/round03-amd64-uefi_serial.log
-user32_apitest.exe GetUserObjectInformation
+# user32_apitest.exe GetUserObjectInformation   # RELEASED 2026-12-04 (user32 pass), see the note at the top
 
 # characterize.py round 4: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-143716/round04-amd64-uefi_serial.log
-user32_apitest.exe LoadImage
+# user32_apitest.exe LoadImage   # RELEASED 2026-12-04 (user32 pass), see the note at the top
 
 # 2026-09-23: user32_apitest is quarantined PER SUBTEST, deliberately against
 # the convergence guard's advice to take the whole suite. The guard's premise
@@ -270,11 +271,11 @@ user32_apitest.exe LoadImage
 
 # characterize.py round 1: sweep stopped here — BUGCHECK 0x000000F4.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-154444/round01-amd64-uefi_serial.log
-user32_apitest.exe SetCursorPos
+# user32_apitest.exe SetCursorPos   # RELEASED 2026-12-04 (user32 pass), see the note at the top
 
 # characterize.py round 2: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-154444/round02-amd64-uefi_serial.log
-user32_apitest.exe desktop
+# user32_apitest.exe desktop   # RELEASED 2026-12-04 (user32 pass), see the note at the top
 
 # characterize.py round 3: sweep stopped here — BUGCHECK 0x0000001E.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-154444/round03-amd64-uefi_serial.log
@@ -375,11 +376,11 @@ user32_apitest.exe desktop
 
 # characterize.py round 3: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: .characterize-verify2/characterize-amd64-20260923-224411/round03-amd64-uefi_serial.log
-user32_apitest.exe VirtualKey
+# user32_apitest.exe VirtualKey   # RELEASED 2026-12-04 (user32 pass), see the note at the top
 
 # characterize.py round 4: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: .characterize-verify2/characterize-amd64-20260923-224411/round04-amd64-uefi_serial.log
-user32_apitest.exe WndProc
+# user32_apitest.exe WndProc   # RELEASED 2026-12-04 (user32 pass), see the note at the top
 
 # 2026-09-24: VirtualKey and WndProc above are TWO user32 wedges in consecutive rounds,
 # which is the kernel32 pattern starting over in a 65-subtest suite: at one victim per
