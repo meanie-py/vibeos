@@ -57,8 +57,8 @@ under it; reported by the CRT lane). Still owed:
   (13-53 s).~~ Done 2026-12-03 by research: blobs are hashed once per stat stamp, for
   at most 7 days (immutable-build-artifacts.md, "Verified blobs are not re-hashed").
 - ~~Discovery itself, ~0.4 s per request.~~ Cached per worktree 2026-12-04 by research.
-  Preflight's remaining ~10 s (refs scan, manifest parsing) is listed in
-  immutable-build-artifacts.md.
+  Preflight is ~0.8 s warm since the pin batching and manifest summaries (2026-12-04); the
+  refs scan that remains is listed in immutable-build-artifacts.md.
 
 **Store-ineligible bodies.** kernel32, ntdll, ks, wer, virtdisk and icuuc became eligible
 2026-12-04 (research). The rest, with reasons: immutable-build-artifacts.md, the paragraph

@@ -95,10 +95,16 @@ already shares the compiles of.
   list and fsynced the lease and its directory: quadratic, about 30 s of it, under the
   exclusive GC lock. One rewrite after the trees verify now pins them all (the lock held
   since the start keeps them alive, as before). Measured uncontended at load 50: 30-53 s
-  -> 9-11 s. What remains is the refs scan (every lane's 48k ref files are read to find
-  this lane's 1,334: 1.7 s warm, 20 s with a cold page cache) and parsing 1,334 manifests
-  of ~145 KB (~7 s). Both are owed: refs per lane directory, and a compact verified record
-  per manifest like the blob records.
+  -> 9-11 s. Then parsing and cloning 1,334 whole manifests of ~145 KB was ~7 s of that.
+- **Restore reads manifest summaries (2026-12-04).** `restore_refs` needs only each
+  action's outputs and dependencies, so it records a summary per verified manifest in
+  `v1/verified/actions/<pp>/<key>.json` with the manifest's stat stamp, under the same 7-day
+  and 2 s rules as blob records, and reads that while the stamp holds. The conflict marker
+  and every output blob are still checked each time, and its handles carry the summary, not
+  the whole manifest. GC deletes the record with the action. Measured on the live store:
+  9-11 s -> 0.8 s. What remains is the refs scan: every lane's 48k ref files are read to
+  find this lane's 1,334 (1.7 s warm, up to 20 s with a cold page cache). Owed: refs per
+  lane.
 - **Discovery is cached per worktree (2026-12-04).** Each request is its own process, so
   every one re-ran the projection: 0.18 s mean over 635 requests in one amd64 build, two
   Cargo spawns plus a text audit of every source in the closure. `discover_cached` keeps
@@ -119,7 +125,7 @@ already shares the compiles of.
   in the repository's sources. One with a nested `#[path]` or out-of-line `mod` is refused,
   which is menuband's case. And nlssort's tests read `CARGO_MANIFEST_DIR` at run time, not
   with `env!`, which had made every body linking nlssort ineligible.
-- **Still owed:** the refs scan and manifest parsing above; the registry-crate bodies below.
+- **Still owed:** the refs scan above; the registry-crate bodies below.
 
 ## Objective and scope
 
