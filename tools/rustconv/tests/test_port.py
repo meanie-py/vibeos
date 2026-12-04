@@ -320,6 +320,24 @@ def test_a_banked_cppapp_method_covers_its_synthetic_unit_name(tmp_path, monkeyp
     assert "CDeviceView__RefreshThread" in port._hand_covered("m")
 
 
+def test_an_added_method_goes_into_its_class_impl():
+    item = (
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n    }"
+    )
+    text = "impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n}\n\nfn after() {}\n"
+    out = port._insert_added(text, "CDeviceView::RefreshThread", item)
+    assert out.startswith("impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n" + item + "\n}")
+    assert out.endswith("fn after() {}\n")
+    lo, hi = port.hand_span(out, "CDeviceView::RefreshThread", where="t")
+    assert out[lo:hi] == item
+    # No impl of the class in the file: the method gets one of its own.
+    alone = port._insert_added("fn x() {}\n", "CDeviceView::RefreshThread", item)
+    assert alone.endswith("impl CDeviceView {\n" + item + "\n}\n")
+    # A free function is appended as before.
+    assert port._insert_added("fn x() {}\n", "F", "fn F() {}") == "fn x() {}\n\nfn F() {}\n"
+
+
 def test_a_hand_twin_over_a_skipped_body_goes_in_like_an_added_item(tmp_path, monkeypatch):
     # wscript's print_resource was bought from cscript's preprocess and no longer replays;
     # translate skips it (skip_fn), so the banked `_v` twin has nothing to replace.

@@ -9055,7 +9055,12 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         # A hand item over a body the translate SKIPPED (`skip_fn`) has nothing in the file to
         # replace: it goes in like an added item. wscript's print_resource_v, whose bought body
         # was cscript's and no longer replays, is the case.
-        if h["name"] in skipped or (h["name"].endswith("_v") and h["name"][:-2] in skipped):
+        # (A cppapp method is banked `Class::m` and skipped as its synthetic-unit `Class__m`.)
+        if (
+            h["name"] in skipped
+            or h["name"].replace("::", "__") in skipped
+            or (h["name"].endswith("_v") and h["name"][:-2] in skipped)
+        ):
             h["added"] = True
         if early_only and not (h["name"] == "*" or h.get("added")):
             continue
@@ -9079,8 +9084,10 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
             try:
                 lo, hi = hand_span(text, h["name"], where="")
             except PortError:
-                # An added item has nothing of its own in a replayed file: append it.
-                path.write_text(text.rstrip("\n") + "\n\n" + h["text"] + "\n")
+                # An added item has nothing of its own in a replayed file: append it -- a
+                # METHOD into its class's `impl` (devmgr's CDeviceView::RefreshThread, whose
+                # bought body no longer replays); a top-level copy would not be the method.
+                path.write_text(_insert_added(text, h["name"], h["text"]))
                 applied += 1
                 continue
             if text[lo:hi] != h["text"]:
@@ -9099,6 +9106,22 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
     if applied:
         print(f"hand: {applied} hand-written function(s) applied")
     return applied
+
+
+def _insert_added(text: str, name: str, item: str) -> str:
+    """`text` with an added hand item in place: a `Class::m` method at the end of the file's
+    first `impl Class { .. }` (or in an `impl` of its own), anything else at the end."""
+    from . import crate_fix as cf
+
+    if "::" in name:
+        cls = name.split("::", 1)[0]
+        m = re.search(rf"(?m)^impl\s+{re.escape(cls)}\s*\{{", text)
+        close = cf._matching_brace(text, m.end() - 1) if m else None
+        if m is not None and close is not None:
+            head = text[:close].rstrip("\n")
+            return head + "\n" + item.rstrip("\n") + "\n" + text[close:]
+        item = f"impl {cls} {{\n{item.rstrip()}\n}}"
+    return text.rstrip("\n") + "\n\n" + item + "\n"
 
 
 # --------------------------------------------------------------------------------------

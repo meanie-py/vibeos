@@ -5183,7 +5183,10 @@ def _shadowed_const_rule(
         )
     closer = _brace_closer(masked, opening) if opening is not None else None
     fresh = f"{name}_local"
-    if closer is None or re.search(rb"\b" + fresh.encode() + rb"\b", masked):
+    # A collision is only one INSIDE the renamed block: `_local` in another function of the
+    # file is another scope. (File-wide, devmgr's hand-banked InsertIntoTreeView's
+    # `DeviceNode_local` blocked the rename in three other DeviceView functions: E0530 x4.)
+    if closer is None or re.search(rb"\b" + fresh.encode() + rb"\b", masked[opening:closer]):
         return [], [], False
     edits = []
     for m in re.finditer(rb"\b" + re.escape(name.encode()) + rb"\b", masked[start:closer]):

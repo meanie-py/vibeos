@@ -2305,6 +2305,21 @@ def test_a_local_shadowing_a_constant_is_renamed_for_its_block():
     assert "g(AdapterType_local);" in out and "h(AdapterType);" in out
 
 
+def test_a_fresh_name_used_in_ANOTHER_function_does_not_block_the_rename():
+    # devmgr: a hand-banked InsertIntoTreeView's `DeviceNode_local` blocked the rename of
+    # RefreshDeviceList's `DeviceNode` file-wide -- E0530 left standing on every replay.
+    src = (
+        "fn other() {\n    let DeviceNode_local = 1;\n}\n"
+        "fn f() {\n    let mut DeviceNode: u32 = 0;\n    g(DeviceNode);\n}\n"
+    )
+    _, out = _one_site(src, "DeviceNode", "let bindings cannot shadow constants", "E0530", nth=1)
+    assert "let mut DeviceNode_local: u32 = 0;\n    g(DeviceNode_local);" in out
+    # Inside the block, the fresh name taken still declines (renaming would merge two locals).
+    clash = "fn f() {\n    let DeviceNode_local = 1;\n    let mut DeviceNode: u32 = 0;\n}\n"
+    _, out = _one_site(clash, "DeviceNode", "let bindings cannot shadow constants", "E0530", nth=1)
+    assert out == clash
+
+
 def test_a_local_shadowing_a_glob_static_is_renamed_too():
     # taskmgr's PerfDataGetSessionId: `ULONG SessionId;` vs ntdll-sys's `static mut SessionId`.
     src = (

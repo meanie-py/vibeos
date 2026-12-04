@@ -1646,6 +1646,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # `CComPtr<X>` AddRefs/Releases through offset 0 (shlwapi's CMemPropertyBag: `__drop` on
     # every fresh bag). Rust-only (tools/vibeos-lint); baseline is EMPTY.
     specs.append(("scan_cpp_vtbl_ahead_of_com", ["MISSING"], "stdout"))
+    # `p as *mut X` where cppapp renders `X__dynamic_cast`: the C++ dynamic_cast's null for
+    # another type dropped (devmgr disabled a selected CLASS row as a device).
+    # Rust-only (tools/vibeos-lint); baseline is EMPTY.
+    specs.append(("scan_cpp_unchecked_downcast", ["MISSING"], "stdout"))
     # `V_UI4!(..) as *const c_void`: a scalar VARIANT accessor's VALUE handed over where the C
     # passed its address (shlwapi's CRegPropertyBag::Write, every DWORD write E_FAIL).
     # Rust-only (tools/vibeos-lint); baseline is EMPTY.
