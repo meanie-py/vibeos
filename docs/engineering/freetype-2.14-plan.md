@@ -140,14 +140,20 @@ width checks), by a few occurrences each, so an AFTER change at those three amd6
 noise unless it exceeds that spread. wine_vdmx reads 0 in all six runs. Totals per run: i386
 fail 6114, amd64 6231-6232, arm64 6143, over 101 subtest rows, 0 timeouts, 0 bugchecks.
 
+**SWAPPED (d82b724a354).** The tree is 2.14.3, the islands are regenerated (cargo check 0
+errors x3 targets, both crates), freetype.patch round-trips against pristine 2.14.3, and
+vendor.yaml is current. The win32k-sys generator needed a fix to run at all (canonical-path
+flags), and the islands' unrelated post-sync drift landed first, separately (780414ff18b), so
+the bump's island diff is FreeType only.
+
 **Owed next, in order:**
-1. ~~Diff before2 A against B per arch~~ (above).
-2. Prove both island generators reproduce the committed files on the 2.10.4 tree
-   (`win32k-sys/generate_bindings.sh`; `tools/rustconv/gen_driver_types.sh` for ftfd).
-   Both overwrite committed files, so never run them while a build of this tree is going.
-3. Replace `vendor/freetype/{builds,include,src}` with the staging tree, deleting the 15
-   dropped files. `CMakeLists.txt` is unchanged.
-4. Then step 4 onward below.
+1. AFTER runs into `~/vibeos-rust-staging/ft-baseline/after/` (same shape as before2: one
+   build per arch, `run-<arch>-A`/`-B`). Diff each against before2 with
+   `summarize.py --diff`, reading amd64's `font.c:1328/1331/3319` against the noise floor
+   above. Compare `qemu`-saved screenshots in each run dir, before2 vs after.
+2. Re-read the roadmap's wine_vdmx entry against the AFTER values.
+3. Any new failure is a regression until a 2.14 behaviour change explains it.
+4. Then merge request to the integrator; update the roadmap's stale-vendored entry.
 
 ## Order
 
