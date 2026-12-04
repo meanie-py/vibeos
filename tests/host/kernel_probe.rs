@@ -130,7 +130,7 @@ fn output_bounce_copies_in_rebases_and_copies_out() {
         let outside = pool.add(8) as *mut *mut u8;
         outside.write_unaligned(0x1234usize as *mut u8);
         bounce.rebase(outside);
-        assert_eq!(bounce.finish(), Ok(()));
+        assert_eq!(bounce.finish(0), Ok(()));
         assert_eq!((user_ptr as *const *mut u8).read_unaligned(), user_ptr.add(16));
         assert_eq!((user_ptr.add(8) as *const usize).read_unaligned(), 0x1234);
         assert_eq!(user[60], 0xAA);
@@ -144,7 +144,7 @@ fn output_bounce_passes_kernel_callers_through() {
         let bounce = OutputBounce::new(buffer.as_mut_ptr().cast(), buffer.len(), 0).unwrap();
         assert_eq!(bounce.buffer(), buffer.as_mut_ptr().cast());
         assert_eq!(bounce.mode(0), 0);
-        assert_eq!(bounce.finish(), Ok(()));
+        assert_eq!(bounce.finish(0), Ok(()));
     }
 }
 
@@ -152,21 +152,25 @@ fn output_bounce_passes_kernel_callers_through() {
 fn output_bounce_reports_a_bad_page_instead_of_faulting() {
     unsafe {
         // An unreadable (or NULL) user buffer gets a zeroed pool copy rather than an
-        // up-front fault; the fault is reported from finish(), and only if the query
-        // wrote to the copy (dd01ab6eecb: the C would not have touched the buffer).
+        // up-front fault; the fault is reported from finish(status): always when the
+        // query SUCCEEDED (it wrote its output, even an all-zero one such as
+        // ProcessDebugPort = 0), and on failure only if a nonzero byte was written.
+        const FAILED: i32 = 0xC0000004u32 as i32; // STATUS_INFO_LENGTH_MISMATCH
         for user in [0x1000usize as *mut c_void, core::ptr::null_mut()] {
             let untouched = OutputBounce::new(user, 64, 1).unwrap();
             assert_ne!(untouched.buffer(), user);
-            assert_eq!(untouched.finish(), Ok(()));
+            assert_eq!(untouched.finish(FAILED), Ok(()));
+            let zero_success = OutputBounce::new(user, 64, 1).unwrap();
+            assert_eq!(zero_success.finish(0), Err(STATUS_ACCESS_VIOLATION));
             let written = OutputBounce::new(user, 64, 1).unwrap();
             (written.buffer() as *mut u8).add(8).write(0x5A);
-            assert_eq!(written.finish(), Err(STATUS_ACCESS_VIOLATION));
+            assert_eq!(written.finish(FAILED), Err(STATUS_ACCESS_VIOLATION));
         }
         // PROT_READ: the copy in succeeds, the copy out is the fault.
         let page = mmap(core::ptr::null_mut(), 4096, 1, 2 | 0x20, -1, 0);
         assert_ne!(page as usize, usize::MAX);
         let bounce = OutputBounce::new(page, 64, 1).unwrap();
-        assert_eq!(bounce.finish(), Err(STATUS_ACCESS_VIOLATION));
+        assert_eq!(bounce.finish(0), Err(STATUS_ACCESS_VIOLATION));
         assert_eq!(munmap(page, 4096), 0);
     }
 }
