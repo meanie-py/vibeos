@@ -167,12 +167,17 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
 ///   ON for conformance; the committed lists never carried them);
 /// - repo files under a gitignored `build-*` directory other than build-<arch> (wow64cpu's
 ///   `if(EXISTS ${REACTOS_SOURCE_DIR}/build-fex-hello/<guest>.exe)` stages whatever FEX
-///   guests that checkout happens to have built: 14 such entries were committed in amd64.json).
+///   guests that checkout happens to have built: 14 such entries were committed in amd64.json);
+/// - wow64cpu's on-demand extras (`_wow64_extras`): doom and its WAD under `tools/doom/`,
+///   sqlite32 and lua32 under `tools/stress/`. They are gitignored outputs of their own build
+///   scripts, staged only if present, so a tree that had built one failed
+///   `generated_manifests_fresh` for state no commit carries.
 /// Excluded entries are counted on stderr, never dropped silently.
 pub fn without_local_stages(m: &Value) -> Value {
     let rostest = Regex::new(r"(?:^|[:/])modules/rostests/(?:kmtests|testdata)/").unwrap();
     let local = Regex::new(r"^repo:build-[^/]+/").unwrap();
     let arch_build = Regex::new(r"^repo:build-(?:i386|amd64|arm64)/").unwrap();
+    let on_demand = Regex::new(r"^repo:tools/(?:doom|stress)/").unwrap();
     let mut out = m.clone();
     let mut dropped = 0usize;
     if let Some(cds) = out["cds"].as_object_mut() {
@@ -181,6 +186,7 @@ pub fn without_local_stages(m: &Value) -> Value {
                 entries.retain(|e| {
                     let src = e.get(1).and_then(Value::as_str).unwrap_or("");
                     let keep = !(rostest.is_match(src)
+                        || on_demand.is_match(src)
                         || (local.is_match(src) && !arch_build.is_match(src)));
                     if !keep {
                         dropped += 1;
@@ -200,7 +206,9 @@ pub fn without_local_stages(m: &Value) -> Value {
     {
         files.retain(|e| {
             let src = e.get(0).and_then(Value::as_str).unwrap_or("");
-            let keep = !(rostest.is_match(src) || (local.is_match(src) && !arch_build.is_match(src)));
+            let keep = !(rostest.is_match(src)
+                || on_demand.is_match(src)
+                || (local.is_match(src) && !arch_build.is_match(src)));
             if !keep {
                 dropped += 1;
             }
@@ -208,7 +216,7 @@ pub fn without_local_stages(m: &Value) -> Value {
         });
     }
     if dropped > 0 {
-        eprintln!("media-manifest: left {dropped} locally-staged entries (kmtests/testdata, build-fex-hello and similar) out of the committed lists");
+        eprintln!("media-manifest: left {dropped} locally-staged entries (kmtests/testdata, build-fex-hello, on-demand tools/doom+stress guests) out of the committed lists");
     }
     out
 }
@@ -703,7 +711,9 @@ mod local_stage_tests {
             ["reactos/system32/hello64.exe", "repo:build-fex-hello/hello64.exe"],
             ["reactos/bin/kmtest_drv.sys", "build:modules/rostests/kmtests/kmtest_drv/kmtest_drv.sys"],
             ["reactos/bin/testdata/x", "build:modules/rostests/testdata/x"],
-            ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"]
+            ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"],
+            ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
+            ["reactos/syswow64/sqlite32.exe", "repo:tools/stress/sqlite/sqlite32.exe"]
         ]}}});
         let mut m = m;
         m["cab"] = json!({"files": [

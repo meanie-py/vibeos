@@ -595,7 +595,13 @@ pub fn devices(
     let usb = stortest || enabled(env, "VIBEOS_QEMU_USB_DISK");
     if usb {
         let disk = work.join("usbdisk.qcow2");
-        stick(&disk, 16, 64, stortest)?;
+        // VIBEOS_QEMU_USB_STICK_MIB: room for what a guest writes out (a training boot's FEX
+        // caches); FAT16 up to its 2 GiB limit.
+        let mib = number(env, "VIBEOS_QEMU_USB_STICK_MIB", 64)?;
+        if !(2..=2047).contains(&mib) {
+            return Err("VIBEOS_QEMU_USB_STICK_MIB must be 2..2047".into());
+        }
+        stick(&disk, 16, mib, stortest)?;
         disks.extend([
             "-drive".into(),
             format!("file={},format=qcow2,if=none,id=usbstor0", disk.display()),
@@ -1109,4 +1115,39 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
         "vm_acpitable_relative" => json!(acpitable_relative(&args()?)),
         _ => return Err("unknown VM configuration operation".into()),
     })
+}
+
+#[cfg(test)]
+mod usb_stick_tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect()
+    }
+
+    #[test]
+    fn usb_stick_mib_sizes_the_stick_and_is_bounded() {
+        let work = tempfile::tempdir().unwrap();
+        let big = env(&[("VIBEOS_QEMU_USB_DISK", "1"), ("VIBEOS_QEMU_USB_STICK_MIB", "4096")]);
+        let err = devices("arm64", work.path(), &big).unwrap_err().to_string();
+        assert!(err.contains("VIBEOS_QEMU_USB_STICK_MIB"), "{err}");
+        assert!(!work.path().join("usbdisk.qcow2").exists());
+
+        if which("mkfs.fat") && which("mcopy") && which("sfdisk") && which("qemu-img") {
+            let sized = env(&[("VIBEOS_QEMU_USB_DISK", "1"), ("VIBEOS_QEMU_USB_STICK_MIB", "96")]);
+            devices("arm64", work.path(), &sized).unwrap();
+            let info = std::process::Command::new("qemu-img")
+                .args(["info", "--output=json"])
+                .arg(work.path().join("usbdisk.qcow2"))
+                .output()
+                .unwrap();
+            let v: Value = serde_json::from_slice(&info.stdout).unwrap();
+            assert_eq!(v["virtual-size"].as_u64(), Some(96 * 1024 * 1024));
+        }
+    }
+
+    fn which(tool: &str) -> bool {
+        std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(tool).is_file() || Path::new("/usr/sbin").join(tool).is_file()))
+    }
 }

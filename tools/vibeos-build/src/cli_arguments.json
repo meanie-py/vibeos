@@ -1,6 +1,6 @@
 {
   "prog": "vibeos-cli",
-  "help": "usage: vibeos-cli [-h]\n                  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,boot,debug,gdb,cargo-swap,install-smoke,conformance,rr,kill,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n                  ...\n\nVibeOS build/check/smoke/debug control plane\n\npositional arguments:\n  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,boot,debug,gdb,cargo-swap,install-smoke,conformance,rr,kill,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n    build-bench         measure concurrent build and lint resource use\n    checkpoint          durable VM capture and checkpoint retries\n    artifact-store      measure immutable artifact reuse candidates\n    host-clock          measure host clock steps; diagnose WSL time conflicts\n    pi4                 Raspberry Pi 4B bench: lease, doctor, boot this tree\n    pi5                 Raspberry Pi 5 bench: lease, doctor, boot this tree\n    winref              real Windows 11 VM: the conformance oracle\n    build               ninja + binary-lints + build-index + stamp\n    check               source lints (baseline-diff gate)\n    lint                run a native artifact or standalone diagnostic check\n    smoke               staleness-gated boot verdict (front door)\n    gate                parallel pre-land verdict: build+smoke all arches,\n                        auto-retry flakes\n    land                --direct: the integrator's merge+gate+push; plain:\n                        print the merge request to send the integrator\n    land-status         the land lock, the integrator's batch; --tip SHA\n    farm                flake farm: soak boots into a durable corpus\n                        (~/vibeos-flake-farm)\n    stress              reproduce 'host load' as named mechanisms: boot a\n                        matrix of one-knob profiles (slow-cpu, lockstep,\n                        starved-smp, tight-clock) and report failure rate per\n                        profile — not a gate stage\n    farm-report         cluster the farm corpus into failure families\n    flake-report        the FLEET's failures (smoke + conformance, from the\n                        durable ledger and preserved evidence) clustered by\n                        signature and graded FLAKE / DETERMINISTIC / UNGRADED\n                        at the commit they were seen on\n    boot                raw fast boot (shares smoke arch-config)\n    debug               run-id scoped debug verbs (wrap shell toolkit)\n    gdb                 debug a windows-host QEMU via gdb (Python engine)\n    cargo-swap          runtime gate: boot-swap cargo-driven ntdll DLLs +\n                        ntoskrnl (x86)\n    install-smoke       install from the bootcd onto a blank disk, then boot\n                        that disk to the desktop (amd64-bios; ~1h under TCG)\n    conformance         NT test-corpus ratchet: build kmtest payload -> boot\n                        -> sweep -> parse -> compare vs baseline (quest M4)\n    rr                  QEMU record/replay: capture one boot, then re-run it\n                        deterministically\n    kill                stop a QEMU SAFELY (uid/pid-scoped; refuses to kill\n                        our own ancestors)\n    sym                 resolve an address to module!symbol+off (USER-MODE\n                        PEs, which the kernel symbol index does not cover)\n    ps                  all running VMs + slots (across worktrees)\n    health              trailing per-arch pass rates from the durable ledger\n                        (rates > point samples)\n    reap                kill orphan QEMUs (owner gone) and any past their\n                        lifetime cap\n    host-status         host CPU broker: who holds the build/boot lease\n                        (across worktrees)\n    host-policy         preview or activate a drained-fleet build trial\n    disk-status         disk headroom, live reservations, and optional\n                        footprint report\n    check-tooling       lint/type/test gate for our own Python tools\n                        (rustconv, cli, tools)\n    difftest            host differential harnesses: shipping Rust vs the\n                        genuine C it replaced\n    prune               reclaim disk: GC idle worktrees' build+target dirs\n                        (dry-run by default)\n    windows-cleanup     clean abandoned Windows QEMU staging\n    retention           configure or run hourly idle-output retention\n    repro               reproducibility gauge: byte-identity + PE-\n                        timestamp/section diff\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "help": "usage: vibeos-cli [-h]\n                  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,fex-cache,boot,debug,gdb,cargo-swap,install-smoke,conformance,rr,kill,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n                  ...\n\nVibeOS build/check/smoke/debug control plane\n\npositional arguments:\n  {build-bench,checkpoint,artifact-store,host-clock,pi4,pi5,winref,build,check,lint,smoke,gate,land,land-status,farm,stress,farm-report,flake-report,fex-cache,boot,debug,gdb,cargo-swap,install-smoke,conformance,rr,kill,sym,ps,health,reap,host-status,host-policy,disk-status,check-tooling,difftest,prune,windows-cleanup,retention,repro}\n    build-bench         measure concurrent build and lint resource use\n    checkpoint          durable VM capture and checkpoint retries\n    artifact-store      measure immutable artifact reuse candidates\n    host-clock          measure host clock steps; diagnose WSL time conflicts\n    pi4                 Raspberry Pi 4B bench: lease, doctor, boot this tree\n    pi5                 Raspberry Pi 5 bench: lease, doctor, boot this tree\n    winref              real Windows 11 VM: the conformance oracle\n    build               ninja + binary-lints + build-index + stamp\n    check               source lints (baseline-diff gate)\n    lint                run a native artifact or standalone diagnostic check\n    smoke               staleness-gated boot verdict (front door)\n    gate                parallel pre-land verdict: build+smoke all arches,\n                        auto-retry flakes\n    land                --direct: the integrator's merge+gate+push; plain:\n                        print the merge request to send the integrator\n    land-status         the land lock, the integrator's batch; --tip SHA\n    farm                flake farm: soak boots into a durable corpus\n                        (~/vibeos-flake-farm)\n    stress              reproduce 'host load' as named mechanisms: boot a\n                        matrix of one-knob profiles (slow-cpu, lockstep,\n                        starved-smp, tight-clock) and report failure rate per\n                        profile — not a gate stage\n    farm-report         cluster the farm corpus into failure families\n    flake-report        the FLEET's failures (smoke + conformance, from the\n                        durable ledger and preserved evidence) clustered by\n                        signature and graded FLAKE / DETERMINISTIC / UNGRADED\n                        at the commit they were seen on\n    fex-cache           train the FEX code caches the image ships: smoke ->\n                        extract -> (--build) stage\n    boot                raw fast boot (shares smoke arch-config)\n    debug               run-id scoped debug verbs (wrap shell toolkit)\n    gdb                 debug a windows-host QEMU via gdb (Python engine)\n    cargo-swap          runtime gate: boot-swap cargo-driven ntdll DLLs +\n                        ntoskrnl (x86)\n    install-smoke       install from the bootcd onto a blank disk, then boot\n                        that disk to the desktop (amd64-bios; ~1h under TCG)\n    conformance         NT test-corpus ratchet: build kmtest payload -> boot\n                        -> sweep -> parse -> compare vs baseline (quest M4)\n    rr                  QEMU record/replay: capture one boot, then re-run it\n                        deterministically\n    kill                stop a QEMU SAFELY (uid/pid-scoped; refuses to kill\n                        our own ancestors)\n    sym                 resolve an address to module!symbol+off (USER-MODE\n                        PEs, which the kernel symbol index does not cover)\n    ps                  all running VMs + slots (across worktrees)\n    health              trailing per-arch pass rates from the durable ledger\n                        (rates > point samples)\n    reap                kill orphan QEMUs (owner gone) and any past their\n                        lifetime cap\n    host-status         host CPU broker: who holds the build/boot lease\n                        (across worktrees)\n    host-policy         preview or activate a drained-fleet build trial\n    disk-status         disk headroom, live reservations, and optional\n                        footprint report\n    check-tooling       lint/type/test gate for our own Python tools\n                        (rustconv, cli, tools)\n    difftest            host differential harnesses: shipping Rust vs the\n                        genuine C it replaced\n    prune               reclaim disk: GC idle worktrees' build+target dirs\n                        (dry-run by default)\n    windows-cleanup     clean abandoned Windows QEMU staging\n    retention           configure or run hourly idle-output retention\n    repro               reproducibility gauge: byte-identity + PE-\n                        timestamp/section diff\n\noptions:\n  -h, --help            show this help message and exit\n",
   "defaults": {},
   "actions": [
     {
@@ -4264,6 +4264,124 @@
               "dest": "json",
               "options": [
                 "--json"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            }
+          ],
+          "exclusive": []
+        },
+        "fex-cache": {
+          "prog": "vibeos-cli fex-cache",
+          "help": "usage: vibeos-cli fex-cache [-h] [--arch {arm64}] [--payload PAYLOAD] [--smp SMP]\n                            [--stick-mib STICK_MIB] [--out OUT]\n                            [--from-stick FROM_STICK] [--build] [--allow-stale]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {arm64}\n  --payload PAYLOAD     the training payload (default appstorm64)\n  --smp SMP             training vCPUs (default 2)\n  --stick-mib STICK_MIB\n                        USB stick size for the export (default 1024)\n  --out OUT             where the caches go (default qemu/fex-cache)\n  --from-stick FROM_STICK\n                        skip training: extract from a kept usbdisk.qcow2\n  --build               then build the image with the caches\n  --allow-stale         pass --allow-stale to the training smoke\n",
+          "defaults": {
+            "fn": {
+              "callable": "tests.qemu.cli.__main__:_native_only"
+            }
+          },
+          "actions": [
+            {
+              "kind": "_StoreAction",
+              "dest": "arch",
+              "options": [
+                "--arch"
+              ],
+              "nargs": null,
+              "default": "arm64",
+              "const": null,
+              "required": false,
+              "choices": [
+                "arm64"
+              ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "payload",
+              "options": [
+                "--payload"
+              ],
+              "nargs": null,
+              "default": "appstorm64",
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "smp",
+              "options": [
+                "--smp"
+              ],
+              "nargs": null,
+              "default": 2,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "int"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "stick_mib",
+              "options": [
+                "--stick-mib"
+              ],
+              "nargs": null,
+              "default": 1024,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "int"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "out",
+              "options": [
+                "--out"
+              ],
+              "nargs": null,
+              "default": "qemu/fex-cache",
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "from_stick",
+              "options": [
+                "--from-stick"
+              ],
+              "nargs": null,
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "build",
+              "options": [
+                "--build"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "allow_stale",
+              "options": [
+                "--allow-stale"
               ],
               "nargs": 0,
               "default": false,

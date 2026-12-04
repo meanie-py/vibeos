@@ -48,6 +48,7 @@
 #include <Common/OvercommitTracker.h>
 #include <Common/PortabilityInfo.h>
 #include <Common/UniprocessorTSO.h>
+#include <Common/CodeCacheConfigId.h> // VIBEOS PATCH (cache config id)
 
 static std::unique_ptr<FEX::Windows::OvercommitTracker> OvercommitTracker;
 #endif
@@ -489,6 +490,11 @@ static std::optional<std::string> GenerateSingleCache(FEXCore::ExecutableFileInf
 #endif
 #endif
 
+#ifdef _WIN32
+  // VIBEOS PATCH (cache config id): name the cache by the configuration compiling it, as the
+  // CPU layer names the one it looks for (Common/CodeCacheConfigId.h).
+  CodeCacheConfigId = FEX::Windows::CodeCacheConfigId(HostFeatures);
+#endif
   auto CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
   CTX->GetCodeCache().InitiateCacheGeneration();
 
@@ -702,7 +708,7 @@ static int GenerateCache(int argc, const char** argv) {
   FEXCore::Config::Shutdown();
 #ifdef _WIN32
   // VIBEOS PATCH (cache config): a cache is valid only for the configuration that compiled it, and
-  // its header checks FEX's version alone (the config id is always 0), so generate with the
+  // its header checks FEX's version alone (the config id, Common/CodeCacheConfigId.h, names it), so generate with the
   // configuration the CPU layers run with: this boot's tripwire FEX options, and TSO emulation
   // off on a uniprocessor (Common/UniprocessorTSO.h, which both layers call the same way).
   FEX::Config::LoadConfig("", FEX::Windows::EnvironmentWithTripwireOptions(_environ), PortableInfo);
@@ -860,9 +866,16 @@ static void AggregateCodeMaps(const std::string& NewCodeMapDirectory, const std:
   }
 }
 
+#ifdef _WIN32
+// VIBEOS PATCH (x86 cache generator): the guest machine this build compiles for. Both CPU layers
+// write their code maps to the one machine-wide directory, and each generator takes its own.
 #ifdef VIBEOS_X64_GUEST
-// Whether the PE file at Path is an x86-64 image (IMAGE_FILE_MACHINE_AMD64), from its headers.
-static bool IsAmd64Image(const fextl::string& Path) {
+constexpr WORD GuestMachine = IMAGE_FILE_MACHINE_AMD64;
+#else
+constexpr WORD GuestMachine = IMAGE_FILE_MACHINE_I386;
+#endif
+// Whether the PE file at Path is an image of GuestMachine, from its headers.
+static bool IsGuestImage(const fextl::string& Path) {
   std::ifstream File(Path.c_str(), std::ios_base::binary);
   IMAGE_DOS_HEADER Dos {};
   if (!File.read(reinterpret_cast<char*>(&Dos), sizeof(Dos)) || Dos.e_magic != IMAGE_DOS_SIGNATURE) {
@@ -875,7 +888,20 @@ static bool IsAmd64Image(const fextl::string& Path) {
       !File.read(reinterpret_cast<char*>(&Header), sizeof(Header))) {
     return false;
   }
-  return Header.Machine == IMAGE_FILE_MACHINE_AMD64;
+  return Header.Machine == GuestMachine;
+}
+
+// VIBEOS PATCH (cache config id): the config id `generate` will name this boot's caches with, so
+// the up-to-date check below looks at the cache this configuration would load. The same config
+// load and host features as GenerateCache and GenerateSingleCache.
+static uint64_t GeneratorConfigId() {
+  const auto PortableInfo = FEX::ReadPortabilityInformation();
+  FEXCore::Config::Shutdown();
+  FEX::Config::LoadConfig("", FEX::Windows::EnvironmentWithTripwireOptions(_environ), PortableInfo);
+  FEX::Windows::DisableTSOOnUniprocessor();
+  FEXCore::Config::Set(FEXCore::Config::CONFIG_IS64BIT_MODE, GuestMachine == IMAGE_FILE_MACHINE_AMD64 ? "1" : "0");
+  const bool IsWine = !!GetProcAddress(GetModuleHandle("ntdll.dll"), "wine_get_version");
+  return FEX::Windows::CodeCacheConfigId(FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Wow64));
 }
 #endif
 
@@ -892,13 +918,15 @@ static int ProcessAll() {
   fextl::string OutDir = CacheDirectory + "cache/";
   std::filesystem::create_directories(OutDir);
 
-#ifdef VIBEOS_X64_GUEST
-  // VIBEOS PATCH (x64 cache generator): one cache per x86-64 binary with merged blocks, not
+#ifdef _WIN32
+  // VIBEOS PATCH (x64 cache generator, x86 cache generator): one cache per guest binary with merged blocks, not
   // per executable. Upstream walks executables and generates their dependencies, but a code
   // map names an executable only once a block of its own was compiled, so most arrive
   // nameless and took their DLLs with them; and the cache is machine-wide on vibeos, so a
-  // DLL's blocks are worth caching whichever program ran them. The x86 CPU layer writes its
-  // maps here too: those binaries are not x86-64 and are left alone.
+  // DLL's blocks are worth caching whichever program ran them. Both CPU layers write their
+  // maps here: each generator takes the binaries of its own guest machine and leaves the rest.
+  const uint64_t ConfigId = GeneratorConfigId();
+  fmt::println("Cache config id {:016x}", ConfigId);
   for (auto& Entry : std::filesystem::directory_iterator(ReadyCodeMapDirectory)) {
     std::ifstream CodeMap(Entry.path(), std::ios_base::binary);
     for (auto& [FileId, Contents] : FEXCore::CodeMap::ParseCodeMap(CodeMap)) {
@@ -907,10 +935,10 @@ static int ProcessAll() {
       }
       const FEXCore::ExecutableFileInfo File {nullptr, FileId, Contents.Filename};
       const auto BinaryName = FEXCore::CodeMap::GetBaseFilename(File, false);
-      if (!IsAmd64Image(OpenablePath(Contents.Filename))) {
+      if (!IsGuestImage(OpenablePath(Contents.Filename))) {
         continue;
       }
-      const auto CacheFilename = fmt::format("{}{}-{:016x}", OutDir, BinaryName, 0);
+      const auto CacheFilename = fmt::format("{}{}-{:016x}", OutDir, BinaryName, ConfigId);
       std::error_code ec;
       const auto MapTime = std::filesystem::last_write_time(Entry.path(), ec);
       if (!ec && std::filesystem::last_write_time(CacheFilename, ec) > MapTime && !ec) {

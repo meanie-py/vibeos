@@ -274,14 +274,53 @@ fi
 # FEX_ENABLECODECACHINGWIP=1; docs/engineering/wow64-x64-guest-design.md item 7). Native arm64,
 # staged next to the cache it fills (<SystemRoot>\fex-emu, the vibeos FEX cache directory),
 # not in system32, which an x86-64 guest that runs it sees redirected to sysamd64.
+# fexcachegen32.exe is the same tool for the x86 guest's CPU layer (libwow64fex.dll).
 FEXCACHEGEN64_DEFAULT="${VIBEOS_FEXCACHEGEN64_EXE:-$PROJECT_DIR/build-fex-hello/wowx64fex/fexcachegen64.exe}"
+FEXCACHEGEN32_DEFAULT="${VIBEOS_FEXCACHEGEN32_EXE:-$PROJECT_DIR/build-fex-hello/wowx64fex/fexcachegen32.exe}"
 if [ -f "$WOWX64FEX_DEFAULT" ]; then
-    if [ -f "$FEXCACHEGEN64_DEFAULT" ]; then
-        echo "reactos/fex-emu/fexcachegen64.exe=$FEXCACHEGEN64_DEFAULT" >> "$OVERLAY_LST"
-    else
-        fex_soft "FEX code cache generator MISSING ($FEXCACHEGEN64_DEFAULT): x64 code caches" \
-                 "    cannot be built on this image. Build it with: tools/fex/build-hello-compute.sh"
+    for gen in "x64:$FEXCACHEGEN64_DEFAULT" "x86:$FEXCACHEGEN32_DEFAULT"; do
+        guest="${gen%%:*}"; exe="${gen#*:}"
+        if [ -f "$exe" ]; then
+            echo "reactos/fex-emu/$(basename "$exe")=$exe" >> "$OVERLAY_LST"
+        else
+            fex_soft "FEX code cache generator MISSING ($exe): $guest code caches" \
+                     "    cannot be built on this image. Build it with: tools/fex/build-hello-compute.sh"
+        fi
+    done
+fi
+
+# VIBEOS_FEX_CACHE_DIR=D: x64 code caches built with the image (wow64-x64-guest-design.md
+# item 7). D is what `vibeos-cli fex-cache extract` wrote from a training boot's stick: the
+# cache files and their MANIFEST.TXT. They go to <SystemRoot>\fex-emu\cache with the marker
+# image-caches.txt beside it, which turns wowx64fex's loading on without the tripwire (and
+# its code maps off). A cache names its binary's content and the FEX configuration that
+# compiled it, so one that no longer matches is simply not found and that process compiles.
+# Asked for is strict: a missing or short-written file fails the image rather than ship part.
+if [ -n "${VIBEOS_FEX_CACHE_DIR:-}" ]; then
+    if [ ! -f "$WOWX64FEX_DEFAULT" ]; then
+        echo "[!] VIBEOS_FEX_CACHE_DIR is set but this image has no x86-64 CPU layer ($WOWX64FEX_DEFAULT)"
+        exit 1
     fi
+    FEX_CACHE_MANIFEST="$VIBEOS_FEX_CACHE_DIR/MANIFEST.TXT"
+    if [ ! -f "$FEX_CACHE_MANIFEST" ]; then
+        echo "[!] VIBEOS_FEX_CACHE_DIR: no $FEX_CACHE_MANIFEST (an unfinished export?)"
+        exit 1
+    fi
+    fex_cache_files=0
+    while read -r name size; do
+        size="${size%$'\r'}"
+        [ -n "$name" ] || continue
+        f="$VIBEOS_FEX_CACHE_DIR/$name"
+        if [ ! -f "$f" ] || [ "$(stat -c %s "$f")" != "$size" ]; then
+            echo "[!] VIBEOS_FEX_CACHE_DIR: $name missing or not $size bytes"
+            exit 1
+        fi
+        echo "reactos/fex-emu/cache/$name=$f" >> "$OVERLAY_LST"
+        fex_cache_files=$((fex_cache_files + 1))
+    done < "$FEX_CACHE_MANIFEST"
+    cp "$FEX_CACHE_MANIFEST" "$LST_DIR/image-caches.txt"
+    echo "reactos/fex-emu/image-caches.txt=$LST_DIR/image-caches.txt" >> "$OVERLAY_LST"
+    echo "[*] FEX code caches: $fex_cache_files from $VIBEOS_FEX_CACHE_DIR"
 fi
 
 # --- Payloads (opt-in, VIBEOS_PAYLOAD=name[,name...]) -----------------------

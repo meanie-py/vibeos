@@ -862,14 +862,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
   Run `20261128-221208-itM22b` (resumed stage-1 disk) is VERDICT=PASS.
 
-- **amd64-bios: boot went silent after netstack's TDI self-test timed out (open, 1 in 7,
-  found 2026-11-08, fex lane).** In a full gate (`20261108-020815-xRELnn`, two CPUs, NVMe),
-  `smoke:amd64-bios` logged `TDI op timed out - IRP still pending`, `CONNECT FAILED
-  0xc00000b5` and a System thread exit, then nothing for 120 s (HANG_TIMEOUT). Six more
-  boots of the same media in the same configuration passed (`20261108-025836-VHHwDs`,
-  `20261108-030043-imRsDz`). Kept at
+- **amd64-bios: SMSS stalled before loading win32k (open, 1 in 19, found 2026-11-08, fex
+  lane).** In a full gate (`20261108-020815-xRELnn`, two CPUs, NVMe), `smoke:amd64-bios` went
+  silent for 120 s (HANG_TIMEOUT). Kept at
   `~/vibeos-flake-farm/fails/auto/20261108-024954-JKt07d-smoke-amd64-bios-HANG_TIMEOUT`.
-  Next: a `farm` run of amd64-bios, to get a rate and a second sample.
+  - **Not netstack.** The entry first blamed the TDI self-test (`TDI op timed out`, `CONNECT
+    FAILED 0xc00000b5`, a System thread exit), the last lines before the silence. Every boot
+    prints those lines: all 12 clean boots of the 2026-12-04 farm did. They only came last
+    because netstack's thread was still running.
+  - **What stopped was SMSS.** It entered `_main` and got through its registry setup (the same
+    six System-thread exits as a good boot). It never reached the next step a good boot
+    shows, `[MODBASE] win32k.sys` and then `[CSRSS] _main entered`.
+  - **Rate.** 6 more boots passed the same day (`20261108-025836-VHHwDs`,
+    `20261108-030043-imRsDz`). A 12-boot farm passed on 2026-12-04 (`--arches amd64-bios
+    --smp 2`, NVMe, media at `20c47a3bf4d`). Before `82724942c79`, `farm --arches amd64-bios`
+    silently booted UEFI.
+  - **Next.** The sample predates the drain's vCPU sampler, so it says nothing about where
+    SMSS was. A recurrence needs `hang-cpustate.txt` (SMSS's thread and CPU0's stack) before
+    it can be triaged.
 
 - **arm64: committed memory faults under concurrent system-process allocation (FIXED
   2026-11-22, conformance lane: a TEST bug, not MM).** Root cause: `SystemProcessTestWorker`
