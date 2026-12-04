@@ -1,0 +1,46 @@
+# Core residue tail
+
+Owner: the CRT lane (msvcrt-homebrew), assigned 2026-12-04 by the user via control-plane.
+Queued after the arm64 CRT float exports and the wine_vdmx `tmHeight` bug (roadmap Known
+bugs). Budget: Haiku only (`-m haiku`), up to $15 per request; $199 of credit expires
+2026-12-22.
+
+**The surface** is about 37K live C/C++ lines in ~40 small pieces. Numbers are from
+`python3 tools/port_audit.py --detail "<surface>"` on master 4c5b8248642. Re-run it before
+starting a piece: never price from this list.
+
+## Order of work, per piece
+
+1. `port_audit` on current master. Is it still live, and is it already owned?
+2. **Classify before translating ($0).** Data tables, compile-time asserts and test-only code
+   may belong in `vendor.yaml` / `excluded`, not in the translation queue.
+3. `profile_derive` (blocking ERRORs), then `rustconv estimate` with the Haiku row, then
+   `translate --seal-facts --seal-calls --seal-wide -m haiku`, then `crate-repair` x3 arches.
+   Read the UNVERIFIED CONSTANTS findings.
+4. Cohab flip -> cargo cell -> `vibeos-cli gate`; difftest/c_oracle where a host harness reaches.
+
+## The pieces
+
+1. **Leftovers in modules that already flipped:**
+   - print UI: localmon/ui 694, printui 258, ntprint 158;
+   - CTF/IME: msctf 251, msctfime 197, msutb 65;
+   - consrv 188, usersrv 165, ntgdi 170;
+   - dxapi 59, dxgthk 26;
+   - bthprops 67, normaliz 47;
+   - ntdll etw/rtl 38, shimlib 33, win32u 31, csrlib 17;
+   - shell extensions, ~40-76 each: acppage, cryptext, netshell, zipfldr, sendmail, stobject;
+   - winlogon, services.
+2. **Small apps:** tftpd (2.7K .cpp), rshell (653 .cpp), explorer (413 .cpp), filebrowser 51,
+   svchost (229 .cxx), dhcpcsvc 63. The .cpp pieces need the C++ substrate lane's tooling.
+3. **Test and boot-time C:** freeldr fdebug 761 and its installer 328, sehtest 314.
+   `sdk/include/ndk/tests` (2.6K of compile-time layout asserts) is a CLASSIFICATION
+   question (`excluded`, like Tests) before it is a translation one.
+4. **Support libraries:** cmlib 8.8K, plus the crt math/string/misc pieces.
+   - The GUID data libraries (strmiids, dxguid, uuid) are tables: classification versus
+     translation, decided first.
+   - **NOT ours: strmbase.** It goes with quartz, which upstream-sync translates as part of
+     DirectX (control-plane, 2026-12-04).
+
+## Status
+
+Not started (2026-12-04). Spend so far: $0.
