@@ -28,13 +28,14 @@ data a body embeds from outside its package
 (`include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "<literal>"))`, hal's pci.ids) is a
 declared input, `data_inputs` in the descriptor, copied into the worker's projection.
 
-The remaining 16 build privately, each listed with its reason in the supervisor
-summary: registry crates (atan2's libm, cabinet's libz-rs-sys, netstack's smoltcp,
-vioblk's virtio-drivers); cnt-rust's target-specific dependency tables, which make
-rtl-rust ineligible too; `build-dependencies` on the reactos-link IDL generator (icuuc,
-lsa, sam, svcctl and winreg stubs); build scripts (user32-wsprintf, which also
-`#[path]`s into cnt-rust; wowx64's generated `services.rs`); and menuband's `#[path]`
-into shell32-rust. Bodies on the i386 kernel's custom target JSON and the per-crate
+The rest build privately, each listed with its reason in the supervisor summary
+(`requests.ineligible_bodies`). As of 2026-12-04: registry crates (atan2's and cnt-rust's
+libm, which also takes rtl-rust and blrtl-rust; cabinet's libz-rs-sys; netstack's smoltcp;
+vioblk's virtio-drivers); `build-dependencies` on the reactos-link IDL generator (lsa, sam,
+svcctl and winreg stubs); build scripts (user32-wsprintf, which also `#[path]`s into
+cnt-rust; wowx64's generated `services.rs`); and menuband, whose `#[path]` modules in
+shell32-rust declare modules of their own. Path-only `[target]` dependency tables and
+self-contained external `#[path]` modules are projected since 2026-12-04 (below). Bodies on the i386 kernel's custom target JSON and the per-crate
 `no-prepopulate-passes` builds (cnt-rust-lib, rtl-rust i386) are never offered.
 
 | Measurement (same host, same commit) | Result |
@@ -88,7 +89,37 @@ already shares the compiles of.
   the ctime, which userspace cannot set. A blob whose ctime is under 2 s old is hashed but
   not recorded, because coarse timestamps would let a same-size rewrite inside that tick
   keep the stamp (git's "racily clean" case). GC deletes a blob's record with the blob.
-- **Still owed:** discovery's per-request cost, and the 16 bodies above.
+- **Restored actions are pinned once (2026-12-04).** With the hashing gone, the preflight
+  still took 42 s (amd64, 1,334 actions, measured by its summary). `restore_refs` pinned
+  each restored action with its own lease rewrite, and each rewrite re-read the whole pin
+  list and fsynced the lease and its directory: quadratic, about 30 s of it, under the
+  exclusive GC lock. One rewrite after the trees verify now pins them all (the lock held
+  since the start keeps them alive, as before). Measured uncontended at load 50: 30-53 s
+  -> 9-11 s. What remains is the refs scan (every lane's 48k ref files are read to find
+  this lane's 1,334: 1.7 s warm, 20 s with a cold page cache) and parsing 1,334 manifests
+  of ~145 KB (~7 s). Both are owed: refs per lane directory, and a compact verified record
+  per manifest like the blob records.
+- **Discovery is cached per worktree (2026-12-04).** Each request is its own process, so
+  every one re-ran the projection: 0.18 s mean over 635 requests in one amd64 build, two
+  Cargo spawns plus a text audit of every source in the closure. `discover_cached` keeps
+  the last result per (body, context, options, Cargo binary stamp, discovery source) in
+  `.cache/artifact-discovery/<identity>/` and reuses it while `unchanged` holds, which
+  stamps every file read, every package directory, the workspace manifest and the lock. A
+  result is recorded only if every stamped input's ctime is over 2 s older than the start
+  of discovery (the racily-clean case again: a stale stamp here means a stale action key).
+  The receipt says which (`discovery_cache`), and its timings now cover setup
+  (`setup_seconds`: config audit, request context) and finish (`finish_seconds`: second
+  audit, watches, bind), which were the unaccounted half of a hit's ~0.95 s.
+- **Six more bodies are eligible (2026-12-04): kernel32, ntdll, ks, wer, virtdisk and
+  icuuc.** `[target.<cfg>.dependencies]` tables of path dependencies are projected
+  without evaluating the cfg (an unused dependency only costs a miss), and the raw table
+  enters that package's descriptor, because Cargo metadata reports a gated edge the same
+  whatever its cfg says. A `#[path]` module outside its package (kernel32 and ntdll take
+  normaliz-rust's nameprep this way) is a data input when it is a self-contained Rust file
+  in the repository's sources. One with a nested `#[path]` or out-of-line `mod` is refused,
+  which is menuband's case. And nlssort's tests read `CARGO_MANIFEST_DIR` at run time, not
+  with `env!`, which had made every body linking nlssort ineligible.
+- **Still owed:** the refs scan and manifest parsing above; the registry-crate bodies below.
 
 ## Objective and scope
 

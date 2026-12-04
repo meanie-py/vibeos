@@ -887,13 +887,24 @@ impl Store {
         Ok(record)
     }
     fn pin_locked(&self, s: &Session, k: &str) -> StoreResult<()> {
-        key(k)?;
+        self.pin_all_locked(s, [k])
+    }
+    /// Pin several actions in one lease rewrite. Each rewrite re-reads the whole pin list and
+    /// fsyncs the lease and its directory, so pinning a lane's ~1,330 restored actions one by
+    /// one was quadratic and cost ~30 s of every build's preflight.
+    fn pin_all_locked<'k>(
+        &self,
+        s: &Session,
+        keys: impl IntoIterator<Item = &'k str>,
+    ) -> StoreResult<()> {
         let mut record = self.session_record(s)?;
         let mut actions: BTreeSet<String> = array(&record["actions"], "pins")?
             .iter()
             .map(|v| text(v, "pin").map(str::to_owned))
             .collect::<StoreResult<_>>()?;
-        actions.insert(k.to_owned());
+        for k in keys {
+            actions.insert(key(k)?.to_owned());
+        }
         record["actions"] = json!(actions);
         replace_json(&self.lease_path(&s.identifier)?, &record)
     }
@@ -1653,11 +1664,13 @@ impl Store {
         }
         let mut cache = BTreeMap::new();
         let mut handles = vec![];
-        for k in keys {
-            let manifest = self.verify_tree_locked(&k, &mut cache, &mut BTreeSet::new())?;
-            self.pin_locked(s, &k)?;
+        for k in &keys {
+            let manifest = self.verify_tree_locked(k, &mut cache, &mut BTreeSet::new())?;
             handles.push(self.handle(manifest, true, false, false)?);
         }
+        // One rewrite for all of them; the GC lock held since the start keeps them alive
+        // until it lands, as the per-key pins did.
+        self.pin_all_locked(s, keys.iter().map(String::as_str))?;
         Ok(handles)
     }
     pub fn status(&self) -> StoreResult<Value> {
