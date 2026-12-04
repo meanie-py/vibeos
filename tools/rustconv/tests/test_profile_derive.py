@@ -1995,6 +1995,27 @@ def test_a_cargo_module_flipped_before_cargo_cell_gen_owns_its_commented_list(tm
     assert {"netcfgx.c", "tcpipconf_notify.c"} <= {p.name for p in m.compiled_tus}
 
 
+def test_a_cargo_linked_kernel_driver_owns_its_commented_list(tmp_path):
+    # storport links through `add_cargo_module(... KIND kernelmodedriver)`; re-deriving it for
+    # an upstream re-port refused with "no add_library()/add_executable() found".
+    from rustconv.profile_derive import parse_cmakelists
+
+    mod = tmp_path / "drivers" / "storport"
+    mod.mkdir(parents=True)
+    for name in ("fdo.c", "srbex.c"):
+        (mod / name).write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        "list(APPEND SOURCE\n    #fdo.c\n    #srbex.c\n    )\n"
+        "add_cargo_module(storport storport-cargo storport.sys\n"
+        "    KIND kernelmodedriver\n    BODY_CRATE storport-rust)\n"
+    )
+    m = parse_cmakelists(
+        mod / "CMakeLists.txt", tmp_path, arch="amd64", target="storport", flipped_sources=True
+    )
+    assert {"fdo.c", "srbex.c"} <= {p.name for p in m.compiled_tus}
+    assert m.module_type == "kernelmodedriver" and not m.is_usermode
+
+
 def test_late_includes_are_file_scope_and_live_only():
     """wscript's main.c includes <msxml2.h> at line 749 under `#ifdef __REACTOS__`; the
     prologue mirror stopped at the first code line, so the island had none of msxml2.h."""

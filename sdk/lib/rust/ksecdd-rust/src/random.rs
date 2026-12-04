@@ -69,14 +69,13 @@ pub unsafe extern "system" fn KsecReadMachineSpecificCounters(
             (*MachineSpecificCounters).Tsc = __rdtsc();
         }
     }
-    // The C's _M_ARM64 arm is unconditional: PF_RDTSC_INSTRUCTION_AVAILABLE is
-    // an x86 feature bit, so gating on it (as this port once did on every arch)
-    // left Tsc unset on arm64 and the counter out of the entropy pool.
+    // ARM64 (upstream 1103f43a0c0): read the virtual count of the generic timer. It is
+    // unconditional; PF_RDTSC_INSTRUCTION_AVAILABLE is an x86 feature bit.
     #[cfg(target_arch = "aarch64")]
     {
-        /* Use the performance counter as entropy source */
-        let pc = KeQueryPerformanceCounter(core::ptr::null_mut());
-        (*MachineSpecificCounters).Tsc = pc.QuadPart as _;
+        let cntvct: u64;
+        core::arch::asm!("mrs {}, cntvct_el0", out(reg) cntvct, options(nomem, nostack, preserves_flags));
+        (*MachineSpecificCounters).Cntvct = cntvct;
     }
 }
 

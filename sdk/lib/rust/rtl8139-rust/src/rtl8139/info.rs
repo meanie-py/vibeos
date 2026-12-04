@@ -94,9 +94,11 @@ pub unsafe extern "system" fn MiniportQueryInformation(MiniportAdapterContext: N
             genericUlong |= ((*adapter).PermanentMacAddress[2 as usize] as ULONG & 0xFF);
         }
         OID_GEN_VENDOR_DESCRIPTION => {
-            static mut vendorDesc: [UCHAR; 13] = *b"ReactOS Team\0";
-            copySource = core::ptr::addr_of_mut!(vendorDesc) as *mut UCHAR as PVOID;
-            copyLength = core::mem::size_of::<[UCHAR; 13]>() as ULONG;
+            // Upstream b85ad83c115: the adapter, not "ReactOS Team" (NDIS shows it as the
+            // adapter description).
+            static vendorDesc: [u8; 33] = *b"Realtek RTL8139 Ethernet Adapter\0";
+            copySource = vendorDesc.as_ptr() as PVOID;
+            copyLength = core::mem::size_of::<[u8; 33]>() as ULONG;
         }
         OID_GEN_VENDOR_DRIVER_VERSION => {
             genericUlong = DRIVER_VERSION as ULONG;

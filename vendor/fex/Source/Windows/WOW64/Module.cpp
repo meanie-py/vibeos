@@ -37,6 +37,7 @@ $end_info$
 #include "Common/Exception.h"
 #include "Common/TSOHandlerConfig.h"
 #include "Common/UniprocessorTSO.h" // VIBEOS PATCH (uniprocessor TSO)
+#include "Common/CodeCacheFiles.h"  // VIBEOS PATCH (code cache loading)
 #include "Common/ImageTracker.h"
 #include "Common/InvalidationTracker.h"
 #include "Common/OvercommitTracker.h"
@@ -179,7 +180,12 @@ void HandleImageMap(uint64_t Address, bool MainImage = false) {
   fextl::string ModulePath = FEX::Windows::GetSectionFilePath(Address);
   fextl::string ModuleName = fextl::string {FEX::Windows::BaseName(ModulePath)};
   InvalidationTracker->HandleImageMap(ModuleName, Address);
-  ImageTracker->HandleImageMap(ModulePath, Address, MainImage);
+  // VIBEOS PATCH (code cache loading): load this image's cache, if one was built for it.
+  FEX::Windows::CodeCacheFiles::OnImageMap(ImageTracker->HandleImageMap(ModulePath, Address, MainImage));
+  if (MainImage && FEX::Windows::CodeCacheFiles::ImageMode) {
+    // The tracker made a map writer for the main image; drop it before its first block opens the file.
+    CTX->FlushAndCloseCodeMap();
+  }
 }
 
 void HandleImageUnmap(uint64_t Address, uint64_t Size) {
@@ -525,6 +531,7 @@ void BTCpuProcessInit() {
   const bool TSOOff = FEX::Windows::DisableTSOOnUniprocessor();
   DbgPrint("[WOW64FEX] pid %u TSO emulation %s\n", static_cast<unsigned>(GetCurrentProcessId()),
            TSOOff ? "off (one processor)" : "on");
+  FEX::Windows::CodeCacheFiles::ConfigureImageMode(); // VIBEOS PATCH (code cache loading)
 
   FEXCore::Profiler::Init("", "");
 
@@ -551,6 +558,7 @@ void BTCpuProcessInit() {
   {
     auto HostFeatures = FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Wow64);
     CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
+    FEX::Windows::CodeCacheFiles::Init(CTX.get(), HostFeatures, "WOW64FEX"); // VIBEOS PATCH (code cache loading)
   }
 
   CTX->SetSignalDelegator(SignalDelegator.get());
@@ -601,7 +609,11 @@ void BTCpuProcessInit() {
   }
 }
 
-void BTCpuProcessTerm(HANDLE Handle, BOOL After, ULONG Status) {}
+void BTCpuProcessTerm(HANDLE Handle, BOOL After, ULONG Status) {
+  if (!Handle && !After) {
+    FEX::Windows::CodeCacheFiles::Report(); // VIBEOS PATCH (code cache loading)
+  }
+}
 
 void BTCpuThreadInit() {
   static constexpr size_t DefaultWow64CS {4};
@@ -909,6 +921,11 @@ bool BTCpuResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
     }
 
     if (OvercommitTracker && OvercommitTracker->HandleAccessViolation(FaultAddress)) {
+      return true;
+    }
+
+    // VIBEOS PATCH (code cache loading): the first execution of a lazily loaded cached page.
+    if (FEX::Windows::CodeCacheFiles::HandleAccessViolation(FaultAddress)) {
       return true;
     }
 

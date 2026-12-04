@@ -10,7 +10,7 @@ fn main() {
     let (target_json, entry, image_base) = match arch.as_str() {
         "x86" => ("i686-pc-windows-gnu", "_FxDriverEntry@8", 0x10000u64),
         "x86_64" => ("x86_64-pc-windows-gnu", "FxDriverEntry", 0x10000u64),
-        "aarch64" => ("aarch64-pc-windows-gnullvm", "FxDriverEntry", 0x7ffb00000000u64),
+        "aarch64" => ("aarch64-pc-windows-gnullvm", "FxDriverEntry", 0x140000000u64),
         o => panic!("ucx01000-cargo: unsupported arch {o}"),
     };
 
@@ -46,7 +46,8 @@ fn main() {
     ];
 
     Linker::new(target_json)
-        .c_from_compile_db("ucx01000_shims", &["drivers/usb/ucx01000/classlib.cpp", "drivers/usb/ucx01000/driver.cpp", "drivers/usb/ucx01000/exports.cpp"])
+        .c_from_compile_db("ucx01000_shims", &["drivers/usb/ucx01000/classlib.cpp", "drivers/usb/ucx01000/clientif.cpp", "drivers/usb/ucx01000/clientxrb.cpp", "drivers/usb/ucx01000/crsm.cpp", "drivers/usb/ucx01000/devicemgmt.cpp", "drivers/usb/ucx01000/devobj.cpp", "drivers/usb/ucx01000/driver.cpp", "drivers/usb/ucx01000/epsm.cpp", "drivers/usb/ucx01000/exports.cpp", "drivers/usb/ucx01000/guid.cpp", "drivers/usb/ucx01000/hostctl.cpp", "drivers/usb/ucx01000/hostqueues.cpp", "drivers/usb/ucx01000/hostreset.cpp", "drivers/usb/ucx01000/hubinterface.cpp", "drivers/usb/ucx01000/pipe.cpp", "drivers/usb/ucx01000/pipeio.cpp", "drivers/usb/ucx01000/rhub.cpp", "drivers/usb/ucx01000/rhubpdo.cpp", "drivers/usb/ucx01000/ucxutil.cpp", "drivers/usb/ucx01000/urbroute.cpp", "drivers/usb/ucx01000/userreq.cpp", "drivers/usb/ucx01000/workitem.cpp"])
+        .whole_c_objects("ucx01000_shims")
         .rc("drivers/usb/ucx01000/ucx01000.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("sdk/lib/drivers/wdfldr/wdfldr.spec", "wdfldr.sys", "wdfldr")
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
@@ -57,6 +58,9 @@ fn main() {
         .link_order(link_order)
         // cmake's kernel-mode links keep every section.
         .keep_all_sections()
+        // No code of its own: link nothing from rustc's bin (its panic
+        // handler, i386's rsbegin/rsend), so the PE is cmake's.
+        .shell_less()
         .link(ModuleKind::KernelDll {
             entry: entry.into(),
             image_base,

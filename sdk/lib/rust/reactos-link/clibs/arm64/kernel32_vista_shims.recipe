@@ -1,0 +1,2 @@
+# kernel32_vista_shims (arm64), from cmake's compile of it: tools/cargo_cell_gen.py --clib-recipes
+c	dll/win32/kernel32/kernel32_vista/DllMain.c	@build/dll/win32/kernel32/kernel32_vista dll/win32/kernel32/kernel32_vista @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include sdk/include/reactos/subsys dll/win32/kernel32/kernel32_vista/..	-std=gnu99 @core	WINVER=0x600 _KERNEL32_ _WIN32_WINNT=0x600

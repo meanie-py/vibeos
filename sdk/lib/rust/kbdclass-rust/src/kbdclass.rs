@@ -142,14 +142,29 @@ unsafe extern "system" fn ClassDeviceControl(
 ) -> NTSTATUS {
 	let mut Status: NTSTATUS = STATUS_NOT_SUPPORTED;
 
-	if (*((*DeviceObject).DeviceExtension as PCOMMON_DEVICE_EXTENSION)).IsClassDO == 0 {
-		return ForwardIrpAndForget(DeviceObject, Irp);
-	}
-
 	let IoControlCode = (*IoGetCurrentIrpStackLocation(Irp))
 		.Parameters
 		.DeviceIoControl
 		.IoControlCode;
+
+	if (*((*DeviceObject).DeviceExtension as PCOMMON_DEVICE_EXTENSION)).IsClassDO == 0 {
+		// The C's per-case `!IsClassDO` arms. QUERY_* goes to this DO as an internal IOCTL,
+		// which our internal dispatch (ForwardIrpAndForget) hands to the lower device: the
+		// same place SET_* goes directly. Other codes forward as they are, as the C's HID and
+		// power-manager arm does; the C ASSERTs on an unknown one, which we pass down instead.
+		if matches!(
+			IoControlCode,
+			IOCTL_KEYBOARD_QUERY_ATTRIBUTES
+				| IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION
+				| IOCTL_KEYBOARD_QUERY_INDICATORS
+				| IOCTL_KEYBOARD_QUERY_TYPEMATIC
+				| IOCTL_KEYBOARD_SET_INDICATORS
+				| IOCTL_KEYBOARD_SET_TYPEMATIC
+		) {
+			(*IoGetCurrentIrpStackLocation(Irp)).MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL as u8;
+		}
+		return ForwardIrpAndForget(DeviceObject, Irp);
+	}
 
 	'block: {
 		match IoControlCode {

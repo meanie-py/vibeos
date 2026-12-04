@@ -153,6 +153,7 @@ const REGSTR_VAL_CLASS: &[u16] = &[b'C' as u16, b'l' as u16, b'a' as u16, b's' a
 const REGSTR_VAL_CLASSGUID: &[u16] = &[b'C' as u16, b'l' as u16, b'a' as u16, b's' as u16, b's' as u16, b'G' as u16, b'U' as u16, b'I' as u16, b'D' as u16, 0];
 const REGSTR_VAL_DRIVER: &[u16] = &[b'D' as u16, b'r' as u16, b'i' as u16, b'v' as u16, b'e' as u16, b'r' as u16, 0];
 const REGSTR_VAL_MFG: &[u16] = &[b'M' as u16, b'f' as u16, b'g' as u16, 0];
+const REGSTR_VAL_CONTAINERID: &[u16] = &[b'C' as u16, b'o' as u16, b'n' as u16, b't' as u16, b'a' as u16, b'i' as u16, b'n' as u16, b'e' as u16, b'r' as u16, b'I' as u16, b'D' as u16, 0];
 const REGSTR_VAL_FRIENDLYNAME: &[u16] = &[b'F' as u16, b'r' as u16, b'i' as u16, b'e' as u16, b'n' as u16, b'd' as u16, b'l' as u16, b'y' as u16, b'N' as u16, b'a' as u16, b'm' as u16, b'e' as u16, 0];
 const REGSTR_VAL_CONFIGFLAGS: &[u16] = &[b'C' as u16, b'o' as u16, b'n' as u16, b'f' as u16, b'i' as u16, b'g' as u16, b'F' as u16, b'l' as u16, b'a' as u16, b'g' as u16, b's' as u16, 0];
 
@@ -1726,7 +1727,12 @@ pub unsafe extern "system" fn IoGetDeviceProperty(
             ValueName = REGSTR_VAL_FRIENDLYNAME.as_ptr() as PWSTR;
             ValueType = REG_SZ;
         }
-        DevicePropertyContainerID => {}
+        DevicePropertyContainerID => {
+            // Upstream 065abb35f5e (was PIP_UNIMPLEMENTED); REGSTR_VAL_CONTAINERID is Win7's
+            // name for the same value, which our regstr.h lacks.
+            ValueName = REGSTR_VAL_CONTAINERID.as_ptr() as PWSTR;
+            ValueType = REG_SZ;
+        }
         DevicePropertyInstallState => {
             ValueName = REGSTR_VAL_CONFIGFLAGS.as_ptr() as PWSTR;
             ValueType = REG_DWORD;

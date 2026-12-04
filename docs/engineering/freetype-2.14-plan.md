@@ -116,18 +116,31 @@ it, along with `ft-perfile/` (the 2.10.4 patch split per file) and `ft-tools/`:
 | sfnt/ttcmap.c, builds/windows/ftdebug.c | re-placed by hand (context changed) |
 | config/ftmodule.h | NEW guard: the SDF and SVG renderers are kept out |
 | autofit/{afcjk,aflatin}.c | re-derived; `Exit:` touches only `metrics` |
-| autofit/afmodule.c | re-derived, and **a 2.10.4 port bug fixed**: on a failed malloc it freed both pointers, then freed them again at `Exit:` (a kernel pool double free) |
+| autofit/afmodule.c | re-derived. The 2.10.4 port freed both pointers on a failed malloc and again at `Exit:` (a pool double free). Upstream ReactOS had already fixed that in 2.10.4, arriving with our sync f10c6e53844; the 2.14 port matches it |
 | raster/ftraster.c | re-derived for 2.14's split (the pool moved into `Render_Glyph`). **Fixes a live 2.10.4 leak:** `ft_black_render` mallocs about 16 KB before nine early returns that never free it, two of which are success paths (empty outline, zero-size target). So a monochrome render of an empty glyph leaks pool today. |
 | smooth/ftgrays.c | re-derived; one `Exit:` each for the pool and the worker |
 | autofit/aflatin2.c | gone in 2.14; nothing to carry |
 
+**Done since:** the ftraster leak is hotfixed on 2.10.4 (0c0c9c13130). The first BEFORE runs
+are in `ft-baseline/before{.try1,.try2,}/`. They are NOT a noise floor: each was a different
+tree, and the five gdi32 subtests that ran first changed the font state (see the wine_vdmx
+entry in the roadmap's Known bugs). The real BEFORE is `ft-baseline/before2/`: one build per
+arch at its `HEAD` file, smoked twice (`run-<arch>-A`, `run-<arch>-B`). A vs B is the noise
+floor; take AFTER the same way and diff with `tools/payloads/fontgrade/summarize.py --diff`.
+
+**The file set (measured against the staging tree):** 2.14.3 drops 15 files we vendor
+(afangles, aflatin2, afwarp, afwrtsys.h, ttsubpix, and gzip's infblock/infcodes/infutil). It
+adds 33 (dlg, the HarfBuzz glue in autofit, ttgpos, ttsvg, the zlib 1.3 gzip files, ...).
+Every file `CMakeLists.txt` names exists in 2.14.3. HarfBuzz and `FT_DEBUG_LOGGING` stay
+off, so the new autofit and dlg files are compiled out.
+
 **Owed next, in order:**
-1. Wait for the BEFORE baselines to finish (`~/vibeos-rust-staging/ft-baseline/before/`).
-2. Hotfix the ftraster leak in the 2.10.4 tree as its own commit, so it does not wait
-   for the bump.
-3. Replace `vendor/freetype/{builds,include,src}` with the staging tree. Delete the files
-   2.14 dropped (afangles, afwarp, aflatin2, the old gzip). `CMakeLists.txt` is
-   unchanged: upstream's `BASE_SRCS` minus sdf/svg is exactly today's list.
+1. Wait for `before2` to finish, then diff A against B per arch.
+2. Prove both island generators reproduce the committed files on the 2.10.4 tree
+   (`win32k-sys/generate_bindings.sh`; `tools/rustconv/gen_driver_types.sh` for ftfd).
+   Both overwrite committed files, so never run them while a build of this tree is going.
+3. Replace `vendor/freetype/{builds,include,src}` with the staging tree, deleting the 15
+   dropped files. `CMakeLists.txt` is unchanged.
 4. Then step 4 onward below.
 
 ## Order

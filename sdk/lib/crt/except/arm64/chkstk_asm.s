@@ -1,3 +1,9 @@
+/*
+ * PROJECT:     ReactOS CRT library
+ * LICENSE:     MIT (https://spdx.org/licenses/MIT)
+ * PURPOSE:     Implementation of __chkstk for ARM64
+ * COPYRIGHT:   Copyright 2026 Justin Miller <justin.miller@reactos.org>
+ */
 
 /* INCLUDES ******************************************************************/
 
@@ -8,6 +14,7 @@
 #define PAGE_SIZE 4096
 
 /* CODE **********************************************************************/
+
     TEXTAREA
 
 /*

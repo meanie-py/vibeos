@@ -38,8 +38,24 @@ pub static mut MixerContext: MIXER_CONTEXT = unsafe {
         CloseKey: Some(CloseKey as unsafe extern "C" fn(HANDLE) -> MIXER_STATUS),
         AllocEventData: Some(AllocEventData as unsafe extern "C" fn(ULONG) -> PVOID),
         FreeEventData: Some(FreeEventData as unsafe extern "C" fn(PVOID) -> ()),
+        AcquireLock: Some(MixerEventListAcquire as unsafe extern "C" fn()),
+        ReleaseLock: Some(MixerEventListRelease as unsafe extern "C" fn()),
     }
 };
+
+/// Guards every mixer's EventList (MIXER_CONTEXT.AcquireLock/ReleaseLock; the C had no lock).
+/// A critical section, because mmixer holds it across the notify callbacks and a client's
+/// callback may close its mixer from inside one (MMixerRemoveEvent: a recursive acquire).
+static mut WdmAudMixerEventListLock: ntdll_sys::nt::RTL_CRITICAL_SECTION = unsafe { core::mem::zeroed() };
+static mut WdmAudMixerEventListLockReady: i32 = 0;
+
+unsafe extern "C" fn MixerEventListAcquire() {
+    ntdll_sys::nt::RtlEnterCriticalSection(core::ptr::addr_of_mut!(WdmAudMixerEventListLock));
+}
+
+unsafe extern "C" fn MixerEventListRelease() {
+    ntdll_sys::nt::RtlLeaveCriticalSection(core::ptr::addr_of_mut!(WdmAudMixerEventListLock));
+}
 
 #[no_mangle]
 pub static mut CategoryGuid: GUID = _GUID {
@@ -437,6 +453,13 @@ pub unsafe extern "C" fn WdmAudInitUserModeMixer() -> BOOL {
     if DeviceHandle == INVALID_HANDLE_VALUE {
         /* failed to create a device list */
         return (FALSE) as BOOL;
+    }
+
+    /* the EventList lock must exist before the library can touch a list; once only, since a
+       failed initialization below is retried on the next call */
+    if WdmAudMixerEventListLockReady == 0 {
+        ntdll_sys::nt::RtlInitializeCriticalSection(core::ptr::addr_of_mut!(WdmAudMixerEventListLock));
+        WdmAudMixerEventListLockReady = 1;
     }
 
     /* initialize the mixer library */

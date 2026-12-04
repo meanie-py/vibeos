@@ -1570,8 +1570,7 @@ impl Linker {
                 });
                 // windres: `... <input.rc> <output.res>` — the output is the LAST
                 // positional token; replace it with our OUT_DIR path, keep all else.
-                let mut args: Vec<String> =
-                    cmd.split_whitespace().map(|s| s.to_string()).collect();
+                let mut args: Vec<String> = shell_words(&cmd);
                 *args.last_mut().expect("empty windres command") =
                     dst.to_str().expect("utf8 res path").to_string();
                 let status = Command::new(&args[0])
@@ -3688,13 +3687,71 @@ fn rewrite_widl_outputs(cmd: &str, name: &str, gen_c: &str, gen_h: &str) -> Stri
     out.join(" ")
 }
 
+/// Split a compile_commands.json `command` the way the shell cmake wrote it for does:
+/// whitespace separates words, `\x` is a literal x, `'...'` is literal and `"..."` keeps
+/// `\"`/`\\`/`\$`/`` \` `` escapes. A bare whitespace split kept lfbbvid's
+/// `-DMODULE_HEADER=\"framebuf/framebuf.h\"` backslashes, so `#include MODULE_HEADER`
+/// saw `\"framebuf/framebuf.h\"` and the replayed compile failed.
+fn shell_words(cmd: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut word = false;
+    let mut it = cmd.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            c if c.is_whitespace() => {
+                if word {
+                    out.push(std::mem::take(&mut cur));
+                    word = false;
+                }
+            }
+            '\\' => {
+                word = true;
+                if let Some(n) = it.next() {
+                    cur.push(n);
+                }
+            }
+            '\'' => {
+                word = true;
+                for n in it.by_ref() {
+                    if n == '\'' {
+                        break;
+                    }
+                    cur.push(n);
+                }
+            }
+            '"' => {
+                word = true;
+                while let Some(n) = it.next() {
+                    match n {
+                        '"' => break,
+                        '\\' if matches!(it.peek(), Some('"' | '\\' | '$' | '`')) => {
+                            cur.push(it.next().unwrap());
+                        }
+                        n => cur.push(n),
+                    }
+                }
+            }
+            c => {
+                word = true;
+                cur.push(c);
+            }
+        }
+    }
+    if word {
+        out.push(cur);
+    }
+    out
+}
+
 /// Transform a replayed clang command: drop the ninja-built `.pch` (the
 /// `-Winvalid-pch` and the `-Xclang -include-pch -Xclang <pch>` quad) while
 /// keeping the configure-time `-Xclang -include -Xclang <cmake_pch.h>`
 /// force-include, and redirect `-o <obj>` to our output. Whitespace-split is
 /// safe: ReactOS build paths contain no spaces.
 fn transform_cc(cmd: &str, obj: &str) -> Vec<String> {
-    let parts: Vec<&str> = cmd.split_whitespace().collect();
+    let words = shell_words(cmd);
+    let parts: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut out: Vec<String> = Vec::with_capacity(parts.len());
     let mut j = 0;
     while j < parts.len() {
@@ -3718,4 +3775,23 @@ fn transform_cc(cmd: &str, obj: &str) -> Vec<String> {
         j += 1;
     }
     out
+}
+
+#[cfg(test)]
+mod shell_words_tests {
+    use super::{shell_words, transform_cc};
+
+    #[test]
+    fn unescapes_like_the_shell() {
+        assert_eq!(
+            shell_words(r#"clang -DMODULE_HEADER=\"framebuf/framebuf.h\" -DX='a b' "-DY=\"q\"" -c f.c"#),
+            ["clang", r#"-DMODULE_HEADER="framebuf/framebuf.h""#, "-DX=a b", r#"-DY="q""#, "-c", "f.c"]
+        );
+    }
+
+    #[test]
+    fn plain_commands_split_as_before() {
+        let cmd = "clang  -O1 -Xclang -include-pch -Xclang p.pch -Winvalid-pch -o old.o -c f.c";
+        assert_eq!(transform_cc(cmd, "new.o"), ["clang", "-O1", "-o", "new.o", "-c", "f.c"]);
+    }
 }

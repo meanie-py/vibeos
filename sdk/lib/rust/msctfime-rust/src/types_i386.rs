@@ -19071,11 +19071,7 @@ pub use cicero_rust::cicero::cicimc_t::CicIMCCLock; // cpp_templates owns the ge
 pub use cicero_rust::cicero::cpp_classes::CIC_IMC_LOCK; // cicero-rust owns it
 pub use cicero_rust::cicero::cpp_classes::CicIMCLock; // cicero-rust owns it
 pub use crate::prelude::IID_ITfSysHookSink;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ITfSysHookSink {
-    pub _base: IUnknown,
-}
+// ITfSysHookSink: laid out (with its vtable) in cpp_classes.rs -- a C++-declared interface.
 pub use crate::prelude::IID_ITfThreadMgr_P;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -19085,11 +19081,7 @@ pub struct ITfThreadMgr_P {
 pub use crate::prelude::IID_ITfKeystrokeMgr_P;
 pub use crate::prelude::IID_IAImmFnDocFeed;
 pub use crate::prelude::CLSID_CAImmLayer;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IAImmFnDocFeed {
-    pub _base: IUnknown,
-}
+// IAImmFnDocFeed: laid out (with its vtable) in cpp_classes.rs -- a C++-declared interface.
 pub use cicero_rust::cicero::cpp_classes::CicRegKey; // cicero-rust owns it
 unsafe extern "C" {
     pub fn _cicRegKey_Open(

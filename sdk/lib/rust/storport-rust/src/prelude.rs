@@ -4,6 +4,8 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 pub use crate::types::*;
+// fdo.c matches on it (upstream 0375a3de742); ntkrnl-sys carries it outside its bindgen island.
+pub use ntkrnl_sys::driver_ddk::IRP_MN_FILTER_RESOURCE_REQUIREMENTS;
 pub use core::ffi::{c_char, c_int, c_long, c_short, c_uchar, c_uint, c_ushort, c_void};
 // C's `size_t`: bindgen spells it `usize` inline, so no island carries the name the C uses.
 pub type size_t = usize;
@@ -28,6 +30,21 @@ extern "C" {
     pub fn memset(dest: *mut c_void, c: c_int, n: usize) -> *mut c_void;
     pub fn memmove(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
     pub fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> c_int;
+}
+
+// ================= exfuncs.h inlines ==========================================================
+// ExAllocatePoolZero is a FORCEINLINE in exfuncs.h, not an ntoskrnl export. The Win8 types
+// island declares it as an extern, which links as an undefined symbol on every arch, so it is
+// defined here as the header defines it. This local item shadows the island's glob-imported
+// extern for every module that imports the prelude.
+#[inline]
+pub unsafe fn ExAllocatePoolZero(PoolType: POOL_TYPE, NumberOfBytes: SIZE_T, Tag: ULONG) -> PVOID {
+    let Allocation = ExAllocatePoolWithTag(PoolType, NumberOfBytes, Tag);
+    if !Allocation.is_null() {
+        // RtlZeroMemory(Allocation, NumberOfBytes) is memset: the imported one, never a loop.
+        memset(Allocation, 0, NumberOfBytes as usize);
+    }
+    Allocation
 }
 
 // bindgen does not emit NULL (a macro) nor NT_SUCCESS (an inline).
@@ -60,10 +77,45 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_UNREFERENCED_LOCAL_VARIABLE, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedExchange, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_FIXME, WINE_TRACE, WINE_WARN, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _countof, debugstr_a, debugstr_an, debugstr_guid, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, wide_bytes, wine_dbgstr_a, wine_dbgstr_guid, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedDecrement64, InterlockedExchange, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
 
 // A kernel island's `use ntkrnl_sys::ddk::*;` is private: glob it here.
 pub use ntkrnl_sys::ddk::*;
+// UNBLOCKed into the island (NTDDI_WIN8 layout, see gen_driver_types.sh): it wins over the glob.
+pub use crate::types::{_STORAGE_ADAPTER_DESCRIPTOR, PSTORAGE_ADAPTER_DESCRIPTOR, STORAGE_ADAPTER_DESCRIPTOR};
+// Enumerators the C names bare; bindgen prefixes them with the enum's tag.
+pub const Internal: INTERFACE_TYPE = _INTERFACE_TYPE_Internal;
+pub const NotificationEvent: EVENT_TYPE = _EVENT_TYPE_NotificationEvent;
+pub const Executive: KWAIT_REASON = _KWAIT_REASON_Executive;
+pub const KernelMode: KPROCESSOR_MODE = _MODE_KernelMode as KPROCESSOR_MODE;
+pub const NormalPagePriority: MM_PAGE_PRIORITY = _MM_PAGE_PRIORITY_NormalPagePriority;
+// precomp.h: the HW_INITIALIZATION_DATA sizes that tell a physical, a legacy virtual and a
+// current miniport apart.
+pub const HW_INIT_DATA_SIZE_PHYSICAL: ULONG = core::mem::offset_of!(HW_INITIALIZATION_DATA, HwFreeAdapterResources) as ULONG;
+pub const HW_INIT_DATA_SIZE_VIRTUAL_LEGACY: ULONG = core::mem::offset_of!(HW_INITIALIZATION_DATA, HwTracingEnabled) as ULONG;
+// srb.h: ((20 * sizeof(UCHAR)) + sizeof(ULONG) + sizeof(PVOID))
+pub const SRBEX_DATA_SCSI_CDB16_LENGTH: ULONG = (20 + core::mem::size_of::<ULONG>() + core::mem::size_of::<PVOID>()) as ULONG;
+// cmtypes.h: u.MessageInterrupt.Raw, NTDDI_LONGHORN. ntkrnl-sys is built at NT 5.2 and lacks
+// the arm; it is the same size as u.Interrupt, so the descriptor layout is unchanged and the
+// arm can be read through this view. packed(4) like the descriptor (pshpack4).
+#[repr(C, packed(4))]
+#[derive(Copy, Clone)]
+pub struct CM_MESSAGE_INTERRUPT_RAW {
+    pub Group: USHORT, // Reserved without NT_PROCESSOR_GROUPS
+    pub MessageCount: USHORT,
+    pub Vector: ULONG,
+    pub Affinity: KAFFINITY,
+}
+// mmfuncs.h: ((ULONG)((ULONG_PTR)(Va) & (PAGE_SIZE - 1)))
+#[macro_export]
+macro_rules! BYTE_OFFSET {
+    ($va:expr) => {
+        (($va as usize) & ($crate::prelude::PAGE_SIZE as usize - 1)) as $crate::prelude::ULONG
+    };
+}
+pub use crate::BYTE_OFFSET;
+// The regenerated island (upstream 0375a3de742) also declares these; name the ntkrnl-sys copy.
+pub use ntkrnl_sys::ddk::{ExInitializeNPagedLookasideList, IoDisconnectInterrupt, IoInvalidateDeviceRelations, KeAcquireInterruptSpinLock, KeFlushQueuedDpcs, KeReleaseInterruptSpinLock, KeRemoveQueueDpc};
 
 // ================= PnP / resource constants the -sys glob does not carry ===================
 // The C switches on these. ntkrnl-sys has them only in `driver_ddk` (hand-written, every
@@ -263,6 +315,7 @@ pub const TAG_DEVICE_RELATION: u32 = 0x52447453; // clang, fdo.c
 pub const TAG_DEVICE_TEXT: u32 = 0x58547453; // clang, pdo.c
 pub const TAG_INIT_DATA: u32 = 0x44497453; // clang, storport.c
 pub const TAG_INQUIRY_DATA: u32 = 0x51497453; // clang, fdo.c
+pub const TAG_LUN_EXTENSION: u32 = 0x454C7453; // clang, pdo.c
 pub const TAG_MINIPORT_DATA: u32 = 0x444D7453; // clang, miniport.c
 pub const TAG_QUEUED_REQUEST: u32 = 0x52517453; // clang, fdo.c
 pub const TAG_REPORT_LUN_DATA: u32 = 0x4C527453; // clang, fdo.c
@@ -280,76 +333,110 @@ extern "C" {
 // ==== end port variadic ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
-pub const AcquireSpinLock: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_AcquireSpinLock; // island enum
-pub const BusQueryCompatibleIDs: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryCompatibleIDs; // island enum
-pub const BusQueryDeviceID: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryDeviceID; // island enum
-pub const BusQueryHardwareIDs: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryHardwareIDs; // island enum
-pub const BusQueryInstanceID: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryInstanceID; // island enum
-pub const BusRelations: _DEVICE_RELATION_TYPE = _DEVICE_RELATION_TYPE_BusRelations; // island enum
-pub const BusTypeSata: _STORAGE_BUS_TYPE = _STORAGE_BUS_TYPE_BusTypeSata; // island enum
-pub const CmResourceShareShared: _CM_SHARE_DISPOSITION = _CM_SHARE_DISPOSITION_CmResourceShareShared; // island enum
-pub const DPFLTR_ERROR_LEVEL: u32 = 0; // ntkrnl-sys/src/hal_bindgen_amd64.rs
-pub const DevicePropertyBusTypeGuid: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyBusTypeGuid; // island enum
-pub const DeviceTextDescription: _DEVICE_TEXT_TYPE = _DEVICE_TEXT_TYPE_DeviceTextDescription; // island enum
-pub const DeviceTextLocationInformation: _DEVICE_TEXT_TYPE = _DEVICE_TEXT_TYPE_DeviceTextLocationInformation; // island enum
-pub const DpcLock: _STOR_SPINLOCK = _STOR_SPINLOCK_DpcLock; // island enum
-pub const EnablePassiveInitialization: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_EnablePassiveInitialization; // island enum
-pub const ExtFunctionAllocatePool: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionAllocatePool; // island enum
-pub const ExtFunctionFreePool: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionFreePool; // island enum
-pub const ExtFunctionInitializeTimer: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionInitializeTimer; // island enum
-pub const ExtFunctionRequestTimer: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionRequestTimer; // island enum
-pub const GetExtendedFunctionTable: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_GetExtendedFunctionTable; // island enum
-pub const InitializeDpc: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_InitializeDpc; // island enum
-pub const InterfaceTypeUndefined: _INTERFACE_TYPE = _INTERFACE_TYPE_InterfaceTypeUndefined; // island enum
-pub const InterruptLock: _STOR_SPINLOCK = _STOR_SPINLOCK_InterruptLock; // island enum
-pub const IoModifyAccess: _LOCK_OPERATION = _LOCK_OPERATION_IoModifyAccess; // island enum
-pub const IssueDpc: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_IssueDpc; // island enum
-pub const Latched: _KINTERRUPT_MODE = _KINTERRUPT_MODE_Latched; // island enum
-pub const LevelSensitive: _KINTERRUPT_MODE = _KINTERRUPT_MODE_LevelSensitive; // island enum
-pub const MmCached: _MEMORY_CACHING_TYPE = _MEMORY_CACHING_TYPE_MmCached; // island enum
-pub const PCIBus: _INTERFACE_TYPE = _INTERFACE_TYPE_PCIBus; // island enum
-pub const PCMCIABus: _INTERFACE_TYPE = _INTERFACE_TYPE_PCMCIABus; // island enum
-pub const PNPISABus: _INTERFACE_TYPE = _INTERFACE_TYPE_PNPISABus; // island enum
-pub const PropertyExistsQuery: _STORAGE_QUERY_TYPE = _STORAGE_QUERY_TYPE_PropertyExistsQuery; // island enum
-pub const PropertyStandardQuery: _STORAGE_QUERY_TYPE = _STORAGE_QUERY_TYPE_PropertyStandardQuery; // island enum
-pub const ReleaseSpinLock: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_ReleaseSpinLock; // island enum
-pub const RemovalRelations: _DEVICE_RELATION_TYPE = _DEVICE_RELATION_TYPE_RemovalRelations; // island enum
-pub const RequestComplete: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_RequestComplete; // island enum
-pub const RequestTimerCall: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_RequestTimerCall; // island enum
-pub const StartIoLock: _STOR_SPINLOCK = _STOR_SPINLOCK_StartIoLock; // island enum
-pub const StorageAdapterProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageAdapterProperty; // island enum
-pub const StorageDeviceIdProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageDeviceIdProperty; // island enum
-pub const StorageDevicePowerProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageDevicePowerProperty; // island enum
-pub const StorageDeviceProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageDeviceProperty; // island enum
-pub const TargetDeviceRelation: _DEVICE_RELATION_TYPE = _DEVICE_RELATION_TYPE_TargetDeviceRelation; // island enum
-pub const Width16Bits: _DMA_WIDTH = _DMA_WIDTH_Width16Bits; // island enum
-pub const Width32Bits: _DMA_WIDTH = _DMA_WIDTH_Width32Bits; // island enum
-pub const Width8Bits: _DMA_WIDTH = _DMA_WIDTH_Width8Bits; // island enum
-pub const dsRemoved: DEVICE_STATE = DEVICE_STATE_dsRemoved; // island enum
-pub const dsStarted: DEVICE_STATE = DEVICE_STATE_dsStarted; // island enum
-pub const dsStopped: DEVICE_STATE = DEVICE_STATE_dsStopped; // island enum
-pub const dsSurpriseRemoved: DEVICE_STATE = DEVICE_STATE_dsSurpriseRemoved; // island enum
+pub const AcquireSpinLock: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_AcquireSpinLock; // island enum // gen:ac985a1711d8
+pub const BusChangeDetected: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_BusChangeDetected; // island enum // gen:a5b3e39f1216
+pub const BusQueryCompatibleIDs: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryCompatibleIDs; // island enum // gen:b1566ac62ec1
+pub const BusQueryDeviceID: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryDeviceID; // island enum // gen:690c815dd0c2
+pub const BusQueryHardwareIDs: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryHardwareIDs; // island enum // gen:3d55635d9d79
+pub const BusQueryInstanceID: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryInstanceID; // island enum // gen:f9a04a364237
+pub const BusRelations: _DEVICE_RELATION_TYPE = _DEVICE_RELATION_TYPE_BusRelations; // island enum // gen:d0ea8f9def9b
+pub const BusTypeSata: _STORAGE_BUS_TYPE = _STORAGE_BUS_TYPE_BusTypeSata; // island enum // gen:3dd83f8f99c8
+pub const CmResourceShareShared: _CM_SHARE_DISPOSITION = _CM_SHARE_DISPOSITION_CmResourceShareShared; // island enum // gen:08f49c42c20e
+pub const DPFLTR_ERROR_LEVEL: u32 = 0; // ntkrnl-sys/src/hal_bindgen_amd64.rs // gen:ebdd25573c6e
+pub const DevicePropertyBusTypeGuid: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyBusTypeGuid; // island enum // gen:afca2a0a76a4
+pub const DeviceTextDescription: _DEVICE_TEXT_TYPE = _DEVICE_TEXT_TYPE_DeviceTextDescription; // island enum // gen:9b00a65af67a
+pub const DeviceTextLocationInformation: _DEVICE_TEXT_TYPE = _DEVICE_TEXT_TYPE_DeviceTextLocationInformation; // island enum // gen:6cab9204e2a2
+pub const DpcLevelLock: _STOR_SPINLOCK = _STOR_SPINLOCK_DpcLevelLock; // island enum // gen:e41a04f84963
+pub const DpcLock: _STOR_SPINLOCK = _STOR_SPINLOCK_DpcLock; // island enum // gen:a58d858e9f54
+pub const EnablePassiveInitialization: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_EnablePassiveInitialization; // island enum // gen:93c630d187c9
+pub const ExtFunctionAllocatePool: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionAllocatePool; // island enum // gen:082bad3ba928
+pub const ExtFunctionFreePool: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionFreePool; // island enum // gen:88bcda599985
+pub const ExtFunctionGetDeviceObjects: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionGetDeviceObjects; // island enum // gen:b7e2128516e8
+pub const ExtFunctionGetMessageInterruptInformation: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionGetMessageInterruptInformation; // island enum // gen:fbab08326d7c
+pub const ExtFunctionGetOriginalMdl: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionGetOriginalMdl; // island enum // gen:aeb331e94afc
+pub const ExtFunctionGetSystemAddress: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionGetSystemAddress; // island enum // gen:13f98b342f0c
+pub const ExtFunctionInitializePerformanceOptimizations: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionInitializePerformanceOptimizations; // island enum // gen:74b5f839cc79
+pub const ExtFunctionInitializeTimer: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionInitializeTimer; // island enum // gen:21a4c87ce6f7
+pub const ExtFunctionRequestTimer: _STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE_ExtFunctionRequestTimer; // island enum // gen:459edd857b77
+pub const GetExtendedFunctionTable: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_GetExtendedFunctionTable; // island enum // gen:d84b0355f5dd
+pub const InitializeDpc: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_InitializeDpc; // island enum // gen:25ee113b897d
+pub const InterfaceTypeUndefined: _INTERFACE_TYPE = _INTERFACE_TYPE_InterfaceTypeUndefined; // island enum // gen:85d50d50e27b
+pub const InterruptLock: _STOR_SPINLOCK = _STOR_SPINLOCK_InterruptLock; // island enum // gen:b0d726d5d4bd
+pub const InvalidLock: _STOR_SPINLOCK = _STOR_SPINLOCK_InvalidLock; // island enum // gen:f90d0a8c4fa5
+pub const IoModifyAccess: _LOCK_OPERATION = _LOCK_OPERATION_IoModifyAccess; // island enum // gen:76463172df1c
+pub const IssueDpc: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_IssueDpc; // island enum // gen:fc688e331c6c
+pub const Latched: _KINTERRUPT_MODE = _KINTERRUPT_MODE_Latched; // island enum // gen:41ce33a81e22
+pub const LevelSensitive: _KINTERRUPT_MODE = _KINTERRUPT_MODE_LevelSensitive; // island enum // gen:714c6e464f16
+pub const MmCached: _MEMORY_CACHING_TYPE = _MEMORY_CACHING_TYPE_MmCached; // island enum // gen:29b7eb4a6a1a
+pub const PCIBus: _INTERFACE_TYPE = _INTERFACE_TYPE_PCIBus; // island enum // gen:406e804c5f4b
+pub const PCMCIABus: _INTERFACE_TYPE = _INTERFACE_TYPE_PCMCIABus; // island enum // gen:d6e37ed95d58
+pub const PNPISABus: _INTERFACE_TYPE = _INTERFACE_TYPE_PNPISABus; // island enum // gen:fac03ab2959e
+pub const PropertyExistsQuery: _STORAGE_QUERY_TYPE = _STORAGE_QUERY_TYPE_PropertyExistsQuery; // island enum // gen:a2e3689dea05
+pub const PropertyStandardQuery: _STORAGE_QUERY_TYPE = _STORAGE_QUERY_TYPE_PropertyStandardQuery; // island enum // gen:7fe150332ba5
+pub const ReleaseSpinLock: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_ReleaseSpinLock; // island enum // gen:73d14b797648
+pub const RemovalRelations: _DEVICE_RELATION_TYPE = _DEVICE_RELATION_TYPE_RemovalRelations; // island enum // gen:d5d2cf58c2a5
+pub const RequestComplete: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_RequestComplete; // island enum // gen:e8dbea9ea29b
+pub const RequestTimerCall: _SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE_RequestTimerCall; // island enum // gen:9595c3b6a095
+pub const ScsiAdapterControlMax: _SCSI_ADAPTER_CONTROL_TYPE = _SCSI_ADAPTER_CONTROL_TYPE_ScsiAdapterControlMax; // island enum // gen:c5147e9301da
+pub const ScsiAdapterControlSuccess: _SCSI_ADAPTER_CONTROL_STATUS = _SCSI_ADAPTER_CONTROL_STATUS_ScsiAdapterControlSuccess; // island enum // gen:42b668e300bf
+pub const ScsiAdapterControlUnsuccessful: _SCSI_ADAPTER_CONTROL_STATUS = _SCSI_ADAPTER_CONTROL_STATUS_ScsiAdapterControlUnsuccessful; // island enum // gen:e681b5456f01
+pub const ScsiQuerySupportedControlTypes: _SCSI_ADAPTER_CONTROL_TYPE = _SCSI_ADAPTER_CONTROL_TYPE_ScsiQuerySupportedControlTypes; // island enum // gen:1abc5d71d012
+pub const ScsiQuerySupportedUnitControlTypes: _SCSI_UNIT_CONTROL_TYPE = _SCSI_UNIT_CONTROL_TYPE_ScsiQuerySupportedUnitControlTypes; // island enum // gen:f00cf99cb0f7
+pub const ScsiStopAdapter: _SCSI_ADAPTER_CONTROL_TYPE = _SCSI_ADAPTER_CONTROL_TYPE_ScsiStopAdapter; // island enum // gen:0e5aa5692713
+pub const ScsiUnitControlMax: _SCSI_UNIT_CONTROL_TYPE = _SCSI_UNIT_CONTROL_TYPE_ScsiUnitControlMax; // island enum // gen:841c933c1d10
+pub const ScsiUnitControlNotSupported: _SCSI_UNIT_CONTROL_STATUS = _SCSI_UNIT_CONTROL_STATUS_ScsiUnitControlNotSupported; // island enum // gen:e75d2f13bf34
+pub const ScsiUnitControlSuccess: _SCSI_UNIT_CONTROL_STATUS = _SCSI_UNIT_CONTROL_STATUS_ScsiUnitControlSuccess; // island enum // gen:ce45cdddf3cc
+pub const ScsiUnitRemove: _SCSI_UNIT_CONTROL_TYPE = _SCSI_UNIT_CONTROL_TYPE_ScsiUnitRemove; // island enum // gen:2b02c10b69c5
+pub const ScsiUnitStart: _SCSI_UNIT_CONTROL_TYPE = _SCSI_UNIT_CONTROL_TYPE_ScsiUnitStart; // island enum // gen:15fb9c7d0dc9
+pub const SrbExDataTypeScsiCdb16: _SRBEXDATATYPE = _SRBEXDATATYPE_SrbExDataTypeScsiCdb16; // island enum // gen:6a441e0a1ada
+pub const StartIoLock: _STOR_SPINLOCK = _STOR_SPINLOCK_StartIoLock; // island enum // gen:ff8f51d7cc3a
+pub const StorageAdapterProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageAdapterProperty; // island enum // gen:8a5459c78b34
+pub const StorageDeviceIdProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageDeviceIdProperty; // island enum // gen:55600bcee4ee
+pub const StorageDevicePowerProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageDevicePowerProperty; // island enum // gen:bf5e49877894
+pub const StorageDeviceProperty: _STORAGE_PROPERTY_ID = _STORAGE_PROPERTY_ID_StorageDeviceProperty; // island enum // gen:f18c490f5aa3
+pub const TargetDeviceRelation: _DEVICE_RELATION_TYPE = _DEVICE_RELATION_TYPE_TargetDeviceRelation; // island enum // gen:555548f3aff9
+pub const ThreadedDpcLock: _STOR_SPINLOCK = _STOR_SPINLOCK_ThreadedDpcLock; // island enum // gen:c8d209337e4c
+pub const Width16Bits: _DMA_WIDTH = _DMA_WIDTH_Width16Bits; // island enum // gen:9d364898dbf7
+pub const Width32Bits: _DMA_WIDTH = _DMA_WIDTH_Width32Bits; // island enum // gen:531ed929c21d
+pub const Width8Bits: _DMA_WIDTH = _DMA_WIDTH_Width8Bits; // island enum // gen:994d1e17c6ce
+pub const dsRemoved: DEVICE_STATE = DEVICE_STATE_dsRemoved; // island enum // gen:053ed2c2ef9f
+pub const dsStarted: DEVICE_STATE = DEVICE_STATE_dsStarted; // island enum // gen:7dd0826d950e
+pub const dsStopped: DEVICE_STATE = DEVICE_STATE_dsStopped; // island enum // gen:056acd6b4322
+pub const dsSurpriseRemoved: DEVICE_STATE = DEVICE_STATE_dsSurpriseRemoved; // island enum // gen:c720ce83fa15
+extern "C" {
+    pub fn DbgGetDeviceIDString(IdType: u32) -> *const i8; // scsiport-rust/src/pdo.rs // gen:4cc275f15ff1
+}
 // ==== end port resolve ====
 
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::storport::misc::AllocateAddressMapping;
 pub use crate::storport::misc::CopyResourceList;
 pub use crate::storport::fdo::FdoFindLun;
+pub use crate::storport::fdo::FdoFindLunAboveDispatch;
 pub use crate::storport::misc::ForwardIrpAndForget;
 pub use crate::storport::misc::GetBusInterface;
 pub use crate::storport::misc::GetDeviceType;
 pub use crate::storport::misc::GetGenericType;
 pub use crate::storport::misc::GetResourceListInterrupt;
+pub use crate::storport::miniport::MiniportAdapterControl;
 pub use crate::storport::miniport::MiniportFindAdapter;
+pub use crate::storport::miniport::MiniportFreeAdapterResources;
 pub use crate::storport::miniport::MiniportHwInitialize;
 pub use crate::storport::miniport::MiniportHwInterrupt;
+pub use crate::storport::miniport::MiniportHwMSInterrupt;
 pub use crate::storport::miniport::MiniportInitialize;
+pub use crate::storport::miniport::MiniportQueryAdapterControl;
+pub use crate::storport::miniport::MiniportQueryUnitControl;
+pub use crate::storport::miniport::MiniportUnitControl;
 pub use crate::storport::srb::PortCompletionDpc;
 pub use crate::storport::pdo::PortCreatePdo;
 pub use crate::storport::pdo::PortDeletePdo;
+pub use crate::storport::fdo::PortFdoBusChangeDpc;
 pub use crate::storport::ioctl::PortFdoDeviceControl;
+pub use crate::storport::fdo::PortFdoLinkPdo;
 pub use crate::storport::fdo::PortFdoPnp;
 pub use crate::storport::fdo::PortFdoScsi;
+pub use crate::storport::fdo::PortFdoUnlinkPdo;
 pub use crate::storport::storport::PortGetDriverInitData;
 pub use crate::storport::fdo::PortInitializeStarvedRequestQueue;
 pub use crate::storport::ioctl::PortPdoDeviceControl;
@@ -359,11 +446,17 @@ pub use crate::storport::fdo::PortQueueStarvedRequest;
 pub use crate::storport::fdo::PortRetryStarvedRequest;
 pub use crate::storport::misc::QueryBusInterface;
 pub use crate::storport::misc::SimpleTimerCallbackDpcRoutine;
+pub use crate::storport::srbex::StorpBuildExtendedSrb;
+pub use crate::storport::srbex::StorpBuildUnitAddress;
 pub use crate::storport::inline_h::StorpCheckFlowControl;
+pub use crate::storport::srbex::StorpCompleteExtendedSrb;
 pub use crate::storport::inline_h::StorpCompleteRequest;
 pub use crate::storport::inline_h::StorpGetMiniportFdo;
 pub use crate::storport::inline_h::StorpInterlockedInsertHeadListCounted;
 pub use crate::storport::inline_h::StorpInterlockedRemoveEntryListCounted;
+pub use crate::storport::srbex::StorpIsExtendedSrb;
+pub use crate::storport::srbex::StorpRequestReference;
+pub use crate::storport::srbex::StorpSrbDataBuffer;
 pub use crate::storport::misc::TimerCallbackDpcRoutine;
 pub use crate::storport::misc::TranslateResourceListAddress;
 // ==== end cross-TU definitions ====
@@ -386,8 +479,10 @@ pub use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 pub use ntkrnl_sys::ddk::IoReleaseRemoveLockAndWaitEx;
 pub use ntkrnl_sys::ddk::IoReleaseRemoveLockEx;
 pub use ntkrnl_sys::inline::common::IsListEmpty;
-#[cfg(target_arch = "x86")]
-pub use ntkrnl_sys::ddk::KeQuerySystemTime;
+#[cfg(not(target_arch = "x86_64"))]
+pub use ntkrnl_sys::ddk::KeGetCurrentIrql;
+#[cfg(target_arch = "x86_64")]
+pub use ntkrnl_sys::ke::KeGetCurrentIrql;
 #[cfg(not(target_arch = "x86"))]
 pub use ntkrnl_sys::inline::ke::KeQuerySystemTime;
 pub use ntkrnl_sys::NT_ASSERT;
@@ -413,7 +508,7 @@ pub use ntkrnl_sys::constants::STATUS_REVISION_MISMATCH;
 pub use ntkrnl_sys::base::STATUS_SUCCESS;
 pub use ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
 // ==== end substrate helpers ====
-pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfW};
+pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
 pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
@@ -421,8 +516,16 @@ pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, Rtl
 pub type INTERFACE_TYPE = _INTERFACE_TYPE;
 // KINTERRUPT_MODE: c2rust, fdo.c
 pub type KINTERRUPT_MODE = _KINTERRUPT_MODE;
+// SCSI_ADAPTER_CONTROL_STATUS: c2rust, miniport.c
+pub type SCSI_ADAPTER_CONTROL_STATUS = _SCSI_ADAPTER_CONTROL_STATUS;
+// SCSI_ADAPTER_CONTROL_TYPE: c2rust, miniport.c
+pub type SCSI_ADAPTER_CONTROL_TYPE = _SCSI_ADAPTER_CONTROL_TYPE;
 // SCSI_NOTIFICATION_TYPE: c2rust, storport.c
 pub type SCSI_NOTIFICATION_TYPE = _SCSI_NOTIFICATION_TYPE;
+// SCSI_UNIT_CONTROL_STATUS: c2rust, miniport.c
+pub type SCSI_UNIT_CONTROL_STATUS = _SCSI_UNIT_CONTROL_STATUS;
+// SCSI_UNIT_CONTROL_TYPE: c2rust, miniport.c
+pub type SCSI_UNIT_CONTROL_TYPE = _SCSI_UNIT_CONTROL_TYPE;
 // STORPORT_FUNCTION_CODE: c2rust, storport.c
 pub type STORPORT_FUNCTION_CODE = _STORPORT_FUNCTION_CODE;
 // STOR_SPINLOCK: c2rust, storport.c
@@ -471,3 +574,4 @@ macro_rules! TEST_FLAG {
 #[allow(unused_imports)]
 pub(crate) use TEST_FLAG;
 // ==== end port macros ====
+pub use ddk_macros_rust::{Int32x32To64, KeQueryTickCount, MmGetSystemAddressForMdl, MmGetSystemAddressForMdlSafe, NdisAcquireSpinLock, NdisChainBufferAtBack, NdisChainBufferAtFront, NdisCopyLookaheadData, NdisDprAcquireSpinLock, NdisDprReleaseSpinLock, NdisGetFirstBufferFromPacketSafe, NdisInterruptLatched, NdisInterruptLevelSensitive, NdisQueryBuffer, NdisReleaseSpinLock, PROTOCOL_RESERVED_SIZE_IN_PACKET, RTL_CONSTANT_OBJECT_ATTRIBUTES, TdiBuildAccept, TdiBuildAction, TdiBuildAssociateAddress, TdiBuildBaseIrp, TdiBuildConnect, TdiBuildDisassociateAddress, TdiBuildDisconnect, TdiBuildInternalDeviceControlIrp, TdiBuildListen, TdiBuildQueryInformation, TdiBuildReceive, TdiBuildReceiveDatagram, TdiBuildSend, TdiBuildSendDatagram, TdiBuildSetEventHandler, TdiBuildSetInformation, __tdi_request};

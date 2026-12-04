@@ -52,7 +52,10 @@ use usb_sys::{
     URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE,
     URB_FUNCTION_GET_DESCRIPTOR_FROM_ENDPOINT,
     _URB_BULK_OR_INTERRUPT_TRANSFER, _URB_CONTROL_DESCRIPTOR_REQUEST,
+    URB_FUNCTION_CLASS_INTERFACE, _URB_CONTROL_VENDOR_OR_CLASS_REQUEST,
 };
+use ntkrnl_sys::base::{UCHAR, USHORT};
+use crate::glue::UsbBuildVendorRequest;
 
 use crate::types::{
     HID_USB_DEVICE_EXTENSION, PHID_USB_DEVICE_EXTENSION, PHID_DEVICE_EXTENSION,
@@ -340,6 +343,107 @@ pub unsafe extern "system" fn HidUsb_ReadReport(DeviceObject: PDEVICE_OBJECT, Ir
     IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
 }}
 
+// hidport.h HID_XFER_PACKET (hidclass hands one to IOCTL_HID_WRITE_REPORT in Irp->UserBuffer).
+#[repr(C)]
+struct HID_XFER_PACKET {
+    reportBuffer: *mut UCHAR,
+    reportBufferLen: ULONG,
+    reportId: UCHAR,
+}
+
+// usbprotocoldefs.h, as upstream's hidusb.c spells them.
+const REPORT_DESCRIPTOR: UCHAR = 0x22;
+const SET_REPORT: UCHAR = 0x09;
+const HID_REPORT_TYPE_OUTPUT: USHORT = 2;
+
+unsafe extern "system" fn HidUsb_WriteReportCompletion(
+    _DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+    Context: PVOID,
+) -> NTSTATUS { unsafe {
+    let Urb = Context as PURB;
+    ntkrnl_sys::ASSERT!(!Urb.is_null());
+
+    if (*Irp).PendingReturned != FALSE {
+        IoMarkIrpPending(Irp);
+    }
+
+    // The C reads this through the bulk/interrupt view; the URB is a vendor/class request,
+    // whose TransferBufferLength sits at the same offset. Read it through its own view.
+    (*Irp).IoStatus.Information =
+        (*Urb).__bindgen_anon_1.UrbControlVendorClassRequest.TransferBufferLength as _;
+
+    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    STATUS_CONTINUE_COMPLETION
+}}
+
+/// IOCTL_HID_WRITE_REPORT (upstream a04e0b22fb7): the output report goes to the device as a
+/// class SET_REPORT(Output, reportId) on the control pipe.
+unsafe fn HidUsb_WriteReport(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS { unsafe {
+    let DeviceExtension = (*DeviceObject).DeviceExtension as PHID_DEVICE_EXTENSION;
+    let HidDeviceExtension = (*DeviceExtension).MiniDeviceExtension as PHID_USB_DEVICE_EXTENSION;
+
+    ntkrnl_sys::ASSERT!(!(*HidDeviceExtension).InterfaceInfo.is_null());
+
+    // The C fetches the interrupt input pipe only to assert it exists.
+    let PipeInformation = HidUsb_GetInputInterruptInterfaceHandle((*HidDeviceExtension).InterfaceInfo);
+    ntkrnl_sys::ASSERT!(!PipeInformation.is_null());
+
+    let Urb = ExAllocatePoolWithTag(
+        NonPagedPool,
+        size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _,
+        HIDUSB_URB_TAG,
+    ) as PURB;
+    if Urb.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    RtlZeroMemory(Urb as PVOID, size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as _);
+
+    let XferPacket = (*Irp).UserBuffer as *mut HID_XFER_PACKET;
+    ntkrnl_sys::ASSERT!(!XferPacket.is_null());
+    ntkrnl_sys::ASSERT!(!(*XferPacket).reportBuffer.is_null());
+    ntkrnl_sys::ASSERT!((*XferPacket).reportBufferLen != 0);
+    ntkrnl_sys::ASSERT!(!(*PipeInformation).PipeHandle.is_null());
+
+    // RequestTypeReservedBits = REPORT_DESCRIPTOR is the C's; usbport rewrites every bit of
+    // bmRequestType (direction, type, recipient) over it, so the request is 0x21.
+    UsbBuildVendorRequest(
+        Urb,
+        URB_FUNCTION_CLASS_INTERFACE as USHORT,
+        size_of::<_URB_CONTROL_VENDOR_OR_CLASS_REQUEST>() as USHORT,
+        0,
+        REPORT_DESCRIPTOR,
+        SET_REPORT,
+        (HID_REPORT_TYPE_OUTPUT << 8) | (*XferPacket).reportId as USHORT,
+        (*(*HidDeviceExtension).InterfaceInfo).InterfaceNumber as USHORT,
+        (*XferPacket).reportBuffer as PVOID,
+        null_mut(),
+        (*XferPacket).reportBufferLen,
+        null_mut(),
+    );
+    (*Urb).__bindgen_anon_1.UrbHeader.UsbdDeviceHandle = (*HidDeviceExtension).ConfigurationHandle;
+
+    let IoStack = IoGetNextIrpStackLocation(Irp);
+    (*IoStack).MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL;
+    (*IoStack).Parameters.DeviceIoControl.IoControlCode = IOCTL_INTERNAL_USB_SUBMIT_URB;
+    (*IoStack).Parameters.DeviceIoControl.InputBufferLength = 0;
+    (*IoStack).Parameters.DeviceIoControl.OutputBufferLength = 0;
+    (*IoStack).Parameters.DeviceIoControl.Type3InputBuffer = null_mut();
+    (*IoStack).Parameters.Others.Argument1 = Urb as PVOID;
+
+    type CompletionFn = unsafe extern "system" fn(PDEVICE_OBJECT, PIRP, PVOID) -> NTSTATUS;
+    IoSetCompletionRoutine(
+        Irp,
+        transmute::<CompletionFn, PIO_COMPLETION_ROUTINE>(HidUsb_WriteReportCompletion),
+        Urb as PVOID,
+        TRUE,
+        TRUE,
+        TRUE,
+    );
+
+    IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+}}
+
 pub unsafe fn HidUsb_GetReportDescriptor(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS { unsafe {
     let HidDeviceExtension: PHID_USB_DEVICE_EXTENSION;
     let DeviceExtension: PHID_DEVICE_EXTENSION;
@@ -530,8 +634,9 @@ pub unsafe extern "system" fn HidInternalDeviceControl(DeviceObject: PDEVICE_OBJ
     } else if ioctl == IOCTL_HID_READ_REPORT {
         Status = HidUsb_ReadReport(DeviceObject, Irp);
         return Status;
-    } else if ioctl == IOCTL_HID_WRITE_REPORT
-        || ioctl == IOCTL_GET_PHYSICAL_DESCRIPTOR
+    } else if ioctl == IOCTL_HID_WRITE_REPORT {
+        return HidUsb_WriteReport(DeviceObject, Irp);
+    } else if ioctl == IOCTL_GET_PHYSICAL_DESCRIPTOR
         || ioctl == IOCTL_HID_SEND_IDLE_NOTIFICATION_REQUEST
         || ioctl == IOCTL_HID_GET_FEATURE
         || ioctl == IOCTL_HID_SET_FEATURE

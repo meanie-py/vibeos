@@ -9,7 +9,10 @@ unsafe extern "C" fn StorpSrbInitRequestReference(
     PdoExtension: PPDO_DEVICE_EXTENSION,
 ) {
     /* Both the lookaside entries and the reserve are recycled, so they need zeroing */
-    core::ptr::write_bytes(RequestReference as *mut u8, 0, core::mem::size_of::<QUEUED_REQUEST_REFERENCE>());
+    RtlZeroMemory!(
+        RequestReference as *mut core::ffi::c_void,
+        core::mem::offset_of!(QUEUED_REQUEST_REFERENCE, Ex),
+    );
 
     (*Srb).OriginalRequest = RequestReference as PVOID;
     (*RequestReference).Irp = Irp;
@@ -17,6 +20,17 @@ unsafe extern "C" fn StorpSrbInitRequestReference(
     (*RequestReference).TimeoutCounter = (*Srb).TimeOutValue;
 
     (*RequestReference).PdoExtension = PdoExtension;
+
+    if (*(*PdoExtension).FdoExtension).Miniport.PortConfig.SrbType as core::ffi::c_int
+        == (SRB_TYPE_STORAGE_REQUEST_BLOCK as i32)
+    {
+        (*RequestReference).ExtendedRequest =
+            core::ptr::addr_of_mut!((*RequestReference).Ex) as PEXTENDED_REQUEST;
+        RtlZeroMemory!(
+            (*RequestReference).ExtendedRequest as *mut core::ffi::c_void,
+            core::mem::size_of::<_EXTENDED_REQUEST>(),
+        );
+    }
 }
 
 unsafe extern "C" fn StorpSrbAllocateRequestReference(
@@ -112,16 +126,12 @@ pub unsafe extern "C" fn StorpAssignTagToSrb(
     return TRUE;
 }
 #[no_mangle]
-pub unsafe extern "system" fn PortPdoAfterBuildingScatterGatherList(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    ScatterGatherList: PSCATTER_GATHER_LIST,
-    Context: PVOID,
-) {
+pub unsafe extern "system" fn PortPdoAfterBuildingScatterGatherList(DeviceObject: PDEVICE_OBJECT, Irp: PIRP, ScatterGatherList: PSCATTER_GATHER_LIST, Context: PVOID) {
     let mut FdoExtension: PFDO_DEVICE_EXTENSION = core::ptr::null_mut();
     let mut MiniportExtension: PVOID = core::ptr::null_mut();
     let mut HwInitData: PHW_INITIALIZATION_DATA = core::ptr::null_mut();
     let mut RequestReference: PQUEUED_REQUEST_REFERENCE = core::ptr::null_mut();
+    let mut MiniportSrb: PSCSI_REQUEST_BLOCK = core::ptr::null_mut();
     let mut CanStartIo: BOOLEAN = TRUE;
     let mut OldIrql: KIRQL = 0;
 
@@ -135,29 +145,37 @@ pub unsafe extern "system" fn PortPdoAfterBuildingScatterGatherList(
     /* Save our SG List */
     (*RequestReference).ScatterGatherList = ScatterGatherList as PSTOR_SCATTER_GATHER_LIST;
 
+    /* Translate last, once the tag and SRB extension are final */
+    if !(*RequestReference).ExtendedRequest.is_null() {
+        StorpBuildExtendedSrb((*RequestReference).Srb, (*RequestReference).ExtendedRequest);
+        MiniportSrb = (*RequestReference).ExtendedRequest as PSCSI_REQUEST_BLOCK;
+    } else {
+        MiniportSrb = (*RequestReference).Srb;
+    }
+
     /* BuildIo and StartIo are called on DISPATCH_LEVEL */
-    OldIrql = KfRaiseIrql((DISPATCH_LEVEL) as KIRQL);
+    OldIrql = KfRaiseIrql(DISPATCH_LEVEL as KIRQL);
 
     loop {
         /* Call BuildIo, if one is provided */
         if (*HwInitData).HwBuildIo.is_some() {
             CanStartIo = (*HwInitData).HwBuildIo.unwrap_unchecked()(
                 MiniportExtension,
-                (*RequestReference).Srb,
+                MiniportSrb,
             );
         }
 
         /* If BuildIo says the request processing shall stop here, no more processing is needed */
-        if CanStartIo == 0 {
+        if !(CanStartIo == 0) {
+            (*HwInitData).HwStartIo.unwrap_unchecked()(
+                MiniportExtension,
+                MiniportSrb,
+            );
+        } else {
             break;
         }
 
-        (*HwInitData).HwStartIo.unwrap_unchecked()(
-            MiniportExtension,
-            (*RequestReference).Srb,
-        );
-
-        if (0) == 0 {
+        if 0 == 0 {
             break;
         }
     }
@@ -188,16 +206,16 @@ pub unsafe extern "C" fn PortPdoSrbAllocatePrivateContexts(
     FdoExtension: PFDO_DEVICE_EXTENSION,
 ) -> NTSTATUS {
     let mut RequestReference: PQUEUED_REQUEST_REFERENCE = core::ptr::null_mut();
-    let mut SrbExtensionSize: ULONG = (*(*FdoExtension).HwInitData).SrbExtensionSize;
-    let mut Irp: PIRP = core::ptr::null_mut();
+    let SrbExtensionSize: ULONG = (*FdoExtension).Miniport.PortConfig.SrbExtensionSize;
+    let mut Irp: PIRP;
 
     Irp = (*Srb).OriginalRequest as PIRP;
 
     /* Allocate our private data area, falling back on the reserve when pool is exhausted */
     RequestReference = StorpSrbAllocateRequestReference(Srb, Irp, PdoExtension);
-    if RequestReference.is_null() {
+    if RequestReference == core::ptr::null_mut() {
         RequestReference = StorpSrbAcquireReservedRequestReference(Srb, Irp, PdoExtension);
-        if RequestReference.is_null() {
+        if RequestReference == core::ptr::null_mut() {
             return PortPdoStarveRequest(FdoExtension, Srb, Irp);
         }
     }
@@ -209,8 +227,9 @@ pub unsafe extern "C" fn PortPdoSrbAllocatePrivateContexts(
     }
 
     if (*RequestReference).FromReserve != 0 {
+        NT_ASSERT!((*FdoExtension).ReservedSrbExtension != core::ptr::null_mut());
         (*Srb).SrbExtension = (*FdoExtension).ReservedSrbExtension;
-        RtlZeroMemory!((*Srb).SrbExtension, SrbExtensionSize as SIZE_T);
+        RtlZeroMemory!((*Srb).SrbExtension, SrbExtensionSize);
         return STATUS_SUCCESS;
     }
 
@@ -219,15 +238,16 @@ pub unsafe extern "C" fn PortPdoSrbAllocatePrivateContexts(
         SrbExtensionSize as SIZE_T,
         TAG_SRB_EXTENSION,
     );
-    if (*Srb).SrbExtension.is_null() {
+    if (*Srb).SrbExtension == core::ptr::null_mut() {
         StorpSrbFreeRequestReference(Srb);
         return PortPdoStarveRequest(FdoExtension, Srb, Irp);
     }
 
+    RtlZeroMemory!((*Srb).SrbExtension, SrbExtensionSize);
+
     return STATUS_SUCCESS;
 }
-#[no_mangle]
-pub unsafe extern "C" fn PortPdoIssueRequest(
+pub unsafe extern "system" fn PortPdoIssueRequest(
     PdoExtension: PPDO_DEVICE_EXTENSION,
     RequestReference: PQUEUED_REQUEST_REFERENCE,
 ) -> NTSTATUS {
@@ -235,7 +255,7 @@ pub unsafe extern "C" fn PortPdoIssueRequest(
     let mut Status: NTSTATUS;
     let mut FdoExtension: PFDO_DEVICE_EXTENSION;
     let mut HwInitData: PHW_INITIALIZATION_DATA;
-    let mut OldIrql: KIRQL;
+    let mut OldIrql: KIRQL = 0;
 
     Irp = (*RequestReference).Irp;
     FdoExtension = (*PdoExtension).FdoExtension;
@@ -245,13 +265,22 @@ pub unsafe extern "C" fn PortPdoIssueRequest(
 
     /* Fill in SCSI address data */
     /* FIXME: Not sure if this is the best place for it. */
-    (*(*RequestReference).Srb).PathId = ((*PdoExtension).Bus) as u8;
-    (*(*RequestReference).Srb).TargetId = ((*PdoExtension).Target) as u8;
-    (*(*RequestReference).Srb).Lun = ((*PdoExtension).Lun) as u8;
+    (*(*RequestReference).Srb).PathId = (*PdoExtension).Bus as UCHAR;
+    (*(*RequestReference).Srb).TargetId = (*PdoExtension).Target as UCHAR;
+    (*(*RequestReference).Srb).Lun = (*PdoExtension).Lun as UCHAR;
+
+    /* FIXME: Delete after debug */
+    // PSCSI_REQUEST_BLOCK Srb = RequestReference->Srb;
+    // if (Srb->Function == SRB_FUNCTION_EXECUTE_SCSI &&
+    //     (Srb->Cdb[0] == SCSIOP_GET_EVENT_STATUS || Srb->Cdb[0] == SCSIOP_TEST_UNIT_READY))
+    // {
+    //     RequestReference->DumpSpecialRequest = TRUE;
+    //     StorpDumpRequest(RequestReference);
+    // }
 
     /* Start an DMA if IO subsystem allocated an MDL for us */
     /* FIXME: Does this strategy work? */
-    if !(*(*RequestReference).Irp).MdlAddress.is_null() {
+    if !(*RequestReference).Irp.is_null() && !(*(*RequestReference).Irp).MdlAddress.is_null() {
         /*
          * Lock the buffer so that it stays in physical memory.
          * In the two cases avoided here the memory has already been locked
@@ -267,7 +296,7 @@ pub unsafe extern "C" fn PortPdoIssueRequest(
             // completion path instead (nothing was locked, so nothing is unlocked).
             let LockStatus = ntkrnl_sys::probe::MmTryProbeAndLockPages(
                 (*Irp).MdlAddress.cast(),
-                (0i32) as KPROCESSOR_MODE,
+                KernelMode,
                 IoModifyAccess as _,
             );
             if !NT_SUCCESS(LockStatus) {
@@ -278,8 +307,24 @@ pub unsafe extern "C" fn PortPdoIssueRequest(
             }
         }
 
+        (*RequestReference).WriteToDevice = TEST_FLAG!(
+            (*(*RequestReference).Srb).SrbFlags,
+            SRB_FLAGS_DATA_OUT,
+        ) as BOOLEAN;
+
+        /* A virtual miniport has no DMA adapter and moves the buffer itself through the MDL */
+        if (*FdoExtension).Miniport.IsVirtual != 0 {
+            PortPdoAfterBuildingScatterGatherList(
+                (*FdoExtension).Device,
+                (*RequestReference).Irp,
+                core::ptr::null_mut(),
+                RequestReference as PVOID,
+            );
+            return STATUS_PENDING;
+        }
+
         /* Following call requires DISPATCH_LEVEL. */
-        OldIrql = KfRaiseIrql(DISPATCH_LEVEL as KIRQL);
+        OldIrql = KfRaiseIrql((DISPATCH_LEVEL as UCHAR));
 
         /* Make up the scatter gather list */
         /* FIXME: I don't know if we actually hit it */
@@ -287,28 +332,16 @@ pub unsafe extern "C" fn PortPdoIssueRequest(
             ((*(*RequestReference).Srb).SrbFlags & SRB_FLAGS_UNSPECIFIED_DIRECTION)
                 != SRB_FLAGS_UNSPECIFIED_DIRECTION,
         );
-        (*RequestReference).WriteToDevice = TEST_FLAG!(
-            (*(*RequestReference).Srb).SrbFlags,
-            SRB_FLAGS_DATA_OUT,
-        ) as BOOLEAN;
 
-        (*(*(*FdoExtension).DmaAdapter).DmaOperations)
+        ((*(*(*FdoExtension).DmaAdapter).DmaOperations)
             .GetScatterGatherList
-            .unwrap_unchecked()(
+            .unwrap_unchecked())(
             (*FdoExtension).DmaAdapter,
             (*FdoExtension).Device,
             (*(*RequestReference).Irp).MdlAddress,
             MmGetMdlVirtualAddress!((*(*RequestReference).Irp).MdlAddress),
             (*(*RequestReference).Srb).DataTransferLength,
-            Some(
-                PortPdoAfterBuildingScatterGatherList
-                    as unsafe extern "system" fn(
-                        PDEVICE_OBJECT,
-                        PIRP,
-                        PSCATTER_GATHER_LIST,
-                        PVOID,
-                    ),
-            ),
+            Some(PortPdoAfterBuildingScatterGatherList),
             RequestReference as PVOID,
             (*RequestReference).WriteToDevice,
         );
@@ -477,18 +510,17 @@ pub unsafe extern "C" fn PortPdoScheduleRequestFlowControlled(
 
 #[no_mangle]
 pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
-    let mut Status: NTSTATUS;
-    let mut Stack: PIO_STACK_LOCATION;
-    let mut Srb: PSCSI_REQUEST_BLOCK;
-    let mut PdoExtension: PPDO_DEVICE_EXTENSION;
-    let mut FdoExtension: PFDO_DEVICE_EXTENSION;
-    let mut Miniport: PMINIPORT;
-    let mut HwInitData: PHW_INITIALIZATION_DATA;
+    let mut Status: NTSTATUS = 0;
+    let mut Stack: PIO_STACK_LOCATION = core::ptr::null_mut();
+    let mut Srb: PSCSI_REQUEST_BLOCK = core::ptr::null_mut();
+    let mut PdoExtension: PPDO_DEVICE_EXTENSION = core::ptr::null_mut();
+    let mut FdoExtension: PFDO_DEVICE_EXTENSION = core::ptr::null_mut();
+    let mut Miniport: PMINIPORT = core::ptr::null_mut();
 
     DPRINT!("PortPdoScsi(%p %p)\n", DeviceObject, Irp);
 
     Stack = IoGetCurrentIrpStackLocation(Irp);
-    Srb = ((*Stack).Parameters.Scsi.Srb).cast();
+    Srb = (*Stack).Parameters.Scsi.Srb as PSCSI_REQUEST_BLOCK;
 
     if Srb.is_null() {
         DPRINT1!("Srb is NULL!");
@@ -498,7 +530,7 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
         (*Irp).IoStatus.Information = 0;
         (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
 
-        IoCompleteRequest(Irp, (IO_NO_INCREMENT as i8));
+        IoCompleteRequest(Irp, (IO_NO_INCREMENT as CCHAR));
         return Status;
     }
 
@@ -507,13 +539,11 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
     FdoExtension = (*PdoExtension).FdoExtension;
     NT_ASSERT!(!FdoExtension.is_null());
     Miniport = core::ptr::addr_of_mut!((*FdoExtension).Miniport);
-    HwInitData = (*Miniport).InitData;
 
     'sw: {
-        match ((*Srb).Function as ::core::ffi::c_int) as u32 {
-            /* Both of these should be sent to device and let themselves process this */
-            SRB_FUNCTION_IO_CONTROL | SRB_FUNCTION_EXECUTE_SCSI => {
-                let mut RequestReference: PQUEUED_REQUEST_REFERENCE;
+        match (*Srb).Function as ::core::ffi::c_int {
+            __c if __c == SRB_FUNCTION_IO_CONTROL as _ || __c == SRB_FUNCTION_EXECUTE_SCSI as _ => {
+                let mut RequestReference: PQUEUED_REQUEST_REFERENCE = core::ptr::null_mut();
                 let mut IssueRequest: BOOLEAN;
 
                 /* Mark IRP as pending */
@@ -539,7 +569,7 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                     Irp,
                     (*Srb).QueueTag,
                     (*Srb).SrbExtension,
-                    (*HwInitData).SrbExtensionSize
+                    (*Miniport).PortConfig.SrbExtensionSize
                 );
 
                 /*
@@ -547,7 +577,11 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                  * Otherwise it will keep waiting until next completion schedules it, or be cancelled on
                  * an error, etc.
                  */
-                IssueRequest = PortPdoScheduleRequestFlowControlled(PdoExtension, FdoExtension, RequestReference);
+                IssueRequest = PortPdoScheduleRequestFlowControlled(
+                    PdoExtension,
+                    FdoExtension,
+                    RequestReference,
+                );
 
                 /* This request is viable to be issued. */
                 if IssueRequest != 0 {
@@ -555,14 +589,16 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                 } else {
                     Status = STATUS_PENDING;
                 }
+
+                break 'sw;
             }
 
             /*
              * These requests are actually sent to adapters and are not outstanding requests for devices
              * so we simply pass them down to miniport
              */
-            SRB_FUNCTION_FLUSH | SRB_FUNCTION_SHUTDOWN => {
-                let mut RequestReference: PQUEUED_REQUEST_REFERENCE;
+            __c if __c == SRB_FUNCTION_FLUSH as _ || __c == SRB_FUNCTION_SHUTDOWN as _ => {
+                let mut RequestReference: PQUEUED_REQUEST_REFERENCE = core::ptr::null_mut();
 
                 /* Mark IRP as pending */
                 IoMarkIrpPending(Irp);
@@ -581,10 +617,12 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                 PortPdoScheduleRequestNoFlowControl(FdoExtension, RequestReference);
 
                 /* Fire up the request immediately */
-                PortPdoIssueRequest(PdoExtension, RequestReference);
+                Status = PortPdoIssueRequest(PdoExtension, RequestReference);
+
+                break 'sw;
             }
 
-            SRB_FUNCTION_CLAIM_DEVICE => {
+            __c if __c == SRB_FUNCTION_CLAIM_DEVICE as _ => {
                 if InterlockedCompareExchange(
                     core::ptr::addr_of_mut!((*PdoExtension).IsClaimed),
                     1,
@@ -592,31 +630,34 @@ pub unsafe extern "system" fn PortPdoScsi(DeviceObject: PDEVICE_OBJECT, Irp: PIR
                 ) != 0
                 {
                     Status = STATUS_DEVICE_BUSY;
-                    StorpCompleteRequest(Irp, (SRB_STATUS_BUSY) as UCHAR, Status);
+                    StorpCompleteRequest(Irp, (SRB_STATUS_BUSY as UCHAR), Status);
                     break 'sw;
                 }
 
                 /* The claimed device object is handed back to the class driver here */
                 (*Srb).DataBuffer = (*PdoExtension).Device as PVOID;
                 Status = STATUS_SUCCESS;
-                StorpCompleteRequest(Irp, (SRB_STATUS_SUCCESS) as UCHAR, Status);
+                StorpCompleteRequest(Irp, (SRB_STATUS_SUCCESS as UCHAR), Status);
+                break 'sw;
             }
 
-            SRB_FUNCTION_RELEASE_DEVICE => {
+            __c if __c == SRB_FUNCTION_RELEASE_DEVICE as _ => {
                 InterlockedExchange(
                     core::ptr::addr_of_mut!((*PdoExtension).IsClaimed),
                     0,
                 );
 
                 Status = STATUS_SUCCESS;
-                StorpCompleteRequest(Irp, (SRB_STATUS_SUCCESS) as UCHAR, Status);
+                StorpCompleteRequest(Irp, (SRB_STATUS_SUCCESS as UCHAR), Status);
+                break 'sw;
             }
 
             _ => {
-                DPRINT1!("Unsupported Srb Function %02X!", (*Srb).Function as core::ffi::c_uint);
+                DPRINT1!("Unsupported Srb Function %02X!", (*Srb).Function as ::core::ffi::c_int);
                 // DbgBreakPoint();
                 Status = STATUS_NOT_IMPLEMENTED;
-                StorpCompleteRequest(Irp, (SRB_STATUS_INVALID_REQUEST) as UCHAR, Status);
+                StorpCompleteRequest(Irp, (SRB_STATUS_INVALID_REQUEST as UCHAR), Status);
+                break 'sw;
             }
         }
     }
@@ -719,8 +760,8 @@ unsafe extern "C" fn PortCompleteRequest(mut RequestReference: PQUEUED_REQUEST_R
     let mut FdoExtension: PFDO_DEVICE_EXTENSION = core::ptr::null_mut();
     let mut PdoExtension: PPDO_DEVICE_EXTENSION = core::ptr::null_mut();
     let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-    let mut IoStatus: NTSTATUS = 0;
-    let mut FromReserve: BOOLEAN = 0;
+    let mut IoStatus: NTSTATUS;
+    let mut FromReserve: BOOLEAN;
 
     /* Take out our information */
     Srb = (*RequestReference).Srb;
@@ -731,24 +772,37 @@ unsafe extern "C" fn PortCompleteRequest(mut RequestReference: PQUEUED_REQUEST_R
     /* The reference is released further down, so remember this while it is still valid */
     FromReserve = (*RequestReference).FromReserve;
 
-    DPRINT!("Completing request: (%d:%d:%d) ReqRef %p Srb %p Irp %p Tag %x\n",
-            (*Srb).PathId, (*Srb).TargetId, (*Srb).Lun, RequestReference, Srb, (*RequestReference).Irp, (*Srb).QueueTag);
+    /* FIXME: DELETE AFTER DEBUG */
+    // if (RequestReference->DumpSpecialRequest)
+    // {
+    //     StorpDumpRequestResponse(RequestReference);
+    // }
+
+    DPRINT!(
+        "Completing request: (%d:%d:%d) ReqRef %p Srb %p Irp %p Tag %x\n",
+        (*Srb).PathId,
+        (*Srb).TargetId,
+        (*Srb).Lun,
+        RequestReference,
+        Srb,
+        (*RequestReference).Irp,
+        (*Srb).QueueTag
+    );
 
     /* Return SG list resources back to system */
     if !(*RequestReference).ScatterGatherList.is_null() {
-        (*(*(*FdoExtension).DmaAdapter).DmaOperations)
-            .PutScatterGatherList
-            .unwrap_unchecked()(
+        (*(*(*FdoExtension).DmaAdapter).DmaOperations).PutScatterGatherList.unwrap_unchecked()(
             (*FdoExtension).DmaAdapter,
             (*RequestReference).ScatterGatherList as PSCATTER_GATHER_LIST,
             (*RequestReference).WriteToDevice,
         );
         (*RequestReference).ScatterGatherList = core::ptr::null_mut();
+    }
 
-        /* Unlock the pages locked for DMA */
-        if !(*RequestReference).MappedSystemVa.is_null() {
-            MmUnlockPages((*(*RequestReference).Irp).MdlAddress);
-        }
+    /* A virtual miniport never built a list, so this cannot hang off one */
+    if !(*RequestReference).MappedSystemVa.is_null() {
+        MmUnlockPages((*(*RequestReference).Irp).MdlAddress);
+        (*RequestReference).MappedSystemVa = core::ptr::null_mut();
     }
 
     /* Check if we need to interact with flow control. */
@@ -808,7 +862,11 @@ unsafe extern "C" fn PortCompleteRequest(mut RequestReference: PQUEUED_REQUEST_R
     }
 
     /*
-     * Free SRB extension as this request will never go back to miniport again.
+     * Free SRB extension as this request will never go back to miniport again. Must free it before
+     * IoCompleteRequest because class driver's completion routine may issue another request. If we
+     * free it after IoCompleteRequest we may zero out the newly-issued SRB's extension, since one
+     * single SRB can be reused between requests, and the SRB issued in completion routine could be
+     * the same one we operating here.
      */
     if !(*Srb).SrbExtension.is_null() {
         /* The reserved one is handed back along with its packet, not freed */
@@ -820,12 +878,16 @@ unsafe extern "C" fn PortCompleteRequest(mut RequestReference: PQUEUED_REQUEST_R
 
     /*
      * After done with internal accountings, we can finally complete this IO.
+     *
+     * We must not complete the IO before scheduling next IO, because at that point the flow control
+     * lock is still held, and class driver's completion routine may issue another request. This
+     * will cause a recursive lock acquisition in PDO SCSI handler and lead to bugcheck.
      */
-    match (SRB_STATUS!((*Srb).SrbStatus)) as u32 {
-        SRB_STATUS_SUCCESS => {
+    match SRB_STATUS!((*Srb).SrbStatus) {
+        __c if __c == SRB_STATUS_SUCCESS as _ => {
             IoStatus = STATUS_SUCCESS;
         }
-        SRB_STATUS_BUSY => {
+        __c if __c == SRB_STATUS_BUSY as _ => {
             IoStatus = STATUS_DEVICE_BUSY;
         }
         _ => {
@@ -839,7 +901,7 @@ unsafe extern "C" fn PortCompleteRequest(mut RequestReference: PQUEUED_REQUEST_R
     PortRetryStarvedRequest(FdoExtension);
 
     DPRINT!("Calling IoCompleteRequest\n");
-    IoCompleteRequest(Irp, (IO_DISK_INCREMENT as i8));
+    IoCompleteRequest(Irp, (IO_DISK_INCREMENT as CCHAR));
 }
 #[no_mangle]
 pub unsafe extern "system" fn PortCompletionDpc(Dpc: PKDPC, Context: PVOID, SystemArgument1: PVOID, SystemArgument2: PVOID) {
