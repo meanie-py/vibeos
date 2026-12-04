@@ -41,6 +41,9 @@ inhlist\inhlist.exe
 ppid\ppid.exe
 # pipeattr.c: GetNamedPipe{Server,Client}{ProcessId,SessionId} and FSCTL_PIPE_GET_PIPE_ATTRIBUTE; Windows' answers in pipeattr.win11.txt.
 pipeattr\pipeattr.exe
+# w11mach.c: IsWow64Process2 and GetProcessInformation(ProcessMachineTypeInfo), native and WoW64; Windows' answers in w11mach.win11.txt.
+w11mach\w11mach.exe
+w11mach\w11mach32.exe
 # uilang.c: Get{Thread,User}PreferredUILanguages per flag set (kernel32 locale.c:7064); Windows' answers in uilang.win11.txt once winref runs it.
 uilang\uilang.exe
 gnupg\gpg.exe --version
