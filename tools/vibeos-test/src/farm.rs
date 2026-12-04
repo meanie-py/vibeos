@@ -205,6 +205,20 @@ pub fn preserve_failure(farm: &Path, run_dir: &Path, record: &Value) -> Result<P
             }
         }
     }
+    // A hang's vCPU sample lives in the boot's own dir (`boot0/hang-cpustate.txt`), which
+    // the loop above never enters. Left behind in /tmp it died with the run dir at the next
+    // reboot, and a hang that recurs 1 in 19 is useless without it (the amd64-bios SMSS stall
+    // was kept with serial only, and could not be triaged).
+    if run_dir.is_dir() {
+        for entry in fs::read_dir(run_dir)? {
+            let boot = entry?.path();
+            let state = boot.join("hang-cpustate.txt");
+            if boot.is_dir() && state.is_file() {
+                let name = boot.file_name().unwrap_or_default().to_string_lossy();
+                fs::copy(&state, dst.join(format!("{name}-hang-cpustate.txt")))?;
+            }
+        }
+    }
     if let Some(shot) = record["screenshot"].as_str() {
         let src = Path::new(shot);
         if src.is_file() {
@@ -1025,6 +1039,18 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_kept_hang_keeps_its_cpu_sample() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        fs::create_dir_all(run.join("boot0")).unwrap();
+        fs::write(run.join("full.log"), "log").unwrap();
+        fs::write(run.join("boot0").join("hang-cpustate.txt"), "CPU0 pc=smss").unwrap();
+        let rec = json!({"ts":"t","arch":"amd64-bios","classification":"HANG_TIMEOUT"});
+        let dst = super::preserve_failure(&tmp.path().join("farm"), &run, &rec).unwrap();
+        assert_eq!(fs::read_to_string(dst.join("boot0-hang-cpustate.txt")).unwrap(), "CPU0 pc=smss");
+    }
+
     #[test]
     fn bios_lane_survives_and_boots_bios_with_nvme() {
         assert_eq!(super::farm_lane("amd64-bios"), "amd64-bios");
