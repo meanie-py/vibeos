@@ -1656,6 +1656,7 @@ def stage_cppapp(stem: str) -> None:
         hand_methods=hand_methods,
         hand_names=hand_names,
         substrate=substrate,
+        kernel=state.get("usermode") is False,
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
