@@ -330,6 +330,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # tools/vibeos-lint/src/rules/vendor_patch_fresh.rs): an edit inside a patched region
     # that never regenerated the patch (freetype afmodule.c via f10c6e53844).
     specs.append(("vendor_patch_fresh", ["MISSING"], "stdout"))
+    # A locally defined Interlocked* / IoSetCancelRoutine whose body is a plain store (native
+    # Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
+    # IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
+    specs.append(("scan_interlocked_plain_store", ["MISSING"], "stdout"))
     # msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
     # copied — 514 numbers with no compiler check is the one shape where a single wrong
     # entry misclassifies exactly one character and nothing anywhere says so. This is the
