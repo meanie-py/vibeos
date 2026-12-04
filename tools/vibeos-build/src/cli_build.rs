@@ -171,18 +171,25 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return b.finish();
     }
     let flags = json!({"VIBEOS_LOCKDEP":args["lockdep"]==true,"VIBEOS_CSWITCHDEP":args["cswitchdep"]==true,"VIBEOS_UP_DEFAULT_BOOT":args["up_kernel"]==true,"VIBEOS_PIC_HAL":args["hal_pic"]==true,"VIBEOS_ATA_STACK":args["ata_stack"]==true,"ENABLE_ROSTESTS":args["rostests"]==true,"VIBEOS_WINETEST_SWEEP":args["winetest_sweep"]==true,"VIBEOS_WOW64_NO_STAGE":args["no_wow64_stage"]==true});
-    let sticky = [
+    let sticky_flags = [
         ("ENABLE_ROSTESTS_KMTESTS", "kmtests"),
         ("ENABLE_ROSTESTS_APITESTS", "apitests"),
-    ]
-    .into_iter()
-    .filter(|(_, k)| args[*k] == true)
-    .map(|(k, _)| k)
-    .collect::<Vec<_>>();
+    ];
+    let sticky = sticky_flags
+        .into_iter()
+        .filter(|(_, k)| args[*k] == true)
+        .map(|(k, _)| k)
+        .collect::<Vec<_>>();
+    let unrequested_sticky = sticky_flags
+        .into_iter()
+        .filter(|(_, k)| args[*k] != true)
+        .map(|(k, _)| k)
+        .collect::<Vec<_>>();
     let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":s(&args,"winetests","").split_whitespace().collect::<Vec<_>>().join(" ")});
     let wrapped = b.mechanism(
         "canonize",
-        json!({"flags":flags,"sticky":sticky,"values":values}),
+        json!({"flags":flags,"sticky":sticky,"values":values,
+               "unrequested_sticky":unrequested_sticky,"reconcile_sticky":args["reconcile_sticky"]==true}),
     )?;
     if wrapped.is_null() {
         return b.finish();

@@ -496,6 +496,9 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if a["defer_wow64"] == true {
         cmd.push("--no-wow64-stage".into())
     }
+    // A gate grades the default build plus exactly what it asks for, never a sticky
+    // opt-in (--apitests, or --kmtests under --no-conformance) an earlier build left ON.
+    cmd.push("--reconcile-sticky".into());
     if args["keep_going"] == true {
         cmd.push("--keep-going".into())
     }
