@@ -973,20 +973,34 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   select() naming the closing socket twice signalled the freed poll again (the C has the
   same loop). Fix: stop at the first match.
 
-- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (fixed 2026-12-04,
-  UNPROVEN until a soak backs it; graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one vCPU; run
-  20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
-  `fffff8807406815c` (Param1), from smoltcp `tcp::Socket::recv_slice` called by
-  netstack-rust `tditrans.rs` `bridge` (the legacy receive-IRP path, `buf` captured when
-  the IRP was queued), with afd.sys `DisconnectComplete` on the same stack. Suspected: a
-  queued receive whose buffer AFD released on disconnect is still filled by the bridge.
-  Cause: netstack's cancel routine completed the IRP and only then posted `Cmd::Cancel`. AFD's
-  completion routine issued the next TDI request from the same lookaside slot, so the worker
-  found the address pending again and kept the dead IRP's `(irp, buf)` receive entry. Fixed in
-  `tditrans.rs` by posting the cancel before completing (FIFO inbox). At ~1 in 20, about 60 clean
-  Chrome-payload boots would give ~95% confidence; `farm` cannot run payloads yet, so that
-  soak is owed (graviton plan). Field manual: "Bookkeeping
-  keyed by an IRP's address outlives the IRP".
+- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (FIXED 2026-12-04 by
+  pend tokens, graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one
+  vCPU; run 20261122-094733-aQAAcc) in about twenty: `memcpy` at DISPATCH_LEVEL writing
+  `fffff880…`, from smoltcp `tcp::Socket::recv_slice` called by netstack `tditrans.rs`'s bridge.
+  Cause: the worker named every pended IRP by its ADDRESS; IRPs come from a lookaside list, so a
+  dead request's queued command or `(irp, buf)` entry matched a new request at the same address
+  and the bridge copied through the dead MDL mapping (`SendDatagram` also read its buffer with no
+  liveness check: 0x50 in `send_slice`). Fix: `pend()` returns a never-reused token carried by
+  every command and entry; buffers are touched only inside `with_pending`. The first attempt,
+  `74b6c3b25c6` (post the cancel before completing), did NOT fix it.
+  Evidence (`tools/payloads/cancelstorm`, `~/vibeos-graviton-artifacts/20261204-netstack-cancelstorm/`):
+  negative control, ordering reverted: 0xA in recv_slice 60 s in (20261204-081831-qzYOs0);
+  ordering fix: 3/3 crashed, 0xA ×2 + 0x50 (20261204-083037-2IMgYs); token fix: 0 recv/send
+  crashes in 6 runs (20261204-085521-0qxQJE, 20261204-091058-mbMlqM with SPECIALPOOL=*), 3 of 6
+  surviving the full 360 s storm. The other 3 hit the next entry. Field manual: "Bookkeeping keyed
+  by an IRP's address outlives the IRP".
+
+- **A thread's kernel-APC list holds an APC in freed memory under a socket storm (open, found
+  2026-12-04, graviton lane).** Once netstack survives cancelstorm, 3 of 6 runs bugcheck instead
+  in iomgr `iop_check_stranded_completion` (0xA / 0x1E at `movq (%r9),%r9`: walking the current
+  thread's kernel-APC list, one `Flink` into dead `fffff880…` memory) after `AfdDispatch`
+  returns from a socket close (`KillSelectsForFCB` on the stack), and one run hit 0x44
+  MULTIPLE_IRP_COMPLETE_REQUESTS from afd `UnlockAndMaybeComplete` after the storm finished.
+  The check is the messenger: an IRP is completed twice, or freed while its completion APC is
+  queued. Suspect AFD's close path (`AfdCloseSocket` cancels its in-flight TDI IRPs and frees
+  the FCB windows at once). SPECIALPOOL=* did not catch a culprit store (IRPs are lookaside).
+  Reproduce: `VIBEOS_PAYLOAD=cancelstorm ./vibeos-cli build --arch amd64`, then
+  `./vibeos-cli smoke --arch amd64 --payload cancelstorm --repeat 3`.
 
 - **amd64 `-smp 4` Chrome payload: a CPU spins forever releasing a thread's ApcQueueLock
   (FIXED 2026-11-21, graviton lane).** 3 of 3 boots wedged right after chrome.exe spawned

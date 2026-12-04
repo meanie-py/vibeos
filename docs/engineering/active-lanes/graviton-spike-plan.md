@@ -28,9 +28,11 @@
 >    The magenta L over "My Computer" on amd64 screenshots (2026-12-04) was not a rendering bug:
 >    the WOW64 ladder's `gui32` rung PatBlt'ed it onto the live desktop and never restored it.
 >    It now restores the pixels it drew over.
-> 2. netstack BUGCHECK 0xA in the TCP receive bridge: fixed 2026-12-04 by ordering (cancel
->    posted before completion; registry entry), UNPROVEN. Owed: a soak of ~60 clean
->    Chrome-payload boots, or a cancel stress payload; `farm` has no `--payload` yet.
+> 2. netstack BUGCHECK 0xA in the TCP receive bridge: FIXED 2026-12-04 by pend tokens (the
+>    earlier ordering fix 74b6c3b25c6 was insufficient; registry entry has the cancelstorm
+>    evidence). Now open, same reproducer: the kernel-APC-list corruption under cancelstorm
+>    (registry: "A thread's kernel-APC list holds an APC in freed memory"); suspect AFD's close
+>    path. Then a `farm --payload cancelstorm` soak.
 >    The rtl8139 "Receive failed" flood handed over from shell32 is FIXED (2026-12-04): the
 >    driver resyncs its receive offset after an RCR write, which QEMU's model treats as a
 >    ring reset (roadmap registry, ndisprobe entry).
