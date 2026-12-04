@@ -1918,6 +1918,10 @@ impl Vm {
             _ => self.config.work_dir.clone(),
         };
         let src = base.join("usbdisk.qcow2");
+        if self.pid.is_none() {
+            // QEMU never started (a failed launch the caller retries): nothing was written.
+            return Ok(());
+        }
         if !src.is_file() {
             return Err(Error::new(format!(
                 "VIBEOS_QEMU_USB_STICK_KEEP: no stick at {} (set VIBEOS_QEMU_USB_DISK=1)",
@@ -1925,11 +1929,12 @@ impl Vm {
             )));
         }
         let dir = dir.to_owned();
-        if self.pid.is_some() {
-            self.qmp.execute("stop", json!({})).map_err(|e| {
-                Error::new(format!("VIBEOS_QEMU_USB_STICK_KEEP: QMP stop (to flush the stick) failed: {e}"))
-            })?;
-        }
+        // A QMP stop drains the guest's in-flight writes and flushes the drive's qcow2
+        // tables, so the shared read below sees a settled image. (The writes survive to here
+        // only because conftest runs a kept-stick VM without per-test `loadvm ready`.)
+        self.qmp.execute("stop", json!({})).map_err(|e| {
+            Error::new(format!("VIBEOS_QEMU_USB_STICK_KEEP: QMP stop (to flush the stick) failed: {e}"))
+        })?;
         fs::create_dir_all(&dir)?;
         let out = Path::new(&dir).join("usbdisk.qcow2");
         let status = std::process::Command::new("qemu-img")
