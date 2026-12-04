@@ -449,11 +449,14 @@ def _ucrt_archive(build: Path, triple: str) -> Path | None:
 
 
 def _cell_own_objects(build: Path) -> list[Path]:
-    """ucrtbase's own objects: the spec2def stubs its cell compiled (`*-module_stubs.o`)."""
+    """ucrtbase's own objects: the spec2def stubs its cell compiled, in either layout
+    (export_census.cell_stub_objects; the native rule's twin)."""
+    from export_census import cell_stub_objects
+
     link = _cell_link(build)
     if link is None:
         return []
-    return sorted((link[1] / "objs").glob("*-module_stubs.o"))
+    return cell_stub_objects(link[1])
 
 
 def burndown_stale(arch: str) -> str | None:
