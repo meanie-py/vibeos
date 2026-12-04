@@ -4332,7 +4332,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failure that matters.
   ALSO SURFACED BY THIS: we now ship **two zlibs** — the vendored C one (1.3.2) and
   `zlib-rs` 0.6.3 via `libz-rs-sys`. Possibly deliberate, never recorded.
-- **Stale vendored trees: Mbed TLS and FreeType DONE; libtirpc still behind; adns being retired.
+- **Stale vendored trees: Mbed TLS and FreeType DONE; libtirpc RETIRED; adns being retired.
   UNOWNED** (2026-09-20, re-verified against the tree 2026-12-04). Read
   `tools/vendored.py --emit`'s BEHIND UPSTREAM section, not this line: it is generated
   from `vendor.yaml`, and this entry went stale the day it was written.
@@ -4350,8 +4350,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   parser fixes (1.5.2+) is GPLv3+, and dnsapi links it statically, so dnsapi gets a Rust stub
   resolver instead (OWNED by research, `docs/engineering/dns-resolver-plan.md`). Until it
   lands, 1.0 stays live; its `adns_writev` leak of uninitialized stack onto every TCP query
-  is fixed in place (`d82d4703d15`). Still open: **libtirpc 0.2.1 -> 1.3.8** (RPC wire
-  parser; a re-port, ~3650 lines of SSPI delta). libxml2 is one minor line behind by policy (needs
+  is fixed in place (`d82d4703d15`). ~~libtirpc 0.2.1 -> 1.3.8~~: RETIRED with its only consumer, the
+  ms-nfs41-client stack (`cad8926996c`, upstream-sync). libxml2 is one minor line behind by policy (needs
   kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.
 
 - **A deterministic failure was classified `CONFORMANCE_FLAKE`, and the wrong LABEL cost
