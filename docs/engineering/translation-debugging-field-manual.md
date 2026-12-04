@@ -9373,6 +9373,21 @@ merely rebuilt too much. The missing edge is pinned by the value assertions (`wa
 `warm != cold`), which is also why removing the counts cannot mask the directory-watch bug
 below — that one is caught by a value, which no count could have caught anyway.
 
+### A vendor drop copied with `rsync -a` / `cp -a` is not rebuilt: the sources are OLDER than the objects
+**Symptom:** after replacing a vendored library's source tree, a warm build finishes in minutes
+and every boot passes, but the "after" grade is identical to "before" in ways the change should
+have moved. The library archive has a new mtime, while its objects predate the swap
+(FreeType 2.14.3, 2026-12-04: `raster.c.obj` at 11:38, `libfreetype.a` relinked at 14:17,
+the swap committed at 14:16). **Cause:** `rsync -a`, `cp -a` and `tar x` preserve the source
+files' mtimes: the upstream tarball's dates, or whenever a staged copy was last edited. Those
+are older than objects built earlier that day, so ninja (mtime-based) judges every object up to
+date, and the archive is relinked from the OLD objects. The result is the old library behind
+the new headers, and that boots. A fresh checkout is immune, because git writes checkout-time
+mtimes. So the integrator's tree builds correctly and only the lane that did the drop grades
+the wrong code. **Fix:** after copying a tree in, `find <dirs> -type f -exec touch {} +` (or
+copy without `-a`/`-t`), then check that one object's mtime is newer than the swap before
+reading any grade. Or `--clean` the arch.
+
 ### Cargo depfiles leave directory contents or lockfile changes stale
 
 **Symptom:** Ninja reports no work after an input-file edit or a lockfile-only
