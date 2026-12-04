@@ -32,10 +32,10 @@ pub const NATIVE: &[&str] = &[
     "check-tooling",
     "flake-report",
     "farm",
+    "fex-cache",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",
-    "fex-cache",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
