@@ -665,8 +665,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   profile check-tooling's rust:vibeos-test stage uses (so whether the gate can hit it), and
   whether the shipped release binary takes the same path on its 8 MiB main thread. Test
   threads get 2 MiB, so it may be a test-thread-only overflow, but that is a hypothesis.
-- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (OPEN, owner: fex
-  since 2026-11-29; seen once).** Gate batch 214, `ladder:arm64-fex` first pass
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (FIXED BY READING
+  2026-12-04, smp-bringup; never reproduced since; seen once).** Root, read from batch 214's
+  own kernel: b3a2a7dde72 (the tree that gate built, per the integrator) rebuilt, deterministic
+  lld. P4 (+0x2AA000, va 0x6aa000) is the page of ntkrnlmp `.data` holding pnpmgr's
+  `IopPnpEventQueueHead` (va 0x6aab38) after the RQ_INFLIGHT tail. That queue had NO lock: kernel
+  inserts (`IoSetDevicePropertyData`, which IoDeviceProperty drives, is one) raced umpnpmgr's
+  remove, which could then `ExFreePool` the list head itself. The free path's page walk met a
+  zero header at PAGE_ALIGN, which is P1=8 and P3=213 (`exp_check_pool_header`'s line). LR
+  (+0x3D164) is `exp_check_pool_header` itself (stale). Fix: a spinlock over every queue
+  operation (pnpmgr-rust plugplay.rs). Field manual: "A lock the C declares and never takes",
+  second instance. Not explained by the KiProcessorBlock fix: that entry is ~700 KB away, as
+  wow64-plan.md already noted. Since: 0 hits in 14 fex runs and 12 smp-bringup runs (6
+  plain + 6 SPECIALPOOL=*, armed and verified, on master before this fix:
+  `20261204-0618*`/`0627*`). Those runs show no regression; they cannot show the fix. A
+  recurrence is to be checked against this P1/P4 decoding (pool entry in the page holding a
+  static list head), not taken as disproof. Original report: Gate batch 214, `ladder:arm64-fex` first pass
   (`20261129-055218-PMLdGC`, serial line 6660); the retry was green. Hit rate since:
   `conformance --arch arm64 --smp 2 --repeat 5` gave 0/5 (5 full 105-test sweeps on SMP
   ntkrnlmp, no bugcheck; `20261129-065459-qs8D1E-conformance-arm64`).

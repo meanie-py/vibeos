@@ -13800,6 +13800,24 @@ port of an upstream fix that missed half of it) — a livelock no smoke boot had
 an unexplained HANG_TIMEOUT. A new hot lock exercises the lock primitive's slow paths far more
 than boot ever did.
 
+**Second instance, where the C has no lock at all: the PnP event queue.** **Symptom:** arm64
+`-smp 2`, once (gate batch 214), BUGCHECK 0x19 BAD_POOL_HEADER P1=8 (POOL_HEADER_IS_ZERO), with
+P4, the "pool entry", a page-aligned address inside ntkrnlmp's own `.data`, as kmtest's
+IoDeviceProperty began. **Cause:** `IopPnpEventQueueHead` (plugplay.c, plugplay.rs) is a bare
+LIST_ENTRY. Four kernel inserters (`IopQueue*Event`; `IoSetDevicePropertyData` is one) use
+`InsertHeadList`, and umpnpmgr's `NtPlugPlayControl` uses `RemoveTailList` + `ExFreePool`. Let a
+remove of the last entry interleave with an insert, the inserter having read `head.Flink`
+first: `head.Flink` ends at the new entry and `head.Blink` at the head. The next remove takes
+the HEAD as an entry and frees `CONTAINING_RECORD(&IopPnpEventQueueHead)`. The free path's page
+walk starts at PAGE_ALIGN of it, a zero header inside a zero-filled static array. **How it
+was read:** P4 alone named nothing until the gate's exact kernel was rebuilt (lld is
+deterministic, so rebuild the commit the integrator says the gate built) and the page's
+neighbours listed (`llvm-nm -n` over [P4, P4+0x1000)). The queue head was in that page.
+**Fix:** a `KSPIN_LOCK` over every queue operation, with `ExFreePool` after the release. The
+reader that peeked `Blink` blind (and so handed user mode the head on an empty queue) peeks
+under the lock and waits again on a signalled empty wake. Never reproduced: it is fixed by
+reading, and the P1/P4 decoding above is what a recurrence must be checked against.
+
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom:** at `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
 spawned; desktop boots at `-smp 4` passed. Serial stopped mid-line. `hang-cpustate.txt`: one CPU
