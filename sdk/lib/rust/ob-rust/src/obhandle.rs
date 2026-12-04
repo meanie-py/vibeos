@@ -118,7 +118,9 @@ const ObInheritHandle: OB_OPEN_REASON = _OB_OPEN_REASON_ObInheritHandle;
 #[no_mangle]
 pub static mut ObpKernelHandleTable: PHANDLE_TABLE = core::ptr::null_mut();
 
-pub(crate) unsafe fn ObReferenceProcessHandleTable(process: PEPROCESS) -> PHANDLE_TABLE {
+// Kernel-wide in the C (NTAPI, ob.h), and ps-rust's ProcessHandleTable query needs it.
+#[no_mangle]
+pub unsafe extern "system" fn ObReferenceProcessHandleTable(process: PEPROCESS) -> PHANDLE_TABLE {
     let process = process as *mut _EPROCESS;
     let mut handle_table = core::ptr::null_mut();
 
@@ -132,7 +134,8 @@ pub(crate) unsafe fn ObReferenceProcessHandleTable(process: PEPROCESS) -> PHANDL
     handle_table
 }
 
-pub(crate) unsafe fn ObDereferenceProcessHandleTable(process: PEPROCESS) {
+#[no_mangle]
+pub unsafe extern "system" fn ObDereferenceProcessHandleTable(process: PEPROCESS) {
     let process = process as *mut _EPROCESS;
     ExReleaseRundownProtection(core::ptr::addr_of_mut!((*process).RundownProtect));
 }
