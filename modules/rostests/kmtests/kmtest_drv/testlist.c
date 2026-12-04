@@ -40,6 +40,7 @@ KMT_TESTFUNC Test_IoCreateFile;
 KMT_TESTFUNC Test_IoDeviceInterface;
 KMT_TESTFUNC Test_IoDeviceProperty;
 KMT_TESTFUNC Test_IoPnpEventStorm;
+KMT_TESTFUNC Test_IoPnpEventStormPaced;
 KMT_TESTFUNC Test_IoEvent;
 KMT_TESTFUNC Test_IoFilesystem;
 KMT_TESTFUNC Test_IoInterrupt;
@@ -138,6 +139,7 @@ const KMT_TEST TestList[] =
     { "IoDeviceInterface",                  Test_IoDeviceInterface },
     { "IoDeviceProperty",                   Test_IoDeviceProperty },
     { "IoPnpEventStorm",                    Test_IoPnpEventStorm },
+    { "IoPnpEventStormPaced",               Test_IoPnpEventStormPaced },
     { "IoEvent",                            Test_IoEvent },
     { "IoFilesystem",                       Test_IoFilesystem },
     { "IoInterrupt",                        Test_IoInterrupt },

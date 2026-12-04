@@ -13,8 +13,11 @@
  * MEASURED 2026-12-04: with the lock compiled out it did NOT crash, in ~2.8M events over 8 arm64
  * boots at --smp 2 and 4 (MTTCG). So it is a soak for the queue, not yet a reproducer. A
  * likely reason: the producers outrun umpnpmgr, so the queue never runs empty and the
- * empty-queue window stays closed. A pacing that keeps the queue near empty is the next thing
- * to try. It is not in the conformance sweep lists. Run it with the kmtest-pnpstorm payload.
+ * empty-queue window stays closed. The paced variant (IoPnpEventStormPaced: one insert per
+ * producer per jittered gap, which the timer floors to ~10 ms, so the queue drains between
+ * inserts) was null as well: ~96K paced events over 8 rounds. Both are soaks, not
+ * reproducers. They are not in the conformance sweep lists. Run them with the
+ * kmtest-pnpstorm payload.
  */
 
 #include <kmt_test.h>
@@ -50,6 +53,7 @@ typedef struct _STORM_WORKER
     volatile LONG Sets;
     volatile LONG Failures;
     NTSTATUS LastFailure;
+    BOOLEAN Paced;
 } STORM_WORKER, *PSTORM_WORKER;
 
 /* The base (PDO) of the first openable disk, cdrom or volume interface, referenced. */
@@ -100,6 +104,7 @@ StormThread(
 {
     PSTORM_WORKER Worker = Context;
     ULONG Value = Worker->Cpu << 24;
+    ULONG Seed = 0x9E3779B9u ^ (Worker->Cpu * 0x85EBCA6Bu) ^ (ULONG)KeQueryInterruptTime();
     NTSTATUS Status;
 
     KeSetSystemAffinityThread((KAFFINITY)1 << Worker->Cpu);
@@ -118,13 +123,27 @@ StormThread(
             Worker->LastFailure = Status;
             InterlockedIncrement(&Worker->Failures);
         }
+
+        if (Worker->Paced)
+        {
+            /* Let umpnpmgr drain the queue to empty, then land the next insert at a jittered
+               point, so inserts keep meeting the removal of the LAST entry (the window). */
+            LARGE_INTEGER Gap;
+            Seed = Seed * 1103515245 + 12345;
+            Gap.QuadPart = -(LONGLONG)(10000 * (1 + (Seed >> 16) % 3));
+            KeDelayExecutionThread(KernelMode, FALSE, &Gap);
+            KeStallExecutionProcessor((Seed >> 8) % 1000);
+        }
     }
 
     KeRevertToUserAffinityThread();
     PsTerminateSystemThread(STATUS_SUCCESS);
 }
 
-START_TEST(IoPnpEventStorm)
+static
+VOID
+StormRun(
+    _In_ BOOLEAN Paced)
 {
     static STORM_WORKER Workers[STORM_MAX_THREADS];
     PVOID Threads[STORM_MAX_THREADS];
@@ -142,7 +161,7 @@ START_TEST(IoPnpEventStorm)
     Cpus = (ULONG)KeNumberProcessors;
     if (Cpus > STORM_MAX_THREADS)
         Cpus = STORM_MAX_THREADS;
-    trace("PnP event storm: %lu CPU(s), %u s\n", Cpus, STORM_SECONDS);
+    trace("PnP event storm%s: %lu CPU(s), %u s\n", Paced ? " (paced)" : "", Cpus, STORM_SECONDS);
     if (Cpus < 2)
         trace("Only one CPU: the insert/remove race needs two, so this run proves nothing\n");
 
@@ -155,6 +174,7 @@ START_TEST(IoPnpEventStorm)
         Workers[i].Sets = 0;
         Workers[i].Failures = 0;
         Workers[i].LastFailure = STATUS_SUCCESS;
+        Workers[i].Paced = Paced;
 
         Status = PsCreateSystemThread(&ThreadHandle, THREAD_ALL_ACCESS, NULL, NULL, NULL,
                                       StormThread, &Workers[i]);
@@ -187,4 +207,15 @@ START_TEST(IoPnpEventStorm)
     trace("PnP event storm: %ld events queued in %u s\n", Sets, STORM_SECONDS);
 
     ObDereferenceObject(Pdo);
+}
+
+START_TEST(IoPnpEventStorm)
+{
+    StormRun(FALSE);
+}
+
+/* One event per producer per jittered 1-3 ms gap: the queue drains to empty between inserts. */
+START_TEST(IoPnpEventStormPaced)
+{
+    StormRun(TRUE);
 }

@@ -5,7 +5,8 @@
 #
 # Run it at --smp 2 or more; on one CPU the race it drives cannot happen. It is a SOAK, not
 # yet a reproducer: with the queue's lock compiled out it did not crash in ~2.8M events over 8
-# arm64 boots (2026-12-04; see the IoPnpEventStorm.c header). The crash it hunts would read
+# arm64 boots, and the paced variant was null too (2026-12-04; see the IoPnpEventStorm.c
+# header). The list runs paced, unpaced, paced, 60 s each. The crash it hunts would read
 # BUGCHECK 0x19 BAD_POOL_HEADER P1=8, with P4 in the ntoskrnl .data page holding
 # IopPnpEventQueueHead. Field manual: "A lock the C declares and never takes".
 name: kmtest-pnpstorm

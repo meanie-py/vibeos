@@ -692,9 +692,12 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   each call queueing one event for umpnpmgr to remove) ran on an arm64 kernel with the queue
   lock compiled out. Result: ~2.8M events, 8 boots, --smp 2 and 4, MTTCG, zero bugchecks
   (`20261204-0925*`, `20261204-0945*`). That weakens the hypothesis but does not refute it.
-  Unchecked confound: producers that outrun umpnpmgr keep the queue non-empty, which closes
-  the window. Next step if this recurs: pace the storm so the queue stays near empty, then
-  re-run the A/B. Original report: Gate batch 214, `ladder:arm64-fex` first pass
+  The first confound was that producers outrunning umpnpmgr keep the queue non-empty. A PACED
+  run took that out: IoPnpEventStormPaced inserts one event per producer per ~10 ms, so the
+  queue drains between inserts. That was null as well: ~96K paced events, 4 boots × 2 rounds,
+  lock out (`20261204-1101*`). So two stressor designs could not force this window. Treat the
+  fix as a correct lock on a real race, and treat its link to the batch-214 crash as P4's
+  reading only. Original report: Gate batch 214, `ladder:arm64-fex` first pass
   (`20261129-055218-PMLdGC`, serial line 6660); the retry was green. Hit rate since:
   `conformance --arch arm64 --smp 2 --repeat 5` gave 0/5 (5 full 105-test sweeps on SMP
   ntkrnlmp, no bugcheck; `20261129-065459-qs8D1E-conformance-arm64`).
