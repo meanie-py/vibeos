@@ -135,14 +135,22 @@ M5 next, in order:
    0x0FFF jumped through a NULL slot (e7c372a69cc; the limit now comes from the codegen).
    Owed from it: SystemCall.c:231/:240 (VEH count 0). KeUserModeCallback's DUMMY_PSEH guard
    returns STATUS_UNSUCCESSFUL in kernel mode when user32 is absent, where Windows lets
-   KiUserCallbackDispatcher fault in user mode for the VEH to catch. MEASURED the same night:
-   the guard fired 0 times across 3 amd64 smokes, so no boot path needs it; but REMOVING it
-   did not fix :231/:240 (a full 753-row sweep, no bugcheck, ntdll holds) and added a new
-   :255 failure (`PostContext.Rax = 2, expected 0` for syscall 0x3000+noop), so the guard is
-   not what keeps the exception from reaching the VEH, and it went back unchanged. Next:
-   find whether 0x1000 reaches a user-mode callback at all (KiConvertToGuiThread ->
-   PsConvertToGuiThread -> win32k thread init), then why :255 depends on it. Serial:
-   `~/vibeos-rust-staging/conformance-m5/serials/full_noguard.serial.log`.
+   KiUserCallbackDispatcher fault in user mode for the VEH to catch. **ROOT-CAUSED the same
+   night: no callback is ever made.** A `[UMCB-NULLTABLE]` log in KeUserModeCallback (in the
+   booted kernel) fired 0 times during umkm, because win32k-rust `main.rs`'s GUI-thread init
+   SKIPS `co_IntClientThreadSetup` on x86_64/aarch64 (`// skip_client_thread_setup`, from
+   e164dd6a90a's `_USE_DUMMY_PSEH` workaround: "a user-mode exception in the callback is
+   unrecoverable without SEH"). Upstream calls it on every arch, and kernel SEH is real now.
+   So neither the kernel guard nor ntdll's asm NULL-table guard (dispatch.S, added in the March
+   bring-up 5802b15ed60) is ever reached here: removing both changed nothing (patch kept at
+   `~/vibeos-rust-staging/conformance-m5/umcb_guards_removed.patch`; both are back). :255
+   (`PostContext.Rax = 2`) was sweep-context flakiness, absent when umkm runs alone.
+   The fix is three coordinated boot-path changes, graded by this test: call
+   co_IntClientThreadSetup on amd64+arm64, and drop both guards so the dispatcher's table load
+   faults in user mode. The VEH then does `NtCallbackReturn(0xdeadbeef)`, the conversion
+   fails, the syscall still returns SUCCESS on amd64, and the NEXT win32k call converts again,
+   so g_HandlerCalled reaches 2. Needs smoke x3 on amd64 AND arm64 (every GUI thread takes this
+   path), plus the comctl32-before-user32 case the old C comment names.
 2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
    `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
 3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,
