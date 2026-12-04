@@ -209,7 +209,8 @@ static void child(const char *tag, HANDLE primary, HANDLE thread_token, WCHAR *d
     ResumeThread(pi.hThread);
     DWORD w = WaitForSingleObject(pi.hProcess, 60000), code = 0xdead;
     GetExitCodeProcess(pi.hProcess, &code);
-    snprintf(what, sizeof what, "%s: child connected, GlobalMemoryStatusEx ok (exit 0x%lx)", tag, code);
+    snprintf(what, sizeof what, "%s: child connected, GlobalMemoryStatusEx ok (exit 0x%lx%s)", tag, code,
+             code >> 28 ? ": failing query, own process access" : "");
     report(what, w == WAIT_OBJECT_0 && code == 0);
     if (w != WAIT_OBJECT_0)
         TerminateProcess(pi.hProcess, 1);
@@ -228,9 +229,34 @@ int main(int argc, char **argv)
          * queries NtCurrentProcess(), whose access a lockdown token's first thread used to
          * strip. Exit 0x1000 | the error if it fails. */
         MEMORYSTATUSEX ms = { sizeof ms };
-        if (!GlobalMemoryStatusEx(&ms))
-            return 0x1000 | (GetLastError() & 0xfff);
-        return 0;
+        if (GlobalMemoryStatusEx(&ms))
+            return 0;
+        /* Which of its three queries failed (step 1-3, or 4: none of them did), and the
+         * access our own pseudo-handle carries (a duplicate of it gets the same), as
+         * 0x<step>0000000 | granted. */
+        typedef LONG (WINAPI *nqsi_fn)(int, PVOID, ULONG, PULONG);
+        typedef LONG (WINAPI *nqip_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+        typedef LONG (WINAPI *nqo_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+        HMODULE nt = GetModuleHandleA("ntdll.dll");
+        nqsi_fn nqsi = (nqsi_fn)GetProcAddress(nt, "NtQuerySystemInformation");
+        nqip_fn nqip = (nqip_fn)GetProcAddress(nt, "NtQueryInformationProcess");
+        nqo_fn nqo = (nqo_fn)GetProcAddress(nt, "NtQueryObject");
+        static BYTE buf[1024];
+        DWORD step = 4;
+        if (nqsi(2 /* SystemPerformanceInformation */, buf, sizeof buf, NULL) < 0)
+            step = 1;
+        else if (nqip(GetCurrentProcess(), 1 /* ProcessQuotaLimits */, buf, 48, NULL) < 0)
+            step = 2;
+        else if (nqip(GetCurrentProcess(), 3 /* ProcessVmCounters */, buf, 88, NULL) < 0)
+            step = 3;
+        HANDLE dup = NULL;
+        ULONG obi[14] = { 0 };
+        if (DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dup, 0, FALSE,
+                            DUPLICATE_SAME_ACCESS))
+            nqo(dup, 0, obi, sizeof obi, NULL);
+        else
+            obi[1] = 0x0eeeeee;
+        return (step << 28) | (obi[1] & 0x0fffffff);
     }
 
     HWINSTA cur_ws = GetProcessWindowStation();
