@@ -36,7 +36,43 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-11-28, parked 2026-11-29; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
+
+**The 2026-12 sync.** Merge `f10c6e53844` takes upstream `80dec44f649..539b424a612`
+(2026-10-31..12-02, 163 commits, 66 conflicts; every resolution is in its commit message),
+plus `2ea06c370f3` (wiring: USB3 cells, 36 layouts, usbd hubsup, usbdex stdcall, three
+inherited upstream fixes) and the gate fixes after it (arm64 `_fltused`, input/calc
+islands, enum constants). The next sync starts from `539b424a612`. Drift measured
+2026-12-03: 163 commits in 33 days (~4.9/day), 66 conflict files (~2/day), the same rate as
+11-29. Also on the branch: `e020e21b213`, the locale.c:7064 fix (thread UI-language list
+carries the neutral parent; check it against tools/payloads/hostapps/uilang.win11.txt with
+the hostapps payload on amd64).
+
+**Owed from this sync** (all on disk as oracle C unless noted):
+
+| item | upstream | what it needs |
+|---|---|---|
+| jpnkor.c (KbdLayerRealDllFile/NT4, KbdLayerMultiDescriptor, KbdNlsLayerDescriptor) and kbdjpn/kbdkor's new tables | 3d4a8069433, 4f43d356c42 | kbdlayouts-rust: c_data_port refuses `&aVkToBits[0]` ("address of something other than a named object") — teach it array-element addresses, regenerate, then hand-port jpnkor.c (322 lines, registry reads) and restore upstream's 5-row specs. Until then both keep the pre-merge tables and one export |
+| usbdex rework (941 lines: UCX-mode handles, capabilities, composite registration) | 065abb35f5e | usbdex-rust still has the pre-USB3 bodies (now stdcall). usbhub3 links against them; nothing loads usbhub3 at runtime yet |
+| USB3 stack as a runtime path (usbxhci KMDF/UCX, ucx01000, usbhub3, ~96K lines C++) | 065abb35f5e | ucx01000/usbhub3 build as C cargo cells over upstream's full lists; usbxhci stays the Rust USBPORT miniport. Declined in hivesys: USB#ROOT_HUB30/USB20_HUB/USB30_HUB -> usbhub3 (would take USB 2 hubs from usbhub) and the CC_0C0330 MSISupported row |
+| ARM64 header bring-up (~20 [NDK:ARM64]/[XDK:ARM64]/[NTOS:KE] commits) | 3eb825b9d6f, 951201ee843, 09e85ef9b68, 6ac6b2b3153, f724f45f3ea, ... | Declined wholesale (ours boots; theirs duplicates KSWITCH_FRAME/KSTART_FRAME, moves KINTERRUPT to the 64-bit layout and aligns CONTEXT to 16). Compare each against ours: CONTEXT DECLSPEC_ALIGN(16) and KNONVOLATILE_CONTEXT_POINTERS_ARM64 match real Windows and are candidates to take with an ntkrnl-sys regen + verify_sizes |
+| user32 Win8+ functions for Chromium (EnableMouseInPointer, IsMouseInPointerEnabled, GetAutoRotationState, SetCoalescableTimer) | 629981105ad | user32-rust bodies (all tiny); our spec has them as generated 0xA00+ stubs. Upstream's SetCoalescableTimer row has the wrong arguments (int64 for TIMERPROC) |
+| NTUSER keyboard: all keyboards initialized, LED sync thread, repeat delay/rate to drivers, hotkeys by keyboard presence, firmware LED state, KbdCheckKeyNames crash | a5c7888770f, 6021ec94065, 01041b9e116, c019f2e5653, 43b734bc350, e67f8b0d72d, 539b424a612 | win32k-rust (input/keyboard/kbdlayout are Rust; the C stays deleted) |
+| HIDCLASS (6), KBDHID (3), KBDCLASS (2), HIDUSB write report, HIDPARSER assert | ad51604cb49..60a3898b735 | their Rust ports' semantic review |
+| NDIS configuration refactor + KD flow control (6) | 554648714e7..ad3ac54a953 | ndis-rust |
+| storport Win8-Win11 features (storport.h +8K lines) | 0375a3de742 | storport-rust |
+| Smaller leads | 462307282ba advapi32 LogonUser network logon; afc59c18eb3 DhcpNotifyConfigChangeEx; 303d27d62f8 wshtcpip SO_KEEPALIVE; 7b2cd533bb0 HALX86 pending RTC interrupts; 3e6033a613f/08840a41796 shell32 CExtractIcon::Extract, CShellItemArray::GetAttributes; 66cbfdd61b5 uxtheme region; 6ce607eb9e9 videoprt HwInitializationData sizes; 01c154cab13 bootvid blit; 4d1f0148bed cmd /close; 447673979ce mouse metrics; 52dbaeb5fd2 edit caret revert | check each against its Rust port |
+
+**Done in this sync (no longer leads):** PspCreateThread zeroed Process->GrantedAccess
+(ps-rust, c64fd88dea8); DnsHostnameToComputerNameA/W (kernel32-rust, 286ca37937e);
+regedit REG_MULTI_SZ NUL overrun (regedit-rust, f7dca66c307); usbd hubsup.c (usbd-rust
+hubsup.rs). Already ours before upstream: LsapDeregisterLogonProcess RemoveHeadList
+(26db3e7f740; lsasrv-rust since the arm64 modrun crash).
+
+**Then:** Phase 4 review of the refreshed dead C (upstream-sync-phase4-review-queue.md; add
+per-file progress marks).
+
+## Earlier RESUME HERE (2026-11-28, parked 2026-11-29; superseded)
 
 **Where it stands.** kernel32:locale on i386 is **1 failure** (66 on 2026-11-22), run
 `/tmp/vibeos-cli/20261128-210847-jKLLtD-smoke-i386` (tmp). Every sort-key line is gone.
