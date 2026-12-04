@@ -135,9 +135,14 @@ M5 next, in order:
    0x0FFF jumped through a NULL slot (e7c372a69cc; the limit now comes from the codegen).
    Owed from it: SystemCall.c:231/:240 (VEH count 0). KeUserModeCallback's DUMMY_PSEH guard
    returns STATUS_UNSUCCESSFUL in kernel mode when user32 is absent, where Windows lets
-   KiUserCallbackDispatcher fault in user mode for the VEH to catch. Removing the guard needs
-   proof that no boot-time callback races user32's load: measure first (log each
-   guard hit across a smoke) before touching it.
+   KiUserCallbackDispatcher fault in user mode for the VEH to catch. MEASURED the same night:
+   the guard fired 0 times across 3 amd64 smokes, so no boot path needs it; but REMOVING it
+   did not fix :231/:240 (a full 753-row sweep, no bugcheck, ntdll holds) and added a new
+   :255 failure (`PostContext.Rax = 2, expected 0` for syscall 0x3000+noop), so the guard is
+   not what keeps the exception from reaching the VEH, and it went back unchanged. Next:
+   find whether 0x1000 reaches a user-mode callback at all (KiConvertToGuiThread ->
+   PsConvertToGuiThread -> win32k thread init), then why :255 depends on it. Serial:
+   `~/vibeos-rust-staging/conformance-m5/serials/full_noguard.serial.log`.
 2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
    `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
 3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,
