@@ -82,9 +82,19 @@ byte names the site):
   for another tree's binary, checking its mtime predates the run).
 
 **Known-open SMP signatures** (registry: docs/product/vibeos-roadmap.md, "Known bugs"):
-- arm64 0x19 BAD_POOL_HEADER in the kmtest sweep at smp2 (pool entry in ntoskrnl .bss). fex
-  is rechecking whether the 0x0A fix (KiProcessorBlock[64] read one past the array) was it.
+- arm64 0x19 BAD_POOL_HEADER in the kmtest sweep at smp2: **fixed by reading 2026-12-04, never
+  reproduced** (roadmap entry has the decoding). The unlocked PnP event queue let umpnpmgr free
+  the list head; it is now locked. If it recurs, check P4's page for a static list head first.
+  Verified state at handoff: 12/12 clean full arm64 smp2 kmtest sweeps on master (6 under
+  SPECIALPOOL=*), which shows no regression only.
 - arm64 SMP guest time stops under an x64 AV storm until LIFETIME_EXCEEDED (fex lane, once).
+  Candidate root, NOT shown to be the same hang: fex's 451e0c9b920 (wow64-amd64, landing).
+  usbehci's EHCI_FlushAsyncCache busy-waited on KeQuerySystemTime in a DPC that arm64 retires
+  at IRQ exit with IRQs masked, freezing CPU0's clock (run 20261204-013133-lHgRd0, which had a
+  USB stick attached). The registry's sample has no CPU state. On recurrence, read
+  boot0/hang-cpustate.txt. CPU0 in KiRetireDeviceDpcs -> EHCI_FlushAsyncCache means it is
+  this one. Another driver's time loop is the same class, needing the general dpc.rs fix.
+  Neither means a different hang.
 - amd64-bios `-smp 2` WoW64 MM signatures (demand-zero fault on an already-valid PTE),
   fixed by reading, never reproduced; on recurrence read x86 `MmDeleteRmap`'s per-VA ledger.
 - x86 `-smp 2` MP conformance deltas (roadmap, deterministic vs flaky).
