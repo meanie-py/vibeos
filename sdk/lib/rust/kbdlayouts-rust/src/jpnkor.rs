@@ -8,6 +8,10 @@
 //!
 //! Hand-ported. `RtlStringCb*` are inlined as the exact length checks they perform:
 //! STATUS_BUFFER_OVERFLOW (dest truncated and NUL-terminated) is still a failure.
+//!
+//! PANIC-FREE BY DESIGN: a layout is one merged `.data` that win32k copies into pool on every
+//! load, and one bounds-checked index links panic_common's formatter in (kbdjpn went from
+//! 4 KB to 222 KB). Index with `get`/`get_mut` or iterators only.
 
 use crate::prelude::*;
 use core::mem::{offset_of, size_of, zeroed};
@@ -79,10 +83,10 @@ impl<const N: usize> WBuf<N> {
             return None;
         }
         for &c in s {
-            self.b[self.n] = c as u16;
+            *self.b.get_mut(self.n)? = c as u16;
             self.n += 1;
         }
-        self.b[self.n] = 0;
+        *self.b.get_mut(self.n)? = 0;
         Some(())
     }
 }
@@ -194,21 +198,16 @@ unsafe fn KbdLayerRealDllFileForWBT(hKL: HKL, out: PWSTR, cch: usize, kt: *const
         hex[i] = b"0123456789ABCDEF"[(v & 0xF) as usize];
         v >>= 4;
     }
+    // %04u: the decimal digits right-aligned in dec, at least four of them.
     let mut dec = [0u8; 10];
-    let (mut d, mut k) = ((*kt).FunctionKey, 10);
-    loop {
-        k -= 1;
-        dec[k] = b'0' + (d % 10) as u8;
+    let mut d = (*kt).FunctionKey;
+    for c in dec.iter_mut().rev() {
+        *c = b'0' + (d % 10) as u8;
         d /= 10;
-        if d == 0 {
-            break;
-        }
     }
-    while 10 - k < 4 {
-        k -= 1;
-        dec[k] = b'0';
-    }
-    if szValue.push(&hex).and_then(|_| szValue.push(&dec[k..])).is_none() {
+    let first = dec.iter().position(|&c| c != b'0').unwrap_or(dec.len()).min(dec.len() - 4);
+    let digits = dec.get(first..).unwrap_or(&[]);
+    if szValue.push(&hex).and_then(|_| szValue.push(digits)).is_none() {
         return F_;
     }
     if QueryRealDllName(szKey.b.as_ptr(), szValue.b.as_ptr(), out, cch) != 0 {
@@ -261,7 +260,7 @@ pub unsafe fn RealDllFile(hKL: HKL, out: PWSTR, kt: *const CLIENTKEYBOARDTYPE, _
 }
 
 unsafe fn ParseDynamicTableEntry(pMulti: &mut KBDTABLE_MULTI, pInfo: *const KEY_VALUE_FULL_INFORMATION, cbInfo: ULONG) -> bool {
-    let pDesc = &mut pMulti.aKbdTables[pMulti.nTables as usize];
+    let Some(pDesc) = pMulti.aKbdTables.get_mut(pMulti.nTables as usize) else { return false };
     let cbInfo = cbInfo as usize;
     if cbInfo < size_of::<KEY_VALUE_FULL_INFORMATION>() {
         return false;
@@ -281,16 +280,18 @@ unsafe fn ParseDynamicTableEntry(pMulti: &mut KBDTABLE_MULTI, pInfo: *const KEY_
     }
     // Make wszDllName NUL-terminated.
     let name = (pInfo as *const u8).add(offset_of!(KEY_VALUE_FULL_INFORMATION, Name)) as *const u16;
-    for k in 0..nl / 2 {
-        pDesc.wszDllName[k] = read_unaligned(name.add(k));
+    for (k, c) in pDesc.wszDllName.iter_mut().take(nl / 2).enumerate() {
+        *c = read_unaligned(name.add(k));
     }
-    pDesc.wszDllName[nl / 2] = 0;
+    if let Some(c) = pDesc.wszDllName.get_mut(nl / 2) {
+        *c = 0;
+    }
     // "kbd106.dll,something" -> "kbd106.dll"
-    for k in 0..pDesc.wszDllName.len() {
-        match pDesc.wszDllName[k] {
+    for c in pDesc.wszDllName.iter_mut() {
+        match *c {
             0 => break,
             0x2C => {
-                pDesc.wszDllName[k] = 0;
+                *c = 0;
                 break;
             }
             _ => {}
@@ -355,7 +356,9 @@ unsafe fn SetDefaultTables(pMulti: &mut KBDTABLE_MULTI, defaults: &[DefaultInfo]
     *pMulti = zeroed();
     pMulti.nTables = defaults.len() as UINT;
     for (d, s) in pMulti.aKbdTables.iter_mut().zip(defaults) {
-        d.wszDllName[..s.dll.len()].copy_from_slice(s.dll);
+        for (w, &c) in d.wszDllName.iter_mut().zip(s.dll) {
+            *w = c;
+        }
         d.dwType = s.ty;
         d.dwSubType = s.sub;
     }
