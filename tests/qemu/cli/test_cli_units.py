@@ -9834,3 +9834,34 @@ def test_ported_rules_are_the_native_registry():
     }
     names = {name for name, _, _ in lints.source_lint_specs(repo)}
     assert names >= rustlints.PORTED, sorted(rustlints.PORTED - names)
+
+
+def test_a_replayed_rerere_resolution_is_a_warn_stage():
+    """The shared rerere cache replays a recorded resolution in every worktree; land's
+    merge must name each one rather than let it apply silently."""
+    from tests.qemu.cli import land
+
+    class FakeRun:
+        def __init__(self):
+            self.stages = []
+
+        def add(self, stage):
+            self.stages.append(stage)
+            return stage
+
+    run = FakeRun()
+    land._note_rerere(
+        run,
+        "Auto-merging vibeos-cli\nCONFLICT (content): Merge conflict in vibeos-cli\n"
+        "Resolved 'vibeos-cli' using previous resolution.\n"
+        "Staged 'tools/vibeos-test/src/cli_front.rs' using previous resolution.\n",
+    )
+    (stage,) = run.stages
+    assert stage.name == "merge-rerere" and stage.status == "warn"
+    assert stage.salient == [
+        "Resolved 'vibeos-cli' using previous resolution.",
+        "Staged 'tools/vibeos-test/src/cli_front.rs' using previous resolution.",
+    ]
+    quiet = FakeRun()
+    land._note_rerere(quiet, "Merge made by the 'ort' strategy.\n")
+    assert quiet.stages == []
