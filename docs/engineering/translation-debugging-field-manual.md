@@ -16774,6 +16774,32 @@ different stopping point. Two greps settle which, and skipping them cost this la
 two wrong diagnoses in a row — first "contention" asserted with no control, then a
 "master regressed it" theory that the thread count refuted immediately.
 
+### A cell link fails `release/<bin>.d: No such file or directory` though cargo succeeded
+
+**Symptom.** A `Cargo-linking` edge fails in `build-infra retarget-depfile` with
+`<shard>/<triple>/release/<bin>.d: No such file or directory`. Cargo printed no error, and
+the `cmake -E copy` of `<bin>.exe` just before it worked. Rustc's own
+`deps/<bin>-<hash>.d` is there. Re-running the edge passes. Seen on i386 (swenum,
+ftp) 2026-12-03, one sibling arch finishing a couple of minutes before.
+
+**Cause.** Cargo exits 0 and still uplifts the binary, but silently DELETES the uplifted
+`release/<bin>.d`, whenever any unit in the bin's closure has an unreadable
+`.fingerprint/<unit>/dep-*` at the end of the build (cargo's `output_depinfo`: "dep-info
+generation failed, so delete output file"). Something removed a live unit under the running
+cargo. Here it was the post-build trim of the arch that finished first. It plans over the
+whole worktree. It judged "superseded" a unit that differed from a newer one only in `deps`:
+a `cell-link` shard serves many cells, each `cargo build -p <cell>` resolves features on
+its own, and so one package legitimately has several live hashes there. Cargo never rewrites
+a fresh unit, so the variant of a cell not rebuilt for a day also looked 24 h idle.
+
+**Fix.** `trim.rs` keeps any superseded candidate that a surviving unit still names in its
+fingerprint `deps`, transitively and across profiles. `deps[i][3]`, as little-endian hex,
+is the dependency's `<kind>-<name>` hash file. `apply` also takes each profile's
+`.cargo-lock` without blocking, and skips a profile that a build holds. The general rule:
+**never delete from a cargo target dir without holding its `.cargo-lock`**. A cross-target
+cargo holds both `release/.cargo-lock` and `<triple>/release/.cargo-lock`. Kill switches:
+`VIBEOS_TRIM=0`, or the host `maintenance-disabled` stamp.
+
 ### "It only fails under host load" — name the mechanism with `vibeos-cli stress`
 
 **Symptom:** a boot fails on a busy host and passes host-quiet, and the lane's
