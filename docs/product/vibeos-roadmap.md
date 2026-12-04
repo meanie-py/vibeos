@@ -1054,19 +1054,59 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   select() naming the closing socket twice signalled the freed poll again (the C has the
   same loop). Fix: stop at the first match.
 
-- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (FIXED 2026-12-04,
-  graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one vCPU; run
-  20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
-  `fffff8807406815c` (Param1), from smoltcp `tcp::Socket::recv_slice` called by
-  netstack-rust `tditrans.rs` `bridge` (the legacy receive-IRP path, `buf` captured when
-  the IRP was queued), with afd.sys `DisconnectComplete` on the same stack. Suspected: a
-  queued receive whose buffer AFD released on disconnect is still filled by the bridge.
-  Cause: netstack's cancel routine completed the IRP and only then posted `Cmd::Cancel`. AFD's
-  completion routine issued the next TDI request from the same lookaside slot, so the worker
-  found the address pending again and kept the dead IRP's `(irp, buf)` receive entry. Fixed in
-  `tditrans.rs` by posting the cancel before completing (FIFO inbox). It reproduced too rarely
-  to verify by recurrence; the ordering argument is in the code. Field manual: "Bookkeeping
-  keyed by an IRP's address outlives the IRP".
+- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (FIXED 2026-12-04 by
+  pend tokens, graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one
+  vCPU; run 20261122-094733-aQAAcc) in about twenty: `memcpy` at DISPATCH_LEVEL writing
+  `fffff880…`, from smoltcp `tcp::Socket::recv_slice` called by netstack `tditrans.rs`'s bridge.
+  Cause: the worker named every pended IRP by its ADDRESS; IRPs come from a lookaside list, so a
+  dead request's queued command or `(irp, buf)` entry matched a new request at the same address
+  and the bridge copied through the dead MDL mapping (`SendDatagram` also read its buffer with no
+  liveness check: 0x50 in `send_slice`). Fix: `pend()` returns a never-reused token carried by
+  every command and entry; buffers are touched only inside `with_pending`. The first attempt,
+  `74b6c3b25c6` (post the cancel before completing), did NOT fix it.
+  Evidence (`tools/payloads/cancelstorm`, `~/vibeos-graviton-artifacts/20261204-netstack-cancelstorm/`):
+  negative control, ordering reverted: 0xA in recv_slice 60 s in (20261204-081831-qzYOs0);
+  ordering fix: 3/3 crashed, 0xA ×2 + 0x50 (20261204-083037-2IMgYs); token fix: 0 recv/send
+  crashes in 6 runs (20261204-085521-0qxQJE, 20261204-091058-mbMlqM with SPECIALPOOL=*). Of
+  those 6, 3 died mid-storm in the stranded-completion check (next entry), and 3 finished the
+  360 s storm and printed PASS. Only 2 were clean end to end: 0qxQJE payload3 then bugchecked
+  0x44 at thread exit (the afd entry below), which the harness graded green until lint-rs's
+  payload-postmark. Field manual: "Bookkeeping keyed by an IRP's address outlives the IRP".
+
+- **iomgr's stranded-completion check walked a detached thread's stale SavedApcState (FIXED
+  2026-12-04, graviton lane; shipped in `ad0898c9624`, 2026-10-06).** `iop_check_stranded_completion`
+  runs after every `IofCallDriver` that returns a final status and walked BOTH
+  `ApcStatePointer` entries. `[1]` is `&SavedApcState` even when the thread is not attached, and
+  after a detach `KiMoveApcState` leaves its list heads pointing at APCs that moved back to
+  `ApcState` and have since run and been freed. So on any thread that had ever attached, every
+  synchronous IoCallDriver read freed memory: usually silently, as false `[IO-STRANDED]` reports
+  (netstack, Afd and Npfs IRPs, in plain desktop boots as well as payloads), and as a 0xA/0x1E at
+  the `Flink` load when the page was gone (3 of 6 cancelstorm runs after afd's socket close). Now
+  only the live states are walked (`[1]` only while `ApcStateIndex != 0`). cancelstorm x3
+  (20261204-094748-GCiAzk): no check fault, 0 `[IO-STRANDED]` lines (8-16 per run before).
+  flake-report (60 days): no family symbolicates to the check.
+
+- **afd: an IRP completed twice at process exit after a socket storm, BUGCHECK 0x44 (FIXED
+  2026-12-04, graviton lane).** cancelstorm ended 3 of 3 runs in 0x44 MULTIPLE_IRP_COMPLETE_REQUESTS
+  as its threads exited (20261204-094748-GCiAzk). `--tripwire IRPTRACE=1` (a ring of IRP
+  init/complete/free events with unwound callers, printed on a 0x44) showed one IRP lifetime
+  completed twice: afd `SendComplete` (write.rs, from netstack's send completion) on one CPU, and
+  `IoCancelThreadIo` -> `IoCancelIrp` -> `AfdCancelHandler` -> `UnlockAndMaybeComplete` on the
+  exiting thread. Two defects. iomgr's private `IoSetCancelRoutine` (irp.rs), which `IoCancelIrp`
+  claims the cancel routine with, was a plain load then store instead of the DDK's atomic exchange,
+  so it and a driver's clear could both own the cancel. And afd, faithful to the C, ignores the
+  exchange's result and completes anyway; completion clears the stack location's Argument3
+  (`IoControlCode` on x64) but not `MajorFunction`, so the cancel handler, reading the ioctl after
+  its lock wait, fell to its default arm and completed the IRP again. Fixed: an atomic claim in
+  iomgr; `AfdCancelHandler` reads major/ioctl/FileObject on entry and its default arm no longer
+  completes. afd's completers still don't honour the claim (the C's design; the full DDK pattern
+  would double-complete AcceptEx's parked `FCB2->AcceptIrp`), so a completion landing between
+  `IoCancelIrp`'s claim and its completed-IRP check could still raise 0x48. cancelstorm x3 with
+  IRPTRACE (20261204-112143-mmDe9A): 0 bugchecks, and 1-2 afd "IRP cancellation race" warnings a
+  run, which are the race now handled. Class sweep: no other interlocked-named Rust routine is a
+  plain store; `interlocked-plain-store` (vibeos-lint) now gates the shape. Possibly related,
+  untested: the amd64-bios `-smp 2` USBSTOR_Cancel 0x19, since `IoCancelIrp` is the claim side of
+  every driver's cancel.
 
 - **amd64 `-smp 4` Chrome payload: a CPU spins forever releasing a thread's ApcQueueLock
   (FIXED 2026-11-21, graviton lane).** 3 of 3 boots wedged right after chrome.exe spawned

@@ -12,6 +12,7 @@
 typedef unsigned int ULONG;
 typedef int LONG;
 typedef long long LONGLONG;
+typedef unsigned long long ULONGLONG;
 
 static void WowCbCpy(unsigned char *d, const unsigned char *s, unsigned n)
 {
@@ -31,6 +32,16 @@ static void WowCbSx(unsigned char *d, const unsigned char *s)
     LONGLONG w;
     WowCbCpy((unsigned char *)&v, s, 4);
     w = (LONGLONG)v;
+    WowCbCpy(d, (const unsigned char *)&w, 8);
+}
+
+/* 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields (itemData, dwData) */
+static void WowCbZx(unsigned char *d, const unsigned char *s)
+{
+    ULONG v;
+    ULONGLONG w;
+    WowCbCpy((unsigned char *)&v, s, 4);
+    w = (ULONGLONG)v;
     WowCbCpy(d, (const unsigned char *)&w, 8);
 }
 
