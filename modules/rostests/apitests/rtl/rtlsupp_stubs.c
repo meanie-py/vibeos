@@ -89,6 +89,23 @@ RtlpGetStackLimits(PULONG_PTR LowLimit, PULONG_PTR HighLimit)
     *HighLimit = (ULONG_PTR)NtCurrentTeb()->NtTib.StackBase;
 }
 
+BOOLEAN
+NTAPI
+RtlpHandleDpcStackException(
+    PEXCEPTION_REGISTRATION_RECORD RegistrationFrame,
+    ULONG_PTR RegistrationFrameEnd,
+    PULONG_PTR StackLow,
+    PULONG_PTR StackHigh)
+{
+    /* No DPC stack in user mode (as in ntdll's libsupp). The i386 dispatcher in
+       librtl_rust.a calls this, so the static link needs it. */
+    UNREFERENCED_PARAMETER(RegistrationFrame);
+    UNREFERENCED_PARAMETER(RegistrationFrameEnd);
+    UNREFERENCED_PARAMETER(StackLow);
+    UNREFERENCED_PARAMETER(StackHigh);
+    return FALSE;
+}
+
 VOID
 NTAPI
 RtlpCheckLogException(
