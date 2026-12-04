@@ -3,14 +3,14 @@
 # Upstream: https://download.savannah.gnu.org/releases/freetype/freetype-2.10.4.tar.xz
 #           sha256 86a854d8905b19698bbc8f23b860bc104246ce4854dcea8e3b0fb21284f75784
 # Apply from vendor/freetype/ with: patch -p1 < vendor-patches/freetype.patch
-# ROUND-TRIPS BYTE-FOR-BYTE: pristine 2.10.4 + this patch == every file under include/
-# and src/ in the tree (re-verified 2026-12-04).
+# ROUND-TRIPS BYTE-FOR-BYTE: pristine 2.10.4 + this patch == every vendored file under
+# builds/, include/ and src/ (re-verified 2026-12-04).
 #
 # REGENERATED 2026-12-04. The previous patch was taken against 2.10.0 (2026-09-20) while
 # the tree's freetype.h already said 2.10.4: it did not apply to the tree's real base,
 # and two of its sixteen files are not delta at all against 2.10.4 (base/ftlcdfil.c is
-# byte-identical to upstream 2.10.4; base/ftdebug.c is not vendored). FOURTEEN files
-# differ, and every one is wrapped in #ifdef/#ifndef __REACTOS__, so undefining that
+# byte-identical to upstream 2.10.4; src/base/ftdebug.c is not vendored, the build uses
+# builds/windows/ftdebug.c, which IS patched). FIFTEEN files differ, and every one is wrapped in #ifdef/#ifndef __REACTOS__, so undefining that
 # macro gives pristine upstream behaviour.
 #
 #   STACK -> HEAP (ten files). TechNote.txt: "Stack size is limited, so we have to use
@@ -21,7 +21,9 @@
 #   lives, not its size. aflatin2.c carries the 2026-09-20 fix of an inverted null test
 #   (`if (dummy)` -> `if (!dummy)`), unreachable: FT_OPTION_AUTOFIT2 is defined nowhere.
 #
-#   CONFIG. include/freetype/config/ftoption.h flips three macros under __REACTOS__.
+#   CONFIG / GLUE. include/freetype/config/ftoption.h flips three macros under
+#   __REACTOS__. builds/windows/ftdebug.c guards out FT_Message/FT_Panic, which
+#   win32ss/drivers/font/ftfd/rosglue.c defines.
 #
 #   TWO FEATURES. ftbitmap.h + base/ftbitmap.c add FT_Bitmap_Convert_ReactOS_Hack()
 #   (0xFF/0x00 bytes instead of 1/0 bits; the upstream name is a hack=FALSE wrapper).
@@ -32,7 +34,47 @@
 # upstream. FT_CONFIG_OPTION_USE_PNG stays off, so CVE-2020-15999 (sbix PNG overflow,
 # fixed in 2.10.4 anyway) is unreachable twice over. The bump to 2.14.3 is planned in
 # docs/engineering/freetype-2.14-plan.md.
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/include/freetype/config/ftoption.h /tmp/claude-1000/s/251951044750/scratchpad/ft/b/include/freetype/config/ftoption.h
+diff -ruN a/builds/windows/ftdebug.c b/builds/windows/ftdebug.c
+--- a/builds/windows/ftdebug.c	2026-12-04 04:45:15.235569166 -0500
++++ b/builds/windows/ftdebug.c	2026-12-04 04:45:15.239569165 -0500
+@@ -51,11 +51,13 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#ifndef __REACTOS__
+ #include <windows.h>
+-
++#endif
+ 
+   /* documentation is in ftdebug.h */
+ 
++#ifndef __REACTOS__ /* win32ss/drivers/font/ftfd/rosglue.c defines this */
+   FT_BASE_DEF( void )
+   FT_Message( const char*  fmt,
+               ... )
+@@ -71,10 +73,11 @@
+     OutputDebugStringA( buf );
+     va_end( ap );
+   }
+-
++#endif
+ 
+   /* documentation is in ftdebug.h */
+ 
++#ifndef __REACTOS__ /* win32ss/drivers/font/ftfd/rosglue.c defines this */
+   FT_BASE_DEF( void )
+   FT_Panic( const char*  fmt,
+             ... )
+@@ -90,7 +93,7 @@
+ 
+     exit( EXIT_FAILURE );
+   }
+-
++#endif
+ 
+   /* documentation is in ftdebug.h */
+ 
+diff -ruN a/include/freetype/config/ftoption.h b/include/freetype/config/ftoption.h
 --- a/include/freetype/config/ftoption.h	2026-12-04 04:30:53.159738682 -0500
 +++ b/include/freetype/config/ftoption.h	2026-12-04 04:30:53.165380980 -0500
 @@ -110,7 +110,9 @@
@@ -70,7 +112,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/include/freetype/confi
  
  
    /**************************************************************************
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/include/freetype/ftbitmap.h /tmp/claude-1000/s/251951044750/scratchpad/ft/b/include/freetype/ftbitmap.h
+diff -ruN a/include/freetype/ftbitmap.h b/include/freetype/ftbitmap.h
 --- a/include/freetype/ftbitmap.h	2026-12-04 04:30:53.244973318 -0500
 +++ b/include/freetype/ftbitmap.h	2026-12-04 04:30:53.250137140 -0500
 @@ -206,6 +206,14 @@
@@ -88,7 +130,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/include/freetype/ftbit
  
    /**************************************************************************
     *
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/afcjk.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/autofit/afcjk.c
+diff -ruN a/src/autofit/afcjk.c b/src/autofit/afcjk.c
 --- a/src/autofit/afcjk.c	2026-12-04 04:30:53.887738544 -0500
 +++ b/src/autofit/afcjk.c	2026-12-04 04:30:53.892570887 -0500
 @@ -69,8 +69,12 @@
@@ -139,7 +181,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/afcjk.c /t
    }
  
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/aflatin.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/autofit/aflatin.c
+diff -ruN a/src/autofit/aflatin.c b/src/autofit/aflatin.c
 --- a/src/autofit/aflatin.c	2026-12-04 04:30:53.935738535 -0500
 +++ b/src/autofit/aflatin.c	2026-12-04 04:30:53.935738535 -0500
 @@ -60,8 +60,12 @@
@@ -190,7 +232,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/aflatin.c 
    }
  
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/aflatin2.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/autofit/aflatin2.c
+diff -ruN a/src/autofit/aflatin2.c b/src/autofit/aflatin2.c
 --- a/src/autofit/aflatin2.c	2026-12-04 04:30:53.963738529 -0500
 +++ b/src/autofit/aflatin2.c	2026-12-04 04:30:53.967738529 -0500
 @@ -68,8 +68,12 @@
@@ -238,7 +280,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/aflatin2.c
    }
  
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/afmodule.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/autofit/afmodule.c
+diff -ruN a/src/autofit/afmodule.c b/src/autofit/afmodule.c
 --- a/src/autofit/afmodule.c	2026-12-04 04:30:53.991738524 -0500
 +++ b/src/autofit/afmodule.c	2026-12-04 04:30:53.995738523 -0500
 @@ -492,7 +492,13 @@
@@ -295,7 +337,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/autofit/afmodule.c
      return error;
  
  #endif /* !FT_DEBUG_AUTOFIT */
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/base/ftbitmap.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/base/ftbitmap.c
+diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
 --- a/src/base/ftbitmap.c	2026-12-04 04:30:54.067738510 -0500
 +++ b/src/base/ftbitmap.c	2026-12-04 04:30:54.067738510 -0500
 @@ -511,11 +511,20 @@
@@ -380,7 +422,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/base/ftbitmap.c /t
  
    /* documentation is in ftbitmap.h */
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/cid/cidgload.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/cid/cidgload.c
+diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
 --- a/src/cid/cidgload.c	2026-12-04 04:30:54.523738424 -0500
 +++ b/src/cid/cidgload.c	2026-12-04 04:30:54.527738423 -0500
 @@ -285,7 +285,16 @@
@@ -455,7 +497,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/cid/cidgload.c /tm
      return error;
    }
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/psaux/psintrp.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/psaux/psintrp.c
+diff -ruN a/src/psaux/psintrp.c b/src/psaux/psintrp.c
 --- a/src/psaux/psintrp.c	2026-12-04 04:30:54.975738338 -0500
 +++ b/src/psaux/psintrp.c	2026-12-04 04:30:54.979738337 -0500
 @@ -525,8 +525,14 @@
@@ -518,7 +560,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/psaux/psintrp.c /t
      return;
    }
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/raster/ftraster.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/raster/ftraster.c
+diff -ruN a/src/raster/ftraster.c b/src/raster/ftraster.c
 --- a/src/raster/ftraster.c	2026-12-04 04:30:55.047738324 -0500
 +++ b/src/raster/ftraster.c	2026-12-04 04:30:55.051738323 -0500
 @@ -3284,12 +3284,22 @@
@@ -568,7 +610,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/raster/ftraster.c 
    }
  
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/sfnt/ttcmap.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/sfnt/ttcmap.c
+diff -ruN a/src/sfnt/ttcmap.c b/src/sfnt/ttcmap.c
 --- a/src/sfnt/ttcmap.c	2026-12-04 04:30:55.111738312 -0500
 +++ b/src/sfnt/ttcmap.c	2026-12-04 04:30:55.119738310 -0500
 @@ -1232,6 +1232,21 @@
@@ -593,7 +635,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/sfnt/ttcmap.c /tmp
  
      p = cmap->data + 6;
      num_segs2 = FT_PAD_FLOOR( TT_PEEK_USHORT( p ), 2 );
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/sfnt/ttsbit.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/sfnt/ttsbit.c
+diff -ruN a/src/sfnt/ttsbit.c b/src/sfnt/ttsbit.c
 --- a/src/sfnt/ttsbit.c	2026-12-04 04:30:55.171738300 -0500
 +++ b/src/sfnt/ttsbit.c	2026-12-04 04:30:55.183738298 -0500
 @@ -1606,8 +1606,16 @@
@@ -624,7 +666,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/sfnt/ttsbit.c /tmp
        }
        break;
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/smooth/ftgrays.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/smooth/ftgrays.c
+diff -ruN a/src/smooth/ftgrays.c b/src/smooth/ftgrays.c
 --- a/src/smooth/ftgrays.c	2026-12-04 04:30:55.211738293 -0500
 +++ b/src/smooth/ftgrays.c	2026-12-04 04:30:55.219738291 -0500
 @@ -191,6 +191,7 @@
@@ -794,7 +836,7 @@ diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/smooth/ftgrays.c /
    }
  
  
-diff -ruN /tmp/claude-1000/s/251951044750/scratchpad/ft/a/src/type1/t1gload.c /tmp/claude-1000/s/251951044750/scratchpad/ft/b/src/type1/t1gload.c
+diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
 --- a/src/type1/t1gload.c	2026-12-04 04:30:55.430477600 -0500
 +++ b/src/type1/t1gload.c	2026-12-04 04:30:55.431738252 -0500
 @@ -213,7 +213,16 @@

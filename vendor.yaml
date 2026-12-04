@@ -647,7 +647,7 @@ trees:
     upstream: https://freetype.org/
     license: GPL-2.0-only  # ELECTED from FreeType's FTL-or-GPL dual grant
     license_file: COPYING  # the repo's own GPL-2.0 text; see review
-    modified: yes  # 14 files vs 2.10.4, ALL __REACTOS__-guarded; see patch
+    modified: yes  # 15 files vs 2.10.4, ALL __REACTOS__-guarded; see patch
     patch: vendor-patches/freetype.patch
     version:
       file: vendor/freetype/include/freetype/freetype.h
@@ -661,10 +661,11 @@ trees:
       (freetype-2.10.4.tar.xz, sha256
       86a854d8905b19698bbc8f23b860bc104246ce4854dcea8e3b0fb21284f75784). The 2026-09-20
       pass below diffed against 2.10.0 while freetype.h already said 2.10.4, so its patch
-      did not apply to the tree. Against 2.10.4 FOURTEEN files differ, all
+      did not apply to the tree. Against 2.10.4 FIFTEEN files differ, all
       __REACTOS__-guarded, and vendor-patches/freetype.patch now round-trips
-      byte-for-byte. Of the sixteen below, base/ftlcdfil.c is byte-identical to 2.10.4 and
-      base/ftdebug.c is not vendored. Read the rest of this review with that correction.
+      byte-for-byte over builds/, include/ and src/. Of the sixteen below, base/ftlcdfil.c
+      is byte-identical to 2.10.4, and the ftdebug.c delta lives in
+      builds/windows/ftdebug.c (what the build compiles), not src/base/. Read the rest of this review with that correction.
 
       DIFFED AGAINST PRISTINE UPSTREAM 2026-09-20 (freetype-2.10.0.tar.gz from savannah,
       sha256 955e17244e9b38adb0c98df66abb50467312e6bb70eac07e49ce6bd1a20e809a). 449 files

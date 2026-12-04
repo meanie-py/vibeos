@@ -13,7 +13,7 @@ mode). CVE-2020-15999 (sbix PNG) is NOT one of them: it was fixed in 2.10.4, and
 ## Where it stands (measured 2026-12-04)
 
 - **The base was mis-recorded.** The registry said 2.10.0 and its patch was cut against
-  2.10.0, but `freetype.h` says 2.10.4. The tree is pristine 2.10.4 plus **14** files,
+  2.10.0, but `freetype.h` says 2.10.4. The tree is pristine 2.10.4 plus **15** files,
   all `__REACTOS__`-guarded. The patch is regenerated against 2.10.4 and round-trips
   byte-for-byte (pristine tarball + patch == every file under `include/` and `src/`).
 - **Upstream tarballs:** freetype-2.10.4.tar.xz sha256 `86a854d8...f75784`,
@@ -27,14 +27,25 @@ mode). CVE-2020-15999 (sbix PNG) is NOT one of them: it was fixed in 2.10.4, and
 | File | Result | Work |
 |---|---|---|
 | config/ftoption.h, ftbitmap.h, base/ftbitmap.c, sfnt/ttcmap.c, sfnt/ttsbit.c, cid/cidgload.c, psaux/psintrp.c, type1/t1gload.c | applies (offsets) | read each hunk in place |
-| autofit/{afcjk,aflatin,aflatin2,afmodule}.c | applies with fuzz 2-3 | re-derive by hand: fuzz on a malloc/free pair is how a free lands on the wrong exit path |
+| builds/windows/ftdebug.c | (outside the dry-run) | FT_Message/FT_Panic guard; rosglue.c defines them |
+| autofit/aflatin2.c | file DELETED in 2.14 (with AUTOFIT2) | drop the patch; nothing to carry |
+| autofit/{afcjk,aflatin,afmodule}.c | applies with fuzz 2-3 | re-derive by hand: fuzz on a malloc/free pair is how a free lands on the wrong exit path |
 | raster/ftraster.c | 2/2 hunks FAIL | re-port stack->heap onto the rewritten worker |
 | smooth/ftgrays.c | 3 of 8 hunks FAIL | same; 2.11-2.13 restructured `gray_TWorker` use |
 
 **The rule for every stack->heap hunk:** count the function's exits in 2.14.3. Each one
 must free, and none may free twice. The diff cannot show either; the function can.
-2.14 also adds `src/sdf`, `src/svg` and `src/dlg`. Leave them out of `CMakeLists.txt`
-unless `ftmodule.h` needs them, and keep `FT_CONFIG_OPTION_SVG` and `USE_PNG` off.
+**The module set stays 2.10.4's.** 2.14's default `config/ftmodule.h` adds three
+renderers: `ft_sdf_renderer_class`, `ft_bitmap_sdf_renderer_class` and
+`ft_svg_renderer_class`. win32k never asks for SDF or SVG rendering, so those modules
+would be kernel-mode code reachable only from a font that asks for them. Guard the three
+lines `#ifndef __REACTOS__`, which makes a 15th patched file in 2.14 terms (aflatin2.c
+leaves). Do not vendor `src/sdf` or `src/svg`. `CMakeLists.txt` keeps upstream's
+`BASE_SRCS` minus `sdf.c` and `svg.c`, exactly as it does today. Keep
+`FT_CONFIG_OPTION_SVG` and `USE_PNG` off. `src/gzip` moved to zlib 1.3's layout
+(`infblock`/`infcodes` gone): take upstream's directory whole. Vendoring policy is
+unchanged: no `gxvalid`, `otvalid`, `tools`, `src/base/ftdebug.c`, `ftver.rc` or build
+chaff.
 
 ## ABI: bindgen of the public headers, 2.10.4 vs 2.14.3
 
@@ -57,6 +68,19 @@ headers, then `cargo check` all three targets. A type mismatch there is a compil
 which is the point. `FT_Bitmap_Convert_ReactOS_Hack` has one caller and is carried by
 the ftbitmap patch.
 
+**The outline-walk sites (re-check each after the port):** `win32k-rust/src/freetype.rs`,
+23 reads in the two GetGlyphOutline walkers (ftfd-rust has none).
+- `n_contours` at 4683 and 4775.
+- `contours[c]` at 4684, 4702, 4719, 4726, 4736, 4789, 4815, 4851 and 4859.
+- `tags[p]` at 4704, 4720, 4721, 4727, 4737, 4791, 4809, 4819, 4852, 4853 and 4860.
+
+Every one is `<field> as i32`, compared against `i32` loop counters (`contour`, `point`).
+`ushort as i32` zero-extends, so a count of 32768 or more stays positive. None of the
+sites assumed sign-extension, because 2.10's `short` capped the counts at 32767. Every
+`tags` read is masked with `& FT_Curve_Tag_On` (bit 0), so `char` -> `uchar` cannot
+change a result. After regenerating the islands, re-grep these lines. A NEW cast to
+`i16` or `c_short` is the regression to look for.
+
 ## Grading (beyond the smoke marker)
 
 Font rendering regresses silently, and the marker cannot see it. Do each step on i386,
@@ -69,6 +93,10 @@ amd64 and arm64, with `VIBEOS_TRIM=0`, BEFORE and AFTER the bump:
    GetGlyphOutline, GetTextExtentPoint, GetKerningPairs, AddFontResource), fontext,
    uxtheme.
 3. **winetests** (`modules/rostests/winetests`): gdi32 `font`, uxtheme.
+   Steps 2 and 3 are one payload, `tools/payloads/fontgrade` (the apitest sweep runner
+   over those five suites): `VIBEOS_TRIM=0 VIBEOS_PAYLOAD=fontgrade ./vibeos-cli build
+   --arch A --apitests --winetests gdi32,uxtheme`, then `./vibeos-cli smoke --arch A
+   --payload fontgrade`. Diff the `[APITEST:...]` lines of the two runs.
 4. Pass counts must not drop. A new failure is a regression until a 2.14 behaviour
    change explains it.
 
@@ -76,7 +104,7 @@ amd64 and arm64, with `VIBEOS_TRIM=0`, BEFORE and AFTER the bump:
 
 1. ~~Correct the registry and regenerate the 2.10.4 patch~~ (2026-12-04).
 2. Take the BEFORE baselines (screenshots + test counts) on the current tree.
-3. Drop in pristine 2.14.3 (same file set; new modules excluded) and re-port the 14
+3. Drop in pristine 2.14.3 (same file set; new modules excluded) and re-port the 15
    files: offsets first, then fuzz, then the two rasterizers.
 4. Regenerate the islands, `cargo check` all three arches, then build each.
 5. Smoke x3 per arch, then the AFTER baselines. Diff them.
