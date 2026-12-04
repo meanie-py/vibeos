@@ -97,8 +97,13 @@ BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
   531 rows identical; the same 4 GUI-timing rows varied every time (browseui
   IAutoComplete, user32 MenuUI / SetFocus / TrackMouseEvent). Tables and serials:
   `~/vibeos-rust-staging/conformance-m5/`.
-- `--no-quarantine` only stops the tool ADDING entries; the 24 existing ones still apply,
-  which is why only 60 of 128 suites launch. ntdll_apitest was one of them (09-23 "wedge").
+- `--no-quarantine` only stops the tool ADDING entries; the 24 existing ones still apply.
+  Coverage, measured: 65 suite exes are built (not 128, an old miscount); 4 are quarantined
+  whole (kernel32, msgina, opengl32, powrprof; ntdll was the fifth, 09-23 "wedge"), so 61
+  launch, and **24 of those are NOSUBTESTS** (advpack, apisets, crypt32, ole32, wininet,
+  ...: asked for their subtest list they just run, e.g. "apisets: 4484 tests executed"), and
+  their results never become rows. That is ~40% of the launched suites invisible to the
+  ratchet: owed (M5 next, item 0).
   Run alone with `--only ntdll_apitest.exe --ignore-quarantine` it did not wedge: it
   BUGCHECKed, three times in a row at three user-mode-reachable kernel faults (NtCreateThread
   selectors/EFLAGS, an OutputBounce NULL pass-through, unprotected SSI_* loads), fixed in
@@ -109,6 +114,8 @@ BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
   (21d5091daac) on a FULL sweep: 675 subtests, `done`. Not a gate stage.
 
 M5 next, in order:
+0. Bank NOSUBTESTS suites as one `<suite> -` row each (their summary line has the counts and
+   their `Test failed` lines the identities), so the 24 single-run suites enter the ratchet.
 1. The other 23 quarantine entries, the same way: one suite at a time with
    `--only <suite> --ignore-quarantine`; a BUGCHECK is a kernel bug to fix (each so far was),
    a wedge gets the serial's `spawned/closed/waiting` lines read. msvcrt, cmd and kernel32 were
