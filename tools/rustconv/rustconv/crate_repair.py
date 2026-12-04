@@ -98,6 +98,7 @@ RULE_FLOAT_LITERAL = "c_float_literal"
 RULE_OBJECT_DEREF = "object_deref"
 RULE_CONST_RECEIVER = "cpp_const_receiver"
 RULE_CONST_VTBL_ADDR = "const_vtbl_addr"
+RULE_ZERO_FILL_LEN = "zero_fill_array_len"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
 #: ``RULE_NUMERIC_CAST`` fire on the same E0308 int->int shape, and the alias is the better
@@ -156,6 +157,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_OBJECT_DEREF,
     RULE_CONST_RECEIVER,
     RULE_CONST_VTBL_ADDR,
+    RULE_ZERO_FILL_LEN,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
 #: index on a bindgen ``[T; 1]`` flexible-array member is a RUNTIME panic, and the
@@ -5227,6 +5229,67 @@ def _fn_body_brace(masked: bytes, at: int) -> int | None:
     return None
 
 
+_RE_ZERO_REPEAT = re.compile(rb"\[\s*0(?:_?[iu](?:8|16|32|64|size))?\s*;\s*(\d+)\s*\]")
+
+
+def _zero_fill_len_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """C's `{0}` zero-fill of an array member, ported as `[0; N]` with ONE arch's length.
+
+    devmgr's TBBUTTON table wrote `bReserved: [0; 6]` -- the 64-bit size; commctrl.h pads
+    it to 2 bytes on 32-bit -- and i386 failed seven times. The length is the field's, which
+    rustc infers from `[0; _]` (stable since 1.89) on every target, so this needs no vote.
+    """
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    label = str(span.get("label") or "")
+    if not re.search(r"expected an array with a size of \d+, found one with a size of \d+", label):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    m = _RE_ZERO_REPEAT.fullmatch(data[start:end])
+    if m is None:
+        return (
+            [],
+            [
+                Skipped(
+                    RULE_ZERO_FILL_LEN,
+                    "not_zero_repeat",
+                    file_name,
+                    int(span.get("line_start") or 0),
+                    data[start:end].decode("utf-8", "replace")[:60],
+                )
+            ],
+            False,
+        )
+    lo, hi = start + m.start(1), start + m.end(1)
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=lo,
+                byte_end=hi,
+                replacement="_",
+                rule=RULE_ZERO_FILL_LEN,
+                authority="a zero fill: the length is the field's own on every target",
+                original=data[lo:hi].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
 def _sizeof_const_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -6287,6 +6350,7 @@ _RULE_TABLE: dict[
     RULE_OPTION_IS_NULL: _option_is_null_rule,
     RULE_SHADOWED_CONST: _shadowed_const_rule,
     RULE_SIZEOF_CONST: _sizeof_const_rule,
+    RULE_ZERO_FILL_LEN: _zero_fill_len_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_TRANSMUTE_SOURCE_ABI: _transmute_source_abi_rule,
     RULE_VARIADIC_PROMOTION: _variadic_promotion_rule,
@@ -7625,7 +7689,19 @@ def _local_authorities(crate_dir: Path) -> tuple[dict[str, list[str]], frozenset
             names.update(
                 m.group(1).decode("utf-8", "replace") for m in _RE_TYPE_ALIAS.finditer(data)
             )
+    # A RENAME is the same function: the SDK-alias block's `pub use
+    # crate::prelude::SetWindowLongPtrW as SetWindowLongPtr;` is what the bodies call. devmgr
+    # had 9 `SetWindowLongPtr(.., x as DWORD_PTR)` declined `callee_not_local`, then withheld
+    # target_divergent (LONG_PTR is i32 on i386, i64 elsewhere) -- `as LONG_PTR` fits all three.
+    for data in sources.values():
+        for m in _RE_USE_RENAME.finditer(data):
+            orig, alias = (g.decode("utf-8", "replace") for g in m.groups())
+            if orig in signatures:
+                signatures.setdefault(alias, signatures[orig])
     return signatures, frozenset(names)
+
+
+_RE_USE_RENAME = re.compile(rb"^\s*pub use [\w:]*?(\w+) as (\w+)\s*;", re.M)
 
 
 def _flex_edits_for_crate(

@@ -167,6 +167,9 @@ class ClassModel:
     # `#pragma pack` in force at the definition (pshpack1.h -> 1), or None for natural
     # alignment. cabview's CABITEM (a PIDL item, read at 2-byte-aligned addresses) is packed.
     pack: int | None = None
+    # The compiler-generated copy constructor is USED (`new CRootNode(*This->m_RootNode)`):
+    # cpp_lower spells the call `X__new_copy`, cpp_app renders it.
+    implicit_copy: bool = False
 
     def method(self, name: str) -> list[Method]:
         return [m for m in self.methods if m.name == name]

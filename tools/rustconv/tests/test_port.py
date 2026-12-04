@@ -299,6 +299,27 @@ def test_a_c_variadic_hand_port_is_banked_as_one_piece(tmp_path, monkeypatch):
     assert (mods / "f.rs").read_text() == "fn A() {}\n\n" + hand + "\n"
 
 
+def test_a_banked_cppapp_method_covers_its_synthetic_unit_name(tmp_path, monkeypatch):
+    # devmgr banked `CDeviceView::RefreshThread`; replay refused it as
+    # `CDeviceView__RefreshThread`.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    state = {"stem": "m", "crate": "m-rust", "stages": []}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "v.rs").write_text(
+        "impl CDeviceView {\n"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n"
+        "    }\n"
+        "}\n"
+    )
+    port.stage_hand("m", ["v.rs:CDeviceView::RefreshThread"])
+    assert "CDeviceView__RefreshThread" in port._hand_covered("m")
+
+
 def test_a_hand_twin_over_a_skipped_body_goes_in_like_an_added_item(tmp_path, monkeypatch):
     # wscript's print_resource was bought from cscript's preprocess and no longer replays;
     # translate skips it (skip_fn), so the banked `_v` twin has nothing to replace.
@@ -359,6 +380,21 @@ def test_hand_span_finds_an_import_renamed_in_rust_only():
     )
     lo, hi = port.hand_span(text, "Tag", where="t")
     assert text[lo:hi] == text[len("fn A() {}\n\n") :].rstrip("\n")
+
+
+def test_hand_span_finds_an_extern_system_method_in_an_impl():
+    # devmgr's CDeviceView::RefreshThread, a thread proc: `pub unsafe extern "system" fn`.
+    text = (
+        "impl CDeviceView {\n"
+        "    pub unsafe fn Other(&mut self) {}\n"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n"
+        "    }\n"
+        "}\n"
+    )
+    lo, hi = port.hand_span(text, "CDeviceView::RefreshThread", where="t")
+    assert text[lo:hi].strip().startswith('pub unsafe extern "system" fn RefreshThread')
+    assert text[lo:hi].rstrip().endswith("}") and "Other" not in text[lo:hi]
 
 
 def test_hand_span_refuses_pieces_with_other_code_between():

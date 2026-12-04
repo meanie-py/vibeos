@@ -1339,6 +1339,25 @@ impl<T> CAtlList<T> {
         Some(element)
     }
 
+    /// `RemoveTail()` — atlcoll.h: `RemoveHead`'s mirror, from the other end (devmgr's
+    /// `CDeviceView::EmptyLists` drains its node lists this way). None on an empty list.
+    pub unsafe fn RemoveTail(&mut self) -> Option<T> {
+        let node = self.tail;
+        if node.is_null() {
+            return None;
+        }
+        self.tail = (*node).prev;
+        if self.tail.is_null() {
+            self.head = core::ptr::null_mut();
+        } else {
+            (*self.tail).next = core::ptr::null_mut();
+        }
+        let element = core::ptr::read(core::ptr::addr_of!((*node).element));
+        CCRTAllocator::Free(node as *mut c_void);
+        self.count -= 1;
+        Some(element)
+    }
+
     /// `RemoveAt(POSITION pos)` — atlcoll.h: unlink that node, destroy its element, free it.
     pub unsafe fn RemoveAt(&mut self, pos: POSITION) {
         let node = pos as *mut CAtlListNode<T>;
@@ -3012,6 +3031,30 @@ mod collection_tests {
             l.RemoveAt(p3);
             assert!(l.IsEmpty());
             assert_eq!(l.GetCount(), 0);
+        }
+    }
+
+    #[test]
+    fn atl_list_remove_tail_drains_from_the_back_and_relinks() {
+        let mut l: CAtlList<u32> = CAtlList::new();
+        unsafe {
+            let _ = l.AddTail(1);
+            let _ = l.AddTail(2);
+            let _ = l.AddTail(3);
+            assert_eq!(l.RemoveTail(), Some(3));
+            let _ = l.AddTail(4); // the new tail links after 2, not the freed 3
+            let mut pos = l.GetHeadPosition();
+            assert_eq!(*l.GetNext(&mut pos), 1);
+            assert_eq!(*l.GetNext(&mut pos), 2);
+            assert_eq!(*l.GetNext(&mut pos), 4);
+            assert!(pos.is_null());
+            assert_eq!(l.RemoveTail(), Some(4));
+            assert_eq!(l.RemoveTail(), Some(2));
+            assert_eq!(l.RemoveTail(), Some(1));
+            assert_eq!(l.RemoveTail(), None);
+            assert!(l.IsEmpty() && l.GetHeadPosition().is_null());
+            let _ = l.AddTail(9); // head was reset too
+            assert_eq!(l.RemoveHead(), Some(9));
         }
     }
 

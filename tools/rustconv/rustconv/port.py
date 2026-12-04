@@ -7421,6 +7421,12 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     lost = sorted(f"{n} -> {t}" for n, t in sdk_alias.items() if n not in sigs)
     if lost:
         print(f"resolve: SDK alias target declared nowhere, hand-declare it: {', '.join(lost)}")
+    # A name no TU's prototype declared was dropped here without a word. devmgr's `wcschr`:
+    # its .cpp TUs see the C++ const-overload set, which c2rust extracts nothing from, and
+    # the tree's copies disagree on the width of `c` -- so nothing ever declared it.
+    unfound = sorted(todo - set(sigs) - set(sdk_alias.values()))
+    if unfound:
+        print(f"resolve: no TU's prototype declares these, hand-declare them: {', '.join(unfound)}")
     if failed:
         # Loud: writing the block from the TUs that DID preprocess drops every declaration the
         # others owed. After msutb's flip left only a C stub to borrow flags from, this wrote
@@ -8760,6 +8766,11 @@ def _hand_covered(stem: str) -> set[str]:
         out.add(name)
         if name.endswith("_v"):
             out.add(name[:-2])
+        if "::" in name:
+            # A cppapp METHOD is banked `Class::m` but its synthetic unit names it `Class__m`:
+            # devmgr's CDeviceView::RefreshThread, whose C changed under its purchase, failed
+            # every replay (rc=2) though its hand bank replaces it anyway.
+            out.add(name.replace("::", "__"))
     return out
 
 
@@ -8945,7 +8956,9 @@ def hand_span(text: str, name: str, *, where: str) -> tuple[int, int]:
             if close is None:
                 continue
             fm = re.search(
-                rf"(?m)^[ \t]*(?:pub[ \t]+)?(?:unsafe[ \t]+)?fn[ \t]+{re.escape(meth)}\s*[<(]",
+                # `extern "system"` too: devmgr's CDeviceView::RefreshThread is a thread proc.
+                rf"(?m)^[ \t]*(?:pub[ \t]+)?(?:unsafe[ \t]+)?(?:extern[ \t]+\"[^\"]*\"[ \t]+)?"
+                rf"fn[ \t]+{re.escape(meth)}\s*[<(]",
                 text[m.end() : close],
             )
             if fm is None:

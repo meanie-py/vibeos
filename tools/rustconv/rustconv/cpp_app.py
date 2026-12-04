@@ -532,6 +532,7 @@ def render_classes(
     `CWndProcThunk` is a `{ proc, this }` pair, not the island's instruction bytes. Rendering
     both is E0592/E0252, and dropping the hand one silently loses the MDI behaviour."""
     h = Hierarchy(model, parse_com_vtbls(island))
+    _close_implicit_copies(model, h)
     h.island_names = island_type_names(island)
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
@@ -957,6 +958,26 @@ def _render_class(
             f"        (*this).{rp}__vtbl = "
             f"&{n}__VTBL_{tag} as *const {vt}__vtbl as *const {rn}__vtbl;"
         )
+        if path == h.tops(cls)[0][0] and _dynamic_cast_target(model, n):
+            if _module_subclasses(h, cls):
+                raise CppAppError(
+                    f"dynamic_cast<{n} *> with module classes deriving from {n}: the vptr "
+                    "test below is exact only for a leaf; hand-port it"
+                )
+            lines.append(
+                f"/// `dynamic_cast<{n} *>(p)`, `p` pointing at a `{rn}`: nothing in the module\n"
+                f"/// derives from {n}, so `p` is one exactly when its vptr is {n}'s own table\n"
+                f"/// (only {n}'s constructor installs it). devmgr cast `GetSelectedNode()`\n"
+                "/// unchecked, and a selected CLASS row was then disabled as a device.\n"
+                f"pub unsafe fn {n}__dynamic_cast(p: *mut {rn}) -> *mut {n} {{\n"
+                f"    if !p.is_null() && core::ptr::eq((*p).__vtbl, "
+                f"&{n}__VTBL_{tag} as *const {vt}__vtbl as *const {rn}__vtbl) {{\n"
+                f"        {_down(n, rp, 'p')}\n"
+                "    } else {\n"
+                "        core::ptr::null_mut()\n"
+                "    }\n"
+                "}"
+            )
     for k, iface in h.com_bases(cls):
         lines.extend(_com_vtable(cls, f"__base{k}.", iface, h))
         vt_install.append(
@@ -1083,6 +1104,8 @@ def _render_class(
             f"pub unsafe fn {n}__new_{i}({sig}) -> *mut {n} {{ "
             f"{n}__new_in_{i}(cpp_alloc::<{n}>(){', ' if args else ''}{args}) }}"
         )
+    if cls.implicit_copy:
+        lines.append(_render_implicit_copy(cls, h))
     if h.virtual_dtor(cls) and not h.tops(cls) and not _module_subclasses(h, cls):
         # A virtual destructor with no vtable of ours (cabview's CEnumIDList: every other
         # virtual is a COM interface method, and the interface's lpVtbl is the vptr) and no
@@ -1342,6 +1365,14 @@ def _slot_home(h: Hierarchy, cls: ClassModel, m: Method) -> tuple[str, ClassMode
             if any(s.name == m.name and s.signature_key == m.signature_key for s in h.new_slots(x)):
                 return h.root_path(path, top), h.vtbl_root(top), x
     raise CppAppError(f"{cls.qualified}::{m.name} is virtual but no vtable declares it")
+
+
+def _dynamic_cast_target(model: ModuleModel, name: str) -> bool:
+    """Whether any body in the module says `dynamic_cast<name *>`."""
+    pat = re.compile(rf"\bdynamic_cast\s*<\s*{re.escape(name)}\s*\*\s*>")
+    texts = [m.lowered or "" for c in model.classes.values() for m in c.methods]
+    texts += [f.lowered for f in model.functions]
+    return any(pat.search(t) for t in texts)
 
 
 def _module_subclasses(h: Hierarchy, cls: ClassModel) -> list[ClassModel]:
@@ -3373,6 +3404,86 @@ def _needs_construction(cls: ClassModel, h: Hierarchy, seen: frozenset = frozens
         if not f.static and not re.search(r"[*&\[]", f.c_type)
     ]
     return any(p is not None and _needs_construction(p, h, seen) for p in parts)
+
+
+def _copy_ctor_index(cls: ClassModel) -> int | None:
+    """The index of `cls`'s DECLARED copy constructor, `X(const X &)`, or None."""
+    ctors = [m for m in cls.methods if m.kind == "ctor"]
+    want = f"const{cls.name}&"
+    for i, m in enumerate(ctors):
+        if len(m.params) == 1 and m.params[0].c_type.replace(" ", "") == want:
+            if m.body is None:
+                raise ValueError(f"{cls.name}'s copy constructor is declared but never defined")
+            return i
+    return None
+
+
+def _close_implicit_copies(model: ModuleModel, h: Hierarchy) -> None:
+    """A used implicit copy constructor copies its bases: one without a declared copy
+    constructor needs its own implicit one rendered too, before anything renders."""
+    todo = [c for c in model.classes.values() if c.implicit_copy]
+    while todo:
+        for b in todo.pop().bases:
+            base = h.by_short.get(short(b.name))
+            if base is not None and not base.implicit_copy and _copy_ctor_index(base) is None:
+                base.implicit_copy = True
+                todo.append(base)
+
+
+def _render_implicit_copy(cls: ClassModel, h: Hierarchy) -> str:
+    """C++'s compiler-generated copy constructor, for a class whose copy is used.
+
+    What the compiler writes: each base copy-constructed from the source's base subobject,
+    this class's vptrs, then each member copy-constructed. Rendered only where every member
+    is TRIVIALLY copyable (a bitwise copy is the member's own copy constructor); an owning
+    member (a CStringW, a CComPtr, a module class) is refused, since a bitwise copy of one
+    would double-free. A base without a declared copy constructor gets its own implicit one.
+    """
+    n = cls.name
+    if len(cls.bases) > 1:
+        raise ValueError(f"{n}: implicit copy constructor with {len(cls.bases)} bases")
+    body = ["        let this_: *mut Self = self;"]
+    for b in cls.bases:
+        base = h.by_short.get(short(b.name))
+        if base is None:
+            raise ValueError(f"{n}: implicit copy of a base the module does not lay out ({b.name})")
+        idx = _copy_ctor_index(base)
+        call = "__ctor_copy" if idx is None else f"__ctor_{idx}"
+        body.append(f"        (*this_).__base0.{call}(&__src.__base0);")
+    if cls.polymorphic:
+        body.append("        (*this_).__init_vtables();")
+    for f in cls.fields:
+        if f.static or f.name.startswith("__base") or f.name == "__vtbl":
+            continue
+        ty = short(f.c_type.replace("const ", "").strip())
+        owner = h.by_short.get(ty)
+        if (
+            ty in _ATL_RUST_PROVIDED
+            or re.match(r"C(Com|Heap|Atl|Simple)\w*<", f.c_type)
+            or (owner is not None and any(m.kind in ("ctor", "dtor") for m in owner.methods))
+        ):
+            raise ValueError(
+                f"{n}: implicit copy of non-trivial member {f.name}: {f.c_type}; hand-port it"
+            )
+        body.append(
+            f"        core::ptr::copy_nonoverlapping(core::ptr::addr_of!(__src.{f.name}), "
+            f"core::ptr::addr_of_mut!((*this_).{f.name}), 1);"
+        )
+    lines = [
+        f"impl {n} {{",
+        "    /// C++'s IMPLICIT copy constructor: bases copied, vptrs set, members copied.",
+        f"    pub unsafe fn __ctor_copy(&mut self, __src: &{n}) {{",
+        *body,
+        "    }",
+        "}",
+        f"pub unsafe fn {n}__make_copy(__src: &{n}) -> {n} {{ let mut __obj = {n}__zeroed(); "
+        "__obj.__ctor_copy(__src); __obj }",
+        f"pub unsafe fn {n}__new_in_copy(__p: *mut {n}, __src: &{n}) -> *mut {n} "
+        "{ if __p.is_null() { return __p; } (*__p).__ctor_copy(__src); __p }",
+        f"pub unsafe fn {n}__new_copy(__src: &{n}) -> *mut {n} {{ "
+        f"{n}__new_in_copy(cpp_alloc::<{n}>(), __src) }}",
+    ]
+    return "\n".join(lines)
 
 
 def _ctor_call(base: ClassModel, arg: str) -> tuple[int, str]:

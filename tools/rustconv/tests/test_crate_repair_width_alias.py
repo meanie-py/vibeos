@@ -184,6 +184,22 @@ def test_local_authorities_sees_glob_reachable_names(tmp_path):
     assert {"HANDLE", "DWORD", "SIZE_T"} <= names
 
 
+def test_local_authorities_follows_a_pub_use_rename(tmp_path):
+    # devmgr's bodies call the SDK alias `SetWindowLongPtr`, a rename of the W function.
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "prelude.rs").write_text(
+        'unsafe extern "system" {\n'
+        "    pub fn SetWindowLongPtrW(hWnd: HWND, nIndex: INT, dwNewLong: LONG_PTR) -> LONG_PTR;\n"
+        "}\n"
+        "pub use crate::prelude::SetWindowLongPtrW as SetWindowLongPtr; // sdk alias\n"
+        "pub use crate::prelude::NotDeclaredHere as Other;\n"
+    )
+    sigs, _ = _local_authorities(tmp_path)
+    assert sigs["SetWindowLongPtr"] == ["HWND", "INT", "LONG_PTR"]
+    assert "Other" not in sigs
+
+
 def test_comparison_promotes_descriptor_byte_instead_of_truncating_resource_type():
     from rustconv.crate_repair import RULE_COMPARISON
 
