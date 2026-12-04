@@ -9781,3 +9781,36 @@ def test_an_owner_that_never_regenerates_fails_the_stage_not_ok(tmp_path, monkey
     (stage,) = run.stages
     assert stage.status == "fail"
     assert "build-amd64" in stage.detail and stage.salient == ["older than 3"]
+
+
+def test_a_shared_scanner_fatal_is_said_once_last_and_in_the_summary():
+    """One FATAL in the shared vibeos-lint run used to print ~170 identical SCANNER_ERROR
+    tails that buried the cause; it now becomes one final `scanner-cause` stage."""
+    import subprocess
+
+    from tests.qemu.cli import lints
+    from tests.qemu.cli.artifacts import Stage
+
+    class FakeRun:
+        def __init__(self):
+            self.stages, self.extra = [], {}
+
+        def add(self, stage):
+            self.stages.append(stage)
+            return stage
+
+    err = "FATAL: vibeos-lint: FATAL: /r/build-amd64 not found: run ./vibeos-cli build"
+    ported = ["a", "b", "c"]
+    done = {n: subprocess.CompletedProcess([], 2, "", err) for n in ported}
+    run = FakeRun()
+    for n in ported:
+        run.add(Stage(n, exit=2, status="fail", detail="SCANNER_ERROR: x", salient=["t1"]))
+    lints._headline_shared_fatal(run, ported, done)
+    assert [s.salient for s in run.stages[:3]] == [[], [], []]
+    assert run.stages[-1].name == "scanner-cause" and run.stages[-1].salient == [err]
+    assert run.extra["scanner_error_cause"] == err
+    # Scanners that ran keep their own story.
+    done["c"] = subprocess.CompletedProcess([], 0, "", "")
+    other = FakeRun()
+    lints._headline_shared_fatal(other, ported, done)
+    assert other.stages == []
