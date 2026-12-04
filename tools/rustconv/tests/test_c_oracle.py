@@ -311,3 +311,19 @@ target_link_libraries(probe x_static)
     assert "INTERFACE ${" not in out, "the Rust archive must not reach the oracle"
     assert "target_link_libraries(x_c x_static_c)" in out
     assert "target_link_libraries(probe_c x_static_c)" in out
+
+
+def test_a_library_another_module_oracles_is_linked_as_its_c_copy():
+    # msctf_c linked `cicero`, all Rust now with no C++ symbols; cicero has cicero_c.
+    cml = """\
+list(APPEND SOURCE
+    # langbarmgr.cpp  # replaced by Rust
+    msctf.cpp)
+add_library(msctf MODULE ${SOURCE})
+target_link_libraries(msctf uuid wine cicero)
+"""
+    out = co.generate(cml, foreign=frozenset({"cicero"}))
+    assert "target_link_libraries(msctf_c uuid wine cicero_c)" in out
+    # A library the module defines itself is its own business, oracled or not.
+    own = cml + "add_library(cicero STATIC x.c)\n"
+    assert "cicero_c" not in co.generate(own, foreign=frozenset({"cicero"}))

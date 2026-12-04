@@ -18,3 +18,5 @@ target_compile_definitions(cicero PRIVATE UNICODE _UNICODE)
 add_dependencies(cicero psdk reactos_idls)
 target_include_directories(cicero INTERFACE
     $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}>)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

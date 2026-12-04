@@ -20,7 +20,7 @@ set(SOURCE_C_ORACLE
 )
 add_library(msctf_c MODULE EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} version.rc ${CMAKE_CURRENT_BINARY_DIR}/msctf.def)
 set_module_type(msctf_c win32dll UNICODE)
-target_link_libraries(msctf_c uuid wine cicero)
+target_link_libraries(msctf_c uuid wine cicero_c)
 add_importlibs(msctf_c user32 advapi32 advapi32_vista msvcrt kernel32 ntdll)
 add_delay_importlibs(msctf_c shell32 shlwapi ole32 oleaut32 imm32 gdi32 comctl32)
 set_wine_module_fixme(msctf_c)
