@@ -4,6 +4,11 @@
 # (msvcrt 55, kernel32 50, cmd 6 subtests), and the FULL sweep with all of them back in
 # reached `done` too (commit message). ntdll was released the same night after its three
 # kernel BUGCHECKs were fixed. Re-quarantine with fresh evidence, not the 09-23 notes below.
+# Second pass, same night: opengl32, msgina, powrprof (whole), advapi32 RtlEncryptMemory,
+# afd send and iphlpapi x3 ran in one --ignore-quarantine sweep with no crash or timeout
+# (some FAIL-EXIT, which is a row, not a quarantine reason). umkm SystemCall was a real
+# BUGCHECK 0x1E at PC 0, fixed by deriving the NT service limit from MainSSDT. The user32
+# entries are still LIVE: that sweep stopped at umkm before reaching user32.
 # apitest quarantine — amd64.
 # One suite name per line; gen_suites.py subtracts these from what the build
 # produced. A name here that matches nothing is reported, not ignored.
@@ -33,7 +38,7 @@
 # NOTE this one predates the drain fix and was hand-attributed to the
 # ENUMERATION pass specifically, not to a subtest, so it is not the truncation
 # artifact above — but it has not been re-derived since the fix either.
-opengl32_apitest.exe
+# opengl32_apitest.exe   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # SUBTEST-level skips: "<suite.exe> <subtest>".
 # 2026-09-21, first apitest sweep: RtlEncryptMemory crash-loops services.exe
@@ -42,7 +47,7 @@ opengl32_apitest.exe
 # granularity so the other 18 advapi32 subtests still run. The repeating
 # restart burst is a positive signature, not an absence of output, so the
 # truncation bug does not explain it.
-advapi32_apitest.exe RtlEncryptMemory
+# advapi32_apitest.exe RtlEncryptMemory   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # 2026-09-21: BUGCHECK 0x1E at afd.sys+0x89C6, preceded by
 # `ASSERT FAILED: FCB->ReceiveIrp.InFlightRequest == Irp at read.rs:662`.
@@ -51,7 +56,7 @@ advapi32_apitest.exe RtlEncryptMemory
 # thing is the invariant, not the shape. Registered in the roadmap's bug list;
 # quarantined so characterization of the other suites can continue, NOT because
 # the test is wrong.
-afd_apitest.exe send
+# afd_apitest.exe send   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # 2026-09-22, characterize.py round 3: BUGCHECK 0x0000001E (0xC0000005) at
 # win32k.sys+0xFADD8 = NtUserSetSysColors+0xE8, the instruction
@@ -95,8 +100,8 @@ afd_apitest.exe send
 # likely sweep.c's pipe pump, since a grandchild inheriting the write end keeps
 # the pipe from ever reaching EOF (these subtests open sockets and talk to
 # services). That is an inference from the shape, not something observed.
-iphlpapi_apitest.exe GetOwnerModuleFromTcpEntry
-iphlpapi_apitest.exe GetOwnerModuleFromUdpEntry
+# iphlpapi_apitest.exe GetOwnerModuleFromTcpEntry   # RELEASED 2026-12-04 (second pass), see the note at the top
+# iphlpapi_apitest.exe GetOwnerModuleFromUdpEntry   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # 2026-09-23: SUITE-level, replacing eight subtest entries the driver added one
 # per round (GetModuleFileName, ReadFile, TunnelCache, UEFIFirmware,
@@ -130,7 +135,7 @@ iphlpapi_apitest.exe GetOwnerModuleFromUdpEntry
 
 # characterize.py round 3: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round03-amd64-uefi_serial.log
-iphlpapi_apitest.exe GetExtendedTcpTable
+# iphlpapi_apitest.exe GetExtendedTcpTable   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # characterize.py round 4: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round04-amd64-uefi_serial.log
@@ -218,7 +223,7 @@ iphlpapi_apitest.exe GetExtendedTcpTable
 # during TIMEOUT` reached the banked table. A phantom assertion identity in a
 # floor made of assertion identities can never be satisfied. sweep.c now says
 # ENUM-TIMEOUT and the parser records the suite alone.
-msgina_apitest.exe
+# msgina_apitest.exe   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # characterize.py round 1: sweep stopped here — BUGCHECK 0x0000001E.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-132403/round01-amd64-uefi_serial.log
@@ -352,7 +357,7 @@ user32_apitest.exe desktop
 # an access violation, so powrprof was NEVER a candidate for the fixes that prompted
 # un-quarantining it — 0x1E alone is KMODE_EXCEPTION_NOT_HANDLED, a category containing
 # everything. This is why the parser now keeps the argument list.
-powrprof_apitest.exe
+# powrprof_apitest.exe   # RELEASED 2026-12-04 (second pass), see the note at the top
 
 # characterize.py round 2: sweep stopped here — BUGCHECK 0x0000001E.
 # serial: .characterize-verify2/characterize-amd64-20260923-224411/round02-amd64-uefi_serial.log
@@ -366,7 +371,7 @@ powrprof_apitest.exe
 # ROOT-CAUSE LOCATED in the roadmap: usercall.rs guards PEB->KernelCallbackTable but the
 # guard is skipped when TEB is NULL, and the pointer actually loaded into the trap frame
 # is KeUserCallbackDispatcher, which nothing checks. Which of the two fires is unmeasured.
-umkm_apitest.exe SystemCall
+# umkm_apitest.exe SystemCall   # RELEASED 2026-12-04: the crash was NT SSDT Limit 0x1000 over 303 entries (fixed); 2 VEH asserts (:231, :240) remain, see the quest
 
 # characterize.py round 3: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: .characterize-verify2/characterize-amd64-20260923-224411/round03-amd64-uefi_serial.log
