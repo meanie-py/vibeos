@@ -553,8 +553,10 @@ runs it.
   `AllocateAdapterChannelEx`, `MapTransferEx`, `FlushAdapterBuffersEx`, `FreeAdapterObject`,
   ...), which every slot of both HALs' tables leaves NULL; until then accepting v3 would hand
   KMDF null calls. No in-tree KMDF driver uses DMA; the risk is third-party ones.
-- **Bodies that answer honestly but not fully:** `GetProcessInformation(ProcessMachineTypeInfo)` (no
-  NtQuerySystemInformationEx); Get/SetRestrictedErrorInfo stay E_NOTIMPL as in Wine.
+- **Bodies that answer honestly but not fully:** Get/SetRestrictedErrorInfo stay E_NOTIMPL as in
+  Wine. (`GetProcessInformation(ProcessMachineTypeInfo)` and `IsWow64Process2` are DONE
+  2026-12-04 without NtQuerySystemInformationEx, from ProcessWow64Information and the native
+  processor; hostapps `w11mach` matches Windows 11 natively and under WoW64.)
 - **Then the version flip to 10.0** (Windows 11 is 10.0 too, build 22000+): report it,
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the
   Windows 10 `supportedOS`; `RtlGetVersion` is never lied to), and audit the ~88 sources

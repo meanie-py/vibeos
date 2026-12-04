@@ -725,6 +725,20 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     lookaside bypass into tagged pool + `--tripwire SPECIALPOOL=<IRP tag>`, under `farm` (which
     boots BIOS for `--arches amd64-bios` only from fex's `82724942c79`, batch 255).
 
+- **The system RNG is not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
+  (OPEN, found 2026-12-04 by research while scoping adns; routed by control-plane).**
+  advapi32-rust `SystemFunction036` (`RtlGenRandom`, `misc/sysfunc.rs`) is the inherited
+  ReactOS body: it seeds `RtlRandom` (a Lehmer LCG) from `QueryPerformanceCounter` XOR a call
+  counter, then emits three bytes per LCG step. bcrypt's `BCryptGenRandom`
+  (`dll/win32/bcrypt/bcrypt_main.c`, the system-preferred-RNG path) just calls
+  `RtlGenRandom`. So every consumer that Windows promises a CSPRNG (CNG, CryptGenRandom,
+  schannel's TLS randoms, and dnsapi's DNS query IDs and source ports from the adns
+  replacement) gets output that is predictable given a coarse timestamp.
+  - Not a regression: it is upstream ReactOS behaviour. Nothing fails, so no test catches it.
+  - Owed: a real CSPRNG behind `RtlGenRandom` and `BCryptGenRandom`, the way Windows does it
+    (ksecdd's `SystemPrng`, seeded from the kernel's entropy pool and RDRAND/RNDR where the
+    CPU has them). dnsapi already asks bcrypt, so it improves with no change on its side.
+
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
   247; found 2026-12-03, seen twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
@@ -4286,7 +4300,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failure that matters.
   ALSO SURFACED BY THIS: we now ship **two zlibs** — the vendored C one (1.3.2) and
   `zlib-rs` 0.6.3 via `libz-rs-sys`. Possibly deliberate, never recorded.
-- **Stale vendored trees: Mbed TLS DONE; FreeType, libtirpc and adns still behind.
+- **Stale vendored trees: Mbed TLS DONE; FreeType and libtirpc still behind; adns being retired.
   UNOWNED** (2026-09-20, re-verified against the tree 2026-12-04). Read
   `tools/vendored.py --emit`'s BEHIND UPSTREAM section, not this line: it is generated
   from `vendor.yaml`, and this entry went stale the day it was written.
@@ -4295,8 +4309,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   three phases. Re-checked 2026-12-04: `build_info.h` says 3.6.7, the schannel glue
   uses no `*_ret` or `*_internal.h` API, and `schannel-tls-difftest` (a real TLS 1.2
   handshake through the genuine backend) passes 5/5.
-  Still open, in order of exposure: **adns 1.0 -> 1.7.0** (DNS parser on untrusted input;
-  a re-port, the Windows port's upstream is gone), **libtirpc 0.2.1 -> 1.3.8** (RPC wire
+  **adns is being RETIRED, not bumped** (user decision 2026-12-04): every adns with the 2017
+  parser fixes (1.5.2+) is GPLv3+, and dnsapi links it statically, so dnsapi gets a Rust stub
+  resolver instead (OWNED by research, `docs/engineering/dns-resolver-plan.md`). Until it
+  lands, 1.0 stays live; its `adns_writev` leak of uninitialized stack onto every TCP query
+  is fixed in place (`d82d4703d15`). Still open, in order of exposure: **libtirpc 0.2.1 -> 1.3.8** (RPC wire
   parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (OWNED by the CRT lane since
   2026-12-04, `docs/engineering/freetype-2.14-plan.md`; boot path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
   undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
