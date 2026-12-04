@@ -326,6 +326,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # dll/3rdparty/ otherwise joins the translation denominator with nobody noticing.
     vnd = repo / "tools" / "vendored.py"
     specs.append(("vendored_registry", [py, str(vnd)] if vnd.is_file() else ["MISSING"], "stdout"))
+    # Each vendor.yaml `patch:` must still reverse-apply to its tree (native Rust rule,
+    # tools/vibeos-lint/src/rules/vendor_patch_fresh.rs): an edit inside a patched region
+    # that never regenerated the patch (freetype afmodule.c via f10c6e53844).
+    specs.append(("vendor_patch_fresh", ["MISSING"], "stdout"))
     # msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
     # copied — 514 numbers with no compiler check is the one shape where a single wrong
     # entry misclassifies exactly one character and nothing anywhere says so. This is the
