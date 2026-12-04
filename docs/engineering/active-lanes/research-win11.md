@@ -44,8 +44,11 @@ every `same=` (identity) value and every error code (hostapps `20261129-195501-g
 **Next, in order:**
 0. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
    soak with the hostapps payload, where it was seen.
-1. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
-2. The cdfs/fastfat DBCS macro fixes (`1cb50e1c7e8`) are untested on a DBCS code page.
+1. arm64 ZwAllocateVirtualMemory's thread order: re-measured 2026-12-04, now master's normal
+   order, 579 against the 570 floor (roadmap entry). Closed unless the floor is hit.
+2. The cdfs/fastfat DBCS macro fixes (`40fa51121f5`): the data imports are verified by
+   disassembly (roadmap entry); a run-time test needs a way to boot on OEMCP 932, which
+   payloads cannot set yet (owed: a payload hive `.inf`).
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for
 control-plane's prune.
