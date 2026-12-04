@@ -697,7 +697,9 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   queue drains between inserts. That was null as well: ~96K paced events, 4 boots × 2 rounds,
   lock out (`20261204-1101*`). So two stressor designs could not force this window. Treat the
   fix as a correct lock on a real race, and treat its link to the batch-214 crash as P4's
-  reading only. Original report: Gate batch 214, `ladder:arm64-fex` first pass
+  reading only. **A green kmtest-pnpstorm run says nothing about whether the lock is
+  correct:** the storm passes WITHOUT the lock too. It is a soak for queue regressions, not a
+  check of this fix. Original report: Gate batch 214, `ladder:arm64-fex` first pass
   (`20261129-055218-PMLdGC`, serial line 6660); the retry was green. Hit rate since:
   `conformance --arch arm64 --smp 2 --repeat 5` gave 0/5 (5 full 105-test sweeps on SMP
   ntkrnlmp, no bugcheck; `20261129-065459-qs8D1E-conformance-arm64`).
