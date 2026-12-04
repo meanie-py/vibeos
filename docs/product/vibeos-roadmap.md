@@ -631,6 +631,27 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
+  link (OPEN, rare, owner: upstream-sync pending repro; first seen 2026-12-04, batch 251).**
+  `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after
+  the desktop marker while WOW64 DLLs were mapping. Gate `20261204-092925-JlgoQD`,
+  `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. NOT a
+  KNOWN_FLAKE: a new signature, with no 0x19 on amd64 in `flake-report`'s 14-day window.
+  - Rate on that exact media: 1 failure in 15 boots (6 uniprocessor `20261204-095916-VNeXKN`,
+    8 at `--smp 2` `20261204-101118-h1VQlg`, all green): 1 in 9 at -smp 2. A rare race, not
+    deterministic.
+  - Measured: raised by `ex-rust/src/pool/expool.rs` `exp_check_pool_links` as
+    `(list_head, decode(Flink->Blink), decode(Blink->Flink))`. The decode only clears bit 0.
+    P3 = `USBSTOR_Cancel+0`, a function address. P2 = ntoskrnl VA `0x6E0360`, `0x8d8` inside
+    `kdbg_rust::kdb::KdbBreakPoints`, NOT in `NonPagedPoolDescriptor` (`0x6d9e68`) or
+    `PoolVector` (`0x6daee8`). Unexplained.
+  - Not yet fitted: a CancelRoutine store into a freed IRP lands at IRP+0x68, not at the free
+    block's back-link (IRP+8), so "IoSetCancelRoutine after free" is a hypothesis.
+  - Suspects (the batch did not touch `usbstor-rust` or the pool): the upstream USB3 sync under
+    usbstor, `065abb35f5e`, `2ea06c370f3` (usbd `hubsup.rs` now allocates in DllInitialize),
+    `1d6743ccd19`, `ba678be3865` (HID LED output reports). Next tool: rpi-bringup's IRP
+    lookaside bypass into tagged pool + `--tripwire SPECIALPOOL=<IRP tag>`, under `farm`.
+
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
   247; found 2026-12-03, seen twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
