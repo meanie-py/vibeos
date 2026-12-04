@@ -630,8 +630,9 @@ trees:
     name: FreeType
     translate: keep
     staleness: >
-      AUDITED 2026-09-20: ours 2.10.0 (2019-03), current upstream 2.14.3 — about five years
-      and a dozen-plus CVEs behind. NOT, however, exposed to the headline one:
+      AUDITED 2026-09-20, CORRECTED 2026-12-04: ours is 2.10.4 (2020-10), not the 2.10.0
+      first recorded; current upstream 2.14.3, about five years and a dozen-plus CVEs
+      behind. The bump is planned in docs/engineering/freetype-2.14-plan.md. NOT, however, exposed to the headline one:
       CVE-2020-15999 (the sbix embedded-PNG heap overflow, fixed in 2.10.4, exploited in the
       wild as a Chrome 0-day) lives in Load_SBit_Png, and we do not build it.
       FT_CONFIG_OPTION_USE_PNG is left commented out in include/freetype/config/ftoption.h
@@ -646,7 +647,7 @@ trees:
     upstream: https://freetype.org/
     license: GPL-2.0-only  # ELECTED from FreeType's FTL-or-GPL dual grant
     license_file: COPYING  # the repo's own GPL-2.0 text; see review
-    modified: yes  # 16 files, ALL __REACTOS__-guarded; see patch
+    modified: yes  # 15 files vs 2.10.4, ALL __REACTOS__-guarded; see patch
     patch: vendor-patches/freetype.patch
     version:
       file: vendor/freetype/include/freetype/freetype.h
@@ -656,6 +657,16 @@ trees:
         - '#define FREETYPE_PATCH\s+(\d+)'
       join: "."
     review: >
+      RE-DIFFED 2026-12-04 AGAINST THE TREE'S REAL BASE, pristine 2.10.4
+      (freetype-2.10.4.tar.xz, sha256
+      86a854d8905b19698bbc8f23b860bc104246ce4854dcea8e3b0fb21284f75784). The 2026-09-20
+      pass below diffed against 2.10.0 while freetype.h already said 2.10.4, so its patch
+      did not apply to the tree. Against 2.10.4 FIFTEEN files differ, all
+      __REACTOS__-guarded, and vendor-patches/freetype.patch now round-trips
+      byte-for-byte over builds/, include/ and src/. Of the sixteen below, base/ftlcdfil.c
+      is byte-identical to 2.10.4, and the ftdebug.c delta lives in
+      builds/windows/ftdebug.c (what the build compiles), not src/base/. Read the rest of this review with that correction.
+
       DIFFED AGAINST PRISTINE UPSTREAM 2026-09-20 (freetype-2.10.0.tar.gz from savannah,
       sha256 955e17244e9b38adb0c98df66abb50467312e6bb70eac07e49ce6bd1a20e809a). 449 files
       exist in both trees, 432 byte-identical. SIXTEEN differ and EVERY ONE is wrapped in

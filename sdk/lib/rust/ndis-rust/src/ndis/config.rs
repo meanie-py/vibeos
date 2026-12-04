@@ -359,6 +359,66 @@ pub unsafe extern "C" fn IsValidNumericString(String: PNDIS_STRING, Base: ULONG)
     }
     return TRUE;
 }
+const fn ascii_w<const N: usize>(s: &[u8; N]) -> [u16; N] {
+    let mut out = [0u16; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = s[i] as u16;
+        i += 1;
+    }
+    out
+}
+static FLOW_CONTROL_KEY: [u16; 13] = ascii_w(b"*FlowControl\0");
+
+#[cfg(target_arch = "x86")]
+const NDIS_PROCESSOR_THIS_ARCH: _NDIS_PROCESSOR_TYPE = _NDIS_PROCESSOR_TYPE_NdisProcessorX86;
+#[cfg(target_arch = "x86_64")]
+const NDIS_PROCESSOR_THIS_ARCH: _NDIS_PROCESSOR_TYPE = _NDIS_PROCESSOR_TYPE_NdisProcessorAmd64;
+#[cfg(target_arch = "aarch64")]
+const NDIS_PROCESSOR_THIS_ARCH: _NDIS_PROCESSOR_TYPE = _NDIS_PROCESSOR_TYPE_NdisProcessorArm64;
+
+/// `RtlEqualUnicodeString(Keyword, name, TRUE)`: NDIS's predefined names match in any case.
+unsafe fn keyword_is(Keyword: PNDIS_STRING, name: &[u16]) -> bool {
+    let mut Name: _UNICODE_STRING = core::mem::zeroed();
+    ntkrnl_sys::ddk::RtlInitUnicodeString(&mut Name as *mut _ as _, name.as_ptr());
+    ntkrnl_sys::ddk::RtlEqualUnicodeString(Keyword as _, &Name as *const _ as _, 1) != 0
+}
+
+/// A predefined integer parameter, tracked in the context's resource list like any other.
+unsafe fn predefined_integer(
+    Status: PNDIS_STATUS,
+    ParameterValue: *mut PNDIS_CONFIGURATION_PARAMETER,
+    ConfigurationContext: PMINIPORT_CONFIGURATION_CONTEXT,
+    Value: ULONG,
+) {
+    let Parameter = ExAllocatePool(PagedPool, core::mem::size_of::<NDIS_CONFIGURATION_PARAMETER>() as SIZE_T)
+        as PNDIS_CONFIGURATION_PARAMETER;
+    let MiniportResource =
+        ExAllocatePool(PagedPool, core::mem::size_of::<MINIPORT_RESOURCE>() as SIZE_T) as PMINIPORT_RESOURCE;
+    if Parameter.is_null() || MiniportResource.is_null() {
+        if !Parameter.is_null() {
+            ExFreePool(Parameter as PVOID);
+        }
+        if !MiniportResource.is_null() {
+            ExFreePool(MiniportResource as PVOID);
+        }
+        *Status = NDIS_STATUS_RESOURCES;
+        return;
+    }
+    core::ptr::write_bytes(Parameter as *mut u8, 0, core::mem::size_of::<NDIS_CONFIGURATION_PARAMETER>());
+    (*Parameter).ParameterType = NdisParameterInteger;
+    (*Parameter).ParameterData.IntegerData = Value;
+    (*MiniportResource).ResourceType = MINIPORT_RESOURCE_TYPE_REGISTRY_DATA;
+    (*MiniportResource).Resource = Parameter as PVOID;
+    ExInterlockedInsertTailList(
+        core::ptr::addr_of_mut!((*ConfigurationContext).ResourceListHead),
+        core::ptr::addr_of_mut!((*MiniportResource).ListEntry),
+        core::ptr::addr_of_mut!((*ConfigurationContext).ResourceLock),
+    );
+    *ParameterValue = Parameter;
+    *Status = NDIS_STATUS_SUCCESS;
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, ParameterValue: *mut PNDIS_CONFIGURATION_PARAMETER, ConfigurationHandle: NDIS_HANDLE, Keyword: PNDIS_STRING, ParameterType: NDIS_PARAMETER_TYPE) {
     let mut KeyInformation: *mut KEY_VALUE_PARTIAL_INFORMATION = core::ptr::null_mut();
@@ -382,8 +442,13 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
         return;
     }
 
-    if wcsncmp((*Keyword).Buffer as *const u16, RUSTCONV_WSTR_B733DC901B6C.as_ptr(), ((*Keyword).Length as usize) / core::mem::size_of::<WCHAR>()) == 0
-        && wcslen(RUSTCONV_WSTR_B733DC901B6C.as_ptr()) as usize == ((*Keyword).Length as usize) / core::mem::size_of::<WCHAR>()
+    if crate::ndis::main::NdisEnableTxRxFlowControl == 0 && keyword_is(Keyword, &FLOW_CONTROL_KEY) {
+        NDIS_DbgPrint!(MID_TRACE, b"Disable TX/RX flow control for this miniport\n\0" as *const u8 as PCSTR);
+        predefined_integer(Status, ParameterValue, ConfigurationContext, 0);
+        return;
+    }
+
+    if keyword_is(Keyword, &RUSTCONV_WSTR_B733DC901B6C)
     {
         *ParameterValue = ExAllocatePool(
             PagedPool,
@@ -429,8 +494,7 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
         return;
     }
 
-    if wcsncmp((*Keyword).Buffer as *const u16, RUSTCONV_WSTR_769464D2088F.as_ptr(), ((*Keyword).Length as usize) / core::mem::size_of::<WCHAR>()) == 0
-        && wcslen(RUSTCONV_WSTR_769464D2088F.as_ptr()) as usize == ((*Keyword).Length as usize) / core::mem::size_of::<WCHAR>()
+    if keyword_is(Keyword, &RUSTCONV_WSTR_769464D2088F)
     {
         *ParameterValue = ExAllocatePool(
             PagedPool,
@@ -468,14 +532,13 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
         );
 
         (**ParameterValue).ParameterType = NdisParameterInteger;
-        (**ParameterValue).ParameterData.IntegerData = NdisProcessorX86; /* XXX non-portable */
+        (**ParameterValue).ParameterData.IntegerData = NDIS_PROCESSOR_THIS_ARCH;
         *Status = NDIS_STATUS_SUCCESS;
 
         return;
     }
 
-    if wcsncmp((*Keyword).Buffer as *const u16, RUSTCONV_WSTR_CAECF7D590D8.as_ptr(), ((*Keyword).Length as usize) / core::mem::size_of::<WCHAR>()) == 0
-        && wcslen(RUSTCONV_WSTR_CAECF7D590D8.as_ptr()) as usize == ((*Keyword).Length as usize) / core::mem::size_of::<WCHAR>()
+    if keyword_is(Keyword, &RUSTCONV_WSTR_CAECF7D590D8)
     {
         *ParameterValue = ExAllocatePool(
             PagedPool,
@@ -609,7 +672,8 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
 
         Buffer = ExAllocatePool(PagedPool, (*KeyInformation).DataLength as SIZE_T);
         if Buffer.is_null() {
-            NDIS_DbgPrint!(MIN_TRACE, b"Insufficient resources.\n\0" as *const u8 as PCSTR);
+            ExFreePool(*ParameterValue as PVOID);
+            *ParameterValue = core::ptr::null_mut();
             ExFreePool(MiniportResource as PVOID);
             ExFreePool(KeyInformation as PVOID);
             *Status = NDIS_STATUS_RESOURCES;
@@ -631,7 +695,8 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
 
         Buffer = ExAllocatePool(PagedPool, (*KeyInformation).DataLength as SIZE_T);
         if Buffer.is_null() {
-            NDIS_DbgPrint!(MIN_TRACE, b"Insufficient resources.\n\0" as *const u8 as PCSTR);
+            ExFreePool(*ParameterValue as PVOID);
+            *ParameterValue = core::ptr::null_mut();
             ExFreePool(MiniportResource as PVOID);
             ExFreePool(KeyInformation as PVOID);
             *Status = NDIS_STATUS_RESOURCES;
@@ -646,7 +711,9 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
 
         (**ParameterValue).ParameterData.StringData.Buffer = Buffer as PWCH;
         (**ParameterValue).ParameterData.StringData.Length = (*KeyInformation).DataLength as USHORT;
-    } else if (*KeyInformation).Type == REG_DWORD {
+    } else if (*KeyInformation).Type == REG_DWORD
+        && (*KeyInformation).DataLength as usize >= core::mem::size_of::<ULONG>()
+    {
         NDIS_DbgPrint!(MAX_TRACE, b"NdisParameterInteger\n\0" as *const u8 as PCSTR);
         (**ParameterValue).ParameterType = NdisParameterInteger;
         (**ParameterValue).ParameterData.IntegerData =
@@ -686,7 +753,8 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
 
             Buffer = ExAllocatePool(PagedPool, (*KeyInformation).DataLength as SIZE_T);
             if Buffer.is_null() {
-                NDIS_DbgPrint!(MIN_TRACE, b"Insufficient resources.\n\0" as *const u8 as PCSTR);
+                ExFreePool(*ParameterValue as PVOID);
+                *ParameterValue = core::ptr::null_mut();
                 ExFreePool(MiniportResource as PVOID);
                 ExFreePool(KeyInformation as PVOID);
                 *Status = NDIS_STATUS_RESOURCES;
@@ -711,6 +779,9 @@ pub unsafe extern "system" fn NdisReadConfiguration(Status: PNDIS_STATUS, Parame
         NDIS_DbgPrint!(MIN_TRACE, b"Requested type: %d\n\0" as *const u8 as PCSTR, ParameterType);
         NDIS_DbgPrint!(MIN_TRACE, b"Registry entry: %wZ\n\0" as *const u8 as PCSTR, Keyword);
         *Status = NDIS_STATUS_FAILURE;
+        ExFreePool(*ParameterValue as PVOID);
+        *ParameterValue = core::ptr::null_mut();
+        ExFreePool(MiniportResource as PVOID);
         ExFreePool(KeyInformation as PVOID);
         return;
     }

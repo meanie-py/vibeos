@@ -89,6 +89,22 @@ RtlpGetStackLimits(PULONG_PTR LowLimit, PULONG_PTR HighLimit)
     *HighLimit = (ULONG_PTR)NtCurrentTeb()->NtTib.StackBase;
 }
 
+/* The Rust RtlDispatchException/RtlUnwind (rtl-except) call this on i386; ntdll's
+ * libsupp.c answers FALSE, and so does this test's user-mode copy of the RTL. */
+BOOLEAN
+NTAPI
+RtlpHandleDpcStackException(PEXCEPTION_REGISTRATION_RECORD RegistrationFrame,
+                            ULONG_PTR RegistrationFrameEnd,
+                            PULONG_PTR StackLow,
+                            PULONG_PTR StackHigh)
+{
+    UNREFERENCED_PARAMETER(RegistrationFrame);
+    UNREFERENCED_PARAMETER(RegistrationFrameEnd);
+    UNREFERENCED_PARAMETER(StackLow);
+    UNREFERENCED_PARAMETER(StackHigh);
+    return FALSE;
+}
+
 VOID
 NTAPI
 RtlpCheckLogException(

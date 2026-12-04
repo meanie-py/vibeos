@@ -134,6 +134,30 @@ fn flat_arg_exprs_rs(proto: &Proto, db: &Db) -> Option<Vec<String>> {
     }
     Some(out)
 }
+/// How a 4 -> 8 field widens, by its C type, as Windows' own WOW64 does: handles and the
+/// signed pointer-sized scalars SIGN-extend (pseudo-handles -1/-2, HWND_TOPMOST, a negative
+/// LPARAM); data pointers and the unsigned pointer-sized scalars ZERO-extend. Sign-extending a
+/// pointer turns a large-address-aware guest's buffer at or above 2 GiB into a kernel-half
+/// address (taskmgr's WM_COPYDATA, worked around by hand in wow64_manual.rs). Anything not
+/// recognised as a pointer stays signed, the old behaviour for every field.
+pub fn widens_signed(ctype: &str) -> bool {
+    let t = norm_type(ctype);
+    let t = Regex::new(r"\[\d*\]$").unwrap().replace(&t, "").trim().to_owned();
+    if t.contains('*') {
+        return false;
+    }
+    match t.as_str() {
+        "ULONG_PTR" | "UINT_PTR" | "DWORD_PTR" | "SIZE_T" | "WPARAM" | "KAFFINITY" => false,
+        "PVOID" | "LPVOID" | "PCVOID" | "LPCVOID" => false,
+        "HANDLE" | "LONG_PTR" | "INT_PTR" | "SSIZE_T" | "LPARAM" | "LRESULT" => true,
+        // A `H...` handle typedef (HWND, HMENU, HDC, ...): signed.
+        _ if t.starts_with('H') => true,
+        // `P`/`LP` typedefs over a type (PWSTR, LPRECT, PSIZE_T): data pointers.
+        _ if scalar_base(&t) != t => false,
+        _ => true,
+    }
+}
+
 pub fn is_deref_pointer(ctype: &str, db: &Db) -> bool {
     let t = norm_type(ctype);
     let re = Regex::new(r"\[\d*\]$").unwrap();
@@ -272,9 +296,10 @@ fn pair(
                         format!("    // {}: kernel pointer preserved (guest value is scratch)", a.name),
                     ));
                 } else {
+                    let f = if widens_signed(&a.ctype) { "WowCbSx" } else { "WowCbZx" };
                     second.push(step(
-                        format!("    WowCbSx(d + {o64}, s + {o32});{cmt}"),
-                        format!("    WowCbSx(d.add({o64}), s.add({o32}));{rc}"),
+                        format!("    {f}(d + {o64}, s + {o32});{cmt}"),
+                        format!("    {f}(d.add({o64}), s.add({o32}));{rc}"),
                     ));
                 }
             } else {
@@ -286,9 +311,10 @@ fn pair(
                         return false;
                     }
                 }
+                let f = if widens_signed(&a.ctype) { "WowAmSx" } else { "WowAmZx" };
                 first.push(step(
-                    format!("    WowAmSx(d + {o64}, s + {o32});{cmt}"),
-                    format!("    WowAmSx(d.add({o64}), s.add({o32}));{rc}"),
+                    format!("    {f}(d + {o64}, s + {o32});{cmt}"),
+                    format!("    {f}(d.add({o64}), s.add({o32}));{rc}"),
                 ));
                 second.push(step(
                     format!("    WowAmNx(d + {o32}, s + {o64});{cmt}"),

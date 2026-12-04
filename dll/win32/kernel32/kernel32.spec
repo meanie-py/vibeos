@@ -564,12 +564,12 @@
 @ stub -version=0x600+ GetNamedPipeClientComputerNameA
 @ stub -version=0x600+ GetNamedPipeClientComputerNameW
 @ stdcall -version=0x600+ GetNamedPipeClientProcessId(ptr ptr)
-@ stub -version=0x600+ GetNamedPipeClientSessionId
+@ stdcall GetNamedPipeClientSessionId(ptr ptr)
 @ stdcall GetNamedPipeHandleStateA(long ptr ptr ptr ptr str long)
 @ stdcall GetNamedPipeHandleStateW(long ptr ptr ptr ptr wstr long)
 @ stdcall GetNamedPipeInfo(long ptr ptr ptr ptr)
 @ stdcall GetNamedPipeServerProcessId(ptr ptr)
-@ stub -version=0x600+ GetNamedPipeServerSessionId
+@ stdcall GetNamedPipeServerSessionId(ptr ptr)
 @ stdcall GetNativeSystemInfo(ptr)
 @ stdcall GetNextVDMCommand(long)
 @ stdcall -version=0x500-0x502 GetNlsSectionName(long long long str str long)
@@ -814,6 +814,7 @@
 @ stdcall IsValidCodePage(long)
 @ stdcall IsValidLanguageGroup(long long)
 @ stdcall IsValidLocale(long long)
+@ stdcall -version=0xA00+ IsValidNLSVersion(long wstr ptr)
 @ stdcall -version=0x501-0x502 IsValidUILanguage(long)
 @ stdcall IsWow64Process(ptr ptr)
 @ stdcall K32EmptyWorkingSet(long) EmptyWorkingSet
@@ -1613,7 +1614,6 @@
 @ stub -version=0xA00+ IsNativeVhdBoot
 @ stub -version=0xA00+ IsProcessCritical # -> api-ms-win-core-processthreads-l1-1-2.IsProcessCritical
 @ stub -version=0xA00+ IsUserCetAvailableInEnvironment # -> api-ms-win-core-sysinfo-l1-2-6.IsUserCetAvailableInEnvironment
-@ stdcall -version=0xA00+ IsValidNLSVersion(long wstr ptr)
 @ stub -version=0xA00+ IsWow64GuestMachineSupported # -> api-ms-win-core-wow64-l1-1-2.IsWow64GuestMachineSupported
 @ stub -version=0xA00+ IsWow64Process2 # -> api-ms-win-core-wow64-l1-1-1.IsWow64Process2
 @ stub -version=0xA00+ LoadAppInitDlls

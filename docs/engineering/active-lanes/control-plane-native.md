@@ -35,13 +35,14 @@ Haiku spend on this lane's current $10 allowance: about $6.13.
 
 Re-checked by the CRT lane on 2026-10-17, and verified against the tree:
 
-- **The call seal treats calls in the LIVE `#ifdef` arm as optional**, not (as first
-  written here) dead-arm calls as required: `dead_regions.preprocessor_conditional_spans`
-  makes every arm of a body's `#if` one dead span, so a model that drops a compiled call
-  passes the seal. Fix: decide arms with `dead_regions.cond_truth` plus the TU's own `-D`
-  set (UNICODE is per module) plumbed into `seal_calls`. Making live-arm calls required
-  will fail the replay audit of any banked body that dropped one, so it wants a bank-wide
-  re-audit before it lands. Translation tooling: the CRT lane's to schedule.
+- ~~**The call seal treats calls in the LIVE `#ifdef` arm as optional**~~: done
+  2026-10-17 (`ce255f3dc90`, `seal_calls` takes the TU's defines; `e381c6a1a3f` added the
+  file-scope `#define`s). Re-audited 2026-12-04 with `python -m rustconv.live_arm_audit`
+  over all 1235 flipped C files (534 live-arm calls in 247 functions): ONE real drop, imm32
+  `T1_GetTextMetric`'s `#if DBG` TRACE of the face name, hand-restored. The other 8 leads
+  were declarations (`void (*fp)(..)`, now skipped) and header macros the Rust expands
+  inline (`InitializeObjectAttributes`, `DoesFileExist`, `RtlFillMemory`, `_countof`,
+  each read against its body), which the audit now lists separately.
 - ~~`_countof!` returns `u32`~~: deliberate (win32macros-rust, lib.rs `_countof`), not owed.
 - ~~A merge driver for `gen_driver_types.sh`~~: done, `tools/merge_drivers.py` (case arms and
   the census, via `.gitattributes`), 2026-10-16. `sdk/lib/rust/Cargo.toml` members are not
@@ -62,8 +63,9 @@ under it; reported by the CRT lane). Still owed:
 
 **Store-ineligible bodies.** kernel32, ntdll, ks, wer, virtdisk and icuuc became eligible
 2026-12-04 (research). The rest, with reasons: immutable-build-artifacts.md, the paragraph
-after the eligibility list. The largest left is libm (cnt-rust, so rtl and blrtl): registry
-crates need a projection keyed by Cargo.lock's checksum.
+after the eligibility list. The largest left is libm (cnt-rust, so rtl and blrtl). Every
+registry body left needs build scripts or proc macros run in the sandbox (libm, smoltcp,
+libc, thiserror), so offline registry fetching alone frees none; that decision is yours.
 
 **Cargo-drive.** Wave 13 and the first `--convert` batch on 2026-10-17; new modules
 convert by default (`cargo_cell_gen --convert`, enforced by `scan_cmake_linked_rust`).

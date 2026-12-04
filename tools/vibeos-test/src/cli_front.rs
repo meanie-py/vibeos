@@ -28,6 +28,13 @@ pub const NATIVE: &[&str] = &[
     "kill",
     "farm-report",
     "health",
+    "conformance",
+    "check-tooling",
+    "flake-report",
+    "farm",
+    // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
+    // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
+    "land",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -369,6 +376,105 @@ fn integration_batch(repo: &Path) -> Result<Option<String>> {
 /// `land-status --tip <sha>`: where did THIS commit get to? Answers about one commit,
 /// never "did this lane land anything recently": a lane that sent a newer sha has landed
 /// something without landing the one it is asking about.
+/// The grouping `land` names a change by: a top-level file or dir as itself, anything
+/// deeper by its first two components (`tools/vibeos-lint`, `docs/engineering`).
+fn land_top(path: &str) -> String {
+    if path.matches('/').count() < 2 {
+        path.split('/').next().unwrap_or(path).to_owned()
+    } else {
+        path.split('/').take(2).collect::<Vec<_>>().join("/")
+    }
+}
+
+/// `vibeos-cli land` without `--direct`: print the merge request for this lane's tip and
+/// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
+/// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
+/// before the commit printed it is how a request names the wrong tree).
+fn land(repo: &Path, args: &Value) -> Result<u8> {
+    if args["direct"] == true {
+        // The integrator's landing stays on the Python door; the wrapper only routes a
+        // command line without a literal --direct here, so an abbreviation got through.
+        println!(
+            "LAND_REFUSED: --direct (or an abbreviation of it) is the integrator's landing and \
+             runs on the Python door; spell it `--direct`"
+        );
+        return Ok(2);
+    }
+    let refuse = |why: String| -> Result<u8> {
+        println!("LAND_REFUSED: {why}");
+        Ok(2)
+    };
+    let branch = git(repo, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+    if !branch.ok {
+        return refuse("git rev-parse --abbrev-ref HEAD failed".into());
+    }
+    if branch.stdout == "HEAD" {
+        return refuse("detached HEAD — check out the lane branch you want to land".into());
+    }
+    let dirty = git(repo, &["status", "--porcelain", "--untracked-files=no"])?;
+    if !dirty.ok {
+        return refuse("git status --porcelain --untracked-files=no failed".into());
+    }
+    if !dirty.stdout.is_empty() {
+        return refuse(format!(
+            "{} uncommitted change(s) — commit (or `git stash push -m ...`) first; the gate \
+             stamp must hash the exact content being pushed, so a dirty tree can never mint one",
+            dirty.stdout.lines().count()
+        ));
+    }
+    let head = git(repo, &["rev-parse", "HEAD"])?;
+    if !head.ok {
+        return refuse("git rev-parse HEAD failed".into());
+    }
+    let head = head.stdout;
+    git(repo, &["fetch", "origin"])?;
+    if git(
+        repo,
+        &["merge-base", "--is-ancestor", &head, "origin/master"],
+    )?
+    .ok
+    {
+        println!(
+            "  nothing to land: {} is already on origin/master.",
+            &head[..head.len().min(12)]
+        );
+        return Ok(0);
+    }
+    let subjects = git(repo, &["log", "--format=%s", "origin/master..HEAD"])?.stdout;
+    let subjects: Vec<&str> = subjects.lines().collect();
+    let paths = git(repo, &["diff", "--name-only", "origin/master...HEAD"])?.stdout;
+    let tops: std::collections::BTreeSet<String> = paths.lines().map(land_top).collect();
+    let tops: Vec<&String> = tops.iter().collect();
+    let mut what = subjects
+        .first()
+        .map_or("(no commits ahead of origin/master)".to_owned(), |s| {
+            (*s).to_owned()
+        });
+    if subjects.len() > 1 {
+        what += &format!(" (+{} more commit(s))", subjects.len() - 1);
+    }
+    let mut touches = tops
+        .iter()
+        .take(6)
+        .map(|s| s.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if tops.len() > 6 {
+        touches += ", ...";
+    }
+    if touches.is_empty() {
+        touches = "nothing".into();
+    }
+    println!(
+        "Lanes do not land themselves: the integration session merges, gates and pushes\n\
+         (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
+         the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.",
+        branch.stdout
+    );
+    Ok(2)
+}
+
 fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
     let resolved = git(
         repo,
@@ -1213,13 +1319,78 @@ fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli farm`: the flake-farm soak on the native controller host.
+fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    crate::cli_controller::run_controller(
+        repo,
+        "farm_run",
+        args,
+        env,
+        "farm",
+        "all",
+        json!({"farm_dir": farm, "corpus": farm.join("corpus.jsonl"), "env": env}),
+    )
+}
+
+/// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
+/// the base arch (`amd64-bios` -> `amd64`), as the run dir and ledger name it.
+fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let arch = args["arch"]
+        .as_str()
+        .unwrap_or("")
+        .split('-')
+        .next()
+        .unwrap_or("");
+    crate::cli_controller::run_controller(
+        repo,
+        "conformance_run",
+        args,
+        env,
+        "conformance",
+        arch,
+        json!({"suite": "kmtest", "farm_dir": farm, "ledger": farm.join("conformance.jsonl"),
+               "baseline_dir": repo.join("tools/conformance-baseline"), "rounds": [],
+               "env": env}),
+    )
+}
+
 /// Python's `{x:g}` for the day counts `health` prints: no trailing `.0`.
-fn fmt_g(x: f64) -> String {
-    if x.fract() == 0.0 && x.abs() < 1e16 {
-        format!("{}", x as i64)
-    } else {
-        format!("{x}")
-    }
+/// `vibeos-cli flake-report`: the fleet's failures clustered by signature and graded.
+fn flake_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use crate::flake_report as fr;
+    let days = fr::days_arg(&args["days"]);
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    let samples = fr::collect(
+        &build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl"),
+        &farm.join("fails/auto"),
+        &farm.join("conformance.jsonl"),
+        now - days * 86400.0,
+    );
+    let rows = fr::grade(&samples);
+    print!(
+        "{}",
+        fr::render(
+            &samples,
+            &rows,
+            days,
+            args["arch"].as_str(),
+            args["source"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("all"),
+            args["min"].as_i64().unwrap_or(2),
+            args["json"] == true,
+        )
+    );
+    Ok(0)
 }
 
 /// (passes, runs, rate) — an empty window reads as healthy, as in Python.
@@ -1258,7 +1429,7 @@ fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if rows.is_empty() {
         println!(
             "health: no ledger rows in the last {}d ({})",
-            fmt_g(days),
+            crate::flake_report::py_g(days),
             ledger.display()
         );
         return Ok(0);
@@ -1267,7 +1438,7 @@ fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let (smokes, builds, gates) = (of("smoke"), of("build"), of("gate"));
     println!(
         "health (trailing {}d, {} runs across all worktrees)",
-        fmt_g(days),
+        crate::flake_report::py_g(days),
         rows.len()
     );
     let arch_of = |r: &Value| r.get("arch").map_or("?".into(), py_str);
@@ -1350,6 +1521,69 @@ fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     Ok(0)
 }
 
+/// Kinds that claim their disk budget inside the command, once it actually runs
+/// (`diskspace.DEFERRED`): a build the CPU broker never admits is never billed.
+const DISK_DEFERRED: [&str; 1] = ["build"];
+
+/// `/etc/vibeos/disk-backing-mounts`: host volumes backing our filesystem that `df /`
+/// cannot see (diskspace.rs `backing_mounts`).
+const DISK_BACKING_FILE: &str = "/etc/vibeos/disk-backing-mounts";
+
+/// The disk admission `cmd` needs before it runs: None, a fail-fast check, or a held lease.
+fn disk_admission(
+    repo: &Path,
+    env: &Environment,
+    cmd: &str,
+) -> Result<Option<vibeos_build::diskspace::Lease>> {
+    use vibeos_build::diskspace;
+    let deferred = DISK_DEFERRED.contains(&cmd);
+    if !deferred && !diskspace::REQUESTS.iter().any(|(k, _)| *k == cmd) {
+        return Ok(None);
+    }
+    let classify = |e: Error| match e.kind {
+        Some(_) => e,
+        None => e.with_kind("admission"),
+    };
+    let root = hostlock_dir(env).join("disk");
+    let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
+        .map_err(classify)?;
+    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
+    if deferred {
+        diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
+        return Ok(None);
+    }
+    let wait = match env.get("VIBEOS_DISK_WAIT_SECONDS") {
+        None => 1800.0,
+        Some(raw) => raw
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|w| !w.is_nan())
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "VIBEOS_DISK_WAIT_SECONDS={} is not a number",
+                    py_repr(raw)
+                ))
+            })?
+            .max(0.0),
+    };
+    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+        println!("{m}");
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+    })
+    .map_err(classify)?;
+    Ok(Some(lease))
+}
+
+/// Python's `repr()` of a str, for messages that quote an environment value as Python did.
+fn py_repr(s: &str) -> String {
+    if s.contains('\'') && !s.contains('"') {
+        format!("\"{s}\"")
+    } else {
+        format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+    }
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1385,13 +1619,29 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
             }
         }
     };
+    // Disk admission, as `__main__._dispatch`: a DEFERRED kind (build) only fails fast
+    // here and claims its budget once the CPU broker admits it; a REQUESTS kind holds its
+    // reservation for the whole command. Any refusal is this one stdout line and exit 2,
+    // which the conductor classifies as infrastructure, never a source regression.
+    let _reservation = match disk_admission(repo, &env, cmd) {
+        Ok(lease) => lease,
+        Err(e) => {
+            println!("DISK_ADMISSION_FAIL: {}", e.message);
+            return Ok(2);
+        }
+    };
     match cmd {
+        "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
+        "flake-report" => flake_report(repo, &env, args),
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
+        "farm" => farm(repo, &env, args),
+        "land" => land(repo, args),
+        "conformance" => conformance(repo, &env, args),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
@@ -1552,16 +1802,46 @@ mod tests {
     /// The native door has no disk admission yet. A command that reserves disk
     /// (diskspace REQUESTS, or the DEFERRED `build`) must not be routed here until it does.
     #[test]
-    fn no_native_command_needs_disk_admission_yet() {
-        for cmd in NATIVE {
-            assert!(
-                !vibeos_build::diskspace::REQUESTS
-                    .iter()
-                    .any(|(k, _)| k == cmd)
-                    && *cmd != "build",
-                "{cmd} needs disk admission, which the native door does not take yet"
-            );
-        }
+    fn the_door_admits_exactly_what_the_python_door_admits() {
+        // diskspace.py takes REQUESTS from diskspace.rs and DEFERRED is `{"build"}`.
+        let py = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/qemu/cli/diskspace.py"),
+        )
+        .unwrap();
+        assert!(
+            py.contains("DEFERRED = frozenset({\"build\"})"),
+            "diskspace.DEFERRED moved"
+        );
+        assert!(py.contains("native.call(\"disk_requests\", {})"));
+        assert_eq!(DISK_DEFERRED, ["build"]);
+    }
+
+    #[test]
+    fn a_full_disk_refuses_a_requests_kind_with_the_classified_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = Environment::new();
+        env.insert(
+            "VIBEOS_HOSTLOCK_DIR".into(),
+            dir.path().display().to_string(),
+        );
+        // a headroom floor no real volume can meet
+        fs::create_dir_all(dir.path().join("disk")).unwrap();
+        let mut policy = vibeos_build::diskspace::policy(&dir.path().join("disk"), true).unwrap();
+        policy["min_free_gib"] = json!(1u64 << 30);
+        fs::write(dir.path().join("disk/policy.json"), policy.to_string()).unwrap();
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let refused = disk_admission(&repo, &env, "check-tooling");
+        let error = refused.err().expect("refused");
+        assert_eq!(
+            error.kind.as_deref(),
+            Some("admission"),
+            "{}",
+            error.message
+        );
+        // and a command outside REQUESTS/DEFERRED is never admitted at all
+        assert!(disk_admission(&repo, &env, "health").unwrap().is_none());
+        assert_eq!(py_repr("x y"), "'x y'");
+        assert_eq!(py_repr("it's"), "\"it's\"");
     }
 
     #[test]
@@ -1593,6 +1873,10 @@ mod tests {
         let err = activity(host.path(), repo.path()).unwrap_err();
         assert!(err.message.contains("fleet activity/cleanup in progress"));
         drop(cleanup);
+        // A fresh host dir, not this one re-locked: a sibling test's fork, between its
+        // fork and exec, can still hold a copy of the dropped descriptor (and with it the
+        // exclusive flock). The door itself is single-threaded, so this is test-only.
+        let host = tempfile::tempdir().unwrap();
         let held = activity(host.path(), repo.path()).unwrap();
         // Shared: a second command runs beside the first.
         assert!(activity(host.path(), repo.path()).is_ok());

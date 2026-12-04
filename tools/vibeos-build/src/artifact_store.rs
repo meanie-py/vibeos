@@ -642,6 +642,37 @@ fn sorted_json(directory: &Path) -> StoreResult<Vec<PathBuf>> {
     v.sort();
     Ok(v)
 }
+/// Every durable reference, read and validated, in path order. Every lane's references
+/// share one directory (names are hash([lane, consumer])), so finding one lane's means
+/// reading all ~50k. Reads go in parallel: cold page cache, 18-21 s on one thread ->
+/// ~1-2 s on 8-16; warm, 0.47 s -> 0.15 s. Errors are reported in path order, so the
+/// same tree fails the same way whichever thread got there first.
+fn read_refs(store: &Store) -> StoreResult<Vec<(PathBuf, Value)>> {
+    let paths = sorted_json(&store.base.join("refs"))?;
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, 16);
+    let chunk = paths.len().div_ceil(threads).max(1);
+    let read: Vec<StoreResult<Value>> = std::thread::scope(|scope| {
+        let workers: Vec<_> = paths
+            .chunks(chunk)
+            .map(|c| scope.spawn(move || c.iter().map(|p| read_json(p)).collect::<Vec<_>>()))
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().expect("reference reader panicked"))
+            .collect()
+    });
+    paths
+        .into_iter()
+        .zip(read)
+        .map(|(p, r)| {
+            let r = r?;
+            store.validate_ref(&p, &r)?;
+            Ok((p, r))
+        })
+        .collect()
+}
 fn children(directory: &Path) -> StoreResult<Vec<PathBuf>> {
     let mut v = fs::read_dir(directory)?
         .map(|e| e.map(|e| e.path()))
@@ -1718,9 +1749,7 @@ impl Store {
         }
         let _gc = self.gc_lock()?;
         let mut refs = vec![];
-        for p in sorted_json(&self.base.join("refs"))? {
-            let r = read_json(&p)?;
-            self.validate_ref(&p, &r)?;
+        for (_, r) in read_refs(self)? {
             if r["lane"] == lane {
                 refs.push(r);
             }
@@ -1731,9 +1760,7 @@ impl Store {
     pub fn restore_refs(&self, lane: &str, s: &Session) -> StoreResult<Vec<Handle>> {
         let _gc = self.gc_lock()?;
         let mut keys = BTreeSet::new();
-        for p in sorted_json(&self.base.join("refs"))? {
-            let r = read_json(&p)?;
-            self.validate_ref(&p, &r)?;
+        for (_, r) in read_refs(self)? {
             if r["lane"] == lane {
                 keys.insert(text(&r["action_key"], "reference key")?.to_owned());
             }
@@ -1865,9 +1892,7 @@ impl Store {
                 roots.insert(k.to_owned());
             }
         }
-        for p in sorted_json(&self.base.join("refs"))? {
-            let reference = read_json(&p)?;
-            self.validate_ref(&p, &reference)?;
+        for (p, reference) in read_refs(self)? {
             if now - mtime(&fs::metadata(&p)?) >= grace_seconds {
                 if let Some(callback) = ref_alive.as_mut() {
                     if !callback(&reference)? {

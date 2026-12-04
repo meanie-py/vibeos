@@ -168,6 +168,21 @@ pub unsafe extern "system" fn NICApplyPacketFilter(Adapter: PRTL_ADAPTER) -> NDI
         filterMask,
     );
 
+    // Not in the C: re-read where the chip will expect the next packet. QEMU's model resets
+    // the receive ring (read and write pointers to 0) on every RCR write; real silicon does
+    // not. The C kept its own ReceiveOffset, so after ndisuio set a filter mid-run it read
+    // from where the chip no longer writes, and walked the whole 32 KiB ring 4 bytes at a
+    // time ("Receive failed: 0x0", ~7,700 per ndisprobe run). CAPR always holds the read
+    // pointer minus 0x10: what we last wrote on silicon, 0xFFF0 after a model reset. Safe
+    // against the receive DPC because this miniport is serialized.
+    let mut capr: USHORT = 0;
+    NdisRawReadPortUshort!(
+        (*Adapter).IoBase.offset(R_CAPR as isize),
+        core::ptr::addr_of_mut!(capr),
+    );
+    (*Adapter).ReceiveOffset =
+        ((capr as ULONG).wrapping_add(0x10) % RECEIVE_BUFFER_SIZE as ULONG) as USHORT;
+
     return NDIS_STATUS_SUCCESS as NDIS_STATUS;
 }
 #[no_mangle]

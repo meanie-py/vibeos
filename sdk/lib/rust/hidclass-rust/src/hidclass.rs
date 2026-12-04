@@ -3,6 +3,7 @@
 //               completion + the HidClass_BuildIrp/GetIrp helpers.
 // Faithful translation of drivers/hid/hidclass/hidclass.c.
 
+use ntkrnl_sys::constants::STATUS_SHARING_VIOLATION;
 use core::mem::{size_of, transmute};
 use core::ptr::null_mut;
 
@@ -264,6 +265,22 @@ unsafe extern "system" fn HidClass_Create(DeviceObject: PDEVICE_OBJECT, Irp: *mu
     InitializeListHead(&mut (*Context).ReadPendingIrpListHead);
     InitializeListHead(&mut (*Context).IrpCompletedListHead);
     KeInitializeEvent(&mut (*Context).IrpReadComplete, NotificationEvent, FALSE);
+    let Security = (*IoStack).Parameters.Create.SecurityContext;
+    (*Context).DesiredAccess = if Security.is_null() { 0 } else { (*Security).DesiredAccess };
+    (*Context).ShareAccess = (*IoStack).Parameters.Create.ShareAccess as ULONG;
+
+    // Upstream 6712c70f34d: refuse an open the existing ones do not share with, so win32k
+    // cannot open a keyboard kbdclass already owns. Two divergences: the C tests the NEW
+    // open's share mask against the read/write blocks where it means its DesiredAccess (a
+    // block counts opens that refused to share read; what conflicts is a new READER), and
+    // it checks and counts unlocked, so two racing creates could both pass; here both are
+    // one step under the PDO's OpenLock.
+    if !open_counts_acquire(PDODeviceExtension, (*Context).DesiredAccess, (*Context).ShareAccess) {
+        ExFreePoolWithTag(Context as PVOID, HIDCLASS_TAG);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SHARING_VIOLATION;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_SHARING_VIOLATION;
+    }
 
     // store context
     // ASSERT(IoStack->FileObject);
@@ -273,6 +290,42 @@ unsafe extern "system" fn HidClass_Create(DeviceObject: PDEVICE_OBJECT, Irp: *mu
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
     STATUS_SUCCESS
+}
+
+/// The share check and the counting of one open, atomically. False is a sharing violation.
+unsafe fn open_counts_acquire(Pdo: PHIDCLASS_PDO_DEVICE_EXTENSION, Desired: ULONG, Share: ULONG) -> bool {
+    use ntkrnl_sys::constants::{FILE_READ_DATA, FILE_WRITE_DATA, FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let mut OldLevel: KIRQL = 0;
+    KeAcquireSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, &mut OldLevel);
+    let conflict = (*Pdo).BlockOpenCount != 0
+        || ((*Pdo).OpenCount != 0 && Share == 0)
+        || ((*Pdo).BlockReadCount != 0 && Desired & FILE_READ_DATA != 0)
+        || ((*Pdo).BlockWriteCount != 0 && Desired & FILE_WRITE_DATA != 0)
+        || ((*Pdo).OpenReadCount != 0 && Share & FILE_SHARE_READ == 0)
+        || ((*Pdo).OpenWriteCount != 0 && Share & FILE_SHARE_WRITE == 0);
+    if !conflict {
+        (*Pdo).OpenCount += 1;
+        if Share == 0 { (*Pdo).BlockOpenCount += 1; }
+        if Share & FILE_SHARE_READ == 0 { (*Pdo).BlockReadCount += 1; }
+        if Share & FILE_SHARE_WRITE == 0 { (*Pdo).BlockWriteCount += 1; }
+        if Desired & FILE_READ_DATA != 0 { (*Pdo).OpenReadCount += 1; }
+        if Desired & FILE_WRITE_DATA != 0 { (*Pdo).OpenWriteCount += 1; }
+    }
+    KeReleaseSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, OldLevel);
+    !conflict
+}
+
+unsafe fn open_counts_release(Pdo: PHIDCLASS_PDO_DEVICE_EXTENSION, Desired: ULONG, Share: ULONG) {
+    use ntkrnl_sys::constants::{FILE_READ_DATA, FILE_WRITE_DATA, FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let mut OldLevel: KIRQL = 0;
+    KeAcquireSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, &mut OldLevel);
+    (*Pdo).OpenCount -= 1;
+    if Share == 0 { (*Pdo).BlockOpenCount -= 1; }
+    if Share & FILE_SHARE_READ == 0 { (*Pdo).BlockReadCount -= 1; }
+    if Share & FILE_SHARE_WRITE == 0 { (*Pdo).BlockWriteCount -= 1; }
+    if Desired & FILE_READ_DATA != 0 { (*Pdo).OpenReadCount -= 1; }
+    if Desired & FILE_WRITE_DATA != 0 { (*Pdo).OpenWriteCount -= 1; }
+    KeReleaseSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, OldLevel);
 }
 
 // ===========================================================================
@@ -310,6 +363,13 @@ unsafe extern "system" fn HidClass_Close(DeviceObject: PDEVICE_OBJECT, Irp: *mut
 
     // signal stop
     (*IrpContext).StopInProgress = TRUE;
+
+    // decrease open counts (upstream 6712c70f34d)
+    open_counts_release(
+        (*IrpContext).DeviceExtension,
+        (*IrpContext).DesiredAccess,
+        (*IrpContext).ShareAccess,
+    );
 
     // release lock
     KeReleaseSpinLock(&mut (*IrpContext).Lock as *mut _ as *mut _, OldLevel);
@@ -384,8 +444,8 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
             NormalPagePriority,
         ) as *mut UCHAR;
         if !Address.is_null() {
-            // reports may have a report id prepended
-            Offset = 0;
+            // reports may have a report id prepended (upstream aab77ebc158)
+            Offset = if (*IrpContext).HasReportID != 0 { 1 } else { 0 };
 
             // get collection description
             let CollectionDescription = HidClassPDO_GetCollectionDescription(
@@ -402,15 +462,21 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
             if !CollectionDescription.is_null() && !ReportDescription.is_null() {
                 // calculate offset
                 // ASSERT(InputLength >= InputLength);
-                Offset = (*CollectionDescription).InputLength as ULONG
+                Offset += (*CollectionDescription).InputLength as ULONG
                     - (*ReportDescription).InputLength as ULONG;
             }
 
-            // copy result
+            // copy result: this collection's report, not the whole (maximum-sized) read.
+            // The C reads ReportDescription unguarded here; without one, copy what was read.
+            let CopyLength = if ReportDescription.is_null() {
+                (*IrpContext).InputReportBufferLength as usize
+            } else {
+                (*ReportDescription).InputLength as usize
+            };
             RtlCopyMemory(
                 Address.add(Offset as usize) as PVOID,
                 (*IrpContext).InputReportBuffer,
-                (*IrpContext).InputReportBufferLength as usize,
+                CopyLength,
             );
         }
     }
@@ -459,6 +525,12 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
 
     // done
     crate::glue::STATUS_MORE_PROCESSING_REQUIRED
+}
+
+/// `DeviceDescription.ReportIDs[0].ReportID != 0`, as the C spells "this device numbers its
+/// reports"; a description with no report-id entries is a device that does not.
+pub(crate) unsafe fn device_has_report_ids(Desc: *const hid_sys::HIDP_DEVICE_DESC) -> BOOLEAN {
+    ((*Desc).ReportIDsLength != 0 && !(*Desc).ReportIDs.is_null() && (*(*Desc).ReportIDs).ReportID != 0) as BOOLEAN
 }
 
 // ===========================================================================
@@ -529,12 +601,14 @@ unsafe fn HidClass_BuildIrp(
     }
 
     // get device extension
-    let _PDODeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    let PDODeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
 
     // init irp context
     RtlZeroMemory(IrpContext as PVOID, size_of::<HIDCLASS_IRP_CONTEXT>());
     (*IrpContext).OriginalIrp = RequestIrp;
     (*IrpContext).FileOp = Context;
+    (*IrpContext).HasReportID =
+        device_has_report_ids(&(*(*PDODeviceExtension).FDODeviceExtension).Common.DeviceDescription);
 
     // get collection description
     let _CollectionDescription = HidClassPDO_GetCollectionDescription(
@@ -558,8 +632,9 @@ unsafe fn HidClass_BuildIrp(
         return STATUS_CANCELLED;
     }
 
-    // store report length
-    (*IrpContext).InputReportBufferLength = (*ReportDescription).InputLength as ULONG;
+    // get maximum report length for this device (upstream aab77ebc158)
+    let _ = ReportDescription;
+    (*IrpContext).InputReportBufferLength = (*(*PDODeviceExtension).FDODeviceExtension).MaxReportLength;
 
     // allocate buffer
     (*IrpContext).InputReportBuffer = ExAllocatePoolWithTag(
@@ -676,12 +751,28 @@ unsafe extern "system" fn HidClass_Read(DeviceObject: PDEVICE_OBJECT, Irp: *mut 
 // ===========================================================================
 // HidClass_Write
 // ===========================================================================
-unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut _IRP) -> NTSTATUS {
-    let mut Event: KEVENT = core::mem::zeroed();
-    let mut IoStatusBlock: IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut XferPacket: HID_XFER_PACKET = core::mem::zeroed();
+unsafe extern "system" fn HidClass_WriteCompletion(
+    _DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+    _Context: PVOID,
+) -> NTSTATUS {
+    let Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
 
-    let IoStack = IoGetCurrentIrpStackLocation(Irp);
+    ntkrnl_sys::ASSERT!(!(*Irp).UserBuffer.is_null());
+    ExFreePoolWithTag((*Irp).UserBuffer, HIDCLASS_TAG);
+    (*Irp).UserBuffer = null_mut();
+
+    if (*Irp).PendingReturned != 0 {
+        IoMarkIrpPending(Irp);
+    }
+    Status
+}
+
+/// IRP_MJ_WRITE (upstream 5491cb9c07e): asynchronous, on the caller's own IRP. The report in
+/// the IRP's MDL becomes a HID_XFER_PACKET (report id = its first byte) handed to the
+/// minidriver as IOCTL_HID_WRITE_REPORT; HidClass_WriteCompletion frees the packet.
+unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut _IRP) -> NTSTATUS {
+    let mut IoStack = IoGetCurrentIrpStackLocation(Irp);
     let Length = (*IoStack).Parameters.Write.Length;
     if Length < 1 {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_PARAMETER;
@@ -689,48 +780,79 @@ unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut
         return STATUS_INVALID_PARAMETER;
     }
 
-    RtlZeroMemory(&mut XferPacket as *mut _ as PVOID, size_of::<HID_XFER_PACKET>());
-    XferPacket.reportBufferLen = Length;
-    XferPacket.reportBuffer = (*Irp).UserBuffer as *mut UCHAR;
-    XferPacket.reportId = *XferPacket.reportBuffer.add(0);
-
-    let CommonDeviceExtension =
-        (*DeviceObject).DeviceExtension as PHIDCLASS_COMMON_DEVICE_EXTENSION;
-    let SubIrp = IoBuildDeviceIoControlRequest(
-        IOCTL_HID_WRITE_REPORT,
-        (*CommonDeviceExtension).HidDeviceExtension.NextDeviceObject,
-        null_mut(),
-        0,
-        null_mut(),
-        0,
-        TRUE,
-        &mut Event,
-        &mut IoStatusBlock,
-    );
-    if SubIrp.is_null() {
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NO_MEMORY;
+    // Divergence: the C maps Irp->MdlAddress unconditionally. The PDO is DO_MAP_IO_BUFFER
+    // (neither I/O), so a user-mode WriteFile arrives with no MDL and the C faults mapping
+    // NULL; kbdhid's LED report is the one writer that supplies one. No write ever reached a
+    // device before this path existed (hidusb answered IOCTL_HID_WRITE_REPORT with
+    // STATUS_NOT_IMPLEMENTED), so refusing the MDL-less case loses nothing that worked.
+    if (*Irp).MdlAddress.is_null() {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_PARAMETER;
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
-        return STATUS_NOT_IMPLEMENTED;
+        return STATUS_INVALID_PARAMETER;
     }
-    (*SubIrp).UserBuffer = &mut XferPacket as *mut _ as PVOID;
-    KeInitializeEvent(&mut Event, SynchronizationEvent, FALSE);
-    let mut Status = IoCallDriver(
-        (*CommonDeviceExtension).HidDeviceExtension.NextDeviceObject,
-        SubIrp,
+    let Buffer = MmGetSystemAddressForMdlSafe((*Irp).MdlAddress, NormalPagePriority) as *mut UCHAR;
+    if Buffer.is_null() {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    // the minidriver's internal-IOCTL dispatch; without one there is nowhere to send it
+    let WriteExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    let dispatch = (*(*WriteExtension).Common.DriverExtension).MajorFunction
+        [IRP_MJ_INTERNAL_DEVICE_CONTROL as usize];
+    if dispatch.is_none() {
+        ntkrnl_sys::driver_ddk::DbgPrint(b"[HIDCLASS] write: minidriver has no internal IOCTL dispatch\n\0".as_ptr() as *const i8);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = ntkrnl_sys::constants::STATUS_INVALID_DEVICE_REQUEST;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return ntkrnl_sys::constants::STATUS_INVALID_DEVICE_REQUEST;
+    }
+
+    let XferPacket = ExAllocatePoolWithTag(NonPagedPool, size_of::<HID_XFER_PACKET>() as _, HIDCLASS_TAG)
+        as *mut HID_XFER_PACKET;
+    if XferPacket.is_null() {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    RtlZeroMemory(XferPacket as PVOID, size_of::<HID_XFER_PACKET>());
+    (*XferPacket).reportBufferLen = Length - 1;
+    (*XferPacket).reportBuffer = Buffer.add(1);
+    (*XferPacket).reportId = *Buffer;
+
+    IoStack = IoGetNextIrpStackLocation(Irp);
+    (*IoStack).MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL as u8;
+    (*IoStack).Parameters.DeviceIoControl.IoControlCode = IOCTL_HID_WRITE_REPORT;
+    (*IoStack).Parameters.DeviceIoControl.InputBufferLength = size_of::<HID_XFER_PACKET>() as u32;
+    (*Irp).UserBuffer = XferPacket as PVOID;
+
+    IoSetCompletionRoutine(
+        Irp,
+        transmute::<CompletionFn, PIO_COMPLETION_ROUTINE>(HidClass_WriteCompletion),
+        null_mut(),
+        TRUE,
+        TRUE,
+        TRUE,
     );
-    if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut _ as PVOID,
-            Executive,
-            KernelMode,
-            FALSE,
-            null_mut(),
-        );
-        Status = IoStatusBlock.__bindgen_anon_1.Status;
+
+    // make next location current
+    IoSetNextIrpStackLocation(Irp);
+    IoMarkIrpPending(Irp);
+
+    // Divergence: the C picks the extension from the FileObject of the location it has just
+    // made current, which nobody filled in (it was never copied), falling back to
+    // DeviceObject's. This dispatch only runs on our own PDO, and a hidclass file context
+    // names that same PDO, so DeviceObject's extension is the answer either way, and a
+    // foreign FsContext riding in a forwarded IRP cannot be misread as ours.
+    let DeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    ntkrnl_sys::ASSERT!((*DeviceExtension).Common.IsFDO == 0);
+
+    // Some: checked at entry, before the IRP was set up.
+    if let Some(dispatch) = dispatch {
+        dispatch((*DeviceExtension).FDODeviceObject, Irp);
     }
-    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-    IoCompleteRequest(Irp, IO_NO_INCREMENT);
-    Status
+
+    STATUS_PENDING
 }
 
 // ===========================================================================

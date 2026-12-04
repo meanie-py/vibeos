@@ -957,11 +957,12 @@ def _interface_include_index(repo_root: Path) -> dict[str, tuple[Path, ...]]:
 
 
 _CARGO_KERNEL_RE = re.compile(r"\badd_cargo_module\s*\(\s*(\w+)[^)]*\bKIND\s+kernelexe\b")
-#: A user-mode module whose link tools/cargo_cell_gen.py moved to cargo. Its CMakeLists keeps
-#: no source list: the translated C survives only as the comment block below, and the flags
-#: its sources were compiled with moved onto the `<name>_shims` OBJECT library.
+#: A module whose link tools/cargo_cell_gen.py moved to cargo (user mode, or a kernel-mode
+#: driver: storport, scsiport). Its CMakeLists keeps no source list: the translated C survives
+#: only as the comment block below, and the flags its sources were compiled with moved onto the
+#: `<name>_shims` OBJECT library.
 _CARGO_USER_RE = re.compile(
-    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll)\b"
+    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll|kernelmodedriver)\b"
 )
 _KEPT_ON_DISK = "# The translated C, kept on disk:"
 
@@ -1140,7 +1141,12 @@ def parse_cmakelists(
             restored_sources.extend(k for k in kept if k not in restored_sources)
             exe = "win32exe" in args_raw
             targets[args[0]] = ("executable" if exe else "library", kept)
-            module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
+            if "kernelmodedriver" in args_raw:
+                # Re-deriving a cargo-linked driver for an upstream re-port (storport,
+                # 0375a3de742) refused with "no add_library()/add_executable() found".
+                module_types[args[0]] = ("kernelmodedriver", False)
+            else:
+                module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
             cargo_user.append(args[0])
         elif name == "target_link_libraries" and len(args) >= 2:
             link_deps.setdefault(args[0], []).extend(

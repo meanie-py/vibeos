@@ -84,10 +84,33 @@ fn stamp(ts: i64) -> Result<String> {
     };
     Ok(String::from_utf8_lossy(&out[..n]).into_owned())
 }
+/// Field 22 of `/proc/<pid>/stat`: the process's start time in clock ticks since boot. With
+/// the pid it names one process for good, so a recycled pid cannot pass for the owner.
+fn pid_start_ticks(pid: u32) -> Option<u64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}
+
+/// The provisional summary.json a run writes before any work, so a killed run never reads
+/// as a pass. It must not read as a DEAD run either while the owner is working: a live run
+/// that said RUN_INTERRUPTED was relayed between sessions as killed (2026-12-04). So it
+/// says RUNNING, names the owner, and tells the reader how to tell the two apart; only
+/// finalize() writes a verdict. Tools key on `incomplete`, never on these words.
 pub fn marker(dir: &Path, command: &str, arch: &str, owner: u32) -> Result<()> {
+    let note = format!(
+        "PROVISIONAL: written when the run started; finalize() replaces it with the verdict. \
+         RUNNING is true only while pid {owner} (start ticks pid_start_ticks, /proc/<pid>/stat \
+         field 22) is alive. If that process is gone, the run was killed: read it as \
+         INCOMPLETE / RUN_INTERRUPTED, with no verdict."
+    );
     pretty(
         &dir.join("summary.json"),
-        &json!({"run_id":dir.file_name().unwrap().to_string_lossy(),"command":command,"arch":arch,"verdict":"INCOMPLETE","classification":"RUN_INTERRUPTED","incomplete":true,"pid":owner,"started_epoch":epoch(),"note":"This run never reached finalize(): it was killed, or it is still running. Either way it has no verdict and must not be read as one."}),
+        &json!({"run_id":dir.file_name().unwrap().to_string_lossy(),"command":command,"arch":arch,"verdict":"RUNNING","classification":"","incomplete":true,"pid":owner,"pid_start_ticks":pid_start_ticks(owner),"started_epoch":epoch(),"note":note}),
     )
 }
 pub fn create(a: &Value) -> Result<Value> {

@@ -102,9 +102,12 @@ already shares the compiles of.
   and 2 s rules as blob records, and reads that while the stamp holds. The conflict marker
   and every output blob are still checked each time, and its handles carry the summary, not
   the whole manifest. GC deletes the record with the action. Measured on the live store:
-  9-11 s -> 0.8 s. What remains is the refs scan: every lane's 48k ref files are read to
-  find this lane's 1,334 (1.7 s warm, up to 20 s with a cold page cache). Owed: refs per
-  lane.
+  9-11 s -> 0.8 s. The refs scan reads every lane's ~50k ref files to find this lane's
+  (their names are hash([lane, consumer])); since 2026-12-04 it reads them on up to 16
+  threads, which took the scan from 18-21 s to ~1-2 s with a cold page cache (0.47 ->
+  0.15 s warm), and a cold preflight to 1.5-3.3 s. A per-lane layout would remove the
+  scan, but it needs a fleet-wide cutover: a binary that predates it would GC against the
+  flat directory alone and delete actions that only new-layout refs keep alive.
 - **Discovery is cached per worktree (2026-12-04).** Each request is its own process, so
   every one re-ran the projection: 0.18 s mean over 635 requests in one amd64 build, two
   Cargo spawns plus a text audit of every source in the closure. `discover_cached` keeps
@@ -125,7 +128,16 @@ already shares the compiles of.
   in the repository's sources. One with a nested `#[path]` or out-of-line `mod` is refused,
   which is menuband's case. And nlssort's tests read `CARGO_MANIFEST_DIR` at run time, not
   with `env!`, which had made every body linking nlssort ineligible.
-- **Still owed:** the refs scan above; the registry-crate bodies below.
+- **Still owed: the registry-crate bodies, which are blocked on build scripts, not on
+  registries (measured 2026-12-04).** Fetching a crate offline is easy: a `directory`
+  source replacement built from the `.crate` in `~/.cargo/registry/cache`, whose
+  `.cargo-checksum.json` carries Cargo.lock's checksum, so Cargo itself verifies the bytes.
+  But it would make no body eligible on its own. libm 0.2.16 and smoltcp 0.13.1 have build
+  scripts, libz-rs-sys's `libc` has one too, and virtio-drivers needs the `thiserror` and
+  `enumn` proc macros. The prerequisite is running build scripts and proc macros inside the
+  sandbox, which changes what a projection must capture (a script can read anything the
+  sandbox can see, and emit cfgs that select sources). That is a trust-model decision for
+  the store owner, so it is not started.
 
 ## Objective and scope
 

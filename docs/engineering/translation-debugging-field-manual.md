@@ -1704,6 +1704,53 @@ head (`while !IsListEmpty { RemoveHeadList }`). To triage, look in each loop for
 `return` in between. The 2026-10-08 scan of `sdk/lib/rust` found 3 real hits in 13
 candidates. The rest freed a different object, or stepped to `Blink` before the free.
 
+### Bookkeeping keyed by an IRP's address outlives the IRP, and the next IRP inherits it
+
+**Symptom:** a rare BUGCHECK 0xA (or 0x50) in a `memcpy` at DISPATCH_LEVEL, writing a
+system-PTE address (`fffff880…` on amd64) that was a buffer of a request already completed.
+netstack hit it about once in twenty Chrome boots, in smoltcp's `recv_slice` called by the TDI
+bridge, with afd.sys's completion routines on the stack (run 20261122-094733-aQAAcc).
+`tools/payloads/cancelstorm` (loopback connect/read/closesocket storm) reproduces it in about
+a minute.
+
+**Cause:** a worker held `(irp, buf)` entries and queued commands, and decided "is this request
+still live?" by the IRP's ADDRESS. IRPs come from a lookaside list, so a completed IRP's
+address returns at once as a NEW request, often from inside the completion routine. A stale
+entry or command then found the new request in the pending table, passed the check, and copied
+through the dead request's unmapped MDL mapping. A command that touched its buffer with no
+liveness check at all (netstack's `SendDatagram`) faulted the same way.
+
+**Fix:** never identify a request by a recyclable address. Hand out a never-reused token when
+the request is pended, and carry it in every command, queued entry and completion; map it back
+to the IRP only at the point of completion. Touch a request's buffers only under the same lock
+that decides liveness. ORDERING IS NOT A FIX: posting the "forget this IRP" before completing
+(netstack `74b6c3b25c6`) still crashed 3 of 3 cancelstorm runs, because a command for the dead
+IRP can already be queued ahead of it, and a cancel can land between pend and post. Run the
+reproducer against the unfixed code FIRST, so a clean run on the fix means something.
+Triage: for each table keyed by an IRP, FILE_OBJECT or other pooled pointer, ask whether the
+object can be freed and REALLOCATED between the drop of an entry and its last use.
+
+### An IRP completed twice: the cancel claim was not atomic, and the cancel handler trusted a cleared stack location
+
+**Symptom:** BUGCHECK 0x44 MULTIPLE_IRP_COMPLETE_REQUESTS as threads exit with socket I/O in
+flight (`IoCancelThreadIo` on the stack). The bugcheck names only the SECOND completer.
+
+**Cause:** two halves, both easy to translate wrong. (1) `IoSetCancelRoutine` is
+`InterlockedExchangePointer`; the exchange is what decides whether the canceller or the
+completer owns the IRP. iomgr had re-implemented it locally as a load then a store, so
+`IoCancelIrp` and a driver's clear could both "win". (2) afd (faithful to its C) ignores the
+exchange's result and completes anyway; completion runs `IopClearStackLocation`, which zeroes
+Argument1-3 and `FileObject` but keeps `MajorFunction`. Its cancel handler read the ioctl
+after waiting for the socket lock, saw `IRP_MJ_DEVICE_CONTROL` with code 0, and its default
+arm completed the IRP again.
+
+**Fix:** keep every interlocked-named routine atomic (`interlocked-plain-store` in vibeos-lint
+gates the shape). A cancel routine reads what it dispatches on at entry, before any wait, and
+never completes an IRP it cannot find on its own queue. To find the first completer, arm
+`--tripwire IRPTRACE=1`: a 0x44 then prints the IRP address's init/complete/free history with
+unwound callers, so two COMPLETEs with no INIT between them name both culprits. Special pool
+cannot see this class, because IRPs come from lookaside lists.
+
 ### A C byte count kept as the element count of a `u16` copy moves twice the bytes
 **Symptom.** A string copy that over-reads its source and over-writes its destination by
 exactly its own length. It is silent until the over-read crosses an unmapped page. On arm64,

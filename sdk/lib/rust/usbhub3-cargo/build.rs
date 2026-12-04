@@ -10,14 +10,14 @@ fn main() {
     let (target_json, entry, image_base) = match arch.as_str() {
         "x86" => ("i686-pc-windows-gnu", "_FxDriverEntry@8", 0x10000u64),
         "x86_64" => ("x86_64-pc-windows-gnu", "FxDriverEntry", 0x10000u64),
-        "aarch64" => ("aarch64-pc-windows-gnullvm", "FxDriverEntry", 0x7ffb00000000u64),
+        "aarch64" => ("aarch64-pc-windows-gnullvm", "FxDriverEntry", 0x140000000u64),
         o => panic!("usbhub3-cargo: unsupported arch {o}"),
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
-        "x86_64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
-        "aarch64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
+        "x86" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "import:usbd", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:usbdex_rust", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
+        "x86_64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "import:usbd", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:usbdex_rust", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
+        "aarch64" => &["import:wdfldr", "engine:c:libcntpr", "engine:pseh", "import:usbd", "import:ntoskrnl", "import:hal", "engine:crate:wdfdriverentry-rust::TRUE", "engine:usbdex_rust", "engine:chkstk", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:cntpr_rust", "engine:c:memcmp"],
         _ => unreachable!(),
     };
 
@@ -31,6 +31,7 @@ fn main() {
         "vendor/opengl-headers/include",
         "vendor/libdxg/include",
         "vendor/wdf/include/kmdf/1.17",
+        "sdk/include/ucx/1.6",
     ];
     let rc_flags: &[&str] = &[];
     let rc_defines: &[&str] = &[
@@ -42,9 +43,12 @@ fn main() {
     ];
 
     Linker::new(target_json)
-        .c_from_compile_db("usbhub3_shims", &["drivers/usb/usbhub3/driver.cpp", "drivers/usb/usbhub3/hub.cpp"])
+        .c_from_compile_db("usbhub3_shims", &["drivers/usb/usbhub3/bootdev.cpp", "drivers/usb/usbhub3/childpdo.cpp", "drivers/usb/usbhub3/desccheck.cpp", "drivers/usb/usbhub3/devconfig.cpp", "drivers/usb/usbhub3/devdesc.cpp", "drivers/usb/usbhub3/devhcd.cpp", "drivers/usb/usbhub3/devlpm.cpp", "drivers/usb/usbhub3/devmisc.cpp", "drivers/usb/usbhub3/devreq.cpp", "drivers/usb/usbhub3/devsm.cpp", "drivers/usb/usbhub3/devsm_boot.cpp", "drivers/usb/usbhub3/devsm_config.cpp", "drivers/usb/usbhub3/devsm_desc.cpp", "drivers/usb/usbhub3/devsm_enum.cpp", "drivers/usb/usbhub3/devsm_hub.cpp", "drivers/usb/usbhub3/devsm_lpm.cpp", "drivers/usb/usbhub3/devsm_power.cpp", "drivers/usb/usbhub3/devsm_reenum.cpp", "drivers/usb/usbhub3/devsm_remove.cpp", "drivers/usb/usbhub3/devsm_report.cpp", "drivers/usb/usbhub3/devsm_stopped.cpp", "drivers/usb/usbhub3/devsm_zero.cpp", "drivers/usb/usbhub3/entry.cpp", "drivers/usb/usbhub3/errreport.cpp", "drivers/usb/usbhub3/fanout.cpp", "drivers/usb/usbhub3/fdo.cpp", "drivers/usb/usbhub3/guid.cpp", "drivers/usb/usbhub3/hubchild.cpp", "drivers/usb/usbhub3/hubdescval.cpp", "drivers/usb/usbhub3/hubdrom.cpp", "drivers/usb/usbhub3/hubid.cpp", "drivers/usb/usbhub3/hubioctl.cpp", "drivers/usb/usbhub3/hubmsos.cpp", "drivers/usb/usbhub3/hubport.cpp", "drivers/usb/usbhub3/hubregistry.cpp", "drivers/usb/usbhub3/hubreq.cpp", "drivers/usb/usbhub3/hubsha1.cpp", "drivers/usb/usbhub3/hubsm.cpp", "drivers/usb/usbhub3/hubtunnel.cpp", "drivers/usb/usbhub3/hubutil.cpp", "drivers/usb/usbhub3/hubwmi.cpp", "drivers/usb/usbhub3/idlesm.cpp", "drivers/usb/usbhub3/portacpi.cpp", "drivers/usb/usbhub3/portconn.cpp", "drivers/usb/usbhub3/portsm.cpp", "drivers/usb/usbhub3/portsm_frames.cpp", "drivers/usb/usbhub3/portsm_port.cpp", "drivers/usb/usbhub3/portxfer.cpp", "drivers/usb/usbhub3/suspend.cpp", "drivers/usb/usbhub3/ucxlink.cpp", "drivers/usb/usbhub3/upstream.cpp"])
+        .whole_c_objects("usbhub3_shims")
         .rc("drivers/usb/usbhub3/usbhub3.rc", rc_includes, rc_flags, rc_defines)
+        .spec2def("drivers/usb/usbhub3/usbhub3.spec", "usbhub3.sys")
         .import_lib("sdk/lib/drivers/wdfldr/wdfldr.spec", "wdfldr.sys", "wdfldr")
+        .import_lib("drivers/usb/usbd/usbd.spec", "usbd.sys", "usbd")
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")
         // The body, import libs and static libs in cmake's link order: the first
@@ -53,6 +57,9 @@ fn main() {
         .link_order(link_order)
         // cmake's kernel-mode links keep every section.
         .keep_all_sections()
+        // No code of its own: link nothing from rustc's bin (its panic
+        // handler, i386's rsbegin/rsend), so the PE is cmake's.
+        .shell_less()
         .link(ModuleKind::KernelDll {
             entry: entry.into(),
             image_base,

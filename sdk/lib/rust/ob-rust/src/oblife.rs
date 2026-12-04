@@ -1393,7 +1393,7 @@ pub unsafe extern "system" fn NtQueryObject(
             bounce.rebase(core::ptr::addr_of_mut!((*(ObjectInformation as POBJECT_TYPE_INFORMATION)).TypeName.Buffer));
         }
     }
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(Status) {
         Status = s;
     }
 

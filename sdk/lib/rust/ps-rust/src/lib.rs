@@ -29,6 +29,7 @@ pub mod info_class;
 pub mod job;
 pub mod kill;
 pub mod mitigation;
+pub mod handle_table;
 pub mod process;
 pub mod ps_globals;
 pub mod psmgr;

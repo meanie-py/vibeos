@@ -296,10 +296,19 @@ unsafe fn IoMarkIrpPending(irp: PIRP) {
     (*stack).Control |= SL_PENDING_RETURNED;
 }
 
+// An atomic exchange, as the DDK's InterlockedExchangePointer is: the exchange is what decides
+// who owns an IRP's cancellation. IoCancelIrp claims the routine with it while a driver's
+// completer clears it with the same exchange on another CPU, and exactly one of them may
+// see the old value. A plain load-then-store let both see it (IoCancelIrp ran the cancel
+// routine of an IRP its driver was completing at the same time).
 unsafe fn IoSetCancelRoutine(irp: PIRP, routine: PDRIVER_CANCEL) -> PDRIVER_CANCEL {
-    let old: PDRIVER_CANCEL = core::mem::transmute((*irp).CancelRoutine);
-    (*irp).CancelRoutine = core::mem::transmute(routine);
-    old
+    let slot = core::sync::atomic::AtomicPtr::<()>::from_ptr(addr_of_mut!((*irp).CancelRoutine) as *mut *mut ());
+    let new = match routine {
+        Some(f) => f as *mut (),
+        None => null_mut(),
+    };
+    let old = slot.swap(new, core::sync::atomic::Ordering::SeqCst);
+    if old.is_null() { None } else { Some(core::mem::transmute(old)) }
 }
 
 unsafe fn IoAcquireCancelSpinLock(irql: *mut KIRQL) {
@@ -1356,8 +1365,16 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         return;
     }
     let tcb = &mut (*thread).Tcb as *mut _ as *mut ntkrnl_sys::ddk::_KTHREAD;
+    // Only the LIVE APC states. ApcStatePointer[1] is &SavedApcState whether or not the
+    // thread is attached, and after a detach SavedApcState keeps stale list heads pointing
+    // at APCs that were moved back into ApcState and have long since run and been freed.
+    // Walking both made this diagnostic itself fault on any thread that had ever attached
+    // (0xA/0x1E at the Flink load, after afd's socket close, under cancelstorm).
+    let live = if (*tcb).ApcStateIndex as u32 == 0 { 1 } else { 2 };
+    let pointers = (*tcb).ApcStatePointer;
+    let states = &pointers[..live];
     // The healthy case costs one read: no kernel APC queued to this thread.
-    let queued = (*tcb).ApcStatePointer.iter().any(|&st| {
+    let queued = states.iter().any(|&st| {
         !st.is_null() && (*st).ApcListHead[0].Flink != &raw mut (*st).ApcListHead[0]
     });
     if !queued {
@@ -1378,7 +1395,7 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     let mut handle: ntkrnl_sys::ddk::KLOCK_QUEUE_HANDLE = core::mem::zeroed();
     ntkrnl_sys::inline::ke::KiAcquireApcLockRaiseToDpc(tcb, &mut handle);
     let mut found: Option<(u8, u8)> = None; // (KernelApcInProgress, KernelApcPending)
-    'states: for state in (*tcb).ApcStatePointer {
+    'states: for &state in states {
         if state.is_null() {
             continue;
         }
@@ -1416,16 +1433,106 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     );
 }
 
+// IRPTRACE (tripwire): the life of an IRP address before the completion that raised 0x44.
+// The bugcheck names only the SECOND completer, and the first is usually the bug. IRPs come
+// from per-CPU lookaside lists, so one address carries many IRPs in turn: the ring records
+// each INIT (IoInitializeIrp, every allocation and IoReuseIrp) and FREE as well as each
+// COMPLETE, and the report prints them in order, so a second COMPLETE with no INIT between
+// it and the first is visible as such. Written only while armed.
+extern "C" {
+    static VibeIrpTraceArmed: u8;
+}
+extern "system" {
+    // Unwind-based, so it works where a frame-pointer walk does not: on x64 Windows LLVM sets
+    // the frame pointer into the middle of the frame, not at a saved-rbp chain.
+    fn RtlCaptureStackBackTrace(
+        FramesToSkip: ULONG,
+        FramesToCapture: ULONG,
+        BackTrace: *mut PVOID,
+        BackTraceHash: *mut ULONG,
+    ) -> USHORT;
+}
+const IRP_TRACE_LEN: usize = 4096;
+const IRP_TRACE_FRAMES: usize = 6;
+const IRP_EV_INIT: usize = 1;
+const IRP_EV_COMPLETE: usize = 2;
+const IRP_EV_FREE: usize = 3;
+#[derive(Clone, Copy)]
+struct IrpTraceRec {
+    kind: usize,
+    irp: usize,
+    thread: usize,
+    ret: [usize; IRP_TRACE_FRAMES],
+}
+static mut IRP_TRACE: [IrpTraceRec; IRP_TRACE_LEN] =
+    [IrpTraceRec { kind: 0, irp: 0, thread: 0, ret: [0; IRP_TRACE_FRAMES] }; IRP_TRACE_LEN];
+static IRP_TRACE_NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[inline(always)]
+fn irp_trace_armed() -> bool {
+    unsafe { core::ptr::read_volatile(core::ptr::addr_of!(VibeIrpTraceArmed)) != 0 }
+}
+
+#[inline(never)]
+unsafe fn irp_trace_record(kind: usize, irp: PIRP) {
+    let mut ret = [0usize; IRP_TRACE_FRAMES];
+    // Skip this frame; the first entry is then inside the traced I/O routine's caller chain.
+    RtlCaptureStackBackTrace(1, IRP_TRACE_FRAMES as ULONG, ret.as_mut_ptr() as *mut PVOID, null_mut());
+    let i = IRP_TRACE_NEXT.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % IRP_TRACE_LEN;
+    let rec = IrpTraceRec { kind, irp: irp as usize, thread: PsGetCurrentThread() as usize, ret };
+    core::ptr::write_volatile(core::ptr::addr_of_mut!(IRP_TRACE[i]), rec);
+}
+
+/// Before a 0x44: print every remembered event of `irp`'s address, oldest first. The last
+/// COMPLETE listed is the one raising the bugcheck.
+#[cold]
+unsafe fn irp_trace_report(irp: PIRP) {
+    extern "C" {
+        fn DbgPrint(format: *const u8, ...) -> u32;
+    }
+    let next = IRP_TRACE_NEXT.load(core::sync::atomic::Ordering::Relaxed);
+    let start = next.saturating_sub(IRP_TRACE_LEN);
+    let mut n = 0u32;
+    for k in start..next {
+        let rec = core::ptr::read_volatile(core::ptr::addr_of!(IRP_TRACE[k % IRP_TRACE_LEN]));
+        if rec.irp != irp as usize {
+            continue;
+        }
+        n += 1;
+        let what: &[u8] = match rec.kind {
+            IRP_EV_INIT => b"INIT    \0",
+            IRP_EV_COMPLETE => b"COMPLETE\0",
+            _ => b"FREE    \0",
+        };
+        DbgPrint(
+            b"[IRPTRACE] %p #%u %s thread %p at %p %p %p %p %p %p\n\0".as_ptr(),
+            irp, n, what.as_ptr(), rec.thread,
+            rec.ret[0], rec.ret[1], rec.ret[2], rec.ret[3], rec.ret[4], rec.ret[5],
+        );
+    }
+    let sl = IoGetCurrentIrpStackLocation(irp);
+    DbgPrint(
+        b"[IRPTRACE] %p: %u event(s) of the last %u; current stack major 0x%x\n\0".as_ptr(),
+        irp, n, (next - start) as u32, (*sl).MajorFunction as u32,
+    );
+}
+
 #[no_mangle]
 #[cfg(not(target_arch = "x86"))]
 pub unsafe extern "C" fn IofCompleteRequest(Irp: PIRP, PriorityBoost: CCHAR) {
     let Irp = opaque_ptr(Irp);
+    if irp_trace_armed() {
+        irp_trace_record(IRP_EV_COMPLETE, Irp);
+    }
     IofCompleteRequestInner(Irp, PriorityBoost);
 }
 #[no_mangle]
 #[cfg(target_arch = "x86")]
 pub unsafe extern "fastcall" fn IofCompleteRequest(Irp: PIRP, PriorityBoost: CCHAR) {
     let Irp = opaque_ptr(Irp);
+    if irp_trace_armed() {
+        irp_trace_record(IRP_EV_COMPLETE, Irp);
+    }
     IofCompleteRequestInner(Irp, PriorityBoost);
 }
 #[inline(always)]
@@ -1445,6 +1552,9 @@ unsafe fn IofCompleteRequestInner(Irp: PIRP, PriorityBoost: CCHAR) {
     let mut DataBuffer: PREPARSE_DATA_BUFFER = null_mut();
 
     if (*Irp).CurrentLocation > ((*Irp).StackCount + 1) as i8 {
+        if irp_trace_armed() {
+            irp_trace_report(Irp);
+        }
         KeBugCheckEx(MULTIPLE_IRP_COMPLETE_REQUESTS, Irp as usize, 0, 0, 0);
     }
 
@@ -1656,6 +1766,9 @@ pub unsafe extern "system" fn IoForwardIrpSynchronously(
 #[no_mangle]
 pub unsafe extern "system" fn IoFreeIrp(Irp: PIRP) {
     let Irp = opaque_ptr(Irp);
+    if irp_trace_armed() {
+        irp_trace_record(IRP_EV_FREE, Irp);
+    }
     let mut List: PNPAGED_LOOKASIDE_LIST;
     let mut ListType: PP_NPAGED_LOOKASIDE_NUMBER = _PP_NPAGED_LOOKASIDE_NUMBER_LookasideSmallIrpList;
     let Prcb: PKPRCB;
@@ -1781,6 +1894,9 @@ pub unsafe extern "system" fn IoGetTopLevelIrp() -> PIRP {
 #[no_mangle]
 pub unsafe extern "system" fn IoInitializeIrp(Irp: PIRP, PacketSize: USHORT, StackSize: CCHAR) {
     let Irp = opaque_ptr(Irp);
+    if irp_trace_armed() {
+        irp_trace_record(IRP_EV_INIT, Irp);
+    }
     core::ptr::write_bytes(Irp as *mut u8, 0, PacketSize as usize);
 
     (*Irp).Type = IO_TYPE_IRP as i16;

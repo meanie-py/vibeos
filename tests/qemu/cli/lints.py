@@ -130,6 +130,25 @@ def _lint_stage(
     )
 
 
+def _ruff_bin() -> str | None:
+    """ruff from the venv beside this interpreter (check-tooling's), or None."""
+    ruff = Path(sys.executable).parent / "ruff"
+    return str(ruff) if ruff.is_file() else None
+
+
+def _ruff_cmd(repo: Path) -> list[str]:
+    """The ruff stage's command for the legacy path; the native plugin (vibeos-lint
+    `ruff`) derives the same roots from tooling_checks.json and runs it in the gate."""
+    ruff = _ruff_bin()
+    plan_file = repo / "tools/vibeos-test/src/tooling_checks.json"
+    if ruff is None or not plan_file.is_file():
+        # No ruff, or no roots to lint, is coverage lost, not "nothing to do": fail loud.
+        return ["MISSING"]
+    plan = json.loads(plan_file.read_text())
+    tools = sorted(str(p.relative_to(repo)) for p in (repo / "tools").glob("*.py"))
+    return [ruff, "check", "--quiet", "--output-format=concise", *plan["_RUFF_ROOTS"], *tools]
+
+
 def source_lint_specs(repo: Path) -> list[tuple]:
     """(name, cmd, findings_from) for every source lint. Single source of truth
     shared by run_source_lints and write_baselines."""
@@ -154,6 +173,12 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             "stdout",
         ),
         ("py-syntax", [py, "-m", "compileall", "-q", "tests/qemu", "tools"], "both"),
+        # ruff here as well as in check-tooling, so a lint error in OUR python is caught
+        # by the check every lane runs before a merge request rather than at the
+        # integrator's gate. The same roots check-tooling uses (tools/vibeos-test's
+        # tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
+        # = strict: check-tooling keeps master clean.
+        ("ruff", _ruff_cmd(repo), "stdout"),
     ]
     # verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
     # (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
@@ -212,6 +237,19 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             if cgn.is_file()
             else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
             "stdout",
+        )
+    )
+    # The committed cell and boot-media manifests are derived from build-<arch>, and a local
+    # build never reads them, so a conversion committed without them gates green (the CRT
+    # five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
+    bi = repo / "tools" / "build-infra"
+    specs.append(
+        (
+            "generated_manifests_fresh",
+            ["bash", str(bi), "cell-manifest", "--check"]
+            if bi.is_file()
+            else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
+            "stderr",
         )
     )
     # Cargo supremacy: each PE module cmake still links. The baseline is the remainder, so
@@ -288,6 +326,14 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # dll/3rdparty/ otherwise joins the translation denominator with nobody noticing.
     vnd = repo / "tools" / "vendored.py"
     specs.append(("vendored_registry", [py, str(vnd)] if vnd.is_file() else ["MISSING"], "stdout"))
+    # Each vendor.yaml `patch:` must still reverse-apply to its tree (native Rust rule,
+    # tools/vibeos-lint/src/rules/vendor_patch_fresh.rs): an edit inside a patched region
+    # that never regenerated the patch (freetype afmodule.c via f10c6e53844).
+    specs.append(("vendor_patch_fresh", ["MISSING"], "stdout"))
+    # A locally defined Interlocked* / IoSetCancelRoutine whose body is a plain store (native
+    # Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
+    # IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
+    specs.append(("scan_interlocked_plain_store", ["MISSING"], "stdout"))
     # msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
     # copied — 514 numbers with no compiler check is the one shape where a single wrong
     # entry misclassifies exactly one character and nothing anywhere says so. This is the
@@ -1225,6 +1271,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # 4-aligned), or through an invented zeroed `SharedSystemTime` global (native Rust rule,
     # tools/vibeos-lint/src/rules/shared_system_time.rs). Armed usb/ksecdd bugchecked on it.
     specs.append(("scan_shared_system_time", ["MISSING"], "stdout"))
+    # A `static mut` LIST_ENTRY / SINGLE_LIST_ENTRY head mutated with no lock in the function
+    # or in any in-crate caller (native Rust rule, tools/vibeos-lint/src/rules/
+    # unlocked_static_list.rs): pnpmgr's unlocked PnP event queue, the arm64 SMP 0x19.
+    specs.append(("scan_unlocked_static_list", ["MISSING"], "stdout"))
     # An INF RegisterDlls entry naming a DLL some arch's install media does not carry (native
     # Rust rule, tools/vibeos-lint/src/rules/scan_inf_unbuilt_dlls.rs). Setup's LoadLibrary then
     # puts up a modal box and an unattended install hangs: syssetup.inf's uiautomationcore.dll
@@ -1608,6 +1658,14 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # (SepPerformTokenFiltering's restricting SIDs, freed by NtFilterToken: BUGCHECK 0x19).
     # Rust-only (tools/vibeos-lint); baseline is EMPTY.
     specs.append(("scan_shallow_sid_array_copy", ["MISSING"], "stdout"))
+    # A cppapp class whose Rust-side `__vtbl` sits at offset 0 ahead of a COM base's vptr:
+    # `CComPtr<X>` AddRefs/Releases through offset 0 (shlwapi's CMemPropertyBag: `__drop` on
+    # every fresh bag). Rust-only (tools/vibeos-lint); baseline is EMPTY.
+    specs.append(("scan_cpp_vtbl_ahead_of_com", ["MISSING"], "stdout"))
+    # `V_UI4!(..) as *const c_void`: a scalar VARIANT accessor's VALUE handed over where the C
+    # passed its address (shlwapi's CRegPropertyBag::Write, every DWORD write E_FAIL).
+    # Rust-only (tools/vibeos-lint); baseline is EMPTY.
+    specs.append(("scan_variant_scalar_as_ptr", ["MISSING"], "stdout"))
     # A `++`/`--` inside a CALL ARGUMENT whose effect a later operand of the same expression
     # observes. Rust has no `++`, so the translation must split it, and where the second
     # statement lands is the whole meaning — msvcrt's demangler hoisted one out of an `if`

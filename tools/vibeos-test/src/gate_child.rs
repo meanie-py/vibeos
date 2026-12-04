@@ -183,8 +183,17 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         "classification",
         if rc == 0 { "" } else { "FAIL" },
     );
+    let mut said = salient(&summary);
+    if !matches!(verdict, "OK" | "WARN") {
+        // The natural next command after a red lane is a re-run, and a plain one drops the
+        // lane's knobs: `--repeat 6` of an `--smp 2` 0x19 booted one vcpu and went green.
+        said = format!(
+            "{said}  repro: ./vibeos-cli smoke --arch {arch} --like {} --repeat 3",
+            root.display()
+        );
+    }
     Ok(
-        json!({"arch":arch,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":salient(&summary)}),
+        json!({"arch":arch,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":said}),
     )
 }
 /// Where the gate masters the arm64 FEX media, repo-relative. Plain `qemu/{boot,ramdisk}.img`
@@ -732,6 +741,28 @@ mod no_summary_tests {
         );
         assert_eq!(r["classification"], "LIFETIME_EXCEEDED");
         assert_eq!(r["retryable"], true);
+    }
+    #[test]
+    fn a_red_lane_names_its_like_repro_and_a_green_one_does_not() {
+        let lane = |verdict: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("smoke-amd64-bios-a1");
+            let run = root.join("20261204-095240-Qf9ow4-smoke-amd64-bios");
+            fs::create_dir_all(&run).unwrap();
+            fs::write(
+                run.join("summary.json"),
+                json!({"command":"smoke","verdict":verdict,"classification":"BUGCHECK","stages":[]})
+                    .to_string(),
+            )
+            .unwrap();
+            let a = json!({"root": root, "arch": "amd64-bios", "extra": [], "env": {}});
+            let r = smoke(Path::new("/repo"), &a, &mut Fake("")).unwrap();
+            (r["salient"].as_str().unwrap().to_owned(), root)
+        };
+        let (red, root) = lane("FAIL");
+        let want = format!("smoke --arch amd64-bios --like {} --repeat 3", root.display());
+        assert!(red.contains(&want), "{red}");
+        assert!(!lane("OK").0.contains("--like"));
     }
     #[test]
     fn otherwise_it_stays_smoke_no_summary() {

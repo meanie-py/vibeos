@@ -11,6 +11,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+ddk-macros-rust = { path = "../ddk-macros-rust" }
 strsafe-rust = { path = "../strsafe-rust" }
 # C-variadic entry points -> rust_varargs_shim.c (stable Rust cannot define one).
 varargs-rust = { path = "../varargs-rust" }

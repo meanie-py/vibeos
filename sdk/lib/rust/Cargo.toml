@@ -1,5 +1,15 @@
 [workspace]
 members = [
+    "skiplist_test-cargo",
+    "fdebug-cargo",
+    "audio_test-cargo",
+    "setuplib_probe-cargo",
+    "setuplib-cargo",
+    "msvcrt40-cargo",
+    "msvcrt20-cargo",
+    "crtdll-cargo",
+    "msvcrt-cargo",
+    "ucrtbase-cargo",
     "lfbbvid-cargo",
     "installfreeldr-cargo",
     "kernel32_vista-cargo",

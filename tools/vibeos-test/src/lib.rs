@@ -27,6 +27,7 @@ pub mod smoke;
 pub mod smoke_checks;
 pub mod smoke_evidence;
 pub mod smoke_fixtures;
+pub mod smoke_like;
 pub mod smoke_run;
 pub mod stress;
 pub mod verdict;
@@ -55,6 +56,8 @@ pub mod cli_controller;
 pub mod cli_front;
 pub mod cli_report;
 pub mod cli_run;
+pub mod cli_tooling;
+pub mod flake_report;
 pub mod tooling;
 
 pub mod gate_child;

@@ -22,6 +22,8 @@ const INPUTS: &[SourceSet] = &[
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(r"(?m)^\s*(?:@|\d+)\s+(?:stdcall|cdecl|varargs|thiscall|fastcall)\s+(?:-\S+[ \t]+)*([A-Za-z_]\w*)[ \t]*\([^)]*\)(?:[ \t]+(\S+))?[ \t]*(?:#.*)?$").unwrap()
 });
+static BODY_CRATES: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"\bBODY_CRATES((?:\s+[\w-]+)+)").unwrap());
 static COMMENTED: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(r"(?m)^\s*#\s*(?:\$\{\w+\}/)?([\w./-]+\.c(?:pp)?)\b").unwrap()
 });
@@ -128,6 +130,29 @@ fn audit(c: &Corpus, name: &str, ddir: &Path, crate_dir: &Path) -> Vec<(String, 
         .collect();
     let mut defined: BTreeSet<String> = BTreeSet::new();
     let mut rust_files = children(c, "lost-crates", &crate_dir.join("src"));
+    // A module's bodies can span several crates: shlwapi's C++ tail is shlwapi_shims-rust and
+    // shlwapi_autocomp-rust beside shlwapi-rust, all named in the cargo module's BODY_CRATES.
+    // Reading only `<name>-rust` reported every export the tail defines as LOST.
+    let crates_root = crate_dir.parent().unwrap_or(Path::new(""));
+    let mut extra: BTreeSet<String> = BTreeSet::new();
+    for cml in files
+        .iter()
+        .filter(|f| f.path.file_name().is_some_and(|n| n == "CMakeLists.txt"))
+    {
+        for m in BODY_CRATES.captures_iter(&cml.text) {
+            extra.extend(
+                m[1].split_whitespace()
+                    .take_while(|t| t.ends_with("-rust"))
+                    .map(str::to_owned),
+            );
+        }
+    }
+    for cr in extra {
+        let src = crates_root.join(&cr).join("src");
+        if src != crate_dir.join("src") {
+            rust_files.extend(children(c, "lost-crates", &src));
+        }
+    }
     rust_files.sort_by(|a, b| a.path.cmp(&b.path));
     for rf in rust_files {
         if rf.path.extension().is_some_and(|e| e == "rs") {
@@ -279,6 +304,41 @@ mod tests {
                 .map(|(p, t)| SourceFile::new(cr.join("src").join(p), (*t).into())),
         );
         (Corpus::new(root, fs), dll, cr)
+    }
+    #[test]
+    fn a_body_crate_named_in_cmake_counts() {
+        // shlwapi: the C++ tail's exports live in shlwapi_shims-rust, not shlwapi-rust.
+        let cm = "list(APPEND SOURCE\n# impl.cpp\n other.c)\nadd_cargo_module(m\n    BODY_CRATES m-rust m_shims-rust\n    KIND win32dll)";
+        let corpus = |shim: &str| {
+            let dll = PathBuf::from("dll/win32/m");
+            Corpus::new(
+                PathBuf::from("/fixture"),
+                vec![
+                    SourceFile::new(dll.join("m.spec"), "@ stdcall Gone()\n".into()),
+                    SourceFile::new(dll.join("CMakeLists.txt"), cm.into()),
+                    SourceFile::new(dll.join("impl.cpp"), "VOID\nGone(void)\n{\n}\n".into()),
+                    SourceFile::new(dll.join("other.c"), "int x;\n".into()),
+                    SourceFile::new(
+                        "sdk/lib/rust/m-rust/src/lib.rs".into(),
+                        "// nothing\n".into(),
+                    ),
+                    SourceFile::new(
+                        "sdk/lib/rust/m_shims-rust/src/m_shims/impl_cpp_h.rs".into(),
+                        shim.into(),
+                    ),
+                ],
+            )
+        };
+        let (d, r) = (
+            PathBuf::from("dll/win32/m"),
+            PathBuf::from("sdk/lib/rust/m-rust"),
+        );
+        assert_eq!(
+            audit(&corpus("// nothing\n"), "m", &d, &r),
+            vec![("Gone".into(), "impl.cpp".into())]
+        );
+        let shim = "#[no_mangle]\npub unsafe extern \"system\" fn Gone() {}\n";
+        assert!(audit(&corpus(shim), "m", &d, &r).is_empty());
     }
     #[test]
     fn genuine_drop_and_forwarder() {

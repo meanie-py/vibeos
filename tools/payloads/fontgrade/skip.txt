@@ -1,0 +1,1 @@
+# fontgrade skips nothing: a before/after diff wants every subtest on both sides.
