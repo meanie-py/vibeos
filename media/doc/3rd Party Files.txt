@@ -105,15 +105,6 @@ License: GPL-2.0-or-later (https://spdx.org/licenses/GPL-2.0-or-later.html)
 URL: https://web.archive.org/web/20210516213924/http://www.ext2fsd.com
 URL: https://sourceforge.net/projects/ext2fsd
 
-Title: NFSv4.1 Client for Windows
-Path: base/services/nfsd
-Path: dll/3rdparty/libtirpc
-Path: dll/np/nfs
-Path: drivers/filesystems/nfs
-Used Version: ??? (Imported on 2017.06.18-19: 4008c7e (r75096), 42e5eee (r75105) and f445db2 (r75114))
-License: LGPL-2.1-or-later (https://spdx.org/licenses/LGPL-2.1-or-later.html)
-URL: http://www.citi.umich.edu/projects/nfsv4/windows/readme.html
-
 Title: Microsoft fastfat File System Driver
 Path: drivers/filesystems/fastfat
 Used Version: git commit 16022c5
