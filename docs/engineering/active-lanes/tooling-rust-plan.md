@@ -308,14 +308,21 @@ reserved `vibeos-cli: exit=N` last line.
   BATCH, NOT LANDED, UNKNOWN COMMIT) were byte-identical to Python's, exit codes
   included. Native `--json` prints keys sorted; the content was identical.
 - How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
-  takes no maintenance lock yet) and its body must be native already. Remaining
-  candidates: `ps` (still the Python `qemu/ps` script plus the Windows-orphan listing)
-  and `kill`. Each needs its Python remainder surveyed first.
+  takes no maintenance lock yet) and its body must be native already. The one left in
+  that set is `kill`, which signals processes, so its port needs the most care.
+- `ps` is fourth, and a real port: the `qemu/ps` script plus killvm's Windows-orphan
+  listing. On a fixture lock dir (live VM, dead owner, overdue, malformed and dead-pid
+  locks, a held slot) its table and JSON matched the script's, ages aside. Two
+  deliberate differences:
+  - A ZOMBIE QEMU is no longer listed as running. killvm's `_pid_alive` had this fix;
+    `qemu/ps`, which the listing actually used, never did.
+  - `VIBEOS_QEMU_LOCK_DIR` is honoured, as killvm already did; `qemu/ps` hardcoded the dir.
+  `qemu/ps` itself stays for direct callers.
 - Still on Python: the maintenance activity lock and disk admission. A locked command
   can't move until the door takes those natively, along with the retention interlock
   noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it (likewise `diskspace.command` and `land.cmd_land_status`). Delete them when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status` and `__main__._ps`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and

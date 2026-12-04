@@ -19,7 +19,7 @@ use vibeos_build::{
 };
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
-pub const NATIVE: &[&str] = &["host-status", "disk-status", "land-status"];
+pub const NATIVE: &[&str] = &["host-status", "disk-status", "land-status", "ps"];
 
 const POLICY_NAME: &str = "build-policy.json";
 const EXAMPLE_NAME: &str = "build-policy.example.json";
@@ -442,6 +442,332 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     Ok(0)
 }
 
+/// Whether `pid` is a process that is still RUNNING. A zombie is not: `kill(pid, 0)`
+/// succeeds on one, and `qemu/ps` used exactly that, so an exited QEMU was listed live
+/// with a growing AGE and an exited owner read as present (killvm's predicate had the
+/// zombie check; the listing never got it). EPERM means it exists under another uid.
+fn pid_running(pid: i64) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if pid <= 0 {
+        return false;
+    }
+    let zombie = fs::read_to_string(format!("/proc/{pid}/status")).is_ok_and(|s| {
+        s.lines()
+            .find_map(|l| l.strip_prefix("State:"))
+            .is_some_and(|st| st.split_whitespace().next() == Some("Z"))
+    });
+    if zombie {
+        return false;
+    }
+    let sent = unsafe { libc::kill(pid, 0) } == 0;
+    sent || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Seconds `pid` has been alive (`ps -o etimes`), from its start tick and the uptime.
+fn proc_age_s(pid: i64) -> Option<i64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // Field 22 (starttime), counted after the parenthesised comm, which may hold spaces.
+    let start: f64 = stat
+        .rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()?;
+    let uptime: f64 = fs::read_to_string("/proc/uptime")
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+    (hz > 0.0).then(|| (uptime - start / hz) as i64)
+}
+
+fn human(s: i64) -> String {
+    let (neg, s) = if s < 0 { ("-", -s) } else { ("", s) };
+    if s >= 3600 {
+        format!("{neg}{}h{:02}m", s / 3600, (s % 3600) / 60)
+    } else if s >= 60 {
+        format!("{neg}{}m{:02}s", s / 60, s % 60)
+    } else {
+        format!("{neg}{s}s")
+    }
+}
+
+fn qemu_lock_dir(env: &Environment) -> PathBuf {
+    env.get("VIBEOS_QEMU_LOCK_DIR")
+        .map_or("/tmp/vibeos-qemu-locks".into(), PathBuf::from)
+}
+
+/// Slot files whose flock is held: the authoritative concurrency count.
+fn slots_in_use(lock_dir: &Path) -> usize {
+    use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
+    let Ok(rd) = fs::read_dir(lock_dir.join("slots")) else {
+        return 0;
+    };
+    rd.filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("slot-"))
+        .filter(|e| {
+            fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .mode(0o644)
+                .open(e.path())
+                .is_ok_and(|f| unsafe {
+                    libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0
+                })
+        })
+        .count()
+}
+
+fn lock_manifests(lock_dir: &Path) -> Vec<std::result::Result<Value, ()>> {
+    let mut paths: Vec<PathBuf> = fs::read_dir(lock_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    paths.sort();
+    paths
+        .iter()
+        .map(|p| {
+            fs::read_to_string(p)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .filter(Value::is_object)
+                .ok_or(())
+        })
+        .collect()
+}
+
+/// Running VMs from the lockfiles both launchers drop, across every worktree; a lockfile
+/// whose QEMU is gone is counted as stale (the reaper purges it), never listed.
+fn gather_vms(lock_dir: &Path) -> (Vec<Value>, usize) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let (mut vms, mut stale) = (Vec::new(), 0);
+    for info in lock_manifests(lock_dir) {
+        let Ok(info) = info else {
+            stale += 1;
+            continue;
+        };
+        let qpid = info["qemu_pid"].as_i64().unwrap_or(0);
+        let is_qemu =
+            fs::read_to_string(format!("/proc/{qpid}/comm")).is_ok_and(|c| c.contains("qemu"));
+        if qpid == 0 || !pid_running(qpid) || !is_qemu {
+            stale += 1;
+            continue;
+        }
+        let lpid = info["launcher_pid"].as_i64().unwrap_or(0);
+        let mut source = info["source"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("smoke");
+        if source == "qemu/start.sh" {
+            source = "start";
+        }
+        let watch = match info["live_log"].as_str().filter(|s| !s.is_empty()) {
+            Some(w) => w.to_owned(),
+            None if source == "smoke" => format!(
+                "qemu/{}_smoke_live.log",
+                info["arch"].as_str().unwrap_or("?")
+            ),
+            None => match info["run_id"].as_str().filter(|s| !s.is_empty()) {
+                Some(id) => format!("tail.sh {id}"),
+                None => "-".into(),
+            },
+        };
+        let deadline = &info["deadline"];
+        let ttl = deadline
+            .as_f64()
+            .filter(|d| *d != 0.0)
+            .map(|d| d as i64 - now);
+        vms.push(json!({
+            "qemu_pid": qpid,
+            "launcher_pid": info["launcher_pid"],
+            "owner_alive": lpid != 0 && pid_running(lpid),
+            "arch": info["arch"].as_str().filter(|s| !s.is_empty()).unwrap_or("?"),
+            "source": source,
+            "run_id": info["run_id"],
+            "deadline": deadline,
+            "ttl_s": ttl,
+            "slot": info["slot"],
+            "age_s": proc_age_s(qpid),
+            "watch": watch,
+        }));
+    }
+    (vms, stale)
+}
+
+/// The windows-host `-name <uid>` tag from a recorded argv (list or string), if any.
+fn win_uid_of(info: &Value) -> String {
+    let tokens: Vec<String> = match &info["cmd"] {
+        Value::String(s) => s.split_whitespace().map(str::to_owned).collect(),
+        Value::Array(a) => a.iter().map(py_str).collect(),
+        _ => Vec::new(),
+    };
+    for (i, tok) in tokens.iter().enumerate() {
+        if tok == "-name" && i + 1 < tokens.len() {
+            return tokens[i + 1].clone();
+        }
+        if let Some(uid) = tok.strip_prefix("-name=").filter(|u| !u.is_empty()) {
+            return uid.to_owned();
+        }
+    }
+    String::new()
+}
+
+/// Windows-side QEMUs no lockfile accounts for, whose launcher is gone: they exist because
+/// a stop() dropped the lock without confirming the kill, and burn a core each. Only the
+/// harness's own `vibeos-<launcher pid>-<port>` tag qualifies, and only when that launcher
+/// is dead and no lock with a live owner names the uid (a kept --attach-on-fail VM is
+/// re-locked under its debugging session). `(orphans, error)`: when PowerShell cannot
+/// answer, say so instead of reporting none.
+fn untracked_windows(lock_dir: &Path) -> (Vec<Value>, String) {
+    let on_path = std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("powershell.exe").is_file()));
+    if !on_path {
+        return (Vec::new(), String::new());
+    }
+    let procs = match crate::backend::windows_qemus() {
+        Ok(Value::Array(p)) => p,
+        Ok(_) => Vec::new(),
+        Err(e) => {
+            let first: String = e
+                .message
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect();
+            return (Vec::new(), format!("could not list Windows QEMUs: {first}"));
+        }
+    };
+    let owned: std::collections::BTreeSet<String> = lock_manifests(lock_dir)
+        .into_iter()
+        .flatten()
+        .filter(|i| i["qemu_pid"].is_i64() && i["launcher_pid"].as_i64().is_some_and(pid_running))
+        .map(|i| win_uid_of(&i))
+        .collect();
+    let tag = fancy_regex::Regex::new(r"(?:^|\s)-name\s+(vibeos-(\d+)-\d+)(?=\s|$)")
+        .expect("static regex");
+    let mut out = Vec::new();
+    for p in procs {
+        let cmd = py_str(&p["cmd"]);
+        let Ok(Some(m)) = tag.captures(&cmd) else {
+            continue;
+        };
+        let uid = m[1].to_owned();
+        let launcher: i64 = m[2].parse().unwrap_or(0);
+        if owned.contains(&uid) || pid_running(launcher) {
+            continue;
+        }
+        let image = py_str(&p["name"]);
+        let arch = image
+            .strip_prefix("qemu-system-")
+            .unwrap_or(&image)
+            .strip_suffix(".exe")
+            .unwrap_or(image.strip_prefix("qemu-system-").unwrap_or(&image));
+        out.push(json!({
+            "qemu_pid": null,
+            "win_pid": p["pid"],
+            "launcher_pid": launcher,
+            "owner_alive": false,
+            "arch": if arch.is_empty() { "?" } else { arch },
+            "created": p["created"],
+            "cmd": ["-name", uid],
+            "untracked": true,
+        }));
+    }
+    (out, String::new())
+}
+
+/// `vibeos-cli ps`: every tracked QEMU across all worktrees, the slot count, and the
+/// Windows-side QEMUs no lockfile accounts for.
+fn ps(env: &Environment, args: &Value) -> Result<u8> {
+    let lock_dir = qemu_lock_dir(env);
+    let (vms, stale) = gather_vms(&lock_dir);
+    let used = slots_in_use(&lock_dir);
+    let total = env_int(env, "VIBEOS_QEMU_MAX_CONCURRENT", 16)?;
+    let (orphans, err) = untracked_windows(&lock_dir);
+    if args["json"] == true {
+        let mut report = json!({
+            "running": vms.len(),
+            "stale_locks": stale,
+            "slots": {"used": used, "total": total},
+            "vms": vms,
+            "untracked_windows": orphans,
+        });
+        if !err.is_empty() {
+            report["untracked_windows_error"] = json!(err);
+        }
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(0);
+    }
+    if vms.is_empty() {
+        println!("no QEMUs running");
+    } else {
+        println!(
+            "{:<7} {:<6} {:<7} {:<12} {:<8} {:<9} {:<5} WATCH",
+            "ARCH", "SRC", "QPID", "OWNER", "AGE", "TTL", "SLOT"
+        );
+        for v in &vms {
+            let owner = format!(
+                "{}{}",
+                py_str(&v["launcher_pid"]),
+                if v["owner_alive"] == true { "" } else { "!" }
+            );
+            let age = v["age_s"].as_i64().map_or("?".into(), human);
+            let ttl = match v["ttl_s"].as_i64() {
+                Some(t) if t < 0 => "OVERDUE".into(),
+                Some(t) => human(t),
+                None => "-".into(),
+            };
+            let slot = if v["slot"].is_null() {
+                "-".into()
+            } else {
+                py_str(&v["slot"])
+            };
+            println!(
+                "{:<7} {:<6} {:<7} {owner:<12} {age:<8} {ttl:<9} {slot:<5} {}",
+                py_str(&v["arch"]),
+                py_str(&v["source"]),
+                py_str(&v["qemu_pid"]),
+                py_str(&v["watch"])
+            );
+        }
+    }
+    let mut line = format!("slots: {used}/{total} in use");
+    if stale > 0 {
+        line += &format!("   ({stale} stale lock(s) — run reap.sh)");
+    }
+    println!("{line}");
+    if !err.is_empty() {
+        println!("untracked Windows QEMUs: UNKNOWN ({err})");
+    } else if !orphans.is_empty() {
+        println!(
+            "untracked Windows QEMUs (no lockfile, launcher gone): {}",
+            orphans.len()
+        );
+        for o in &orphans {
+            println!(
+                "  win_pid={:<7} {:<8} since {}  {}",
+                py_str(&o["win_pid"]),
+                py_str(&o["arch"]),
+                py_str(&o["created"]),
+                win_uid_of(o)
+            );
+        }
+        println!("  stop them: vibeos-cli kill --stale");
+    }
+    Ok(0)
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -467,6 +793,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
+        "ps" => ps(&env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
         ))),
@@ -551,6 +878,44 @@ mod tests {
             fs::read_to_string(policy.path().join(POLICY_NAME)).unwrap(),
             "custom"
         );
+    }
+
+    #[test]
+    fn ages_and_ttls_render_as_the_old_table_did() {
+        assert_eq!(human(5), "5s");
+        assert_eq!(human(65), "1m05s");
+        assert_eq!(human(3_725), "1h02m");
+        assert_eq!(human(-90), "-1m30s");
+    }
+
+    #[test]
+    fn the_windows_uid_comes_from_either_argv_form() {
+        assert_eq!(
+            win_uid_of(&json!({"cmd": ["qemu", "-name", "vibeos-1-2"]})),
+            "vibeos-1-2"
+        );
+        assert_eq!(
+            win_uid_of(&json!({"cmd": "qemu -name=vibeos-3-4 -m 1G"})),
+            "vibeos-3-4"
+        );
+        assert_eq!(win_uid_of(&json!({"cmd": ["qemu", "-name"]})), "");
+    }
+
+    #[test]
+    fn a_zombie_is_not_running() {
+        let child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id() as i64;
+        // Exited but unreaped: still in the process table, `kill(pid, 0)` succeeds.
+        while !fs::read_to_string(format!("/proc/{pid}/status"))
+            .unwrap()
+            .contains("State:\tZ")
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(unsafe { libc::kill(pid as i32, 0) }, 0);
+        assert!(!pid_running(pid));
+        drop(child);
+        assert!(pid_running(std::process::id() as i64));
     }
 
     #[test]
