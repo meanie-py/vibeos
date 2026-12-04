@@ -19,7 +19,7 @@ use vibeos_build::{
 };
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
-pub const NATIVE: &[&str] = &["host-status", "disk-status", "land-status", "ps"];
+pub const NATIVE: &[&str] = &["host-status", "disk-status", "land-status", "ps", "kill"];
 
 const POLICY_NAME: &str = "build-policy.json";
 const EXAMPLE_NAME: &str = "build-policy.example.json";
@@ -768,6 +768,345 @@ fn ps(env: &Environment, args: &Value) -> Result<u8> {
     Ok(0)
 }
 
+/// Every ancestor of this process, up to init. Killing one of these is the
+/// self-immolation the never-broad-kill rule exists to prevent.
+fn own_ancestors() -> std::collections::BTreeSet<i64> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut cur = std::process::id() as i64;
+    while cur > 1 && out.len() < 64 && out.insert(cur) {
+        cur = fs::read_to_string(format!("/proc/{cur}/stat"))
+            .ok()
+            .and_then(|s| {
+                s.rsplit_once(')')?
+                    .1
+                    .split_whitespace()
+                    .nth(1)?
+                    .parse()
+                    .ok()
+            })
+            .unwrap_or(0);
+    }
+    out
+}
+
+/// Live QEMU manifests: every lock with an integer qemu pid, marked alive/owner_alive.
+fn running_vms(lock_dir: &Path) -> Vec<Value> {
+    lock_manifests(lock_dir)
+        .into_iter()
+        .flatten()
+        .filter(|i| i["qemu_pid"].is_i64())
+        .map(|mut i| {
+            i["alive"] = json!(pid_running(i["qemu_pid"].as_i64().unwrap_or(0)));
+            let owner = i["launcher_pid"].as_i64().is_some_and(pid_running);
+            i["owner_alive"] = json!(owner);
+            i
+        })
+        .collect()
+}
+
+/// Resolve the selector to a concrete VM list, by pid or by STATE, never by pattern.
+fn select_vms(vms: &[Value], args: &Value) -> (Vec<Value>, String) {
+    let pick = |f: &dyn Fn(&Value) -> bool| vms.iter().filter(|v| f(v)).cloned().collect();
+    let mut pids: Vec<i64> = args["pids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+    if !pids.is_empty() {
+        pids.sort();
+        pids.dedup();
+        let shown = pids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        return (
+            pick(&|v| v["qemu_pid"].as_i64().is_some_and(|p| pids.contains(&p))),
+            format!("pid(s) [{shown}]"),
+        );
+    }
+    if args["stale"] == true {
+        return (
+            pick(&|v| v["owner_alive"] != true),
+            "orphans (owner process gone)".into(),
+        );
+    }
+    if args["overdue"] == true {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
+        return (
+            pick(&|v| v["deadline"].as_f64().is_some_and(|d| d != 0.0 && now > d)),
+            "past deadline".into(),
+        );
+    }
+    if let Some(a) = args["arch"].as_str() {
+        return (
+            pick(&|v| py_str(&v["arch"]).starts_with(a)),
+            format!("arch {a}"),
+        );
+    }
+    if args["all"] == true {
+        return (vms.to_vec(), "ALL running QEMUs".into());
+    }
+    (Vec::new(), String::new())
+}
+
+/// The process is gone from the table, or a zombie awaiting its parent's reap.
+enum Gone {
+    No,
+    Exited,
+    Zombie,
+}
+
+fn gone(pid: i32) -> Gone {
+    if unsafe { libc::kill(pid, 0) } != 0
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    {
+        return Gone::Exited;
+    }
+    if !pid_running(pid as i64) {
+        return Gone::Zombie;
+    }
+    Gone::No
+}
+
+/// Poll ~5s for `pid` to leave; `None` while it is still there.
+fn await_exit(pid: i32) -> Option<Gone> {
+    for _ in 0..25 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        match gone(pid) {
+            Gone::No => {}
+            g => return Some(g),
+        }
+    }
+    None
+}
+
+/// Stop one VM the precise way for its backend; a one-line outcome.
+fn kill_one(info: &Value, dry_run: bool) -> String {
+    let qpid = info["qemu_pid"].as_i64().unwrap_or(0) as i32;
+    let uid = win_uid_of(info);
+    let what = format!(
+        "qemu_pid={} arch={}",
+        py_str(&info["qemu_pid"]),
+        info.get("arch").map_or("?".into(), py_str)
+    );
+    if dry_run {
+        let how = if uid.is_empty() {
+            " via SIGTERM".into()
+        } else {
+            format!(" via uid {uid}")
+        };
+        return format!("would kill {what}{how}");
+    }
+    if !uid.is_empty() {
+        // windows-host: the uid tag is the only precise handle (the Linux-side pid is the
+        // interop shim, not qemu.exe). The reaper keeps a VM's lock when this says FAILED or
+        // STILL ALIVE, so it must never say "killed" without having looked.
+        return match crate::backend::kill_by_uid(&uid) {
+            Ok(Some(0)) => format!("killed {what} (uid {uid})"),
+            Ok(Some(left)) => {
+                format!("STILL ALIVE {what}: {left} process(es) with uid {uid} after Stop-Process")
+            }
+            _ => format!("FAILED {what}: PowerShell could not confirm uid {uid} is gone"),
+        };
+    }
+    let signal = |sig| {
+        if unsafe { libc::kill(qpid, sig) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    };
+    // SIGTERM is a REQUEST, and a QEMU can decline it: one under -icount with a wedged
+    // replay survived two kills 29 minutes apart, each reported as success. So confirm,
+    // and escalate to SIGKILL if it declines.
+    match signal(libc::SIGTERM) {
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return format!("already gone {what}"),
+        Err(e) => return format!("FAILED {what}: {e}"),
+        Ok(()) => {}
+    }
+    match await_exit(qpid) {
+        Some(Gone::Zombie) => {
+            return format!("SIGTERM {what} (exited; awaiting reap by its parent)")
+        }
+        Some(_) => return format!("SIGTERM {what}"),
+        None => {}
+    }
+    match signal(libc::SIGKILL) {
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return format!("SIGTERM {what}"),
+        Err(e) => return format!("SIGTERM ignored, SIGKILL FAILED {what}: {e}"),
+        Ok(()) => {}
+    }
+    match await_exit(qpid) {
+        Some(Gone::Zombie) => {
+            format!("SIGKILL {what} (declined SIGTERM; awaiting reap by its parent)")
+        }
+        Some(_) => format!("SIGKILL {what} (declined SIGTERM)"),
+        None if !pid_running(qpid as i64) => {
+            format!("SIGKILL {what} (exited; awaiting reap by its parent)")
+        }
+        None => format!("STILL ALIVE after SIGTERM+SIGKILL {what} — unkillable (D state?)"),
+    }
+}
+
+/// `vibeos-cli kill`: stop a QEMU SAFELY. Two invariants are enforced here, not asked for:
+/// selection is never by pattern (pid, arch or a state only), and a target that is one of
+/// OUR OWN ancestors is refused — killing the tree you run inside is the real failure.
+fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use crate::cli_run::{Run, Stage};
+    let arch = args["arch"]
+        .as_str()
+        .filter(|a| !a.is_empty())
+        .unwrap_or("vms");
+    let mut run = Run::new("kill", arch)?;
+    let lock_dir = qemu_lock_dir(env);
+    let mut vms: Vec<Value> = running_vms(&lock_dir)
+        .into_iter()
+        .filter(|v| v["alive"] == true)
+        .collect();
+    let pids: Vec<String> = args["pids"]
+        .as_array()
+        .map(|a| a.iter().map(py_str).collect())
+        .unwrap_or_default();
+    if args["stale"] == true {
+        // The lock registry cannot see a qemu.exe whose lock was dropped without a confirmed
+        // kill, so --stale also asks Windows. Not being able to ask is a failure: "no
+        // orphans" would be a claim about processes nobody looked at.
+        let (orphans, err) = untracked_windows(&lock_dir);
+        vms.extend(orphans);
+        if !err.is_empty() {
+            run.add(Stage::new("windows", "fail", err));
+        }
+    }
+    if vms.is_empty() {
+        // "No QEMUs running" answers a sweep, and is WRONG for "kill these pids".
+        if !pids.is_empty() {
+            run.add(
+                Stage::new(
+                    "select",
+                    "fail",
+                    format!(
+                        "no tracked QEMUs at all; pid(s) {} were NOT killed",
+                        pids.join(", ")
+                    ),
+                )
+                .salient(vec![
+                    "a QEMU started outside qemu/start.sh or tests/qemu/vm.py has no lockfile \
+                     and is invisible here"
+                        .into(),
+                    "confirm it is yours, then stop it by pid directly".into(),
+                ]),
+            );
+        } else {
+            run.add(Stage::new("select", "ok", "no QEMUs running"));
+        }
+        return run.finalize(repo);
+    }
+    let (chosen, how) = select_vms(&vms, args);
+    if how.is_empty() {
+        run.add(
+            Stage::new(
+                "select",
+                "fail",
+                "no selector — pass pids, --arch, --stale, --overdue, or --all",
+            )
+            .salient(vec![
+                "refusing to guess which VM you meant; `vibeos-cli ps` lists them".into(),
+            ]),
+        );
+        return run.finalize(repo);
+    }
+    if chosen.is_empty() {
+        // A SWEEP matching nothing is success; explicit PIDS matching nothing is not — an
+        // untracked QEMU reported OK twice, 29 minutes apart, while it held 94% of a core.
+        if !pids.is_empty() {
+            run.add(
+                Stage::new(
+                    "select",
+                    "fail",
+                    format!("no tracked VM for pid(s) {}", pids.join(", ")),
+                )
+                .salient(vec![
+                    "these pids are not in the QEMU lockfile registry, so nothing was \
+                     signalled — they were NOT killed"
+                        .into(),
+                    "a QEMU started outside qemu/start.sh or tests/qemu/vm.py is not \
+                     tracked; stop it by pid yourself after confirming it is yours"
+                        .into(),
+                    "`vibeos-cli ps` lists exactly what this command can see".into(),
+                ]),
+            );
+        } else {
+            run.add(Stage::new("select", "ok", format!("nothing matched {how}")));
+        }
+        return run.finalize(repo);
+    }
+    // THE guard: never kill a process we are running inside.
+    let mine = own_ancestors();
+    let ours = |v: &Value| {
+        [&v["qemu_pid"], &v["launcher_pid"]]
+            .iter()
+            .any(|p| p.as_i64().is_some_and(|p| mine.contains(&p)))
+    };
+    let suicidal: Vec<&Value> = chosen.iter().filter(|v| ours(v)).collect();
+    if !suicidal.is_empty() {
+        run.classification = "SELF_KILL_REFUSED".into();
+        let lines = suicidal
+            .iter()
+            .map(|v| {
+                format!(
+                    "qemu_pid={} launcher_pid={} is in this process's ancestry; killing it \
+                     would take out this agent",
+                    py_str(&v["qemu_pid"]),
+                    py_str(&v["launcher_pid"])
+                )
+            })
+            .collect();
+        run.add(
+            Stage::new(
+                "guard",
+                "fail",
+                format!(
+                    "{} target(s) are OUR OWN ancestors — refusing",
+                    suicidal.len()
+                ),
+            )
+            .salient(lines),
+        );
+        return run.finalize(repo);
+    }
+    let dry = args["dry_run"] == true;
+    let outcomes: Vec<String> = chosen.iter().map(|v| kill_one(v, dry)).collect();
+    for line in &outcomes {
+        println!("{line}");
+    }
+    let bad = |o: &String| {
+        o.starts_with("FAILED") || o.starts_with("STILL ALIVE") || o.contains("SIGKILL FAILED")
+    };
+    let mut salient: Vec<String> = outcomes.iter().filter(|o| bad(o)).cloned().collect();
+    let unconfirmed = !salient.is_empty();
+    salient.extend(outcomes.iter().filter(|o| !bad(o)).cloned());
+    salient.truncate(5);
+    run.add(
+        Stage::new(
+            "kill",
+            if unconfirmed { "fail" } else { "ok" },
+            format!(
+                "{} {} VM(s) — {how}",
+                if dry { "would stop" } else { "stopped" },
+                chosen.len()
+            ),
+        )
+        .salient(salient),
+    );
+    run.extra["killed"] = json!(chosen
+        .iter()
+        .map(|v| v["qemu_pid"].clone())
+        .collect::<Vec<_>>());
+    run.finalize(repo)
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -794,6 +1133,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
         "ps" => ps(&env, args),
+        "kill" => kill(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
         ))),

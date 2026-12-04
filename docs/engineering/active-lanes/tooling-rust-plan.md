@@ -308,8 +308,17 @@ reserved `vibeos-cli: exit=N` last line.
   BATCH, NOT LANDED, UNKNOWN COMMIT) were byte-identical to Python's, exit codes
   included. Native `--json` prints keys sorted; the content was identical.
 - How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
-  takes no maintenance lock yet) and its body must be native already. The one left in
-  that set is `kill`, which signals processes, so its port needs the most care.
+  takes no maintenance lock yet) and its body must be native already. That set is now
+  exhausted: `prune` is the only UNLOCKED command left, and it is a cleanup. The next
+  step is the maintenance activity lock and disk admission in the native door, which
+  opens up the locked commands.
+- `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
+  dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
+  `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
+  scenarios against fixture lock dirs: no selector, untracked pid, --all, --arch,
+  --overdue, the self-kill guard, SIGTERM, and a QEMU that ignores SIGTERM (SIGKILL
+  escalation). Both implementations produced the same summary.json stages, outcomes and
+  surviving processes.
 - `ps` is fourth, and a real port: the `qemu/ps` script plus killvm's Windows-orphan
   listing. On a fixture lock dir (live VM, dead owner, overdue, malformed and dead-pid
   locks, a held slot) its table and JSON matched the script's, ages aside. Two
@@ -322,7 +331,7 @@ reserved `vibeos-cli: exit=N` last line.
   can't move until the door takes those natively, along with the retention interlock
   noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it (likewise `diskspace.command`, `land.cmd_land_status` and `__main__._ps`). Delete them when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps` and `killvm.cmd_kill`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and
