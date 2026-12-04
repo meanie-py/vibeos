@@ -621,6 +621,8 @@ pub struct Linker {
     extra_link_args: Vec<String>,
     /// See [`Linker::shell_less`].
     shell_less: bool,
+    /// See [`Linker::strict`].
+    strict: bool,
     /// The bin this link builds, when the package has several (see `for_bin`).
     bin: Option<String>,
 }
@@ -692,6 +694,7 @@ impl Linker {
             ks_includes: Default::default(),
             extra_link_args: Vec::new(),
             shell_less: false,
+            strict: false,
             bin: None,
         }
     }
@@ -726,6 +729,17 @@ impl Linker {
     /// fails the link if it finds none, so a change in rustc's link line is loud.
     pub fn shell_less(mut self) -> Self {
         self.shell_less = true;
+        self
+    }
+
+    /// cmake's `link_strict()` (gcc.cmake): link with no `--allow-multiple-definition`, so
+    /// lld rejects ANY duplicate symbol, toolchain runtime included, and without clang's
+    /// `libclang_rt.builtins` (the Rust graph's whole-archived compiler_builtins defines
+    /// those intrinsics too, and lld would fetch the clang copy whenever a member
+    /// referencing one is parsed before the member defining it). For a module that is one
+    /// Rust graph: the CRT DLLs (msvcrt, ucrtbase and the legacy three).
+    pub fn strict(mut self) -> Self {
+        self.strict = true;
         self
     }
 
@@ -1769,7 +1783,9 @@ impl Linker {
             "lib/clang/19/lib/windows/libclang_rt.builtins-{}.a",
             self.arch.clang_rt
         ));
-        link_arg!(self, "{}", clang_rt.display());
+        if !self.strict {
+            link_arg!(self, "{}", clang_rt.display());
+        }
 
         // ---- BUILTIN-TARGET CRT NEUTRALISATION (stable-toolchain Axis B) ----
         // On a builtin triple the target spec carries the user-mode mingw CRT
@@ -1873,7 +1889,8 @@ impl Linker {
             "-Wl,--minor-image-version,01",
             "-Wl,--major-os-version,5",
             "-Wl,--minor-os-version,01",
-            "-Wl,--allow-multiple-definition",
+            // Absent from a strict link (Linker::strict): the empty arg is skipped below.
+            if self.strict { "" } else { "-Wl,--allow-multiple-definition" },
             // Reproducible builds (deterministic-builds-plan.md rung 2): the gnu
             // ld.lld driver defaults to --insert-timestamp, stamping the PE
             // header with wall-clock time → every rebuild diverges, defeating
@@ -1881,7 +1898,9 @@ impl Linker {
             // builds. Verify with `vibeos-cli repro report <pe>` (→ 0).
             "-Wl,--no-insert-timestamp",
         ] {
-            link_arg!(self, "{f}");
+            if !f.is_empty() {
+                link_arg!(self, "{f}");
+            }
         }
         // Ship/disk strip (release-strip opt-out for `[profile.release] debug=1`):
         // debug=1 (arm64 line-table symbolication) embeds DWARF in every linked PE

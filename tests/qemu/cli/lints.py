@@ -129,6 +129,15 @@ def _lint_stage(
     )
 
 
+def _ruff_cmd(repo: Path) -> list[str]:
+    ruff = Path(sys.executable).parent / "ruff"
+    if not ruff.is_file():
+        return ["MISSING"]
+    plan = json.loads((repo / "tools/vibeos-test/src/tooling_checks.json").read_text())
+    tools = sorted(str(p.relative_to(repo)) for p in (repo / "tools").glob("*.py"))
+    return [str(ruff), "check", "--quiet", "--output-format=concise", *plan["_RUFF_ROOTS"], *tools]
+
+
 def source_lint_specs(repo: Path) -> list[tuple]:
     """(name, cmd, findings_from) for every source lint. Single source of truth
     shared by run_source_lints and write_baselines."""
@@ -153,6 +162,12 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             "stdout",
         ),
         ("py-syntax", [py, "-m", "compileall", "-q", "tests/qemu", "tools"], "both"),
+        # ruff here as well as in check-tooling, so a lint error in OUR python is caught
+        # by the check every lane runs before a merge request rather than at the
+        # integrator's gate. The same roots check-tooling uses (tools/vibeos-test's
+        # tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
+        # = strict: check-tooling keeps master clean.
+        ("ruff", _ruff_cmd(repo), "stdout"),
     ]
     # verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
     # (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds

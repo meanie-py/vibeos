@@ -58,13 +58,15 @@ if(ARCH STREQUAL "i386")
     # Spelled out, not left empty: sdk/lib/rust/.cargo/config.toml gives this triple
     # -sse,-sse2, and an unset RUSTFLAGS would let that apply.
     set(UCRT_RUST_TARGET "i686-pc-windows-gnu")
-    set(UCRT_RUST_ENV "RUSTFLAGS=-C target-feature=+sse,+sse2")
 elseif(ARCH STREQUAL "amd64")
     set(UCRT_RUST_TARGET "x86_64-pc-windows-gnu")
-    set(UCRT_RUST_ENV "")
 elseif(ARCH STREQUAL "arm64")
     set(UCRT_RUST_TARGET "aarch64-pc-windows-gnullvm")
-    set(UCRT_RUST_ENV "")
+endif()
+# The i386 SSE2 flags above, in the env-list shape tools/codegen cargo-cell reads.
+set(UCRT_RUST_ENV CARGO_TARGET_DIR=${UCRT_RUST_TARGET_DIR})
+if(ARCH STREQUAL "i386")
+    list(APPEND UCRT_RUST_ENV "RUSTFLAGS=-C target-feature=+sse,+sse2")
 endif()
 
 set(UCRT_SHARED_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libcrt_shared_cargo.a")
@@ -76,8 +78,7 @@ set(UCRT_SHARED_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libcrt_shared_cargo.a")
 rust_crate_sources(UCRT_SHARED_RUST_SOURCES "${UCRT_RUST_WORKSPACE_DIR}" crt-shared-cargo)
 add_custom_command(
     OUTPUT ${UCRT_SHARED_RUST_LIB}
-    COMMAND ${CMAKE_COMMAND} -E env
-        CARGO_TARGET_DIR=${UCRT_RUST_TARGET_DIR} ${UCRT_RUST_ENV}
+    COMMAND ${CMAKE_COMMAND} -E env ${UCRT_RUST_ENV}
         cargo build --release --target ${UCRT_RUST_TARGET}
             -p crt-shared-cargo
             --manifest-path ${UCRT_RUST_WORKSPACE_DIR}/Cargo.toml
@@ -86,7 +87,9 @@ add_custom_command(
         ${UCRT_SHARED_RUST_LIB}
     DEPENDS
             ${UCRT_SHARED_RUST_SOURCES}
+            ${UCRT_RUST_WORKSPACE_DIR}/crt-shared-cargo/Cargo.toml
             ${UCRT_RUST_WORKSPACE_DIR}/Cargo.toml
+    WORKING_DIRECTORY ${UCRT_RUST_WORKSPACE_DIR}
     COMMENT "Building Rust ucrtbase msvcrt_shared cohab (${UCRT_RUST_TARGET})"
 )
 add_custom_target(rust_ucrt_shared DEPENDS ${UCRT_SHARED_RUST_LIB})

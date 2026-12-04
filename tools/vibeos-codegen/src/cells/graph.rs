@@ -1137,13 +1137,14 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
                     .unwrap()
                     .push(json!(format!("{stem}{suffix}.o")));
             }
-        } else if cmd == "link_strict" || cmd == "link_msvcrt_rust_cohab" {
-            let why = if cmd == "link_strict" {
-                "link_strict (the link drops --allow-multiple-definition, so lld rejects any duplicate symbol; reactos-link always passes the flag)"
-            } else {
-                "link_msvcrt_rust_cohab (--whole-archive of libmsvcrt_crt_cargo.a, a cmake-built archive of another crate; the cell has no whole-archive input)"
-            };
-            f["unknown"].as_array_mut().unwrap().push(json!(why));
+        } else if cmd == "link_strict" && a.len() == 1 {
+            // No --allow-multiple-definition and no clang_rt builtins: reactos-link
+            // `Linker::strict`.
+            f["strict"] = json!(true);
+        } else if cmd == "link_msvcrt_rust_cohab" && a.len() == 1 {
+            // --whole-archive of msvcrt's Rust body (msvcrt_rust_cohab.cmake): resolved
+            // below to the custom body msvcrt's own CMakeLists builds.
+            f["msvcrt_cohab"] = json!(true);
         } else if !const_contains("REPLACED", cmd) && !const_contains("KEPT", cmd) {
             f["unknown"].as_array_mut().unwrap().push(json!(cmd));
         }
@@ -1254,7 +1255,42 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
             .unwrap()
             .push(json!("custom cargo body is not yet modelled"));
     }
+    if f["msvcrt_cohab"] == true && f["body"].is_null() {
+        // A legacy CRT (crtdll, msvcrt20, msvcrt40) links the archive msvcrt's CMakeLists
+        // builds: the body is that custom command's crate, built with its RUSTFLAGS. The
+        // cell builds the crate itself, so this CMakeLists has nothing of it to rewrite.
+        match msvcrt_cohab_body(cmake, &text) {
+            Some(custom) => {
+                f["body"] = json!([custom["crate"], [], true]);
+                f["body_rustflags"] = custom["rustflags"].clone();
+                let archive = custom["archive"].as_str().unwrap_or("");
+                f["body_var"] = json!(archive
+                    .strip_prefix("lib")
+                    .and_then(|a| a.strip_suffix(".a"))
+                    .unwrap_or(""));
+            }
+            None => f["unknown"].as_array_mut().unwrap().push(json!(
+                "link_msvcrt_rust_cohab, but msvcrt's CMakeLists has no custom body _custom_body reads"
+            )),
+        }
+    }
     Ok(f)
+}
+/// The custom cargo body of the CMakeLists beside the `msvcrt_rust_cohab.cmake` a module
+/// includes (`${REACTOS_SOURCE_DIR}/dll/win32/msvcrt/msvcrt_rust_cohab.cmake`).
+fn msvcrt_cohab_body(cmake: &Path, text: &str) -> Option<serde_json::Value> {
+    let inc = statements(text).into_iter().find_map(|(_, _, cmd, raw)| {
+        let a = args(&raw);
+        (cmd == "include" && a.len() == 1 && a[0].ends_with("/msvcrt_rust_cohab.cmake"))
+            .then(|| a[0].clone())
+    })?;
+    let rel = inc.strip_prefix("${REACTOS_SOURCE_DIR}/")?;
+    let root = cmake
+        .ancestors()
+        .find(|p| p.join("sdk/lib/rust").is_dir())?;
+    let dir = root.join(rel).parent()?.to_path_buf();
+    let other = std::fs::read_to_string(dir.join("CMakeLists.txt")).ok()?;
+    custom_body(&other)
 }
 
 /// rust_staticlib_variant extras that are only file DEPENDS: each a `${VAR}` set to the
@@ -1971,6 +2007,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
         cell.body_features = strings(&body[1]);
         cell.body_defaults = body[2].as_bool().unwrap_or(true);
     }
+    cell.strict = facts["strict"] == true;
     cell.body_var = facts["body_var"].as_str().unwrap_or("").into();
     cell.body_rustflags = serde_json::from_value(facts["body_rustflags"].clone())?;
     cell.body_env_block = facts["body_env_block"].as_str().unwrap_or("").into();
@@ -2563,6 +2600,41 @@ mod multi_body_tests {
             "endif()\nmessage(${MRUST_ENV})\nrust_storage",
         );
         assert!(super::custom_body(&extra).is_none());
+    }
+
+    #[test]
+    fn a_legacy_crt_takes_the_body_msvcrt_builds_and_link_strict_is_a_fact() {
+        // crtdll/msvcrt20/msvcrt40: link_msvcrt_rust_cohab whole-archives the custom body
+        // msvcrt's CMakeLists builds, named by the msvcrt_rust_cohab.cmake they include.
+        let body = cmd("MRUST", "m-rust", "libm_rust.a", "").replace(
+            "-E env\n        CARGO_TARGET_DIR=${MRUST_DIR}\n",
+            "-E env\n        ${MRUST_ENV}\n",
+        );
+        let msvcrt = format!(
+            "set(M_WS \"${{CMAKE_SOURCE_DIR}}/sdk/lib/rust\")\n\
+             if(ARCH STREQUAL \"i386\")\n    set(M_TARGET \"i686-pc-windows-gnu\")\n\
+             elseif(ARCH STREQUAL \"amd64\")\n    set(M_TARGET \"x86_64-pc-windows-gnu\")\n\
+             elseif(ARCH STREQUAL \"arm64\")\n    set(M_TARGET \"aarch64-pc-windows-gnullvm\")\nendif()\n\
+             set(MRUST_ENV CARGO_TARGET_DIR=${{MRUST_DIR}})\n\
+             if(ARCH STREQUAL \"i386\")\n    list(APPEND MRUST_ENV \"RUSTFLAGS=-C target-feature=+sse,+sse2\")\nendif()\n{body}"
+        );
+        let root = std::env::temp_dir().join(format!("cohab-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("sdk/lib/rust")).unwrap();
+        std::fs::create_dir_all(root.join("dll/win32/msvcrt")).unwrap();
+        std::fs::create_dir_all(root.join("dll/win32/crtdll")).unwrap();
+        std::fs::write(root.join("dll/win32/msvcrt/CMakeLists.txt"), msvcrt).unwrap();
+        let legacy = "add_library(crtdll MODULE crtdll.def)\n\
+                      include(${REACTOS_SOURCE_DIR}/dll/win32/msvcrt/msvcrt_rust_cohab.cmake)\n\
+                      link_msvcrt_rust_cohab(crtdll)\nlink_strict(crtdll)\n";
+        let cmake = root.join("dll/win32/crtdll/CMakeLists.txt");
+        std::fs::write(&cmake, legacy).unwrap();
+        let f = super::cmake_facts(&cmake, "crtdll", &[]).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(f["unknown"], serde_json::json!([]), "{f}");
+        assert_eq!(f["strict"], true);
+        assert_eq!(f["body"][0], "m-rust");
+        assert_eq!(f["body_var"], "m_rust");
+        assert_eq!(f["body_rustflags"]["i386"], "-C target-feature=+sse,+sse2");
     }
 
     #[test]

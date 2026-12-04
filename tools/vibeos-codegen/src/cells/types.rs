@@ -119,6 +119,10 @@ pub struct Cell {
     /// (reactos-link `Linker::shell_less`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shell_less: bool,
+    /// cmake's `link_strict()`: no --allow-multiple-definition, no clang_rt builtins
+    /// (reactos-link `Linker::strict`). The CRT DLLs, each one Rust graph.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strict: bool,
     /// A module with no set_module_type (genincdata, a data DLL native-geninc reads): no
     /// link of it sets set_module_type_toolchain's 5.01 image/OS versions, so lld's
     /// defaults (image 0.0, OS 6.0) stand.
@@ -189,6 +193,7 @@ impl Default for Cell {
             arches: Default::default(),
             body_depends: Default::default(),
             shell_less: false,
+            strict: false,
             no_module_type: false,
             stub_specs: Vec::new(),
             sibling_shims: Vec::new(),

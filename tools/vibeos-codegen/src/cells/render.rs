@@ -548,6 +548,12 @@ pub fn build_rs(cell: &Cell) -> Result<String> {
             "        .shell_less()".into(),
         ]);
     }
+    if cell.strict {
+        l.extend([
+            "        // cmake's link_strict(): one Rust graph, so no duplicate symbol at all.".into(),
+            "        .strict()".into(),
+        ]);
+    }
     if let Some(s) = cell.stack.filter(|s| *s != 0) {
         l.push(format!("        .stack_reserve({s})"));
     }

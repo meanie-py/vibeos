@@ -184,17 +184,20 @@ if(ARCH STREQUAL "i386")
     # -sse,-sse2, and an unset RUSTFLAGS would let that apply. msvcrt20/msvcrt40/crtdll
     # link this same archive.
     set(MSVCRT_RUST_TARGET "i686-pc-windows-gnu")
-    set(MSVCRT_RUST_ENV "RUSTFLAGS=-C target-feature=+sse,+sse2")
 elseif(ARCH STREQUAL "amd64")
     set(MSVCRT_RUST_TARGET "x86_64-pc-windows-gnu")
-    set(MSVCRT_RUST_ENV "")
 elseif(ARCH STREQUAL "arm64")
     set(MSVCRT_RUST_TARGET "aarch64-pc-windows-gnullvm")
-    set(MSVCRT_RUST_ENV "")
+endif()
+# The i386 SSE2 flags above, in the env-list shape tools/codegen cargo-cell reads.
+set(MSVCRT_RUST_ENV CARGO_TARGET_DIR=${MSVCRT_RUST_TARGET_DIR})
+if(ARCH STREQUAL "i386")
+    list(APPEND MSVCRT_RUST_ENV "RUSTFLAGS=-C target-feature=+sse,+sse2")
 endif()
 
 include(msvcrt_rust_cohab.cmake)
-set(MSVCRT_CRT_RUST_LIB "${MSVCRT_RUST_COHAB_LIB}")
+# The same path as msvcrt_rust_cohab.cmake's MSVCRT_RUST_COHAB_LIB, which the legacy CRTs link.
+set(MSVCRT_CRT_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libmsvcrt_crt_cargo.a")
 # Every source compiled into libmsvcrt_crt_cargo.a: msvcrt-crt-cargo's path-dependency
 # closure, walked from the manifests (sources, Cargo.toml and build.rs of each crate). A
 # crate missing here compiles into the archive but never triggers its rebuild -- a stale
@@ -204,8 +207,7 @@ set(MSVCRT_CRT_RUST_LIB "${MSVCRT_RUST_COHAB_LIB}")
 rust_crate_sources(MSVCRT_CRT_RUST_SOURCES "${MSVCRT_RUST_WORKSPACE_DIR}" msvcrt-crt-cargo)
 add_custom_command(
     OUTPUT ${MSVCRT_CRT_RUST_LIB}
-    COMMAND ${CMAKE_COMMAND} -E env
-        CARGO_TARGET_DIR=${MSVCRT_RUST_TARGET_DIR} ${MSVCRT_RUST_ENV}
+    COMMAND ${CMAKE_COMMAND} -E env ${MSVCRT_RUST_ENV}
         cargo build --release --target ${MSVCRT_RUST_TARGET}
             -p msvcrt-crt-cargo
             --manifest-path ${MSVCRT_RUST_WORKSPACE_DIR}/Cargo.toml
@@ -214,7 +216,9 @@ add_custom_command(
         ${MSVCRT_CRT_RUST_LIB}
     DEPENDS
             ${MSVCRT_CRT_RUST_SOURCES}
+            ${MSVCRT_RUST_WORKSPACE_DIR}/msvcrt-crt-cargo/Cargo.toml
             ${MSVCRT_RUST_WORKSPACE_DIR}/Cargo.toml
+    WORKING_DIRECTORY ${MSVCRT_RUST_WORKSPACE_DIR}
     COMMENT "Building Rust msvcrt CRT-body cohab (${MSVCRT_RUST_TARGET})"
 )
 add_custom_target(rust_msvcrt_crt DEPENDS ${MSVCRT_CRT_RUST_LIB})
