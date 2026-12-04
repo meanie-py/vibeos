@@ -29,6 +29,9 @@ from . import c_data_port as cdp
 from . import cpp_lower, cpp_templates
 from .cpp_templates import instance_key, instance_name
 
+#: clang's spelling of a NAMED field's unnamed record type: `union (unnamed union at f.h:12:3)`.
+_UNNAMED_TYPE = re.compile(r"\((?:unnamed|anonymous) (?:struct|union|class) at ")
+
 
 def _anon_field(anon: ClassModel) -> str:
     """`CTextEventSink__anon0` -> its member name in the class, `__anon0`."""
@@ -1213,6 +1216,9 @@ class _Extractor:
                 anon = self._anon_record(n, c, cls)
                 if anon is not None:
                     cls.fields.append(Field(_anon_field(anon), anon.name, access, False, None))
+            elif k == "FieldDecl" and _UNNAMED_TYPE.search(c["type"]["qualType"]):
+                named = self._unnamed_typed(n, c, cls)
+                cls.fields.append(Field(c["name"], named.name, access, False, None))
             elif k == "FieldDecl":
                 init = None
                 if c.get("hasInClassInitializer") and c.get("inner"):
@@ -1282,9 +1288,60 @@ class _Extractor:
                     assert inner is not None
                     anon.fields.append(Field(_anon_field(inner), inner.name))
                     continue
+                if _UNNAMED_TYPE.search(f["type"]["qualType"]):
+                    named = self._unnamed_typed(rec, f, anon)
+                    anon.fields.append(Field(f["name"], named.name))
+                    continue
                 anon.fields.append(Field(f["name"], f["type"]["qualType"]))
         self.model.classes[anon.qualified] = anon
         return anon
+
+    def _unnamed_typed(self, n: dict, fdecl: dict, cls: ClassModel) -> ClassModel:
+        """A NAMED field of an UNNAMED record type -- `union { .. } u;` -- as a generated
+        `{Class}__{field}` record. clang spells the field's type `union (unnamed union at
+        restypes.h:12:3)`, which cpp_app wrote verbatim into the struct (devmgr's copy of
+        CM_PARTIAL_RESOURCE_DESCRIPTOR: a parse error). Unlike `_anon_record`, the members
+        stay behind the field's name; their own unnamed-typed fields (`.u.Port`) recurse."""
+        recs = [
+            r
+            for r in n.get("inner", [])
+            if r.get("kind") == "CXXRecordDecl"
+            and not r.get("name")
+            and r.get("completeDefinition")
+            and r["id"] not in self._anon_seen
+        ]
+        # The record is declared just before its field: `union {..} u;` is RecordDecl, FieldDecl.
+        inner = n.get("inner", [])
+        at = next((i for i, c in enumerate(inner) if c is fdecl), len(inner))
+        rec = next((r for r in reversed(inner[:at]) if r in recs), None)
+        if rec is None:
+            raise CppModelError(
+                f"{cls.qualified}.{fdecl['name']}: an unnamed-type field whose record cannot be "
+                f"found ({fdecl['type']['qualType']}); its layout cannot be skipped"
+            )
+        self._anon_seen.add(rec["id"])
+        out = ClassModel(
+            name=f"{cls.name}__{fdecl['name']}",
+            qualified=f"{cls.qualified}__{fdecl['name']}",
+            tag=rec.get("tagUsed", "struct"),
+            file=cls.file,
+        )
+        if any(c.get("kind") == "MaxFieldAlignmentAttr" for c in rec.get("inner", [])):
+            out.pack = cls.pack  # the same `#pragma pack` region as its parent
+        for f in rec.get("inner", []):
+            if f.get("kind") != "FieldDecl":
+                continue
+            if not f.get("name"):
+                anon = self._anon_record(rec, f, out)
+                assert anon is not None
+                out.fields.append(Field(_anon_field(anon), anon.name))
+            elif _UNNAMED_TYPE.search(f["type"]["qualType"]):
+                named = self._unnamed_typed(rec, f, out)
+                out.fields.append(Field(f["name"], named.name))
+            else:
+                out.fields.append(Field(f["name"], f["type"]["qualType"]))
+        self.model.classes[out.qualified] = out
+        return out
 
     def _register(self, n: dict, cls: ClassModel, scope: str, first: bool = False) -> None:
         """Map this AST's member decl ids to the class model, and queue inline bodies."""

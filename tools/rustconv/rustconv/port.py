@@ -896,8 +896,14 @@ def _resolve_island_types(state: dict, names: set[str]) -> set[str]:
             print(f"resolve: type {n} is ATL's ({ref.name}) -- atl_rust/cppapp, not the island")
             continue
         rx = pd._hdr_regex(ref.name)
-        if rx in dp.allow_files and rx in extra:
-            continue  # already there: the island does not define it for another reason
+        if rx in extra:
+            # Recorded on an earlier round, so every stage_derive since has allowlisted it,
+            # and the type is STILL undefined: bindgen does not emit it (devmgr's `VOID` is
+            # winnt.h's `#define VOID void`). Checking `dp.allow_files` here never fired --
+            # this `derive()` does not apply the recorded headers -- so each resolve re-derived
+            # and re-islanded (~4 min) for VOID, forever.
+            print(f"resolve: type {n} is still undefined with {ref.name} islanded; hand-port it")
+            continue
         extra[rx] = f"defines {n} (resolve: a type the module reaches via {ref.includers[0]})"
         added.add(n)
     if not added:
@@ -8337,12 +8343,15 @@ def stage_macros(
     live_if = {"UNICODE": 1, "_UNICODE": 1} if _module_is_unicode(state) else None
     defs, ambiguous = local_macros.module_macros(files, REPO, live_if)
     # The text scan above settles only the arms `live_if` names; ask the compiler for the rest.
-    live = macro_authority.live_defines(REPO, [f for f in files if f.suffix.lower() == ".c"])
+    # Every compiled TU, C++ too: devmgr's only `.c` was integrate's rust_varargs_shim.c, which
+    # never enters precomp.h, so its DYNAMIC_FIELD_OFFSET read as compiled out and was dropped.
+    compiled = [f for f in files if f.suffix.lower() in (".c", *pd.CPP_SUFFIXES)]
+    live = macro_authority.live_defines(REPO, compiled)
     if live is not None:
         compiled_out = _compiled_out(
             {n: (REPO / m.where.rsplit(":", 1)[0]).resolve() for n, m in defs.items()},
             live,
-            [f.resolve() for f in files if f.suffix.lower() == ".c"],
+            [f.resolve() for f in compiled],
         )
         for n in compiled_out:
             del defs[n]
