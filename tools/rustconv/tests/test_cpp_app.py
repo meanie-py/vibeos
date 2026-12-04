@@ -1427,3 +1427,40 @@ def test_a_std_nothrow_new_lowers_like_a_plain_new(tmp_path):
     by = {f.name: f.lowered for f in ex.model.functions}
     assert "nothrow" not in by["make"] and "Item__new_0()" in by["make"]
     assert "nothrow" not in by["make2"] and "Item__new_1(a)" in by["make2"]
+
+
+def test_a_com_base_with_a_virtual_dtor_keeps_the_interface_vptr_at_offset_0():
+    """shlwapi's CBasePropertyBag : IPropertyBag, with `virtual ~CBasePropertyBag()` and
+    derived bags. Its own `__vtbl` (the destructor table) must not take offset 0 from the
+    interface: `CComPtr<CMemPropertyBag>` AddRefs/Releases through slots 1 and 2 of offset 0,
+    and with `__vtbl` there it called `__drop` on a fresh bag."""
+    base = ClassModel("CBase", "CBase", "class", "c.hpp", polymorphic=True)
+    base.bases = [Base("IEmptyVolumeCacheCallBack", "public")]
+    base.fields = [Field("m_cRef", "LONG")]
+    for name, params, ret in (
+        ("QueryInterface", [("riid", "REFIID"), ("ppv", "void **")], "HRESULT"),
+        ("AddRef", [], "ULONG"),
+        ("Release", [], "ULONG"),
+        ("ScanProgress", [("a", "DWORDLONG"), ("b", "DWORD"), ("c", "LPCWSTR")], "HRESULT"),
+    ):
+        base.methods.append(
+            _m(name, params=params, ret=ret, virtual=True, body=("c.hpp", 0, 1), lowered="{ 0 }")
+        )
+    base.methods.append(_m("~CBase", kind="dtor", virtual=True, body=("c.hpp", 0, 1), lowered="{}"))
+    derived = ClassModel("CDerived", "CDerived", "class", "c.hpp", polymorphic=True)
+    derived.bases = [Base("CBase", "public")]
+    derived.fields = [Field("m_x", "int")]
+    derived.methods.append(
+        _m("~CDerived", kind="dtor", virtual=True, body=("c.hpp", 0, 1), lowered="{}")
+    )
+    for c in (base, derived):
+        _assign_names(c)
+    m = ModuleModel()
+    m.classes[base.qualified] = base
+    m.classes[derived.qualified] = derived
+    rs = cpp_app.render_classes(m, frozenset(), _ISLAND_VTBL)
+    assert (
+        "pub struct CBase {\n    pub __base0: IEmptyVolumeCacheCallBack,\n"
+        "    pub __vtbl: *const CBase__vtbl," in rs
+    )
+    assert "pub struct CDerived {\n    pub __base0: CBase," in rs

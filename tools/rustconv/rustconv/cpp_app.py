@@ -790,15 +790,25 @@ def _render_class(
         f"{derive}#[repr({repr_})]",
         f"pub {kw} {n} {{",
     ]
-    if h.has_own_vtbl(cls):
+    order = _base_layout_order(cls, h)
+    own_vtbl = h.has_own_vtbl(cls)
+    # C++ gives such a class no vptr of its own: its virtual destructor is a slot in the
+    # PRIMARY base's table, so the object still starts with that interface's vptr. Ours is a
+    # Rust-side table and must not take offset 0 from it: `CComPtr<CMemPropertyBag>`
+    # AddRefs and Releases through slots 1 and 2 of whatever pointer is at offset 0, and with
+    # `__vtbl` there it called `__drop` on a fresh bag and then read past the table.
+    com_first = _starts_with_com_vptr(cls, h, order)
+    if own_vtbl and not com_first:
         lines.append(f"    pub __vtbl: *const {n}__vtbl,")
-    for i in _base_layout_order(cls, h):
+    for i in order:
         b = cls.bases[i]
         bn = short(b.name)
         if bn in h.by_short:
             lines.append(f"    pub __base{i}: {bn},")
         else:
             lines.append(f"    pub __base{i}: {_external_base(b.name, model)},")
+    if own_vtbl and com_first:
+        lines.append(f"    pub __vtbl: *const {n}__vtbl,")
     if atl_template(cls) == "CPropertyPageImpl":
         # The base's `PROPSHEETPAGE m_psp`, kept where the derived class can write it (acppage
         # sets its title in its constructor); filled by `__psp_init` before the body runs.
@@ -1466,6 +1476,20 @@ def _render_msg_map(cls: ClassModel, h: Hierarchy) -> list[str]:
 
 def _template_name(name: str) -> str:
     return name.split("<")[0].split("::")[-1].strip()
+
+
+def _starts_with_com_vptr(cls: ClassModel, h: Hierarchy, order: list[int] | None = None) -> bool:
+    """The first base laid out is a COM interface, or a module class that itself starts with
+    one (ntobjshex's CNtObjectFolder : CCommonFolder<..> : IShellFolder2): offset 0 is then
+    an interface vptr, which `CComPtr<cls>` and every `(IFoo *)obj` cast rely on."""
+    order = _base_layout_order(cls, h) if order is None else order
+    if not order:
+        return False
+    first = order[0]
+    if first in {i for i, _ in h.com_bases(cls)}:
+        return True
+    base = h.by_short.get(short(cls.bases[first].name))
+    return base is not None and _starts_with_com_vptr(base, h)
 
 
 def _base_layout_order(cls: ClassModel, h: Hierarchy) -> list[int]:

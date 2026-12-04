@@ -149,8 +149,8 @@ impl Drop for CPolicyCache {
 // ---- CRegistryEnumBase (dll/win32/shlwapi/querysrc.cpp)
 #[repr(C)]
 pub struct CRegistryEnumBase {
-    pub __vtbl: *const CRegistryEnumBase__vtbl,
     pub __base0: IEnumString,
+    pub __vtbl: *const CRegistryEnumBase__vtbl,
     pub m_cRefs: LONG,
     pub m_dwIndex: DWORD,
     pub m_pSource: *mut CRegistrySource,
@@ -370,9 +370,9 @@ impl Drop for CRegistrySource {
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CBasePropertyBag {
-    pub __vtbl: *const CBasePropertyBag__vtbl,
     pub __base0: IPropertyBag,
     pub __base1: IPropertyBag2,
+    pub __vtbl: *const CBasePropertyBag__vtbl,
     pub m_cRefs: LONG,
     pub m_dwMode: DWORD,
 }
