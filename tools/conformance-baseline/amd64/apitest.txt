@@ -1,0 +1,428 @@
+# apitest conformance baseline — parse_apitest_serial.py format
+# M5's first slice (2026-12-04): ntdll_apitest only, amd64. Seeded from one sweep of
+# `characterize.py --arch amd64 --rounds 1 --only ntdll_apitest.exe --ignore-quarantine`;
+# two more sweeps were byte-identical (140 rows, every assert), so nothing here is
+# marked `assert?` or `count-varies:`. Not a gate stage yet. Compare a run with
+#   python tools/conformance/parse_apitest_serial.py <serial.log> --baseline <this file>
+# (exit 1 on any regression; a pre-fix serial reports NtCreateThread FAIL-EXIT -> CRASH).
+ntdll_apitest.exe DllLoadNotification OK pass=0 fail=0 skip=1 exit=0
+ntdll_apitest.exe LdrEnumResources NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe LdrFindResource_U OK pass=1 fail=0 skip=0 exit=0
+ntdll_apitest.exe LdrLoadDll NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe NtAcceptConnectPort FAIL-EXIT pass=38 fail=1 skip=0 exit=1
+    assert NtAcceptConnectPort.c:113
+ntdll_apitest.exe NtAccessCheck OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtAccessCheckByType OK pass=66 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtAccessCheckByTypeResultList OK pass=66 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtAdjustGroupsToken OK pass=4 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtAdjustPrivilegesToken OK pass=1 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtAllocateVirtualMemory NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe NtApphelpCacheControl OK pass=0 fail=0 skip=1 exit=0
+ntdll_apitest.exe NtCompareTokens OK pass=8 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtContinue OK pass=40 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtCreateFile OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtCreateKey OK pass=40 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtCreateProfile FAIL-EXIT pass=55 fail=2 skip=0 exit=2
+    assert NtCreateProfile.c:210
+    assert NtCreateProfile.c:50
+ntdll_apitest.exe NtCreateThread FAIL-EXIT pass=103 fail=47 skip=0 exit=47
+    assert NtCreateThread.c:185
+    assert NtCreateThread.c:214
+    assert NtCreateThread.c:219
+    assert NtCreateThread.c:226
+    assert NtCreateThread.c:227
+    assert NtCreateThread.c:231
+    assert NtCreateThread.c:236
+    assert NtCreateThread.c:237
+    assert NtCreateThread.c:331
+    assert NtCreateThread.c:343
+ntdll_apitest.exe NtDeleteKey OK pass=19 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtDuplicateObject OK pass=3 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtDuplicateToken OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtFilterToken OK pass=4 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtFreeVirtualMemory OK pass=74 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtGetCurrentProcessorNumberEx OK pass=6 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtImpersonateAnonymousToken OK pass=6 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtLoadUnloadKey OK pass=0 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtMapViewOfSection NO-END pass=0 fail=0 skip=0 exit=-1073741819
+    assert NtMapViewOfSection.c:127
+    assert NtMapViewOfSection.c:161
+    assert NtMapViewOfSection.c:204
+    assert NtMapViewOfSection.c:308
+    assert NtMapViewOfSection.c:317
+    assert NtMapViewOfSection.c:399
+    assert NtMapViewOfSection.c:415
+    assert NtMapViewOfSection.c:88
+ntdll_apitest.exe NtMutant OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtNotifyChangeMultipleKeys FAIL-EXIT pass=13 fail=18 skip=0 exit=18
+    assert NtNotifyChangeMultipleKeys.c:112
+    assert NtNotifyChangeMultipleKeys.c:120
+    assert NtNotifyChangeMultipleKeys.c:121
+    assert NtNotifyChangeMultipleKeys.c:145
+    assert NtNotifyChangeMultipleKeys.c:150
+    assert NtNotifyChangeMultipleKeys.c:151
+    assert NtNotifyChangeMultipleKeys.c:180
+    assert NtNotifyChangeMultipleKeys.c:190
+    assert NtNotifyChangeMultipleKeys.c:192
+    assert NtNotifyChangeMultipleKeys.c:200
+    assert NtNotifyChangeMultipleKeys.c:207
+    assert NtNotifyChangeMultipleKeys.c:208
+    assert NtNotifyChangeMultipleKeys.c:230
+    assert NtNotifyChangeMultipleKeys.c:240
+    assert NtNotifyChangeMultipleKeys.c:266
+    assert NtNotifyChangeMultipleKeys.c:281
+    assert NtNotifyChangeMultipleKeys.c:331
+    assert NtNotifyChangeMultipleKeys.c:337
+ntdll_apitest.exe NtOpenKey FAIL-EXIT pass=4 fail=1 skip=0 exit=1
+    assert NtOpenKey.c:48
+ntdll_apitest.exe NtOpenProcessToken OK pass=9 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtOpenThreadToken FAIL-EXIT pass=16 fail=2 skip=0 exit=2
+    assert NtOpenThreadToken.c:50
+ntdll_apitest.exe NtProtectVirtualMemory NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe NtQueryInformationFile OK pass=6 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQueryInformationProcess FAIL-EXIT pass=180 fail=8 skip=33 exit=8
+    assert NtQueryInformationProcess.c:625
+    assert probelib.c:131
+ntdll_apitest.exe NtQueryInformationThread FAIL-EXIT pass=167 fail=118 skip=5 exit=118
+    assert NtQueryInformationThread.c:192
+    assert NtQueryInformationThread.c:193
+    assert NtQueryInformationThread.c:204
+    assert NtQueryInformationThread.c:213
+    assert NtQueryInformationThread.c:214
+    assert NtQueryInformationThread.c:231
+    assert NtQueryInformationThread.c:232
+    assert NtQueryInformationThread.c:249
+    assert NtQueryInformationThread.c:250
+    assert NtQueryInformationThread.c:265
+    assert NtQueryInformationThread.c:266
+    assert NtQueryInformationThread.c:402
+    assert NtQueryInformationThread.c:409
+    assert NtQueryInformationThread.c:415
+    assert NtQueryInformationThread.c:416
+    assert NtQueryInformationThread.c:427
+    assert NtQueryInformationThread.c:428
+    assert NtQueryInformationThread.c:429
+    assert NtQueryInformationThread.c:433
+    assert NtQueryInformationThread.c:434
+    assert NtQueryInformationThread.c:440
+    assert NtQueryInformationThread.c:469
+    assert NtQueryInformationThread.c:470
+    assert NtQueryInformationThread.c:471
+    assert NtQueryInformationThread.c:475
+    assert NtQueryInformationThread.c:487
+    assert NtQueryInformationThread.c:498
+    assert NtQueryInformationThread.c:499
+    assert NtQueryInformationThread.c:500
+    assert NtQueryInformationThread.c:690
+    assert NtQueryInformationThread.c:714
+    assert NtQueryInformationThread.c:725
+ntdll_apitest.exe NtQueryInformationToken FAIL-EXIT pass=45 fail=3 skip=0 exit=3
+    assert NtQueryInformationToken.c:115
+    assert NtQueryInformationToken.c:159
+    assert NtQueryInformationToken.c:356
+ntdll_apitest.exe NtQueryKey OK pass=99 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQueryObject OK pass=14 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQueryOpenSubKeys OK pass=8 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQuerySection FAIL-EXIT pass=45 fail=1 skip=0 exit=1
+    assert NtQuerySection.c:107
+ntdll_apitest.exe NtQuerySystemEnvironmentValue OK pass=30 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQuerySystemInformation OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQueryValueKey OK pass=18 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtQueryVolumeInformationFile NO-END pass=0 fail=0 skip=0 exit=-1073741819
+    assert NtQueryVolumeInformationFile.c:122
+ntdll_apitest.exe NtReadFile FAIL-EXIT pass=1 fail=17 skip=0 exit=17
+    assert NtReadFile.c:109
+    assert NtReadFile.c:122
+    assert NtReadFile.c:134
+    assert NtReadFile.c:148
+    assert NtReadFile.c:162
+    assert NtReadFile.c:174
+    assert NtReadFile.c:186
+    assert NtReadFile.c:194
+    assert NtReadFile.c:196
+    assert NtReadFile.c:209
+    assert NtReadFile.c:221
+    assert NtReadFile.c:234
+    assert NtReadFile.c:245
+    assert NtReadFile.c:256
+    assert NtReadFile.c:264
+    assert NtReadFile.c:266
+    assert NtReadFile.c:97
+ntdll_apitest.exe NtSaveKey OK pass=1 fail=0 skip=1 exit=0
+ntdll_apitest.exe NtSetDefaultLocale FAIL-EXIT pass=3 fail=7 skip=0 exit=7
+    assert NtSetDefaultLocale.c:28
+    assert NtSetDefaultLocale.c:31
+    assert NtSetDefaultLocale.c:34
+    assert NtSetDefaultLocale.c:37
+    assert NtSetDefaultLocale.c:40
+    assert NtSetDefaultLocale.c:43
+    assert NtSetDefaultLocale.c:46
+ntdll_apitest.exe NtSetInformationFile OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtSetInformationProcess FAIL-EXIT pass=129 fail=7 skip=33 exit=7
+    assert NtSetInformationProcess.c:266
+    assert NtSetInformationProcess.c:79
+    assert probelib.c:234
+ntdll_apitest.exe NtSetInformationThread FAIL-EXIT pass=85 fail=92 skip=0 exit=92
+    assert NtSetInformationThread.c:93
+    assert probelib.c:434
+ntdll_apitest.exe NtSetInformationToken FAIL-EXIT pass=27 fail=3 skip=0 exit=3
+    assert NtSetInformationToken.c:210
+    assert NtSetInformationToken.c:252
+    assert NtSetInformationToken.c:282
+ntdll_apitest.exe NtSetValueKey OK pass=0 fail=0 skip=1 exit=0
+ntdll_apitest.exe NtSetVolumeInformationFile OK pass=2 fail=0 skip=0 exit=0
+ntdll_apitest.exe NtStartProfile FAIL-EXIT pass=5 fail=4 skip=0 exit=4
+    assert NtStartProfile.c:100
+    assert NtStartProfile.c:110
+    assert NtStartProfile.c:112
+    assert NtStartProfile.c:93
+ntdll_apitest.exe NtSystemInformation FAIL-EXIT pass=96 fail=3 skip=0 exit=3
+    assert SystemInfo.c:138
+    assert SystemInfo.c:228
+    assert SystemInfo.c:244
+ntdll_apitest.exe NtUnloadDriver FAIL-EXIT pass=5 fail=8 skip=0 exit=8
+    assert NtUnloadDriver.c:54
+    assert NtUnloadDriver.c:60
+    assert NtUnloadDriver.c:66
+    assert NtUnloadDriver.c:72
+    assert NtUnloadDriver.c:78
+    assert NtUnloadDriver.c:84
+    assert NtUnloadDriver.c:91
+    assert NtUnloadDriver.c:98
+ntdll_apitest.exe NtWriteFile FAIL-EXIT pass=3 fail=21 skip=0 exit=21
+    assert NtWriteFile.c:115
+    assert NtWriteFile.c:127
+    assert NtWriteFile.c:139
+    assert NtWriteFile.c:153
+    assert NtWriteFile.c:167
+    assert NtWriteFile.c:179
+    assert NtWriteFile.c:191
+    assert NtWriteFile.c:199
+    assert NtWriteFile.c:201
+    assert NtWriteFile.c:214
+    assert NtWriteFile.c:226
+    assert NtWriteFile.c:237
+    assert NtWriteFile.c:248
+    assert NtWriteFile.c:256
+    assert NtWriteFile.c:258
+    assert NtWriteFile.c:296
+    assert NtWriteFile.c:309
+    assert NtWriteFile.c:322
+    assert NtWriteFile.c:335
+    assert NtWriteFile.c:343
+    assert NtWriteFile.c:345
+ntdll_apitest.exe RtlAllocateHeap OK pass=5 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlBitmapApi NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlCaptureContext FAIL-EXIT pass=265 fail=10 skip=0 exit=10
+    assert RtlCaptureContext.c:127
+    assert RtlCaptureContext.c:128
+    assert RtlCaptureContext.c:141
+    assert RtlCaptureContext.c:143
+    assert RtlCaptureContext.c:145
+    assert RtlCaptureContext.c:147
+    assert RtlCaptureContext.c:149
+    assert RtlCaptureContext.c:151
+    assert RtlCaptureContext.c:153
+    assert RtlCaptureContext.c:155
+ntdll_apitest.exe RtlComputePrivatizedDllName_U OK pass=82 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlCopyMappedMemory NO-END pass=0 fail=0 skip=0 exit=-531475628
+ntdll_apitest.exe RtlCriticalSection NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlDebugInformation FAIL-EXIT pass=35 fail=1 skip=0 exit=1
+    assert RtlDebugInformation.c:76
+ntdll_apitest.exe RtlDeleteAce OK pass=58 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlDetermineDosPathNameType NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlDoesFileExists OK pass=184 fail=0 skip=3 exit=0
+ntdll_apitest.exe RtlDosApplyFileIsolationRedirection_Ustr FAIL-EXIT pass=1 fail=8 skip=0 exit=8
+ntdll_apitest.exe RtlDosPathNameToNtPathName_U OK pass=555 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlDosSearchPath_U NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlDosSearchPath_Ustr FAIL-EXIT pass=354 fail=2 skip=0 exit=2
+    assert RtlDosSearchPath_Ustr.c:84
+    assert RtlDosSearchPath_Ustr.c:94
+ntdll_apitest.exe RtlFirstFreeAce OK pass=32 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlFls NO-END pass=0 fail=0 skip=0 exit=-1073741819
+    assert RtlFls.c:596
+    assert RtlFls.c:597
+    assert RtlFls.c:598
+    assert RtlFls.c:602
+    assert RtlFls.c:603
+    assert RtlFls.c:604
+    assert RtlFls.c:606
+    assert RtlFls.c:663
+    assert RtlFls.c:664
+    assert RtlFls.c:665
+    assert RtlFls.c:670
+    assert RtlFls.c:671
+ntdll_apitest.exe RtlGenerate8dot3Name FAIL-EXIT pass=386 fail=4 skip=0 exit=4
+    assert RtlGenerate8dot3Name.c:137
+    assert RtlGenerate8dot3Name.c:147
+ntdll_apitest.exe RtlGetFullPathName_U OK pass=89 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlGetFullPathName_Ustr OK pass=0 fail=0 skip=1 exit=0
+ntdll_apitest.exe RtlGetFullPathName_UstrEx NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlGetLengthWithoutLastFullDosOrNtPathElement OK pass=155 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlGetLengthWithoutTrailingPathSeperators OK pass=262 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlGetLongestNtPathLength OK pass=1 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlGetNtProductType NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlGetProcessHeaps OK pass=11 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlGetProductInfo OK pass=31 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlGetUnloadEventTrace FAIL-EXIT pass=18 fail=129 skip=0 exit=129
+    assert RtlGetUnloadEventTrace.c:31
+    assert RtlGetUnloadEventTrace.c:32
+    assert RtlGetUnloadEventTrace.c:33
+    assert RtlGetUnloadEventTrace.c:35
+    assert RtlGetUnloadEventTrace.c:36
+    assert RtlGetUnloadEventTrace.c:37
+    assert RtlGetUnloadEventTrace.c:48
+    assert RtlGetUnloadEventTrace.c:65
+ntdll_apitest.exe RtlHandle OK pass=36911 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlImageDirectoryEntryToData OK pass=4 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlImageRvaToVa NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlInitializeContext NO-END pass=0 fail=0 skip=0 exit=-531475628
+    assert RtlInitializeContext.c:100
+    assert RtlInitializeContext.c:101
+    assert RtlInitializeContext.c:102
+    assert RtlInitializeContext.c:103
+    assert RtlInitializeContext.c:104
+    assert RtlInitializeContext.c:105
+    assert RtlInitializeContext.c:106
+    assert RtlInitializeContext.c:107
+    assert RtlInitializeContext.c:109
+    assert RtlInitializeContext.c:120
+    assert RtlInitializeContext.c:135
+    assert RtlInitializeContext.c:136
+    assert RtlInitializeContext.c:138
+    assert RtlInitializeContext.c:139
+    assert RtlInitializeContext.c:140
+    assert RtlInitializeContext.c:141
+    assert RtlInitializeContext.c:142
+    assert RtlInitializeContext.c:143
+    assert RtlInitializeContext.c:71
+    assert RtlInitializeContext.c:72
+    assert RtlInitializeContext.c:73
+    assert RtlInitializeContext.c:74
+    assert RtlInitializeContext.c:75
+    assert RtlInitializeContext.c:76
+    assert RtlInitializeContext.c:77
+    assert RtlInitializeContext.c:79
+    assert RtlInitializeContext.c:80
+    assert RtlInitializeContext.c:81
+    assert RtlInitializeContext.c:82
+    assert RtlInitializeContext.c:83
+    assert RtlInitializeContext.c:84
+    assert RtlInitializeContext.c:86
+    assert RtlInitializeContext.c:87
+    assert RtlInitializeContext.c:88
+    assert RtlInitializeContext.c:89
+    assert RtlInitializeContext.c:90
+    assert RtlInitializeContext.c:91
+    assert RtlInitializeContext.c:94
+    assert RtlInitializeContext.c:95
+    assert RtlInitializeContext.c:96
+    assert RtlInitializeContext.c:98
+    assert RtlInitializeContext.c:99
+ntdll_apitest.exe RtlInitializeNtUserPfn FAIL-EXIT pass=12 fail=1 skip=0 exit=1
+    assert RtlInitializeNtUserPfn.c:89
+ntdll_apitest.exe RtlIntSafe OK pass=188 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlIsNameInExpression OK pass=372 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlIsNameLegalDOS8Dot3 FAIL-EXIT pass=5 fail=1 skip=0 exit=1
+    assert RtlIsNameLegalDOS8Dot3.c:28
+ntdll_apitest.exe RtlLocale FAIL-EXIT pass=5676 fail=10 skip=0 exit=10
+    assert RtlLocale.c:1014
+    assert RtlLocale.c:1027
+    assert RtlLocale.c:687
+    assert RtlLocale.c:747
+    assert RtlLocale.c:866
+ntdll_apitest.exe RtlMemIoResource OK pass=190 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlMemoryStream NO-END pass=0 fail=0 skip=0 exit=-531475628
+ntdll_apitest.exe RtlMultipleAllocateHeap NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlNtPathNameToDosPathName OK pass=1736 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlQueryEnvironmentVariable OK pass=28 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlQueryEnvironmentVariable_U OK pass=54 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlQueryTimeZoneInformation OK pass=18 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlReAllocateHeap OK pass=1938 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlRemovePrivileges OK pass=0 fail=0 skip=1 exit=0
+ntdll_apitest.exe RtlRetrieveNtUserPfn NO-END pass=0 fail=0 skip=0 exit=-1073741819
+    assert RtlRetrieveNtUserPfn.c:101
+    assert RtlRetrieveNtUserPfn.c:105
+    assert RtlRetrieveNtUserPfn.c:106
+    assert RtlRetrieveNtUserPfn.c:117
+    assert RtlRetrieveNtUserPfn.c:92
+    assert RtlRetrieveNtUserPfn.c:97
+    assert RtlRetrieveNtUserPfn.c:99
+ntdll_apitest.exe RtlUnhandledExceptionFilter OK pass=23 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlUnicodeStringToAnsiString OK pass=8 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlUnicodeStringToCountedOemString FAIL-EXIT pass=68 fail=4 skip=0 exit=4
+    assert RtlUnicodeStringToCountedOemString.c:119
+    assert RtlUnicodeStringToCountedOemString.c:127
+    assert RtlUnicodeStringToCountedOemString.c:129
+    assert RtlUnicodeStringToCountedOemString.c:130
+ntdll_apitest.exe RtlUnicodeToOemN NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe RtlUpcaseUnicodeStringToCountedOemString FAIL-EXIT pass=4 fail=1 skip=0 exit=1
+    assert RtlUpcaseUnicodeStringToCountedOemString.c:25
+ntdll_apitest.exe RtlValidateUnicodeString OK pass=21 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlVirtualUnwind OK pass=55 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlpApplyLengthFunction OK pass=193 fail=0 skip=0 exit=0
+ntdll_apitest.exe RtlpEnsureBufferSize FAIL-EXIT pass=188 fail=8 skip=1 exit=8
+    assert RtlpEnsureBufferSize.c:144
+    assert RtlpEnsureBufferSize.c:148
+    assert RtlpEnsureBufferSize.c:153
+    assert RtlpEnsureBufferSize.c:156
+    assert RtlpEnsureBufferSize.c:157
+    assert RtlpEnsureBufferSize.c:163
+    assert RtlpEnsureBufferSize.c:166
+    assert RtlpEnsureBufferSize.c:167
+ntdll_apitest.exe RtlxUnicodeStringToAnsiSize FAIL-EXIT pass=7 fail=1 skip=0 exit=1
+    assert RtlxUnicodeStringToAnsiSize.c:30
+ntdll_apitest.exe RtlxUnicodeStringToOemSize FAIL-EXIT pass=7 fail=1 skip=0 exit=1
+    assert RtlxUnicodeStringToOemSize.c:30
+ntdll_apitest.exe StackOverflow NO-END pass=0 fail=0 skip=0 exit=-1073741571
+    assert StackOverflow.c:121
+    assert StackOverflow.c:85
+ntdll_apitest.exe TimerResolution OK pass=9 fail=0 skip=0 exit=0
+ntdll_apitest.exe UserModeException NO-END pass=0 fail=0 skip=0 exit=-1073741795
+ntdll_apitest.exe _snprintf FAIL-EXIT pass=28 fail=1 skip=0 exit=1
+    assert _sntprintf.h:62
+ntdll_apitest.exe _snwprintf FAIL-EXIT pass=28 fail=1 skip=0 exit=1
+    assert _sntprintf.h:62
+ntdll_apitest.exe _stricmp FAIL-EXIT pass=1 fail=4 skip=0 exit=4
+    assert _stricmp.c:38
+    assert _stricmp.c:40
+    assert _stricmp.c:47
+    assert _stricmp.c:49
+ntdll_apitest.exe _strlwr FAIL-EXIT pass=2 fail=1 skip=0 exit=1
+    assert _strlwr.c:41
+ntdll_apitest.exe _strnicmp FAIL-EXIT pass=3 fail=4 skip=0 exit=4
+    assert _strnicmp.c:42
+    assert _strnicmp.c:44
+    assert _strnicmp.c:55
+    assert _strnicmp.c:57
+ntdll_apitest.exe _strupr OK pass=3 fail=0 skip=0 exit=0
+ntdll_apitest.exe _vscwprintf OK pass=4 fail=0 skip=0 exit=0
+ntdll_apitest.exe _vsnprintf NO-END pass=0 fail=0 skip=0 exit=-1073741819
+    assert _vsnprintf.c:40
+ntdll_apitest.exe _vsnwprintf NO-END pass=0 fail=0 skip=0 exit=-1073741819
+    assert _vsnwprintf.c:40
+ntdll_apitest.exe _wcsicmp FAIL-EXIT pass=11 fail=4 skip=0 exit=4
+    assert _wcsicmp.c:38
+    assert _wcsicmp.c:40
+    assert _wcsicmp.c:47
+    assert _wcsicmp.c:49
+ntdll_apitest.exe _wcslwr OK pass=3 fail=0 skip=0 exit=0
+ntdll_apitest.exe _wcsnicmp FAIL-EXIT pass=3 fail=4 skip=0 exit=4
+    assert _wcsnicmp.c:42
+    assert _wcsnicmp.c:44
+    assert _wcsnicmp.c:55
+    assert _wcsnicmp.c:57
+ntdll_apitest.exe _wcsupr FAIL-EXIT pass=2 fail=1 skip=0 exit=1
+    assert _wcsupr.c:41
+ntdll_apitest.exe load_notifications FAIL-EXIT pass=3 fail=2 skip=1 exit=2
+    assert load_notifications.c:312
+    assert load_notifications.c:328
+ntdll_apitest.exe mbstowcs OK pass=8 fail=0 skip=0 exit=0
+ntdll_apitest.exe setjmp NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe sprintf NO-END pass=0 fail=0 skip=0 exit=-1073741819
+ntdll_apitest.exe strcpy OK pass=0 fail=0 skip=0 exit=0
+ntdll_apitest.exe strlen FAIL-EXIT pass=5 fail=2 skip=0 exit=2
+    assert strlen.c:42
+ntdll_apitest.exe strtoul OK pass=102 fail=0 skip=0 exit=0
+ntdll_apitest.exe wcstombs OK pass=8 fail=0 skip=0 exit=0
+ntdll_apitest.exe wcstoul OK pass=102 fail=0 skip=0 exit=0
