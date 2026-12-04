@@ -229,7 +229,10 @@ pub const TIMER_TABLE_SIZE: usize = 512;
 pub const LOCK_QUEUE_TIMER_TABLE_LOCKS: usize = 16;
 
 // SSDT constants
-pub const NUMBER_OF_SYSCALLS: u32 = 0x1000;
+// The C's `sizeof(MainSSPT) / sizeof(MainSSPT[0])` (internal/napi.h), i.e. the table's
+// real length. It was a hand-kept 0x1000, so KiSystemCallHandler's `ServiceNumber >= Limit`
+// passed NT services 303..0xFFF, which then indexed past MainSSDT (see ssdt.rs's generator).
+pub const NUMBER_OF_SYSCALLS: u32 = super::ssdt::MAIN_SYSCALL_COUNT as u32;
 pub const SSDT_MAX_ENTRIES: u32 = 2;
 
 // Priority
