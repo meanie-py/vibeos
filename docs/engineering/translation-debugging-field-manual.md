@@ -1730,6 +1730,27 @@ reproducer against the unfixed code FIRST, so a clean run on the fix means somet
 Triage: for each table keyed by an IRP, FILE_OBJECT or other pooled pointer, ask whether the
 object can be freed and REALLOCATED between the drop of an entry and its last use.
 
+### An IRP completed twice: the cancel claim was not atomic, and the cancel handler trusted a cleared stack location
+
+**Symptom:** BUGCHECK 0x44 MULTIPLE_IRP_COMPLETE_REQUESTS as threads exit with socket I/O in
+flight (`IoCancelThreadIo` on the stack). The bugcheck names only the SECOND completer.
+
+**Cause:** two halves, both easy to translate wrong. (1) `IoSetCancelRoutine` is
+`InterlockedExchangePointer`; the exchange is what decides whether the canceller or the
+completer owns the IRP. iomgr had re-implemented it locally as a load then a store, so
+`IoCancelIrp` and a driver's clear could both "win". (2) afd (faithful to its C) ignores the
+exchange's result and completes anyway; completion runs `IopClearStackLocation`, which zeroes
+Argument1-3 and `FileObject` but keeps `MajorFunction`. Its cancel handler read the ioctl
+after waiting for the socket lock, saw `IRP_MJ_DEVICE_CONTROL` with code 0, and its default
+arm completed the IRP again.
+
+**Fix:** keep every interlocked-named routine atomic (`interlocked-plain-store` in vibeos-lint
+gates the shape). A cancel routine reads what it dispatches on at entry, before any wait, and
+never completes an IRP it cannot find on its own queue. To find the first completer, arm
+`--tripwire IRPTRACE=1`: a 0x44 then prints the IRP address's init/complete/free history with
+unwound callers, so two COMPLETEs with no INIT between them name both culprits. Special pool
+cannot see this class, because IRPs come from lookaside lists.
+
 ### A C byte count kept as the element count of a `u16` copy moves twice the bytes
 **Symptom.** A string copy that over-reads its source and over-writes its destination by
 exactly its own length. It is silent until the over-read crosses an unmapped page. On arm64,
