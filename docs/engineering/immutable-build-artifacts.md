@@ -78,10 +78,17 @@ already shares the compiles of.
 - **Private body shards retire.** reactos-link stamps a shard's lock file on every
   acquire, and trim retires a shard nobody has acquired for 72 h, which is what is left
   when its bodies move to the store.
-- **Still owed:** the supervisor's preflight re-hashes every blob the lane references on
-  every build, warm or not (13-53 s measured per build on 2026-10-16), which is the
-  largest fixed cost the store adds; discovery's per-request cost; and the 16 bodies
-  above.
+- **Verified blobs are not re-hashed (2026-12-03).** The supervisor's preflight hashed
+  every blob its lane references on every build, warm or not: about 7 G and 1,330 blobs
+  per lane, 13-53 s measured on 2026-10-16. It did so under the exclusive GC lock, so every
+  other lane's store requests waited behind it. Now `verify_blob` records each hash in
+  `v1/verified/<pp>/<digest>.json` together with the blob's stat stamp (dev, inode, size,
+  mtime, ctime), and trusts the record while the stamp holds, for at most 7 days. Records
+  are shared by every lane, as the blobs are. Any write, chmod, link or replacement moves
+  the ctime, which userspace cannot set. A blob whose ctime is under 2 s old is hashed but
+  not recorded, because coarse timestamps would let a same-size rewrite inside that tick
+  keep the stamp (git's "racily clean" case). GC deletes a blob's record with the blob.
+- **Still owed:** discovery's per-request cost, and the 16 bodies above.
 
 ## Objective and scope
 
