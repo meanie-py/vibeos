@@ -228,7 +228,7 @@ none of them existing code: apps 271 -> 251 missing functions, 671 -> 541 import
 (-19%).
 - kernel32 (`client/vista_ex.rs`): the `ProcThreadAttributeList` trio (Wine's layout;
   `CreateProcess` accepts `EXTENDED_STARTUPINFO_PRESENT`, applies `HANDLE_LIST` since
-  2026-11-22, and still ignores `PARENT_PROCESS`, which is owed), `CreateEventEx`/`CreateMutexEx`/
+  2026-11-22 and `PARENT_PROCESS` since 2026-11-29, graded against Windows 11), `CreateEventEx`/`CreateMutexEx`/
   `CreateWaitableTimerEx` A and W, `Get`/`SetThreadErrorMode` (through
   `RtlSetThreadErrorMode`: the TEB holds the RTL_SEM encoding, 0x10/0x20/0x40, not the
   SEM_ values), `RaiseFailFastException`, and `GetLogicalProcessorInformationEx`
