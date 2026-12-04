@@ -6,6 +6,7 @@ sdk/lib/rust/diskpart-rust/src/diskpart/partlist.rs: AddVolumeToList mutates sta
 sdk/lib/rust/diskpart-rust/src/diskpart/partlist.rs: DestroyPartitionList mutates static list BiosDiskListHead,DiskListHead with no lock held on any path
 sdk/lib/rust/diskpart-rust/src/diskpart/partlist.rs: DestroyVolumeList mutates static list VolumeListHead with no lock held on any path
 sdk/lib/rust/diskpart-rust/src/diskpart/partlist.rs: EnumerateBiosDiskEntries mutates static list BiosDiskListHead with no lock held on any path
+sdk/lib/rust/diskpart-rust/src/diskpart/partlist.rs: SortVolumeList mutates static list VolumeListHead with no lock held on any path
 sdk/lib/rust/eventvwr-rust/src/eventvwr/eventvwr.rs: OpenUserEventLogFile mutates static list EventLogFilterList,EventLogList with no lock held on any path
 sdk/lib/rust/fmifs-rust/src/fmifs/init.rs: AddProvider mutates static list ProviderListHead with no lock held on any path
 sdk/lib/rust/fmifs-rust/src/fmifs/init.rs: UninitializeFmIfsOnce mutates static list ProviderListHead with no lock held on any path
