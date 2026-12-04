@@ -159,7 +159,89 @@ pub unsafe fn HidClassPDO_GetReportDescriptionByReportID(
 // ===========================================================================
 // HidClassPDO_HandleQueryDeviceId
 // ===========================================================================
+/// Upstream 5b5e4bda967's HidClassPDO_AppendInterfaceNumber: the lower device's id(s) with
+/// the enumerator replaced by `HID` and, for a multi-collection device, `&ColNN` appended.
+/// Frees `HardwareIds` and returns a new pool buffer (NULL on allocation failure).
+///
+/// Divergences from the C, each a defect in it: the C appends `&ColNN` whenever the collection
+/// number is non-zero, but hidparser numbers collections from 1, so every device would get
+/// `&Col01`; the commit says "if required" and Windows adds it only for multi-TLC devices (and
+/// msmouse.inf matches `HID\Vid_045E&Pid_0047` bare). An id with no `\\` keeps its whole text
+/// instead of the C scanning past its NUL. The input is freed on the failure path too.
+unsafe fn HidClassPDO_AppendInterfaceNumber(
+    HardwareIds: *mut u16,
+    CollectionNumber: ULONG,
+    MultiCollection: bool,
+    MultiString: bool,
+) -> *mut u16 {
+    if HardwareIds.is_null() {
+        // The lower driver succeeded with no id: nothing to rewrite. Loud, it fails the query.
+        ntkrnl_sys::driver_ddk::DbgPrint(b"[HIDCLASS] lower driver returned no id\n\0".as_ptr() as *const i8);
+        return null_mut();
+    }
+    let mut Size: usize = 1;
+    let mut p = HardwareIds;
+    while *p != 0 {
+        let len = wcslen(p);
+        Size += len + 10;
+        if !MultiString {
+            break;
+        }
+        p = p.add(len + 1);
+    }
+
+    let Buffer = ExAllocatePoolWithTag(NonPagedPool, (Size * size_of::<u16>()) as _, HIDCLASS_TAG) as *mut u16;
+    if Buffer.is_null() {
+        ExFreePoolWithTag(HardwareIds as PVOID, 0);
+        return null_mut();
+    }
+
+    let mut p2 = Buffer;
+    p = HardwareIds;
+    while *p != 0 {
+        let len = wcslen(p);
+        for c in [b'H', b'I', b'D'] {
+            *p2 = c as u16;
+            p2 = p2.add(1);
+        }
+        let mut q = p;
+        while *q != 0 && *q != b'\\' as u16 {
+            q = q.add(1);
+        }
+        if *q == 0 {
+            // no enumerator prefix: HID\<whole id>
+            *p2 = b'\\' as u16;
+            p2 = p2.add(1);
+            q = p;
+        }
+        while *q != 0 {
+            *p2 = *q;
+            p2 = p2.add(1);
+            q = q.add(1);
+        }
+        if MultiCollection {
+            p2 = p2.add(swprintf(p2, wstr!("&Col%02x"), CollectionNumber) as usize);
+        }
+        *p2 = 0;
+        p2 = p2.add(1);
+        if !MultiString {
+            break;
+        }
+        p = p.add(len + 1);
+    }
+    if MultiString {
+        *p2 = 0;
+    }
+
+    ExFreePoolWithTag(HardwareIds as PVOID, 0);
+    Buffer
+}
+
 unsafe fn HidClassPDO_HandleQueryDeviceId(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
+    // get device extension
+    let PDODeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    ntkrnl_sys::ASSERT!((*PDODeviceExtension).Common.IsFDO == 0);
+
     // copy current stack location
     IoCopyCurrentIrpStackLocationToNext(Irp);
 
@@ -170,36 +252,17 @@ unsafe fn HidClassPDO_HandleQueryDeviceId(DeviceObject: PDEVICE_OBJECT, Irp: PIR
         return Status;
     }
 
-    // get buffer
-    let Buffer = (*Irp).IoStatus.Information as *mut u16; // LPWSTR
-    let Length = wcslen(Buffer);
-
-    // allocate new buffer
-    let NewBuffer = ExAllocatePoolWithTag(
-        NonPagedPool,
-        ((Length + 1) * size_of::<u16>()) as _,
-        HIDCLASS_TAG,
-    ) as *mut u16;
+    // the lower device's id, enumerator replaced (upstream 5b5e4bda967)
+    let NewBuffer = HidClassPDO_AppendInterfaceNumber(
+        (*Irp).IoStatus.Information as *mut u16,
+        (*PDODeviceExtension).CollectionNumber,
+        (*PDODeviceExtension).Common.DeviceDescription.CollectionDescLength > 1,
+        false,
+    );
+    (*Irp).IoStatus.Information = NewBuffer as _;
     if NewBuffer.is_null() {
-        // failed to allocate buffer
         return STATUS_INSUFFICIENT_RESOURCES;
     }
-
-    // replace bus
-    wcscpy(NewBuffer, wstr!("HID\\"));
-
-    // get offset to first '\\'
-    let Ptr = wcschr(Buffer, b'\\' as u16);
-    if !Ptr.is_null() {
-        // append result
-        wcscat(NewBuffer, Ptr.add(1));
-    }
-
-    // free old buffer
-    ExFreePoolWithTag(Buffer as PVOID, 0);
-
-    // store result
-    (*Irp).IoStatus.Information = NewBuffer as _;
     STATUS_SUCCESS
 }
 
@@ -207,8 +270,8 @@ unsafe fn HidClassPDO_HandleQueryDeviceId(DeviceObject: PDEVICE_OBJECT, Irp: PIR
 // HidClassPDO_HandleQueryHardwareId
 // ===========================================================================
 unsafe fn HidClassPDO_HandleQueryHardwareId(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
-    let mut Buffer: [u16; 200] = [0; 200];
-    let mut Offset: ULONG = 0;
+    let mut Buffer: [u16; 512] = [0; 512];
+    let mut Offset: ULONG;
 
     // get device extension
     let PDODeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
@@ -224,36 +287,34 @@ unsafe fn HidClassPDO_HandleQueryHardwareId(DeviceObject: PDEVICE_OBJECT, Irp: P
         return Status;
     }
 
-    let vid = (*PDODeviceExtension).Common.Attributes.VendorID as u32;
-    let pid = (*PDODeviceExtension).Common.Attributes.ProductID as u32;
-    let rev = (*PDODeviceExtension).Common.Attributes.VersionNumber as u32;
-    let col = (*PDODeviceExtension).CollectionNumber;
-
-    if (*PDODeviceExtension).Common.DeviceDescription.CollectionDescLength > 1 {
-        // multi-tlc device
-        Offset = (swprintf(
-            Buffer.as_mut_ptr().add(Offset as usize),
-            wstr!("HID\\Vid_%04x&Pid_%04x&Rev_%04x&Col%02x"),
-            vid, pid, rev, col,
-        ) + 1) as ULONG;
-        Offset += (swprintf(
-            Buffer.as_mut_ptr().add(Offset as usize),
-            wstr!("HID\\Vid_%04x&Pid_%04x&Col%02x"),
-            vid, pid, col,
-        ) + 1) as ULONG;
-    } else {
-        // single tlc device
-        Offset = (swprintf(
-            Buffer.as_mut_ptr().add(Offset as usize),
-            wstr!("HID\\Vid_%04x&Pid_%04x&Rev_%04x"),
-            vid, pid, rev,
-        ) + 1) as ULONG;
-        Offset += (swprintf(
-            Buffer.as_mut_ptr().add(Offset as usize),
-            wstr!("HID\\Vid_%04x&Pid_%04x"),
-            vid, pid,
-        ) + 1) as ULONG;
+    // the lower device's hardware ids, enumerator replaced and collection appended
+    // (upstream 5b5e4bda967; it was a Vid/Pid/Rev list built from the attributes)
+    let Ids = HidClassPDO_AppendInterfaceNumber(
+        (*Irp).IoStatus.Information as *mut u16,
+        (*PDODeviceExtension).CollectionNumber,
+        (*PDODeviceExtension).Common.DeviceDescription.CollectionDescLength > 1,
+        true,
+    );
+    (*Irp).IoStatus.Information = Ids as _;
+    if Ids.is_null() {
+        return STATUS_INSUFFICIENT_RESOURCES;
     }
+    let mut Ptr = Ids;
+    while *Ptr != 0 {
+        Ptr = Ptr.add(wcslen(Ptr) + 1);
+    }
+    Offset = Ptr.offset_from(Ids) as ULONG;
+    // Room for the ids plus the five generic ones after them (the C does not check).
+    if Offset as usize + 120 > Buffer.len() {
+        ntkrnl_sys::driver_ddk::DbgPrint(
+            b"[HIDCLASS] hardware id list too long (%u chars)\n\0".as_ptr() as *const i8,
+            Offset,
+        );
+        ExFreePoolWithTag(Ids as PVOID, 0);
+        (*Irp).IoStatus.Information = 0;
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    RtlCopyMemory(Buffer.as_mut_ptr() as PVOID, Ids as PVOID, Offset as usize * size_of::<u16>());
 
     // get collection description
     let CollectionDescription = HidClassPDO_GetCollectionDescription(
@@ -307,7 +368,7 @@ unsafe fn HidClassPDO_HandleQueryHardwareId(DeviceObject: PDEVICE_OBJECT, Irp: P
     // add HID_DEVICE_UP:0001_U:0002'
     Offset += (swprintf(
         Buffer.as_mut_ptr().add(Offset as usize),
-        wstr!("HID_DEVICE_UP:%04x_U:%04x"),
+        wstr!("HID_DEVICE_UP:%04X_U:%04X"),
         (*CollectionDescription).UsagePage as u32,
         (*CollectionDescription).Usage as u32,
     ) + 1) as ULONG;
@@ -363,7 +424,8 @@ unsafe fn HidClassPDO_HandleQueryInstanceId(DeviceObject: PDEVICE_OBJECT, Irp: P
     }
 
     // write device id
-    swprintf(Buffer, wstr!("%04x"), (*PDODeviceExtension).CollectionNumber);
+    // the PDO index, not the collection number (upstream 5b5e4bda967)
+    swprintf(Buffer, wstr!("%04x"), (*PDODeviceExtension).InstanceID);
     (*Irp).IoStatus.Information = Buffer as _;
 
     STATUS_SUCCESS
@@ -696,6 +758,7 @@ pub unsafe fn HidClassPDO_CreatePDO(
             .CollectionDesc
             .add(Index as usize))
         .CollectionNumber as ULONG;
+        (*PDODeviceExtension).InstanceID = Index as ULONG;
 
         // copy device data
         RtlCopyMemory(

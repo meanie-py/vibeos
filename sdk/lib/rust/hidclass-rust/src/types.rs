@@ -161,6 +161,8 @@ pub struct HIDCLASS_PDO_DEVICE_EXTENSION {
     pub Common: HIDCLASS_COMMON_DEVICE_EXTENSION,
     pub Capabilities: DEVICE_CAPABILITIES,
     pub CollectionNumber: ULONG,
+    /// PDO index, 0-based: the instance id (upstream 5b5e4bda967)
+    pub InstanceID: ULONG,
     pub DeviceInterface: UNICODE_STRING,
     pub FDODeviceObject: PDEVICE_OBJECT,
     pub FDODeviceExtension: PHIDCLASS_FDO_EXTENSION,
