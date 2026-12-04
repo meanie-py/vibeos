@@ -5100,12 +5100,58 @@ unsafe extern "C" fn Wow64Manual_NtUserDrawCaptionTemp(a: *mut ULONG) -> NTSTATU
     ) as NTSTATUS;
 }
 
+/// KBDTABLE_MULTI_EX (ntuser.h) as a 32-bit guest lays it out: `Multi` (KBDTABLE_MULTI: a UINT
+/// count and 8 KBDTABLE_DESC of 72 bytes, 580 bytes, no pointers) and `szRealDllName[32]` are the
+/// same 644 bytes on both sides; only `AuxEntries[8]` ({HANDLE hFile; ULONG offTable}) differs:
+/// 8 bytes each at offset 644 for the guest, 16 each at offset 648 natively.
+const KBDTABLE_MULTI_EX_HEAD: usize = 4 + 8 * 72 + 32 * 2;
+const KBDTABLE_MULTI_MAX_M: usize = 8;
+#[repr(C)]
+struct KBDTABLE_MULTI_AUX_ENTRY32_M {
+    hFile: ULONG,
+    offTable: ULONG,
+}
+#[repr(C)]
+struct KBDTABLE_MULTI_AUX_ENTRY64_M {
+    hFile: ULONGLONG,
+    offTable: ULONG,
+    __pad: ULONG,
+}
+#[repr(C)]
+struct KBDTABLE_MULTI_EX32_M {
+    Head: [u8; KBDTABLE_MULTI_EX_HEAD],
+    AuxEntries: [KBDTABLE_MULTI_AUX_ENTRY32_M; KBDTABLE_MULTI_MAX_M],
+}
+#[repr(C)]
+struct KBDTABLE_MULTI_EX64_M {
+    Head: [u8; KBDTABLE_MULTI_EX_HEAD],
+    AuxEntries: [KBDTABLE_MULTI_AUX_ENTRY64_M; KBDTABLE_MULTI_MAX_M],
+}
+const _: () = assert!(core::mem::size_of::<KBDTABLE_MULTI_EX32_M>() == 644 + 8 * 8);
+const _: () = assert!(core::mem::offset_of!(KBDTABLE_MULTI_EX64_M, AuxEntries) == 648);
+const _: () = assert!(core::mem::size_of::<KBDTABLE_MULTI_EX64_M>() == 648 + 8 * 16);
+
+/// Upstream 3d4a8069433 made argument 2 a `PKBDTABLE_MULTI_EX` that win32k reads (the aux file
+/// HANDLEs). Passed flat, the guest's 8-byte entries would be read as 16-byte ones, and every aux
+/// handle would be misread. The handle is sign-extended, as a 32-bit HANDLE is.
 unsafe extern "C" fn Wow64Manual_NtUserLoadKeyboardLayoutEx(a: *mut ULONG) -> NTSTATUS {
     let mut K64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
+    let mut M64: KBDTABLE_MULTI_EX64_M = core::mem::zeroed();
+    let M32 = *a.offset(2 as isize) as ULONG_PTR as *const KBDTABLE_MULTI_EX32_M;
+    let pM64: PVOID = if M32.is_null() {
+        core::ptr::null_mut()
+    } else {
+        M64.Head = (*M32).Head;
+        for i in 0..KBDTABLE_MULTI_MAX_M {
+            M64.AuxEntries[i].hFile = (*M32).AuxEntries[i].hFile as i32 as i64 as ULONGLONG;
+            M64.AuxEntries[i].offTable = (*M32).AuxEntries[i].offTable;
+        }
+        core::ptr::addr_of_mut!(M64) as PVOID
+    };
     let Ret: PVOID = (NtUserLoadKeyboardLayoutEx(
         *a.offset(0 as isize) as ULONG_PTR as PVOID,
         *a.offset(1 as isize),
-        *a.offset(2 as isize) as ULONG_PTR as PVOID,
+        pM64,
         (*a.offset(3 as isize) as ULONG_PTR as PVOID).cast(),
         (Wow64pUS32to64(
             *a.offset(4 as isize),

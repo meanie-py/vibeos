@@ -368,6 +368,7 @@ pub mod keyboard;
 // [ntuser frontier — translated 2026-06-06, Phase A crate-compile (NOT yet CMake-flipped)]
 pub mod main;
 pub mod defwnd;
+pub mod kbdimage; // the layout file read as data (upstream 3d4a8069433), used by kbdlayout
 pub mod kbdlayout;
 pub mod menu;
 pub mod sysparams;

@@ -963,198 +963,656 @@ pub unsafe extern "system" fn LoadKeyboardLayoutA(
     LoadKeyboardLayoutW(wszKLID.as_ptr(), Flags)
 }
 
-unsafe fn IsValidKLID(pwszKLID: LPCWSTR) -> i32 {
-    let accept: [u16; 23] = [
-        0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39,
-        0x41, 0x42, 0x43, 0x44, 0x45, 0x46,
-        0x61, 0x62, 0x63, 0x64, 0x65, 0x66,
-        0x00,
-    ];
-    ((!pwszKLID.is_null())
-        && (wcsspn(pwszKLID, accept.as_ptr()) == (KL_NAMELENGTH - 1) as usize)) as i32
+// ── Upstream 3d4a8069433: user32 resolves the layout file, opens it, and hands win32k the
+// HANDLE plus the RVAs of its tables. win32k reads the file as data and never runs it, so the
+// layout DLL is executed (for its descriptor functions) only here, in user mode. ──
+
+// user32's ERR/WARN/TRACE are off in this build, like every other trace in this file.
+macro_rules! ERR { ($($t:tt)*) => {}; }
+macro_rules! WARN { ($($t:tt)*) => {}; }
+
+const KLF_INITTIME: UINT = 0x80000000;
+const KLF_FORCE: UINT = 0x200;
+const ATTR_MASK: DWORD = 0x00FF0000;
+const LANGID_ENGLISH_US: WORD = 0x0409; // MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US)
+const LANGID_JAPANESE_RS: WORD = 0x0411; // LANGID_JAPANESE (cjkcode.h)
+const LANGID_KOREAN_RS: WORD = 0x0412; // LANGID_KOREAN (cjkcode.h)
+const LANG_JAPANESE_RS: WORD = 0x11;
+const LANG_KOREAN_RS: WORD = 0x12;
+
+/* Procedure ordinals of keyboard layout file */
+const IFN_KbdLayerDescriptor: usize = 1;
+const IFN_KbdNlsLayerDescriptor: usize = 2;
+const IFN_KbdLayerRealDllFileNT4: usize = 3;
+const IFN_KbdLayerRealDllFile: usize = 5;
+const IFN_KbdLayerMultiDescriptor: usize = 6;
+
+/* The function types of keyboard layout file */
+type PFN_KbdLayerDescriptor = unsafe extern "system" fn() -> PVOID;
+type PFN_KbdNlsLayerDescriptor = unsafe extern "system" fn() -> PVOID;
+type PFN_KbdLayerRealDllFileNT4 = unsafe extern "system" fn(PWSTR) -> BOOL;
+type PFN_KbdLayerRealDllFile = unsafe extern "system" fn(ULONG, PWSTR, PCLIENTKEYBOARDTYPE, PVOID) -> BOOL;
+type PFN_KbdLayerMultiDescriptor = unsafe extern "system" fn(PKBDTABLE_MULTI) -> BOOL;
+
+extern "system" {
+    fn LoadLibraryW(lpLibFileName: LPCWSTR) -> HMODULE;
+    fn FreeLibrary(hLibModule: HMODULE) -> BOOL;
+    fn GetModuleFileNameW(hModule: HMODULE, lpFilename: LPWSTR, nSize: DWORD) -> DWORD;
+    fn CreateFileW(
+        lpFileName: LPCWSTR,
+        dwDesiredAccess: DWORD,
+        dwShareMode: DWORD,
+        lpSecurityAttributes: *mut c_void,
+        dwCreationDisposition: DWORD,
+        dwFlagsAndAttributes: DWORD,
+        hTemplateFile: HANDLE,
+    ) -> HANDLE;
+    fn CloseHandle(hObject: HANDLE) -> BOOL;
+}
+extern "C" {
+    fn _wcsicmp(s1: *const u16, s2: *const u16) -> core::ffi::c_int;
+    fn wcscmp(s1: *const u16, s2: *const u16) -> core::ffi::c_int;
 }
 
-unsafe fn GetSystemLibraryPath(pszPath: LPWSTR, cchPath: INT, pszFileName: LPCWSTR) {
-    let mut szSysDir: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
-    GetSystemDirectoryW(szSysDir.as_mut_ptr(), szSysDir.len() as u32);
-    /* StringCchPrintfW(pszPath, cchPath, ...): the output is bounded by cchPath and
-     * always NUL-terminated (truncated if it does not fit). wsprintfW alone knows no
-     * destination size, and the file name here comes from the registry, so format
-     * into wsprintfW's own 1024-char ceiling and copy at most cchPath - 1 back. */
-    if cchPath <= 0 {
+const INVALID_HANDLE: HANDLE = usize::MAX as HANDLE;
+const OPEN_EXISTING: DWORD = 3;
+
+/// The procedure at `ordinal` of `hModule`, typed. Every slot type here is an `Option<fn>`-sized
+/// function pointer, so NULL becomes None.
+unsafe fn GetProcByOrdinal<F: Copy>(hModule: HMODULE, ordinal: usize) -> Option<F> {
+    crate::misc::imm::GetProcAddress(hModule, ordinal as LPCSTR).map(|f| core::mem::transmute_copy(&f))
+}
+
+/// Copies the NUL-terminated `parts` into `pszDest` (`cchDest` characters). Like the
+/// StringCch* functions: the result is always NUL-terminated (truncated if it does not fit), and
+/// it reports whether everything fit.
+unsafe fn IntStrCchCat(pszDest: PWSTR, cchDest: usize, parts: &[*const u16]) -> bool {
+    if cchDest == 0 {
+        return false;
+    }
+    let mut d = 0usize;
+    for &p in parts {
+        let mut i = 0usize;
+        while *p.add(i) != 0 {
+            if d + 1 >= cchDest {
+                *pszDest.add(d) = 0;
+                return false;
+            }
+            *pszDest.add(d) = *p.add(i);
+            d += 1;
+            i += 1;
+        }
+    }
+    *pszDest.add(d) = 0;
+    true
+}
+
+#[inline]
+fn IntIsConsoleSession() -> bool {
+    false /* FIXME (as upstream) */
+}
+
+unsafe fn IsValidKLID(pwszKLID: LPCWSTR) -> bool {
+    !pwszKLID.is_null() && wcsspn(pwszKLID, w!("0123456789ABCDEFabcdef").as_ptr()) == (KL_NAMELENGTH - 1) as usize
+}
+
+unsafe fn IntIsValidLayoutFileName(pszFileName: PCWSTR) -> bool {
+    if *pszFileName == 0 {
+        return false;
+    }
+    let cch = wcscspn(pszFileName, w!("\\/:").as_ptr());
+    cch < MAX_LAYOUT_FILENAME as usize && *pszFileName.add(cch) == 0
+}
+
+/// `<system directory>\<pszFileName>`; FALSE if it does not fit (StringCchPrintfW's FAILED).
+unsafe fn GetSystemLibraryPath(pszPath: PWSTR, cchPath: usize, pszFileName: PCWSTR) -> bool {
+    let mut szSysDir: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let cch = GetSystemDirectoryW(szSysDir.as_mut_ptr(), szSysDir.len() as UINT);
+    if cch == 0 || cch as usize >= szSysDir.len() {
+        return false;
+    }
+    IntStrCchCat(pszPath, cchPath, &[szSysDir.as_ptr(), w!("\\").as_ptr(), pszFileName])
+}
+
+unsafe fn LoadSysLibraryW(pszFileName: PCWSTR) -> HMODULE {
+    let mut szPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    if !GetSystemLibraryPath(szPath.as_mut_ptr(), szPath.len(), pszFileName) {
+        return core::ptr::null_mut();
+    }
+    LoadLibraryW(szPath.as_ptr())
+}
+
+/// Closes the aux file handles that IntLoadKeyboardLayoutTablesAndFile stored in pMulti, and
+/// resets the table count.
+unsafe fn IntCloseAuxFiles(pMulti: PKBDTABLE_MULTI_EX) {
+    if pMulti.is_null() {
         return;
     }
-    let mut szTemp: [u16; 1025] = [0; 1025];
-    wsprintfW(
-        szTemp.as_mut_ptr(),
-        w!("%s\\%s").as_ptr() as LPCWSTR,
-        szSysDir.as_ptr(),
-        pszFileName,
-    );
-    let mut i = 0usize;
-    while i + 1 < cchPath as usize && szTemp[i] != 0 {
-        *pszPath.add(i) = szTemp[i];
-        i += 1;
+    let mut iTable = 0usize;
+    while iTable < (*pMulti).Multi.nTables as usize && iTable < KBDTABLE_MULTI_MAX as usize {
+        let hAuxFile = (*pMulti).AuxEntries[iTable].hFile;
+        if !hAuxFile.is_null() {
+            CloseHandle(hAuxFile);
+        }
+        (*pMulti).AuxEntries[iTable].hFile = core::ptr::null_mut();
+        iTable += 1;
     }
-    *pszPath.add(i) = 0;
+    (*pMulti).Multi.nTables = 0;
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn IntLoadKeyboardLayout(
-    hklUnload: HKL,
-    mut pwszKLID: LPCWSTR,
-    wLangID: LANGID,
-    Flags: UINT,
-    unknown5: BOOL,
-) -> HKL {
-    let mut dwKLID: DWORD;
-    let mut dwType: DWORD = 0;
-    let mut dwSize: DWORD;
-    let dwHKL: DWORD;
-    let mut ustrKLID: _UNICODE_STRING = core::mem::zeroed();
-    let mut wszRegKey: [WCHAR; 256] = [0; 256];
+/// Loads the multi-table (if any). Each aux table file is loaded by a recursive call, and its
+/// file handle and offset are stored in pMulti. The caller owns the handles: see IntCloseAuxFiles.
+unsafe fn IntLoadMultiTables(hModule: HMODULE, puFlags: *mut UINT, pMulti: PKBDTABLE_MULTI_EX) {
+    let Some(pfnMulti) = GetProcByOrdinal::<PFN_KbdLayerMultiDescriptor>(hModule, IFN_KbdLayerMultiDescriptor) else {
+        return;
+    };
+    if pfnMulti(&mut (*pMulti).Multi) == 0 {
+        return;
+    }
+
+    if (*pMulti).Multi.nTables > KBDTABLE_MULTI_MAX as UINT {
+        (*pMulti).Multi.nTables = 0;
+    }
+
+    for iTable in 0..(*pMulti).Multi.nTables as usize {
+        let pDesc = &mut (*pMulti).Multi.aKbdTables[iTable];
+        let mut offTable: ULONG = 0;
+
+        /* Avoid buffer overrun */
+        let n = pDesc.wszDllName.len();
+        pDesc.wszDllName[n - 1] = 0;
+
+        let hAuxFile = IntLoadKeyboardLayoutTablesAndFile(
+            pDesc.wszDllName.as_ptr(),
+            core::ptr::null(),
+            puFlags,
+            &mut offTable,
+            core::ptr::null_mut(),
+        );
+        (*pMulti).AuxEntries[iTable].hFile = hAuxFile; /* NULL if failed */
+        if !hAuxFile.is_null() {
+            (*pMulti).AuxEntries[iTable].offTable = offTable;
+        }
+    }
+}
+
+/// If the layout DLL redirects to a "real" DLL, loads that one instead and releases the original.
+/// On return, *phModule and *ppszFile name the DLL that is actually used.
+unsafe fn IntFollowRealDll(phModule: *mut HMODULE, ppszFile: *mut PCWSTR, pszRealFile: PWSTR, pszKLID: PCWSTR) {
+    let pfnReal = GetProcByOrdinal::<PFN_KbdLayerRealDllFile>(*phModule, IFN_KbdLayerRealDllFile);
+    let pfnRealNT4 = GetProcByOrdinal::<PFN_KbdLayerRealDllFileNT4>(*phModule, IFN_KbdLayerRealDllFileNT4);
+    if pfnReal.is_none() && pfnRealNT4.is_none() {
+        return;
+    }
+
+    let ulKLID: ULONG = if pszKLID.is_null() { 0 } else { wcstoul(pszKLID, core::ptr::null_mut(), 16) };
+    let mut szReturned: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    *pszRealFile = 0;
+
+    /* FIXME: Specify PCLIENTKEYBOARDTYPE parameter for pfnReal */
+    /* FIXME: Implement ntuser's UserInitKeyboard and use GetKeyboardType */
+    let got = match pfnReal {
+        Some(f) => f(ulKLID, szReturned.as_mut_ptr(), core::ptr::null_mut(), core::ptr::null_mut()) != 0,
+        None => false,
+    } || match pfnRealNT4 {
+        Some(f) => f(szReturned.as_mut_ptr()) != 0,
+        None => false,
+    };
+    if !got {
+        return;
+    }
+    szReturned[MAX_PATH as usize - 1] = 0; /* Avoid buffer overrun */
+
+    if !IntIsValidLayoutFileName(szReturned.as_ptr())
+        || !IntStrCchCat(pszRealFile, MAX_LAYOUT_FILENAME as usize, &[szReturned.as_ptr()])
     {
-        let init: &[u16] = &[
-            0x0053, 0x0059, 0x0053, 0x0054, 0x0045, 0x004D, 0x005C, 0x0043, 0x0075, 0x0072,
-            0x0072, 0x0065, 0x006E, 0x0074, 0x0043, 0x006F, 0x006E, 0x0074, 0x0072, 0x006F,
-            0x006C, 0x0053, 0x0065, 0x0074, 0x005C, 0x0043, 0x006F, 0x006E, 0x0074, 0x0072,
-            0x006F, 0x006C, 0x005C, 0x004B, 0x0065, 0x0079, 0x0062, 0x006F, 0x0061, 0x0072,
-            0x0064, 0x0020, 0x004C, 0x0061, 0x0079, 0x006F, 0x0075, 0x0074, 0x0073, 0x005C,
-        ];
-        core::ptr::copy_nonoverlapping(init.as_ptr(), wszRegKey.as_mut_ptr(), init.len());
-    }
-    let mut wszLayoutId: [WCHAR; 10] = [0; 10];
-    let mut wszNewKLID: [WCHAR; KL_NAMELENGTH as usize] = [0; KL_NAMELENGTH as usize];
-    let mut szImeFileName: [WCHAR; 80] = [0; 80];
-    let hNewKL: HKL;
-    let mut hKey: HKEY = core::ptr::null_mut();
-    let mut bIsIME: BOOL;
-    let wLow: WORD;
-    let mut wHigh: WORD;
-
-    if IsValidKLID(pwszKLID) == 0 {
-        return UlongToHandle(MAKELONG(ENGLISH_US, ENGLISH_US) as ULONG) as HKL;
+        WARN!("Invalid real DLL name: %s\n", szReturned);
+        return;
     }
 
-    dwKLID = wcstoul(pwszKLID, core::ptr::null_mut(), 16);
-    bIsIME = IS_IME_HKL(UlongToHandle(dwKLID) as HKL);
+    let hRealModule = LoadSysLibraryW(pszRealFile);
+    if hRealModule.is_null() {
+        WARN!("LoadSysLibraryW(%s) failed\n", pszRealFile);
+        return;
+    }
 
-    wLow = LOWORD(dwKLID);
-    wHigh = HIWORD(dwKLID);
+    FreeLibrary(*phModule);
+    *phModule = hRealModule;
+    *ppszFile = pszRealFile;
+}
 
-    if (Flags & KLF_SUBSTITUTE_OK) != 0 {
-        if RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            w!("Keyboard Layout\\Substitutes").as_ptr() as LPCWSTR,
-            0,
-            KEY_READ,
-            &mut hKey,
-        ) == ERROR_SUCCESS as i32
-        {
-            dwSize = core::mem::size_of_val(&wszNewKLID) as DWORD;
-            if RegQueryValueExW(
-                hKey,
-                pwszKLID,
-                core::ptr::null_mut(),
-                &mut dwType,
-                wszNewKLID.as_mut_ptr() as LPBYTE,
-                &mut dwSize,
-            ) == ERROR_SUCCESS as i32
-                && dwType == REG_SZ
-            {
-                pwszKLID = wszNewKLID.as_ptr();
-                dwKLID = wcstoul(pwszKLID, core::ptr::null_mut(), 16);
-                wHigh = LOWORD(dwKLID);
-            }
+/// Prepares a freshly loaded layout DLL: loads the multi-table, follows the "real" DLL, and gets
+/// KbdLayerDescriptor. Returns None on failure. The caller owns *phModule either way (it can be
+/// replaced by the real DLL). The C runs this under SEH because the layout DLL's code can crash;
+/// user32 has no SEH here, so such a DLL takes the process down instead of failing the load.
+unsafe fn IntPrepareLayoutModule(
+    phModule: *mut HMODULE,
+    ppszFile: *mut PCWSTR,
+    pszRealFile: PWSTR,
+    pszKLID: PCWSTR,
+    puFlags: *mut UINT,
+    pMulti: PKBDTABLE_MULTI_EX,
+) -> Option<PFN_KbdLayerDescriptor> {
+    if _wcsicmp(*ppszFile, w!("kbdus.dll").as_ptr()) != 0 {
+        /* Not English US? */
+        if !pMulti.is_null() && IntIsConsoleSession() {
+            IntLoadMultiTables(*phModule, puFlags, pMulti);
+        }
+        IntFollowRealDll(phModule, ppszFile, pszRealFile, pszKLID);
+    }
 
-            RegCloseKey(hKey);
+    /* Retrieve the KbdLayerDescriptor procedure */
+    GetProcByOrdinal::<PFN_KbdLayerDescriptor>(*phModule, IFN_KbdLayerDescriptor)
+}
+
+/// Gets the 16-bit offsets of the tables, as NtUserLoadKeyboardLayoutEx expects them:
+/// LOWORD is the main table and HIWORD is the NLS table (0 if none).
+unsafe fn IntGetTableOffsets(hModule: HMODULE, pfnMain: PFN_KbdLayerDescriptor, poffTable: *mut ULONG) -> bool {
+    /* Get the main table offset */
+    let MainOffset = (pfnMain() as isize).wrapping_sub(hModule as isize);
+    if MainOffset <= 0 || MainOffset > 0xFFFF {
+        ERR!("Invalid MainOffset: %p\n", MainOffset);
+        return false;
+    }
+
+    /* Get the NLS table offset */
+    let mut NlsOffset: isize = 0;
+    if let Some(pfnNls) = GetProcByOrdinal::<PFN_KbdNlsLayerDescriptor>(hModule, IFN_KbdNlsLayerDescriptor) {
+        NlsOffset = (pfnNls() as isize).wrapping_sub(hModule as isize);
+        if NlsOffset <= 0 || NlsOffset > 0xFFFF {
+            ERR!("Invalid NlsOffset: %p\n", NlsOffset);
+            return false;
         }
     }
 
-    StringCbCatW(
-        wszRegKey.as_mut_ptr(),
-        core::mem::size_of_val(&wszRegKey),
-        pwszKLID,
-    );
+    *poffTable = MAKELONG(MainOffset as WORD, NlsOffset as WORD) as ULONG;
+    true
+}
 
-    if RegOpenKeyExW(
-        HKEY_LOCAL_MACHINE,
-        wszRegKey.as_ptr(),
-        0,
-        KEY_READ,
-        &mut hKey,
-    ) == ERROR_SUCCESS as i32
+/// Returns a handle to the layout file, or NULL on failure. On success, the handles in pMulti
+/// (if any) stay open for the caller; on failure, this function has closed them.
+unsafe fn IntLoadKeyboardLayoutTablesAndFile(
+    mut pszLayoutFile: PCWSTR,
+    pszKLID: PCWSTR,
+    puFlags: *mut UINT,
+    poffTable: *mut ULONG,
+    pMulti: PKBDTABLE_MULTI_EX,
+) -> HANDLE {
+    let mut szRealFile: [WCHAR; MAX_LAYOUT_FILENAME as usize] = [0; MAX_LAYOUT_FILENAME as usize];
+    let mut szFull: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+
+    if !IntIsValidLayoutFileName(pszLayoutFile) {
+        ERR!("Invalid layout filename: %s\n", pszLayoutFile);
+        return core::ptr::null_mut();
+    }
+
+    let mut hModule: HMODULE;
+    let mut pszCurrentFile: PCWSTR;
+    let pfnMain = loop {
+        pszCurrentFile = pszLayoutFile;
+
+        /* Load the layout file */
+        hModule = LoadSysLibraryW(pszLayoutFile);
+        if hModule.is_null() {
+            ERR!("LoadSysLibraryW(%s) failed\n", pszLayoutFile);
+            return core::ptr::null_mut();
+        }
+
+        if let Some(f) = IntPrepareLayoutModule(
+            &mut hModule,
+            &mut pszCurrentFile,
+            szRealFile.as_mut_ptr(),
+            pszKLID,
+            puFlags,
+            pMulti,
+        ) {
+            break f; /* Success */
+        }
+
+        /* Otherwise, it's a failure. We leave this module either way (pszCurrentFile
+         * does not point into it), so release it here; a retry loads a fresh one. */
+        FreeLibrary(hModule);
+        IntCloseAuxFiles(pMulti);
+
+        if (*puFlags & KLF_INITTIME) != 0 && _wcsicmp(pszCurrentFile, w!("kbdus.dll").as_ptr()) != 0 {
+            pszLayoutFile = w!("kbdus.dll").as_ptr();
+            continue; /* Retry with "kbdus.dll" */
+        }
+
+        ERR!("Invalid layout file: %s\n", pszLayoutFile);
+        return core::ptr::null_mut(); /* Failure */
+    };
+
+    'failure: {
+        if !IntGetTableOffsets(hModule, pfnMain, poffTable) {
+            break 'failure;
+        }
+
+        if !pMulti.is_null() {
+            let n = (*pMulti).szRealDllName.len();
+            IntStrCchCat((*pMulti).szRealDllName.as_mut_ptr(), n, &[pszCurrentFile]);
+        }
+
+        /* Get the full pathname of hModule */
+        let cchFull = GetModuleFileNameW(hModule, szFull.as_mut_ptr(), szFull.len() as DWORD);
+        if cchFull == 0 || cchFull as usize >= szFull.len() {
+            ERR!("GetModuleFileNameW failed\n");
+            break 'failure;
+        }
+
+        // pszCurrentFile may point into szRealFile (ours), never into the module: safe to free.
+        FreeLibrary(hModule);
+        hModule = core::ptr::null_mut();
+
+        let hFile = CreateFileW(
+            szFull.as_ptr(),
+            GENERIC_READ as DWORD,
+            FILE_SHARE_READ as DWORD,
+            core::ptr::null_mut(),
+            OPEN_EXISTING as DWORD,
+            0,
+            core::ptr::null_mut(),
+        );
+        if hFile != INVALID_HANDLE {
+            return hFile; /* Success */
+        }
+
+        ERR!("CreateFileW failed: %s\n", szFull);
+    }
+
+    if !hModule.is_null() {
+        FreeLibrary(hModule);
+    }
+    IntCloseAuxFiles(pMulti);
+    core::ptr::null_mut()
+}
+
+unsafe fn IntGetKeyboardDllName(
+    pszDllName: PWSTR,
+    cchDllName: usize,
+    pszKLID: PWSTR,
+    cchKLID: usize,
+    mut wLangID: LANGID,
+    puFlags: *mut UINT,
+    pdwKL: *mut ULONG,
+) -> bool {
+    let mut hKey: HKEY = core::ptr::null_mut();
+    let mut cbData: DWORD;
+    let mut dwType: DWORD = 0;
+    let mut dwAttributes: DWORD = 0;
+    let mut pszSource: PCWSTR = core::ptr::null();
+    let mut szKLID: [WCHAR; KL_NAMELENGTH as usize] = [0; KL_NAMELENGTH as usize];
+    let mut szKeyPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szSubstitute: [WCHAR; KL_NAMELENGTH as usize] = [0; KL_NAMELENGTH as usize];
+    let mut szLayoutFile: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szLayoutId: [WCHAR; 16] = [0; 16];
+
+    if !IntStrCchCat(szKLID.as_mut_ptr(), szKLID.len(), &[pszKLID]) || !IsValidKLID(szKLID.as_ptr()) {
+        return false;
+    }
+
+    if wLangID == 0 {
+        wLangID = wcstoul(pszKLID, core::ptr::null_mut(), 16) as LANGID;
+    }
+
+    /* Substitute pszKLID */
+    if (*puFlags & KLF_SUBSTITUTE_OK) != 0
+        && RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            w!("Keyboard Layout\\Substitutes").as_ptr(),
+            0,
+            KEY_QUERY_VALUE,
+            &mut hKey,
+        ) == ERROR_SUCCESS as i32
     {
-        dwSize = core::mem::size_of_val(&wszLayoutId) as DWORD;
-        if RegQueryValueExW(
+        cbData = core::mem::size_of_val(&szSubstitute) as DWORD;
+        let error = RegQueryValueExW(
             hKey,
-            w!("Layout Id").as_ptr() as LPCWSTR,
+            pszKLID,
             core::ptr::null_mut(),
             &mut dwType,
-            wszLayoutId.as_mut_ptr() as LPBYTE,
-            &mut dwSize,
+            szSubstitute.as_mut_ptr() as LPBYTE,
+            &mut cbData,
+        );
+        RegCloseKey(hKey);
+        if error == ERROR_SUCCESS as i32 && dwType == REG_SZ {
+            szSubstitute[KL_NAMELENGTH as usize - 1] = 0; /* Avoid buffer overrun */
+            if !IsValidKLID(szSubstitute.as_ptr()) || !IntStrCchCat(pszKLID, cchKLID, &[szSubstitute.as_ptr()]) {
+                ERR!("IsValidKLID(%s) failed\n", szSubstitute);
+                return false;
+            }
+        }
+    }
+
+    /* Open 'Keyboard Layouts' registry key */
+    let mut dwKL: DWORD = wcstoul(pszKLID, core::ptr::null_mut(), 16);
+    if !IntStrCchCat(
+        szKeyPath.as_mut_ptr(),
+        szKeyPath.len(),
+        &[w!("System\\CurrentControlSet\\Control\\Keyboard Layouts\\").as_ptr(), pszKLID],
+    ) {
+        return false;
+    }
+
+    if RegOpenKeyExW(HKEY_LOCAL_MACHINE, szKeyPath.as_ptr(), 0, KEY_READ, &mut hKey) == ERROR_SUCCESS as i32 {
+        /* "Layout File" */
+        cbData = core::mem::size_of_val(&szLayoutFile) as DWORD;
+        if RegQueryValueExW(
+            hKey,
+            w!("Layout File").as_ptr(),
+            core::ptr::null_mut(),
+            &mut dwType,
+            szLayoutFile.as_mut_ptr() as LPBYTE,
+            &mut cbData,
         ) == ERROR_SUCCESS as i32
             && dwType == REG_SZ
         {
-            wHigh = (0xF000 | wcstoul(wszLayoutId.as_ptr(), core::ptr::null_mut(), 16)) as WORD;
+            szLayoutFile[MAX_PATH as usize - 1] = 0;
+            pszSource = szLayoutFile.as_ptr();
         }
 
-        if bIsIME != 0 {
-            dwSize = core::mem::size_of_val(&szImeFileName) as DWORD;
+        /* "Attributes" */
+        cbData = core::mem::size_of::<DWORD>() as DWORD;
+        if RegQueryValueExW(
+            hKey,
+            w!("Attributes").as_ptr(),
+            core::ptr::null_mut(),
+            &mut dwType,
+            &mut dwAttributes as *mut DWORD as LPBYTE,
+            &mut cbData,
+        ) == ERROR_SUCCESS as i32
+            && dwType == REG_DWORD
+            && cbData as usize == core::mem::size_of::<DWORD>()
+        {
+            *puFlags |= dwAttributes & ATTR_MASK;
+        }
+
+        if IS_IME_HKL(UlongToHandle(dwKL) as HKL) != 0 {
+            /* IME? */
+            dwKL = HIWORD(dwKL) as DWORD;
+        } else if HIWORD(dwKL) != 0 {
+            /* "Layout ID" */
+            cbData = core::mem::size_of_val(&szLayoutId) as DWORD;
             if RegQueryValueExW(
                 hKey,
-                w!("IME File").as_ptr() as LPCWSTR,
+                w!("Layout ID").as_ptr(),
                 core::ptr::null_mut(),
                 &mut dwType,
-                szImeFileName.as_mut_ptr() as LPBYTE,
-                &mut dwSize,
-            ) != ERROR_SUCCESS as i32
+                szLayoutId.as_mut_ptr() as LPBYTE,
+                &mut cbData,
+            ) == ERROR_SUCCESS as i32
+                && dwType == REG_SZ
             {
-                bIsIME = 0;
-                wHigh = 0;
+                szLayoutId[15] = 0; /* Avoid buffer overrun */
+                dwKL = (wcstoul(szLayoutId.as_ptr(), core::ptr::null_mut(), 16) & 0xFFF) | 0xF000;
             } else {
-                let mut szPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
-                szImeFileName[_countof(&szImeFileName) - 1] = 0;
-                GetSystemLibraryPath(
-                    szPath.as_mut_ptr(),
-                    _countof(&szPath) as INT,
-                    szImeFileName.as_ptr(),
-                );
-
-                if dwType != REG_SZ
-                    || szImeFileName[0] == 0
-                    || wcscspn(szImeFileName.as_ptr(), w!(":\\/").as_ptr() as LPCWSTR)
-                        != wcslen(szImeFileName.as_ptr())
-                    || GetFileAttributesW(szPath.as_ptr()) == INVALID_FILE_ATTRIBUTES
-                {
-                    bIsIME = 0;
-                    wHigh = 0;
-                }
+                dwKL = 0xFFFE; /* Invalid value */
             }
         }
 
         RegCloseKey(hKey);
     } else {
+        WARN!("pszKLID %s not found!\n", pszKLID);
+
+        /* Fallback to 'Keyboard Layout' */
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            w!("System\\CurrentControlSet\\Control\\Keyboard Layout").as_ptr(),
+            0,
+            KEY_READ,
+            &mut hKey,
+        ) == ERROR_SUCCESS as i32
+        {
+            cbData = core::mem::size_of_val(&szLayoutFile) as DWORD;
+            if RegQueryValueExW(
+                hKey,
+                pszKLID,
+                core::ptr::null_mut(),
+                &mut dwType,
+                szLayoutFile.as_mut_ptr() as LPBYTE,
+                &mut cbData,
+            ) == ERROR_SUCCESS as i32
+                && dwType == REG_SZ
+            {
+                szLayoutFile[MAX_PATH as usize - 1] = 0; /* Avoid buffer overrun */
+                pszSource = szLayoutFile.as_ptr();
+            }
+            RegCloseKey(hKey);
+        }
+    }
+
+    *pdwKL = MAKELONG(wLangID, dwKL as WORD) as ULONG;
+
+    if pszSource.is_null() {
+        /* Layout not found in registry? */
+        WARN!("Layout %s not found in registry\n", pszKLID);
+
+        let wPrimary = wLangID & 0x3FF; // PRIMARYLANGID
+        if IntIsConsoleSession() || IS_IME_HKL(UlongToHandle(dwKL) as HKL) != 0 {
+            pszSource = w!("kbdus.dll").as_ptr();
+            *pdwKL = MAKELONG(LANGID_ENGLISH_US, LANGID_ENGLISH_US) as ULONG;
+        } else if wPrimary == LANG_JAPANESE_RS {
+            pszSource = w!("kbdjpn.dll").as_ptr();
+            *pdwKL = MAKELONG(LANGID_JAPANESE_RS, LANGID_JAPANESE_RS) as ULONG;
+        } else if wPrimary == LANG_KOREAN_RS {
+            pszSource = w!("kbdkor.dll").as_ptr();
+            *pdwKL = MAKELONG(LANGID_KOREAN_RS, LANGID_KOREAN_RS) as ULONG;
+        } else {
+            pszSource = w!("kbdus.dll").as_ptr();
+            *pdwKL = MAKELONG(wLangID, wLangID) as ULONG;
+        }
+    }
+
+    IntIsValidLayoutFileName(pszSource) && IntStrCchCat(pszDllName, cchDllName, &[pszSource])
+}
+
+/// Opens and loads keyboard layout file(s).
+unsafe fn IntLoadKeyboardLayoutFile(
+    pszKLID: PWSTR,
+    cchKLID: usize,
+    wLangID: DWORD,
+    pFlags: *mut UINT,
+    pOffTable: *mut ULONG,
+    pdwNewKL: *mut ULONG,
+    pMulti: PKBDTABLE_MULTI_EX,
+) -> HANDLE {
+    let mut szDllName: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+
+    if !pMulti.is_null() {
+        core::ptr::write_bytes(pMulti as *mut u8, 0, core::mem::size_of::<KBDTABLE_MULTI_EX>());
+    }
+
+    if !IntGetKeyboardDllName(
+        szDllName.as_mut_ptr(),
+        szDllName.len(),
+        pszKLID,
+        cchKLID,
+        wLangID as LANGID,
+        pFlags,
+        pdwNewKL,
+    ) {
+        ERR!("Failed in IntGetKeyboardDllName\n");
         return core::ptr::null_mut();
     }
 
-    if wHigh == 0 {
-        wHigh = wLow;
+    IntLoadKeyboardLayoutTablesAndFile(szDllName.as_ptr(), pszKLID, pFlags, pOffTable, pMulti)
+}
+
+/// Upstream's `IntLoadKeyboardLayout`; the 5th argument is `bForce`. The old version (no file, no
+/// table offsets, its own IME-file probing) is gone with the loader it fed.
+#[no_mangle]
+pub unsafe extern "system" fn IntLoadKeyboardLayout(
+    hklUnload: HKL,
+    pwszKLID: LPCWSTR,
+    wLangID: LANGID,
+    mut Flags: UINT,
+    bForce: BOOL,
+) -> HKL {
+    let mut szKLID: [WCHAR; KL_NAMELENGTH as usize] = [0; KL_NAMELENGTH as usize];
+    let mut multi: KBDTABLE_MULTI_EX = core::mem::zeroed();
+    let mut offTable: ULONG = 0;
+    let mut dwNewKL: ULONG = 0;
+    let mut ustrKLID: _UNICODE_STRING = core::mem::zeroed();
+
+    if pwszKLID.is_null() || !IntStrCchCat(szKLID.as_mut_ptr(), szKLID.len(), &[pwszKLID]) {
+        return core::ptr::null_mut();
     }
 
-    dwHKL = MAKELONG(wLow, wHigh) as DWORD;
-
-    RtlInitUnicodeString(&mut ustrKLID, pwszKLID);
-    hNewKL = NtUserLoadKeyboardLayoutEx(
-        core::ptr::null_mut(),
-        0,
-        core::ptr::null_mut(),
-        hklUnload,
-        &mut ustrKLID,
-        dwHKL,
-        Flags,
+    /* Load keyboard layout file(s) */
+    let mut hFile = IntLoadKeyboardLayoutFile(
+        szKLID.as_mut_ptr(),
+        szKLID.len(),
+        wLangID as DWORD,
+        &mut Flags,
+        &mut offTable,
+        &mut dwNewKL,
+        &mut multi,
     );
-    CliImmInitializeHotKeys(SETIMEHOTKEY_ADD, hNewKL);
+    if hFile.is_null() {
+        if bForce == 0 && (Flags & KLF_FORCE) == 0 {
+            ERR!("Failed to IntLoadKeyboardLayoutFile\n");
+            return core::ptr::null_mut(); /* Failure */
+        }
+
+        /* Fallback to English */
+        Flags &= !KLF_SUBSTITUTE_OK;
+        multi.Multi.nTables = 0;
+        if wcscmp(szKLID.as_ptr(), w!("00000409").as_ptr()) != 0 {
+            /* Not English? Then retry with English */
+            IntStrCchCat(szKLID.as_mut_ptr(), szKLID.len(), &[w!("00000409").as_ptr()]);
+            hFile = IntLoadKeyboardLayoutFile(
+                szKLID.as_mut_ptr(),
+                szKLID.len(),
+                wLangID as DWORD,
+                &mut Flags,
+                &mut offTable,
+                &mut dwNewKL,
+                core::ptr::null_mut(),
+            );
+        }
+    }
+
+    RtlInitUnicodeString(&mut ustrKLID, szKLID.as_ptr());
+    let hNewKL = NtUserLoadKeyboardLayoutEx(hFile, offTable, &mut multi, hklUnload, &mut ustrKLID, dwNewKL, Flags);
+
+    /* Close file handles, we own them: win32k duplicated them for its own purposes */
+    if !hFile.is_null() {
+        CloseHandle(hFile);
+    }
+    let mut iTable = 0usize;
+    while iTable < multi.Multi.nTables as usize && iTable < KBDTABLE_MULTI_MAX as usize {
+        let hAuxFile = multi.AuxEntries[iTable].hFile;
+        if !hAuxFile.is_null() {
+            CloseHandle(hAuxFile);
+        }
+        iTable += 1;
+    }
+
+    if !hNewKL.is_null() {
+        /* Initialize the IME hot keys */
+        CliImmInitializeHotKeys(SETIMEHOTKEY_ADD, UlongToHandle(dwNewKL) as HKL);
+    }
+
     hNewKL
 }
 
