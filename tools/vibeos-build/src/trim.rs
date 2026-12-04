@@ -15,9 +15,17 @@
 //!   private `-cargo-link` / `-rustlib` dirs an arch stops reading once its cache enables
 //!   link/body shards, and body-storage shards no build has acquired for three days.
 //!
-//! Nothing younger than the idle window (default 24h) is touched. Removing a still-wanted
-//! unit costs at most one recompile (an sccache hit): cargo checks a unit's outputs exist
-//! before calling it fresh.
+//! Nothing younger than the idle window (default 24h) is touched. Idle is NOT unused: cargo
+//! never rewrites a fresh unit, so a unit only some cells link reads as idle whenever those
+//! cells went unrebuilt for a day. And identity is not liveness: a `cell-link` shard serves
+//! many cells, each `cargo build -p <cell>` resolves features on its own, so one package can
+//! sit there in several hashes that differ only in `deps`, every one of them linked by some
+//! cell. A superseded candidate that any surviving unit still names in its fingerprint
+//! `deps` is therefore kept, transitively. Deleting a unit under a RUNNING cargo is worse
+//! than a recompile: cargo still exits 0 and uplifts the binary but silently drops its
+//! `release/<bin>.d` when a unit in the closure lost its dep-info, which failed i386 cell
+//! links fleet-wide (2026-12-03). So `apply` also takes cargo's own `.cargo-lock` for each
+//! profile it deletes from, without blocking, and skips a profile a build holds.
 //!
 //! * IDLE LANE CACHES: `.cache/binary-facts-rust` (vibeos-lint's content-addressed tool
 //!   output; 84G in one idle lane, 2026-11-29) and `.cache/vibeos-lint/test-target` (the
@@ -327,6 +335,100 @@ fn under(p: &Path, d: &Path) -> bool {
     p != d && p.starts_with(d)
 }
 
+/// Cargo spells a fingerprint hash as the u64's little-endian bytes in hex: the text of a
+/// unit's `<kind>-<name>` hash file, and what its dependents' json `deps[i][3]` names.
+fn fingerprint_hex(n: u64) -> String {
+    n.to_le_bytes().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// One unit's own fingerprint hashes and the dependency hashes its json names, or Err when
+/// a json is there but unreadable. A dir with no json at all names nothing.
+fn unit_links(fp: &Path) -> std::result::Result<(Vec<String>, Vec<String>), String> {
+    let (mut own, mut refs) = (Vec::new(), Vec::new());
+    let entries = fs::read_dir(fp).map_err(|e| format!("{}: {e}", fp.display()))?;
+    for js in entries.flatten().map(|e| e.path()) {
+        if js.extension().is_none_or(|x| x != "json") {
+            continue;
+        }
+        let bad = |why: &str| format!("{}: {why}", js.display());
+        let text = fs::read_to_string(&js).map_err(|e| bad(&e.to_string()))?;
+        let data: Value = serde_json::from_str(&text).map_err(|e| bad(&e.to_string()))?;
+        for dep in data["deps"]
+            .as_array()
+            .ok_or_else(|| bad("no deps array"))?
+        {
+            let hash = dep[3].as_u64().ok_or_else(|| bad("a dep without a hash"))?;
+            refs.push(fingerprint_hex(hash));
+        }
+        if let Ok(hash) = fs::read_to_string(js.with_extension("")) {
+            own.push(hash.trim().to_owned());
+        }
+    }
+    Ok((own, refs))
+}
+
+/// Drop from `dead` (profile dir -> superseded unit hashes) every unit a surviving unit in
+/// `profiles` still names through its fingerprint `deps`, to a fixed point. References
+/// cross profiles (a triple's units link host build scripts and proc-macros), so this runs
+/// over the whole target root. A json that cannot be read proves nothing either way, so
+/// nothing in the root is kept-or-killed on its say: every candidate stays.
+fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<String>>) {
+    struct Unit {
+        profile: PathBuf,
+        hash: String,
+        own: Vec<String>,
+        refs: Vec<String>,
+    }
+    let mut units = Vec::new();
+    for prof in profiles {
+        let Ok(entries) = fs::read_dir(prof.join(".fingerprint")) else {
+            continue;
+        };
+        for fp in entries.flatten().map(|e| e.path()) {
+            let name = name_of(&fp);
+            let Some(m) = HASH.captures(&name) else {
+                continue;
+            };
+            match unit_links(&fp) {
+                Ok((own, refs)) => units.push(Unit {
+                    profile: prof.clone(),
+                    hash: m[1].to_owned(),
+                    own,
+                    refs,
+                }),
+                Err(_) => {
+                    dead.clear();
+                    return;
+                }
+            }
+        }
+    }
+    let is_dead = |dead: &BTreeMap<PathBuf, BTreeSet<String>>, u: &Unit| {
+        dead.get(&u.profile).is_some_and(|d| d.contains(&u.hash))
+    };
+    let mut live: BTreeSet<String> = units
+        .iter()
+        .filter(|u| !is_dead(dead, u))
+        .flat_map(|u| u.refs.iter().cloned())
+        .collect();
+    loop {
+        let rescued: Vec<usize> = (0..units.len())
+            .filter(|&i| is_dead(dead, &units[i]) && units[i].own.iter().any(|h| live.contains(h)))
+            .collect();
+        if rescued.is_empty() {
+            break;
+        }
+        for i in rescued {
+            let u = &units[i];
+            if let Some(d) = dead.get_mut(&u.profile) {
+                d.remove(&u.hash);
+            }
+            live.extend(u.refs.iter().cloned());
+        }
+    }
+    dead.retain(|_, d| !d.is_empty());
+}
+
 pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<TrimPlan> {
     let mut plan = TrimPlan::default();
     if !target_root.is_dir() {
@@ -351,14 +453,19 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         plan.dead_targets += 1;
     }
     adhoc.extend(dead_targets);
-    for prof in profile_dirs(target_root) {
-        if adhoc.iter().any(|d| prof == *d || under(&prof, d)) {
-            continue; // already going whole
+    let profiles: Vec<PathBuf> = profile_dirs(target_root)
+        .into_iter()
+        .filter(|prof| !adhoc.iter().any(|d| prof == d || under(prof, d))) // going whole
+        .collect();
+    let mut superseded = BTreeMap::new();
+    for prof in &profiles {
+        let dead = superseded_hashes(prof, now, idle)?;
+        if !dead.is_empty() {
+            superseded.insert(prof.clone(), dead);
         }
-        let dead = superseded_hashes(&prof, now, idle)?;
-        if dead.is_empty() {
-            continue;
-        }
+    }
+    keep_referenced(&profiles, &mut superseded);
+    for (prof, dead) in superseded {
         plan.superseded_units += dead.len();
         for sub in HASHED_SUBDIRS {
             let sd = prof.join(sub);
@@ -660,10 +767,45 @@ pub fn plan_port_staging(root: &Path, now: f64, idle_hours: f64) -> Result<TrimP
 
 /// Delete a plan's paths: (bytes freed, failure lines). Never follows a symlink out of
 /// `root`; a path that resolves outside it is refused, not deleted.
-pub fn apply(root: &Path, plan: &TrimPlan) -> Result<(u64, Vec<String>)> {
+/// What `apply` did: bytes freed, paths it failed to remove, and profiles it skipped
+/// because a cargo build held them.
+pub struct Applied {
+    pub freed: u64,
+    pub failures: Vec<String>,
+    pub busy: Vec<String>,
+}
+
+/// The cargo profile dir a planned unit path lives in (`<profile>/deps/libx-<hash>.rlib`,
+/// `<profile>/.fingerprint/x-<hash>`), whose `.cargo-lock` a running cargo holds.
+fn unit_profile(p: &Path) -> Option<&Path> {
+    let sub = p.parent()?;
+    HASHED_SUBDIRS
+        .contains(&name_of(sub).as_str())
+        .then(|| sub.parent())
+        .flatten()
+        .filter(|prof| prof.join(".cargo-lock").is_file())
+}
+
+pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
     let root = fs::canonicalize(root)?;
     let (mut freed, mut failures) = (0, Vec::new());
+    // Profile dir -> its held lock, or None when a build holds it. Held until we return, so
+    // no cargo starts in a profile while units are leaving it.
+    let mut locks: BTreeMap<PathBuf, Option<fs::File>> = BTreeMap::new();
     for (p, sz) in &plan.paths {
+        if let Some(prof) = unit_profile(p) {
+            let lock = locks.entry(prof.to_owned()).or_insert_with(|| {
+                let f = fs::File::options()
+                    .read(true)
+                    .write(true)
+                    .open(prof.join(".cargo-lock"))
+                    .ok()?;
+                f.try_lock().ok().map(|()| f)
+            });
+            if lock.is_none() {
+                continue;
+            }
+        }
         let resolved = match fs::canonicalize(p) {
             Ok(r) => r,
             Err(e) if not_found(&e) => continue,
@@ -691,7 +833,16 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<(u64, Vec<String>)> {
             Err(e) => failures.push(format!("{}: {e}", p.display())),
         }
     }
-    Ok((freed, failures))
+    let busy = locks
+        .iter()
+        .filter(|(_, l)| l.is_none())
+        .map(|(prof, _)| prof.display().to_string())
+        .collect();
+    Ok(Applied {
+        freed,
+        failures,
+        busy,
+    })
 }
 
 fn path_arg(a: &Value, k: &str) -> Result<PathBuf> {
@@ -725,9 +876,8 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             Ok(v)
         }
         "trim_apply" => {
-            let (freed, failures) =
-                apply(&path_arg(a, "root")?, &TrimPlan::from_json(&a["plan"])?)?;
-            Ok(json!({"freed":freed,"failures":failures}))
+            let done = apply(&path_arg(a, "root")?, &TrimPlan::from_json(&a["plan"])?)?;
+            Ok(json!({"freed":done.freed,"failures":done.failures,"busy":done.busy}))
         }
         op => Err(format!("unknown trim operation {op}").into()),
     }
@@ -737,6 +887,126 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    /// A unit as cargo leaves it: `.fingerprint/<pkg>-<dir>/<kind>-<pkg>{,.json}` holding
+    /// its own fingerprint hash and its deps, plus a `deps/` output, all `age_s` old.
+    fn unit(prof: &Path, pkg: &str, dir: &str, hash: u64, kind: &str, deps: &[u64], age_s: f64) {
+        let fp = prof.join(format!(".fingerprint/{pkg}-{dir}"));
+        fs::create_dir_all(&fp).unwrap();
+        let deps: Vec<Value> = deps.iter().map(|h| json!([1, "dep", false, h])).collect();
+        let id = json!({"target": 7, "path": 9, "profile": 3, "features": "[]",
+                        "compile_kind": 0, "rustc": 1, "deps": deps});
+        fs::write(fp.join(format!("{kind}-{pkg}.json")), id.to_string()).unwrap();
+        fs::write(fp.join(format!("{kind}-{pkg}")), fingerprint_hex(hash)).unwrap();
+        fs::create_dir_all(prof.join("deps")).unwrap();
+        let out = prof.join(format!("deps/lib{pkg}-{dir}.rlib"));
+        fs::write(&out, "").unwrap();
+        fs::write(prof.join(".cargo-lock"), "").unwrap();
+        let at = SystemTime::now() - std::time::Duration::from_secs_f64(age_s);
+        for f in [
+            fp.join(format!("{kind}-{pkg}.json")),
+            fp.join(format!("{kind}-{pkg}")),
+            out,
+        ] {
+            fs::File::options()
+                .write(true)
+                .open(&f)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+        }
+        fs::File::open(&fp).unwrap().set_modified(at).unwrap();
+    }
+
+    fn planned_units(target: &Path) -> Vec<String> {
+        let plan = plan_target(target, now(), 24.0).unwrap();
+        let mut v: Vec<String> = plan
+            .paths
+            .iter()
+            .filter(|(p, _)| p.parent().is_some_and(|d| name_of(d) == ".fingerprint"))
+            .map(|(p, _)| name_of(p))
+            .collect();
+        v.sort();
+        v
+    }
+
+    const DAY: f64 = 86400.0;
+    const DIR_A: &str = "aaaaaaaaaaaaaaaa";
+    const DIR_B: &str = "bbbbbbbbbbbbbbbb";
+    const DIR_C: &str = "cccccccccccccccc";
+
+    #[test]
+    fn a_twin_another_cell_still_links_is_kept_and_an_orphan_twin_goes() {
+        // The 2026-12-03 flake: cells a and b share a shard; b's `l` differs from a's only in
+        // deps, so it shares a's identity, and b went unrebuilt for three days.
+        let t = tempfile::tempdir().unwrap();
+        let prof = t.path().join("i686-pc-windows-gnu/release");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 0.0); // a's, fresh
+        unit(&prof, "l", DIR_B, 0x22, "lib", &[], 3.0 * DAY); // b's, idle
+        unit(&prof, "b", DIR_C, 0x33, "bin", &[0x22], 3.0 * DAY);
+        assert_eq!(planned_units(t.path()), Vec::<String>::new());
+        // With no cell naming it, the same twin really is superseded.
+        fs::remove_dir_all(prof.join(format!(".fingerprint/b-{DIR_C}"))).unwrap();
+        assert_eq!(planned_units(t.path()), vec![format!("l-{DIR_B}")]);
+    }
+
+    #[test]
+    fn a_reference_from_another_profile_keeps_the_unit_and_so_does_a_chain() {
+        // A triple's unit names a host build script; that script names an old host lib.
+        let t = tempfile::tempdir().unwrap();
+        let host = t.path().join("release");
+        let triple = t.path().join("i686-pc-windows-gnu/release");
+        unit(&host, "s", DIR_A, 0x41, "build-script-build", &[], 0.0);
+        unit(
+            &host,
+            "s",
+            DIR_B,
+            0x42,
+            "build-script-build",
+            &[0x52],
+            3.0 * DAY,
+        );
+        unit(&host, "h", DIR_A, 0x51, "lib", &[], 0.0);
+        unit(&host, "h", DIR_B, 0x52, "lib", &[], 3.0 * DAY);
+        unit(&triple, "cell", DIR_C, 0x61, "bin", &[0x42], 3.0 * DAY);
+        assert_eq!(planned_units(t.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_unreadable_fingerprint_keeps_every_candidate() {
+        let t = tempfile::tempdir().unwrap();
+        let prof = t.path().join("release");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 0.0);
+        unit(&prof, "l", DIR_B, 0x22, "lib", &[], 3.0 * DAY);
+        let torn = prof.join(format!(".fingerprint/x-{DIR_C}"));
+        fs::create_dir_all(&torn).unwrap();
+        fs::write(torn.join("lib-x.json"), "{\"deps\": [[1, \"l\", fal").unwrap();
+        assert_eq!(planned_units(t.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn apply_leaves_a_profile_a_cargo_build_holds() {
+        let t = tempfile::tempdir().unwrap();
+        let prof = t.path().join("release");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 0.0);
+        unit(&prof, "l", DIR_B, 0x22, "lib", &[], 3.0 * DAY);
+        let plan = plan_target(t.path(), now(), 24.0).unwrap();
+        assert_eq!(plan.superseded_units, 1);
+        let cargo = fs::File::options()
+            .read(true)
+            .write(true)
+            .open(prof.join(".cargo-lock"))
+            .unwrap();
+        cargo.lock().unwrap(); // what a running cargo holds
+        let done = apply(t.path(), &plan).unwrap();
+        assert_eq!((done.freed, done.failures.len()), (0, 0));
+        assert_eq!(done.busy, vec![prof.display().to_string()]);
+        assert!(prof.join(format!(".fingerprint/l-{DIR_B}")).exists());
+        drop(cargo);
+        let done = apply(t.path(), &plan).unwrap();
+        assert!(done.busy.is_empty() && done.freed > 0);
+        assert!(!prof.join(format!(".fingerprint/l-{DIR_B}")).exists());
+    }
 
     #[test]
     fn an_idle_lanes_caches_go_whole_and_a_used_one_stays() {
@@ -829,7 +1099,9 @@ mod tests {
             ],
             ..TrimPlan::default()
         };
-        let (freed, failures) = apply(&root, &plan).unwrap();
+        let Applied {
+            freed, failures, ..
+        } = apply(&root, &plan).unwrap();
         assert_eq!(
             freed, 7,
             "only the in-root dir counts; the vanished path is skipped"

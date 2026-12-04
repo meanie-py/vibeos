@@ -1,0 +1,333 @@
+//! The native host for native controllers: what `tools/qemu_infra_runner.py`'s
+//! `run_controller` and `Bindings` do in Python, so a controller-backed command can run
+//! from the native front door without a Python process.
+//!
+//! A callback that still needs Python (payload stamps, the gdb engine) is refused by name rather than approximated: route a command here
+//! only once every callback its controller makes is listed in [`Bindings::call`].
+use crate::{
+    callback::Host,
+    cli_run::{Run, Stage},
+};
+use serde_json::{json, Value};
+use std::path::Path;
+use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
+
+/// The architectures a controller request carries build configs for.
+const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
+
+/// `archcfg.arch_build(arch)` as JSON, the `cfgs` every controller request carries.
+fn arch_build(arch: &str) -> Result<Value> {
+    let media = vibeos_build::arm64_media::dir().map_err(Error::new)?;
+    Ok(match arch {
+        "arm64" => json!({
+            "arch": "arm64", "ninja_targets": ["livecd"], "ninja_targets_optional": [],
+            "needs_mkramdisk": true,
+            "boot_media_rel": vibeos_build::arm64_media::boot_rel(&media),
+            "staged_bins_rel": [
+                "ntoskrnl/ntoskrnl.exe", "hal/halarm64/hal.dll",
+                "boot/freeldr/uefildr/uefildr.efi", "win32ss/win32k.sys",
+                "dll/win32/kernel32/kernel32.dll", "win32ss/gdi/gdi32/gdi32.dll",
+                "win32ss/user/user32/user32.dll", "dll/win32/advapi32/advapi32.dll",
+                "dll/win32/shell32/shell32.dll", "drivers/filesystems/fastfat/fastfat.sys",
+                "drivers/storage/class/ramdisk/ramdisk.sys", "drivers/serial/pl011/pl011.sys",
+                "drivers/input/arm64input/arm64input.sys", "drivers/video/sysfb/sysfb.sys",
+                "drivers/network/netstack/netstack.sys", "drivers/network/afd/afd.sys",
+                "dll/win32/msafd/msafd.dll", "dll/win32/mswsock/mswsock.dll",
+                "base/applications/network/nettest/nettest.exe", "boot/bootdata/system",
+            ],
+        }),
+        x86 => json!({
+            "arch": x86, "ninja_targets": ["livecd"], "ninja_targets_optional": [],
+            "needs_mkramdisk": false, "boot_media_rel": format!("build-{x86}/livecd.iso"),
+            "staged_bins_rel": [],
+        }),
+    })
+}
+
+/// The Python the CLI itself would run under: VIBEOS_PYTHON, this checkout's venv, the
+/// main checkout's venv, then python3 (the `vibeos-cli` wrapper's order, minus its
+/// any-sibling fallback, which a controller must not resolve to).
+pub(crate) fn python(repo: &Path, env: &Environment) -> String {
+    if let Some(p) = env.get("VIBEOS_PYTHON").filter(|p| !p.is_empty()) {
+        return p.clone();
+    }
+    let local = repo.join(".venv/bin/python");
+    if local.is_file() {
+        return local.display().to_string();
+    }
+    if let Ok(main) = vibeos_build::build_policy::main_worktree(repo) {
+        let venv = main.join(".venv/bin/python");
+        if venv.is_file() {
+            return venv.display().to_string();
+        }
+    }
+    "python3".into()
+}
+
+/// `request_options`: the parsed arguments, environment, layered CLI config, Python and
+/// arch configs, plus the run dir.
+pub fn request_options(repo: &Path, args: &Value, env: &Environment, run: &Run) -> Result<Value> {
+    let values: serde_json::Map<String, Value> = args
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, v)| v.get("callable").is_none())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let cli = cli_artifacts::configuration(&json!({
+        "action": "load", "repo": repo, "env": env, "defaults": cli_artifacts::defaults(),
+    }))?;
+    let mut cfgs = serde_json::Map::new();
+    for arch in ARCHES {
+        cfgs.insert(arch.into(), arch_build(arch)?);
+    }
+    Ok(
+        json!({"args": values, "env": env, "cli": cli, "python": python(repo, env),
+              "cfgs": cfgs, "run_dir": run.dir}),
+    )
+}
+
+struct Bindings<'a> {
+    repo: &'a Path,
+    run: Option<Run>,
+}
+
+impl Bindings<'_> {
+    fn run(&mut self) -> Result<&mut Run> {
+        self.run
+            .as_mut()
+            .ok_or_else(|| Error::new("native operation after its run was finalized"))
+    }
+
+    fn state(&mut self) -> Result<Value> {
+        let run = self.run()?;
+        let mut state = run.state();
+        state["dir"] = json!(run.dir);
+        Ok(state)
+    }
+
+    fn update(&mut self, a: &Value) -> Result<Value> {
+        let run = self.run()?;
+        if let Some(c) = a.get("classification") {
+            run.classification = c.as_str().unwrap_or("").into();
+        }
+        if let Some(v) = a.get("verdict").and_then(Value::as_str) {
+            run.set_verdict(v);
+        }
+        if let Some(extra) = a.get("extra").and_then(Value::as_object) {
+            for (k, v) in extra {
+                run.extra[k] = v.clone();
+            }
+        }
+        self.state()
+    }
+}
+
+impl Host for Bindings<'_> {
+    fn call(&mut self, operation: &str, a: Value) -> Result<Value> {
+        match operation {
+            "print" => {
+                let text = a["text"].as_str().unwrap_or("");
+                if a["stderr"] == true {
+                    eprintln!("{text}");
+                } else {
+                    println!("{text}");
+                }
+                Ok(Value::Null)
+            }
+            "stage" => {
+                self.run()?.add_value(a);
+                Ok(Value::Null)
+            }
+            "log" => {
+                self.run()?
+                    .log(a["text"].as_str().unwrap_or(""), a["header"].as_str())?;
+                Ok(Value::Null)
+            }
+            "get_run" => self.state(),
+            "set_run" => self.update(&a),
+            "finalize" => {
+                self.update(&a)?;
+                let run = self.run.take().ok_or("run finalized twice")?;
+                Ok(json!(run.finalize(self.repo)?))
+            }
+            "command" => {
+                let repo = self.repo;
+                self.run()?.command(repo, &a)
+            }
+            "env" => {
+                for (k, v) in a["overlay"].as_object().into_iter().flatten() {
+                    // SAFETY: the front door is single-threaded while a controller runs.
+                    unsafe { std::env::set_var(k, v.as_str().unwrap_or("")) };
+                }
+                Ok(Value::Null)
+            }
+            "create_run_dir" => {
+                let created = cli_artifacts::create(&json!({
+                    "artifact_root": std::env::var("VIBEOS_ARTIFACT_ROOT")
+                        .unwrap_or_else(|_| "/tmp/vibeos-cli".into()),
+                    "command": a["command"], "arch": a["arch"], "owner": std::process::id(),
+                }))?;
+                Ok(created["dir"].clone())
+            }
+            "host_quiet" => {
+                // What a `farm --polite` worker checks before each boot: a land in flight,
+                // or any boot permit held by someone else.
+                let env: Environment = std::env::vars().collect();
+                let dir = crate::cli_front::hostlock_dir(&env);
+                let leases = crate::cli_front::boot_leases(&env)?;
+                Ok(json!({
+                    "land_holder": crate::cli_front::land_holder(&dir),
+                    "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
+                }))
+            }
+            "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
+                &a["record"]
+            ))),
+            "ledger_append" => {
+                let env: Environment = std::env::vars().collect();
+                let mut row = a.clone();
+                if let Some(m) = row.as_object_mut() {
+                    m.remove("repo");
+                }
+                // Best effort, as in Python: telemetry may fail, the summary may not.
+                let _ = cli_artifacts::ledger(Some(self.repo), &env, &row);
+                Ok(Value::Null)
+            }
+            other => Err(Error::new(format!(
+                "native controller callback `{other}` still needs the Python front door"
+            ))),
+        }
+    }
+}
+
+/// Why a controller's rounds failed: (classification, every reason line).
+pub fn failure_reasons(rounds: &Value) -> (String, Vec<String>) {
+    let (mut classification, mut reasons) = (String::new(), Vec::new());
+    let mut classify = |c: &str| {
+        if classification.is_empty() {
+            classification = c.into();
+        }
+    };
+    for r in rounds
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r.is_object())
+    {
+        let tag = match r["arch"].as_str().filter(|a| !a.is_empty()) {
+            Some(a) => format!("{a}: "),
+            None => String::new(),
+        };
+        let truthy = |v: &Value| {
+            !matches!(v, Value::Null | Value::Bool(false))
+                && v.as_f64() != Some(0.0)
+                && v.as_str() != Some("")
+        };
+        if truthy(&r["bugcheck"]) {
+            classify("BUGCHECK");
+            reasons.push(format!(
+                "{tag}bugcheck {}",
+                crate::cli_front::py_str(&r["bugcheck"])
+            ));
+        }
+        if truthy(&r["rust_panics"]) {
+            classify("RUST_PANIC");
+            reasons.push(format!(
+                "{tag}{} Rust panic(s)",
+                crate::cli_front::py_str(&r["rust_panics"])
+            ));
+        }
+        if truthy(&r["bad"]) {
+            classify("CONFORMANCE_BAD");
+            reasons.push(format!(
+                "{tag}{} test(s) failed to run cleanly",
+                crate::cli_front::py_str(&r["bad"])
+            ));
+        }
+        for line in r["regressions"].as_array().into_iter().flatten() {
+            classify("RATCHET_REGRESSION");
+            reasons.push(format!(
+                "{tag}ratchet regression: {}",
+                crate::cli_front::py_str(line)
+            ));
+        }
+    }
+    (classification, reasons)
+}
+
+/// `run_controller`: own a Run, hand the controller its request and these callbacks, and
+/// finalize the run here when the controller did not, naming WHY a nonzero exit failed.
+pub fn run_controller(
+    repo: &Path,
+    op: &str,
+    args: &Value,
+    env: &Environment,
+    command: &str,
+    arch: &str,
+    extra: Value,
+) -> Result<u8> {
+    let run = Run::new(command, arch)?;
+    let mut options = request_options(repo, args, env, &run)?;
+    for (k, v) in extra.as_object().into_iter().flatten() {
+        options[k] = v.clone();
+    }
+    let mut bindings = Bindings {
+        repo,
+        run: Some(run),
+    };
+    let request = json!({"op": op, "kwargs": options});
+    let result = match op.split('_').next().unwrap_or("") {
+        "farm" => crate::farm::dispatch(repo, &request, &mut bindings)?,
+        "conformance" => crate::conformance_run::dispatch(repo, &request, &mut bindings)?,
+        other => return Err(Error::new(format!("no native controller family `{other}`"))),
+    };
+    let code = match &result {
+        Value::Object(m) => m.get("code").and_then(Value::as_u64).unwrap_or(1) as u8,
+        v => v.as_u64().unwrap_or(1) as u8,
+    };
+    let Some(mut run) = bindings.run.take() else {
+        return Ok(code); // the controller finalized; Python returns ITS code too
+    };
+    if let Some(rounds) = result.get("rounds") {
+        run.extra["rounds"] = rounds.clone();
+    }
+    let (classification, reasons) = failure_reasons(&run.extra["rounds"]);
+    if code != 0 {
+        let mut detail = format!("native controller exited {code}");
+        if let Some(first) = reasons.first() {
+            let more = if reasons.len() > 1 {
+                format!(" (+{} more, see full.log)", reasons.len() - 1)
+            } else {
+                String::new()
+            };
+            detail += &format!(": {first}{more}");
+            run.log(
+                &format!("{}\n", reasons.join("\n")),
+                Some(&format!("{command}: why it exited {code}")),
+            )?;
+            if run.classification.is_empty() {
+                run.classification = classification;
+            }
+        }
+        let mut stage =
+            Stage::new(command, "fail", detail).salient(reasons.into_iter().take(10).collect());
+        stage.exit = code as i64;
+        run.add(stage);
+    } else if let Some(first) = reasons.first() {
+        // exit 0 with reasons is a report-only run: never let it read as a clean OK
+        run.log(
+            &format!("{}\n", reasons.join("\n")),
+            Some(&format!("{command}: report-only, not clean")),
+        )?;
+        if run.classification.is_empty() {
+            run.classification = classification;
+        }
+        let detail = format!("report-only: {first}");
+        run.add(
+            Stage::new(command, "warn", detail).salient(reasons.into_iter().take(10).collect()),
+        );
+    }
+    run.finalize(repo)?;
+    Ok(code)
+}

@@ -107,3 +107,25 @@ def test_an_unlocatable_body_sees_no_file_scope_defines():
     tu = BEEPMIDI + "\nstatic void play(int n)\n{\n}\n"
     sealed = seal_calls(body, {"keep_going"}, tu_source=tu, pinned={})
     assert _dead(sealed) == {"keep_going": True}
+
+
+def test_audit_skips_declarations_and_tags_header_macros(tmp_path):
+    """listview's `void (*next_pos)(...)` is a declaration, not a call; a header macro the
+    Rust expands inline (setuplib's `InitializeObjectAttributes`) is a separate class of lead
+    from a dropped function call, which imm32's T1_GetTextMetric `debugstr_w` was."""
+    from rustconv.live_arm_audit import audit
+
+    (tmp_path / "sdk" / "include").mkdir(parents=True)
+    (tmp_path / "sdk" / "include" / "m.h").write_text("#define InitOa(p) ((p)->x = 0)\n")
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    (mod / "CMakeLists.txt").write_text("")
+    (mod / "a.c").write_text(
+        "int f(int *p)\n{\n#ifdef __REACTOS__\n    void (*fp)(int);\n    InitOa(p);\n"
+        "    Dropped(p);\n#endif\n    return 0;\n}\n"
+    )
+    (mod / "a.rs").write_text("fn f(p: *mut i32) -> i32 { unsafe { (*p) = 0; } 0 }\n")
+    census = tmp_path / "census.txt"
+    census.write_text("mod/CMakeLists.txt\t1\t# a.c # replaced by Rust (mod/a.rs)\n")
+    misses, _ = audit(tmp_path, census)
+    assert {(m.callee, m.macro) for m in misses} == {("InitOa", True), ("Dropped", False)}

@@ -36,7 +36,12 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     code, and the version strings, which winver and shell32's About box also read.
   - Search for every user-visible "ReactOS" on the boot-to-desktop path first.
   - The smoke marker and screenshots must still pass on all 3 arches.
-  - Unowned; to be assigned at the restart.
+  - **Done 2026-12-04 (graviton-spike):** 💫 Start button (143.bmp) and Start menu banner
+    (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
+    About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
+    strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
+    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". Not yet: other languages' .rc files, and the
+    boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
 - **DUMMY_PSEH resolution** — decide + execute the path off the SEH-is-dead-code hack across
@@ -612,10 +617,49 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
   `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
   Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
+- [ ] **Build scripts and proc-macros inside the artifact-store sandbox** *(LOW priority;
+  user, 2026-12-04: "adjust the build sandboxing later in a broader caching pass")*: the four
+  registry crates the store still cannot cache (libm 0.2.16 and smoltcp 0.13.1 have `build.rs`;
+  libz-rs-sys pulls `libc`'s `build.rs`; virtio-drivers needs the `thiserror`/`enumn`
+  proc-macros) are blocked on EXECUTING compile-time code in the sandbox, not on registry
+  fetching. That is a trust-model change (a script can read whatever the sandbox exposes and
+  emit cfgs that choose sources), so design it with the broader caching pass, not alone.
+  Payoff today is small: four small crates. *(research lane; `immutable-build-artifacts`
+  "Still owed", 686507a6c5a)*
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
 ## Known bugs & flakes (live registry)
+
+- **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
+  and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
+  247; found 2026-12-03, seen twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
+  with `.../cell-link-v1-i386-<N>/i686-pc-windows-gnu/release/<bin>.d: No such file or
+  directory`, right after cargo printed `Finished`. It hit integrator gate batch 245
+  (`20261203-233534-8nev5r`, swenum, shard 15) and CRT's tree (`20261203-232226-cEJuOn`,
+  ftp, shard 33).
+  - Cause (lint-rs, reproduced end to end with trim's real planner and apply): when one arch's
+    build finishes, `cli_build_helpers` trim() plans over the WHOLE worktree. It deletes
+    "superseded" cargo units (same package, different deps hash, idle >24h) that are still
+    live for a sibling arch's in-flight cargo. Cargo exits 0 but silently skips the uplifted
+    `.d` when a unit in the closure has lost its fingerprint dep-info. In 245 the amd64 build
+    finished about 2 min before i386. Its trim printed `[trim] freed 0.1 G of superseded
+    cargo output (40 units ...)` (the gate's full.log, line 8).
+  - Observed: rustc's own `deps/swenum-<hash>.d` existed, and only cargo's uplift was missing.
+    Rerunning the same ninja rule rebuilt swenum and wrote the `.d`. Ruled out: ninja
+    deps=gcc deletion (the edge's depfile is `CMakeFiles/d/<hash>.d`).
+  - Fix (`ecae2c620a7`, batch 247): trim keeps every superseded unit a surviving unit still
+    links (transitive, through the fingerprint deps), clears the whole plan on an unreadable
+    fingerprint, and try-locks each profile's `.cargo-lock`, leaving a busy profile alone.
+    `53fa89297f8` (queued in batch 253) makes it report what it did, as a `trim` stage.
+  - Proof, a deliberate concurrent real-tree repro (lint-rs run 3, read by control-plane and
+    the integrator): an amd64 build started inside an in-flight i386 cargo
+    (`20261204-082436-kZ4K49-build-i386`, `20261204-082448-0MK4yT-build-amd64`). amd64's trim
+    left 4 busy i386 profiles alone and kept 55 linked superseded units, i386's kept 43, all
+    57 linked twins survived, all 48 orphans were removed, and both builds were rc=0. Durable
+    evidence: `~/vibeos-trim-evidence/2026-12-04-run3/`. The `VIBEOS_TRIM=0` mitigation was
+    lifted the same day. If a missing `release/<bin>.d` ever recurs, re-impose it at once
+    and tell control-plane.
 
 - **arm64 -smp 2: BUGCHECK 0x0A at KiAcquirePrcbLock with a NULL PRCB (FIXED 2026-11-29,
   smp lane; found by the fex lane).** About 1 in 4 `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`
@@ -968,14 +1012,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   select() naming the closing socket twice signalled the freed poll again (the C has the
   same loop). Fix: stop at the first match.
 
-- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (open, found
-  2026-11-22, graviton lane).** One Chrome payload boot (`--no-net`, one vCPU; run
+- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (FIXED 2026-12-04,
+  graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one vCPU; run
   20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
   `fffff8807406815c` (Param1), from smoltcp `tcp::Socket::recv_slice` called by
   netstack-rust `tditrans.rs` `bridge` (the legacy receive-IRP path, `buf` captured when
   the IRP was queued), with afd.sys `DisconnectComplete` on the same stack. Suspected: a
   queued receive whose buffer AFD released on disconnect is still filled by the bridge.
-  Resolve driver frames with `vibeos-cli sym --serial <log> netstack.sys+0x...`.
+  Cause: netstack's cancel routine completed the IRP and only then posted `Cmd::Cancel`. AFD's
+  completion routine issued the next TDI request from the same lookaside slot, so the worker
+  found the address pending again and kept the dead IRP's `(irp, buf)` receive entry. Fixed in
+  `tditrans.rs` by posting the cancel before completing (FIFO inbox). It reproduced too rarely
+  to verify by recurrence; the ordering argument is in the code. Field manual: "Bookkeeping
+  keyed by an IRP's address outlives the IRP".
 
 - **amd64 `-smp 4` Chrome payload: a CPU spins forever releasing a thread's ApcQueueLock
   (FIXED 2026-11-21, graviton lane).** 3 of 3 boots wedged right after chrome.exe spawned
@@ -1528,9 +1577,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
-  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
-  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
+  also logged ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not
+  empty). FIXED 2026-12-04 (graviton-spike): QEMU's model resets the receive ring on every
+  RCR write, and `NICApplyPacketFilter` rewrites RCR when ndisuio sets a filter mid-run; the
+  driver kept its own offset (chip at 0x48 with CAPR 0xFFF0, driver at 0x6E8) and walked the
+  ring. It now reloads its offset from CAPR after the write. 7,743 -> 0 on amd64. (2) FIXED 2026-11-29: ndis published an adapter
   whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
   `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
   list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
@@ -3474,6 +3525,18 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
   (2026-09-24, corrected 2026-09-25).
 
+  **2026-12-04: ntdll_apitest is OUT of the cluster, and it does not wedge on today's
+  master.** Run alone with the quarantine ignored it BUGCHECKed 0x1E, deterministically, at
+  NtCreateThread (KeContextToTrapFrame trusted a user context's selectors and EFLAGS NT),
+  then NtQueryInformationProcess (OutputBounce passed a NULL user buffer straight through)
+  and NtSystemInformation (SSI_* handlers loaded the caller's buffer outside any fault
+  protection). All three fixed in dd01ab6eecb; ntdll now reaches `done` (140 subtests) and
+  is released from the quarantine on a full sweep (675 subtests). **The rest of the cluster
+  (msvcrt x4, kernel32, cmd x3) does not reproduce either**: each suite alone with the
+  quarantine ignored reached `done` with 0 timeouts, and the full sweep with every entry back
+  in reached `done` (749 rows, 3 survived per-subtest timeouts), so all are released
+  (4f949135af8). Treat this entry as NOT REPRODUCING; re-open it only with a fresh serial.
+
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
   with the quarantine disarmed refuted it**, and the refutation was one command away the
@@ -4038,30 +4101,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failure that matters.
   ALSO SURFACED BY THIS: we now ship **two zlibs** — the vendored C one (1.3.2) and
   `zlib-rs` 0.6.3 via `libz-rs-sys`. Possibly deliberate, never recorded.
-- **Mbed TLS is five years past end-of-life, and three other vendored trees are stale.
-  UNOWNED** (2026-09-20). `tools/vendored.py --emit` prints the full BEHIND UPSTREAM
-  section; read that, not this line, because it is generated from `vendor.yaml` and this
-  is not. The headline: **ours is 2.16.11, and the 2.16 LTS branch stopped receiving
-  upstream security fixes at the end of 2021** — in the library behind `bcrypt` and
-  `schannel`. Sized so it is not a vague someday: two consumers, 77 distinct `mbedtls_*`
-  symbols, and a 2.x -> 3.x migration (the `*_ret` hash suffixes are gone, fields moved
-  behind `MBEDTLS_PRIVATE`, several `ssl_conf` entry points changed shape). ~~**The trap:
-  schannel LAZY-LOADS mbedtls, so a missed rename fails at RUNTIME, not at link time**~~
-  — DISPROVEN 2026-09-20. That lazy-load header is inside `#ifndef __REACTOS__`; our
-  CMakeLists does `add_importlibs(schannel mbedtls ...)` and `objdump -x` on the built
-  DLL shows `mbedtls.dll` in the import table, so every symbol break is a LINK error.
-  The real cost driver is different: the glue includes `mbedtls/md_internal.h` and
-  `mbedtls/ssl_internal.h` and reads ten struct fields that 3.x puts behind
-  `MBEDTLS_PRIVATE`. **"There is no TLS test in this tree" WAS true and is now fixed**
-  — `sdk/lib/rust/schannel-tls-difftest` drives a real TLS 1.2 handshake through the
-  genuine backend and runs in the `vibeos-cli difftest` gate.
-  Also open: **libtirpc 0.1.11 -> 1.3.8** (largest version gap in the registry) and
-  **FreeType 2.10.0 -> 2.14.3**. FreeType is NOT exposed to the famous one
-  (CVE-2020-15999, the sbix embedded-PNG overflow exploited in the wild) — checked in the
-  tree, not inferred: `FT_CONFIG_OPTION_USE_PNG` is undefined, so `pngshim.c` compiles to
-  `typedef int _pngshim_dummy;`. The remaining CVEs are in the sfnt/cff/type1 parsers we
-  DO build, so it is wanted but not urgent. libtiff (4.1.0 -> 4.7.0), libpng
-  (1.6.39 -> 1.6.58) and the zlib audit are DONE.
+- **Stale vendored trees: Mbed TLS DONE; FreeType, libtirpc and adns still behind.
+  UNOWNED** (2026-09-20, re-verified against the tree 2026-12-04). Read
+  `tools/vendored.py --emit`'s BEHIND UPSTREAM section, not this line: it is generated
+  from `vendor.yaml`, and this entry went stale the day it was written.
+  ~~Mbed TLS 2.16.11 (EOL 2021) behind bcrypt and schannel~~: BUMPED to **3.6.7 LTS on
+  2026-09-20**, a pure upstream drop (`modified: no`); `vendor.yaml`'s review has the
+  three phases. Re-checked 2026-12-04: `build_info.h` says 3.6.7, the schannel glue
+  uses no `*_ret` or `*_internal.h` API, and `schannel-tls-difftest` (a real TLS 1.2
+  handshake through the genuine backend) passes 5/5.
+  Still open, in order of exposure: **adns 1.0 -> 1.7.0** (DNS parser on untrusted input;
+  a re-port, the Windows port's upstream is gone), **libtirpc 0.2.1 -> 1.3.8** (RPC wire
+  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (OWNED by the CRT lane since
+  2026-12-04, `docs/engineering/freetype-2.14-plan.md`; boot path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
+  undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
+  sfnt/cff/type1 parsers we build). libxml2 is one minor line behind by policy (needs
+  kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.
 
 - **A deterministic failure was classified `CONFORMANCE_FLAKE`, and the wrong LABEL cost
   more than the retries. LABEL FIXED 2026-09-26; the discriminator is still OPEN** (2026-09-19).

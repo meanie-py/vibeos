@@ -4,6 +4,10 @@ Status checked against this checkout on 2026-11-07. This is the lane’s current
 work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
+> **Revived 2026-12-03 (user).** The lint-rs lane is running again, with its own session, and
+> owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
+> `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
+
 ## RESUME HERE (parked 2026-11-08, fleet wind-down)
 
 Where it stopped: item 4. `build`'s Python helpers are down from 27 to 11 (see "Progress"
@@ -285,6 +289,102 @@ Progress (2026-11-08), `build`'s 27 helpers down to 11:
   `binary_lints`, `source_lints`, `stamp` and `staleness` (provenance).
 - The facts behind the mechanisms are next: about 25 `build_fact` kinds, mostly `canon`,
   `provenance` and the payload compiler.
+
+Progress (2026-12-03): the front door exists, and its first command runs with no Python.
+`vibeos-cli` sends the commands listed in `vibeos-test/src/cli_front.rs` `NATIVE` to
+`tools/test-infra cli <argv>`. A unit test checks that the wrapper's `case` and `NATIVE`
+list the same commands. The native door does what the Python one does: the same grammar,
+seeding a missing build policy (`heal` plus the v1 `mirror`), usage/help exits, and the
+reserved `vibeos-cli: exit=N` last line.
+
+- `host-status` is the first native command. Its text output was byte-identical to
+  Python's on the live host. In `--json`, the only difference was one live memory reading.
+- `disk-status` is second. Its JSON matched Python's with and without `--sizes`; the
+  only differences were live readings (free bytes, lease holders). A refusal still prints
+  the `DISK_ADMISSION_FAIL:` line.
+- `land-status` is third. Its plain output and all four `--tip` answers (LANDED, IN
+  BATCH, NOT LANDED, UNKNOWN COMMIT) were byte-identical to Python's, exit codes
+  included. Native `--json` prints keys sorted; the content was identical.
+- How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
+  takes no maintenance lock yet) and its body must be native already. That set is now
+  exhausted: `prune` is the only UNLOCKED command left, and it is a cleanup.
+- The door now takes the maintenance activity lock (shared `maintenance.lock` plus this
+  worktree's lock, the same files and modes as `maintenance.activity`). On contention it
+  refuses with the same `DISK_ADMISSION_FAIL: maintenance:` line and exit 2. A test pins
+  its UNLOCKED set to `maintenance.py`'s. Retention's interlock check is still satisfied,
+  because the protocol is unchanged and the Python `__main__` still declares it. Before
+  the Python door is retired, retention must learn to read the native declaration.
+- The door now takes disk admission, as `__main__._dispatch` does. `build` (DEFERRED)
+  only gets the fail-fast `refuse_if_hopeless`. A `REQUESTS` kind holds a lease for the
+  whole command (`diskspace.rs` `reserve`/`claim_lease`), and the file protocol is the
+  same as Python's: `admission.lock`, then a flocked `lease-<hex>.json` (version, pid,
+  kind, worktree, reservations), unlinked on drop. Contention waits
+  VIBEOS_DISK_WAIT_SECONDS (default 1800), polling every 15s; any refusal prints
+  `DISK_ADMISSION_FAIL:` and exits 2. Interop was checked both ways on a fixture
+  hostlock dir. A Python-held lease made the native door refuse with contention, and a
+  native-held lease made a Python `_claim` raise ContentionError.
+- `check-tooling` is ninth (`cli_tooling.rs`). The planner and runner were already
+  native. The two callbacks that describe the interpreter under test (runtime identity,
+  vibeos-lint provisioning) run in that interpreter, and the interpreter is picked by the
+  wrapper's full `pick_python` order. Its receipt cache keys are therefore Python's: a
+  native run's 13 receipts were all reused by a Python run, and vice versa. Apart from
+  executed/reused, the summary.json fields matched.
+- `farm-report` is sixth, and the first locked command. `cli_controller.rs` is a native
+  `run_controller` + `Bindings`: request options (config, arch cfgs, python), the
+  print/stage/log/get_run/set_run/finalize/command/env/create_run_dir/ledger_append
+  callbacks, and the failure-reasons finalize. payload_stamp, debug_owner and
+  conformance_signatures are refused by name. Output, exit codes and summary.json
+  matched Python for the full corpus, `--since`, and a filter that matched nothing.
+- `health` is seventh. Its text matched Python's byte for byte over 7-, 1- and
+  0.5-day windows, and its `--json` rows matched (keys sorted). Over 30 days the
+  dominant-failure column differed on amd64-bios, where three classifications tie at 2.
+  Python breaks that tie by set order, which changes with PYTHONHASHSEED (checked:
+  seeds 1-4 gave two different answers). Native always picks the alphabetically first.
+- The native door now restores SIGPIPE's default, so `| head` ends it quietly; it used
+  to panic on the closed pipe.
+- `host_quiet` is now hosted natively, which is the last callback `farm` makes. `farm`
+  is NOT routed yet: its stale-media and argument paths are cheap to compare, but no
+  real soak has gone through the native host. Run one at a quiet moment (fresh build of
+  this tree, HOME pointed at a scratch farm dir so the shared corpus is not touched),
+  then route it.
+- `conformance_signatures` is native (`cli_report.rs`). The Python `flakes` function
+  now calls it, so there is one copy, and the 18 flake tests pass against it.
+- `conformance` is eighth. All its callbacks are now hosted. Its refusal paths
+  (`--seed-asserts` with too few rounds, `--no-build` on non-kmtest media) matched Python
+  on output, exit code and summary.json. One real native sweep was run before routing
+  it; see the commit for the outcome. The comparison found a leak both doors shared: a
+  refused round left an empty INCOMPLETE run dir. The sweep's dir is now made only after
+  the refusals.
+- `flake-report` is tenth (`flake_report.rs`). Sampling, grading and the report are one
+  native copy, and `flakes.py`'s `collect`/`grade`/`flake_report` are now facades over it,
+  so the 19 flake tests grade the native code. Eight argument sets (windows, --min, --arch,
+  --source, --json) were checked against the old Python, run back to back on the live
+  fleet corpus. The rows, tiers, headers and the dirty-only and below-min tails matched,
+  and the `--json` bytes are exactly `json.dumps(rows, indent=2)`, ensure_ascii included.
+  One deliberate difference: rows with equal grade and count now come in (source, arch,
+  sig) order. Python's order there was set-iteration order, which varies with
+  PYTHONHASHSEED. `days` prints as Python's `%g` (`py_g`), and health now uses it too.
+- Next: `gate` and `land` (also REQUESTS kinds, so admission is ready for them), then
+  `build`, which claims its budget inside the command.
+- After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
+- `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
+  dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
+  `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
+  scenarios against fixture lock dirs: no selector, untracked pid, --all, --arch,
+  --overdue, the self-kill guard, SIGTERM, and a QEMU that ignores SIGTERM (SIGKILL
+  escalation). Both implementations produced the same summary.json stages, outcomes and
+  surviving processes.
+- `ps` is fourth, and a real port: the `qemu/ps` script plus killvm's Windows-orphan
+  listing. On a fixture lock dir (live VM, dead owner, overdue, malformed and dead-pid
+  locks, a held slot) its table and JSON matched the script's, ages aside. Two
+  deliberate differences:
+  - A ZOMBIE QEMU is no longer listed as running. killvm's `_pid_alive` had this fix;
+    `qemu/ps`, which the listing actually used, never did.
+  - `VIBEOS_QEMU_LOCK_DIR` is honoured, as killvm already did; `qemu/ps` hardcoded the dir.
+  `qemu/ps` itself stays for direct callers.
+- Still on Python: the retention interlock noted above.
+- The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health`, `conformance.conformance`, `tooling.check_tooling` and `flakes.flake_report`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and

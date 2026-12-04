@@ -1124,7 +1124,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
     if status >= 0 {
         rebase_token_information(&bounce, TokenInformationClass as ULONG);
     }
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(status) {
         status = s;
     }
     status

@@ -215,14 +215,6 @@ const USER_SHARED_DATA_ADDR: usize = 0xFFFFF78000000000;
 #[allow(non_upper_case_globals)]
 const SharedUserData: *mut _KUSER_SHARED_DATA = USER_SHARED_DATA_ADDR as *mut _KUSER_SHARED_DATA;
 
-// KERNEL_VERSION_STR (reactos/buildno.h) — used as a wide format-string argument.
-static KERNEL_VERSION_STR_W: [u16; 15] = [
-    b'0' as u16, b'.' as u16, b'4' as u16, b'.' as u16, b'1' as u16, b'6' as u16,
-    b'-' as u16, b'x' as u16, b'8' as u16, b'6' as u16,
-    b'-' as u16, b'd' as u16, b'e' as u16, b'v' as u16, 0,
-];
-#[allow(non_upper_case_globals)]
-const KERNEL_VERSION_STR: *const u16 = KERNEL_VERSION_STR_W.as_ptr();
 
 // WINVER (sdkddkver.h _WIN32_WINNT) for win32k builds = 0x0600.
 const WINVER: u32 = 0x0600;
@@ -743,8 +735,7 @@ unsafe fn GetSystemVersionString(
         Status = snwprintf_status(_snwprintf(
             pwszzVersion,
             cchDest,
-            w_str!("ReactOS Version %S %wZ (NT %u.%u Build %u%s)\n"),
-            KERNEL_VERSION_STR,
+            w_str!("VibeOS v0.0.1 %wZ (NT %u.%u Build %u%s)\n"),
             &mut BuildLabString as *mut _UNICODE_STRING,
             (*SharedUserData).NtMajorVersion,
             (*SharedUserData).NtMinorVersion,
@@ -779,8 +770,7 @@ unsafe fn GetSystemVersionString(
         Status = snwprintf_status(_snwprintf(
             pwszzVersion,
             cchDest,
-            w_str!("ReactOS Version %S\nBuild %wZ\nReporting NT %u.%u (Build %u%s)\n"),
-            KERNEL_VERSION_STR,
+            w_str!("VibeOS v0.0.1\nBuild %wZ\nReporting NT %u.%u (Build %u%s)\n"),
             &mut BuildLabString as *mut _UNICODE_STRING,
             (*SharedUserData).NtMajorVersion,
             (*SharedUserData).NtMinorVersion,
@@ -807,8 +797,7 @@ unsafe fn GetSystemVersionString(
         Status = snwprintf_status(_snwprintf(
             pwszzVersion,
             cchDest,
-            w_str!("ReactOS Version %S %wZ\n"),
-            KERNEL_VERSION_STR,
+            w_str!("VibeOS v0.0.1 %wZ\n"),
             &mut BuildLabString as *mut _UNICODE_STRING,
         ));
         if !NT_SUCCESS(Status) {
@@ -1171,7 +1160,11 @@ unsafe fn IntResolveDesktop_impl(
             ex_windowstation_object_type() as _,
             1i32 as i8,
             core::ptr::null_mut(),
-            WINSTA_ACCESS_ALL,
+            // MAXIMUM_ALLOWED, as Windows' xxxResolveDesktop opens both objects: the C asks for
+            // every right, and Chrome's sandbox denies part of them to its children on purpose
+            // (a DENY ACE for the RESTRICTED SID on its alternate window station and desktop),
+            // so every sandboxed process failed its user32 connect with ACCESS_DENIED.
+            MAXIMUM_ALLOWED,
             core::ptr::null_mut(),
             &mut hTempWinSta as *mut HWINSTA as PHANDLE,
         );
@@ -1353,7 +1346,8 @@ unsafe fn IntResolveDesktop_impl(
                 ex_desktop_object_type() as _,
                 1i32 as i8,
                 core::ptr::null_mut(),
-                DESKTOP_ALL_ACCESS,
+                // MAXIMUM_ALLOWED: see the window station's open above.
+                MAXIMUM_ALLOWED,
                 core::ptr::null_mut(),
                 &mut hDesktop as *mut HDESK as PHANDLE,
             );

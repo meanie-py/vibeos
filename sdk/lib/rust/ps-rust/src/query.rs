@@ -323,6 +323,10 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
         return crate::mitigation::query_process_mitigation(
             ProcessHandle, ProcessInformation, ProcessInformationLength, ReturnLength, PreviousMode);
     }
+    if ProcessInformationClass as u32 == crate::handle_table::PROCESS_HANDLE_TABLE_CLASS {
+        return crate::handle_table::query_process_handle_table(
+            ProcessHandle, ProcessInformation, ProcessInformationLength, ReturnLength, PreviousMode);
+    }
 
     Status = DefaultQueryInfoBufferCheck(
         ProcessInformationClass,
@@ -1103,7 +1107,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
     {
         bounce.rebase(core::ptr::addr_of_mut!((*(ProcessInformation as PUNICODE_STRING)).Buffer));
     }
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(Status) {
         return s;
     }
 
@@ -2356,7 +2360,7 @@ pub unsafe extern "system" fn NtQueryInformationThread(
         }
     }
 
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(Status) {
         return s;
     }
 

@@ -169,8 +169,27 @@ fn refusal_output(message: String) -> CheckOutput {
         returncode: 1,
     }
 }
+/// The msvcrt body archive the last link actually read. msvcrt.dll is a cargo cell
+/// (sdk/lib/rust/msvcrt-cargo): its archive lives in the cell's OUT_DIR, named by the depfile
+/// beside the PE under the canonical /tmp/vibeos path. Only a tree that still links msvcrt
+/// through cmake has the fixed build-dir ARCHIVE, and a stale copy of that one is never
+/// rebuilt, so the depfile wins whenever it names an archive.
+fn archive_path(root: &Path, build: &Path) -> PathBuf {
+    let linked = fs::read_to_string(build.join("dll/win32/msvcrt/msvcrt.dll.d"))
+        .ok()
+        .and_then(|dep| {
+            dep.split_whitespace()
+                .map(|t| t.trim_end_matches(':'))
+                .find(|t| t.ends_with("/libmsvcrt_crt_cargo.a"))
+                .map(|t| match t.strip_prefix("/tmp/vibeos/") {
+                    Some(rest) => root.join(rest),
+                    None => PathBuf::from(t),
+                })
+        });
+    linked.unwrap_or_else(|| build.join(ARCHIVE))
+}
 fn require_fresh(ctx: &BinaryContext, build: &Path) -> Result<(), String> {
-    let archive = build.join(ARCHIVE);
+    let archive = archive_path(&ctx.root, build);
     if !archive.is_file() {
         return Err(format!("verify_cohab_coverage: {} missing — cannot tell what the Rust side defines.\n  fix: ./vibeos-cli build --arch {}", archive.display(), ctx.arch));
     }
@@ -298,7 +317,7 @@ fn providers(
     build: &Path,
     direct: &[PathBuf],
 ) -> Result<BTreeSet<String>, String> {
-    let archive = build.join(ARCHIVE);
+    let archive = archive_path(&ctx.root, build);
     let mut sources = Vec::new();
     if archive.is_file() {
         sources.push(archive);

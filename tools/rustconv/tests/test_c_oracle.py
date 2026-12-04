@@ -245,10 +245,9 @@ def test_the_oracle_links_the_modules_registry_object_instead_of_regenerating_it
 def test_a_pre_flip_oracle_is_the_one_the_flip_will_write(tmp_path):
     # wined3d is wired before its purchase. The oracle of the unflipped CMakeLists must be
     # byte-identical to the flipped one's, so `port flip`'s regeneration changes nothing.
-    unflipped = (
-        _CML.replace("    # active.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/active.rs)", "    active.c")
-        .replace("    # help.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/help.rs)", "    help.c")
-    )
+    unflipped = _CML.replace(
+        "    # active.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/active.rs)", "    active.c"
+    ).replace("    # help.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/help.rs)", "    help.c")
     (tmp_path / "CMakeLists.txt").write_text(unflipped)
     with pytest.raises(co.OracleError, match="nothing flipped"):
         co.write(tmp_path)
@@ -256,3 +255,29 @@ def test_a_pre_flip_oracle_is_the_one_the_flip_will_write(tmp_path):
     assert (tmp_path / "c_oracle.cmake").read_text() == co.generate(_CML)
     # Once included it stays a pre-flip oracle, so --check holds between wiring and flip.
     assert co.write(tmp_path, check=True) is True
+
+
+def test_an_interface_library_is_oracled_from_its_orphaned_tus():
+    """`cargo-cell --interface` leaves the flipped TUs as bare comments ahead of
+    `add_library(x INTERFACE)`; they are the C library's source list (setuplib_static)."""
+    cml = """\
+# a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/a.rs)
+# b.c  # replaced by Rust (sdk/lib/rust/x-rust/src/b.rs)
+rust_staticlib_variant(x_rust x-rust "" TRUE)
+add_library(x_static INTERFACE)
+add_dependencies(x_static xdk rust_x_rust)
+target_link_libraries(x_static INTERFACE ${x_rust_LIB})
+add_library(x MODULE
+    # main.c  # replaced by Rust (sdk/lib/rust/x-rust/src/main.rs)
+    x.rc)
+target_link_libraries(x x_static)
+add_executable(probe EXCLUDE_FROM_ALL probe.c)
+target_link_libraries(probe x_static)
+"""
+    out = co.generate(cml)
+    assert "set(x_static_SOURCE_C_ORACLE\n    a.c\n    b.c\n)" in out
+    assert "add_library(x_static_c STATIC EXCLUDE_FROM_ALL ${x_static_SOURCE_C_ORACLE})" in out
+    assert "add_dependencies(x_static_c xdk)" in out
+    assert "INTERFACE ${" not in out, "the Rust archive must not reach the oracle"
+    assert "target_link_libraries(x_c x_static_c)" in out
+    assert "target_link_libraries(probe_c x_static_c)" in out

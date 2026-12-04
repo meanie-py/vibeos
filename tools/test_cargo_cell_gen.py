@@ -1388,13 +1388,13 @@ def test_rewrite_drops_the_subsystem_and_entry_statements_with_their_guard(tmp_p
     assert "DLL_EXPORT_VERSION" not in out
 
 
-def test_link_strict_and_the_whole_archive_cohab_are_refused_with_the_reason(tmp_path):
+def test_link_strict_and_the_whole_archive_cohab_are_cell_facts(tmp_path):
+    """Both used to be refused; the cells model them now (strict link, msvcrt's body)."""
     f = tmp_path / "CMakeLists.txt"
     f.write_text(CMAKE + "link_strict(m)\nlink_msvcrt_rust_cohab(m)\n")
-    unknown = g.cmake_facts(f, "m")["unknown"]
-    assert len(unknown) == 2
-    assert "--allow-multiple-definition" in unknown[0]
-    assert "whole-archive" in unknown[1]
+    facts = g.cmake_facts(f, "m")
+    assert facts["unknown"] == []
+    assert facts["strict"] is True and facts["msvcrt_cohab"] is True
 
 
 def test_linker_language_is_not_a_cell_property(tmp_path):

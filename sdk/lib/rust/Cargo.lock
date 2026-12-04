@@ -457,6 +457,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio_test-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "audiosrv-cargo"
 version = "0.1.0"
 dependencies = [
@@ -1573,6 +1581,14 @@ name = "crt0-rust"
 version = "0.1.0"
 dependencies = [
  "panic-common",
+]
+
+[[package]]
+name = "crtdll-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
 ]
 
 [[package]]
@@ -3237,6 +3253,14 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
  "winelist-rust",
+]
+
+[[package]]
+name = "fdebug-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
 ]
 
 [[package]]
@@ -6119,6 +6143,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "msvcrt-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "msvcrt-crt-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6175,6 +6207,22 @@ dependencies = [
 [[package]]
 name = "msvcrt-sys"
 version = "0.1.0"
+
+[[package]]
+name = "msvcrt20-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
+name = "msvcrt40-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
 
 [[package]]
 name = "msvfw32-cargo"
@@ -8864,6 +8912,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "setuplib-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "reactos-link",
+]
+
+[[package]]
 name = "setuplib-rust"
 version = "0.1.0"
 dependencies = [
@@ -8872,6 +8928,14 @@ dependencies = [
  "strsafe-rust",
  "varargs-rust",
  "win32macros-rust",
+]
+
+[[package]]
+name = "setuplib_probe-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "reactos-link",
 ]
 
 [[package]]
@@ -9041,6 +9105,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "shlwapi_autocomp-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
+name = "shlwapi_shims-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "shsvcs-cargo"
 version = "0.1.0"
 dependencies = [
@@ -9083,6 +9171,14 @@ name = "skiplist-rust"
 version = "0.1.0"
 dependencies = [
  "panic-common",
+]
+
+[[package]]
+name = "skiplist_test-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-common",
+ "reactos-link",
 ]
 
 [[package]]
@@ -10208,6 +10304,14 @@ dependencies = [
  "libm",
  "musl-math",
  "varargs-rust",
+]
+
+[[package]]
+name = "ucrtbase-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
 ]
 
 [[package]]
