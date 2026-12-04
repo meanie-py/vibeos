@@ -29,6 +29,7 @@ PORTED = frozenset(
         "scan_fnclass_cc",
         "scan_list_walk_cursor_after_loop",
         "vendored_registry",
+        "vendor_patch_fresh",
         "verify_signatures",
         "verify_ucrtbase_cohab",
         "gen_ctype_tables",
