@@ -1,3 +1,9 @@
+# 2026-12-04: the wedge cluster's remaining entries are RELEASED (msvcrt _wsystem/atexit/
+# static_construct/system, kernel32 whole, cmd attrib/exit/pushd). On master e2f0fbdf9e5 +
+# dd01ab6eecb each suite run alone with --ignore-quarantine reached `done` with 0 timeouts
+# (msvcrt 55, kernel32 50, cmd 6 subtests), and the FULL sweep with all of them back in
+# reached `done` too (commit message). ntdll was released the same night after its three
+# kernel BUGCHECKs were fixed. Re-quarantine with fresh evidence, not the 09-23 notes below.
 # apitest quarantine — amd64.
 # One suite name per line; gen_suites.py subtracts these from what the build
 # produced. A name here that matches nothing is reported, not ignored.
@@ -63,15 +69,15 @@ afd_apitest.exe send
 
 # characterize.py round 1: sweep stopped here — guest wedged (no BUGCHECK).
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260922-184536/round01-amd64-uefi_serial.log
-cmd_apitest.exe attrib
+# cmd_apitest.exe attrib   # RELEASED 2026-12-04, see the note at the top
 
 # characterize.py round 2: sweep stopped here — guest wedged (no BUGCHECK).
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260922-184536/round02-amd64-uefi_serial.log
-cmd_apitest.exe exit
+# cmd_apitest.exe exit   # RELEASED 2026-12-04, see the note at the top
 
 # characterize.py round 3: sweep stopped here — guest wedged (no BUGCHECK).
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260922-184536/round03-amd64-uefi_serial.log
-cmd_apitest.exe pushd
+# cmd_apitest.exe pushd   # RELEASED 2026-12-04, see the note at the top
 
 # 2026-09-23: RESTORED, having been wrongly retracted on 2026-09-22.
 #
@@ -112,15 +118,15 @@ iphlpapi_apitest.exe GetOwnerModuleFromUdpEntry
 # characterised at all — that is the point of the exercise, and this suite was
 # consuming every round. Owed: triage as ONE investigation, starting at
 # SystemFirmware and at what a dying services.exe does to the sweep.
-kernel32_apitest.exe
+# kernel32_apitest.exe   # RELEASED 2026-12-04, see the note at the top
 
 # characterize.py round 1: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round01-amd64-uefi_serial.log
-msvcrt_apitest.exe _wsystem
+# msvcrt_apitest.exe _wsystem   # RELEASED 2026-12-04, see the note at the top
 
 # characterize.py round 2: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round02-amd64-uefi_serial.log
-msvcrt_apitest.exe atexit
+# msvcrt_apitest.exe atexit   # RELEASED 2026-12-04, see the note at the top
 
 # characterize.py round 3: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round03-amd64-uefi_serial.log
@@ -128,11 +134,11 @@ iphlpapi_apitest.exe GetExtendedTcpTable
 
 # characterize.py round 4: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round04-amd64-uefi_serial.log
-msvcrt_apitest.exe static_construct
+# msvcrt_apitest.exe static_construct   # RELEASED 2026-12-04, see the note at the top
 
 # characterize.py round 5: sweep stopped here — guest went SILENT here (idle cutoff) — a wedge, not a rig timeout.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-063608/round05-amd64-uefi_serial.log
-msvcrt_apitest.exe system
+# msvcrt_apitest.exe system   # RELEASED 2026-12-04, see the note at the top
 
 
 
@@ -179,7 +185,15 @@ msvcrt_apitest.exe system
 # Owed: triage with msvcrt/cmd/kernel32 as ONE investigation into process and
 # thread creation/teardown. NtCreateThread being among the victims is a pointed
 # hint, and ntdll is a suite we very much want back.
-ntdll_apitest.exe
+#
+# RELEASED 2026-12-04. Re-run alone with the quarantine ignored on master
+# e2f0fbdf9e5 it did not wedge: it BUGCHECKed 0x1E, deterministically, at
+# NtCreateThread, then (each fix exposing the next) NtQueryInformationProcess and
+# NtSystemInformation, all three a kernel fault reachable from user mode (fixed in
+# dd01ab6eecb). With those fixed it reaches `done`, 140 subtests, three times
+# byte-identical, and has a baseline (tools/conformance-baseline/amd64/apitest.txt).
+# NtCreateThread being among the 09-23 "victims" was the pointed hint after all.
+# ntdll_apitest.exe
 
 # characterize.py round 1: sweep stopped here — BUGCHECK 0x0000001E.
 # serial: /home/curi/Projects/os-playground/vibeos-upstream-sync/.characterize-amd64/characterize-amd64-20260923-115841/round01-amd64-uefi_serial.log

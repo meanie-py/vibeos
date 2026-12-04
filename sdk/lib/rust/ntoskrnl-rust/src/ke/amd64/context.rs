@@ -30,6 +30,13 @@ const CONTEXT_DEBUG_REGISTERS: u32 = 0x00100010;
 
 const EFLAGS_USER_SANITIZE: u32 = 0x003F4DD7;
 const EFLAGS_INTERRUPT_MASK: u32 = 0x00000200;
+// What a USER-mode context may carry into a 64-bit trap frame: the arithmetic flags,
+// TF, DF and ID. EFLAGS_USER_SANITIZE above is i386's mask and keeps NT, AC, RF, VM and
+// VIF/VIP; `iretq` with NT set raises #GP in long mode, so a user context of 0xFFFFFEFF
+// would take the box down on the way out. x64 Windows yields 0x200ED7 for exactly that
+// input (ntdll_apitest NtCreateThread), which is this mask plus IF. AC (0x40000) is
+// dropped on purpose: it is set in that input and clear in Windows' result.
+const EFLAGS_USER_SANITIZE_AMD64: u32 = 0x00200DD7;
 
 // ndk/amd64/ketypes.h:377 `(16 * 8)`: trap.S's KiSystemCallEntry64 allocates exactly
 // this much below the KTRAP_FRAME, so it is where the unwind target frame starts.
@@ -110,30 +117,33 @@ pub unsafe extern "system" fn KeContextToTrapFrame(
 
             (*TrapFrame).EFlags &= EFLAGS_USER_SANITIZE | EFLAGS_INTERRUPT_MASK;
         } else {
-            (*TrapFrame).SegCs = (*Context).SegCs;
-            if (*TrapFrame).SegCs != (KGDT64_R3_CODE | RPL_MASK) {
-                (*TrapFrame).SegCs = KGDT64_R3_CMCODE | RPL_MASK;
-            }
+            // DIVERGES from context.c, which trusts the caller's CS/SS: it turns any CS but
+            // 0x33 into the COMPAT selector and copies SS verbatim, so a garbage user context
+            // (ntdll_apitest NtCreateThread passes 0xAAAA) faulted the kernel's own return to
+            // user mode, BUGCHECK 0x1E at KiServiceExit3 (2026-12-04). x64 Windows keeps 0x23
+            // only when asked for exactly that, uses 0x33 otherwise, and always uses 0x2B
+            // for SS; the test checks both.
+            (*TrapFrame).SegCs = if (*Context).SegCs == (KGDT64_R3_CMCODE | RPL_MASK) {
+                KGDT64_R3_CMCODE | RPL_MASK
+            } else {
+                KGDT64_R3_CODE | RPL_MASK
+            };
+            (*TrapFrame).SegSs = KGDT64_R3_DATA | RPL_MASK;
 
-            (*TrapFrame).SegSs = (*Context).SegSs;
-
-            (*TrapFrame).EFlags &= EFLAGS_USER_SANITIZE;
+            (*TrapFrame).EFlags &= EFLAGS_USER_SANITIZE_AMD64;
             (*TrapFrame).EFlags |= EFLAGS_INTERRUPT_MASK;
         }
     }
 
     if ContextFlags & CONTEXT_SEGMENTS != 0 {
-        if PreviousMode == KERNEL_MODE {
-            (*TrapFrame).SegDs = KGDT64_R3_DATA | RPL_MASK;
-            (*TrapFrame).SegEs = KGDT64_R3_DATA | RPL_MASK;
-            (*TrapFrame).SegFs = KGDT64_R3_CMTEB | RPL_MASK;
-            (*TrapFrame).SegGs = KGDT64_R3_DATA | RPL_MASK;
-        } else {
-            (*TrapFrame).SegDs = (*Context).SegDs;
-            (*TrapFrame).SegEs = (*Context).SegEs;
-            (*TrapFrame).SegFs = (*Context).SegFs;
-            (*TrapFrame).SegGs = (*Context).SegGs;
-        }
+        // DIVERGES from context.c, which copies a USER context's DS/ES/FS/GS verbatim:
+        // KiServiceExit3 reloads DS/ES/FS from the frame, so an invalid selector is a
+        // kernel-mode #GP. On x64 these selectors are fixed (ntdll_apitest NtCreateThread
+        // checks them as "hardcoded"), so both modes get the same values.
+        (*TrapFrame).SegDs = KGDT64_R3_DATA | RPL_MASK;
+        (*TrapFrame).SegEs = KGDT64_R3_DATA | RPL_MASK;
+        (*TrapFrame).SegFs = KGDT64_R3_CMTEB | RPL_MASK;
+        (*TrapFrame).SegGs = KGDT64_R3_DATA | RPL_MASK;
     }
 
     if ContextFlags & CONTEXT_DEBUG_REGISTERS != 0 {
