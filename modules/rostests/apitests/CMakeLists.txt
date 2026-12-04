@@ -38,7 +38,7 @@ add_subdirectory(mountmgr)
 add_subdirectory(msgina)
 add_subdirectory(mspatcha)
 # Not on arm64: these four have never built there (x86-only intrinsics, CONTEXT flags,
-# setjmp_helper.s, XState, and msvcrt/ucrtbase exporting _isnanf only on x86_64). Each
+# the setjmp helper assembly, XState, and msvcrt/ucrtbase exporting _isnanf only on x86_64). Each
 # is owed in docs/product/vibeos-roadmap.md, under "The apitest corpus BUILD is ungated on
 # i386 and arm64". The gate does not build this corpus on arm64, so nothing else would notice.
 if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(msvcrt)
