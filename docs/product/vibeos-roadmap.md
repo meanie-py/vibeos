@@ -617,6 +617,26 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
+  and cargo then drops `release/<bin>.d` (OPEN, owner: lint-rs, priority; 2026-12-03, seen
+  twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
+  with `.../cell-link-v1-i386-<N>/i686-pc-windows-gnu/release/<bin>.d: No such file or
+  directory`, right after cargo printed `Finished`. It hit integrator gate batch 245
+  (`20261203-233534-8nev5r`, swenum, shard 15) and CRT's tree (`20261203-232226-cEJuOn`,
+  ftp, shard 33).
+  - Cause (lint-rs, reproduced end to end with trim's real planner and apply): when one arch's
+    build finishes, `cli_build_helpers` trim() plans over the WHOLE worktree. It deletes
+    "superseded" cargo units (same package, different deps hash, idle >24h) that are still
+    live for a sibling arch's in-flight cargo. Cargo exits 0 but silently skips the uplifted
+    `.d` when a unit in the closure has lost its fingerprint dep-info. In 245 the amd64 build
+    finished about 2 min before i386. Its trim printed `[trim] freed 0.1 G of superseded
+    cargo output (40 units ...)` (the gate's full.log, line 8).
+  - Observed: rustc's own `deps/swenum-<hash>.d` existed, and only cargo's uplift was missing.
+    Rerunning the same ninja rule rebuilt swenum and wrote the `.d`. Ruled out: ninja
+    deps=gcc deletion (the edge's depfile is `CMakeFiles/d/<hash>.d`).
+  - Mitigation until the trim.rs reachability fix lands: gate and build with `VIBEOS_TRIM=0`
+    (skips only the post-build trim).
+
 - **arm64 -smp 2: BUGCHECK 0x0A at KiAcquirePrcbLock with a NULL PRCB (FIXED 2026-11-29,
   smp lane; found by the fex lane).** About 1 in 4 `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`
   `smoke --arch arm64 --no-net --smp 2 --ladder` runs, during `[KMTEST:BEGIN KeEvent]`.

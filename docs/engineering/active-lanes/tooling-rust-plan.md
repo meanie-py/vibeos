@@ -299,15 +299,63 @@ reserved `vibeos-cli: exit=N` last line.
 
 - `host-status` is the first native command. Its text output was byte-identical to
   Python's on the live host. In `--json`, the only difference was one live memory reading.
+- `disk-status` is second. Its JSON matched Python's with and without `--sizes`; the
+  only differences were live readings (free bytes, lease holders). A refusal still prints
+  the `DISK_ADMISSION_FAIL:` line.
+- `land-status` is third. Its plain output and all four `--tip` answers (LANDED, IN
+  BATCH, NOT LANDED, UNKNOWN COMMIT) were byte-identical to Python's, exit codes
+  included. Native `--json` prints keys sorted; the content was identical.
 - How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
-  takes no maintenance lock yet) and its body must be native already. Candidates:
-  `disk-status`, `land-status`, `ps` and `kill`. Each needs its Python remainder
-  surveyed first.
+  takes no maintenance lock yet) and its body must be native already. That set is now
+  exhausted: `prune` is the only UNLOCKED command left, and it is a cleanup.
+- The door now takes the maintenance activity lock (shared `maintenance.lock` plus this
+  worktree's lock, the same files and modes as `maintenance.activity`). On contention it
+  refuses with the same `DISK_ADMISSION_FAIL: maintenance:` line and exit 2. A test pins
+  its UNLOCKED set to `maintenance.py`'s. Retention's interlock check is still satisfied,
+  because the protocol is unchanged and the Python `__main__` still declares it. Before
+  the Python door is retired, retention must learn to read the native declaration.
+- Disk admission is NOT in the door yet. A test refuses to route any command in
+  diskspace `REQUESTS` (build, check-tooling, gate, land) until it is.
+- `farm-report` is sixth, and the first locked command. `cli_controller.rs` is a native
+  `run_controller` + `Bindings`: request options (config, arch cfgs, python), the
+  print/stage/log/get_run/set_run/finalize/command/env/create_run_dir/ledger_append
+  callbacks, and the failure-reasons finalize. payload_stamp, debug_owner and
+  conformance_signatures are refused by name. Output, exit codes and summary.json
+  matched Python for the full corpus, `--since`, and a filter that matched nothing.
+- `health` is seventh. Its text matched Python's byte for byte over 7-, 1- and
+  0.5-day windows, and its `--json` rows matched (keys sorted). Over 30 days the
+  dominant-failure column differed on amd64-bios, where three classifications tie at 2.
+  Python breaks that tie by set order, which changes with PYTHONHASHSEED (checked:
+  seeds 1-4 gave two different answers). Native always picks the alphabetically first.
+- The native door now restores SIGPIPE's default, so `| head` ends it quietly; it used
+  to panic on the closed pipe.
+- `host_quiet` is now hosted natively, which is the last callback `farm` makes. `farm`
+  is NOT routed yet: its stale-media and argument paths are cheap to compare, but no
+  real soak has gone through the native host. Run one at a quiet moment (fresh build of
+  this tree, HOME pointed at a scratch farm dir so the shared corpus is not touched),
+  then route it.
+- After that: `conformance`, `pi4` and `pi5`, once their remaining callbacks
+  (conformance_signatures, payload_stamp, debug_owner) have native owners.
+- `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
+  dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
+  `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
+  scenarios against fixture lock dirs: no selector, untracked pid, --all, --arch,
+  --overdue, the self-kill guard, SIGTERM, and a QEMU that ignores SIGTERM (SIGKILL
+  escalation). Both implementations produced the same summary.json stages, outcomes and
+  surviving processes.
+- `ps` is fourth, and a real port: the `qemu/ps` script plus killvm's Windows-orphan
+  listing. On a fixture lock dir (live VM, dead owner, overdue, malformed and dead-pid
+  locks, a held slot) its table and JSON matched the script's, ages aside. Two
+  deliberate differences:
+  - A ZOMBIE QEMU is no longer listed as running. killvm's `_pid_alive` had this fix;
+    `qemu/ps`, which the listing actually used, never did.
+  - `VIBEOS_QEMU_LOCK_DIR` is honoured, as killvm already did; `qemu/ps` hardcoded the dir.
+  `qemu/ps` itself stays for direct callers.
 - Still on Python: the maintenance activity lock and disk admission. A locked command
   can't move until the door takes those natively, along with the retention interlock
   noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it. Delete it when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill` and `health.health`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and
