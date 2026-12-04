@@ -654,24 +654,18 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
-- **The kernel RTL's string conversions are single-byte only, so DBCS code pages (932, 936,
-  949, 950) break FAT short names (OPEN, found 2026-12-04 by research's new `dbcs932`
-  payload).** rtl-strings (the Rust behind `RtlUnicodeToOemN`, `RtlOemToUnicodeN`, the
-  `*Size` functions and `RtlGenerate8dot3Name`) was ported on a single-byte model: each
-  DBCS branch is stubbed or marked "unreachable on a single-byte install". On 932 those
-  branches are the live path. Evidence: amd64 `20261204-161232-2lahTM`, `dbcs932` on the
-  harness's FAT disk:
-  - 表.txt (Shift-JIS 0x95 0x5C, 6 OEM bytes, already legal 8.3) lists the short name
-    `表.TX`, which does not open (ERROR_FILE_NOT_FOUND).
-  - テストの長い名前.txt (20 OEM bytes) lists `テストの.長` with no `~1`: its first 11 OEM bytes
-    poured into the 8.3 slots, so `RtlIsNameLegalDOS8Dot3` judged it legal. A 20-byte name
-    should overflow the 12-byte buffer. It does not open through that short name either.
-  - Not affected: cdfs's lead-byte test (opening a nonexistent 表.txt on the CD is
-    ERROR_FILE_NOT_FOUND), and the hive override itself (ACP=OEMCP=932).
-  - Owed: port the multibyte branches from sdk/lib/rtl (nls.c, unicode.c, dos8dot3.c) into
-    rtl-strings, then rerun `dbcs932` (smoke `--payload dbcs932`, the
-    `[DBCS932] ... VERDICT=PASS` marker). Single-byte installs never take these paths,
-    which is why smoke never saw it.
+- **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
+  949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
+  `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
+  on 932 `表.txt` became `表.TX`, a 20-byte name was judged legal 8.3, and neither opened
+  (amd64 `20261204-161232-2lahTM`). Fixed in rtl-strings:
+  - the converters size through the `Rtl*Size` macros' table walks (OEM twins added);
+  - `RtlGenerate8dot3Name` budgets name, extension and checksum prefix in OEM bytes;
+  - `RtlIsNameLegalDOS8Dot3` treats a lead+trail pair as one character, so a `\` trail
+    byte is not "illegal";
+  - `RtlUpcaseUnicodeToMultiByteN` got its multibyte branch (the C's is `ASSERT(FALSE)`).
+  rtl-difftest grades the converters and size walks on real 932 tables; `dbcs932` PASSes
+  (amd64 `20261204-170837-dPW8ME`: `表.TXT`, `テスト~1.TXT`, both open by short name).
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` reads 116 or 0 for one font, where 39 is
   expected. Suspected uninitialized read, UNPROVEN (OPEN, CRT lane, recorded BEFORE the FreeType

@@ -62,8 +62,8 @@ dns-wire-difftest,dnsapi-resolver}`; the cutover into dnsapi is next.
 2. DBCS: payloads can now set registry values (`hive_inf`, agent-reference.md), and
    `dbcs932` boots on ACP/OEMCP 932. Its first run (`20261204-161232-2lahTM`) found that
    the kernel RTL's string conversions are single-byte only, which breaks FAT short names
-   on 932 (roadmap Known bugs). Next: port the multibyte branches into rtl-strings, then
-   rerun `dbcs932` to PASS.
+   on 932. FIXED in rtl-strings the same day; `dbcs932` PASSes on amd64
+   (`20261204-170837-dPW8ME`). Owed: i386/arm64 runs of `dbcs932`.
 3. Then modern-windows-compat-roadmap's "Still owed" list.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for

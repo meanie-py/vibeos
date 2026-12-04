@@ -146,6 +146,14 @@ fn check_from_wide(label: &str, name: &str, r: FromWide, c: FromWideC, rng: &mut
     }
 }
 
+/// The oracle for `RtlUpcaseUnicodeToMultiByteN` on a DBCS ANSI code page, where nls.c's
+/// branch is `ASSERT(FALSE)` (it writes nothing): upcase each character with nls.c's own
+/// helper, then convert with nls.c's own `RtlUnicodeToMultiByteN`.
+unsafe extern "C" fn upcase_then_unicode_to_mb(mb: *mut u8, mbs: u32, rs: *mut u32, u: *const u16, us: u32) -> i32 {
+    let up: Vec<u16> = (0..us.div_ceil(2) as usize).map(|i| nref_RtlpUpcaseUnicodeChar(*u.add(i))).collect();
+    nref_RtlUnicodeToMultiByteN(mb, mbs, rs, up.as_ptr(), us)
+}
+
 fn check_sizes(label: &str, rng: &mut Rng) {
     for case in 0..4000 {
         let n = rng.below(24) as usize;
@@ -159,6 +167,14 @@ fn check_sizes(label: &str, rng: &mut Rng) {
             let ra = port::RtlUnicodeToMultiByteSize(&mut a, wide.as_ptr(), 2 * n as u32);
             let ca = nref_RtlUnicodeToMultiByteSize(&mut b, wide.as_ptr(), 2 * n as u32);
             assert_eq!((ra, a), (ca, b), "{label} RtlUnicodeToMultiByteSize case {case}: {wide:04x?}");
+            // The OEM twins nls.c lacks: in both runs ANSI and OEM are the same kind of
+            // code page (single-byte, or 932 for both), so the ANSI walks are the oracle.
+            let r = port::oem_to_unicode_size(bytes.as_ptr(), n as u32);
+            nref_RtlMultiByteToUnicodeSize(&mut b, bytes.as_ptr(), n as u32);
+            assert_eq!(r, b, "{label} oem_to_unicode_size case {case}: {bytes:02x?}");
+            let r = port::unicode_to_oem_size(wide.as_ptr(), 2 * n as u32);
+            nref_RtlUnicodeToMultiByteSize(&mut b, wide.as_ptr(), 2 * n as u32);
+            assert_eq!(r, b, "{label} unicode_to_oem_size case {case}: {wide:04x?}");
         }
     }
 }
@@ -214,7 +230,8 @@ fn run(label: &str, ansi: &str, oem: &str) {
     check_to_wide(label, "RtlOemToUnicodeN", port::RtlOemToUnicodeN, nref_RtlOemToUnicodeN, &mut rng);
     check_from_wide(label, "RtlUnicodeToMultiByteN", port::RtlUnicodeToMultiByteN, nref_RtlUnicodeToMultiByteN, &mut rng);
     check_from_wide(label, "RtlUnicodeToOemN", port::RtlUnicodeToOemN, nref_RtlUnicodeToOemN, &mut rng);
-    check_from_wide(label, "RtlUpcaseUnicodeToMultiByteN", port::RtlUpcaseUnicodeToMultiByteN, nref_RtlUpcaseUnicodeToMultiByteN, &mut rng);
+    let upcase_mb_oracle: FromWideC = if ansi == "c_932" { upcase_then_unicode_to_mb } else { nref_RtlUpcaseUnicodeToMultiByteN };
+    check_from_wide(label, "RtlUpcaseUnicodeToMultiByteN", port::RtlUpcaseUnicodeToMultiByteN, upcase_mb_oracle, &mut rng);
     check_from_wide(label, "RtlUpcaseUnicodeToOemN", port::RtlUpcaseUnicodeToOemN, nref_RtlUpcaseUnicodeToOemN, &mut rng);
     check_sizes(label, &mut rng);
     check_custom_cp(label, &mut rt, &mut ct, &mut rng);
