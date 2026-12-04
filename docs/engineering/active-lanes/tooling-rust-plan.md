@@ -4,8 +4,11 @@ Status checked against this checkout on 2026-11-07. This is the lane’s current
 work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
-> **Owner from 2026-12-03: the research lane** (control-plane reassignment, user-approved;
-> see research-win11.md). The lint-rs lane itself is not being restarted.
+> **Revived 2026-12-03 (user).** The lint-rs lane is running again, with its own session, and
+> owns this queue: rewriting the Python and other tooling in Rust. It also took one item from
+> control-plane: `scan_self_recursive.txt` needs an arch column. It is still hand-edited, and
+> `lint --update-baseline` cannot own it until it has one: a per-arch update would drop the
+> other arches' entries.
 
 ## RESUME HERE (parked 2026-11-08, fleet wind-down)
 

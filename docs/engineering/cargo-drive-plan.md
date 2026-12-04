@@ -633,8 +633,8 @@ extends it from the boot spine to every fully-Rust module.
      - Undecided, owed to the user: setuplib, setuplib_probe, audio_test, fdebug,
        skiplist_test. Nothing in this configuration builds them, so there is no cmake link
        to prove against. Either drop them from the baseline or make them build first.
-     - The store follow-ups, the scan_self_recursive arch column and the lint-rs queue went
-       to research (research-win11.md). The de-brand went to rpi-bringup
+     - The store follow-ups went to research (research-win11.md). The scan_self_recursive
+       arch column went to the revived lint-rs lane (tooling-rust-plan.md). The de-brand went to rpi-bringup
        (graviton-spike-plan.md).
    - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
      weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
