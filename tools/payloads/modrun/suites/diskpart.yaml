@@ -30,3 +30,19 @@ cases:
       - exit
   - id: errors
     stdin: [list partition, select disk 99, select partition 1, frobnicate, 'create partition primary size=abc', detail volume, exit]
+  # Upstream's volume rework: `select volume <letter>` (either case, with or without the colon),
+  # CD volumes sorted first and renumbered, and a Status column. The format line carries an
+  # invalid last argument so it returns before formatting; it must not echo its arguments.
+  - id: volumes
+    stdin:
+      - list volume
+      - select volume c
+      - 'select volume C:'
+      - detail volume
+      - select volume 0
+      - select volume Q
+      - select volume 99
+      - select volume cc
+      - 'format quick label=x recommended frobnicate'
+      - exit
+    expect: ['Volume']
