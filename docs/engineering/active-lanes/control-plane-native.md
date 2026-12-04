@@ -53,8 +53,9 @@ Re-checked by the CRT lane on 2026-10-17, and verified against the tree:
 retirement, GC no longer hashing kept blobs, request revalidation by stat stamps, idle
 body-shard retirement, premerge runs in the fleet ledger, and BUILD_INPUTS_MOVED (a build refuses to stamp a tree edited
 under it; reported by the CRT lane). Still owed:
-- The supervisor preflight re-hashes every blob the lane references on every build
-  (13-53 s), the store's largest fixed cost.
+- ~~The supervisor preflight re-hashes every blob the lane references on every build
+  (13-53 s).~~ Done 2026-12-03 by research: blobs are hashed once per stat stamp, for
+  at most 7 days (immutable-build-artifacts.md, "Verified blobs are not re-hashed").
 - Discovery itself, ~0.4 s per request.
 
 **Store-ineligible bodies (16).** Registry crates: atan2 (libm), cabinet (libz-rs-sys),

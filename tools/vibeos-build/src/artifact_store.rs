@@ -19,6 +19,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 pub const SCHEMA: &str = "vibeos-artifact-store-v1";
+/// How long a blob's recorded hash is trusted before the blob is hashed again (verify_blob).
+const VERIFIED_TTL_SECONDS: f64 = 7.0 * 86400.0;
+/// A blob changed this recently is hashed but not recorded (verify_blob).
+const VERIFIED_RACY_SECONDS: f64 = 2.0;
 #[derive(Debug, Clone, Serialize)]
 pub struct StoreError {
     pub kind: String,
@@ -241,6 +245,8 @@ pub fn read_json(p: &Path) -> StoreResult<Value> {
     }
     Ok(v)
 }
+#[cfg(test)]
+thread_local! {static VERIFIED_RACY_OVERRIDE:std::cell::Cell<Option<f64>>=const{std::cell::Cell::new(None)};}
 #[cfg(test)]
 thread_local! {static DIGEST_OVERRIDE:std::cell::RefCell<Option<(String,u64)>>=const{std::cell::RefCell::new(None)};static DIGEST_READS:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};static FAIL_ACTION_WRITE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};static CRASH_AFTER_BLOB:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 pub fn digest_file(p: &Path) -> StoreResult<(String, u64)> {
@@ -636,6 +642,7 @@ impl Store {
             "leases",
             "refs",
             "quarantine",
+            "verified",
         ] {
             mkdir(&store.base.join(n))?;
         }
@@ -653,6 +660,85 @@ impl Store {
     pub fn blob(&self, k: &str) -> StoreResult<PathBuf> {
         key(k)?;
         Ok(self.base.join("blobs/sha256").join(&k[..2]).join(k))
+    }
+    fn verified_path(&self, k: &str) -> StoreResult<PathBuf> {
+        key(k)?;
+        Ok(self
+            .base
+            .join("verified")
+            .join(&k[..2])
+            .join(format!("{k}.json")))
+    }
+    /// Check a blob against its manifest digest. Every build's preflight verifies every blob
+    /// its lane references, and hashing them all (about 7 G and 1,300 blobs per lane) cost
+    /// 13-53 s a build, under the exclusive GC lock, so every other lane's store requests
+    /// queued behind it. A blob is immutable once published, so a hash is recorded with the
+    /// blob's stat stamp (dev, inode, size, mtime, ctime) and trusted while that stamp holds,
+    /// for at most VERIFIED_TTL_SECONDS; then it is hashed again. Any write, chmod, link or
+    /// replacement changes the ctime, which userspace cannot set. Records are shared by every
+    /// lane, like the blobs. A stamp is recorded only once its ctime is older than
+    /// VERIFIED_RACY_SECONDS: timestamps are coarse, and a same-size rewrite inside the tick
+    /// the stamp was taken in would otherwise keep the stamp (git's "racily clean" case).
+    fn verify_blob(&self, blob: &Path, d: &str, bytes: u64) -> StoreResult<()> {
+        let record = self.verified_path(d)?;
+        // A missing or irregular blob falls through to digest_file, whose CorruptStore
+        // the callers handle.
+        let Ok(before) = fs::symlink_metadata(blob) else {
+            digest_file(blob)?;
+            return Err(corrupt(format!("blob vanished: {}", blob.display())));
+        };
+        let stamp_text = |m: &fs::Metadata| {
+            stamp(m)
+                .iter()
+                .map(i128::to_string)
+                .collect::<Vec<_>>()
+                .join(":")
+        };
+        if before.is_file() {
+            if let Ok(r) = read_json(&record) {
+                if r["schema"] == SCHEMA
+                    && r["sha256"] == d
+                    && r["bytes"] == bytes
+                    && r["stamp"] == stamp_text(&before)
+                    && r["verified_s"]
+                        .as_f64()
+                        .is_some_and(|t| now() - t < VERIFIED_TTL_SECONDS && t <= now())
+                {
+                    return Ok(());
+                }
+            }
+        }
+        if digest_file(blob)? != (d.to_owned(), bytes) {
+            return Err(corrupt(format!(
+                "blob digest/size mismatch: {}",
+                blob.display()
+            )));
+        }
+        let after = fs::symlink_metadata(blob)?;
+        let ctime = after.ctime() as f64 + after.ctime_nsec() as f64 / 1_000_000_000.0;
+        #[cfg(test)]
+        let racy = VERIFIED_RACY_OVERRIDE
+            .with(|v| v.get())
+            .unwrap_or(VERIFIED_RACY_SECONDS);
+        #[cfg(not(test))]
+        let racy = VERIFIED_RACY_SECONDS;
+        if stamp(&after) == stamp(&before) && now() - ctime > racy {
+            // A cache: a lost or torn record only costs the next build a hash, so no fsync,
+            // and an unreadable one reads as absent above.
+            let r = json!({"schema":SCHEMA,"sha256":d,"bytes":bytes,"stamp":stamp_text(&after),"verified_s":now()});
+            mkdir(record.parent().unwrap())?;
+            let temporary = record.with_file_name(format!(".{d}.{}", random_hex(8)?));
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o444)
+                .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
+                .open(&temporary)?;
+            f.write_all(&canonical(&r)?)?;
+            drop(f);
+            fs::rename(&temporary, &record)?;
+        }
+        Ok(())
     }
     pub fn lease_path(&self, id: &str) -> StoreResult<PathBuf> {
         if id.len() != 32
@@ -974,12 +1060,7 @@ impl Store {
             if !verify || (allow_missing && !exists(&blob)) {
                 continue;
             }
-            if digest_file(&blob)? != (d, bytes) {
-                return Err(corrupt(format!(
-                    "blob digest/size mismatch: {}",
-                    blob.display()
-                )));
-            }
+            self.verify_blob(&blob, &d, bytes)?;
         }
         if names
             != names
@@ -1601,6 +1682,7 @@ impl Store {
             "refs",
             "quarantine",
             "locks",
+            "verified",
         ] {
             let root = self.base.join(role);
             let m = fs::symlink_metadata(&root)?;
@@ -1822,6 +1904,15 @@ impl Store {
                 for p in array(&report[role], role)? {
                     fs::remove_file(text(p, role)?)?;
                 }
+            }
+            // A blob's verified record goes with it (verify_blob). One left behind would
+            // never match a re-published blob's inode and ctime, but it would accumulate.
+            for p in array(&report["blobs"], "blobs")? {
+                let digest = Path::new(text(p, "blob")?)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or_else(|| corrupt("invalid blob filename"))?;
+                unlink_missing(&self.verified_path(digest)?)?;
             }
             for p in array(&report["staging"], "staging")? {
                 remove_private_tree(Path::new(text(p, "stage")?))?;
@@ -2059,6 +2150,76 @@ mod tests {
         let report = store.gc(true, 0.0, Some(&mut dead)).unwrap();
         assert_eq!(report["dead_refs"].as_array().unwrap().len(), 2);
         assert_eq!(report["actions"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn verified_blobs_are_hashed_once_per_stamp_and_again_after_any_change() {
+        let (_root, store) = fixture();
+        let mut session = store.session().unwrap();
+        let h = store
+            .lookup_or_build(
+                &json!({"cached":true}),
+                |p| build(p, b"cached"),
+                &session,
+                &BuildOptions::default(),
+            )
+            .unwrap();
+        session.bind("lane", "one", &h.action_key).unwrap();
+        let reads = || {
+            DIGEST_READS.with(|n| n.set(0));
+            store.restore_refs("lane", &session).unwrap();
+            DIGEST_READS.with(|n| n.get())
+        };
+        // A blob changed within the racy window is hashed every time and never recorded.
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 1);
+        let record = store
+            .verified_path(h.manifest["outputs"][0]["sha256"].as_str().unwrap())
+            .unwrap();
+        assert!(!record.exists());
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(-1.0)));
+        assert_eq!(reads(), 1);
+        assert!(record.exists());
+        assert_eq!(reads(), 0);
+        // A chmod changes only the ctime: hashed again, still valid, recorded afresh.
+        let blob = h.blob_path().unwrap();
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 0);
+        // A same-size rewrite is caught. (The sleep leaves the coarse timestamp tick the
+        // record was stamped in, which is the production racy guard's job, overridden here.)
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::write(&blob, b"CACHED").unwrap();
+        DIGEST_READS.with(|n| n.set(0));
+        assert_eq!(
+            store.restore_refs("lane", &session).unwrap_err().kind,
+            "CorruptStore"
+        );
+        fs::write(&blob, b"cached").unwrap();
+        assert_eq!(reads(), 1);
+        // An expired record is hashed again.
+        let mut r = read_json(&record).unwrap();
+        r["verified_s"] = json!(now() - VERIFIED_TTL_SECONDS - 1.0);
+        replace_json(&record, &r).unwrap();
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 0);
+        // So is an unreadable one.
+        fs::remove_file(&record).unwrap();
+        fs::write(&record, b"{").unwrap();
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 0);
+        // GC takes the record with the blob.
+        session.close().unwrap();
+        let mut dead = |_: &Value| Ok(false);
+        let report = store.gc(true, 0.0, Some(&mut dead)).unwrap();
+        assert_eq!(report["blobs"].as_array().unwrap().len(), 1);
+        assert!(!record.exists());
     }
     #[test]
     fn repair_preserves_the_exact_index_and_conflict_is_persistent() {
