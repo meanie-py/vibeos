@@ -848,8 +848,26 @@ fn dedup(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     Ok(json!({"name":"dedup","status":"ok","detail":"vibeos-dedup.service started"}))
 }
 
+/// Print one `[trim]` line AND record it as the `trim` stage, so the outcome is in
+/// summary.json and the rendered summary, not only on a stdout nobody keeps. Every outcome
+/// says something: a silent trim reads the same as one that never ran, and lifting
+/// VIBEOS_TRIM=0 fleet-wide waited on telling them apart (2026-12-04).
+fn trim_report(
+    c: &mut Context<'_>,
+    status: &str,
+    detail: String,
+    salient: Vec<String>,
+) -> Result<()> {
+    c.host
+        .call("print", json!({"text":format!("[trim] {detail}")}))?;
+    for line in &salient {
+        c.host.call("print", json!({"text":format!("  {line}")}))?;
+    }
+    c.stage("trim", status, detail, 0, json!(salient))
+}
 fn trim(c: &mut Context<'_>) -> Result<Value> {
     if c.env["VIBEOS_TRIM"] == "0" {
+        trim_report(c, "ok", "disabled (VIBEOS_TRIM=0)".into(), vec![])?;
         return Ok(Value::Null);
     }
     // The host kill switch stops every fleet deleter from one stamp outside all worktrees,
@@ -859,10 +877,8 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
         .filter(|d| !d.is_empty())
         .unwrap_or("/tmp/vibeos-qemu-locks/host");
     if Path::new(hostlock).join("maintenance-disabled").exists() {
-        c.host.call(
-            "print",
-            json!({"text":"[trim] skipped: host maintenance-disabled kill switch is present"}),
-        )?;
+        let why = "skipped: host maintenance-disabled kill switch is present";
+        trim_report(c, "ok", why.into(), vec![])?;
         return Ok(Value::Null);
     }
     // A trim that cannot plan or delete never fails the build: everything it would remove
@@ -870,39 +886,47 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
     let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), 24.0) {
         Ok(plan) => plan,
         Err(error) => {
-            c.host.call(
-                "print",
-                json!({"text":format!("[trim] skipped: {}", error.message)}),
-            )?;
+            trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?;
             return Ok(Value::Null);
         }
     };
+    let kept = if plan.kept_units > 0 {
+        format!(
+            "; kept {} superseded unit(s) a live unit still links",
+            plan.kept_units
+        )
+    } else {
+        String::new()
+    };
     if plan.paths.is_empty() {
+        trim_report(c, "ok", format!("nothing idle to remove{kept}"), vec![])?;
         return Ok(Value::Null);
     }
     match crate::trim::apply(c.repo, &plan) {
-        Err(error) => {
-            c.host.call(
-                "print",
-                json!({"text":format!("[trim] skipped: {}", error.message)}),
-            )?;
-        }
+        Err(error) => trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?,
         Ok(crate::trim::Applied {
             freed,
             failures,
             busy,
         }) => {
-            for line in &failures {
-                c.host
-                    .call("print", json!({"text":format!("  FAILED {line}")}))?;
-            }
-            for prof in &busy {
-                c.host.call(
-                    "print",
-                    json!({"text":format!("[trim] left {prof} alone: a cargo build holds it")}),
-                )?;
-            }
-            c.host.call("print",json!({"text":format!("[trim] freed {:.1} G of superseded cargo output ({} units, {} idle ad-hoc dirs)",freed as f64/1024f64.powi(3),plan.superseded_units,plan.adhoc_dirs)}))?;
+            let mut salient: Vec<String> = failures.iter().map(|l| format!("FAILED {l}")).collect();
+            salient.extend(
+                busy.iter()
+                    .map(|prof| format!("left {prof} alone: a cargo build holds it")),
+            );
+            let left = if busy.is_empty() {
+                String::new()
+            } else {
+                format!("; {} busy profile(s) left alone", busy.len())
+            };
+            let detail = format!(
+                "freed {:.1} G of superseded cargo output ({} units planned, {} idle ad-hoc dirs){left}{kept}",
+                freed as f64 / 1024f64.powi(3),
+                plan.superseded_units,
+                plan.adhoc_dirs
+            );
+            let status = if failures.is_empty() { "ok" } else { "warn" };
+            trim_report(c, status, detail, salient)?;
         }
     }
     Ok(Value::Null)

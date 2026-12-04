@@ -85,6 +85,10 @@ pub struct TrimPlan {
     pub dead_targets: usize,
     pub retired_dirs: usize,
     pub idle_caches: usize,
+    /// Superseded-by-identity candidates kept anyway, because a surviving unit still links
+    /// them (or a torn fingerprint json made links unknowable). Reported so a trim that
+    /// deletes nothing still says why: "kept 57" and "found nothing" are different news.
+    pub kept_units: usize,
 }
 impl TrimPlan {
     pub fn total(&self) -> u64 {
@@ -98,6 +102,7 @@ impl TrimPlan {
             "dead_targets": self.dead_targets,
             "retired_dirs": self.retired_dirs,
             "idle_caches": self.idle_caches,
+            "kept_units": self.kept_units,
             "total": self.total(),
         })
     }
@@ -118,6 +123,7 @@ impl TrimPlan {
             paths,
             superseded_units: n("superseded_units"),
             adhoc_dirs: n("adhoc_dirs"),
+            kept_units: n("kept_units"),
             dead_targets: n("dead_targets"),
             retired_dirs: n("retired_dirs"),
             idle_caches: n("idle_caches"),
@@ -372,7 +378,9 @@ fn unit_links(fp: &Path) -> std::result::Result<(Vec<String>, Vec<String>), Stri
 /// cross profiles (a triple's units link host build scripts and proc-macros), so this runs
 /// over the whole target root. A json that cannot be read proves nothing either way, so
 /// nothing in the root is kept-or-killed on its say: every candidate stays.
-fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<String>>) {
+/// Returns how many candidates it kept.
+fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<String>>) -> usize {
+    let candidates: usize = dead.values().map(BTreeSet::len).sum();
     struct Unit {
         profile: PathBuf,
         hash: String,
@@ -398,7 +406,7 @@ fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<S
                 }),
                 Err(_) => {
                     dead.clear();
-                    return;
+                    return candidates;
                 }
             }
         }
@@ -427,6 +435,7 @@ fn keep_referenced(profiles: &[PathBuf], dead: &mut BTreeMap<PathBuf, BTreeSet<S
         }
     }
     dead.retain(|_, d| !d.is_empty());
+    candidates - dead.values().map(BTreeSet::len).sum::<usize>()
 }
 
 pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<TrimPlan> {
@@ -464,7 +473,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
             superseded.insert(prof.clone(), dead);
         }
     }
-    keep_referenced(&profiles, &mut superseded);
+    plan.kept_units = keep_referenced(&profiles, &mut superseded);
     for (prof, dead) in superseded {
         plan.superseded_units += dead.len();
         for sub in HASHED_SUBDIRS {
@@ -652,6 +661,7 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
         plan.superseded_units += sub.superseded_units;
         plan.adhoc_dirs += sub.adhoc_dirs;
         plan.dead_targets += sub.dead_targets;
+        plan.kept_units += sub.kept_units;
     }
     let going: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
     for d in retired_layouts(worktree, now, idle_hours * 3600.0)? {
@@ -945,9 +955,11 @@ mod tests {
         unit(&prof, "l", DIR_B, 0x22, "lib", &[], 3.0 * DAY); // b's, idle
         unit(&prof, "b", DIR_C, 0x33, "bin", &[0x22], 3.0 * DAY);
         assert_eq!(planned_units(t.path()), Vec::<String>::new());
+        assert_eq!(plan_target(t.path(), now(), 24.0).unwrap().kept_units, 1);
         // With no cell naming it, the same twin really is superseded.
         fs::remove_dir_all(prof.join(format!(".fingerprint/b-{DIR_C}"))).unwrap();
         assert_eq!(planned_units(t.path()), vec![format!("l-{DIR_B}")]);
+        assert_eq!(plan_target(t.path(), now(), 24.0).unwrap().kept_units, 0);
     }
 
     #[test]
@@ -982,6 +994,7 @@ mod tests {
         fs::create_dir_all(&torn).unwrap();
         fs::write(torn.join("lib-x.json"), "{\"deps\": [[1, \"l\", fal").unwrap();
         assert_eq!(planned_units(t.path()), Vec::<String>::new());
+        assert_eq!(plan_target(t.path(), now(), 24.0).unwrap().kept_units, 1);
     }
 
     #[test]
