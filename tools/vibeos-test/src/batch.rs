@@ -72,9 +72,9 @@ fn head_lines(text: &str, n: usize) -> Vec<String> {
 /// The content check, by the vibeos-lint binary built from this checkout.
 /// VIBEOS_LINT_BIN names a binary instead (a check from a tree whose own vibeos-lint
 /// predates `--diff-check`, or a pinned copy).
-fn content_check(repo: &Path, range: &str) -> Result<Value> {
+fn content_check(repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
     if let Some(bin) = std::env::var_os("VIBEOS_LINT_BIN") {
-        return run_check(&bin.to_string_lossy(), repo, range);
+        return run_check(&bin.to_string_lossy(), repo, range, patch_tree);
     }
     let env: vibeos_build::build_policy::Environment = std::env::vars().collect();
     let python = crate::cli_controller::python(repo, &env);
@@ -93,13 +93,14 @@ fn content_check(repo: &Path, range: &str) -> Result<Value> {
         )));
     }
     let runner = String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or("").to_owned();
-    run_check(&runner, repo, range)
+    run_check(&runner, repo, range, patch_tree)
 }
-fn run_check(runner: &str, repo: &Path, range: &str) -> Result<Value> {
+fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
     let out = Command::new(runner)
         .arg("--root")
         .arg(repo)
         .args(["--diff-check", range])
+        .args(patch_tree.map(|t| ["--patch-tree", t]).into_iter().flatten())
         .stdin(Stdio::null())
         .output()
         .map_err(|e| Error::new(format!("{runner}: {e}")))?;
@@ -189,14 +190,22 @@ pub fn check(repo: &Path, args: &[String]) -> Result<u8> {
     let stat = git_ok(repo, &["diff", "--stat", &range])?;
     let summary = stat.lines().last().unwrap_or("").trim().to_owned();
     run.add(Stage::new("stat", "ok", summary.clone()).salient(head_lines(&stat, 6)));
-    let content = content_check(repo, &range)?;
+    // Vendored patches are judged on what would LAND, the merge with master: a tip behind
+    // master still carries patches master has since fixed. merge-tree writes that tree even
+    // when it conflicts (only the conflicted files carry markers), so a conflict elsewhere
+    // does not send the check back to the tip's stale tree; a conflicted VENDORED file
+    // shows up in both stages, which is right, as it is genuinely unresolved.
+    let merged = git(repo, &["merge-tree", "--write-tree", "origin/master", &full])?;
+    let patch_tree = matches!(merged.0, 0 | 1).then(|| merged.1.lines().next().unwrap_or("").to_owned());
+    let content = content_check(repo, &range, patch_tree.as_deref().filter(|t| !t.is_empty()))?;
     content_stages(&mut run, &content);
     let mut conflicts = json!({});
     for other in std::iter::once("origin/master".to_owned()).chain(queued.iter().cloned()) {
         let files = merge_tree_conflicts(repo, &other, &full)?;
         conflicts[&other] = json!(files);
         if !files.is_empty() {
-            run.add(Stage::new(&format!("conflicts:{}", &other[..other.len().min(12)]), "warn", format!("{} file(s)", files.len())).salient(head_lines(&files.join("\n"), 8)));
+            let label = if other.len() == 40 && other.bytes().all(|b| b.is_ascii_hexdigit()) { &other[..12] } else { other.as_str() };
+            run.add(Stage::new(&format!("conflicts:{label}"), "warn", format!("{} file(s)", files.len())).salient(head_lines(&files.join("\n"), 8)));
         }
     }
     let commits = git_ok(repo, &["rev-list", "--count", &format!("origin/master..{full}")])?;
@@ -248,7 +257,9 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
         let mut state = state;
         state["outcomes"][next]["resolved_by"] = json!(git_ok(repo, &["rev-parse", "HEAD"])?.trim());
         state["next"] = json!(next + 1);
-        run.add(Stage::new("continue", "ok", format!("resolved {}; resuming at {}/{}", &tip[..tip.len().min(12)], next + 2, state["tips"].as_array().map_or(0, Vec::len))));
+        let total = state["tips"].as_array().map_or(0, Vec::len);
+        let after = if next + 1 < total { format!("resuming at {}/{total}", next + 2) } else { "that was the last tip; finishing".to_owned() };
+        run.add(Stage::new("continue", "ok", format!("resolved {}; {after}", &tip[..tip.len().min(12)])));
         state
     } else {
         if tips.is_empty() {
@@ -338,7 +349,7 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
     // All tips in: the same content check on what is about to be gated, a clean tree, the stat.
     let base = s(&state, "base").to_owned();
     let range = format!("{base}..HEAD");
-    let content = content_check(repo, &range)?;
+    let content = content_check(repo, &range, None)?;
     content_stages(&mut run, &content);
     let dirty = git_ok(repo, &["status", "--porcelain", "--untracked-files=no"])?;
     run.add(if dirty.trim().is_empty() {
