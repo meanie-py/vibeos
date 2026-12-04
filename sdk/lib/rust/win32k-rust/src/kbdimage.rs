@@ -76,7 +76,7 @@ const KBD_IMAGE_KIND: (u32, u32) = (IMAGE_NT_OPTIONAL_HDR32_MAGIC as u32, IMAGE_
 /// taken (the tables and everything they point to live there); headers, other sections and the
 /// base relocations are neither considered nor retained: KbdRebaseTables adjusts the pointers.
 /// Offset 0 of the returned buffer is RVA `pInfo.offData`.
-unsafe fn KbdBuildImage(pvRaw: PVOID, cbRaw: usize, pcbImage: PULONG, pInfo: *mut KBDIMAGE_INFO) -> PVOID {
+pub unsafe fn KbdBuildImage(pvRaw: PVOID, cbRaw: usize, pcbImage: PULONG, pInfo: *mut KBDIMAGE_INFO) -> PVOID {
     const S_DATA_NAME: [u8; IMAGE_SIZEOF_SHORT_NAME as usize] = *b".data\0\0\0";
     let pbRaw = pvRaw as *const u8;
     let pDos = pvRaw as *const IMAGE_DOS_HEADER;

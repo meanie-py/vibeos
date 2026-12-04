@@ -622,6 +622,28 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **kbdal.dll (Albanian) is refused by the layout loader (OPEN, owner: upstream-sync; 2026-12-04,
+  found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612), which
+  our kbdlayouts-rust port copies faithfully, has `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0
+  = - 6` but no dead-key table (`pDeadKey` NULL). The new loader rejects that, correctly, in both
+  the C and the Rust ("The layout uses WCH_LGTR/WCH_DEAD without the table"), so loading 0000041C
+  fails. The old loader accepted it, and the dead keys had nothing to compose with.
+  - Fix: author kbdal's dead-key table (as Windows' kbdal: caron, circumflex, breve, ring,
+    ogonek, ...) in kbdlayouts-rust, and send it upstream. Do not drop the check.
+
+- **WOW64: `LoadKeyboardLayout` from a 32-bit process returns NULL (OPEN, owner: upstream-sync;
+  2026-12-04, found by inspection, not yet reproduced).** Since 1e54e0f3914 (upstream
+  3d4a8069433's loader), user32 opens the layout file and win32k reads it as data. A 32-bit guest
+  resolves `kbdus.dll` through `GetSystemDirectoryW`, i.e. SysWOW64, where the closure stages an
+  ordinary i386 build. Then `IntVerifyKeyboardFileHandle` refuses it ("Not in system32"), and
+  `KbdBuildImage` would also refuse the i386 machine type on a 64-bit kernel. The old kernel-side
+  loader ignored the caller's file and always loaded the native one, so this used to work. The
+  logon process, which preloads layouts, is native, so boot is unaffected.
+  - Fix, as Windows does it: build SysWOW64's kbd*.dll with `BUILD_WOW6432` (64-bit pointer
+    slots; `ndk/kbd.h` already supports it, aab6b59c01f), and have `KbdBuildImage` on a 64-bit
+    kernel also accept an I386/HDR32 image whose slots are 64-bit, with the SysWOW64 directory
+    allowed beside system32. Alternatively, the wow64 thunk could re-resolve the native file.
+
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (OPEN, owner: lint-rs, priority; 2026-12-03, seen
   twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
