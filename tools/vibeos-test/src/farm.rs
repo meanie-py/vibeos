@@ -709,6 +709,9 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     drop(tx);
     let (mut done, mut total, mut fails) = (0, 0u64, 0u64);
     let mut by: BTreeMap<String, u64> = BTreeMap::new();
+    // Every polite check that said "wait", by reason (the text before its detail). A soak
+    // that yields its whole budget must not finish reading like a clean empty run.
+    let mut yielded: BTreeMap<String, u64> = BTreeMap::new();
     let mut fatal = None;
     while done < workers.len() {
         let event = rx
@@ -741,6 +744,9 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                             std::process::id(),
                         ))
                     });
+                    if let Ok(Some(reason)) = &why {
+                        *yielded.entry(yield_kind(reason)).or_default() += 1;
+                    }
                     let _ = reply.send(why);
                 }
                 Event::Boot(boot) => {
@@ -808,11 +814,51 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             serde_json::to_string(&by)?
         ),
     )?;
+    let yields: u64 = yielded.values().sum();
+    if yields > 0 {
+        say(
+            host,
+            format!(
+                "[farm] polite: yielded {yields} checks (about {} min) — {}",
+                yields / 2,
+                serde_json::to_string(&yielded)?
+            ),
+        )?;
+    }
     say(host, "[farm] report: ./vibeos-cli farm-report")?;
     if let Some(error) = fatal {
         return Err(Error::new(error));
     }
+    if let Some(why) = starved(total, &yielded) {
+        say(host, &why)?;
+        return Ok(json!(1));
+    }
     Ok(json!(0))
+}
+
+/// A yield reason without its detail: "yielding: boot slots 9/16" -> "boot slots".
+fn yield_kind(reason: &str) -> String {
+    let r = reason.trim_start_matches("yielding: ");
+    r.split(|c: char| c == '(' || c.is_ascii_digit())
+        .next()
+        .unwrap_or(r)
+        .trim()
+        .to_owned()
+}
+
+/// A run that booted nothing because it yielded is a FAILED run, named as such: with a
+/// broker that errors forever, a polite soak used to end `done: 0 boots, 0 failures`.
+fn starved(boots: u64, yielded: &BTreeMap<String, u64>) -> Option<String> {
+    (boots == 0 && !yielded.is_empty()).then(|| {
+        format!(
+            "[farm] STARVED: 0 boots; every check yielded ({}). Nothing was soaked.",
+            yielded
+                .iter()
+                .map(|(k, n)| format!("{k} x{n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
 }
 pub fn report(a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a.get("args").unwrap_or(a);
@@ -1201,7 +1247,7 @@ fn quiet_reason(response: &Value, owners: &BTreeSet<u32>, owner_pid: u32) -> Opt
         .filter(|j| !matches!(j["state"].as_str(), Some("active" | "granted")))
         .count();
     if waiting > 0 {
-        return Some(format!("yielding: host-jobs broker has {waiting} waiting"));
+        return Some(format!("yielding: host-jobs broker queue ({waiting} waiting)"));
     }
     let other = response["foreign_boot_holders"]
         .as_array()
@@ -1255,7 +1301,7 @@ mod quiet_controls {
         assert_eq!(
             why(json!({"jobs":[{"state":"active","job_class":"interactive"},{"state":"queued","job_class":"interactive"}]}))
                 .unwrap(),
-            "yielding: host-jobs broker has 1 waiting"
+            "yielding: host-jobs broker queue (1 waiting)"
         );
         assert!(why(json!({"jobs_error":"host-jobs status failed"})).unwrap().contains("cannot read"));
     }
@@ -1276,6 +1322,17 @@ mod quiet_controls {
             ),
             None
         );
+    }
+    #[test]
+    fn a_soak_that_only_yielded_is_starved_not_clean() {
+        assert_eq!(yield_kind("yielding: boot slots 9/16"), "boot slots");
+        assert_eq!(yield_kind("yielding: gate present (1 integration jobs, 0 landing boots)"), "gate present");
+        assert_eq!(yield_kind("yielding: host-jobs broker queue (2 waiting)"), "host-jobs broker queue");
+        let mut y = BTreeMap::new();
+        assert_eq!(starved(0, &y), None);
+        y.insert("cannot read the host-jobs broker".to_owned(), 960);
+        assert!(starved(0, &y).unwrap().contains("STARVED: 0 boots"));
+        assert_eq!(starved(3, &y), None);
     }
     #[test]
     fn our_own_worker_clients_never_count_against_us() {
