@@ -130,6 +130,25 @@ def _lint_stage(
     )
 
 
+def _ruff_bin() -> str | None:
+    """ruff from the venv beside this interpreter (check-tooling's), or None."""
+    ruff = Path(sys.executable).parent / "ruff"
+    return str(ruff) if ruff.is_file() else None
+
+
+def _ruff_cmd(repo: Path) -> list[str]:
+    """The ruff stage's command for the legacy path; the native plugin (vibeos-lint
+    `ruff`) derives the same roots from tooling_checks.json and runs it in the gate."""
+    ruff = _ruff_bin()
+    plan_file = repo / "tools/vibeos-test/src/tooling_checks.json"
+    if ruff is None or not plan_file.is_file():
+        # No ruff, or no roots to lint, is coverage lost, not "nothing to do": fail loud.
+        return ["MISSING"]
+    plan = json.loads(plan_file.read_text())
+    tools = sorted(str(p.relative_to(repo)) for p in (repo / "tools").glob("*.py"))
+    return [ruff, "check", "--quiet", "--output-format=concise", *plan["_RUFF_ROOTS"], *tools]
+
+
 def source_lint_specs(repo: Path) -> list[tuple]:
     """(name, cmd, findings_from) for every source lint. Single source of truth
     shared by run_source_lints and write_baselines."""
@@ -154,6 +173,12 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             "stdout",
         ),
         ("py-syntax", [py, "-m", "compileall", "-q", "tests/qemu", "tools"], "both"),
+        # ruff here as well as in check-tooling, so a lint error in OUR python is caught
+        # by the check every lane runs before a merge request rather than at the
+        # integrator's gate. The same roots check-tooling uses (tools/vibeos-test's
+        # tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
+        # = strict: check-tooling keeps master clean.
+        ("ruff", _ruff_cmd(repo), "stdout"),
     ]
     # verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
     # (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
@@ -212,6 +237,19 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             if cgn.is_file()
             else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
             "stdout",
+        )
+    )
+    # The committed cell and boot-media manifests are derived from build-<arch>, and a local
+    # build never reads them, so a conversion committed without them gates green (the CRT
+    # five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
+    bi = repo / "tools" / "build-infra"
+    specs.append(
+        (
+            "generated_manifests_fresh",
+            ["bash", str(bi), "cell-manifest", "--check"]
+            if bi.is_file()
+            else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
+            "stderr",
         )
     )
     # Cargo supremacy: each PE module cmake still links. The baseline is the remainder, so

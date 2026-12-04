@@ -19,6 +19,7 @@ use ntkrnl_sys::ddk::{
     RtlInitializeGenericTable, RtlInitializeUnicodePrefix, RtlInsertUnicodePrefix,
     RtlRemoveUnicodePrefix, UNICODE_STRING,
 };
+use ntkrnl_sys::ddk::{PsGetCurrentProcessId, PsGetCurrentProcessSessionId};
 use ntkrnl_sys::ex::ExAllocatePoolWithTag;
 use ntkrnl_sys::ke::KeBugCheckEx;
 use ntkrnl_sys::ob::ObDereferenceObject;
@@ -407,6 +408,9 @@ pub unsafe extern "system" fn NpCreateCcb(
     (*Ccb).NamedPipeState = State;
     (*Ccb).ReadMode[FILE_PIPE_SERVER_END as usize] = ReadMode;
     (*Ccb).CompletionMode[FILE_PIPE_SERVER_END as usize] = CompletionMode;
+    // Both create paths run in the creating (server) process.
+    (*Ccb).ServerProcessId = PsGetCurrentProcessId();
+    (*Ccb).ServerSessionId = PsGetCurrentProcessSessionId();
 
     Status = NpInitializeDataQueue(
         addr_of_mut!((*Ccb).DataQueue[FILE_PIPE_INBOUND as usize]),

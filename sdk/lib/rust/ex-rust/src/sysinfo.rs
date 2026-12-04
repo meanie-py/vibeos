@@ -1145,7 +1145,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
                 RtlInitAnsiString(&mut AValue, AnsiValueBuffer);
                 RtlInitEmptyUnicodeString(&mut WValue, bounce.buffer() as PWSTR, ValueBufferLength as USHORT);
                 let mut status = RtlAnsiStringToUnicodeString(&mut WValue, &AValue, 0u8);
-                if let Err(s) = bounce.finish() {
+                if let Err(s) = bounce.finish(status) {
                     status = s;
                 } else if !ReturnLength.is_null() {
                     if let Err(s) = ntkrnl_sys::probe::write_user(ReturnLength, WValue.Length as ULONG, 0) {
@@ -1714,7 +1714,15 @@ unsafe extern "C" fn SSI_SystemFlagsInformation(Buffer: PVOID, Size: ULONG) -> N
     if SeSinglePrivilegeCheck(SeDebugPrivilege, ExGetPreviousMode()) == 0u8 {
         return STATUS_ACCESS_DENIED;
     }
-    NtGlobalFlag = (*(Buffer as PSYSTEM_FLAGS_INFORMATION)).Flags;
+    // The C reads the caller's buffer under NtSetSystemInformation's _SEH2_TRY;
+    // NtSetSystemInformation probes it but cannot fault-protect a handler's loads, so
+    // each user-reachable SSI_ reads through read_back (NULL with the right size, past
+    // the privilege check, was BUGCHECK 0x1E from user mode: ntdll_apitest
+    // NtSystemInformation, 2026-12-04).
+    NtGlobalFlag = match ntkrnl_sys::probe::read_back(core::ptr::addr_of!((*(Buffer as PSYSTEM_FLAGS_INFORMATION)).Flags)) {
+        Ok(v) => v,
+        Err(s) => return s,
+    };
     STATUS_SUCCESS
 }
 
@@ -2041,16 +2049,20 @@ unsafe extern "C" fn SSI_SystemTimeAdjustmentInformation(Buffer: PVOID, Size: UL
             return STATUS_PRIVILEGE_NOT_HELD;
         }
     }
-    let TimeInfo = Buffer as PSYSTEM_SET_TIME_ADJUST_INFORMATION;
-    if (*TimeInfo).Enable != 0 {
+    // One fault-tolerant fetch of the caller's struct (see SSI_SystemFlagsInformation).
+    let TimeInfo = match ntkrnl_sys::probe::read_back(Buffer as *const _SYSTEM_SET_TIME_ADJUST_INFORMATION) {
+        Ok(v) => v,
+        Err(s) => return s,
+    };
+    if TimeInfo.Enable != 0 {
         KiTimeAdjustmentEnabled = 0;
         KeTimeAdjustment = KeMaximumIncrement;
     } else {
-        if (*TimeInfo).TimeAdjustment == 0 {
+        if TimeInfo.TimeAdjustment == 0 {
             return STATUS_INVALID_PARAMETER_2;
         }
         KiTimeAdjustmentEnabled = 1;
-        KeTimeAdjustment = (*TimeInfo).TimeAdjustment;
+        KeTimeAdjustment = TimeInfo.TimeAdjustment;
     }
     STATUS_SUCCESS
 }
@@ -2259,7 +2271,11 @@ unsafe extern "C" fn SSI_SystemPrioritySeperation(Buffer: PVOID, Size: ULONG) ->
     if SeSinglePrivilegeCheck(SeTcbPrivilege, ExGetPreviousMode()) == 0u8 {
         return STATUS_PRIVILEGE_NOT_HELD;
     }
-    PsChangeQuantumTable(1u8, *(Buffer as *mut ULONG));
+    let Separation = match ntkrnl_sys::probe::read_back(Buffer as *const ULONG) {
+        Ok(v) => v,
+        Err(s) => return s,
+    };
+    PsChangeQuantumTable(1u8, Separation);
     STATUS_SUCCESS
 }
 
@@ -2307,7 +2323,12 @@ unsafe extern "C" fn SSI_SystemCurrentTimeZoneInformation(Buffer: PVOID, Size: U
     if Size < core::mem::size_of::<RTL_TIME_ZONE_INFORMATION>() as ULONG {
         return STATUS_INFO_LENGTH_MISMATCH;
     }
-    ExpSetTimeZoneInformation(Buffer as PRTL_TIME_ZONE_INFORMATION)
+    // Captured once, fault-tolerantly; ExpSetTimeZoneInformation reads it several times.
+    let mut TimeZone = match ntkrnl_sys::probe::read_back(Buffer as *const RTL_TIME_ZONE_INFORMATION) {
+        Ok(v) => v,
+        Err(s) => return s,
+    };
+    ExpSetTimeZoneInformation(&mut TimeZone)
 }
 
 // Class 45
@@ -2375,7 +2396,9 @@ unsafe extern "C" fn SSI_SystemSessionCreate(Buffer: PVOID, Size: ULONG) -> NTST
     let mut SessionId: ULONG = 0;
     let Status = MmSessionCreate(&mut SessionId);
     if Status >= 0 {
-        *(Buffer as *mut ULONG) = SessionId;
+        if let Err(s) = ntkrnl_sys::probe::write_back(Buffer as *mut ULONG, SessionId) {
+            return s;
+        }
     }
     Status
 }
@@ -2391,7 +2414,10 @@ unsafe extern "C" fn SSI_SystemSessionDetach(Buffer: PVOID, Size: ULONG) -> NTST
             return STATUS_PRIVILEGE_NOT_HELD;
         }
     }
-    let SessionId = *(Buffer as *const ULONG);
+    let SessionId = match ntkrnl_sys::probe::read_back(Buffer as *const ULONG) {
+        Ok(v) => v,
+        Err(s) => return s,
+    };
     MmSessionDelete(SessionId)
 }
 

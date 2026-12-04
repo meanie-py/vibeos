@@ -125,3 +125,43 @@ def test_module_objects_are_the_build_statements_inputs_not_a_glob(tmp_path):
     )
     objs = mod.module_objects(tmp_path, {"dll": "dll/x.dll"})
     assert [p.name for p in objs] == ["live.c.obj"]
+
+
+def test_a_cargo_cell_is_read_from_the_depfile_beside_the_pe(tmp_path, monkeypatch):
+    """A cell has no ninja link statement: its inputs are the `<pe>.d` reactos-link writes
+    (canonical /tmp/vibeos paths), its import libraries the OUT_DIR's implib-gen/, and its
+    only object spec2def's `<hash>-module_stubs.o`."""
+    monkeypatch.setattr(mod, "ROOT", tmp_path)
+    out = tmp_path / "target/cell/build/x-cargo-0123456789abcdef/out"
+    for rel in (
+        "body-storage/1/librust.a",
+        "body-storage/2/libdelayimp_rust.a",
+        "implib-gen/libntdll.a",
+        "objs/ab12-module_stubs.o",
+        "spec-gen/module_stubs.c",
+    ):
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text("")
+    (tmp_path / "dll").mkdir()
+    canon = "/tmp/vibeos/" + str(out.relative_to(tmp_path))
+    (tmp_path / "dll/x.dll.d").write_text(
+        f"dll/x.dll: {canon}/body-storage/1/librust.a {canon}/spec-gen/module_stubs.c \\\n"
+        f"  {canon}/body-storage/2/libdelayimp_rust.a\n"
+    )
+    m = {"dll": "dll/x.dll", "rust": "librust.a"}
+    whole, lazy = mod.link_inputs(tmp_path, m)
+    assert [p.name for p in whole] == ["librust.a"]
+    assert [p.name for p in lazy] == ["libdelayimp_rust.a", "libntdll.a"]
+    assert [p.name for p in mod.module_objects(tmp_path, m)] == ["ab12-module_stubs.o"]
+
+
+def test_cell_stubs_in_the_native_layout_are_found_by_their_depfile(tmp_path):
+    """reactos-link's native path names the stubs `native-<hash>.o`: only the depfile beside
+    it says which source it compiled. A clean build has ONLY this layout (batch 249)."""
+    (tmp_path / "native-00ff.o").write_text("")
+    (tmp_path / "native-00ff.d").write_text(
+        "native-00ff.o: /tmp/vibeos/x/out/spec-gen/module_stubs.c\n"
+    )
+    (tmp_path / "native-11aa.o").write_text("")
+    (tmp_path / "native-11aa.d").write_text("native-11aa.o: /tmp/vibeos/x/out/other.c\n")
+    assert [p.name for p in mod.cell_stub_objects(tmp_path)] == ["native-00ff.o"]

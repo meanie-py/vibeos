@@ -39,6 +39,9 @@ IDI_STARTMENU2      ICON "res/ico/257.ico"
 |*                               Bitmap Resources                              *|
 \*******************************************************************************/
 
+/* 143.bmp (Start button) and 158.bmp (Start menu banner) carry the dizzy emoji from Twemoji
+ * (https://github.com/twitter/twemoji), Copyright 2020 Twitter, Inc and other contributors,
+ * CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/); rasterized and scaled. */
 IDB_START                           BITMAP "res/bmp/143.bmp"
 IDB_TASKBARPROP_AUTOHIDE            BITMAP "res/bmp/145.bmp"
 IDB_TASKBARPROP_LOCK_GROUP_QL       BITMAP "res/bmp/146.bmp"

@@ -472,6 +472,9 @@ pub fn build_rs(cell: &Cell) -> Result<String> {
     }
     if let Some((spec, dll)) = &cell.spec {
         l.push(format!("        .spec2def(\"{spec}\", \"{dll}\")"));
+        if cell.spec_no_dbg {
+            l.push("        .spec2def_no_dbg()".into());
+        }
     }
     if cell.spec_stubs {
         l.push("        .spec_stubs()".into());
@@ -546,6 +549,12 @@ pub fn build_rs(cell: &Cell) -> Result<String> {
             "        // No code of its own: link nothing from rustc's bin (its panic".into(),
             "        // handler, i386's rsbegin/rsend), so the PE is cmake's.".into(),
             "        .shell_less()".into(),
+        ]);
+    }
+    if cell.strict {
+        l.extend([
+            "        // cmake's link_strict(): one Rust graph, so no duplicate symbol at all.".into(),
+            "        .strict()".into(),
         ]);
     }
     if let Some(s) = cell.stack.filter(|s| *s != 0) {

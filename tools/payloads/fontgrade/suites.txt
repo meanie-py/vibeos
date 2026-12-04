@@ -1,0 +1,7 @@
+# fontgrade: the font-rendering conformance suites, run before and after a FreeType bump
+# (docs/engineering/freetype-2.14-plan.md). Diff the [APITEST:...] lines of two runs.
+gdi32_apitest.exe
+fontext_apitest.exe
+uxtheme_apitest.exe
+gdi32_winetest.exe
+uxtheme_winetest.exe

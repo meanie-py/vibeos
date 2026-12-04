@@ -55,17 +55,25 @@ function(add_bootvid _target _configfile)
         list(APPEND SOURCE common.c fontdata.c)
     endif()
 
-    # Generate the per-target version resource file in two passes:
-    # 1. Configure-time generation to replace the values with generator expressions;
-    # 2. Generation-time by overwriting the file with the resolved expressions.
-    configure_file(bootvid.rc ${CMAKE_CURRENT_BINARY_DIR}/${_target}.rc)
-    file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${_target}.rc
-                   INPUT ${CMAKE_CURRENT_BINARY_DIR}/${_target}.rc) # TARGET ${_target}
+    # The version resource's strings, as RC-only defines: bootvid.rc is plain source (the
+    # cargo cell compiles the same file with the same three). windres unescapes a -D value
+    # the way a shell would, so the quotes must ARRIVE backslashed (`-DX=\"A B\"`); a
+    # bare `"A B"` reaches the resource as two tokens. Description from the config file.
+    set(_bvid_rc_strings
+        "REACTOS_STR_INTERNAL_NAME=\\\"${REACTOS_STR_INTERNAL_NAME}\\\""
+        "REACTOS_STR_ORIGINAL_FILENAME=\\\"${REACTOS_STR_ORIGINAL_FILENAME}\\\"")
+    if(DEFINED REACTOS_STR_FILE_DESCRIPTION)
+        list(APPEND _bvid_rc_strings
+            "REACTOS_STR_FILE_DESCRIPTION=\\\"${REACTOS_STR_FILE_DESCRIPTION}\\\"")
+    endif()
+    foreach(_def IN LISTS _bvid_rc_strings)
+        list(APPEND COMPILE_DEFINITIONS "$<$<COMPILE_LANGUAGE:RC>:${_def}>")
+    endforeach()
 
     # Create the actual target
     add_library(${_target} MODULE
         ${SOURCE}
-        ${CMAKE_CURRENT_BINARY_DIR}/${_target}.rc
+        bootvid.rc
         ${CMAKE_CURRENT_BINARY_DIR}/${_target}.def)
     add_pch(${_target} precomp.h "")
     target_compile_definitions(${_target} PRIVATE ${COMPILE_DEFINITIONS})

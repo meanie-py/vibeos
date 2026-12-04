@@ -600,7 +600,7 @@ unsafe fn cm_query_through_bounce(
     const UNSET: ULONG = ULONG::MAX;
     let mut kernel_length: ULONG = UNSET;
     let status = query(bounce.buffer(), &mut kernel_length);
-    if let Err(e) = bounce.finish() {
+    if let Err(e) = bounce.finish(status) {
         return e;
     }
     if kernel_length != UNSET && !result_length.is_null() {

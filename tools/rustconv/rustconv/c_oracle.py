@@ -58,17 +58,26 @@ class Command:
     name: str
     args: str  # the raw text between the parentheses
     text: str  # the whole command, as written
+    # Flipped TUs in top-level comments since the previous command (orphans of a list the
+    # flip took away: `cargo-cell --interface` leaves them ahead of `add_library(x INTERFACE)`).
+    orphans: tuple[str, ...] = ()
 
 
 def commands(text: str) -> list[Command]:
     """The top-level commands of a CMakeLists, comments dropped, parentheses balanced."""
     out: list[Command] = []
+    orphans: list[str] = []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
         if c == "#":
-            i = text.find("\n", i)
-            i = n if i < 0 else i
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            line_start = text.rfind("\n", 0, i) + 1
+            f = _FLIPPED.match(text[line_start:end])
+            if f and not text[line_start:i].strip():
+                orphans.append(f.group(1))
+            i = end
             continue
         m = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(").match(text, i)
         if not m:
@@ -91,7 +100,10 @@ def commands(text: str) -> list[Command]:
             j += 1
         if depth:
             raise OracleError(f"unbalanced parentheses in {m.group(1)}(")
-        out.append(Command(m.group(1).lower(), text[m.end() : j - 1], text[m.start() : j]))
+        out.append(
+            Command(m.group(1).lower(), text[m.end() : j - 1], text[m.start() : j], tuple(orphans))
+        )
+        orphans = []
         i = j
     return out
 
@@ -163,6 +175,26 @@ def _defined_targets(text: str) -> set[str]:
     }
 
 
+def interface_sources(text: str) -> dict[str, list[str]]:
+    """`add_library(x INTERFACE)` targets over a Rust archive -> the TUs they were built from.
+
+    `cargo-cell --interface` turns an all-Rust static library into an INTERFACE library and
+    leaves its flipped TUs as bare comments ahead of it, outside any list (setuplib_static).
+    Those comments are the only record of the C library, so they are its source list: read
+    as nothing flipped, the oracle silently lost setuplib_static_c and setuplib_probe_c and
+    linked setuplib_c against the Rust."""
+    out: dict[str, list[str]] = {}
+    pending: list[str] = []
+    for cmd in commands(text):
+        pending += cmd.orphans
+        words = _words(cmd.args)
+        if cmd.name in ("add_library", "add_executable"):
+            if cmd.name == "add_library" and words[1:] == ["INTERFACE"] and pending:
+                out[words[0]] = pending
+            pending = []
+    return out
+
+
 def generate(cml: str, current: str | None = None) -> str:
     """The `c_oracle.cmake` text for a module's CMakeLists (refuses an unflipped one).
 
@@ -173,12 +205,15 @@ def generate(cml: str, current: str | None = None) -> str:
     otherwise the oracle names a target that no longer exists and the whole configure fails."""
     lists = source_lists(cml)
     inline = inline_sources(cml)
+    interface = interface_sources(cml)
+    for target, entries in interface.items():
+        lists[f"{target}_SOURCE"] = entries
     if not lists and not inline:
         raise OracleError(
             "no `# x.c  # replaced by Rust` lines: nothing flipped, nothing to oracle"
         )
     cmds = commands(cml)
-    oracle: dict[str, str] = {t: f"{t}_c" for t in inline}
+    oracle: dict[str, str] = {t: f"{t}_c" for t in [*inline, *interface]}
     for cmd in cmds:  # targets built from a flipped list
         if cmd.name in ("add_executable", "add_library"):
             words = _words(cmd.args)
@@ -246,6 +281,9 @@ def generate(cml: str, current: str | None = None) -> str:
             body.append(f"add_dependencies({oracle[target]} {target}{suffix})")
             continue
         words = [r for w in raw if (r := rewrite(w)) is not None]
+        if cmd.name == "add_library" and target in interface and words[1:] == ["INTERFACE"]:
+            # The C library the INTERFACE one replaced: static, over its orphaned TUs.
+            words = [words[0], "STATIC", f"${{{target}_SOURCE_C_ORACLE}}"]
         if cmd.name in ("add_executable", "add_library"):
             at = 2 if len(words) > 1 and words[1] in ("STATIC", "SHARED", "MODULE", "OBJECT") else 1
             # add_executable's own keywords precede EXCLUDE_FROM_ALL and the sources: testgui's

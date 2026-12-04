@@ -20,8 +20,10 @@ PORTED = frozenset(
     {
         "shellcheck",
         "py-syntax",
+        "ruff",
         "scan_cmake_linked_rust",
         "clib_recipes_fresh",
+        "generated_manifests_fresh",
         "cmake_linked_modules",
         "scan_atl_slot_cast",
         "scan_fnclass_cc",
@@ -301,6 +303,13 @@ def run_many(
         command = [str(runner), "--root", str(repo), "--rules", ",".join(names)]
         if "py-syntax" in names:
             command.extend(["--python", sys.executable])
+        if "ruff" in names:
+            from .lints import _ruff_bin
+
+            ruff = _ruff_bin()
+            if ruff is None:
+                raise RuntimeError("ruff is unavailable (not in the venv beside this python)")
+            command.extend(["--ruff", ruff])
         if "shellcheck" in names:
             from .lints import _shellcheck_bin
 

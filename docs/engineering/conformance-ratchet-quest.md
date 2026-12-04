@@ -90,20 +90,51 @@ BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
 - **No flake profile yet.** The three pre-fix sweeps each died at the panic, so their row
   sets (465/461/456) differ only by how far they got. That is not stability data.
 
-M5 next steps, in order:
-1. After d7cffec468d and 236 land: `characterize.py --arch amd64 --rounds 3 --no-quarantine`
-   on a fresh master build. Either it reaches `done`, or the next crasher is named. Treat a
-   crasher as a bug to hand off (each so far was a real OS bug); quarantine only what the owning
-   lane parks.
-2. Compare the 3 rounds row by row. Rows identical across rounds are baseline material; rows
-   that vary get the existing `count-varies:` marker, or a skip with its reason.
-3. First slice, not yet a gate stage: a baseline `tools/conformance-baseline/amd64/apitest.txt`
-   for ONE suite family (ntdll_apitest first: kernel-facing, and fewest GUI-timing rows),
-   written by `cli_baseline_write("apitest")`, with a compare through conformance.rs `compare()`
-   (pass floor, fail ceiling, assert identities), the same contract as kmtest.
-4. Then widen family by family, add i386/arm64, and only then decide whether a per-gate stage
-   is affordable (about 7-20 min per arch per gate as measured) or it belongs in a nightly or
-   farm cadence.
+**M5 on 2026-12-04 (overnight): steps 1-3 done on amd64.**
+- `--rounds N` is NOT a repeat count: it caps crash-resume rounds and stops at the first
+  round that reaches `done`. A flake profile is N separate runs, each with `--out <file>`.
+- **Flake profile (3 full sweeps, 535 subtests each, all reached `done`, 20 min each warm):**
+  531 rows identical; the same 4 GUI-timing rows varied every time (browseui
+  IAutoComplete, user32 MenuUI / SetFocus / TrackMouseEvent). Tables and serials:
+  `~/vibeos-rust-staging/conformance-m5/`.
+- `--no-quarantine` only stops the tool ADDING entries; the 24 existing ones still apply.
+  Coverage, measured: 65 suite exes are built (not 128, an old miscount); 4 are quarantined
+  whole (kernel32, msgina, opengl32, powrprof; ntdll was the fifth, 09-23 "wedge"), so 61
+  launch, and **24 of those are NOSUBTESTS** (advpack, apisets, crypt32, ole32, wininet,
+  ...: asked for their subtest list they just run, e.g. "apisets: 4484 tests executed"), and
+  their results never become rows. That is ~40% of the launched suites invisible to the
+  ratchet: owed (M5 next, item 0).
+  Run alone with `--only ntdll_apitest.exe --ignore-quarantine` it did not wedge: it
+  BUGCHECKed, three times in a row at three user-mode-reachable kernel faults (NtCreateThread
+  selectors/EFLAGS, an OutputBounce NULL pass-through, unprotected SSI_* loads), fixed in
+  dd01ab6eecb. ntdll then reaches `done`, 140 subtests, three runs byte-identical.
+- **First slice landed:** `tools/conformance-baseline/amd64/apitest.txt` (ntdll only), compared
+  with `python tools/conformance/parse_apitest_serial.py <serial> --baseline <file>` (exit 1
+  on regression; proven against a pre-fix serial). ntdll is released from the quarantine
+  (21d5091daac) on a FULL sweep: 675 subtests, `done`. Not a gate stage.
+
+M5 next, in order:
+0. Bank NOSUBTESTS suites as one `<suite> -` row each (their summary line has the counts and
+   their `Test failed` lines the identities), so the 24 single-run suites enter the ratchet.
+1. The other quarantine entries, the same way: one suite at a time with
+   `--only <suite> --ignore-quarantine`; a BUGCHECK is a kernel bug to fix (each so far was),
+   a wedge gets the serial's `spawned/closed/waiting` lines read. The 09-23 wedge cluster
+   (msvcrt x4, kernel32, cmd x3) is DONE: none reproduces, released in 4f949135af8 on a full
+   749-row sweep. 15 entries remain (opengl32, msgina, powrprof whole; advapi32, afd,
+   iphlpapi x3, user32 x7, umkm subtests). NOSUBTESTS rows land with 3e8a76270d2.
+2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
+   `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
+3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,
+   setjmp, RtlBitmapApi, ...; StackOverflow/UserModeException may be the test's own). Several
+   look like the test's own `__try` not catching: worth one triage pass, it is one cause or few.
+4. NtCreateThread's new-thread FP state (owed, real): MXCSR/XMM come from the caller's context
+   (KeContextToTrapFrame's CONTEXT_FLOATING_POINT; Windows hardcodes them), and x87 shows
+   StatusWord 0x20 / ST=1.0 left by something that runs in the thread before its first capture
+   (the zeroed save area IS fxrstor'd). Marked `count-varies:` + `assert?` :216/:230 meanwhile.
+5. i386/arm64, then decide gate stage vs nightly (a full amd64 sweep is ~28 min incl. ntdll).
+- Owed lint: `raw_user_access` follows raw copy primitives in Nt* syscalls, but not a plain
+  `*(Buffer as ..)` in a handler reached through a table (sysinfo's CALL_QS), which is how the
+  SSI_ faults hid.
 - Open class to keep watching: copy-in-place aliasing that memcpy survives. Arming
   debug-assertions (#72) will surface more call sites that a helper-name lint cannot see,
   inline `copy_nonoverlapping(p, p, n)`-shaped calls among them.

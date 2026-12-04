@@ -290,9 +290,13 @@ extends it from the boot spine to every fully-Rust module.
        command cannot express); hidparse links two body crates; classpnp, framebuf
        and the kd transports link engine crates and C shims the twin recipe does not
        model; arm64input, sdhc and wpprecorder are not built on every arch, and the
-       generator models three; bootvid and hal are their own recipes. **Owed:**
-       bootvid's resource: its `.rc` is a `#cmakedefine` template configured into the
-       build dir, which `resource_from_rc` (a source-tree path) cannot replay.
+       generator models three; bootvid and hal are their own recipes. ~~Owed:
+       bootvid's resource~~ (done 2026-12-04): `bootvid.rc` was a `#cmakedefine`
+       template configured into the build dir. It is now plain source, and its three
+       strings are RC-only defines (cmake's `add_bootvid`; `Linker::rc` in the cell).
+       windres unescapes a `-D` value as a shell would, so a quote must arrive as `\"`.
+       lfbbvid's `.res` is byte-identical before and after on all three arches, and the
+       cell's equals cmake's command with bootvid's strings.
      - **What it costs on arm64:** keeping every section keeps the unreferenced
        `core` code lld collected, about 300 KB a module (kdcom's `.text` goes from
        268 bytes to 132 KB). cmake's arm64 links always carried it, which is why the
@@ -626,11 +630,51 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **2026-12-04: the CRT five converted** (msvcrt-homebrew): msvcrt and ucrtbase
+     EQUIVALENT ×3; crtdll, msvcrt20 and msvcrt40 EQUIVALENT on i386, the only arch cmake
+     builds them for. The ratchet is **8**. Generator and reactos-link changes:
+     - `link_strict()` is a fact: `Linker::strict()` drops `--allow-multiple-definition` and
+       clang_rt builtins, as gcc.cmake's does.
+     - `link_msvcrt_rust_cohab` resolves to the custom body msvcrt's CMakeLists builds. Both
+       custom bodies were reshaped to the env-list form `_custom_body` reads (i386's
+       `+sse,+sse2` RUSTFLAGS become the cell's body rustflags).
+     - The import-thunk refusal (user32_vista) fires only for a bound export the body
+       archive DEFINES (llvm-nm). On i386, msvcrt's memmove and ucrtbase's 11 mem/str
+       exports are ntdll thunks the bodies do not define, so it refused a correct link.
+     - `spec2def(... NO_DBG)` is `Linker::spec2def_no_dbg()`. reactos-link always passed
+       `--dbg`, which exported ucrtbase's `-dbg` entries (`_CrtDbgReport`...) and failed the
+       strict link. Any other unmodelled spec2def flag is refused.
+     - Tools that read a CRT's cmake link (export_census, verify_ucrtbase_cohab,
+       ucrt_burndown) read the cell's `<dll>.d` depfile and OUT_DIR instead.
+   - **2026-12-04: the never-built five converted** (msvcrt-homebrew): setuplib,
+     setuplib_probe, audio_test, fdebug and skiplist_test, all EQUIVALENT ×3 (audio_test
+     byte-identical). The ratchet is **3**: kernel32_vista, installfreeldr and lfbbvid,
+     smp-bringup's.
+     - "Never built" meant only that nothing in `livecd` asks for them (`FOR bootcd`,
+       `EXCLUDE_FROM_ALL`, no CD placement). An explicit `ninja <target>` built every one
+       on every arch, with no source change, and that was the baseline.
+     - `add_cargo_module(... EXCLUDE_FROM_ALL)` is new, and its shims OBJECT library takes
+       the flag too. The generator used to drop setuplib_probe's flag silently, which would
+       have put an on-request probe into every build. With a CD placement it is a
+       configure error.
+     - A cell whose own C is still compiled beside its body (the probe, skiplist_test) is
+       no longer described as "all Rust".
+     - rustconv c_oracle reads a `cargo-cell --interface` library: the orphaned flipped-TU
+       comments ahead of `add_library(x INTERFACE)` are its source list. Before, it
+       regenerated setuplib's oracle without setuplib_static_c or setuplib_probe_c, and
+       linked setuplib_c against the Rust. Now all 78 oracles pass `--check`.
+     - **Commit the generated manifests with the cell.** A local build never reads
+       sdk/lib/rust/cells/*.jsonl or boot/media/*.json (it derives both from build.ninja), so
+       a conversion committed without them gated green. Both CRT commits went out that way.
+       `generated_manifests_fresh` (vibeos-lint, in `check`) now fails on it; the fix is
+       `tools/build-infra cell-manifest --write` and `media-manifest --write`.
    - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
      - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
+       Done 2026-12-04 (above).
      - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
        (smp-bringup-quest.md).
      - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.
+       Done 2026-12-04 (above).
        Nothing in this configuration builds them, so there is no cmake link to prove
        against. User's decision, 2026-12-03: make them build first, then convert them.
      - The store follow-ups went to research (research-win11.md). (The scan_self_recursive

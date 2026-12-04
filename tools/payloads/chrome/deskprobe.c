@@ -209,7 +209,10 @@ static void child(const char *tag, HANDLE primary, HANDLE thread_token, WCHAR *d
     ResumeThread(pi.hThread);
     DWORD w = WaitForSingleObject(pi.hProcess, 60000), code = 0xdead;
     GetExitCodeProcess(pi.hProcess, &code);
-    snprintf(what, sizeof what, "%s: child connected to the desktop (exit 0x%lx)", tag, code);
+    snprintf(what, sizeof what, "%s: child connected, GlobalMemoryStatusEx ok (exit 0x%lx%s)", tag, code,
+             code >> 28 == 5 ? ": variant fail bits<<21 | dup access"
+             : code >> 28 == 4 ? ": no query failed; own process access"
+             : code >> 28 ? ": failing query, its status" : "");
     report(what, w == WAIT_OBJECT_0 && code == 0);
     if (w != WAIT_OBJECT_0)
         TerminateProcess(pi.hProcess, 1);
@@ -222,7 +225,59 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "child")) {
         /* user32 is connected by now; a desktop handle and a window prove it is usable. */
         HDESK d = GetThreadDesktop(GetCurrentThreadId());
-        return d ? 0 : 2;
+        if (!d)
+            return 2;
+        /* Every sandboxed Chrome child calls this at start-up and CHECKs it (step 12): it
+         * queries NtCurrentProcess(), whose access a lockdown token's first thread used to
+         * strip. Exit 0x1000 | the error if it fails. */
+        MEMORYSTATUSEX ms = { sizeof ms };
+        if (GlobalMemoryStatusEx(&ms))
+            return 0;
+        /* Which of its three queries failed (step 1-3) and its NTSTATUS, as
+         * 0x<step>0000000 | (status & 0x0fffffff); step 4: none of them did, and the low
+         * bits are the access our own pseudo-handle carries (a duplicate gets the same). */
+        typedef LONG (WINAPI *nqsi_fn)(int, PVOID, ULONG, PULONG);
+        typedef LONG (WINAPI *nqip_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+        typedef LONG (WINAPI *nqo_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+        HMODULE nt = GetModuleHandleA("ntdll.dll");
+        nqsi_fn nqsi = (nqsi_fn)GetProcAddress(nt, "NtQuerySystemInformation");
+        nqip_fn nqip = (nqip_fn)GetProcAddress(nt, "NtQueryInformationProcess");
+        nqo_fn nqo = (nqo_fn)GetProcAddress(nt, "NtQueryObject");
+        static ULONGLONG buf[128]; /* 8-byte aligned, as the queries require */
+        DWORD step = 4;
+        LONG st;
+        if ((st = nqsi(2 /* SystemPerformanceInformation */, buf, sizeof buf, NULL)) < 0)
+            step = 1;
+        else if ((st = nqip(GetCurrentProcess(), 1 /* ProcessQuotaLimits */, buf, 48, NULL)) < 0)
+            step = 2;
+        else if ((st = nqip(GetCurrentProcess(), 3 /* ProcessVmCounters */, buf, 88, NULL)) < 0)
+            step = 3;
+        if (step != 2)
+            return (step << 28) | ((DWORD)st & 0x0fffffff);
+        /* ProcessQuotaLimits on NtCurrentProcess() is the one refused (0xC0000022), though the
+         * pseudo-handle's access holds the query right. Which variants also fail, one bit each:
+         * 0 ProcessBasicInformation on the pseudo-handle, 1 a duplicate of it, 2 a real
+         * OpenProcess handle, 3 the pseudo-handle again after RevertToSelf. Reported as
+         * 0x5<bits:5 at bit 21><the duplicate's granted access:21>. */
+        HANDLE dup = NULL;
+        ULONG obi[14] = { 0 };
+        DWORD bits = 0;
+        if (nqip(GetCurrentProcess(), 0, buf, 48, NULL) < 0)
+            bits |= 1;
+        if (DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dup, 0, FALSE,
+                            DUPLICATE_SAME_ACCESS)) {
+            nqo(dup, 0, obi, sizeof obi, NULL);
+            if (nqip(dup, 1, buf, 48, NULL) < 0)
+                bits |= 2;
+        } else
+            bits |= 2;
+        HANDLE real = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, GetCurrentProcessId());
+        if (!real || nqip(real, 1, buf, 48, NULL) < 0)
+            bits |= 4;
+        RevertToSelf();
+        if (nqip(GetCurrentProcess(), 1, buf, 48, NULL) < 0)
+            bits |= 8;
+        return 0x50000000 | (bits << 21) | (obi[1] & 0x1fffff);
     }
 
     HWINSTA cur_ws = GetProcessWindowStation();
@@ -265,8 +320,10 @@ int main(int argc, char **argv)
         ws = CreateWindowStationW(NULL, 0, WINSTA_READATTRIBUTES | WINSTA_CREATEDESKTOP, &sa);
     }
     report("CreateWindowStation(NULL name, Chrome's masks, DACL of current)", ws != NULL);
+    HDESK desk = NULL;
+    WCHAR path[256], *child_desktop = NULL;
     if (!ws)
-        goto done;
+        goto tokens;
     WCHAR wsname[128] = L"";
     DWORD got = 0;
     report("GetUserObjectInformation(winsta, UOI_NAME)",
@@ -275,14 +332,14 @@ int main(int argc, char **argv)
     /* window.cc CreateAltDesktop: the desktop is created in the new station. */
     SECURITY_ATTRIBUTES dsa = { sizeof dsa, dacl_of(cur_desk), FALSE };
     report("SetProcessWindowStation(new)", SetProcessWindowStation(ws));
-    HDESK desk = CreateDesktopW(L"sbox_alternate_desktop_probe", NULL, NULL, 0,
+    desk = CreateDesktopW(L"sbox_alternate_desktop_probe", NULL, NULL, 0,
                                 DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS | READ_CONTROL | WRITE_DAC
                                     | WRITE_OWNER,
                                 &dsa);
     report("CreateDesktop(sbox_alternate_desktop_probe, DACL of current)", desk != NULL);
     report("SetProcessWindowStation(back)", SetProcessWindowStation(cur_ws));
     if (!desk)
-        goto done;
+        goto tokens;
     report("desktop: deny RESTRICTED (window.cc mask)",
            deny_restricted(desk, WRITE_DAC | WRITE_OWNER | DELETE | DESKTOP_CREATEMENU | DESKTOP_CREATEWINDOW
                                      | DESKTOP_HOOKCONTROL | DESKTOP_JOURNALPLAYBACK | DESKTOP_JOURNALRECORD
@@ -290,9 +347,13 @@ int main(int argc, char **argv)
     show_dacl("alternate winsta", ws);
     show_dacl("alternate desktop", desk);
 
-    WCHAR path[256];
     _snwprintf(path, 256, L"%s\\sbox_alternate_desktop_probe", wsname);
-    printf("[DESKPROBE] desktop path %ls\n", path);
+    child_desktop = path;
+
+tokens:
+    /* Without the alternate desktop the children still run, on ours: the tokens' own
+     * checks (GlobalMemoryStatusEx) do not depend on it. */
+    printf("[DESKPROBE] children's desktop %ls\n", child_desktop ? child_desktop : L"(inherited)");
 
     HANDLE tok = NULL;
     report("OpenProcessToken", OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &tok));
@@ -304,11 +365,11 @@ int main(int argc, char **argv)
     if (init)
         report("DuplicateToken(initial, impersonation)", DuplicateToken(init, SecurityImpersonation, &init_imp));
 
-    child("A", NULL, NULL, path);
+    child("A", NULL, NULL, child_desktop);
     if (init)
-        child("B", init, NULL, path);
+        child("B", init, NULL, child_desktop);
     if (lock && init_imp)
-        child("C", lock, init_imp, path);
+        child("C", lock, init_imp, child_desktop);
 
 done:
     printf("[DESKPROBE] done VERDICT=%s\n", fails ? "FAIL" : "PASS");

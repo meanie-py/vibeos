@@ -912,7 +912,7 @@ unsafe extern "system" fn StartDlgProc(
                             ret = MessageBoxW(
                                 hwndDlg,
                                 (*&raw const szMsg).as_ptr(),
-                                winsrv_sys::w!("ReactOS LiveCD").as_ptr(),
+                                winsrv_sys::w!("VibeOS LiveCD").as_ptr(),
                                 MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2,
                             );
                             if ret == IDOK as INT || ret == IDYES as INT {

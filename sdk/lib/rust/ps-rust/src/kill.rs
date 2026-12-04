@@ -658,6 +658,18 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
     }
 
     ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*(current_process as *mut _EPROCESS)).ProcessLock));
+
+    // A process whose last thread leaves with a failure status is traced on every arch
+    // (arm64 has the per-thread trace above). It is how a sandboxed child that vanishes
+    // without a crash report or a log line says what it died of.
+    #[cfg(not(target_arch = "aarch64"))]
+    if last != 0 && (*(current_process as *mut _EPROCESS)).ExitStatus != 0 {
+        crate::dbg_print!(b"[PS] exit: pid %u (%s) status=0x%lx\n\0",
+            PsGetProcessId(current_process) as ULONG,
+            (*(current_process as *mut _EPROCESS)).ImageFileName.as_ptr() as PCHAR,
+            (*(current_process as *mut _EPROCESS)).ExitStatus as ULONG as ULONG_PTR,
+        );
+    }
     KeLeaveCriticalRegion();
 
     if !previous_thread.is_null() {
@@ -1178,6 +1190,20 @@ pub unsafe extern "system" fn NtTerminateProcess(
 
     if kill_by_handle != 0 {
         PspSetProcessFlag(process, 0x8u32);
+    }
+
+    // One process killing another is traced on every arch (arm64 has its own [PROC-TERM]
+    // above). A child that dies with no crash report and no log line was usually killed
+    // by its parent, and this line is the only record of who did it, with what status.
+    #[cfg(not(target_arch = "aarch64"))]
+    if process != current_process && KeGetPreviousMode() == UserMode {
+        crate::dbg_print!(b"[PS] kill: pid %u (%s) terminates pid %u (%s) status=0x%lx\n\0",
+            PsGetProcessId(current_process) as ULONG,
+            (*(current_process as *mut _EPROCESS)).ImageFileName.as_ptr() as PCHAR,
+            PsGetProcessId(process) as ULONG,
+            (*(process as *mut _EPROCESS)).ImageFileName.as_ptr() as PCHAR,
+            exit_status as ULONG as ULONG_PTR,
+        );
     }
 
     status = STATUS_NOTHING_TO_TERMINATE;

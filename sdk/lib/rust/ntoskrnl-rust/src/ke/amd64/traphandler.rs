@@ -308,7 +308,27 @@ pub unsafe extern "system" fn KiSystemCallHandler(TrapFrame: PKTRAP_FRAME) -> PV
         return NtSyscallFailure as PVOID;
     }
 
-    (*(*DescriptorTable).Base.add(ServiceNumber as usize)) as PVOID
+    let Service = (*(*DescriptorTable).Base.add(ServiceNumber as usize)) as PVOID;
+    if Service.is_null() {
+        // KiSystemCall64 does `call rax` on what this returns, so a NULL entry is a
+        // kernel-mode jump to 0. It happened when the NT table's Limit was a hand-kept
+        // 0x1000 over a 303-entry MainSSDT: umkm_apitest's "invalid syscall 0x0FFF" read
+        // past the table, BUGCHECK 0x1E at PC 0 from user mode (2026-12-04; fixed in
+        // ke_defs.rs NUMBER_OF_SYSCALLS). A NULL slot inside a correct Limit is a table
+        // bug: name the table and fail the call rather than jump.
+        ntkrnl_sys::driver_ddk::DbgPrint(
+            b"[SYSCALL-NULL] table=%u service=0x%x ServiceTable=%p KeSDT=%p Base=%p Limit=%u\n\0".as_ptr() as _,
+            TableIndex,
+            ServiceNumber,
+            (*Thread).ServiceTable,
+            core::ptr::addr_of_mut!(KeServiceDescriptorTable) as PVOID,
+            (*DescriptorTable).Base as PVOID,
+            (*DescriptorTable).Limit,
+        );
+        (*TrapFrame).Rax = STATUS_INVALID_SYSTEM_SERVICE as u64;
+        return NtSyscallFailure as PVOID;
+    }
+    Service
 }
 
 #[no_mangle]

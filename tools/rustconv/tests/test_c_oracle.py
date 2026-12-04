@@ -285,3 +285,29 @@ def test_an_object_library_that_still_exists_is_linked_as_is():
     out = co.generate(_OBJ_OLD, current)
     assert "$<TARGET_OBJECTS:shlwapi_autocomp>" in out
     assert "shlwapi_autocomp_c" not in out
+
+
+def test_an_interface_library_is_oracled_from_its_orphaned_tus():
+    """`cargo-cell --interface` leaves the flipped TUs as bare comments ahead of
+    `add_library(x INTERFACE)`; they are the C library's source list (setuplib_static)."""
+    cml = """\
+# a.c  # replaced by Rust (sdk/lib/rust/x-rust/src/a.rs)
+# b.c  # replaced by Rust (sdk/lib/rust/x-rust/src/b.rs)
+rust_staticlib_variant(x_rust x-rust "" TRUE)
+add_library(x_static INTERFACE)
+add_dependencies(x_static xdk rust_x_rust)
+target_link_libraries(x_static INTERFACE ${x_rust_LIB})
+add_library(x MODULE
+    # main.c  # replaced by Rust (sdk/lib/rust/x-rust/src/main.rs)
+    x.rc)
+target_link_libraries(x x_static)
+add_executable(probe EXCLUDE_FROM_ALL probe.c)
+target_link_libraries(probe x_static)
+"""
+    out = co.generate(cml)
+    assert "set(x_static_SOURCE_C_ORACLE\n    a.c\n    b.c\n)" in out
+    assert "add_library(x_static_c STATIC EXCLUDE_FROM_ALL ${x_static_SOURCE_C_ORACLE})" in out
+    assert "add_dependencies(x_static_c xdk)" in out
+    assert "INTERFACE ${" not in out, "the Rust archive must not reach the oracle"
+    assert "target_link_libraries(x_c x_static_c)" in out
+    assert "target_link_libraries(probe_c x_static_c)" in out

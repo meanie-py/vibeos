@@ -731,26 +731,40 @@ const TAG_OUTPUT_BOUNCE: ULONG = u32::from_le_bytes(*b"PbOb");
 /// [`OutputBounce::rebase`] before [`OutputBounce::finish`].
 ///
 /// Kernel-mode callers (and empty buffers) are passed straight through.
+///
+/// A user buffer that cannot be read (NULL with a non-zero length, or unmapped) is
+/// NOT an error here: the C never reads it, and its classes fail on the length or
+/// the handle before they write, returning that status. The query runs against a
+/// ZEROED pool copy instead, and [`OutputBounce::finish`] reports the caller's fault
+/// (STATUS_ACCESS_VIOLATION, what the C's handler returns) if the query SUCCEEDED
+/// (a successful query wrote its output; ProcessDebugPort writes a legitimate 0, so
+/// "the copy is still zero" cannot be the test) or left any non-zero byte (a failing
+/// status that still wrote, e.g. STATUS_BUFFER_OVERFLOW's partial copy). Passing NULL straight through, as this once did, let every class that
+/// writes its fields directly (ProcessTimes, ProcessBasicInformation, ...) store to
+/// address 0 in kernel mode: ntdll_apitest NtQueryInformationProcess's "right size,
+/// NULL pointer" case was BUGCHECK 0x1E from user mode (2026-12-04). The remaining
+/// divergence: a FAILING query that wrote only zero bytes keeps its own status.
 pub struct OutputBounce {
     pool: PVOID,
     user: PVOID,
     length: usize,
+    unreadable: bool,
 }
 
 impl OutputBounce {
     pub unsafe fn new(user: PVOID, length: usize, previous_mode: KPROCESSOR_MODE) -> Result<Self, NTSTATUS> {
-        if previous_mode == 0 || length == 0 || user.is_null() {
-            return Ok(Self { pool: core::ptr::null_mut(), user, length: 0 });
+        if previous_mode == 0 || length == 0 {
+            return Ok(Self { pool: core::ptr::null_mut(), user, length: 0, unreadable: false });
         }
         let pool = ExAllocatePoolWithTag(1 /* PagedPool */, length, TAG_OUTPUT_BOUNCE);
         if pool.is_null() {
             return Err(STATUS_INSUFFICIENT_RESOURCES);
         }
-        if let Err(status) = fault_tolerant_copy(pool, user, length) {
-            ExFreePoolWithTag(pool, TAG_OUTPUT_BOUNCE);
-            return Err(status);
+        let unreadable = user.is_null() || fault_tolerant_copy(pool, user, length).is_err();
+        if unreadable {
+            core::ptr::write_bytes(pool as *mut u8, 0, length);
         }
-        Ok(Self { pool, user, length })
+        Ok(Self { pool, user, length, unreadable })
     }
 
     /// The buffer the query should fill.
@@ -778,13 +792,22 @@ impl OutputBounce {
         }
     }
 
-    /// Copy the result out and release the pool copy. `Err` is a fault on the
-    /// caller's buffer: the C handler's exception code.
-    pub unsafe fn finish(mut self) -> Result<(), NTSTATUS> {
+    /// Copy the result out and release the pool copy. `status` is the query's own
+    /// result. `Err` is a fault on the caller's buffer: the C handler's exception code.
+    pub unsafe fn finish(mut self, status: NTSTATUS) -> Result<(), NTSTATUS> {
         if self.pool.is_null() {
             return Ok(());
         }
-        let result = fault_tolerant_copy(self.user, self.pool, self.length);
+        let result = if self.unreadable
+            && status < 0
+            && core::slice::from_raw_parts(self.pool as *const u8, self.length).iter().all(|&b| b == 0)
+        {
+            Ok(()) // failed before writing: the C would not have touched the buffer
+        } else if self.user.is_null() {
+            Err(STATUS_ACCESS_VIOLATION)
+        } else {
+            fault_tolerant_copy(self.user, self.pool, self.length)
+        };
         ExFreePoolWithTag(self.pool, TAG_OUTPUT_BOUNCE);
         self.pool = core::ptr::null_mut();
         result
