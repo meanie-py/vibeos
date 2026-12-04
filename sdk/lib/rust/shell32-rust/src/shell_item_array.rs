@@ -895,8 +895,99 @@ pub unsafe fn CShellItemArray_GetAttributes_v1_body(
     sfgaoMask: SFGAOF,
     psfgaoAttribs: *mut SFGAOF,
 ) -> HRESULT {
+    // Upstream 08840a41796.
+    const SIATTRIBFLAGS_AND: SIATTRIBFLAGS = 1;
+    const SIATTRIBFLAGS_APPCOMPAT: SIATTRIBFLAGS = 3;
+    const SIATTRIBFLAGS_MASK: SIATTRIBFLAGS = 3;
+    const SIATTRIBFLAGS_ALLITEMS: SIATTRIBFLAGS = 0x4000;
+
+    if psfgaoAttribs.is_null() {
+        return E_POINTER;
+    }
     *psfgaoAttribs = 0;
-    E_NOTIMPL
+
+    let cidl: UINT = if (*this).m_pCIDA.is_null() { 0 } else { CShellItemArray_GetCount_helper_body(this) };
+    let mut Mode = dwAttribFlags & SIATTRIBFLAGS_MASK;
+    let bAllItems = (dwAttribFlags & SIATTRIBFLAGS_ALLITEMS) != 0;
+
+    if Mode == SIATTRIBFLAGS_APPCOMPAT {
+        if (*this).m_pCIDA.is_null() {
+            return E_UNEXPECTED;
+        }
+        let apidl = HeapAlloc(GetProcessHeap(), 0, (cidl as usize).max(1) * core::mem::size_of::<PCUITEMID_CHILD>())
+            as *mut PCUITEMID_CHILD;
+        if apidl.is_null() {
+            return E_OUTOFMEMORY;
+        }
+        let mut bAllSingle = true;
+        for i in 0..cidl {
+            *apidl.add(i as usize) = HIDA_GetPIDLItem((*this).m_pCIDA, i);
+            if crate::shellutils::ILIsSingle(*apidl.add(i as usize) as LPCITEMIDLIST) == 0 {
+                bAllSingle = false;
+                break;
+            }
+        }
+
+        if bAllSingle {
+            let mut psf: *mut IShellFolder = core::ptr::null_mut();
+            let mut hr = crate::shell32::utils::SHBindToObject(
+                core::ptr::null_mut(),
+                HIDA_GetPIDLFolder((*this).m_pCIDA) as LPCITEMIDLIST,
+                core::ptr::addr_of!(IID_IShellFolder) as _,
+                &mut psf as *mut _ as *mut *mut c_void,
+            );
+            if hr < 0 {
+                HeapFree(GetProcessHeap(), 0, apidl as *mut c_void);
+                return hr;
+            }
+            *psfgaoAttribs = sfgaoMask;
+            hr = ((*(*psf).lpVtbl).GetAttributesOf)(psf, cidl, apidl as _, psfgaoAttribs);
+            *psfgaoAttribs &= sfgaoMask;
+            ((*(*psf).lpVtbl).Release)(psf);
+            HeapFree(GetProcessHeap(), 0, apidl as *mut c_void);
+            if hr < 0 {
+                return hr;
+            }
+            return if *psfgaoAttribs == sfgaoMask { S_OK } else { S_FALSE };
+        }
+        HeapFree(GetProcessHeap(), 0, apidl as *mut c_void);
+
+        // not child pidls: combine the per-item results instead
+        Mode = SIATTRIBFLAGS_AND;
+    }
+
+    for i in 0..cidl {
+        let mut mask = sfgaoMask;
+        if !bAllItems && i > 0 {
+            // only ask for the bits that are not decided yet
+            mask = if Mode == SIATTRIBFLAGS_AND { *psfgaoAttribs } else { sfgaoMask & !*psfgaoAttribs };
+            if mask == 0 {
+                break;
+            }
+        }
+
+        let mut psi: *mut IShellItem = core::ptr::null_mut();
+        let mut hr = CShellItemArray_GetItemAt_body(this, i, &mut psi);
+        if hr < 0 {
+            return hr;
+        }
+        let mut attr: SFGAOF = 0;
+        hr = ((*(*psi).lpVtbl).GetAttributes)(psi, mask, &mut attr);
+        ((*(*psi).lpVtbl).Release)(psi);
+        if hr < 0 {
+            return hr;
+        }
+
+        if i == 0 {
+            *psfgaoAttribs = attr;
+        } else if Mode == SIATTRIBFLAGS_AND {
+            *psfgaoAttribs &= attr;
+        } else {
+            *psfgaoAttribs |= attr;
+        }
+    }
+
+    if *psfgaoAttribs == sfgaoMask { S_OK } else { S_FALSE }
 }
 
 pub unsafe fn CShellItemArray_GetCount_body(
