@@ -5120,7 +5120,10 @@ def scaffold_crate(
         )
         # An in-process COM server (BEGIN_OBJECT_MAP): atl_rust::dll's CComModule and the
         # .rgs registrar, which import advapi32.
-        dll = any(re.search(r"\bBEGIN_OBJECT_MAP\b", t) for t in texts)
+        # ...and any module that declares a CComModule: cpp_app renders that global as
+        # `atl_rust::dll::CComModule` with or without an object map (devmgr's
+        # `CDevMgrUIModule : CComModule` has none, and its crate failed E0433 on the path).
+        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule)\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
         # CComVariant (atl_rust::variant): oleaut32's Variant* calls.

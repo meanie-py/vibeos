@@ -575,7 +575,48 @@ def render_classes(
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
+    rendered = "\n".join(out)
+    defined = set(re.findall(r"^pub (?:struct|union|type) (\w+)", rendered + "\n" + island, re.M))
+    aliases = [
+        f"pub type {name} = {ty};"
+        for name, ty in typedef_struct_aliases(model).items()
+        if re.search(rf"^pub (?:struct|union) {re.escape(ty.split()[-1])}\b", rendered, re.M)
+        and name not in defined
+        and name not in hand_names
+    ]
+    if aliases:
+        out.append("// ---- typedef names of the structs above (`typedef struct TAG {..} N, *PN;`)")
+        out.extend(aliases)
     return "\n".join(out) + "\n"
+
+
+_RE_TYPEDEF_STRUCT = re.compile(
+    r"^\s*typedef\s+(?:struct|union)\s+(\w+)\s*\{.*\}\s*([^;{}]+);\s*$", re.S
+)
+
+
+def typedef_struct_aliases(model: ModuleModel) -> dict[str, str]:
+    """`typedef struct TAG {..} N, *PN;` for a TAG the module model has: `{N: TAG, PN: *mut TAG}`.
+
+    cppapp lays the struct out by its TAG, and the unit head still hands the model the whole
+    typedef, so the model translated a SECOND, unrelated layout under the typedef name.
+    devmgr's hwpage.cpp got `pub struct HWCLASSDEVINFO` beside cppapp's `_HWCLASSDEVINFO`,
+    and `_HARDWARE_PAGE_DATA { ClassDevInfo: [HWCLASSDEVINFO; 1] }` mixed the two (E0277).
+    The names become aliases of the tag, and translate drops the model's copies."""
+    out: dict[str, str] = {}
+    for _file, text in model.typedefs:
+        m = _RE_TYPEDEF_STRUCT.match(text)
+        if m is None or m.group(1) not in model.classes:
+            continue
+        tag = m.group(1)
+        for decl in m.group(2).split(","):
+            d = decl.strip()
+            ptr = re.fullmatch(r"\*\s*(\w+)", d)
+            if ptr:
+                out[ptr.group(1)] = f"*mut {tag}"
+            elif re.fullmatch(r"\w+", d) and d != tag:
+                out[d] = tag
+    return out
 
 
 def _generic_args(text: str, i: int) -> tuple[list[str], int]:
