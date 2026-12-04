@@ -210,7 +210,8 @@ static void child(const char *tag, HANDLE primary, HANDLE thread_token, WCHAR *d
     DWORD w = WaitForSingleObject(pi.hProcess, 60000), code = 0xdead;
     GetExitCodeProcess(pi.hProcess, &code);
     snprintf(what, sizeof what, "%s: child connected, GlobalMemoryStatusEx ok (exit 0x%lx%s)", tag, code,
-             code >> 28 ? ": failing query, own process access" : "");
+             code >> 28 == 4 ? ": no query failed; own process access"
+             : code >> 28 ? ": failing query, its status" : "");
     report(what, w == WAIT_OBJECT_0 && code == 0);
     if (w != WAIT_OBJECT_0)
         TerminateProcess(pi.hProcess, 1);
@@ -231,9 +232,9 @@ int main(int argc, char **argv)
         MEMORYSTATUSEX ms = { sizeof ms };
         if (GlobalMemoryStatusEx(&ms))
             return 0;
-        /* Which of its three queries failed (step 1-3, or 4: none of them did), and the
-         * access our own pseudo-handle carries (a duplicate of it gets the same), as
-         * 0x<step>0000000 | granted. */
+        /* Which of its three queries failed (step 1-3) and its NTSTATUS, as
+         * 0x<step>0000000 | (status & 0x0fffffff); step 4: none of them did, and the low
+         * bits are the access our own pseudo-handle carries (a duplicate gets the same). */
         typedef LONG (WINAPI *nqsi_fn)(int, PVOID, ULONG, PULONG);
         typedef LONG (WINAPI *nqip_fn)(HANDLE, int, PVOID, ULONG, PULONG);
         typedef LONG (WINAPI *nqo_fn)(HANDLE, int, PVOID, ULONG, PULONG);
@@ -241,14 +242,17 @@ int main(int argc, char **argv)
         nqsi_fn nqsi = (nqsi_fn)GetProcAddress(nt, "NtQuerySystemInformation");
         nqip_fn nqip = (nqip_fn)GetProcAddress(nt, "NtQueryInformationProcess");
         nqo_fn nqo = (nqo_fn)GetProcAddress(nt, "NtQueryObject");
-        static BYTE buf[1024];
+        static ULONGLONG buf[128]; /* 8-byte aligned, as the queries require */
         DWORD step = 4;
-        if (nqsi(2 /* SystemPerformanceInformation */, buf, sizeof buf, NULL) < 0)
+        LONG st;
+        if ((st = nqsi(2 /* SystemPerformanceInformation */, buf, sizeof buf, NULL)) < 0)
             step = 1;
-        else if (nqip(GetCurrentProcess(), 1 /* ProcessQuotaLimits */, buf, 48, NULL) < 0)
+        else if ((st = nqip(GetCurrentProcess(), 1 /* ProcessQuotaLimits */, buf, 48, NULL)) < 0)
             step = 2;
-        else if (nqip(GetCurrentProcess(), 3 /* ProcessVmCounters */, buf, 88, NULL) < 0)
+        else if ((st = nqip(GetCurrentProcess(), 3 /* ProcessVmCounters */, buf, 88, NULL)) < 0)
             step = 3;
+        if (step != 4)
+            return (step << 28) | ((DWORD)st & 0x0fffffff);
         HANDLE dup = NULL;
         ULONG obi[14] = { 0 };
         if (DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dup, 0, FALSE,
