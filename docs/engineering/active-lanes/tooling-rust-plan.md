@@ -336,8 +336,15 @@ reserved `vibeos-cli: exit=N` last line.
   real soak has gone through the native host. Run one at a quiet moment (fresh build of
   this tree, HOME pointed at a scratch farm dir so the shared corpus is not touched),
   then route it.
-- After that: `conformance`, `pi4` and `pi5`, once their remaining callbacks
-  (conformance_signatures, payload_stamp, debug_owner) have native owners.
+- `conformance_signatures` is native (`cli_report.rs`). The Python `flakes` function
+  now calls it, so there is one copy, and the 18 flake tests pass against it.
+- `conformance` is eighth. All its callbacks are now hosted. Its refusal paths
+  (`--seed-asserts` with too few rounds, `--no-build` on non-kmtest media) matched Python
+  on output, exit code and summary.json. One real native sweep was run before routing
+  it; see the commit for the outcome. The comparison found a leak both doors shared: a
+  refused round left an empty INCOMPLETE run dir. The sweep's dir is now made only after
+  the refusals.
+- After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
   `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
@@ -357,7 +364,7 @@ reserved `vibeos-cli: exit=N` last line.
   can't move until the door takes those natively, along with the retention interlock
   noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill` and `health.health`). Delete them when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health` and `conformance.conformance`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and

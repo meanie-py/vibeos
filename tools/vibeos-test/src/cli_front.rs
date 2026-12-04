@@ -28,6 +28,7 @@ pub const NATIVE: &[&str] = &[
     "kill",
     "farm-report",
     "health",
+    "conformance",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -1213,6 +1214,30 @@ fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
+/// the base arch (`amd64-bios` -> `amd64`), as the run dir and ledger name it.
+fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let arch = args["arch"]
+        .as_str()
+        .unwrap_or("")
+        .split('-')
+        .next()
+        .unwrap_or("");
+    crate::cli_controller::run_controller(
+        repo,
+        "conformance_run",
+        args,
+        env,
+        "conformance",
+        arch,
+        json!({"suite": "kmtest", "farm_dir": farm, "ledger": farm.join("conformance.jsonl"),
+               "baseline_dir": repo.join("tools/conformance-baseline"), "rounds": [],
+               "env": env}),
+    )
+}
+
 /// Python's `{x:g}` for the day counts `health` prints: no trailing `.0`.
 fn fmt_g(x: f64) -> String {
     if x.fract() == 0.0 && x.abs() < 1e16 {
@@ -1392,6 +1417,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
+        "conformance" => conformance(repo, &env, args),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"

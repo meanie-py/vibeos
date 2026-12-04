@@ -35,7 +35,7 @@ pick_python() {
 # Commands whose whole body is native run without Python at all (cli_front.rs NATIVE
 # lists the same names; a test holds the two lists equal).
 case "${1:-}" in
-    host-status|disk-status|land-status|ps|kill|farm-report|health) exec "$REPO/tools/test-infra" cli "$@" ;;
+    host-status|disk-status|land-status|ps|kill|farm-report|health|conformance) exec "$REPO/tools/test-infra" cli "$@" ;;
 esac
 
 PY="$(pick_python)"

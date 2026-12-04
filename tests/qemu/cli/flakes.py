@@ -25,7 +25,6 @@ single `mass:` signature. The tell is the shared constant.
 from __future__ import annotations
 
 import json
-import re
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -36,8 +35,6 @@ CONF_ROUNDS = FARM_DIR / "conformance.jsonl"
 
 # Refusals, not boots: the harness declined to run, so nothing about the OS was sampled.
 NOT_A_BOOT = frozenset({"STALE_MEDIA", "LADDER_NOT_STAGED", "RUN_INTERRUPTED"})
-
-_MASS_MIN = 3
 
 
 def _native_signature(operation, **arguments):
@@ -63,48 +60,9 @@ def run_signature(summary: dict) -> str | None:
 
 
 def conformance_signatures(rec: dict) -> list[str]:
-    """One conformance round -> its distinct failure signatures (empty when clean)."""
-    shape = str(rec.get("shape") or "")
-    if shape == "clean":
-        return []
-    if shape.startswith("A:bugcheck"):
-        code = shape.split()[-1]
-        try:
-            code = f"0x{int(code, 16):X}"
-        except ValueError:
-            pass
-        return [f"BUGCHECK {code}"]
-    if shape in ("B:no-launch", "L:no-guest-serial", "stalled/DID-NOT-FINISH"):
-        return [shape]
-    # Grouped on the VERBATIM detail: the one-event tell is a shared CONSTANT
-    # ("never launched", "OK -> FAILSTART"). Three tests each dropping a different
-    # count ("pass 679 -> 678", "pass 40 -> 37") share nothing and stay separate.
-    by_tail: dict[str, list[str]] = defaultdict(list)
-    for r in rec.get("regressions") or []:
-        name, _, detail = str(r).partition(": ")
-        by_tail[detail].append(name)
-    mass_tails = {
-        t for t, ns in by_tail.items() if len(ns) >= _MASS_MIN and "failing assertion" not in t
-    }
-    sigs: set[str] = {f"mass: {norm(t, 60)} (N tests)" for t in mass_tails}
-    per_test: dict[str, list[str]] = defaultdict(list)
-    for r in rec.get("regressions") or []:
-        name, _, detail = str(r).partition(": ")
-        if detail not in mass_tails:
-            per_test[name].append(detail)
-    for name, details in per_test.items():
-        found = (re.search(r"failing assertion (\S+)", d) for d in details)
-        asserts = sorted({m.group(1) for m in found if m})
-        if len(asserts) >= _MASS_MIN:
-            # One test losing several assertions in one round is one event in that test.
-            sigs.add(f"{name}: several new failing assertions")
-        elif asserts:
-            sigs.update(f"assert {a}" for a in asserts)  # its count drift is the same event
-        elif any("(dropped)" in d or "(grew)" in d for d in details):
-            sigs.add(f"{name}: count drift")
-        else:
-            sigs.update(f"{name}: {norm(d, 40)}" for d in details)
-    return sorted(sigs)
+    """One conformance round -> its distinct failure signatures (empty when clean).
+    Native (`cli_report.rs`), shared with the native controller host."""
+    return _native_signature("conformance_signatures", record=rec)
 
 
 # --------------------------------------------------------------------------- report

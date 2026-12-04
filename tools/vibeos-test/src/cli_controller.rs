@@ -2,8 +2,7 @@
 //! `run_controller` and `Bindings` do in Python, so a controller-backed command can run
 //! from the native front door without a Python process.
 //!
-//! A callback that still needs Python (payload stamps, the gdb engine, conformance's
-//! signature grouping) is refused by name rather than approximated: route a command here
+//! A callback that still needs Python (payload stamps, the gdb engine) is refused by name rather than approximated: route a command here
 //! only once every callback its controller makes is listed in [`Bindings::call`].
 use crate::{
     callback::Host,
@@ -182,6 +181,9 @@ impl Host for Bindings<'_> {
                     "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
                 }))
             }
+            "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
+                &a["record"]
+            ))),
             "ledger_append" => {
                 let env: Environment = std::env::vars().collect();
                 let mut row = a.clone();
@@ -277,6 +279,7 @@ pub fn run_controller(
     let request = json!({"op": op, "kwargs": options});
     let result = match op.split('_').next().unwrap_or("") {
         "farm" => crate::farm::dispatch(repo, &request, &mut bindings)?,
+        "conformance" => crate::conformance_run::dispatch(repo, &request, &mut bindings)?,
         other => return Err(Error::new(format!("no native controller family `{other}`"))),
     };
     let code = match &result {

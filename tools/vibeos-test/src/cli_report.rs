@@ -163,6 +163,97 @@ pub fn ledger_context(repo: Option<&Path>, summary: &Value) -> Value {
     }
     extra
 }
+/// A transition shared by this many tests in one round is ONE event (a lost boot), not N.
+const MASS_MIN: usize = 3;
+static ASSERTION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"failing assertion (\S+)").unwrap());
+
+/// Python's `int(code, 16)` → `0x{:X}`, or the code as written when it is not hex.
+fn bugcheck_code(code: &str) -> String {
+    let t = code.trim();
+    let digits = t
+        .strip_prefix("0x")
+        .or_else(|| t.strip_prefix("0X"))
+        .unwrap_or(t)
+        .replace('_', "");
+    match u128::from_str_radix(&digits, 16) {
+        Ok(n) if !digits.is_empty() => format!("0x{n:X}"),
+        _ => code.to_owned(),
+    }
+}
+
+/// One conformance round -> its distinct failure signatures (empty when clean). A
+/// transition shared by several tests in one round collapses to one `mass:` signature:
+/// the tell of a run-level event is a shared CONSTANT ("never launched"), while tests each
+/// dropping a different count share nothing and stay separate.
+pub fn conformance_signatures(rec: &Value) -> Vec<String> {
+    let shape = match &rec["shape"] {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    if shape == "clean" {
+        return Vec::new();
+    }
+    if shape.starts_with("A:bugcheck") {
+        let code = shape.split_whitespace().last().unwrap_or("");
+        return vec![format!("BUGCHECK {}", bugcheck_code(code))];
+    }
+    if matches!(
+        shape.as_str(),
+        "B:no-launch" | "L:no-guest-serial" | "stalled/DID-NOT-FINISH"
+    ) {
+        return vec![shape];
+    }
+    let regressions: Vec<(String, String)> = strings(&rec["regressions"])
+        .into_iter()
+        .map(|r| match r.split_once(": ") {
+            Some((name, detail)) => (name.to_owned(), detail.to_owned()),
+            None => (r, String::new()),
+        })
+        .collect();
+    let mut by_tail: std::collections::BTreeMap<&str, usize> = Default::default();
+    for (_, detail) in &regressions {
+        *by_tail.entry(detail).or_default() += 1;
+    }
+    let mass: BTreeSet<&str> = by_tail
+        .iter()
+        .filter(|(t, n)| **n >= MASS_MIN && !t.contains("failing assertion"))
+        .map(|(t, _)| *t)
+        .collect();
+    let mut sigs: BTreeSet<String> = mass
+        .iter()
+        .map(|t| format!("mass: {} (N tests)", norm(t, 60)))
+        .collect();
+    let mut per_test: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+    for (name, detail) in &regressions {
+        if !mass.contains(detail.as_str()) {
+            per_test.entry(name).or_default().push(detail);
+        }
+    }
+    for (name, details) in per_test {
+        let asserts: BTreeSet<&str> = details
+            .iter()
+            .filter_map(|d| ASSERTION.captures(d).map(|c| c.get(1).unwrap().as_str()))
+            .collect();
+        if asserts.len() >= MASS_MIN {
+            // One test losing several assertions in one round is one event in that test.
+            sigs.insert(format!("{name}: several new failing assertions"));
+        } else if !asserts.is_empty() {
+            // Its count drift is the same event.
+            sigs.extend(asserts.iter().map(|a| format!("assert {a}")));
+        } else if details
+            .iter()
+            .any(|d| d.contains("(dropped)") || d.contains("(grew)"))
+        {
+            sigs.insert(format!("{name}: count drift"));
+        } else {
+            sigs.extend(details.iter().map(|d| format!("{name}: {}", norm(d, 40))));
+        }
+    }
+    sigs.into_iter().collect()
+}
+
 pub fn dispatch(request: &Value) -> Result<Value> {
     let a = &request["kwargs"];
     Ok(
@@ -178,6 +269,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             "pc_symbol" => json!(pc_symbol(text(a, "line", ""))),
             "boot_signature" => json!(boot_signature(&a["boot"])),
             "run_signature" => json!(run_signature(&a["summary"])),
+            "conformance_signatures" => json!(conformance_signatures(&a["record"])),
             "ledger_context" => ledger_context(a["repo"].as_str().map(Path::new), &a["summary"]),
             op => return Err(Error::new(format!("unknown CLI report operation {op}"))),
         },
