@@ -578,6 +578,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   verify_constants to driver-local enums (enum-drift class).
 - [ ] **cdfs FSCTL / classpnp bind-all nests** *(input lane, task #9)*: 185
   unreachable-pattern warnings, orthogonal cleanup.
+- [ ] **msctfime full `port cppapp` regen** *(cpp-cluster, 2026-12-04)*: the shipped crate
+  is the 2026-10 generator's output with three classes (CicBridge, CFnDocFeed and msctf's
+  CLangBarMgr) GRAFTED from today's render, because they carried an unset interface vptr. A
+  full derive → island → resolve → cppapp regen drifts two months and leaves 225 rustc
+  errors. It is parked in stash "cpp-cluster: msctfime full regen 2026-12-04 (225 errors;
+  reference only)" and `~/vibeos-rust-staging/cpp-cluster/msctfime-regen-20261204/`
+  (cpp_classes.rs and the post-regen port state). Start with `rustconv crate-repair
+  msctfime-rust --arches i386 amd64 arm64` before any paid fix. Most of the 225 come from
+  three roots: `CicIMCCLock`/`CicArray` re-laid by the island instead of re-exported from
+  cicero-rust, the INITGUID GUIDs defined twice, and `FN_LanguageProfilesCallback`.
+- [ ] **msctfime has no runtime check** *(cpp-cluster, 2026-12-04)*: no oracle or modrun
+  probe reaches CicBridge or CFnDocFeed, the two classes whose vptr fix is grafted. msctf's
+  CLangBarMgr is covered (modrun suite `msctf`, Rust = C on all three arches). msctfime
+  needs a `msctfime_c` oracle and a probe through its exports (CtfImeCreateThreadMgr /
+  ImeInquire), or a CUAS IME session in the guest.
 - [ ] **Reproducible builds — final gate wiring** *(deterministic-builds-plan)*: rungs 1–5 are
   essentially DONE (canonical path, PE-timestamp, SOURCE_DATE_EPOCH, build-id, gauge all ✅);
   only loose ends remain — rungs 2a/2b are *gate-pending* (implemented, not yet enforced), an
@@ -586,6 +601,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 - [ ] **Payload-harness follow-ons** *(payload-harness-design)*: Workstream A (delete the
   winlogon spawn hack → fixed `ProcessStartupItems`); Workstream B (vibeagent guest-exec
   channel — highest-value); PuTTY payload (pure-YAML generalization exam).
+- [ ] **Payload build options stick, and `check` buries why** *(cpp-cluster, 2026-12-04)*:
+  `--apitests`/`--rostests` (and `--winetests` values) persist in a build dir's CMake cache
+  after a payload build. The next plain `check` then fails `generated_manifests_fresh`, but
+  it reports all 170 scanners as "SCANNER_ERROR: did not complete" and leaves the one FATAL
+  that names the cause in full.log. The reset is a hand-typed recipe (`cmake
+  -DENABLE_ROSTESTS=OFF -DENABLE_ROSTESTS_APITESTS=OFF .` at the canon mount, then rebuild)
+  with no CLI behind it. Owed: a `build` flag that turns the payload options back off, and
+  `check` surfacing a scanner FATAL as the verdict line.
 - [ ] **arm64 harness waits sweep**: boot_timeout right-sized (540→180); net-suite/snapshot/
   per-milestone waits likely still oversized.
 - [ ] **cswitchdep follow-ons** *(cswitchdep lane closed 2026-07-11, `cswitchdep-design.md`)*:
