@@ -339,7 +339,7 @@ pub unsafe extern "system" fn NtQueryInformationAtom(
             }
         }
 
-        bounce.finish()?;
+        bounce.finish(Status)?;
 
         if !ReturnLength.is_null() {
             write_user(ReturnLength, RequiredLength, PreviousMode)?;

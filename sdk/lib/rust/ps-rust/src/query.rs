@@ -1107,7 +1107,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
     {
         bounce.rebase(core::ptr::addr_of_mut!((*(ProcessInformation as PUNICODE_STRING)).Buffer));
     }
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(Status) {
         return s;
     }
 
@@ -2360,7 +2360,7 @@ pub unsafe extern "system" fn NtQueryInformationThread(
         }
     }
 
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(Status) {
         return s;
     }
 

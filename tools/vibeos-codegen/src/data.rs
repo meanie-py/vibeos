@@ -94,24 +94,30 @@ pub fn ssdt(source: &str) -> Result<String, String> {
     }
     let n = entries.len();
     let mut out = include_str!("ssdt_prefix.txt").to_owned();
+    // ONE count for the tables AND the dispatcher's bounds check (ke_defs.rs
+    // NUMBER_OF_SYSCALLS, the C's sizeof(MainSSPT)/sizeof(MainSSPT[0])). A hand-kept
+    // 0x1000 there let NT service numbers 303..0xFFF index past MainSSDT: umkm_apitest's
+    // "invalid syscall 0x0FFF" read a NULL slot and KiSystemCall64 `call`ed it, BUGCHECK
+    // 0x1E at PC 0 from user mode (2026-12-04).
+    writeln!(out, "pub const MAIN_SYSCALL_COUNT: usize = {n};\n").unwrap();
     out.push_str("extern \"system\" {\n");
     for (name, argc) in &entries {
         let args = vec!["_: usize"; *argc].join(", ");
         writeln!(out, "    pub fn Nt{name}({args});").unwrap();
     }
     out.push_str("}\n\n// `static mut` (not `static`) so consumers can `addr_of_mut!` to match\n// the original C `ULONG_PTR MainSSDT[]` declaration.\n#[no_mangle]\n");
-    writeln!(out, "pub static mut MainSSDT: [SSDTEntry; {n}] = [").unwrap();
+    writeln!(out, "pub static mut MainSSDT: [SSDTEntry; MAIN_SYSCALL_COUNT] = [").unwrap();
     for (name, _) in &entries {
         writeln!(out, "    Nt{name} as SSDTEntry,").unwrap();
     }
     out.push_str("];\n\n// `argcount * sizeof(void*)` per entry — pointer size differs per arch\n// so the multiplier is computed at const-eval time.\n#[no_mangle]\n");
-    writeln!(out, "pub static mut MainSSPT: [u8; {n}] = [").unwrap();
+    writeln!(out, "pub static mut MainSSPT: [u8; MAIN_SYSCALL_COUNT] = [").unwrap();
     for (_, argc) in &entries {
         writeln!(out, "    ({argc} * core::mem::size_of::<usize>()) as u8,").unwrap();
     }
     writeln!(
         out,
-        "];\n\n#[no_mangle]\npub static mut MainNumberOfSysCalls: u32 = {n};"
+        "];\n\n#[no_mangle]\npub static mut MainNumberOfSysCalls: u32 = MAIN_SYSCALL_COUNT as u32;"
     )
     .unwrap();
     Ok(out)
@@ -317,7 +323,9 @@ mod tests {
         let out = ssdt("SVC_(First, 0) // comment\nSVC_(Second, 2)\n").unwrap();
         assert!(out.contains("pub fn NtSecond(_: usize, _: usize);"));
         assert!(out.contains("    (2 * core::mem::size_of::<usize>()) as u8,"));
-        assert!(out.contains("[SSDTEntry; 2] = [\n    NtFirst as SSDTEntry,\n    NtSecond"));
+        assert!(out.contains("pub const MAIN_SYSCALL_COUNT: usize = 2;"));
+        assert!(out.contains("[SSDTEntry; MAIN_SYSCALL_COUNT] = [\n    NtFirst as SSDTEntry,\n    NtSecond"));
+        assert!(out.contains("[u8; MAIN_SYSCALL_COUNT] = ["));
         assert!(ssdt("SVC_(First, nope)").is_err());
         assert!(ssdt("").is_err());
     }
