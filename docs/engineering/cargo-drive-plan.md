@@ -290,9 +290,13 @@ extends it from the boot spine to every fully-Rust module.
        command cannot express); hidparse links two body crates; classpnp, framebuf
        and the kd transports link engine crates and C shims the twin recipe does not
        model; arm64input, sdhc and wpprecorder are not built on every arch, and the
-       generator models three; bootvid and hal are their own recipes. **Owed:**
-       bootvid's resource: its `.rc` is a `#cmakedefine` template configured into the
-       build dir, which `resource_from_rc` (a source-tree path) cannot replay.
+       generator models three; bootvid and hal are their own recipes. ~~Owed:
+       bootvid's resource~~ (done 2026-12-04): `bootvid.rc` was a `#cmakedefine`
+       template configured into the build dir. It is now plain source, and its three
+       strings are RC-only defines (cmake's `add_bootvid`; `Linker::rc` in the cell).
+       windres unescapes a `-D` value as a shell would, so a quote must arrive as `\"`.
+       lfbbvid's `.res` is byte-identical before and after on all three arches, and the
+       cell's equals cmake's command with bootvid's strings.
      - **What it costs on arm64:** keeping every section keeps the unreferenced
        `core` code lld collected, about 300 KB a module (kdcom's `.text` goes from
        268 bytes to 132 KB). cmake's arm64 links always carried it, which is why the

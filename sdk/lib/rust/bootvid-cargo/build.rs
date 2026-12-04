@@ -29,8 +29,29 @@ fn main() {
         other => panic!("bootvid-cargo: unsupported arch {other} (i386/amd64/arm64 only)"),
     };
 
+    // The version resource: bootvid.rc with add_bootvid's three strings for this target
+    // (the description from framebuf/lfbbvid.cmake). windres unescapes a -D value as a
+    // shell would, so each quote is passed backslashed; reactos-link adds the shared part
+    // of cmake's command from reactos-link/cflags/rc.<arch>.flags.
+    let rc_includes: &[&str] = &[
+        "@build/drivers/base/bootvid",
+        "drivers/base/bootvid",
+        "@std",
+        "sdk/lib/pseh/include",
+        "vendor/opengl-headers/include",
+        "vendor/libdxg/include",
+    ];
+    let rc_defines: &[&str] = &[
+        "REACTOS_STR_FILE_DESCRIPTION=\\\"Generic Linear FrameBuffer Boot Driver\\\"",
+        "REACTOS_STR_INTERNAL_NAME=\\\"bootvid\\\"",
+        "REACTOS_STR_ORIGINAL_FILENAME=\\\"bootvid.dll\\\"",
+        "WINVER=0x502",
+        "_WIN32_WINNT=0x502",
+    ];
+
     Linker::new(target_json)
         .rust_staticlib("bootvid-rust")
+        .rc("drivers/base/bootvid/bootvid.rc", rc_includes, &[], rc_defines)
         .spec2def("drivers/base/bootvid/bootvid.spec", "bootvid.dll")
         // ZERO cmake .a: libmemcmp.a dropped (cold-link confirms bootvid.sys
         // references no memcmp; compiler-builtins-mem covers it if ever).
