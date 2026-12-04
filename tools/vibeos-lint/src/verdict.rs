@@ -293,12 +293,13 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
             .iter()
             .map(|s| s.to_string())
             .collect();
-        let mut s = stage(
-            "fail",
-            Some(rc),
-            "SCANNER_ERROR: scanner did not complete; coverage unavailable",
-            tail,
-        );
+        // Say WHY in the stage line itself: a run of ~170 identical generic lines buried
+        // the one FATAL that named the cause (a missing build-<arch>, a sticky configure).
+        let detail = match fatal_cause(&shown) {
+            Some(cause) => format!("SCANNER_ERROR: {cause}"),
+            None => "SCANNER_ERROR: scanner did not complete; coverage unavailable".into(),
+        };
+        let mut s = stage("fail", Some(rc), &detail, tail);
         s["classification"] = json!("SCANNER_ERROR");
         return Ok(s);
     }
@@ -448,6 +449,23 @@ pub fn dispatch(repo: &Path, request: &Value) -> Result<Value, String> {
         )),
         other => Err(format!("unknown verdict op {other:?}")),
     }
+}
+
+/// The cause a scanner's FATAL line names, without the `FATAL: vibeos-lint: FATAL: `
+/// prefixes each relay layer adds.
+pub fn fatal_cause(text: &str) -> Option<String> {
+    let line = text.lines().find(|l| l.trim_start().starts_with("FATAL:"))?;
+    let mut rest = line.trim();
+    loop {
+        let before = rest;
+        rest = rest.trim_start_matches("FATAL:").trim_start();
+        rest = rest.strip_prefix("vibeos-lint:").map_or(rest, str::trim_start);
+        if rest == before {
+            break;
+        }
+    }
+    let cause: String = rest.chars().take(240).collect();
+    (!cause.is_empty()).then_some(cause)
 }
 
 #[cfg(test)]
@@ -755,5 +773,21 @@ mod contract {
             blind.len(),
             blind[..blind.len().min(10)].join("\n  ")
         );
+    }
+    #[test]
+    fn a_scanner_error_names_its_fatal_cause() {
+        assert_eq!(
+            fatal_cause("noise\nFATAL: vibeos-lint: FATAL: /r/build-amd64 not found: run build\n")
+                .as_deref(),
+            Some("/r/build-amd64 not found: run build")
+        );
+        assert_eq!(fatal_cause("Traceback (most recent call last):\n  boom\n"), None);
+        let repo = Path::new("/r");
+        let crash = classify(
+            repo,
+            &json!({"name":"t","returncode":2,"stdout":"","stderr":"FATAL: vibeos-lint: FATAL: no build-amd64"}),
+        )
+        .unwrap();
+        assert_eq!(crash["detail"], "SCANNER_ERROR: no build-amd64");
     }
 }

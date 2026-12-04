@@ -2074,6 +2074,43 @@ def run_source_lints(
             cp=done.get(name),
             new_fail=new_fail,
         )
+    _headline_shared_fatal(run, ported, done)
+
+
+def _headline_shared_fatal(
+    run: Run, ported: list[str], done: dict[str, subprocess.CompletedProcess]
+) -> None:
+    """One FATAL in the shared vibeos-lint run fails EVERY ported scanner with it: ~170
+    SCANNER_ERROR stages, each repeating the same four-line tail, buried the line that
+    said why (a missing build-<arch>, a sticky configure refused by
+    generated_manifests_fresh). Say it once, LAST, and in summary.json: the scanners keep
+    their stages (each still names the cause in its detail) but drop the repeated tail,
+    and a final `scanner-cause` stage carries it."""
+    failed = [done[n] for n in ported if n in done and done[n].returncode]
+    if len(failed) < 2 or len(failed) != len(ported):
+        return
+    errors = {cp.stderr for cp in failed}
+    if len(errors) != 1:
+        return
+    text = errors.pop()
+    cause = next(
+        (ln.strip() for ln in text.splitlines() if ln.strip().startswith("FATAL:")),
+        text.strip().splitlines()[-1] if text.strip() else "shared scanner failed",
+    )
+    names = set(ported)
+    for stage in run.stages:
+        if stage.name in names and stage.status == "fail":
+            stage.salient = []
+    run.extra["scanner_error_cause"] = cause
+    run.add(
+        Stage(
+            "scanner-cause",
+            exit=failed[0].returncode,
+            status="fail",
+            detail=f"{len(failed)} scanners did not run",
+            salient=[cause],
+        )
+    )
 
 
 def lint_tool_names(repo: Path) -> set[str]:
