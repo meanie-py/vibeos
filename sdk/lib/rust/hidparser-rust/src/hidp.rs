@@ -603,16 +603,7 @@ pub unsafe extern "system" fn HidP_SetUsages(
         b"HidP_SetUsages\0".as_ptr() as *const core::ffi::c_void,
     );
 
-    if 0i32 == 0 {
-        RtlAssert(
-            b"FALSE\0".as_ptr() as *const core::ffi::c_void,
-            b"sdk/lib/drivers/hidparser/hidp.c\0"
-                .as_ptr() as *const core::ffi::c_void,
-            417u32,
-            core::ptr::null_mut::<core::ffi::c_void>(),
-        );
-    } else {
-    };
+    // ASSERT(FALSE) disabled upstream (60a3898b735): kbdhid's LED report reaches here now.
 
     return ntkrnl_sys::base::STATUS_NOT_IMPLEMENTED;
 }

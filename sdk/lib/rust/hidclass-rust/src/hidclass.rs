@@ -676,12 +676,28 @@ unsafe extern "system" fn HidClass_Read(DeviceObject: PDEVICE_OBJECT, Irp: *mut 
 // ===========================================================================
 // HidClass_Write
 // ===========================================================================
-unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut _IRP) -> NTSTATUS {
-    let mut Event: KEVENT = core::mem::zeroed();
-    let mut IoStatusBlock: IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut XferPacket: HID_XFER_PACKET = core::mem::zeroed();
+unsafe extern "system" fn HidClass_WriteCompletion(
+    _DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+    _Context: PVOID,
+) -> NTSTATUS {
+    let Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
 
-    let IoStack = IoGetCurrentIrpStackLocation(Irp);
+    ntkrnl_sys::ASSERT!(!(*Irp).UserBuffer.is_null());
+    ExFreePoolWithTag((*Irp).UserBuffer, HIDCLASS_TAG);
+    (*Irp).UserBuffer = null_mut();
+
+    if (*Irp).PendingReturned != 0 {
+        IoMarkIrpPending(Irp);
+    }
+    Status
+}
+
+/// IRP_MJ_WRITE (upstream 5491cb9c07e): asynchronous, on the caller's own IRP. The report in
+/// the IRP's MDL becomes a HID_XFER_PACKET (report id = its first byte) handed to the
+/// minidriver as IOCTL_HID_WRITE_REPORT; HidClass_WriteCompletion frees the packet.
+unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut _IRP) -> NTSTATUS {
+    let mut IoStack = IoGetCurrentIrpStackLocation(Irp);
     let Length = (*IoStack).Parameters.Write.Length;
     if Length < 1 {
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_PARAMETER;
@@ -689,48 +705,67 @@ unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut
         return STATUS_INVALID_PARAMETER;
     }
 
-    RtlZeroMemory(&mut XferPacket as *mut _ as PVOID, size_of::<HID_XFER_PACKET>());
-    XferPacket.reportBufferLen = Length;
-    XferPacket.reportBuffer = (*Irp).UserBuffer as *mut UCHAR;
-    XferPacket.reportId = *XferPacket.reportBuffer.add(0);
-
-    let CommonDeviceExtension =
-        (*DeviceObject).DeviceExtension as PHIDCLASS_COMMON_DEVICE_EXTENSION;
-    let SubIrp = IoBuildDeviceIoControlRequest(
-        IOCTL_HID_WRITE_REPORT,
-        (*CommonDeviceExtension).HidDeviceExtension.NextDeviceObject,
-        null_mut(),
-        0,
-        null_mut(),
-        0,
-        TRUE,
-        &mut Event,
-        &mut IoStatusBlock,
-    );
-    if SubIrp.is_null() {
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NO_MEMORY;
+    // Divergence: the C maps Irp->MdlAddress unconditionally. The PDO is DO_MAP_IO_BUFFER
+    // (neither I/O), so a user-mode WriteFile arrives with no MDL and the C faults mapping
+    // NULL; kbdhid's LED report is the one writer that supplies one. No write ever reached a
+    // device before this path existed (hidusb answered IOCTL_HID_WRITE_REPORT with
+    // STATUS_NOT_IMPLEMENTED), so refusing the MDL-less case loses nothing that worked.
+    if (*Irp).MdlAddress.is_null() {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_PARAMETER;
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
-        return STATUS_NOT_IMPLEMENTED;
+        return STATUS_INVALID_PARAMETER;
     }
-    (*SubIrp).UserBuffer = &mut XferPacket as *mut _ as PVOID;
-    KeInitializeEvent(&mut Event, SynchronizationEvent, FALSE);
-    let mut Status = IoCallDriver(
-        (*CommonDeviceExtension).HidDeviceExtension.NextDeviceObject,
-        SubIrp,
+    let Buffer = MmGetSystemAddressForMdlSafe((*Irp).MdlAddress, NormalPagePriority) as *mut UCHAR;
+    if Buffer.is_null() {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    let XferPacket = ExAllocatePoolWithTag(NonPagedPool, size_of::<HID_XFER_PACKET>() as _, HIDCLASS_TAG)
+        as *mut HID_XFER_PACKET;
+    if XferPacket.is_null() {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_INSUFFICIENT_RESOURCES;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    RtlZeroMemory(XferPacket as PVOID, size_of::<HID_XFER_PACKET>());
+    (*XferPacket).reportBufferLen = Length - 1;
+    (*XferPacket).reportBuffer = Buffer.add(1);
+    (*XferPacket).reportId = *Buffer;
+
+    IoStack = IoGetNextIrpStackLocation(Irp);
+    (*IoStack).MajorFunction = IRP_MJ_INTERNAL_DEVICE_CONTROL as u8;
+    (*IoStack).Parameters.DeviceIoControl.IoControlCode = IOCTL_HID_WRITE_REPORT;
+    (*IoStack).Parameters.DeviceIoControl.InputBufferLength = size_of::<HID_XFER_PACKET>() as u32;
+    (*Irp).UserBuffer = XferPacket as PVOID;
+
+    IoSetCompletionRoutine(
+        Irp,
+        transmute::<CompletionFn, PIO_COMPLETION_ROUTINE>(HidClass_WriteCompletion),
+        null_mut(),
+        TRUE,
+        TRUE,
+        TRUE,
     );
-    if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut _ as PVOID,
-            Executive,
-            KernelMode,
-            FALSE,
-            null_mut(),
-        );
-        Status = IoStatusBlock.__bindgen_anon_1.Status;
-    }
-    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-    IoCompleteRequest(Irp, IO_NO_INCREMENT);
-    Status
+
+    // make next location current
+    IoSetNextIrpStackLocation(Irp);
+    IoMarkIrpPending(Irp);
+
+    // Divergence: the C picks the extension from the FileObject of the location it has just
+    // made current, which nobody filled in (it was never copied), falling back to
+    // DeviceObject's. This dispatch only runs on our own PDO, and a hidclass file context
+    // names that same PDO, so DeviceObject's extension is the answer either way, and a
+    // foreign FsContext riding in a forwarded IRP cannot be misread as ours.
+    let DeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    ntkrnl_sys::ASSERT!((*DeviceExtension).Common.IsFDO == 0);
+
+    let dispatch = (*(*DeviceExtension).Common.DriverExtension).MajorFunction
+        [IRP_MJ_INTERNAL_DEVICE_CONTROL as usize];
+    (dispatch.unwrap())((*DeviceExtension).FDODeviceObject, Irp);
+
+    STATUS_PENDING
 }
 
 // ===========================================================================
