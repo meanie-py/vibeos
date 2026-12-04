@@ -252,6 +252,65 @@ pub unsafe fn UserSetKeyboardTypematic() {
     );
 }
 
+/// The keyboard the firmware reported (freeldr stores it under the hardware tree, with the
+/// BIOS shift-state LEDs in KeyboardFlags). Upstream e67f8b0d72d.
+struct FirmwareKeyboard {
+    Data: CM_KEYBOARD_DEVICE_DATA,
+    Found: bool,
+}
+
+/// Set once InitKeyboardImpl has taken the LED state from the firmware; UserInitKeyboard then
+/// pushes it to the device instead of asking the device (which knows only its own default).
+static mut gbFirmwareIndicators: bool = false;
+
+unsafe extern "system" fn KeyboardDeviceCallout(
+    Context: PVOID,
+    _PathName: PUNICODE_STRING,
+    _BusType: INTERFACE_TYPE,
+    _BusNumber: ULONG,
+    _BusInformation: *mut PKEY_VALUE_FULL_INFORMATION,
+    _ControllerType: CONFIGURATION_TYPE,
+    _ControllerNumber: ULONG,
+    _ControllerInformation: *mut PKEY_VALUE_FULL_INFORMATION,
+    _PeripheralType: CONFIGURATION_TYPE,
+    _PeripheralNumber: ULONG,
+    PeripheralInformation: *mut PKEY_VALUE_FULL_INFORMATION,
+) -> NTSTATUS {
+    let Info = Context as *mut FirmwareKeyboard;
+    if (*Info).Found || PeripheralInformation.is_null() {
+        return STATUS_SUCCESS;
+    }
+    let Value = *PeripheralInformation.add(_IO_QUERY_DEVICE_DATA_FORMAT_IoQueryDeviceConfigurationData as usize);
+    if Value.is_null() || (*Value).DataLength == 0 {
+        return STATUS_SUCCESS;
+    }
+    let ListOffset = core::mem::offset_of!(CM_FULL_RESOURCE_DESCRIPTOR, PartialResourceList);
+    // Beyond the C: every descriptor read is bounded by the value's DataLength.
+    let DataEnd = (*Value).DataLength as usize;
+    let ListHeader = core::mem::offset_of!(CM_PARTIAL_RESOURCE_LIST, PartialDescriptors);
+    if DataEnd < ListOffset + ListHeader {
+        return STATUS_SUCCESS;
+    }
+    let List = (Value as *mut u8).add((*Value).DataOffset as usize + ListOffset) as *mut CM_PARTIAL_RESOURCE_LIST;
+    let Descriptors = core::ptr::addr_of_mut!((*List).PartialDescriptors) as *mut CM_PARTIAL_RESOURCE_DESCRIPTOR;
+    let DescSize = core::mem::size_of::<CM_PARTIAL_RESOURCE_DESCRIPTOR>();
+    for i in 0..(*List).Count as usize {
+        let End = ListOffset + ListHeader + (i + 1) * DescSize;
+        if End > DataEnd {
+            break;
+        }
+        let Descriptor = Descriptors.add(i);
+        if (*Descriptor).Type as u32 == CmResourceTypeDeviceSpecific as u32 {
+            if End + core::mem::size_of::<CM_KEYBOARD_DEVICE_DATA>() > DataEnd {
+                break;
+            }
+            (*Info).Data = core::ptr::read_unaligned(Descriptor.add(1) as *const CM_KEYBOARD_DEVICE_DATA);
+            (*Info).Found = true;
+        }
+    }
+    STATUS_SUCCESS
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
     RtlZeroMemory(
@@ -266,8 +325,38 @@ pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
         core::ptr::addr_of_mut!(gKeyboardInfo) as *mut core::ffi::c_void,
         core::mem::size_of_val(&*(&raw const gKeyboardInfo)),
     );
+    // AT-101 with 12 F-keys unless the firmware says otherwise. Upstream e67f8b0d72d dropped
+    // these defaults, leaving Type 0 when the firmware lists no keyboard (UEFI, arm64).
     gKeyboardInfo.KeyboardIdentifier.Type = 4;
     gKeyboardInfo.NumberOfFunctionKeys = 12;
+
+    let mut Firmware = FirmwareKeyboard { Data: core::mem::zeroed(), Found: false };
+    let mut ControllerType: CONFIGURATION_TYPE = _CONFIGURATION_TYPE_KeyboardController;
+    let mut PeripheralType: CONFIGURATION_TYPE = _CONFIGURATION_TYPE_KeyboardPeripheral;
+    let mut BusType: INTERFACE_TYPE = 0;
+    while (BusType as i32) < _INTERFACE_TYPE_MaximumInterfaceType as i32 && !Firmware.Found {
+        ntkrnl_sys::ddk::IoQueryDeviceDescription(
+            &mut BusType as *mut _ as _,
+            core::ptr::null_mut(),
+            &mut ControllerType as *mut _ as _,
+            core::ptr::null_mut(),
+            &mut PeripheralType as *mut _ as _,
+            core::ptr::null_mut(),
+            core::mem::transmute(Some(KeyboardDeviceCallout as unsafe extern "system" fn(_, _, _, _, _, _, _, _, _, _, _) -> _)),
+            &mut Firmware as *mut _ as PVOID,
+        );
+        BusType += 1;
+    }
+    if Firmware.Found {
+        let Flags = Firmware.Data.KeyboardFlags;
+        gIndicators.LedFlags = 0;
+        if Flags & 0x10 != 0 { gIndicators.LedFlags |= KEYBOARD_SCROLL_LOCK_ON as u16; }
+        if Flags & 0x20 != 0 { gIndicators.LedFlags |= KEYBOARD_NUM_LOCK_ON as u16; }
+        if Flags & 0x40 != 0 { gIndicators.LedFlags |= KEYBOARD_CAPS_LOCK_ON as u16; }
+        gKeyboardInfo.KeyboardIdentifier.Type = Firmware.Data.Type;
+        gKeyboardInfo.KeyboardIdentifier.Subtype = Firmware.Data.Subtype;
+        gbFirmwareIndicators = true;
+    }
     STATUS_SUCCESS
 }
 
@@ -360,11 +449,18 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         core::ptr::addr_of_mut!(gpKeyboardIndicatorTrans),
     );
 
-    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32);
-
-    if !NT_SUCCESS(Status) {
-        gIndicators.LedFlags = 0;
+    if gbFirmwareIndicators {
+        // The firmware's lock state wins (upstream e67f8b0d72d), and the device is told, so its
+        // LEDs match what the keys will now do (upstream leaves that to its LED sync thread,
+        // which needs the device-list RIT).
         gIndicators.UnitId = 0;
+        kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32, core::ptr::null_mut(), 0);
+    } else {
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32);
+        if !NT_SUCCESS(Status) {
+            gIndicators.LedFlags = 0;
+            gIndicators.UnitId = 0;
+        }
     }
 
     SET_KEY_LOCKED!(
