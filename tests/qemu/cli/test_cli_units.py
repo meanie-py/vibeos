@@ -9781,3 +9781,23 @@ def test_an_owner_that_never_regenerates_fails_the_stage_not_ok(tmp_path, monkey
     (stage,) = run.stages
     assert stage.status == "fail"
     assert "build-amd64" in stage.detail and stage.salient == ["older than 3"]
+
+
+def test_ported_rules_are_the_native_registry():
+    """rustlints.PORTED and the binary's registry must agree: a rule in one and not the
+    other is either never run by check or fails its run as an unknown rule."""
+    from tests.qemu.cli import rustlints
+
+    repo = Path(__file__).resolve().parents[3]
+    listed = subprocess.run(
+        [str(rustlints.ensure(repo)), "--list-rules"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    assert set(listed) == set(rustlints.PORTED), {
+        "registered, not in PORTED": sorted(set(listed) - rustlints.PORTED),
+        "in PORTED, not registered": sorted(rustlints.PORTED - set(listed)),
+    }
+    names = {name for name, _, _ in lints.source_lint_specs(repo)}
+    assert names >= rustlints.PORTED, sorted(rustlints.PORTED - names)
