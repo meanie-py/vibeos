@@ -308,19 +308,14 @@ pub unsafe extern "system" fn KeUserModeCallback(
     ntkrnl_sys::ASSERT!((*PsGetCurrentThread()).__bindgen_anon_1.ApcState.KernelApcInProgress == 0);
     ntkrnl_sys::ASSERT!(KeGetPreviousMode() == 1i8);
 
-    // DUMMY_PSEH: Check KernelCallbackTable before dispatching to user mode.
-    // If user32.dll hasn't loaded yet, PEB->KernelCallbackTable is NULL and
-    // KiUserCallbackDispatcher will ACCESS_VIOLATION trying to call through it.
-    // This happens when win32k triggers a callback before user32 DllMain runs.
-    {
-        let teb = (*PsGetCurrentThread()).Teb;
-        if !teb.is_null() {
-            let peb = (*teb).ProcessEnvironmentBlock;
-            if peb.is_null() || (*peb).KernelCallbackTable.is_null() {
-                return 0xC0000001u32 as NTSTATUS; // STATUS_UNSUCCESSFUL
-            }
-        }
-    }
+    // No KernelCallbackTable guard, as in the C. One used to return STATUS_UNSUCCESSFUL here
+    // when PEB->KernelCallbackTable was NULL (user32 not loaded); ntdll's amd64
+    // KiUserCallbackDispatcher had a matching NULL-table guard. Windows does neither: the
+    // dispatcher's table load faults in USER mode, where the process's handlers see it
+    // (umkm_apitest SystemCall counts it with a VEH, SystemCall.c:231/:240), so both go
+    // together: with only this one gone the dispatcher would answer STATUS_NOT_IMPLEMENTED
+    // instead of faulting. Neither was reachable while win32k skipped
+    // co_IntClientThreadSetup on amd64 (it now makes that callback, as the C does).
 
     UserStackPointer = KiGetUserModeStackAddress();
     OldStack = *UserStackPointer as ULONG_PTR;
