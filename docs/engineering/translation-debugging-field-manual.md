@@ -7360,6 +7360,24 @@ implied LIMITED grants a full right carries), and grade with a test that runs on
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
 
+### A merged ACL that keeps only the new entries: the object locks out its own creator
+
+**Symptom.** A creation that names an existing object fails `ERROR_ACCESS_DENIED` for SYSTEM,
+and the object's DACL is a single DENY ACE with no allow at all. Chrome's sandbox probe:
+`CreateDesktop(sbox_alternate_desktop_...)` in the services' station, refused because an
+earlier pass's desktop of that name carried only `(D;;…;;;RC)`. Arm `--tripwire OBDENY=1`
+to see any object-open denial explained: type, name, wanted access, token, owner, every ACE.
+
+**Cause.** `SetEntriesInAcl` with an OldAcl (ntmarta's `AccRewriteSetEntriesInAcl`) sized the
+kept old ACEs into the new ACL and never copied them: steps 1b/2b/3b of the C are bare
+`/* FIXME */`, and the translation carried the gap over faithfully. Every
+`GetSecurityInfo` → `SetEntriesInAcl(1 entry, old)` → `SetSecurityInfo` therefore REPLACED the
+DACL. Chrome's `AddKnownSidToObject` (window.cc, one deny for RESTRICTED) is exactly that.
+
+**Fix.** Copy the kept ACEs, in canonical order: new denies, old explicit denies, new allows,
+old explicit allows, inherited last. New entries honour `grfInheritance` (the `…AceEx` adds).
+A C function that budgets bytes for data it never writes is "demonstrably wrong" — exceed it.
+
 ### An undeclared cfg is a branch that never compiles, and the warning is the only trace
 Symptom: the Rust always takes one side of a translated `#ifdef`, whatever the C build defines.
 rustc says so once, as `unexpected_cfgs`, and the census filed that lint under NOISE until
