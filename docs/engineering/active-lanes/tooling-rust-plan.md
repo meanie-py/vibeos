@@ -299,15 +299,21 @@ reserved `vibeos-cli: exit=N` last line.
 
 - `host-status` is the first native command. Its text output was byte-identical to
   Python's on the live host. In `--json`, the only difference was one live memory reading.
+- `disk-status` is second. Its JSON matched Python's with and without `--sizes`; the
+  only differences were live readings (free bytes, lease holders). A refusal still prints
+  the `DISK_ADMISSION_FAIL:` line.
+- `land-status` is third. Its plain output and all four `--tip` answers (LANDED, IN
+  BATCH, NOT LANDED, UNKNOWN COMMIT) were byte-identical to Python's, exit codes
+  included. Native `--json` prints keys sorted; the content was identical.
 - How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
-  takes no maintenance lock yet) and its body must be native already. Candidates:
-  `disk-status`, `land-status`, `ps` and `kill`. Each needs its Python remainder
-  surveyed first.
+  takes no maintenance lock yet) and its body must be native already. Remaining
+  candidates: `ps` (still the Python `qemu/ps` script plus the Windows-orphan listing)
+  and `kill`. Each needs its Python remainder surveyed first.
 - Still on Python: the maintenance activity lock and disk admission. A locked command
   can't move until the door takes those natively, along with the retention interlock
   noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it. Delete it when that path is retired.
+  still parses to it (likewise `diskspace.command` and `land.cmd_land_status`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and
