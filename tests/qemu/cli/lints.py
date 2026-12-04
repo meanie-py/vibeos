@@ -1604,6 +1604,14 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # (SepPerformTokenFiltering's restricting SIDs, freed by NtFilterToken: BUGCHECK 0x19).
     # Rust-only (tools/vibeos-lint); baseline is EMPTY.
     specs.append(("scan_shallow_sid_array_copy", ["MISSING"], "stdout"))
+    # A cppapp class whose Rust-side `__vtbl` sits at offset 0 ahead of a COM base's vptr:
+    # `CComPtr<X>` AddRefs/Releases through offset 0 (shlwapi's CMemPropertyBag: `__drop` on
+    # every fresh bag). Rust-only (tools/vibeos-lint); baseline is EMPTY.
+    specs.append(("scan_cpp_vtbl_ahead_of_com", ["MISSING"], "stdout"))
+    # `V_UI4!(..) as *const c_void`: a scalar VARIANT accessor's VALUE handed over where the C
+    # passed its address (shlwapi's CRegPropertyBag::Write, every DWORD write E_FAIL).
+    # Rust-only (tools/vibeos-lint); baseline is EMPTY.
+    specs.append(("scan_variant_scalar_as_ptr", ["MISSING"], "stdout"))
     # A `++`/`--` inside a CALL ARGUMENT whose effect a later operand of the same expression
     # observes. Rust has no `++`, so the translation must split it, and where the second
     # statement lands is the whole meaning — msvcrt's demangler hoisted one out of an `if`

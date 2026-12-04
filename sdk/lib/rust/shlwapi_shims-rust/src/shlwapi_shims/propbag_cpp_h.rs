@@ -894,7 +894,8 @@ impl CRegPropertyBag {
                     core::ptr::null_mut(),
                     pszPropName,
                     REG_DWORD,
-                    V_UI4!(core::ptr::addr_of_mut!(vargTemp)) as *const core::ffi::c_void,
+                    // C: `&V_UI4(&vargTemp)` -- the DWORD's address, not its value.
+                    core::ptr::addr_of!(V_UI4!(core::ptr::addr_of_mut!(vargTemp))) as *const core::ffi::c_void,
                     core::mem::size_of::<DWORD>() as DWORD,
                 )) as i32;
                 if error != 0 {

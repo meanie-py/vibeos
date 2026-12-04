@@ -137,6 +137,8 @@ PORTED = frozenset(
         "scan_queued_lock_plain_acquire",
         "scan_null_out_param",
         "scan_shallow_sid_array_copy",
+        "scan_cpp_vtbl_ahead_of_com",
+        "scan_variant_scalar_as_ptr",
         "scan_raw_bitfield",
         "scan_raw_uart_writes",
         "scan_typed_byte_copy",

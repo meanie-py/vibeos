@@ -3960,6 +3960,20 @@ UNCOVERED: dict[str, str] = {
         "case is the shape that shipped (NtFilterToken's HandleInfo); its must-not cases pin "
         "assignment, a &mut borrow, a macro cursor, an is_null-only use and function scope."
     ),
+    "scan_cpp_vtbl_ahead_of_com": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "generated cpp_classes.rs, driven directly in "
+        "tools/vibeos-lint/src/rules/cpp_vtbl_ahead_of_com.rs. Its fire cases are the shape "
+        "that shipped (shlwapi's CBasePropertyBag) and the through-a-module-base case "
+        "(ntobjshex's folders); its must-not cases pin the fixed layout and a CWindow dialog."
+    ),
+    "scan_variant_scalar_as_ptr": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/variant_scalar_as_ptr.rs. Its "
+        "fire cases are the shape that shipped (CRegPropertyBag::Write's V_UI4) and V_BOOL; its "
+        "must-not cases pin addr_of!, &, a pointer accessor (V_BSTR), an integer cast, a "
+        "comment and a nolint."
+    ),
     "scan_shallow_sid_array_copy": (
         "main() walks the real tree, but the decision is scan_code(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/shallow_sid_array_copy.rs. Its "
