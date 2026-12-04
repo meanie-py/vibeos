@@ -13817,6 +13817,17 @@ neighbours listed (`llvm-nm -n` over [P4, P4+0x1000)). The queue head was in tha
 reader that peeked `Blink` blind (and so handed user mode the head on an empty queue) peeks
 under the lock and waits again on a signalled empty wake. Never reproduced: it is fixed by
 reading, and the P1/P4 decoding above is what a recurrence must be checked against.
+**Sweep for more (2026-12-04): two upstream siblings found and fixed.** ks swenum's
+`IrpPendingList` is inserted by Create on the opener's thread and drained by the bus worker and
+PnP START/REMOVE; the C's bus lock guards the device list and is dropped before the drain.
+wdmaud's per-client `MixerEventList` is inserted by whichever client changed a control and
+drained by the owner's IOCTL. Owed: mmixer's `EventList` (open/close vs notify), which needs a
+lock hook in `MIXER_CONTEXT`. The sweep method, which got 5/5 on the pre-fix plugplay.rs: for
+each `static mut` LIST_ENTRY, flag functions that name it and mutate a list with no lock
+primitive, propagating "a lock is held" up the crate's call graph. Exempt init/teardown, IoCsq
+callbacks and `KeSynchronizeExecution` routines (they run under a lock the graph cannot see),
+and win32k (the user lock). Heads inside device extensions are where the misses live: the
+static-only pass found the PnP queue but not either sibling.
 
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom:** at `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe

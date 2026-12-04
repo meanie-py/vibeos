@@ -665,8 +665,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   profile check-tooling's rust:vibeos-test stage uses (so whether the gate can hit it), and
   whether the shipped release binary takes the same path on its 8 MiB main thread. Test
   threads get 2 MiB, so it may be a test-thread-only overflow, but that is a hypothesis.
-- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (FIXED BY READING
-  2026-12-04, smp-bringup; never reproduced since; seen once).** Root, read from batch 214's
+- **mmixer: the mixer `EventList` is unlocked (OPEN, upstream, found by reading 2026-12-04,
+  smp-bringup's unlocked-list sweep; never observed).** `MMixerAddEvent`/`MMixerRemoveEvent`
+  (a client opening or closing a mixer) link and free entries while `MMixerNotifyControlChange`
+  walks the list on another client's thread. That is the same class as the PnP event queue's
+  0x19. Needs a lock hook in `MIXER_CONTEXT`, since mmixer is a library and owns no lock
+  primitive. Its siblings in ks swenum and wdmaud are fixed. Field manual: "A lock the C
+  declares and never takes", the sweep line.
+- **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (FIXED BY READING,
+  UNPROVEN, 2026-12-04, smp-bringup; never reproduced before or since; seen once).** Root, read from batch 214's
   own kernel: b3a2a7dde72 (the tree that gate built, per the integrator) rebuilt, deterministic
   lld. P4 (+0x2AA000, va 0x6aa000) is the page of ntkrnlmp `.data` holding pnpmgr's
   `IopPnpEventQueueHead` (va 0x6aab38) after the RQ_INFLIGHT tail. That queue had NO lock: kernel
