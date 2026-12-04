@@ -35,6 +35,30 @@ def _anon_field(anon: ClassModel) -> str:
     return "__" + anon.name.rsplit("__", 1)[1]
 
 
+def _header_interface_shape(n: dict, repo: Path) -> bool:
+    """`struct IFoo : IBar { STDMETHOD(..) = 0; .. }` in a checked-in header: one base, no
+    fields, every method pure. Generated (WIDL) headers live in a build dir and the island
+    lays those out already, so only source-tree headers qualify."""
+    name = n.get("name") or ""
+    if not re.fullmatch(r"I[A-Z]\w*", name) or len(n.get("bases", [])) != 1:
+        return False
+    f = (_file_of(n) or "").replace("\\", "/")
+    if not f or re.search(r"/build-[^/]+/|^/tmp/vibeos/", f):
+        return False
+    try:
+        Path(f).resolve().relative_to(repo.resolve())
+    except ValueError:
+        return False
+    methods = [  # clang adds implicit operator=/ctors to every record: not the interface's
+        c
+        for c in n.get("inner", [])
+        if c.get("kind") == "CXXMethodDecl" and not c.get("isImplicit")
+    ]
+    if not methods or any(c.get("kind") == "FieldDecl" for c in n.get("inner", [])):
+        return False
+    return all(m.get("pure") for m in methods)
+
+
 class CppModelError(RuntimeError):
     pass
 
@@ -832,6 +856,29 @@ class _Extractor:
         self.pending: list[tuple[Method | FreeFunc, dict, str | None]] = []
         self.pending_inits: list[tuple[Method, str, dict, str]] = []
         self._c_linkage = False  # walking inside `extern "C" { .. }`
+        # Hand-written C++ COM interfaces from headers outside the module (cicero's cictf.h
+        # `struct ITfSysHookSink : IUnknown` with pure STDMETHODs): no IDL, so the island lays
+        # them out as `{ _base: IUnknown }` with no Vtbl, and a module class deriving one
+        # (msctfime's CicBridge) embedded it with its vptr never set. Seen per TU, recorded
+        # only when a module class names one as a base (record_header_interfaces).
+        self._header_ifaces: dict[str, tuple[dict, str]] = {}
+
+    def record_header_interfaces(self) -> None:
+        """Record each header interface a module class derives from (transitively through
+        other header interfaces), so the app layer can lay out its vtable as WIDL would."""
+        while True:
+            wanted = {
+                short_name(b.name)
+                for c in self.model.classes.values()
+                for b in c.bases
+                if short_name(b.name) in self._header_ifaces
+                and short_name(b.name) not in {short_name(q) for q in self.model.classes}
+            }
+            if not wanted:
+                return
+            for name in sorted(wanted):
+                n, scope = self._header_ifaces[name]
+                self.record(n, scope, None)
 
     def mine(self, f: str | None) -> bool:
         return bool(f) and str(Path(f).resolve()).startswith(self.module_dir + "/")
@@ -878,6 +925,8 @@ class _Extractor:
             elif kind == "CXXRecordDecl" and n.get("completeDefinition"):
                 if not n.get("isImplicit") and (self.mine(_file_of(n)) or self.external_class(n)):
                     self.record(n, scope, record)
+                elif record is None and _header_interface_shape(n, self.repo):
+                    self._header_ifaces.setdefault(n["name"], (n, scope))
             elif kind == "ClassTemplateDecl" and record is None:
                 self.class_template(n, scope)
             elif kind == "FunctionTemplateDecl" and record is None:
@@ -1742,7 +1791,9 @@ def extract(
         ex.by_id, ex.decls, ex.method_by_id = {}, {}, {}
         ex._anon_seen, ex._anon_registered = set(), set()
         ex.scan_overloads(ast.get("inner", []))
+        ex._header_ifaces = {}
         ex.walk(ast.get("inner", []))
+        ex.record_header_interfaces()
         ex.instance_sugar(ast.get("inner", []))
         ex.apply_instances()
         ex.lower_pending()

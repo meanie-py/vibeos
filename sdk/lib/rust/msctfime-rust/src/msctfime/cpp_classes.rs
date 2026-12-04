@@ -55,6 +55,130 @@ pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { __cxx_op_delete
 pub unsafe fn cpp_alloc_CicNoThrow<T>() -> *mut T { __cxx_op_new_CicNoThrow(core::mem::size_of::<T>(), core::ptr::NonNull::<u8>::dangling().as_ptr() as *const core::ffi::c_void) as *mut T }
 pub unsafe fn cpp_new_array_CicNoThrow<T>(n: impl TryInto<usize>) -> *mut T { let n: usize = n.try_into().unwrap_or(0); __cxx_op_new_array_CicNoThrow(n.max(1) * core::mem::size_of::<T>(), core::ptr::NonNull::<u8>::dangling().as_ptr() as *const core::ffi::c_void) as *mut T }
 
+// The two interfaces below and the CicBridge / CFnDocFeed sections are grafted from a
+// 2026-12-04 `port cppapp` run (cpp_model now records C++ interfaces declared in headers
+// outside the module). The shipped generator embedded ITfSysHookSink / IAImmFnDocFeed
+// with no vtable, laid a class-own `__vtbl` at offset 0 and never set the interface
+// vptr, so msctf calling CicBridge as an ITfSysHookSink jumped into `__delete`. A full
+// regen is two months of generator drift (225 rustc errors); until it is repaired,
+// these sections are this file's only hand edits.
+/// `IAImmFnDocFeed`: an interface the module declares in C++, laid out as WIDL would.
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAImmFnDocFeedVtbl {
+    pub QueryInterface: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT>,
+    pub AddRef: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed) -> ULONG>,
+    pub Release: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed) -> ULONG>,
+    pub DocFeed: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed) -> HRESULT>,
+    pub ClearDocFeedBuffer: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed) -> HRESULT>,
+    pub StartReconvert: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed) -> HRESULT>,
+    pub StartUndoCompositionString: Option<unsafe extern "system" fn(This: *mut IAImmFnDocFeed) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IAImmFnDocFeed {
+    pub lpVtbl: *mut IAImmFnDocFeedVtbl,
+}
+impl IAImmFnDocFeed {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IAImmFnDocFeed::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IAImmFnDocFeed::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IAImmFnDocFeed::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn DocFeed(&mut self) -> HRESULT {
+        match (*self.lpVtbl).DocFeed {
+            Some(f) => f(self),
+            None => panic!("IAImmFnDocFeed::DocFeed: null vtable slot"),
+        }
+    }
+    pub unsafe fn ClearDocFeedBuffer(&mut self) -> HRESULT {
+        match (*self.lpVtbl).ClearDocFeedBuffer {
+            Some(f) => f(self),
+            None => panic!("IAImmFnDocFeed::ClearDocFeedBuffer: null vtable slot"),
+        }
+    }
+    pub unsafe fn StartReconvert(&mut self) -> HRESULT {
+        match (*self.lpVtbl).StartReconvert {
+            Some(f) => f(self),
+            None => panic!("IAImmFnDocFeed::StartReconvert: null vtable slot"),
+        }
+    }
+    pub unsafe fn StartUndoCompositionString(&mut self) -> HRESULT {
+        match (*self.lpVtbl).StartUndoCompositionString {
+            Some(f) => f(self),
+            None => panic!("IAImmFnDocFeed::StartUndoCompositionString: null vtable slot"),
+        }
+    }
+}
+
+/// `ITfSysHookSink`: an interface the module declares in C++, laid out as WIDL would.
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ITfSysHookSinkVtbl {
+    pub QueryInterface: Option<unsafe extern "system" fn(This: *mut ITfSysHookSink, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT>,
+    pub AddRef: Option<unsafe extern "system" fn(This: *mut ITfSysHookSink) -> ULONG>,
+    pub Release: Option<unsafe extern "system" fn(This: *mut ITfSysHookSink) -> ULONG>,
+    pub OnPreFocusDIM: Option<unsafe extern "system" fn(This: *mut ITfSysHookSink, hwnd: HWND) -> HRESULT>,
+    pub OnSysKeyboardProc: Option<unsafe extern "system" fn(This: *mut ITfSysHookSink, arg0: UINT, arg1: LONG) -> HRESULT>,
+    pub OnSysShellProc: Option<unsafe extern "system" fn(This: *mut ITfSysHookSink, arg0: INT, arg1: UINT, arg2: LONG) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ITfSysHookSink {
+    pub lpVtbl: *mut ITfSysHookSinkVtbl,
+}
+impl ITfSysHookSink {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("ITfSysHookSink::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("ITfSysHookSink::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("ITfSysHookSink::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn OnPreFocusDIM(&mut self, hwnd: HWND) -> HRESULT {
+        match (*self.lpVtbl).OnPreFocusDIM {
+            Some(f) => f(self, hwnd),
+            None => panic!("ITfSysHookSink::OnPreFocusDIM: null vtable slot"),
+        }
+    }
+    pub unsafe fn OnSysKeyboardProc(&mut self, arg0: UINT, arg1: LONG) -> HRESULT {
+        match (*self.lpVtbl).OnSysKeyboardProc {
+            Some(f) => f(self, arg0, arg1),
+            None => panic!("ITfSysHookSink::OnSysKeyboardProc: null vtable slot"),
+        }
+    }
+    pub unsafe fn OnSysShellProc(&mut self, arg0: INT, arg1: UINT, arg2: LONG) -> HRESULT {
+        match (*self.lpVtbl).OnSysShellProc {
+            Some(f) => f(self, arg0, arg1, arg2),
+            None => panic!("ITfSysHookSink::OnSysShellProc: null vtable slot"),
+        }
+    }
+}
+
 // ---- CESMAP: laid out by the bindgen island (types_<arch>.rs)
 impl CESMAP {
     /// Point every vtable this object contains at this class's tables: what a C++
@@ -306,7 +430,6 @@ pub unsafe fn TLS__delete(p: *mut TLS) { if p.is_null() { return; } core::ptr::d
 // ---- CicBridge (base/ctf/msctfime/bridge.h)
 #[repr(C)]
 pub struct CicBridge {
-    pub __vtbl: *const CicBridge__vtbl,
     pub __base0: ITfSysHookSink,
     pub m_cRefs: LONG,
     pub m_bImmxInited: BOOL,
@@ -321,33 +444,29 @@ pub struct CicBridge {
     pub m_bUnknown2: BOOL,
 }
 
-#[repr(C)]
-pub struct CicBridge__vtbl {
-    pub __delete: unsafe fn(*mut CicBridge),
-    pub __drop: unsafe fn(*mut CicBridge),
-}
-
-unsafe fn CicBridge__vt_delete_own(p: *mut CicBridge) { let d = (p as *mut CicBridge); core::ptr::drop_in_place(d); cpp_free(d as *mut core::ffi::c_void); }
-unsafe fn CicBridge__vt_drop_own(p: *mut CicBridge) { core::ptr::drop_in_place((p as *mut CicBridge)); }
-pub static CicBridge__VTBL_own: CicBridge__vtbl = CicBridge__vtbl { __delete: CicBridge__vt_delete_own, __drop: CicBridge__vt_drop_own };
+unsafe extern "system" fn CicBridge__ITfSysHookSink_QueryInterface(This: *mut ITfSysHookSink, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CicBridge, __base0)) as *mut CicBridge)).QueryInterface(&*riid, ppvObject) }
+unsafe extern "system" fn CicBridge__ITfSysHookSink_AddRef(This: *mut ITfSysHookSink) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CicBridge, __base0)) as *mut CicBridge)).AddRef() }
+unsafe extern "system" fn CicBridge__ITfSysHookSink_Release(This: *mut ITfSysHookSink) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CicBridge, __base0)) as *mut CicBridge)).Release() }
+unsafe extern "system" fn CicBridge__ITfSysHookSink_OnPreFocusDIM(This: *mut ITfSysHookSink, hwnd: HWND) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CicBridge, __base0)) as *mut CicBridge)).OnPreFocusDIM(hwnd) }
+unsafe extern "system" fn CicBridge__ITfSysHookSink_OnSysKeyboardProc(This: *mut ITfSysHookSink, arg0: UINT, arg1: LONG) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CicBridge, __base0)) as *mut CicBridge)).OnSysKeyboardProc(arg0, arg1) }
+unsafe extern "system" fn CicBridge__ITfSysHookSink_OnSysShellProc(This: *mut ITfSysHookSink, arg0: INT, arg1: UINT, arg2: LONG) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CicBridge, __base0)) as *mut CicBridge)).OnSysShellProc(arg0, arg1, arg2) }
+pub static CicBridge__ITfSysHookSink_VTBL: ITfSysHookSinkVtbl = ITfSysHookSinkVtbl { QueryInterface: Some(CicBridge__ITfSysHookSink_QueryInterface), AddRef: Some(CicBridge__ITfSysHookSink_AddRef), Release: Some(CicBridge__ITfSysHookSink_Release), OnPreFocusDIM: Some(CicBridge__ITfSysHookSink_OnPreFocusDIM), OnSysKeyboardProc: Some(CicBridge__ITfSysHookSink_OnSysKeyboardProc), OnSysShellProc: Some(CicBridge__ITfSysHookSink_OnSysShellProc) };
 impl CicBridge {
     /// Point every vtable this object contains at this class's tables: what a C++
     /// constructor does after its bases are built and before its members are.
     pub unsafe fn __init_vtables(&mut self) {
         let this: *mut Self = self;
-        (*this).__vtbl = &CicBridge__VTBL_own as *const CicBridge__vtbl as *const CicBridge__vtbl;
+        (*this).__base0.lpVtbl = &CicBridge__ITfSysHookSink_VTBL as *const ITfSysHookSinkVtbl as *mut ITfSysHookSinkVtbl;
     }
 }
 
-impl core::ops::Deref for CicBridge { type Target = ITfSysHookSink; fn deref(&self) -> &ITfSysHookSink { &self.__base0 } }
-impl core::ops::DerefMut for CicBridge { fn deref_mut(&mut self) -> &mut ITfSysHookSink { &mut self.__base0 } }
 pub unsafe fn CicBridge__zeroed() -> CicBridge { core::mem::zeroed() }
 pub unsafe fn CicBridge__make_0() -> CicBridge { let mut __obj = CicBridge__zeroed(); __obj.__ctor_0(); __obj }
 pub unsafe fn CicBridge__new_in_0(__p: *mut CicBridge) -> *mut CicBridge { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }
 pub unsafe fn CicBridge__new_0() -> *mut CicBridge { CicBridge__new_in_0(cpp_alloc::<CicBridge>()) }
-pub unsafe fn CicBridge__delete(p: *mut CicBridge) { if p.is_null() { return; } let sub = p as *mut CicBridge; ((*((*sub).__vtbl as *const CicBridge__vtbl)).__delete)(sub); }
+pub unsafe fn CicBridge__delete(p: *mut CicBridge) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 impl Drop for CicBridge {
-    fn drop(&mut self) { unsafe { self.__dtor__body() } }
+    fn drop(&mut self) { unsafe { self.__init_vtables(); self.__dtor__body() } }
 }
 
 // ---- CModeBias (base/ctf/msctfime/misc.h)
@@ -449,39 +568,34 @@ pub unsafe fn CFunctionProvider__new_0(clientId: TfClientId) -> *mut CFunctionPr
 pub unsafe fn CFunctionProvider__delete(p: *mut CFunctionProvider) { if p.is_null() { return; } let sub = core::ptr::addr_of_mut!((*p).__base0) as *mut CFunctionProviderBase; ((*((*sub).__base0.lpVtbl as *const CFunctionProviderBase__vtbl)).__delete)(sub); }
 
 // ---- CFnDocFeed (base/ctf/msctfime/misc.h)
-#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CFnDocFeed {
-    pub __vtbl: *const CFnDocFeed__vtbl,
     pub __base0: IAImmFnDocFeed,
     pub m_cRefs: LONG,
 }
 
-#[repr(C)]
-pub struct CFnDocFeed__vtbl {
-    pub __delete: unsafe fn(*mut CFnDocFeed),
-    pub __drop: unsafe fn(*mut CFnDocFeed),
-}
-
-unsafe fn CFnDocFeed__vt_delete_own(p: *mut CFnDocFeed) { let d = (p as *mut CFnDocFeed); core::ptr::drop_in_place(d); cpp_free(d as *mut core::ffi::c_void); }
-unsafe fn CFnDocFeed__vt_drop_own(p: *mut CFnDocFeed) { core::ptr::drop_in_place((p as *mut CFnDocFeed)); }
-pub static CFnDocFeed__VTBL_own: CFnDocFeed__vtbl = CFnDocFeed__vtbl { __delete: CFnDocFeed__vt_delete_own, __drop: CFnDocFeed__vt_drop_own };
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_QueryInterface(This: *mut IAImmFnDocFeed, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).QueryInterface(&*riid, ppvObject) }
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_AddRef(This: *mut IAImmFnDocFeed) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).AddRef() }
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_Release(This: *mut IAImmFnDocFeed) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).Release() }
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_DocFeed(This: *mut IAImmFnDocFeed) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).DocFeed() }
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_ClearDocFeedBuffer(This: *mut IAImmFnDocFeed) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).ClearDocFeedBuffer() }
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_StartReconvert(This: *mut IAImmFnDocFeed) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).StartReconvert() }
+unsafe extern "system" fn CFnDocFeed__IAImmFnDocFeed_StartUndoCompositionString(This: *mut IAImmFnDocFeed) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CFnDocFeed, __base0)) as *mut CFnDocFeed)).StartUndoCompositionString() }
+pub static CFnDocFeed__IAImmFnDocFeed_VTBL: IAImmFnDocFeedVtbl = IAImmFnDocFeedVtbl { QueryInterface: Some(CFnDocFeed__IAImmFnDocFeed_QueryInterface), AddRef: Some(CFnDocFeed__IAImmFnDocFeed_AddRef), Release: Some(CFnDocFeed__IAImmFnDocFeed_Release), DocFeed: Some(CFnDocFeed__IAImmFnDocFeed_DocFeed), ClearDocFeedBuffer: Some(CFnDocFeed__IAImmFnDocFeed_ClearDocFeedBuffer), StartReconvert: Some(CFnDocFeed__IAImmFnDocFeed_StartReconvert), StartUndoCompositionString: Some(CFnDocFeed__IAImmFnDocFeed_StartUndoCompositionString) };
 impl CFnDocFeed {
     /// Point every vtable this object contains at this class's tables: what a C++
     /// constructor does after its bases are built and before its members are.
     pub unsafe fn __init_vtables(&mut self) {
         let this: *mut Self = self;
-        (*this).__vtbl = &CFnDocFeed__VTBL_own as *const CFnDocFeed__vtbl as *const CFnDocFeed__vtbl;
+        (*this).__base0.lpVtbl = &CFnDocFeed__IAImmFnDocFeed_VTBL as *const IAImmFnDocFeedVtbl as *mut IAImmFnDocFeedVtbl;
     }
 }
 
-impl core::ops::Deref for CFnDocFeed { type Target = IAImmFnDocFeed; fn deref(&self) -> &IAImmFnDocFeed { &self.__base0 } }
-impl core::ops::DerefMut for CFnDocFeed { fn deref_mut(&mut self) -> &mut IAImmFnDocFeed { &mut self.__base0 } }
 pub unsafe fn CFnDocFeed__zeroed() -> CFnDocFeed { core::mem::zeroed() }
 pub unsafe fn CFnDocFeed__make_0() -> CFnDocFeed { let mut __obj = CFnDocFeed__zeroed(); __obj.__ctor_0(); __obj }
 pub unsafe fn CFnDocFeed__new_in_0(__p: *mut CFnDocFeed) -> *mut CFnDocFeed { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }
 pub unsafe fn CFnDocFeed__new_0() -> *mut CFnDocFeed { CFnDocFeed__new_in_0(cpp_alloc::<CFnDocFeed>()) }
-pub unsafe fn CFnDocFeed__delete(p: *mut CFnDocFeed) { if p.is_null() { return; } let sub = p as *mut CFnDocFeed; ((*((*sub).__vtbl as *const CFnDocFeed__vtbl)).__delete)(sub); }
+pub unsafe fn CFnDocFeed__delete(p: *mut CFnDocFeed) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- CInputContextOwner (base/ctf/msctfime/inputcontext.h)
 #[derive(Clone, Copy)]
@@ -1181,12 +1295,8 @@ impl core::ops::Deref for ITfDisplayAttributeCollectionMgr { type Target = IUnkn
 impl core::ops::DerefMut for ITfDisplayAttributeCollectionMgr { fn deref_mut(&mut self) -> &mut IUnknown { &mut self._base } }
 impl core::ops::Deref for IQueryAssociations { type Target = IUnknown; fn deref(&self) -> &IUnknown { &self._base } }
 impl core::ops::DerefMut for IQueryAssociations { fn deref_mut(&mut self) -> &mut IUnknown { &mut self._base } }
-impl core::ops::Deref for ITfSysHookSink { type Target = IUnknown; fn deref(&self) -> &IUnknown { &self._base } }
-impl core::ops::DerefMut for ITfSysHookSink { fn deref_mut(&mut self) -> &mut IUnknown { &mut self._base } }
 impl core::ops::Deref for ITfThreadMgr_P { type Target = ITfThreadMgr; fn deref(&self) -> &ITfThreadMgr { &self._base } }
 impl core::ops::DerefMut for ITfThreadMgr_P { fn deref_mut(&mut self) -> &mut ITfThreadMgr { &mut self._base } }
-impl core::ops::Deref for IAImmFnDocFeed { type Target = IUnknown; fn deref(&self) -> &IUnknown { &self._base } }
-impl core::ops::DerefMut for IAImmFnDocFeed { fn deref_mut(&mut self) -> &mut IUnknown { &mut self._base } }
 impl core::ops::Deref for ITfLangBarMgr_P { type Target = ITfLangBarMgr; fn deref(&self) -> &ITfLangBarMgr { &self._base } }
 impl core::ops::DerefMut for ITfLangBarMgr_P { fn deref_mut(&mut self) -> &mut ITfLangBarMgr { &mut self._base } }
 impl core::ops::Deref for ITfLangBarEventSink_P { type Target = IUnknown; fn deref(&self) -> &IUnknown { &self._base } }

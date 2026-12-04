@@ -46,6 +46,13 @@ fn lpvtbl_re() -> &'static Regex {
     R.get_or_init(|| crate::regexes::cached(r"\(\*this\)\.([\w.]+)\.lpVtbl\s*=").unwrap())
 }
 
+fn is_interface_name(ty: &str) -> bool {
+    let mut c = ty.chars();
+    c.next() == Some('I')
+        && c.next().is_some_and(|x| x.is_ascii_uppercase())
+        && ty.chars().all(|x| x.is_ascii_alphanumeric() || x == '_')
+}
+
 /// Every finding for one generated `cpp_classes.rs`, as `(line, message)`.
 pub fn scan_code(text: &str) -> Vec<(usize, String)> {
     let mut fields: HashMap<&str, Vec<(&str, &str)>> = HashMap::new();
@@ -87,9 +94,7 @@ pub fn scan_code(text: &str) -> Vec<(usize, String)> {
         if first.0 != "__vtbl" || !second.0.starts_with("__base") {
             continue;
         }
-        let Some(paths) = com_paths.get(name) else {
-            continue;
-        };
+        let paths = com_paths.get(name).map_or(&[][..], |p| p.as_slice());
         // Follow first fields down from the first base: offset 0 of each.
         let mut path = second.0.to_string();
         let mut ty = second.1;
@@ -112,6 +117,21 @@ pub fn scan_code(text: &str) -> Vec<(usize, String)> {
                     "{name}: Rust-side `__vtbl` at offset 0 ahead of the COM vptr at `{path}`; \
                      CComPtr<{name}> would AddRef/Release through it -- regenerate with \
                      `port cppapp` (it lays `__vtbl` after the bases)"
+                ),
+            ));
+        }
+        // An interface base the generator did not recognise as COM (msctfime's CicBridge :
+        // ITfSysHookSink, declared in C++ in cicero's cictf.h) gets no `lpVtbl` store at all:
+        // its vptr is never set, which is the same bug with no path to follow. An `I`-named
+        // base type is an interface; a CWindow / CComObjectRootEx base is not.
+        else if is_interface_name(second.1) {
+            out.push((
+                at[name],
+                format!(
+                    "{name}: Rust-side `__vtbl` at offset 0 ahead of interface base `{}: {}`, \
+                     whose vptr is never set -- regenerate with `port cppapp` (it lays out \
+                     C++-declared interfaces with their vtable)",
+                    second.0, second.1
                 ),
             ));
         }
@@ -205,6 +225,26 @@ impl CNt {
         let f = scan_code(text);
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].1.contains("COM vptr at `__base0.__base0`"));
+    }
+
+    #[test]
+    fn fires_on_an_interface_base_with_no_vptr_store() {
+        // msctfime's CicBridge as shipped: ITfSysHookSink had no Vtbl, so nothing set it.
+        let text = "\
+pub struct CicBridge {
+    pub __vtbl: *const CicBridge__vtbl,
+    pub __base0: ITfSysHookSink,
+    pub m_cRefs: LONG,
+}
+impl CicBridge {
+    pub unsafe fn __init_vtables(&mut self) {
+        (*this).__vtbl = &CicBridge__VTBL_own as *const CicBridge__vtbl;
+    }
+}
+";
+        let f = scan_code(text);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].1.contains("interface base `__base0: ITfSysHookSink`"));
     }
 
     #[test]
