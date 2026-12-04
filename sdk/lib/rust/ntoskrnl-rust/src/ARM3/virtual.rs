@@ -4608,7 +4608,7 @@ pub unsafe extern "system" fn NtQueryVirtualMemory(
     {
         bounce.rebase(core::ptr::addr_of_mut!((*(MemoryInformation as *mut _MEMORY_SECTION_NAME)).SectionFileName.Buffer));
     }
-    if let Err(s) = bounce.finish() {
+    if let Err(s) = bounce.finish(Status) {
         return s;
     }
     if PreviousMode != 0 && !UserReturnLength.is_null() && KernelReturnLength != SIZE_T::MAX {
