@@ -671,6 +671,8 @@ members = [
     "conime-cargo",
     "bootok-cargo",
     "schannel-tls-difftest",
+    "dns-wire",
+    "dns-wire-difftest",
     "portcls-rust",
     "sysaudio-rust",
     "sysaudio-difftest",
