@@ -846,13 +846,17 @@ def _render(node: dict, qual: str, ctx: Ctx, indent: str) -> str:
             # which a static initializer may not make; offsetting the decayed pointer is const.
             base, base_casts = _strip(ref["inner"][0])
             if base.get("kind") != "DeclRefExpr" or "ArrayToPointerDecay" not in base_casts:
-                raise DataPortError(f"{ctx.where}: address of an element of something other than a named array")
+                raise DataPortError(
+                    f"{ctx.where}: address of an element of something other than a named array"
+                )
             try:
                 at = clang_int(ref["inner"][1])
                 elem = rust_type(ref["type"]["qualType"])
                 index = f" as *const {elem}" + (f").wrapping_add({at})" if at else ")")
             except Exception as e:
-                raise DataPortError(f"{ctx.where}: address of an array element at a non-constant index") from e
+                raise DataPortError(
+                    f"{ctx.where}: address of an array element at a non-constant index"
+                ) from e
             ref = base
         name = ref.get("referencedDecl", {}).get("name")
         if ref.get("kind") != "DeclRefExpr" or not name:

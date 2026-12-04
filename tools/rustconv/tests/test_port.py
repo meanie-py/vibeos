@@ -290,7 +290,9 @@ def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypat
     mods.mkdir(parents=True)
     (mods / "f.rs").write_text("fn A(x: i32, y: i32) -> i32 {\n    x + y\n}\n")
     entry = tmp_path / "state" / "m" / "hand" / "f.A.json"
-    entry.write_text(json.dumps({"file": "f.rs", "name": "A", "text": "fn A(x: i32) -> i32 {\n    x\n}"}))
+    entry.write_text(
+        json.dumps({"file": "f.rs", "name": "A", "text": "fn A(x: i32) -> i32 {\n    x\n}"})
+    )
     os.utime(entry, (1000, 1000))
     run = responses / "20261204-061931-f.c-run-abc"
     run.mkdir(parents=True)
@@ -301,6 +303,61 @@ def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypat
     with pytest.raises(port.PortError, match=r"f\.rs:A \(bought since"):
         port.apply_hand("m")
     assert "x + y" in (mods / "f.rs").read_text()  # refused before anything is written
+
+
+def test_pin_records_c_sha_only_where_git_proves_the_c_unchanged(tmp_path, monkeypatch):
+    """cicero's 2026-10 banks predate c_sha and were re-bought by cppapp re-renders with no C
+    change; pinning them from git history keeps the newer-purchase refusal for real cases."""
+    import datetime
+    import os
+    import subprocess
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    git = lambda *a, **kw: subprocess.run(  # noqa: E731
+        ["git", "-C", str(tmp_path), *a], check=True, capture_output=True, **kw
+    )
+    git("init", "-q")
+    (tmp_path / "m").mkdir()
+    c = tmp_path / "m" / "f.c"
+    c.write_text("int A(int x)\n{\n    return x;\n}\nint B(void)\n{\n    return 1;\n}\n")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-10-01T00:00:00",
+        "GIT_COMMITTER_DATE": "2026-10-01T00:00:00",
+    }
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c", env=env)
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
+    hand = tmp_path / "state" / "m" / "hand"
+    hand.mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    for n in ("A", "B"):
+        e = hand / f"f.{n}.json"
+        e.write_text(json.dumps({"file": "f.rs", "name": n, "text": f"fn {n}() {{}}"}))
+        t = datetime.datetime(2026, 10, 3).timestamp()  # after the commit
+        os.utime(e, (t, t))
+    # Upstream then changes B (committed after the banks were captured).
+    c.write_text(c.read_text().replace("return 1;", "return 2;"))
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-11-01T00:00:00",
+        "GIT_COMMITTER_DATE": "2026-11-01T00:00:00",
+    }
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "b", env=env)
+    out = port.pin_legacy_hand("m")
+    assert out["pinned"] == ["f.rs:A"]
+    assert len(out["stale"]) == 1 and out["stale"][0].startswith("f.rs:B (C changed")
+    assert json.loads((hand / "f.A.json").read_text())["c_sha"]
+    assert "c_sha" not in json.loads((hand / "f.B.json").read_text())
+    # apply_hand runs the same proof itself: B (changed C) is refused with no purchase at all.
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A() { x }\n\nfn B() { y }\n")
+    with pytest.raises(port.PortError, match=r"f\.rs:B \(C changed"):
+        port.apply_hand("m")
+    (hand / "f.B.json").unlink()
+    assert port.apply_hand("m") == 1  # A, pinned, applies even if re-bought since
 
 
 def test_a_c_variadic_hand_port_is_banked_as_one_piece(tmp_path, monkeypatch):
@@ -2400,9 +2457,7 @@ def test_a_linked_librarys_undefined_guids_get_initguid_storage(tmp_path, monkey
         stdout = "device.c.obj:\n                 U IID_ID3D12Device\n                 U memcpy\n"
 
     monkeypatch.setattr(port.subprocess, "run", lambda *a, **k: R())
-    assert port.linked_library_guid_refs(tmp_path / "m" / "CMakeLists.txt") == {
-        "IID_ID3D12Device"
-    }
+    assert port.linked_library_guid_refs(tmp_path / "m" / "CMakeLists.txt") == {"IID_ID3D12Device"}
 
 
 def test_flip_refuses_a_target_already_converted_to_a_cargo_cell(tmp_path, monkeypatch):
@@ -2477,7 +2532,7 @@ def test_header_const_redeclared_in_two_modules_goes_to_consensus(tmp_path, monk
     cdir = tmp_path / "dll" / "m"
     cdir.mkdir(parents=True)
     (cdir / "main.c").write_text(
-        "static const xmlChar xmlns[] = \"xmlns\";\n"
+        'static const xmlChar xmlns[] = "xmlns";\n'
         "void f(int c) { switch (c) { case __WINE_DBCL_TRACE: dbcl = __WINE_DBCL_TRACE; } }\n"
     )
     monkeypatch.setattr(port, "REPO", tmp_path)
@@ -2496,7 +2551,7 @@ def test_drop_guid_library_copy_stops_at_its_own_commented_closer(tmp_path):
     f.write_text(
         "#[no_mangle]\npub static CLSID_XMLDocument: CLSID = CLSID {\n"
         "    Data1: 0xcfc399af,\n    Data4: [0x9c, 0x10],\n}; // CLSID_XMLDocument\n\n"
-        "unsafe extern \"C\" fn kept() -> u32 {\n    0\n}\n"
+        'unsafe extern "C" fn kept() -> u32 {\n    0\n}\n'
         "static T: V = V {\n    a: 1,\n};\n"
     )
     assert port.drop_guid_library_copies(f, {"CLSID_XMLDocument"}) == ["CLSID_XMLDocument"]
@@ -2515,7 +2570,7 @@ def test_static_variadic_twins_are_qualified_per_module():
         "fn other() { validate_errors(); }\n"
     )
     out = port._qualify_static_twins(text, "domdoc", ["validate_error"])
-    assert 'fn domdoc__validate_error_v(' in out
+    assert "fn domdoc__validate_error_v(" in out
     assert "Some(domdoc__validate_error)" in out
     assert '"validate_error %s\\n"' in out  # a string literal is left alone
     assert "validate_errors()" in out  # a longer identifier is not this name
@@ -2547,11 +2602,11 @@ def test_dprint1_with_a_shared_format_is_settled_by_the_enclosing_function(tmp_p
     )
     rs = tmp_path / "saxreader.rs"
     rs.write_text(
-        "unsafe extern \"system\" fn saxxmlreader_putFeature(iface: *mut I) -> HRESULT {\n"
+        'unsafe extern "system" fn saxxmlreader_putFeature(iface: *mut I) -> HRESULT {\n'
         '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
-        "unsafe extern \"system\" fn other(iface: *mut I) -> HRESULT {\n"
+        'unsafe extern "system" fn other(iface: *mut I) -> HRESULT {\n'
         '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
-        "unsafe extern \"system\" fn not_in_c(iface: *mut I) -> HRESULT {\n"
+        'unsafe extern "system" fn not_in_c(iface: *mut I) -> HRESULT {\n'
         '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
     )
     monkeypatch.setattr(port, "REPO", tmp_path)

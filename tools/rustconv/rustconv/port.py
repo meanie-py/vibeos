@@ -8820,6 +8820,101 @@ def stage_hand(stem: str, specs: list[str], drop: bool = False) -> None:
     _record(state, "hand", started, specs=specs, drop=drop)
 
 
+#: Module-dir files whose change is not a change of the C a bank was written against.
+_NOT_SOURCE = re.compile(
+    r"(^|/)(CMakeLists\.txt|rust_cohab_stub\.\w+|lang/[^/]+\.rc|[^/]+\.rc|[^/]+\.spec)$"
+)
+
+
+def _git(*args: str) -> str:
+    r = subprocess.run(
+        ["git", "-C", str(REPO), *args], capture_output=True, text=True, errors="replace"
+    )
+    return r.stdout if r.returncode == 0 else ""
+
+
+def _legacy_verdict(state: dict, entry: Path, h: dict) -> tuple[str, str]:
+    """Whether git PROVES a bank that predates c_sha was written against the C there is now:
+    ("pinned", sha) / ("stale", why) / ("undetermined", why). Capture time is the bank's mtime.
+    For a unit tracked in the repo, the definition in OUR mainline's tree at capture hashes
+    the same as now; for a cppapp module's synthetic unit, no mainline commit since capture
+    touched the module's sources (CMake, cohab stubs and resources do not count)."""
+    import datetime
+
+    if "tus" not in state:
+        return "undetermined", "no translation units recorded"
+    now = _c_origin(state, h["file"], h["name"])
+    unit = next((u for u in _units(state) if _unit_mod(state, u) == Path(h["file"]).stem), None)
+    if now is None or unit is None:
+        return "undetermined", "no C definition"
+    when = datetime.datetime.fromtimestamp(entry.stat().st_mtime).isoformat()
+    upath = Path(unit) if Path(unit).is_absolute() else REPO / unit
+    rel = upath.relative_to(REPO).as_posix() if upath.is_relative_to(REPO) else None
+    if rel and _git("ls-files", rel).strip():
+        # OUR mainline commit at capture, then the file in its tree. A path-limited `--before`
+        # walks merged upstream commits by their own dates and returns upstream's copy
+        # (setuplib's bootsup.c came back as a July upstream revert), and history
+        # simplification drops the merges that brought the change in.
+        rev = _git("rev-list", "-1", "--first-parent", f"--before={when}", "HEAD").strip()
+        old_text = _git("show", f"{rev}:{rel}") if rev else ""
+        span = _c_definition_span(old_text, h["name"]) if old_text else None
+        if span is None and h["name"].endswith("_v") and old_text:
+            span = _c_definition_span(old_text, h["name"][:-2])
+        if span is None:
+            # Typically a bank written on a lane branch before its C reached mainline.
+            return "undetermined", f"no definition at {rev[:11] or 'capture'}"
+        code = " ".join(_C_COMMENTS.sub(" ", old_text[span[0] : span[1]]).split())
+        if hashlib.sha256(code.encode()).hexdigest() != now:
+            return "stale", f"C changed since {rev[:11]}"
+        return "pinned", now
+    if rel is not None:
+        return "undetermined", f"{rel} is not tracked"
+    if not _git("rev-parse", "HEAD").strip():
+        return "undetermined", "no git history"  # "nothing touched it" would be vacuous
+    touched = [
+        p
+        for p in _git(
+            "log",
+            "--first-parent",
+            "-m",
+            f"--since={when}",
+            "--format=",
+            "--name-only",
+            "HEAD",
+            "--",
+            state["module_dir"],
+        ).split()
+        if not _NOT_SOURCE.search(p)
+    ]
+    if touched:
+        return "undetermined", f"module sources changed: {touched[0]}"
+    return "pinned", now
+
+
+def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
+    """Give each hand bank that predates c_sha one, where git proves its C unchanged since
+    capture (`_legacy_verdict`). A bank whose C did change is reported, never pinned: it needs
+    the C change ported by hand, then `port hand` re-captures it."""
+    state = load_state(stem)
+    out: dict[str, list[str]] = {"pinned": [], "stale": [], "undetermined": []}
+    for entry in sorted(_hand_dir(stem).glob("*.json")):
+        h = json.loads(entry.read_text())
+        if h.get("c_sha") or h.get("added") or h["name"] == "*":
+            continue
+        tag = f"{h['file']}:{h['name']}"
+        verdict, why = _legacy_verdict(state, entry, h)
+        if verdict == "pinned":
+            h["c_sha"] = why
+            entry.write_text(json.dumps(h, indent=1))
+            out["pinned"].append(tag)
+        else:
+            out[verdict].append(f"{tag} ({why})")
+    for k, v in out.items():
+        for t in v:
+            print(f"hand --pin {stem}: {k}: {t}")
+    return out
+
+
 def _bought_since(state: dict, fname: str, name: str, since: float) -> str | None:
     """A purchase of `name` (or of `F` for a banked twin `F_v`) for the unit `fname`
     translates, made after `since`: the archived `<key>_<name>.rs` path, else None."""
@@ -8835,7 +8930,10 @@ def _bought_since(state: dict, fname: str, name: str, since: float) -> str | Non
         for n in names:
             for body in run.glob(f"*_{n}.rs"):
                 # `<cache key>_<name>.rs`: the key is digits, so `Foo_Name.rs` is not Name's.
-                if re.fullmatch(rf"\d+_{re.escape(n)}\.rs", body.name) and body.stat().st_mtime > since:
+                if (
+                    re.fullmatch(rf"\d+_{re.escape(n)}\.rs", body.name)
+                    and body.stat().st_mtime > since
+                ):
                     return str(body.relative_to(REPO)) if body.is_relative_to(REPO) else str(body)
     return None
 
@@ -9066,12 +9164,21 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
             stale.append(f"{h['file']}:{h['name']}")
         # A bank from before c_sha existed has no hash to compare, so it was applied blind:
         # storport's October PortSendReportLuns went back over the body bought for upstream
-        # 0375a3de742's new four-argument signature. A translate only buys a body whose C
-        # changed, so a purchase NEWER than the bank is the evidence it cannot record.
+        # 0375a3de742's new four-argument signature. Git history settles most of them (and the
+        # proven ones are pinned on the spot); for the rest a purchase NEWER than the bank is
+        # the only evidence. A purchase alone is not proof: cicero's banks were re-bought by
+        # cppapp re-renders with no C change, which is why the history check comes first.
         elif not h.get("c_sha") and not h.get("added") and h["name"] != "*":
-            bought = _bought_since(state, h["file"], h["name"], entry.stat().st_mtime)
-            if bought:
-                stale.append(f"{h['file']}:{h['name']} (bought since: {bought})")
+            verdict, why = _legacy_verdict(state, entry, h)
+            if verdict == "pinned":
+                h["c_sha"] = why
+                entry.write_text(json.dumps(h, indent=1))
+            elif verdict == "stale":
+                stale.append(f"{h['file']}:{h['name']} ({why})")
+            else:
+                bought = _bought_since(state, h["file"], h["name"], entry.stat().st_mtime)
+                if bought:
+                    stale.append(f"{h['file']}:{h['name']} (bought since: {bought}; {why})")
     if stale:
         raise PortError(
             f"hand: {len(stale)} bank(s) were written against C that has since changed: "
@@ -9890,6 +9997,8 @@ def _main(args) -> int:
         elif args.port_stage == "hand":
             if args.apply:
                 apply_hand(args.stem)
+            elif args.pin:
+                pin_legacy_hand(args.stem)
             else:
                 stage_hand(args.stem, args.functions, drop=args.drop)
         elif args.port_stage == "integrate":
@@ -9993,6 +10102,11 @@ def add_parser(sub) -> None:
     )
     q.add_argument("--drop", action="store_true", help="forget these banked functions")
     q.add_argument("--apply", action="store_true", help="re-apply every banked function")
+    q.add_argument(
+        "--pin",
+        action="store_true",
+        help="record c_sha on banks that predate it, where git proves their C is unchanged",
+    )
     q = stages.add_parser(
         "headers",
         help="translate the header inline functions the crate calls, through a TU that "

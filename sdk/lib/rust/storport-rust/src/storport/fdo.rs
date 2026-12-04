@@ -1021,7 +1021,7 @@ unsafe extern "C" fn PortFdoQueryBusRelations(
     DeviceRelations = ExAllocatePoolWithTag(
         (PagedPool),
         (core::mem::offset_of!(DEVICE_RELATIONS, Objects)
-            + (PdoCount as usize) * core::mem::size_of::<_DEVICE_OBJECT>()) as SIZE_T,
+            + (PdoCount as usize) * core::mem::size_of::<PDEVICE_OBJECT>()) as SIZE_T, // Objects[PdoCount]: pointer slots
         (TAG_DEVICE_RELATION) as ULONG,
     ) as PDEVICE_RELATIONS;
     if DeviceRelations.is_null()
