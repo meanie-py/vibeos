@@ -21,7 +21,9 @@ def test_nested_cli_replaces_only_its_owned_import_prefix(tmp_path):
 
     def invoke(root, incoming):
         proc = subprocess.run(
-            ["bash", str(root / "vibeos-cli"), "check-tooling"],
+            # Any command the wrapper still hands to Python; a natively routed one would
+            # never run the probe (check-tooling was this test's command until it moved).
+            ["bash", str(root / "vibeos-cli"), "smoke"],
             env=incoming,
             capture_output=True,
             text=True,

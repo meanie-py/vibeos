@@ -47,7 +47,7 @@ fn arch_build(arch: &str) -> Result<Value> {
 /// The Python the CLI itself would run under: VIBEOS_PYTHON, this checkout's venv, the
 /// main checkout's venv, then python3 (the `vibeos-cli` wrapper's order, minus its
 /// any-sibling fallback, which a controller must not resolve to).
-fn python(repo: &Path, env: &Environment) -> String {
+pub(crate) fn python(repo: &Path, env: &Environment) -> String {
     if let Some(p) = env.get("VIBEOS_PYTHON").filter(|p| !p.is_empty()) {
         return p.clone();
     }

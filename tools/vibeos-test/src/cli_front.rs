@@ -29,6 +29,7 @@ pub const NATIVE: &[&str] = &[
     "farm-report",
     "health",
     "conformance",
+    "check-tooling",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -1375,6 +1376,69 @@ fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     Ok(0)
 }
 
+/// Kinds that claim their disk budget inside the command, once it actually runs
+/// (`diskspace.DEFERRED`): a build the CPU broker never admits is never billed.
+const DISK_DEFERRED: [&str; 1] = ["build"];
+
+/// `/etc/vibeos/disk-backing-mounts`: host volumes backing our filesystem that `df /`
+/// cannot see (diskspace.rs `backing_mounts`).
+const DISK_BACKING_FILE: &str = "/etc/vibeos/disk-backing-mounts";
+
+/// The disk admission `cmd` needs before it runs: None, a fail-fast check, or a held lease.
+fn disk_admission(
+    repo: &Path,
+    env: &Environment,
+    cmd: &str,
+) -> Result<Option<vibeos_build::diskspace::Lease>> {
+    use vibeos_build::diskspace;
+    let deferred = DISK_DEFERRED.contains(&cmd);
+    if !deferred && !diskspace::REQUESTS.iter().any(|(k, _)| *k == cmd) {
+        return Ok(None);
+    }
+    let classify = |e: Error| match e.kind {
+        Some(_) => e,
+        None => e.with_kind("admission"),
+    };
+    let root = hostlock_dir(env).join("disk");
+    let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
+        .map_err(classify)?;
+    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
+    if deferred {
+        diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
+        return Ok(None);
+    }
+    let wait = match env.get("VIBEOS_DISK_WAIT_SECONDS") {
+        None => 1800.0,
+        Some(raw) => raw
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|w| !w.is_nan())
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "VIBEOS_DISK_WAIT_SECONDS={} is not a number",
+                    py_repr(raw)
+                ))
+            })?
+            .max(0.0),
+    };
+    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+        println!("{m}");
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+    })
+    .map_err(classify)?;
+    Ok(Some(lease))
+}
+
+/// Python's `repr()` of a str, for messages that quote an environment value as Python did.
+fn py_repr(s: &str) -> String {
+    if s.contains('\'') && !s.contains('"') {
+        format!("\"{s}\"")
+    } else {
+        format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+    }
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1410,7 +1474,19 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
             }
         }
     };
+    // Disk admission, as `__main__._dispatch`: a DEFERRED kind (build) only fails fast
+    // here and claims its budget once the CPU broker admits it; a REQUESTS kind holds its
+    // reservation for the whole command. Any refusal is this one stdout line and exit 2,
+    // which the conductor classifies as infrastructure, never a source regression.
+    let _reservation = match disk_admission(repo, &env, cmd) {
+        Ok(lease) => lease,
+        Err(e) => {
+            println!("DISK_ADMISSION_FAIL: {}", e.message);
+            return Ok(2);
+        }
+    };
     match cmd {
+        "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
@@ -1578,16 +1654,46 @@ mod tests {
     /// The native door has no disk admission yet. A command that reserves disk
     /// (diskspace REQUESTS, or the DEFERRED `build`) must not be routed here until it does.
     #[test]
-    fn no_native_command_needs_disk_admission_yet() {
-        for cmd in NATIVE {
-            assert!(
-                !vibeos_build::diskspace::REQUESTS
-                    .iter()
-                    .any(|(k, _)| k == cmd)
-                    && *cmd != "build",
-                "{cmd} needs disk admission, which the native door does not take yet"
-            );
-        }
+    fn the_door_admits_exactly_what_the_python_door_admits() {
+        // diskspace.py takes REQUESTS from diskspace.rs and DEFERRED is `{"build"}`.
+        let py = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/qemu/cli/diskspace.py"),
+        )
+        .unwrap();
+        assert!(
+            py.contains("DEFERRED = frozenset({\"build\"})"),
+            "diskspace.DEFERRED moved"
+        );
+        assert!(py.contains("native.call(\"disk_requests\", {})"));
+        assert_eq!(DISK_DEFERRED, ["build"]);
+    }
+
+    #[test]
+    fn a_full_disk_refuses_a_requests_kind_with_the_classified_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = Environment::new();
+        env.insert(
+            "VIBEOS_HOSTLOCK_DIR".into(),
+            dir.path().display().to_string(),
+        );
+        // a headroom floor no real volume can meet
+        fs::create_dir_all(dir.path().join("disk")).unwrap();
+        let mut policy = vibeos_build::diskspace::policy(&dir.path().join("disk"), true).unwrap();
+        policy["min_free_gib"] = json!(1u64 << 30);
+        fs::write(dir.path().join("disk/policy.json"), policy.to_string()).unwrap();
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let refused = disk_admission(&repo, &env, "check-tooling");
+        let error = refused.err().expect("refused");
+        assert_eq!(
+            error.kind.as_deref(),
+            Some("admission"),
+            "{}",
+            error.message
+        );
+        // and a command outside REQUESTS/DEFERRED is never admitted at all
+        assert!(disk_admission(&repo, &env, "health").unwrap().is_none());
+        assert_eq!(py_repr("x y"), "'x y'");
+        assert_eq!(py_repr("it's"), "\"it's\"");
     }
 
     #[test]

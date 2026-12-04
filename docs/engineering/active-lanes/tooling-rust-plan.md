@@ -316,8 +316,21 @@ reserved `vibeos-cli: exit=N` last line.
   its UNLOCKED set to `maintenance.py`'s. Retention's interlock check is still satisfied,
   because the protocol is unchanged and the Python `__main__` still declares it. Before
   the Python door is retired, retention must learn to read the native declaration.
-- Disk admission is NOT in the door yet. A test refuses to route any command in
-  diskspace `REQUESTS` (build, check-tooling, gate, land) until it is.
+- The door now takes disk admission, as `__main__._dispatch` does. `build` (DEFERRED)
+  only gets the fail-fast `refuse_if_hopeless`. A `REQUESTS` kind holds a lease for the
+  whole command (`diskspace.rs` `reserve`/`claim_lease`), and the file protocol is the
+  same as Python's: `admission.lock`, then a flocked `lease-<hex>.json` (version, pid,
+  kind, worktree, reservations), unlinked on drop. Contention waits
+  VIBEOS_DISK_WAIT_SECONDS (default 1800), polling every 15s; any refusal prints
+  `DISK_ADMISSION_FAIL:` and exits 2. Interop was checked both ways on a fixture
+  hostlock dir. A Python-held lease made the native door refuse with contention, and a
+  native-held lease made a Python `_claim` raise ContentionError.
+- `check-tooling` is ninth (`cli_tooling.rs`). The planner and runner were already
+  native. The two callbacks that describe the interpreter under test (runtime identity,
+  vibeos-lint provisioning) run in that interpreter, and the interpreter is picked by the
+  wrapper's full `pick_python` order. Its receipt cache keys are therefore Python's: a
+  native run's 13 receipts were all reused by a Python run, and vice versa. Apart from
+  executed/reused, the summary.json fields matched.
 - `farm-report` is sixth, and the first locked command. `cli_controller.rs` is a native
   `run_controller` + `Bindings`: request options (config, arch cfgs, python), the
   print/stage/log/get_run/set_run/finalize/command/env/create_run_dir/ledger_append
@@ -344,6 +357,8 @@ reserved `vibeos-cli: exit=N` last line.
   it; see the commit for the outcome. The comparison found a leak both doors shared: a
   refused round left an empty INCOMPLETE run dir. The sweep's dir is now made only after
   the refusals.
+- Next: `gate` and `land` (also REQUESTS kinds, so admission is ready for them), then
+  `build`, which claims its budget inside the command.
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
@@ -360,11 +375,9 @@ reserved `vibeos-cli: exit=N` last line.
     `qemu/ps`, which the listing actually used, never did.
   - `VIBEOS_QEMU_LOCK_DIR` is honoured, as killvm already did; `qemu/ps` hardcoded the dir.
   `qemu/ps` itself stays for direct callers.
-- Still on Python: the maintenance activity lock and disk admission. A locked command
-  can't move until the door takes those natively, along with the retention interlock
-  noted above.
+- Still on Python: the retention interlock noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health` and `conformance.conformance`). Delete them when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health`, `conformance.conformance` and `tooling.check_tooling`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and
