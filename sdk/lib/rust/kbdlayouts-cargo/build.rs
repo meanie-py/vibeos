@@ -36,7 +36,18 @@ fn main() {
     let rc_flags: &[&str] = &[];
     let rc_defines: &[&str] = &["WINVER=0x502", "_WIN32_WINNT=0x502"];
     for layout in layouts {
-        Linker::new(target_json)
+        // kbdjpn/kbdkor carry jpnkor.c's table switcher, which reads the registry (cmake's
+        // `add_importlibs(... ntdll)` for those two); every other layout imports nothing.
+        let imports: &[(&str, &str, &str)] = if layout == "kbdjpn" || layout == "kbdkor" {
+            &[("dll/ntdll/def/ntdll.spec", "ntdll.dll", "ntdll")]
+        } else {
+            &[]
+        };
+        let mut linker = Linker::new(target_json);
+        for (spec, dll, name) in imports {
+            linker = linker.import_lib(spec, dll, name);
+        }
+        linker
             .for_bin(layout)
             .rust_staticlib("kbdlayouts-rust")
             .rc(

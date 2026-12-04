@@ -441,62 +441,80 @@ unsafe fn DumpKbdLayout(pKbdTbl: PKBDTABLES) {
     DbgPrint(b"}\n\0".as_ptr() as *const i8);
 }
 
+/// Upstream 3d4a8069433: the layout file is read as data (crate::kbdimage), never executed.
+/// `offTable` comes from user32: LOWORD is the RVA of the KBDTABLES, HIWORD that of the
+/// KBDNLSTABLES (0 if none); both must lie entirely within the file's .data section.
 unsafe fn UserLoadKbdDll(
-    pwszLayoutPath: *mut WCHAR,
+    hKernelFile: HANDLE,
+    offTable: ULONG,
     phModule: *mut HANDLE,
-    pKbdTables: *mut PKBDTABLES,
+    pcbImage: PULONG,
+    ppKbdTables: *mut PKBDTABLES,
+    ppKbdNlsTables: *mut PKBDNLSTABLES,
 ) -> BOOL {
-    let pfnKbdLayerDescriptor: PFN_KBDLAYERDESCRIPTOR;
+    use crate::kbdimage::{KbdIsRangeInData, KbdLoadImage, KbdRebaseTables, KbdUnloadImage, KBDIMAGE_INFO};
+    let wMainOffset = (offTable & 0xFFFF) as usize;
+    let wNlsOffset = (offTable >> 16) as usize;
+    let mut cbImage: ULONG = 0;
+    let mut info = KBDIMAGE_INFO::default();
+
+    *phModule = core::ptr::null_mut();
+    *ppKbdTables = core::ptr::null_mut();
+    *ppKbdNlsTables = core::ptr::null_mut();
+
+    if wMainOffset == 0 {
+        return 0;
+    }
 
     /* Load keyboard layout DLL */
-    *phModule = EngLoadImage(pwszLayoutPath);
-    if (*phModule).is_null() {
+    let hModule = KbdLoadImage(hKernelFile, &mut cbImage, &mut info);
+    if hModule.is_null() {
         return 0;
     }
 
-    /* Find KbdLayerDescriptor function and get layout tables */
-    let pfn = EngFindImageProcAddress(*phModule, b"KbdLayerDescriptor\0".as_ptr() as *mut _);
-    pfnKbdLayerDescriptor = core::mem::transmute::<_, PFN_KBDLAYERDESCRIPTOR>(pfn);
-
-    if let Some(pfn) = pfnKbdLayerDescriptor {
-        *pKbdTables = pfn() as PKBDTABLES;
-    }
-
-    if pfnKbdLayerDescriptor.is_none() || (*pKbdTables).is_null() {
-        EngUnloadImage(*phModule);
+    /* offTable comes from user mode: the tables must lie entirely within the .data section */
+    if !KbdIsRangeInData(&info, wMainOffset, core::mem::size_of::<KBDTABLES>())
+        || (wNlsOffset != 0 && !KbdIsRangeInData(&info, wNlsOffset, core::mem::size_of::<KBDNLSTABLES>()))
+    {
+        ERR!(
+            "Table offset out of range: offTable 0x%08X, .data 0x%08lX+0x%08lX\n",
+            offTable,
+            info.offData,
+            info.cbData,
+        );
+        KbdUnloadImage(hModule);
         return 0;
     }
 
+    /* The buffer holds the .data section only: convert the RVAs to the offsets in the buffer */
+    let pbImage = hModule as *mut u8;
+    let pKbdTables = pbImage.add(wMainOffset - info.offData as usize) as PKBDTABLES;
+    let pKbdNlsTables = if wNlsOffset != 0 {
+        pbImage.add(wNlsOffset - info.offData as usize) as PKBDNLSTABLES
+    } else {
+        core::ptr::null_mut()
+    };
+
+    // The C wraps this in _SEH2_TRY; see kbdimage.rs for why nothing here can fault.
+    /* Adjust the pointers inside the tables using RVA (instead of the base relocations),
+       and validate their targets */
+    if !KbdRebaseTables(pbImage, &info, pKbdTables, pKbdNlsTables) {
+        ERR!("Invalid pointer in the layout tables\n");
+        KbdUnloadImage(hModule);
+        return 0;
+    }
+
+    *phModule = hModule;
+    *pcbImage = cbImage;
+    *ppKbdTables = pKbdTables;
+    *ppKbdNlsTables = pKbdNlsTables;
     1
 }
 
-unsafe fn UserLoadKbdFile(pwszKLID: PUNICODE_STRING) -> PKBDFILE {
+unsafe fn UserLoadKbdFile(hKernelFile: HANDLE, offTable: ULONG, pustrKLID: PUNICODE_STRING) -> PKBDFILE {
     let mut pRet: PKBDFILE = core::ptr::null_mut();
-    let Status: NTSTATUS;
-    let mut cbSize: ULONG;
-    let mut hKey: HKEY = core::ptr::null_mut();
 
-    let mut wszLayoutPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
-    {
-        let init = b"\\SystemRoot\\System32\\";
-        let s: &[u16] = &[
-            0x5C, 0x53, 0x79, 0x73, 0x74, 0x65, 0x6D, 0x52, 0x6F, 0x6F, 0x74,
-            0x5C, 0x53, 0x79, 0x73, 0x74, 0x65, 0x6D, 0x33, 0x32, 0x5C,
-        ];
-        let _ = init;
-        for (i, &c) in s.iter().enumerate() {
-            wszLayoutPath[i] = c;
-        }
-    }
-
-    let mut wszLayoutRegKey: [WCHAR; 256] = [0; 256];
-    {
-        let s = "\\REGISTRY\\Machine\\SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\";
-        for (i, c) in s.encode_utf16().enumerate() {
-            wszLayoutRegKey[i] = c;
-        }
-    }
-
+    /* Create keyboard layout file object */
     let pkf: PKBDFILE = UserCreateObject(
         gHandleTable,
         core::ptr::null_mut(),
@@ -505,93 +523,71 @@ unsafe fn UserLoadKbdFile(pwszKLID: PUNICODE_STRING) -> PKBDFILE {
         TYPE_KBDFILE,
         core::mem::size_of::<KBDFILE>() as _,
     ) as PKBDFILE;
-
     if pkf.is_null() {
         ERR!("Failed to create object!\n");
         return core::ptr::null_mut();
     }
 
+    /* Set keyboard layout name */
     swprintf(
         (*pkf).awchKF.as_mut_ptr(),
         w!("%wZ").as_ptr() as *const u16 as *const _,
-        pwszKLID,
+        pustrKLID,
     );
 
-    'cleanup: {
-        RtlStringCbCatW(
-            wszLayoutRegKey.as_mut_ptr(),
-            core::mem::size_of::<[WCHAR; 256]>(),
-            (*pkf).awchKF.as_mut_ptr(),
-        );
-
-        Status = RegOpenKey(wszLayoutRegKey.as_mut_ptr(), &mut hKey);
-        if !NT_SUCCESS(Status) {
-            ERR!(
-                "Failed to open keyboard layouts registry key %ws (%lx)\n",
-                wszLayoutRegKey.as_ptr(),
-                Status,
-            );
-            break 'cleanup;
-        }
-
-        cbSize = (core::mem::size_of::<[WCHAR; MAX_PATH as usize]>()
-            - (wcslen(wszLayoutPath.as_ptr()) as usize) * core::mem::size_of::<WCHAR>())
-            as ULONG;
-
-        let Status2 = RegQueryValue(
-            hKey,
-            w!("Layout File").as_ptr() as *const u16 as *const _,
-            REG_SZ,
-            wszLayoutPath.as_mut_ptr().add(wcslen(wszLayoutPath.as_ptr()) as usize) as *mut _,
-            &mut cbSize,
-        );
-
-        if !NT_SUCCESS(Status2) {
-            ERR!(
-                "Can't get layout filename for %wZ (%lx)\n",
-                pwszKLID,
-                Status2,
-            );
-            break 'cleanup;
-        }
-
-        if UserLoadKbdDll(
-            wszLayoutPath.as_mut_ptr(),
-            core::ptr::addr_of_mut!((*pkf).hBase),
-            core::ptr::addr_of_mut!((*pkf).pKbdTbl),
-        ) == 0
-        {
-            ERR!(
-                "Failed to load %ws dll!\n",
-                wszLayoutPath.as_ptr(),
-            );
-            break 'cleanup;
-        }
-
+    /* Load keyboard file now */
+    if UserLoadKbdDll(
+        hKernelFile,
+        offTable,
+        core::ptr::addr_of_mut!((*pkf).hBase),
+        core::ptr::addr_of_mut!((*pkf).Size),
+        core::ptr::addr_of_mut!((*pkf).pKbdTbl),
+        core::ptr::addr_of_mut!((*pkf).pKbdNlsTbl),
+    ) == 0
+    {
+        ERR!("Failed to load layout file!\n");
+    } else {
+        /* Update next field */
         (*pkf).pkfNext = gpkfList;
         gpkfList = pkf;
 
+        /* Return keyboard file */
         pRet = pkf;
     }
 
-    if !hKey.is_null() {
-        ZwClose(hKey as *mut c_void);
-    }
-    if !pkf.is_null() {
-        UserDereferenceObject(pkf as *mut _);
-    }
+    UserDereferenceObject(pkf as *mut _); // we dont need ptr anymore
     if pRet.is_null() {
-        if !pkf.is_null() {
-            UserDeleteObject(UserHMGetHandle(pkf as *mut _), TYPE_KBDFILE);
-        }
+        /* If we have failed, destroy the created object */
+        UserDeleteObject(UserHMGetHandle(pkf), TYPE_KBDFILE);
     }
-
     pRet
 }
 
-unsafe fn co_UserLoadKbdLayout(pustrKLID: PUNICODE_STRING, hKL: HKL) -> PKL {
+unsafe fn co_UserLoadKbdLayout(hKernelFile: HANDLE, offTable: ULONG, pustrKLID: PUNICODE_STRING, hKL: HKL) -> PKL {
     let mut lCid: LCID = 0;
     let mut cs: CHARSETINFO = core::mem::zeroed();
+
+    if hKernelFile.is_null() || offTable == 0 {
+        ERR!("hKernelFile %p, offTable 0x%08X\n", hKernelFile, offTable);
+        return core::ptr::null_mut();
+    }
+
+    // Retrieve the language identifier.
+    // NOTE: Do this before creating any object, so that a failure here leaks nothing.
+    if !NT_SUCCESS(RtlUnicodeStringToInteger(
+        pustrKLID as *mut _UNICODE_STRING as *mut _,
+        16,
+        &mut lCid as *mut LCID as *mut u32,
+    )) {
+        ERR!("RtlUnicodeStringToInteger failed for '%wZ'\n", pustrKLID);
+        return core::ptr::null_mut();
+    }
+
+    TRACE!(
+        b"Language Identifiers %wZ LCID 0x%x\n\0".as_ptr() as *const core::ffi::c_char,
+        pustrKLID,
+        lCid,
+    );
 
     /* Create keyboard layout object */
     let pKl = UserCreateObject(
@@ -608,34 +604,18 @@ unsafe fn co_UserLoadKbdLayout(pustrKLID: PUNICODE_STRING, hKL: HKL) -> PKL {
     }
 
     (*pKl).hkl = hKL;
-    (*pKl).spkf = UserLoadKbdFile(pustrKLID);
+    (*pKl).spkf = UserLoadKbdFile(hKernelFile, offTable, pustrKLID);
 
     /* Dereference keyboard layout */
     UserDereferenceObject(pKl as _);
 
     /* If we failed, remove KL object */
     if (*pKl).spkf.is_null() {
-        ERR!("UserLoadKbdFile failed!\n", pustrKLID);
+        ERR!("UserLoadKbdFile(%wZ) failed!\n", pustrKLID);
         UserDeleteObject(UserHMGetHandle(pKl), TYPE_KBDLAYOUT);
         return core::ptr::null_mut();
     }
 
-    // Up to Language Identifiers..
-    if !NT_SUCCESS(RtlUnicodeStringToInteger(
-        pustrKLID as *mut _UNICODE_STRING as *mut _,
-        16,
-        &mut lCid as *mut LCID as *mut u32,
-    )) {
-        ERR!("RtlUnicodeStringToInteger failed\n", pustrKLID);
-        UserDeleteObject(UserHMGetHandle(pKl), TYPE_KBDLAYOUT);
-        return core::ptr::null_mut();
-    }
-
-    TRACE!(
-        b"Language Identifiers LCID 0x%x\n\0".as_ptr() as *const core::ffi::c_char,
-        pustrKLID,
-        lCid,
-    );
     if co_IntGetCharsetInfo(lCid, &mut cs) != 0 {
         (*pKl).iBaseCharset = cs.ciCharset;
         (*pKl).dwFontSigs = cs.fs.fsCsb[0];
@@ -676,13 +656,14 @@ unsafe fn UnloadKbdFile(pkf: PKBDFILE) {
         *ppkfLink = (*pkf).pkfNext;
     }
 
-    EngUnloadImage((*pkf).hBase);
+    crate::kbdimage::KbdUnloadImage((*pkf).hBase);
     UserDeleteObject(UserHMGetHandle(pkf), TYPE_KBDFILE);
 }
 
 unsafe fn UserUnloadKbl(pKl: PKL) -> BOOL {
     if pKl == gspklBaseLayout {
-        if (*pKl).pklNext == (*pKl).pklPrev {
+        // Upstream: the ring holds only this layout. (Next == Prev is also true of a ring of TWO.)
+        if (*pKl).pklNext == pKl {
             return 0;
         }
 
@@ -817,7 +798,9 @@ unsafe extern "system" fn IntImmActivateLayout(pti: PTHREADINFO, pKL: PKL) {
         );
         UserDerefObjectCo(pImeWnd as PVOID);
     } else {
-        (*pti).hklPrev = (*(*pti).KeyboardLayout).hkl;
+        if !(*pti).KeyboardLayout.is_null() {
+            (*pti).hklPrev = (*(*pti).KeyboardLayout).hkl;
+        }
 
         if !(*pti).spDefaultImc.is_null() {
             (*(*pti).pClientInfo).CI_flags |= CI_IMMACTIVATE as ULONG_PTR;
@@ -1096,16 +1079,15 @@ unsafe fn co_UserImmLoadLayout_impl(hKL: HKL) -> PIMEINFOEX {
 #[no_mangle]
 pub unsafe extern "system" fn co_IntLoadKeyboardLayoutEx(
     pWinSta: PWINSTATION_OBJECT,
-    hSafeFile: HANDLE,
+    hKernelFile: HANDLE,
     hOldKL: HKL,
+    offTable: ULONG,
     puszSafeKLID: PUNICODE_STRING,
     hNewKL: HKL,
     Flags: UINT,
 ) -> HKL {
     let pOldKL: PKL;
     let pNewKL: PKL;
-
-    let _ = hSafeFile;
 
     if hNewKL.is_null() || ((*pWinSta).Flags & WSS_NOIO) != 0 {
         return core::ptr::null_mut();
@@ -1120,7 +1102,7 @@ pub unsafe extern "system" fn co_IntLoadKeyboardLayoutEx(
 
     pNewKL = UserHklToKbl(hNewKL);
     if pNewKL.is_null() {
-        let pNewKL = co_UserLoadKbdLayout(puszSafeKLID, hNewKL);
+        let pNewKL = co_UserLoadKbdLayout(hKernelFile, offTable, puszSafeKLID, hNewKL);
         if pNewKL.is_null() {
             return core::ptr::null_mut();
         }
@@ -1187,32 +1169,144 @@ unsafe extern "C" fn IntVerifyKeyboardFileHandle(hFile: HANDLE) -> HANDLE {
     IntVerifyKeyboardFileHandleImpl(hFile)
 }
 
-unsafe fn IntVerifyKeyboardFileHandleImpl(hFile: HANDLE) -> HANDLE {
-    let mut FileObject: PFILE_OBJECT = core::ptr::null_mut();
-    let Status: NTSTATUS;
+/// The canonical name of a file or directory: OBJECT_NAME_INFORMATION and room for its buffer.
+#[repr(C)]
+struct KBDFILE_NAME {
+    Info: OBJECT_NAME_INFORMATION,
+    Buffer: [WCHAR; MAX_PATH as usize],
+}
 
-    if hFile == INVALID_HANDLE_VALUE as HANDLE {
+unsafe fn IntQueryHandleName(hObject: HANDLE, pName: *mut KBDFILE_NAME) -> NTSTATUS {
+    let mut cbReturned: ULONG = 0;
+    ntkrnl_sys::ddk::ZwQueryObject(
+        hObject as _,
+        ntkrnl_sys::ddk::_OBJECT_INFORMATION_CLASS_ObjectNameInformation,
+        pName as PVOID,
+        core::mem::size_of::<KBDFILE_NAME>() as ULONG,
+        &mut cbReturned,
+    )
+}
+
+/// Whether `pustrParent` names the directory `pustrDir`, both canonicalized by the object
+/// manager (so `\SystemRoot\system32` matches `\Device\Harddisk0\Partition1\ReactOS\System32`).
+unsafe fn IntEqualDir(pustrParent: PUNICODE_STRING, pustrDir: PUNICODE_STRING) -> bool {
+    let mut ObjectAttributes: ntkrnl_sys::ddk::OBJECT_ATTRIBUTES = core::mem::zeroed();
+    let mut IoStatusBlock: ntkrnl_sys::ddk::IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut hDir: ntkrnl_sys::ddk::HANDLE = core::ptr::null_mut();
+    let mut Name: KBDFILE_NAME = core::mem::zeroed();
+
+    /* Get the canonical name of the directory */
+    ObjectAttributes.Length = core::mem::size_of::<ntkrnl_sys::ddk::OBJECT_ATTRIBUTES>() as ULONG;
+    ObjectAttributes.ObjectName = pustrDir as _;
+    ObjectAttributes.Attributes = (OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE) as ULONG;
+    let Status = ntkrnl_sys::ddk::ZwOpenFile(
+        &mut hDir,
+        (FILE_LIST_DIRECTORY | SYNCHRONIZE) as ULONG,
+        &mut ObjectAttributes,
+        &mut IoStatusBlock,
+        (FILE_SHARE_READ | FILE_SHARE_WRITE) as ULONG,
+        (FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT) as ULONG,
+    );
+    if !NT_SUCCESS(Status) {
+        ERR!("ZwOpenFile(%wZ) failed, Status 0x%08lx\n", pustrDir, Status);
+        return false;
+    }
+
+    let Status = IntQueryHandleName(hDir as HANDLE, &mut Name);
+    ZwClose(hDir as _);
+    if !NT_SUCCESS(Status) {
+        ERR!("IntQueryHandleName(%p) failed, Status 0x%08lx\n", hDir, Status);
+        return false;
+    }
+
+    ntkrnl_sys::ddk::RtlEqualUnicodeString(pustrParent as _, &mut Name.Info.Name as *mut _ as _, 1) != 0
+}
+
+/// Upstream 3d4a8069433: accepts the user-mode handle only if it is an opened, synchronous file
+/// in `\SystemRoot\system32`, and returns a NEW kernel handle to the same file object, which the
+/// caller must close and use for all further I/O: the user handle can be closed and reused by
+/// another thread right after the check. The caller's own handle is never closed here (user32
+/// owns and closes it). The old version returned the user handle itself, unchecked.
+unsafe fn IntVerifyKeyboardFileHandleImpl(hFile: HANDLE) -> HANDLE {
+    let mut ustrDirBuf: [u16; 21] = [0; 21];
+    for (i, c) in "\\SystemRoot\\system32".encode_utf16().enumerate() {
+        ustrDirBuf[i] = c;
+    }
+    let mut ustrDir: _UNICODE_STRING = core::mem::zeroed();
+    ustrDir.Length = (20 * core::mem::size_of::<WCHAR>()) as USHORT;
+    ustrDir.MaximumLength = (21 * core::mem::size_of::<WCHAR>()) as USHORT;
+    ustrDir.Buffer = ustrDirBuf.as_mut_ptr();
+    let mut Name: KBDFILE_NAME = core::mem::zeroed();
+    let mut pFileObject: PFILE_OBJECT = core::ptr::null_mut();
+    let mut hKernelFile: HANDLE = core::ptr::null_mut();
+
+    if hFile.is_null() {
         return core::ptr::null_mut();
     }
 
-    Status = ObReferenceObjectByHandle(
-        hFile,
+    /* Resolve the user handle exactly once and pin the file object */
+    let Status = ObReferenceObjectByHandle(
+        hFile as _,
         FILE_READ_DATA,
-        core::ptr::null_mut(),
-        1i32 as i8,
-        core::ptr::addr_of_mut!(FileObject) as *mut PVOID,
+        *IoFileObjectType as _,
+        1i32 as i8, // UserMode
+        core::ptr::addr_of_mut!(pFileObject) as *mut PVOID as _,
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
-        DbgPrint(b"0x%08X\n\0".as_ptr() as *const i8, Status);
+        ERR!("ObReferenceObjectByHandle(%p) failed, Status 0x%08lx\n", hFile, Status);
         return core::ptr::null_mut();
     }
 
-    if !FileObject.is_null() {
-        ObDereferenceObject(FileObject as PVOID);
+    if ((*pFileObject).Flags & FO_SYNCHRONOUS_IO as ULONG) == 0 {
+        ERR!("Not a synchronous file: %p\n", hFile);
+        ObDereferenceObject(pFileObject as PVOID);
+        return core::ptr::null_mut();
     }
 
-    hFile
+    /* Duplicate the handle for kernel-mode, which user mode cannot close or swap */
+    let Status = ntkrnl_sys::ddk::ObOpenObjectByPointer(
+        pFileObject as PVOID as _,
+        OBJ_KERNEL_HANDLE as ULONG,
+        core::ptr::null_mut(),
+        (FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE) as ULONG,
+        *IoFileObjectType as _,
+        0, // KernelMode
+        core::ptr::addr_of_mut!(hKernelFile) as _,
+    );
+    ObDereferenceObject(pFileObject as PVOID);
+    if !NT_SUCCESS(Status) {
+        ERR!("ObOpenObjectByPointer(%p) failed, Status 0x%08lx\n", hFile, Status);
+        return core::ptr::null_mut();
+    }
+
+    'failure: {
+        /* Get the canonical name of the file */
+        let Status = IntQueryHandleName(hKernelFile, &mut Name);
+        if !NT_SUCCESS(Status) {
+            ERR!("IntQueryHandleName(%p) failed, Status 0x%08lx\n", hFile, Status);
+            break 'failure;
+        }
+
+        /* Strip the filename of the file */
+        let mut ustrParent = Name.Info.Name;
+        while ustrParent.Length > 0 {
+            ustrParent.Length -= core::mem::size_of::<WCHAR>() as USHORT;
+            if *ustrParent.Buffer.add(ustrParent.Length as usize / core::mem::size_of::<WCHAR>()) == b'\\' as u16 {
+                break;
+            }
+        }
+
+        if !IntEqualDir(&mut ustrParent as *mut _ as PUNICODE_STRING, &mut ustrDir) {
+            ERR!("Not in system32: %wZ\n", &mut Name.Info.Name as *mut _);
+            break 'failure;
+        }
+
+        return hKernelFile; /* Success */
+    }
+
+    ZwClose(hKernelFile as _);
+    core::ptr::null_mut()
 }
 
 #[cfg(target_arch = "x86")]
@@ -1272,7 +1366,7 @@ pub unsafe extern "system" fn NtUserGetKeyboardLayoutList(
 
     'quit: {
         if nBuff > MAXULONG / core::mem::size_of::<HKL>() as ULONG {
-            SetLastNtError(ERROR_INVALID_PARAMETER as NTSTATUS);
+            EngSetLastError(ERROR_INVALID_PARAMETER); // upstream: a Win32 error, not an NTSTATUS
             break 'quit;
         }
 
@@ -1481,20 +1575,20 @@ pub unsafe extern "system" fn NtUserGetKeyboardLayoutName(
 pub unsafe extern "system" fn NtUserLoadKeyboardLayoutEx(
     hFile: HANDLE,
     offTable: DWORD,
-    pTables: PVOID,
+    pMulti: PKBDTABLE_MULTI_EX,
     hOldKL: HKL,
     puszKLID: PUNICODE_STRING,
     dwNewKL: DWORD,
     Flags: UINT,
 ) -> HKL {
-    let hRetKL: HKL;
+    let mut hRetKL: HKL = core::ptr::null_mut();
     let mut Buffer: [WCHAR; KL_NAMELENGTH as usize] = [0; KL_NAMELENGTH as usize];
     let mut uszSafeKLID: _UNICODE_STRING = core::mem::zeroed();
     let pWinSta: PWINSTATION_OBJECT;
-    let hSafeFile: HANDLE;
-
-    let _ = offTable;
-    let _ = pTables;
+    let mut hKernelFile: HANDLE = core::ptr::null_mut(); /* Local kernel handle duplicated from hFile */
+    let mut ahKernelAuxFile: [HANDLE; KBDTABLE_MULTI_MAX as usize] =
+        [core::ptr::null_mut(); KBDTABLE_MULTI_MAX as usize]; /* Ditto, for the aux files */
+    let mut multi: KBDTABLE_MULTI_EX = core::mem::zeroed();
 
     if (Flags
         & !(KLF_ACTIVATE
@@ -1599,24 +1693,84 @@ pub unsafe extern "system" fn NtUserLoadKeyboardLayoutEx(
             .add(copy_len / core::mem::size_of::<WCHAR>()) = 0;
     }
 
+    // The C reads *pMulti inside the same _SEH2_TRY as the KLID: a fault fails the call.
+    if !pMulti.is_null() {
+        let probe_status = SafeProbeForRead(
+            pMulti as *mut core::ffi::c_void,
+            core::mem::size_of::<KBDTABLE_MULTI_EX>(),
+            1,
+        );
+        if !NT_SUCCESS(probe_status) {
+            SetLastNtError(probe_status);
+            return core::ptr::null_mut();
+        }
+        if ntkrnl_sys::probe::safe_copy_raw(
+            core::ptr::addr_of_mut!(multi) as *mut core::ffi::c_void,
+            pMulti as *const core::ffi::c_void,
+            core::mem::size_of::<KBDTABLE_MULTI_EX>(),
+        )
+        .is_err()
+        {
+            SetLastNtError(ntkrnl_sys::probe::STATUS_ACCESS_VIOLATION as NTSTATUS);
+            return core::ptr::null_mut();
+        }
+    }
+
     UserEnterExclusive();
 
-    hSafeFile = if !hFile.is_null() {
-        IntVerifyKeyboardFileHandle(hFile)
-    } else {
-        core::ptr::null_mut()
-    };
-    pWinSta = IntGetProcessWindowStation(core::ptr::null_mut());
-    hRetKL = co_IntLoadKeyboardLayoutEx(
-        pWinSta,
-        hSafeFile,
-        hOldKL,
-        &mut uszSafeKLID,
-        dwNewKL as HKL,
-        Flags,
-    );
-    if !hSafeFile.is_null() {
-        ZwClose(hSafeFile);
+    'quit: {
+        /* Validate data */
+        if hFile.is_null() || offTable == 0 || multi.Multi.nTables > KBDTABLE_MULTI_MAX as UINT {
+            ERR!(
+                "hFile:%p, nTables:%u, offTable:0x%08X\n",
+                hFile,
+                multi.Multi.nTables,
+                offTable,
+            );
+            EngSetLastError(ERROR_INVALID_PARAMETER);
+            break 'quit;
+        }
+
+        /* Verify file handles. The handles passed in belong to user32, which closes them itself.
+         * We only work with (and close) our own kernel handles made by the verification. */
+        hKernelFile = IntVerifyKeyboardFileHandle(hFile);
+        if hKernelFile.is_null() {
+            break 'quit;
+        }
+        for iTable in 0..multi.Multi.nTables as usize {
+            /* nTables <= MAX is checked above */
+            let hAuxFile = multi.AuxEntries[iTable].hFile;
+            /* user32 tolerates a failed aux file by storing NULL */
+            if hAuxFile.is_null() {
+                continue;
+            }
+            ahKernelAuxFile[iTable] = IntVerifyKeyboardFileHandle(hAuxFile);
+            if ahKernelAuxFile[iTable].is_null() {
+                break 'quit;
+            }
+        }
+
+        /* Load it now */
+        pWinSta = IntGetProcessWindowStation(core::ptr::null_mut());
+        hRetKL = co_IntLoadKeyboardLayoutEx(
+            pWinSta,
+            hKernelFile,
+            hOldKL,
+            offTable,
+            &mut uszSafeKLID,
+            dwNewKL as usize as HKL,
+            Flags,
+        );
+    }
+
+    /* Close our kernel handles. Never use the (unvalidated) user-supplied nTables here. */
+    if !hKernelFile.is_null() {
+        ZwClose(hKernelFile);
+    }
+    for h in ahKernelAuxFile {
+        if !h.is_null() {
+            ZwClose(h);
+        }
     }
 
     UserLeave();

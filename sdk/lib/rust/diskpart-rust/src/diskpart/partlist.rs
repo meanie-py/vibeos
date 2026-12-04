@@ -2352,8 +2352,9 @@ unsafe extern "C" fn AddVolumeToList(
     );
     if NT_SUCCESS!(Status) {
         GetVolumeType(VolumeHandle, VolumeEntry);
+        // Size is the sum of the extents (GetVolumeExtents); a non-partition volume gets its
+        // file-system size from UpdateVolumeInfo when it is listed.
         GetVolumeExtents(VolumeHandle, VolumeEntry);
-        GetVolumeSize(VolumeHandle, VolumeEntry);
         NtClose(VolumeHandle);
     }
 
@@ -2387,6 +2388,7 @@ unsafe extern "C" fn AddVolumeToList(
         if !(*VolumeEntry).pszFilesystem.is_null() {
             wcscpy((*VolumeEntry).pszFilesystem, szFilesystem.as_ptr());
         }
+        (*VolumeEntry).VolumeStatus = VOLUME_STATUS_HEALTHY;
     } else {
         dwError = GetLastError();
         if dwError == ERROR_UNRECOGNIZED_VOLUME {
@@ -2402,6 +2404,10 @@ unsafe extern "C" fn AddVolumeToList(
             (*VolumeEntry).SectorsPerAllocationUnit = 1;
             (*VolumeEntry).BytesPerSector = 512;
             (*VolumeEntry).VolumeType = VOLUME_TYPE_PARTITION;
+            (*VolumeEntry).VolumeStatus = VOLUME_STATUS_HEALTHY;
+        } else if dwError == ERROR_NOT_READY {
+            (*VolumeEntry).VolumeStatus = VOLUME_STATUS_NO_MEDIA;
+            (*VolumeEntry).Size.QuadPart = 0;
         }
     }
 
@@ -2436,6 +2442,51 @@ unsafe extern "C" fn AddVolumeToList(
         &mut VolumeListHead,
         &mut (*VolumeEntry).ListEntry,
     );
+}
+
+unsafe fn InsertListAfter(ListEntry: PLIST_ENTRY, EntryToInsert: PLIST_ENTRY) {
+    (*EntryToInsert).Blink = ListEntry;
+    (*EntryToInsert).Flink = (*ListEntry).Flink;
+    (*(*ListEntry).Flink).Blink = EntryToInsert;
+    (*ListEntry).Flink = EntryToInsert;
+}
+
+/// Desired order: CDROM volumes, then partition volumes; then renumber from 0.
+unsafe fn SortVolumeList() {
+    if IsListEmpty(&mut VolumeListHead) {
+        return;
+    }
+
+    // Move CDROM volumes to the head of the list, keeping their relative order.
+    let mut LastInsertEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut Entry: PLIST_ENTRY = VolumeListHead.Flink;
+    while Entry != &mut VolumeListHead as PLIST_ENTRY {
+        let VolumeEntry: PVOLENTRY = CONTAINING_RECORD!(Entry, VOLENTRY, ListEntry);
+
+        if (*VolumeEntry).VolumeType == VOLUME_TYPE_CDROM {
+            let TempEntry = Entry;
+            Entry = (*Entry).Blink;
+
+            RemoveEntryList(TempEntry);
+            if LastInsertEntry.is_null() {
+                InsertHeadList(&mut VolumeListHead, TempEntry);
+            } else {
+                InsertListAfter(LastInsertEntry, TempEntry);
+            }
+            LastInsertEntry = TempEntry;
+        }
+
+        Entry = (*Entry).Flink;
+    }
+
+    let mut VolumeNumber: ULONG = 0;
+    Entry = VolumeListHead.Flink;
+    while Entry != &mut VolumeListHead as PLIST_ENTRY {
+        let VolumeEntry: PVOLENTRY = CONTAINING_RECORD!(Entry, VOLENTRY, ListEntry);
+        (*VolumeEntry).VolumeNumber = VolumeNumber;
+        VolumeNumber += 1;
+        Entry = (*Entry).Flink;
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn CreateVolumeList() -> NTSTATUS {
@@ -2477,6 +2528,8 @@ pub unsafe extern "C" fn CreateVolumeList() -> NTSTATUS {
 
     FindVolumeClose(hVolume);
 
+    SortVolumeList();
+
     return STATUS_SUCCESS;
 }
 #[no_mangle]
@@ -2503,6 +2556,122 @@ pub unsafe extern "C" fn DestroyVolumeList() {
         }
 
         RtlFreeHeap(RtlGetProcessHeap!(), 0, (VolumeEntry).cast());
+    }
+}
+
+/// Re-reads a (non-partition) volume's size, label, file system and status: media in a CD or
+/// removable drive can change between listings.
+#[no_mangle]
+pub unsafe extern "C" fn UpdateVolumeInfo(VolumeEntry: PVOLENTRY) {
+    let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
+    let mut Name: _UNICODE_STRING = core::mem::zeroed();
+    let mut szVolumeName: [WCHAR; (MAX_PATH + 1) as _] = [0; (MAX_PATH + 1) as _];
+    let mut szFilesystem: [WCHAR; (MAX_PATH + 1) as _] = [0; (MAX_PATH + 1) as _];
+    let mut szRootPath: [WCHAR; 12] = [0; 12];
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut VolumeHandle: HANDLE = core::ptr::null_mut();
+
+    // L"%c:\\"
+    static ROOT_FMT: [u16; 5] = [0x0025, 0x0063, 0x003A, 0x005C, 0x0000];
+    _swprintf(szRootPath.as_mut_ptr(), ROOT_FMT.as_ptr(), (*VolumeEntry).DriveLetter as c_int);
+
+    if RtlDosPathNameToNtPathName_U(
+        szRootPath.as_ptr(),
+        &mut Name,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        SetLastError(ERROR_PATH_NOT_FOUND);
+        return;
+    }
+
+    InitializeObjectAttributes!(
+        &mut ObjectAttributes,
+        &mut Name,
+        0,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+
+    let Status: NTSTATUS = NtOpenFile(
+        &mut VolumeHandle,
+        SYNCHRONIZE,
+        &mut ObjectAttributes,
+        &mut Iosb,
+        0,
+        FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT,
+    );
+    if NT_SUCCESS!(Status) {
+        GetVolumeSize(VolumeHandle, VolumeEntry);
+        (*VolumeEntry).Size.QuadPart = (*VolumeEntry)
+            .TotalAllocationUnits
+            .QuadPart
+            .wrapping_mul((*VolumeEntry).SectorsPerAllocationUnit as u64)
+            .wrapping_mul((*VolumeEntry).BytesPerSector as u64);
+        NtClose(VolumeHandle);
+    }
+    RtlFreeUnicodeString(&mut Name);
+
+    if !(*VolumeEntry).pszLabel.is_null() {
+        RtlFreeHeap(RtlGetProcessHeap!(), 0, ((*VolumeEntry).pszLabel).cast());
+        (*VolumeEntry).pszLabel = core::ptr::null_mut();
+    }
+
+    if !(*VolumeEntry).pszFilesystem.is_null() {
+        RtlFreeHeap(RtlGetProcessHeap!(), 0, ((*VolumeEntry).pszFilesystem).cast());
+        (*VolumeEntry).pszFilesystem = core::ptr::null_mut();
+    }
+
+    if GetVolumeInformationW(
+        (*VolumeEntry).VolumeName.as_mut_ptr(),
+        szVolumeName.as_mut_ptr(),
+        MAX_PATH + 1,
+        &mut (*VolumeEntry).SerialNumber,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        szFilesystem.as_mut_ptr(),
+        MAX_PATH + 1,
+    ) != 0
+    {
+        (*VolumeEntry).pszLabel = RtlAllocateHeap(
+            RtlGetProcessHeap!(),
+            0,
+            ((wcslen(szVolumeName.as_ptr()) + 1) * core::mem::size_of::<WCHAR>()) as SIZE_T,
+        ) as PWSTR;
+        if !(*VolumeEntry).pszLabel.is_null() {
+            wcscpy((*VolumeEntry).pszLabel, szVolumeName.as_ptr());
+        }
+
+        (*VolumeEntry).pszFilesystem = RtlAllocateHeap(
+            RtlGetProcessHeap!(),
+            0,
+            ((wcslen(szFilesystem.as_ptr()) + 1) * core::mem::size_of::<WCHAR>()) as SIZE_T,
+        ) as PWSTR;
+        if !(*VolumeEntry).pszFilesystem.is_null() {
+            wcscpy((*VolumeEntry).pszFilesystem, szFilesystem.as_ptr());
+        }
+        (*VolumeEntry).VolumeStatus = VOLUME_STATUS_HEALTHY;
+    } else {
+        let dwError: DWORD = GetLastError();
+        if dwError == ERROR_UNRECOGNIZED_VOLUME {
+            (*VolumeEntry).pszFilesystem = RtlAllocateHeap(
+                RtlGetProcessHeap!(),
+                0,
+                ((3 + 1) * core::mem::size_of::<WCHAR>()) as SIZE_T,
+            ) as PWSTR;
+            if !(*VolumeEntry).pszFilesystem.is_null() {
+                wcscpy((*VolumeEntry).pszFilesystem, RUSTCONV_WSTR_903B52F937BA.as_ptr());
+            }
+            (*VolumeEntry).SerialNumber = 0;
+            (*VolumeEntry).SectorsPerAllocationUnit = 1;
+            (*VolumeEntry).BytesPerSector = 512;
+            (*VolumeEntry).VolumeType = VOLUME_TYPE_PARTITION;
+            (*VolumeEntry).VolumeStatus = VOLUME_STATUS_HEALTHY;
+        } else if dwError == ERROR_NOT_READY {
+            (*VolumeEntry).VolumeStatus = VOLUME_STATUS_NO_MEDIA;
+            (*VolumeEntry).Size.QuadPart = 0;
+        }
     }
 }
 #[no_mangle]

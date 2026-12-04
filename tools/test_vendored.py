@@ -741,7 +741,8 @@ def test_the_three_trees_the_prose_pass_actually_found_stay_recorded():
     by_path = {t.path: t for t in reg.trees}
     assert "BSL-1.0" in by_path["vendor/fex"].license_extra
     assert "LGPL-2.0-or-later" in by_path["vendor/adns"].license_extra
-    assert "LGPL-2.1-or-later" in by_path["vendor/libtirpc"].license_extra
+    # The third, vendor/libtirpc (LGPL-2.1-or-later in its Windows-port half), was retired
+    # 2026-12-04 with nothing left to load it; see the note where its vendor.yaml entry was.
 
 
 # ── the Rust-crate half (added 2026-09-20) ─────────────────────────────────
