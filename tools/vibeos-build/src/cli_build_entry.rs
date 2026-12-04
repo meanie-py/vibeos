@@ -214,7 +214,6 @@ pub fn entry(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         host.call("build_reservation_close", json!({}))?;
         let result = result?;
         if result == 0 && !headers {
-            fact(host, "trim", json!({}))?;
             fact(host, "store_gc", json!({}))?;
         }
         Ok(result)
