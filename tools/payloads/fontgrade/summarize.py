@@ -7,8 +7,12 @@
 A row is `suite subtest executed todo failures skipped`, taken from the wine-test summary
 line every subtest prints at exit. A subtest that printed no summary (it was cut off or
 crashed) is reported as MISSING, never as zero: a silent subtest is the failure this grade
-exists to catch. The failing assertion LINES are also compared, because a count that holds
-steady can hide one failure trading places with another.
+exists to catch. Failing assertions are also compared, by SITE (`file.c:line`, with how often
+it failed), because a count that holds steady can hide one failure trading places with
+another. Not by full text: an assertion's message carries the values it saw, and those move with
+state the grade does not control. wine_vdmx printed `tmHeight 116 != 39` in some runs and
+`0 != 39` in others, depending on arch and on which subtests ran before it. A text diff
+would report that as change at an unchanged site. `--text` compares the full lines instead.
 """
 
 from __future__ import annotations
@@ -23,16 +27,29 @@ SUMMARY = re.compile(
     r"(?P<n>\d+) tests executed \((?P<todo>\d+) marked as todo, (?:\d+ as flaky, )?"
     r"(?P<fail>\d+) failures?\), (?P<skip>\d+) skipped"
 )
-FAILED = re.compile(r"^\[APITEST:(?P<suite>\S+?)(?: [^\]]+)?\] (?P<what>\S+?:\d+: Test failed: .*)$")
-LAUNCHED = re.compile(r"^\[APITEST-SWEEP\] (?:run|launch(?:ing)?) (?P<suite>\S+\.exe)(?: (?P<sub>\S+))?")
+FAILED = re.compile(
+    r"^\[APITEST:(?P<suite>\S+?)(?: [^\]]+)?\] (?P<what>\S+?:\d+: Test failed: .*)$"
+)
 TIMEOUT = re.compile(r"^\[APITEST-SWEEP\] TIMEOUT (?P<suite>\S+) (?P<sub>\S+)")
 
 
-def parse(log: Path) -> tuple[dict[tuple[str, str], tuple[int, int, int, int]], set[str], list[str]]:
+def _records(text: str) -> list[str]:
+    """Log lines, re-split at every harness marker. arm64's kernel prints its `[UEXC]`
+    user-exception trace with no trailing newline, so the next subtest line lands mid-line
+    (AddFontResourceEx's summary did, 2026-12-04) and a line-start match would call it MISSING."""
+    out: list[str] = []
+    for line in text.splitlines():
+        out.extend(re.sub(r"(?<!^)(\[APITEST(?:-SWEEP)?[:\]])", r"\n\1", line).split("\n"))
+    return out
+
+
+def parse(
+    log: Path,
+) -> tuple[dict[tuple[str, str], tuple[int, int, int, int]], list[str], list[str]]:
     rows: dict[tuple[str, str], tuple[int, int, int, int]] = {}
-    fails: set[str] = set()
+    fails: list[str] = []
     notes: list[str] = []
-    for line in log.read_text(errors="replace").splitlines():
+    for line in _records(log.read_text(errors="replace")):
         m = SUMMARY.match(line)
         if m:
             key = (m["suite"], m["sub"])
@@ -42,7 +59,7 @@ def parse(log: Path) -> tuple[dict[tuple[str, str], tuple[int, int, int, int]], 
         if m:
             # Strip the numbers a test prints about itself (handles, addresses) only when
             # comparing lines would otherwise churn: keep the text exact, it is the evidence.
-            fails.add(f"{m['suite']} {m['what']}")
+            fails.append(f"{m['suite']} {m['what']}")
             continue
         m = TIMEOUT.match(line)
         if m:
@@ -61,10 +78,29 @@ def table(rows: dict[tuple[str, str], tuple[int, int, int, int]]) -> list[str]:
     return out
 
 
+def _counted(lines: list[str], by_site: bool) -> set[str]:
+    """`<key> xCOUNT` per failing assertion: the key is `suite file.c:N` by site, else the line."""
+    counts: dict[str, int] = {}
+    for line in lines:
+        key = line
+        if by_site:
+            suite, what = line.split(" ", 1)
+            key = f"{suite} {what.split(': Test failed', 1)[0]}"
+        counts[key] = counts.get(key, 0) + 1
+    return {f"{key} x{n}" for key, n in counts.items()}
+
+
+def _fmt(v: tuple[int, int, int, int] | None) -> str:
+    return "MISSING" if v is None else "exec={} todo={} fail={} skip={}".format(*v)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("logs", nargs="+", type=Path)
     ap.add_argument("--diff", action="store_true", help="compare exactly two logs: BEFORE AFTER")
+    ap.add_argument("--text", action="store_true", help="--diff failing assertions by full text")
     args = ap.parse_args()
     if not args.diff:
         for log in args.logs:
@@ -80,9 +116,9 @@ def main() -> int:
     for key in sorted(set(b) | set(a)):
         if b.get(key) != a.get(key):
             changed += 1
-            fmt = lambda v: "MISSING" if v is None else "exec=%d todo=%d fail=%d skip=%d" % v  # noqa: E731
-            print(f"{key[0]} {key[1]}: {fmt(b.get(key))}  ->  {fmt(a.get(key))}")
-    gone, new = sorted(bf - af), sorted(af - bf)
+            print(f"{key[0]} {key[1]}: {_fmt(b.get(key))}  ->  {_fmt(a.get(key))}")
+    bs, as_ = _counted(bf, not args.text), _counted(af, not args.text)
+    gone, new = sorted(bs - as_), sorted(as_ - bs)
     print(f"\n{changed} subtest rows changed; failing assertions: {len(new)} new, {len(gone)} gone")
     for line in new:
         print(f"  NEW   {line}")
