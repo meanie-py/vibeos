@@ -2258,8 +2258,10 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                 # their internals select platform arms by `#if` the lexical walker cannot
                 # evaluate -- drwtsn32's <map> reached libc++'s android.h and pthread.h and
                 # failed the derive on headers no ReactOS compile ever opens.
-                if ref.kind != "toolchain" and seen_files.get(target, True) and (
-                    target not in seen_files or not cond
+                if (
+                    ref.kind != "toolchain"
+                    and seen_files.get(target, True)
+                    and (target not in seen_files or not cond)
                 ):
                     seen_files[target] = cond
                     queue.append((target, depth + 1, cond))

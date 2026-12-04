@@ -40,25 +40,25 @@ pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize 
 pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { free(p as *mut _); } }
 
 pub type _INTERFACE_TYPE = i32;
-pub const InterfaceTypeUndefined: _INTERFACE_TYPE = -1;
-pub const Internal: _INTERFACE_TYPE = 0;
-pub const Isa: _INTERFACE_TYPE = 1;
-pub const Eisa: _INTERFACE_TYPE = 2;
-pub const MicroChannel: _INTERFACE_TYPE = 3;
-pub const TurboChannel: _INTERFACE_TYPE = 4;
-pub const PCIBus: _INTERFACE_TYPE = 5;
-pub const VMEBus: _INTERFACE_TYPE = 6;
-pub const NuBus: _INTERFACE_TYPE = 7;
-pub const PCMCIABus: _INTERFACE_TYPE = 8;
-pub const CBus: _INTERFACE_TYPE = 9;
-pub const MPIBus: _INTERFACE_TYPE = 10;
-pub const MPSABus: _INTERFACE_TYPE = 11;
-pub const ProcessorInternal: _INTERFACE_TYPE = 12;
-pub const InternalPowerBus: _INTERFACE_TYPE = 13;
-pub const PNPISABus: _INTERFACE_TYPE = 14;
-pub const PNPBus: _INTERFACE_TYPE = 15;
+pub const InterfaceTypeUndefined: _INTERFACE_TYPE = -1; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's InterfaceTypeUndefined is a different enum)
+pub const Internal: _INTERFACE_TYPE = 0; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's Internal is a different enum)
+pub const Isa: _INTERFACE_TYPE = 1; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's Isa is a different enum)
+pub const Eisa: _INTERFACE_TYPE = 2; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's Eisa is a different enum)
+pub const MicroChannel: _INTERFACE_TYPE = 3; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's MicroChannel is a different enum)
+pub const TurboChannel: _INTERFACE_TYPE = 4; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's TurboChannel is a different enum)
+pub const PCIBus: _INTERFACE_TYPE = 5; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's PCIBus is a different enum)
+pub const VMEBus: _INTERFACE_TYPE = 6; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's VMEBus is a different enum)
+pub const NuBus: _INTERFACE_TYPE = 7; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's NuBus is a different enum)
+pub const PCMCIABus: _INTERFACE_TYPE = 8; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's PCMCIABus is a different enum)
+pub const CBus: _INTERFACE_TYPE = 9; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's CBus is a different enum)
+pub const MPIBus: _INTERFACE_TYPE = 10; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's MPIBus is a different enum)
+pub const MPSABus: _INTERFACE_TYPE = 11; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's MPSABus is a different enum)
+pub const ProcessorInternal: _INTERFACE_TYPE = 12; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's ProcessorInternal is a different enum)
+pub const InternalPowerBus: _INTERFACE_TYPE = 13; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's InternalPowerBus is a different enum)
+pub const PNPISABus: _INTERFACE_TYPE = 14; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's PNPISABus is a different enum)
+pub const PNPBus: _INTERFACE_TYPE = 15; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's PNPBus is a different enum)
 pub const Vmcs: _INTERFACE_TYPE = 16;
-pub const MaximumInterfaceType: _INTERFACE_TYPE = 17;
+pub const MaximumInterfaceType: _INTERFACE_TYPE = 17; // nolint: const-contradiction (module-private enum from restypes.h; the substrate's MaximumInterfaceType is a different enum)
 
 // ---- CNode (dll/win32/devmgr/devmgmt/Node.h)
 #[derive(Clone, Copy)]

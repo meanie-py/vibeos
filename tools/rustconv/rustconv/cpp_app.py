@@ -562,7 +562,17 @@ def render_classes(
         ty = rust_type(e.underlying, model)
         out.append(f"pub type {e.name} = {ty};")
         for name, val in e.members:
-            out.append(f"pub const {name}: {e.name} = {val};")
+            # The value is clang's, from the module's OWN header -- authoritative for this
+            # module. A same-named constant in the -sys substrate is a different enum
+            # (devmgr's restypes.h INTERFACE_TYPE has Vmcs, so MaximumInterfaceType = 17 where
+            # the SDK's says 16), which verify_constants_enums would report as a mismatch.
+            note = (
+                " // nolint: const-contradiction (module-private enum from "
+                f"{Path(e.file).name}; the substrate's {name} is a different enum)"
+                if re.search(rf"^pub const {re.escape(name)}\b", substrate, re.M)
+                else ""
+            )
+            out.append(f"pub const {name}: {e.name} = {val};{note}")
         out.append("")
     for name in h.module_ifaces:
         out.append(_render_module_interface(name, h.com[name]))

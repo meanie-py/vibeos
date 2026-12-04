@@ -596,15 +596,17 @@ def _assigned_local_alias(masked: bytes, start: int, end: int) -> tuple[str, str
         return None
     name = m.group(1).decode()
     decls = list(
-        re.finditer(rb"\blet\s+(?:mut\s+)?" + re.escape(name.encode()) + rb"\b\s*(:\s*(\w+))?",
-                    masked[:start])
+        re.finditer(
+            rb"\blet\s+(?:mut\s+)?" + re.escape(name.encode()) + rb"\b\s*(:\s*(\w+))?",
+            masked[:start],
+        )
     )
     if not decls or decls[-1].group(2) is None:
         return None
     return name, decls[-1].group(2).decode()
 
 
-_ARITH_BEFORE =re.compile(rb"(?:<<|>>|(?<![&|])[&|]|[-+*/%^])=?\s*\Z")
+_ARITH_BEFORE = re.compile(rb"(?:<<|>>|(?<![&|])[&|]|[-+*/%^])=?\s*\Z")
 _ARITH_AFTER = re.compile(rb"\s*(?:<<|>>|[&|](?![&|])|[-+*/%^](?!>))")
 
 
