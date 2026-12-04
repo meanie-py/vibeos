@@ -271,6 +271,38 @@ def test_a_hand_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
     assert port.apply_hand("m") == 1
 
 
+def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypatch):
+    """storport's October banks predate c_sha; after upstream 0375a3de742 the translate
+    bought PortSendReportLuns again for its new signature, and apply_hand put the old
+    two-argument body back over it. A purchase newer than the bank is the C-changed signal."""
+    import os
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    responses = tmp_path / "tools" / "rustconv" / ".responses"
+    monkeypatch.setattr("rustconv.response_cache.RESPONSES_DIR", responses)
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
+    (tmp_path / "state" / "m" / "hand").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "f.c").write_text("int A(int x)\n{\n    return x;\n}\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A(x: i32, y: i32) -> i32 {\n    x + y\n}\n")
+    entry = tmp_path / "state" / "m" / "hand" / "f.A.json"
+    entry.write_text(json.dumps({"file": "f.rs", "name": "A", "text": "fn A(x: i32) -> i32 {\n    x\n}"}))
+    os.utime(entry, (1000, 1000))
+    run = responses / "20261204-061931-f.c-run-abc"
+    run.mkdir(parents=True)
+    (run / "123_Other_A.rs").write_text("fn Other_A() {}")  # another function's purchase
+    assert port.apply_hand("m") == 1  # nothing of A's was bought since: applied as before
+    (mods / "f.rs").write_text("fn A(x: i32, y: i32) -> i32 {\n    x + y\n}\n")
+    (run / "456_A.rs").write_text("fn A(x: i32, y: i32) -> i32 { x + y }")
+    with pytest.raises(port.PortError, match=r"f\.rs:A \(bought since"):
+        port.apply_hand("m")
+    assert "x + y" in (mods / "f.rs").read_text()  # refused before anything is written
+
+
 def test_a_c_variadic_hand_port_is_banked_as_one_piece(tmp_path, monkeypatch):
     # The extern decl, the va_entry! mod and the comments above each are one hand item: a
     # replay must put all three back over the one bought `args: ...` function.

@@ -8820,6 +8820,26 @@ def stage_hand(stem: str, specs: list[str], drop: bool = False) -> None:
     _record(state, "hand", started, specs=specs, drop=drop)
 
 
+def _bought_since(state: dict, fname: str, name: str, since: float) -> str | None:
+    """A purchase of `name` (or of `F` for a banked twin `F_v`) for the unit `fname`
+    translates, made after `since`: the archived `<key>_<name>.rs` path, else None."""
+    from .response_cache import RESPONSES_DIR
+
+    if "tus" not in state:
+        return None
+    unit = next((u for u in _units(state) if _unit_mod(state, u) == Path(fname).stem), None)
+    if unit is None:
+        return None
+    names = {name, name[:-2]} if name.endswith("_v") else {name}
+    for run in Path(RESPONSES_DIR).glob(f"*-{Path(unit).name}-run-*"):
+        for n in names:
+            for body in run.glob(f"*_{n}.rs"):
+                # `<cache key>_<name>.rs`: the key is digits, so `Foo_Name.rs` is not Name's.
+                if re.fullmatch(rf"\d+_{re.escape(n)}\.rs", body.name) and body.stat().st_mtime > since:
+                    return str(body.relative_to(REPO)) if body.is_relative_to(REPO) else str(body)
+    return None
+
+
 def _c_definition_span(text: str, name: str) -> tuple[int, int] | None:
     """The definition of C function `name` in `text`, from its line to its closing brace (a
     prototype or a call is skipped: what follows the parameter list must be a body)."""
@@ -8865,6 +8885,9 @@ def _c_origin(state: dict, fname: str, name: str) -> str | None:
         return None
     text = path.read_text(errors="replace")
     span = _c_definition_span(text, name)
+    if span is None and name.endswith("_v"):
+        # A C-variadic F's hand twin F_v (storport's StorPortNotification_v) is pinned to F.
+        span = _c_definition_span(text, name[:-2])
     if span is None:
         return None
     code = " ".join(_C_COMMENTS.sub(" ", text[span[0] : span[1]]).split())
@@ -9041,6 +9064,14 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         h = json.loads(entry.read_text())
         if h.get("c_sha") and _c_origin(state, h["file"], h["name"]) not in (h["c_sha"], None):
             stale.append(f"{h['file']}:{h['name']}")
+        # A bank from before c_sha existed has no hash to compare, so it was applied blind:
+        # storport's October PortSendReportLuns went back over the body bought for upstream
+        # 0375a3de742's new four-argument signature. A translate only buys a body whose C
+        # changed, so a purchase NEWER than the bank is the evidence it cannot record.
+        elif not h.get("c_sha") and not h.get("added") and h["name"] != "*":
+            bought = _bought_since(state, h["file"], h["name"], entry.stat().st_mtime)
+            if bought:
+                stale.append(f"{h['file']}:{h['name']} (bought since: {bought})")
     if stale:
         raise PortError(
             f"hand: {len(stale)} bank(s) were written against C that has since changed: "
