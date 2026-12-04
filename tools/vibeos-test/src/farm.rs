@@ -42,6 +42,34 @@ fn base_arch(arch: &str) -> String {
         .replace("-bios", "")
         .replace("-test", "")
 }
+/// The lane a farm worker boots. `amd64-bios` is a different boot of the amd64 build, and the
+/// one lane whose name changes what boots, so it survives (as `smoke --arch amd64-bios` does);
+/// every other spelling folds to its build arch. Folding it too made `--arches amd64-bios`
+/// soak the UEFI boot and bank those runs as clean BIOS samples.
+fn farm_lane(arch: &str) -> String {
+    if arch == "amd64-bios" {
+        arch.into()
+    } else {
+        base_arch(arch)
+    }
+}
+/// The per-boot request for a lane: the build arch (media, staleness), the boot config, and
+/// for amd64-bios smoke's NVMe default (`smoke_checks::nvme_default_on`), so a soak boots
+/// what the gate's `smoke:amd64-bios` boots.
+fn boot_request(lane: &str, env: &BTreeMap<String, String>) -> (String, Value, Value) {
+    let arch = base_arch(lane);
+    let boot_arch = match lane {
+        "amd64-bios" => "amd64-bios",
+        "i386" => "i386-uefi",
+        "amd64" => "amd64-uefi",
+        other => other,
+    };
+    let mut extra = json!({});
+    if lane == "amd64-bios" && env.get("VIBEOS_QEMU_NVME").map(|v| v.trim()) != Some("0") {
+        extra["VIBEOS_QEMU_NVME"] = json!("1");
+    }
+    (arch, json!(boot_arch), extra)
+}
 fn env_map(a: &Value) -> Result<BTreeMap<String, String>> {
     a.get("env")
         .map(|v| serde_json::from_value(v.clone()))
@@ -333,7 +361,10 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
             fs::write(
                 &request,
                 serde_json::to_vec(
-                    &json!({"op":"smoke_one_boot","repo":cfg.repo,"command":"farm","arch":arch,"owner_pid":std::process::id(),"kwargs":{"until":"","fail_on":null,"idx":0,"total":1}}),
+                    &{
+                        let (base, boot_arch, extra) = boot_request(&arch, &cfg.env);
+                        json!({"op":"smoke_one_boot","repo":cfg.repo,"command":"farm","arch":base,"env":extra,"owner_pid":std::process::id(),"kwargs":{"boot_arch":boot_arch,"until":"","fail_on":null,"idx":0,"total":1}})
+                    },
                 )?,
             )?;
             let mut command = cfg.worker_prefix.clone();
@@ -435,7 +466,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(base_arch)
+        .map(farm_lane)
         .collect();
     let arches = if arches.is_empty() {
         vec!["amd64".into()]
@@ -478,7 +509,8 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if flag(args, "ahci") {
         env.insert("VIBEOS_AHCI_CD".into(), "1".into());
     }
-    for arch in &arches {
+    for lane in &arches {
+        let arch = &base_arch(lane);
         let cfg = a
             .get("cfgs")
             .and_then(|m| m.get(arch))
@@ -506,7 +538,8 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .map(str::to_owned)
         .collect();
     if !require.is_empty() {
-        for arch in &arches {
+        for lane in &arches {
+            let arch = &base_arch(lane);
             let missing = provenance(
                 root,
                 "probes_missing_from_media",
@@ -934,6 +967,21 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bios_lane_survives_and_boots_bios_with_nvme() {
+        assert_eq!(super::farm_lane("amd64-bios"), "amd64-bios");
+        assert_eq!(super::farm_lane("amd64-uefi"), "amd64");
+        let env = BTreeMap::new();
+        let (arch, boot, extra) = super::boot_request("amd64-bios", &env);
+        assert_eq!((arch.as_str(), boot.as_str()), ("amd64", Some("amd64-bios")));
+        assert_eq!(extra["VIBEOS_QEMU_NVME"], "1");
+        let off = BTreeMap::from([("VIBEOS_QEMU_NVME".to_string(), "0".to_string())]);
+        assert!(super::boot_request("amd64-bios", &off).2.get("VIBEOS_QEMU_NVME").is_none());
+        let (arch, boot, extra) = super::boot_request("amd64", &env);
+        assert_eq!((arch.as_str(), boot.as_str()), ("amd64", Some("amd64-uefi")));
+        assert_eq!(extra, json!({}));
+    }
+
     use super::*;
     struct Output(Vec<String>);
     impl Host for Output {
