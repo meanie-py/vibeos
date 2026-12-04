@@ -2,16 +2,15 @@
 
 ## Picked up 2026-12-03: cargo supremacy, the CRT five
 
-**New this weekend (assigned 2026-12-03 by control-plane, user-approved): convert the CRT's five cmake-linked modules to cargo cells.** Work it when the lane has space; it does not preempt the queue below. Until the user is at the bench, this is the lane's main work.
-- **msvcrt and ucrtbase** are refused because their custom `cargo build` command is one
-  `_custom_body` does not read.
-- **crtdll, msvcrt20 and msvcrt40** are refused because of `link_msvcrt_rust_cohab`, a
-  `--whole-archive` of another crate's cmake-built archive.
-- `tools/codegen cargo-cell <target>` prints the current refusal for each. The method and the
-  ratchet (13 today, `cmake_linked_modules` in `vibeos-cli check`) are in
-  `../cargo-drive-plan.md`, under "RESUME HERE (2026-11-22)".
-- Each convert must be `pe_equiv` EQUIVALENT against cmake's link on all three arches. Drop
-  each converted module from the baseline as it lands.
+**Done 2026-12-04: the CRT five are cargo cells** (msvcrt, ucrtbase, crtdll, msvcrt20,
+msvcrt40), each `pe_equiv` EQUIVALENT against cmake's link on every arch it builds for (msvcrt
+and ucrtbase ×3, the legacy three on i386, their only arch). The ratchet went 13 → 8. What
+it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
+- The legacy CRTs' shared link (`msvcrt_rust_cohab.cmake`) is gone; each is
+  `add_cargo_module(... BODY_CRATE msvcrt-crt-cargo)`.
+- The tools that read the CRT links now read the cell's depfile (`<dll>.d`): verify_ucrtbase_cohab
+  (Rust rule and Python twin), ucrt_burndown, export_census and msvcrt_export_coverage. That
+  census still says msvcrt has 0 C and its one import is memmove, on every DLL and arch.
 - **After those five, the never-built five** (user's decision, 2026-12-03: make them build
   first, then convert them): setuplib and setuplib_probe (`base/setup/lib`), audio_test
   (`drivers/wdm/audio/backpln/audio_test`), fdebug (`boot/freeldr/fdebug`) and
@@ -36,9 +35,9 @@ start them without it:
    `PI5_PICO_HOST=picousb PI5_PLUG=shellyplugusg4-acebe6f18e28 PI5_HDMI_VID=534d`; the Pi 4
    and Pi 5 share one Pico.
 2. sysfb step 5 on the OptiPlex, once rpi-bringup's freeldr fix is on master (their bench; ask).
-3. Proposed to the user, not started: ruff on changed `.py` inside `vibeos-cli check`. Also
-   seen 11-22: `check`'s reconfigure stage reported build-i386 fresh while its build.ninja was
-   older than three CMakeLists, and the whole scanner aborted (SCANNER_ERROR).
+3. ~~ruff in `vibeos-cli check`~~ Done 2026-12-03 (user-approved): a `ruff` stage over
+   tooling_checks.json's `_RUFF_ROOTS`, empty baseline. The 11-22 reconfigure/SCANNER_ERROR
+   item was lint-rs's, fixed in 1fcf8eb900b.
 The Pi 4 sysfb check is owed but low value (same root-instance GOP path).
 
 Iterating on the installed system without text setup: `VIBEOS_INSTALL_STAGE1_DISK=<COPY of

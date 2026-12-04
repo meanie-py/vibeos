@@ -571,6 +571,8 @@ pub struct Linker {
     /// `cflags/c.<arch>.flags` and their own part (see `c_compiled`).
     c_compiled: Vec<CSpec>,
     spec: Option<(String, String)>,
+    /// See [`Linker::spec2def_no_dbg`].
+    spec_no_dbg: bool,
     link_stubs: bool,
     /// (spec, dll) whose spec2def stubs a linked static library carries: see
     /// `spec_stubs_from`.
@@ -677,6 +679,7 @@ impl Linker {
             rc: Vec::new(),
             c_compiled: Vec::new(),
             spec: None,
+            spec_no_dbg: false,
             link_stubs: false,
             foreign_stub_specs: Vec::new(),
             static_libs: Vec::new(),
@@ -1111,6 +1114,14 @@ impl Linker {
     /// `dll_name` is the `-n=` arg (e.g. `hal.dll`, `ntoskrnl.exe`).
     pub fn spec2def(mut self, spec_rel: &str, dll_name: &str) -> Self {
         self.spec = Some((spec_rel.to_string(), dll_name.to_string()));
+        self
+    }
+
+    /// cmake's `spec2def(... NO_DBG)`: the module's own .def (and stubs) leave out the
+    /// spec's `-dbg` entries, which spec2def otherwise exports on a DBG build (ucrtbase's
+    /// `_CrtDbgReport` family, which nothing in it defines).
+    pub fn spec2def_no_dbg(mut self) -> Self {
+        self.spec_no_dbg = true;
         self
     }
 
@@ -2933,7 +2944,7 @@ impl Linker {
             .arg(format!("-d={}", def.display()))
             .arg(format!("-s={}", stubs.display()))
             .arg("--version=0x502")
-            .arg("--dbg")
+            .args((!self.spec_no_dbg).then_some("--dbg"))
             .arg(&spec)
             .traced_status()
             .unwrap_or_else(|e| panic!("spec2def: {e}"));

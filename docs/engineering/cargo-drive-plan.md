@@ -626,8 +626,25 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **2026-12-04: the CRT five converted** (msvcrt-homebrew): msvcrt and ucrtbase
+     EQUIVALENT ×3; crtdll, msvcrt20 and msvcrt40 EQUIVALENT on i386, the only arch cmake
+     builds them for. The ratchet is **8**. Generator and reactos-link changes:
+     - `link_strict()` is a fact: `Linker::strict()` drops `--allow-multiple-definition` and
+       clang_rt builtins, as gcc.cmake's does.
+     - `link_msvcrt_rust_cohab` resolves to the custom body msvcrt's CMakeLists builds. Both
+       custom bodies were reshaped to the env-list form `_custom_body` reads (i386's
+       `+sse,+sse2` RUSTFLAGS become the cell's body rustflags).
+     - The import-thunk refusal (user32_vista) fires only for a bound export the body
+       archive DEFINES (llvm-nm). On i386, msvcrt's memmove and ucrtbase's 11 mem/str
+       exports are ntdll thunks the bodies do not define, so it refused a correct link.
+     - `spec2def(... NO_DBG)` is `Linker::spec2def_no_dbg()`. reactos-link always passed
+       `--dbg`, which exported ucrtbase's `-dbg` entries (`_CrtDbgReport`...) and failed the
+       strict link. Any other unmodelled spec2def flag is refused.
+     - Tools that read a CRT's cmake link (export_census, verify_ucrtbase_cohab,
+       ucrt_burndown) read the cell's `<dll>.d` depfile and OUT_DIR instead.
    - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
      - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
+       Done 2026-12-04 (above).
      - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
        (smp-bringup-quest.md).
      - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.

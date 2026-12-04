@@ -61,6 +61,10 @@ fn run() -> Result<(), String> {
                 "VIBEOS_LINT_PYTHON",
                 args.next().ok_or("--python requires an executable")?,
             ),
+            "--ruff" => std::env::set_var(
+                "VIBEOS_LINT_RUFF",
+                args.next().ok_or("--ruff requires an executable")?,
+            ),
             "--shellcheck" => std::env::set_var(
                 "VIBEOS_LINT_SHELLCHECK",
                 args.next().ok_or("--shellcheck requires an executable")?,

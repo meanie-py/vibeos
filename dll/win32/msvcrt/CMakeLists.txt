@@ -1,4 +1,3 @@
-
 ###############################################################################
 # Global compile options
 ###############################################################################
@@ -78,8 +77,8 @@ add_dependencies(msvcrt_shared psdk asm)
 ###############################################################################
 # The Wine C of msvcrt.dll, as an unlinked REFERENCE library
 #
-# No DLL links it: msvcrt.dll, msvcrt20, msvcrt40 and crtdll are msvcrt-crt-rust alone (see
-# msvcrt_rust_cohab.cmake). It is still built because tools read its objects as an oracle:
+# No DLL links it: msvcrt.dll, msvcrt20, msvcrt40 and crtdll are msvcrt-crt-cargo alone (their
+# cargo cells). It is still built because tools read its objects as an oracle:
 # gen_ctype_tables.py checks the Rust ctype tables against ctype.c.obj's .data,
 # gen_msvcrt_ref_protos.py reads prototypes, verify_cohab_coverage.py the C surface.
 ###############################################################################
@@ -144,103 +143,40 @@ spec2def(msvcrt.dll msvcrt.spec ADD_IMPORTLIB)
 # cannot write va_start. They are msvcrt-crt-rust src/va_entries.rs now: varargs-rust's
 # va_entry! thunks in the archive every CRT DLL links.
 
-add_library(msvcrt MODULE
-    ${CMAKE_CURRENT_BINARY_DIR}/msvcrt_stubs.c
-    ${CMAKE_CURRENT_BINARY_DIR}/msvcrt.def
-    msvcrt.rc
-)
-
-target_compile_definitions(msvcrt PRIVATE _MSVCR_VER=0)
-set_module_type(msvcrt win32dll ENTRYPOINT DllMain 12)
-
-# ── msvcrt-crt-rust → msvcrt.dll ─────────────────────────────────────
-# The whole CRT body, user-mode codegen (i386 is SSE2 since 2026-10-03 -- see the
-# RUSTFLAGS below). It began as a cohab ahead of msvcrt_static and replaced it one
-# family at a time; no C is linked now (msvcrt_rust_cohab.cmake). See
-# docs/engineering/active-lanes/msvcrt-from-pieces-plan.md.
-# NOTE: `-C no-prepopulate-passes` (the captures(none) class-guard, field manual
-# §1253) is deliberately NOT set here. It disables rustc's optimization pipeline
-# outright — with it, msvcrt's memset/memcpy/memcmp compile to a FUNCTION CALL PER
-# BYTE. That is msvcrt.dll's CRT, served to every user-mode caller in the system:
-# it blew the net suite's 120s marker timeouts (71s -> 208s) and got wave 2
-# reverted off master. The class it guards is toolchain-fixed on LLVM >= 21 (we
-# ship 21.1.3), the crate is `#![no_builtins]` (so the fill/copy loops are not
-# rewritten into self-calls), and memset now stores through a RAW POINTER rather
-# than a slice — which is the signature the captures(none) DCE actually came in on.
-# Throughput is pinned by `cargo test -p msvcrt-difftest --test perf` (>2x slower
-# than the C it replaces = FAIL); ud2/sacred-primitive scans + the x3 smoke gate
-# cover the miscompile class. Re-check with tools/scan_captures.py after any
-# rustc/LLVM bump.
-set(MSVCRT_RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
-set(MSVCRT_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/msvcrt-crt-rust-target")
-if(ARCH STREQUAL "i386")
-    # SSE2, as ucrtbase (2026-10-03): no kernel-side consumer links this archive, every
-    # MSVC-built x86 program has required SSE2 since VS2012, and it is the only way the
-    # `libm` crate builds here (under -sse rustc rejects its Rust-ABI f64 functions). The
-    # cost is pre-SSE2 CPUs (Pentium III / Athlon XP and older), which nothing we target
-    # has. The FP-control quartet (_control87/_statusfp/_clearfp) is already Wine's
-    # both-unit version (msvcrt-crt-rust/src/msvcrt/math.rs), so fesetround reaches MXCSR.
-    # Spelled out, not left empty: sdk/lib/rust/.cargo/config.toml gives this triple
-    # -sse,-sse2, and an unset RUSTFLAGS would let that apply. msvcrt20/msvcrt40/crtdll
-    # link this same archive.
-    set(MSVCRT_RUST_TARGET "i686-pc-windows-gnu")
-elseif(ARCH STREQUAL "amd64")
-    set(MSVCRT_RUST_TARGET "x86_64-pc-windows-gnu")
-elseif(ARCH STREQUAL "arm64")
-    set(MSVCRT_RUST_TARGET "aarch64-pc-windows-gnullvm")
-endif()
-# The i386 SSE2 flags above, in the env-list shape tools/codegen cargo-cell reads.
-set(MSVCRT_RUST_ENV CARGO_TARGET_DIR=${MSVCRT_RUST_TARGET_DIR})
-if(ARCH STREQUAL "i386")
-    list(APPEND MSVCRT_RUST_ENV "RUSTFLAGS=-C target-feature=+sse,+sse2")
-endif()
-
-include(msvcrt_rust_cohab.cmake)
-# The same path as msvcrt_rust_cohab.cmake's MSVCRT_RUST_COHAB_LIB, which the legacy CRTs link.
-set(MSVCRT_CRT_RUST_LIB "${CMAKE_CURRENT_BINARY_DIR}/libmsvcrt_crt_cargo.a")
-# Every source compiled into libmsvcrt_crt_cargo.a: msvcrt-crt-cargo's path-dependency
-# closure, walked from the manifests (sources, Cargo.toml and build.rs of each crate). A
-# crate missing here compiles into the archive but never triggers its rebuild -- a stale
-# archive, no error. This was a hand-kept crate list, and it drifted three times (most
-# recently it lacked varargs-rust, so a varargs-rust edit left msvcrt.dll stale while
-# ucrtbase rebuilt); verify_ucrtbase_cohab.py fails if the derivation is replaced again.
-rust_crate_sources(MSVCRT_CRT_RUST_SOURCES "${MSVCRT_RUST_WORKSPACE_DIR}" msvcrt-crt-cargo)
-add_custom_command(
-    OUTPUT ${MSVCRT_CRT_RUST_LIB}
-    COMMAND ${CMAKE_COMMAND} -E env ${MSVCRT_RUST_ENV}
-        cargo build --release --target ${MSVCRT_RUST_TARGET}
-            -p msvcrt-crt-cargo
-            --manifest-path ${MSVCRT_RUST_WORKSPACE_DIR}/Cargo.toml
-    COMMAND ${CMAKE_COMMAND} -E copy
-        ${MSVCRT_RUST_TARGET_DIR}/${MSVCRT_RUST_TARGET}/release/libmsvcrt_crt_cargo.a
-        ${MSVCRT_CRT_RUST_LIB}
-    DEPENDS
-            ${MSVCRT_CRT_RUST_SOURCES}
-            ${MSVCRT_RUST_WORKSPACE_DIR}/msvcrt-crt-cargo/Cargo.toml
-            ${MSVCRT_RUST_WORKSPACE_DIR}/Cargo.toml
-    WORKING_DIRECTORY ${MSVCRT_RUST_WORKSPACE_DIR}
-    COMMENT "Building Rust msvcrt CRT-body cohab (${MSVCRT_RUST_TARGET})"
-)
-add_custom_target(rust_msvcrt_crt DEPENDS ${MSVCRT_CRT_RUST_LIB})
-
-link_msvcrt_rust_cohab(msvcrt)
-# Build-order only, nothing is linked: msvcrt_static is no longer on any link line, but the
-# host difftests (msvcrt-difftest, msvcrt-scanf-difftest) and gen_ctype_tables.py /
-# gen_msvcrt_ref_protos.py / verify_cohab_coverage.py read its OBJECTS as their oracle, and
-# a build only makes what `livecd` depends on. Without this a fresh tree never compiled it
-# and the gate's difftest failed DIFFTEST_STALE_ORACLE (master red, 2026-10-04), while every
-# existing build dir still held the objects from before the unlink.
+# ── msvcrt-crt-cargo → msvcrt.dll ─────────────────────────────────────
+# The whole CRT is msvcrt-crt-cargo, linked whole (no C: a symbol the Rust lacks is an
+# undefined-symbol error, not a silent C fallback) and strict (one Rust graph, so no
+# duplicate symbol at all). cargo links it: sdk/lib/rust/msvcrt-cargo, generated by
+# `tools/codegen cargo-cell`. crtdll, msvcrt20 and msvcrt40 are cells over the same crate;
+# their own quirks are in it under CRTDLL_/MSVCRT20_ names their specs map (src/legacy.rs).
+# See docs/engineering/active-lanes/msvcrt-from-pieces-plan.md.
+#
+# i386 builds the crate with SSE2 (the cell's body RUSTFLAGS), as ucrtbase: no kernel-side
+# consumer links it, every MSVC-built x86 program has required SSE2 since VS2012, and it is
+# the only way the `libm` crate builds here (under -sse rustc rejects its Rust-ABI f64
+# functions). The cost is pre-SSE2 CPUs (Pentium III / Athlon XP and older), which nothing
+# we target has. The FP-control quartet (_control87/_statusfp/_clearfp) is Wine's both-unit
+# version (msvcrt-crt-rust/src/msvcrt/math.rs), so fesetround reaches MXCSR.
+#
+# `-C no-prepopulate-passes` (the captures(none) class-guard) is deliberately NOT set. It
+# disables rustc's optimization pipeline outright: msvcrt's memset/memcpy/memcmp then
+# compile to a FUNCTION CALL PER BYTE, which blew the net suite's 120s marker timeouts
+# (71s -> 208s) and got wave 2 reverted off master. The class it guards is toolchain-fixed
+# on LLVM >= 21, the crate is `#![no_builtins]`, and memset stores through a RAW POINTER.
+# Throughput is pinned by `cargo test -p msvcrt-difftest --test perf` (>2x slower than the
+# C it replaces = FAIL); re-check with tools/scan_captures.py after any rustc/LLVM bump.
+add_cargo_module(msvcrt msvcrt-cargo msvcrt.dll
+    KIND win32dll
+    BODY_CRATE msvcrt-crt-cargo
+    DESTINATION reactos/system32
+    DELAY_IMPORTS
+    EXTRA_DEPENDS psdk)
+# Build-order only, nothing is linked: the host difftests (msvcrt-difftest,
+# msvcrt-scanf-difftest) and gen_ctype_tables.py / gen_msvcrt_ref_protos.py /
+# verify_cohab_coverage.py read msvcrt_static's OBJECTS as their oracle, and a build only
+# makes what `livecd` depends on. Without this a fresh tree never compiled it and the gate's
+# difftest failed DIFFTEST_STALE_ORACLE (master red, 2026-10-04).
 add_dependencies(msvcrt msvcrt_static)
-# Nothing else. The SEH runtime and setjmp/longjmp are pseh-rt/setjmp-rt inside the archive
-# (whole-archived, so defined before ntdll's import library, which exports _setjmp/longjmp,
-# is consulted); msvcrt_static, crtmath, vcruntime, wine, chkstk and chkesp contributed no
-# object to any arch's link (tools/link_pulls.py, 2026-10-04); dbgrpt is dbgrpt.rs. One Rust
-# graph and no C library, so the link tolerates no duplicate symbol at all (gcc.cmake).
-link_strict(msvcrt)
-add_importlibs(msvcrt kernel32 kernel32_vista ntdll)
-add_delay_importlibs(msvcrt user32 advapi32)
-
-add_cd_file(TARGET msvcrt DESTINATION reactos/system32 FOR all)
 
 ###############################################################################
 # Import library

@@ -48,7 +48,8 @@ const OURS: &[(&str, &str)] = &[
     ("wine", "sdk/lib/libwine/CMakeFiles/wine.dir"),
     ("setjmp", "sdk/lib/vcruntime/CMakeFiles/setjmp.dir"),
     ("pseh", "sdk/lib/pseh/CMakeFiles/pseh.dir"),
-    ("ucrtbase-own", "dll/win32/ucrtbase/ucrtbase_stubs.rs.obj"),
+    // Resolved through the cell's depfile (cell_own_objects), not this path.
+    ("ucrtbase-own", "dll/win32/ucrtbase"),
 ];
 const REBUILD: &[(&str, &str, &str)] = &[
     (
@@ -86,6 +87,7 @@ fn re(p: &'static str) -> &'static Regex {
             r"(_CRT_LINKER_FORCE_INCLUDE|force_include!)\(\s*([\w]+)\s*\)",
             r"rust_crate_sources\(\s*([A-Za-z0-9_]+)\s+\S+\s+(\S+)\s*\)",
             r"set\(\s*\w+_RUST_CRATES\b",
+            r"add_cargo_module\([^)]*\bBODY_CRATE\s+(\S+)",
             r"(?m)^\s*(?:@|\d+)\s+(\S+)((?:\s+-\S+)*)\s+(\S+?)\s*(\(.*\))?(?:\s+(\S+))?\s*$",
             r"-arch=(\S+)",
             r"^[A-Za-z_?@$][\w?@$]*$",
@@ -218,7 +220,12 @@ fn check_rebuild(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
         let Some(text) = content(files, cmake) else {
             continue;
         };
-        if let Some(m) = re(r"rust_crate_sources\(\s*([A-Za-z0-9_]+)\s+\S+\s+(\S+)\s*\)")
+        // A cargo cell: add_cargo_module walks BODY_CRATE's closure itself (gcc.cmake).
+        if let Some(m) = re(r"add_cargo_module\([^)]*\bBODY_CRATE\s+(\S+)").captures(text) {
+            if &m[1] != *root {
+                out.push(format!("{cmake}: the cell's BODY_CRATE is `{}`, but this DLL's body is `{root}`. fix: BODY_CRATE {root}",&m[1]));
+            }
+        } else if let Some(m) = re(r"rust_crate_sources\(\s*([A-Za-z0-9_]+)\s+\S+\s+(\S+)\s*\)")
             .captures_iter(text)
             .find(|m| &m[1] == *var)
         {
@@ -325,16 +332,47 @@ fn check_win32_abi(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
     out
 }
 
-fn archive_path(build: &Path, triple: &str) -> Option<PathBuf> {
-    [
-        build
-            .join("sdk/lib/rust/target")
-            .join(triple)
-            .join("release/libcrt_shared_cargo.a"),
-        build.join("dll/win32/ucrtbase/libcrt_shared_cargo.a"),
-    ]
-    .into_iter()
-    .find(|p| p.is_file())
+/// ucrtbase.dll is a cargo cell (sdk/lib/rust/ucrtbase-cargo): the depfile beside the PE
+/// names every input its link read, under the canonical /tmp/vibeos path. Returns the body
+/// archive it linked and the cell's OUT_DIR (whose objs/ holds the spec2def stubs it
+/// compiled). Never a fixed path in the build dir: a tree that linked ucrtbase through cmake
+/// left a libcrt_shared_cargo.a there that nothing rebuilds.
+fn cell_link(root: &Path, build: &Path) -> Option<(PathBuf, PathBuf)> {
+    let dep = std::fs::read_to_string(build.join("dll/win32/ucrtbase/ucrtbase.dll.d")).ok()?;
+    let real = |t: &str| match t.strip_prefix("/tmp/vibeos/") {
+        Some(rest) => root.join(rest),
+        None => PathBuf::from(t),
+    };
+    let toks: Vec<&str> = dep
+        .split_whitespace()
+        .map(|t| t.trim_end_matches(':'))
+        .collect();
+    let archive = toks
+        .iter()
+        .find(|t| t.ends_with("/libcrt_shared_cargo.a"))?;
+    let stubs = toks
+        .iter()
+        .find(|t| t.ends_with("/out/spec-gen/module_stubs.c"))?;
+    let out = Path::new(stubs).parent()?.parent()?.to_str()?;
+    let archive = real(archive);
+    archive.is_file().then(|| (archive, real(out)))
+}
+fn archive_path(root: &Path, build: &Path) -> Option<PathBuf> {
+    cell_link(root, build).map(|(a, _)| a)
+}
+/// The cell's own objects: what spec2def generated for ucrtbase.spec (`*-module_stubs.o`).
+fn cell_own_objects(root: &Path, build: &Path) -> Vec<PathBuf> {
+    let Some((_, out)) = cell_link(root, build) else {
+        return Vec::new();
+    };
+    objects_under(&out.join("objs"))
+        .into_iter()
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with("-module_stubs.o"))
+        })
+        .collect()
 }
 fn archive_crates(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
     let manifests = files
@@ -581,12 +619,12 @@ fn check_archive(
 ) -> Result<Vec<String>, String> {
     let mut findings = Vec::new();
     let root = &c.root;
-    for (arch, triple) in ARCHES {
+    for (arch, _) in ARCHES {
         let build = root.join(format!("build-{arch}"));
         if !build.is_dir() {
             continue;
         }
-        let Some(archive) = archive_path(&build, triple) else {
+        let Some(archive) = archive_path(root, &build) else {
             continue;
         };
         if stale_against(root, files, &archive).is_some() {
@@ -597,10 +635,14 @@ fn check_archive(
         let mut missing = Vec::new();
         for (target, rel) in OURS {
             let d = build.join(rel);
-            let found = objects_under(&d)
-                .into_iter()
-                .filter(|p| live.as_ref().is_none_or(|set| set.contains(p)))
-                .collect::<Vec<_>>();
+            let found = if *target == "ucrtbase-own" {
+                cell_own_objects(root, &build)
+            } else {
+                objects_under(&d)
+                    .into_iter()
+                    .filter(|p| live.as_ref().is_none_or(|set| set.contains(p)))
+                    .collect::<Vec<_>>()
+            };
             if found.is_empty() {
                 missing.push(format!("{target} ({})", d.display()));
             } else {
@@ -782,8 +824,7 @@ fn burndown_stale(
     files: &BTreeMap<PathBuf, &SourceFile>,
     arch: &str,
 ) -> Option<String> {
-    let triple = ARCHES.iter().find(|(a, _)| *a == arch)?.1;
-    let Some(archive) = archive_path(&root.join(format!("build-{arch}")), triple) else {
+    let Some(archive) = archive_path(root, &root.join(format!("build-{arch}"))) else {
         return Some("no libcrt_shared_cargo.a in the build".into());
     };
     if let Some(why) = stale_against(root, files, &archive) {
@@ -822,7 +863,6 @@ fn burndown_count(
     root: &Path,
     files: &BTreeMap<PathBuf, &SourceFile>,
     arch: &str,
-    triple: &str,
 ) -> Option<usize> {
     let build = root.join(format!("build-{arch}"));
     let ninja = std::fs::read_to_string(build.join("build.ninja")).ok()?;
@@ -836,10 +876,8 @@ fn burndown_count(
     for (_, rel) in OURS.iter().take(8) {
         ours_paths.extend(objects_under(&build.join(rel)));
     }
-    ours_paths.extend(objects_under(
-        &build.join("dll/win32/ucrtbase/CMakeFiles/ucrtbase.dir"),
-    ));
-    if let Some(a) = archive_path(&build, triple) {
+    ours_paths.extend(cell_own_objects(root, &build));
+    if let Some(a) = archive_path(root, &build) {
         ours_paths.push(a);
     }
     let ours = nm_defined(root, &ours_paths)?
@@ -886,10 +924,7 @@ fn check_burndown(
         if !build.is_dir() || burndown_stale(&c.root, files, arch).is_some() {
             continue;
         }
-        let Some(triple) = ARCHES.iter().find(|(a, _)| *a == arch).map(|x| x.1) else {
-            continue;
-        };
-        let Some(have) = burndown_count(&c.root, files, arch, triple) else {
+        let Some(have) = burndown_count(&c.root, files, arch) else {
             continue;
         };
         if have > ceiling {

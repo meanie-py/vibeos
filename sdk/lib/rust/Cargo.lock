@@ -1576,6 +1576,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "crtdll-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "crypt32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6119,6 +6127,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "msvcrt-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "msvcrt-crt-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6175,6 +6191,22 @@ dependencies = [
 [[package]]
 name = "msvcrt-sys"
 version = "0.1.0"
+
+[[package]]
+name = "msvcrt20-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
+name = "msvcrt40-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
 
 [[package]]
 name = "msvfw32-cargo"
@@ -10208,6 +10240,14 @@ dependencies = [
  "libm",
  "musl-math",
  "varargs-rust",
+]
+
+[[package]]
+name = "ucrtbase-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
 ]
 
 [[package]]

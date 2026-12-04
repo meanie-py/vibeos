@@ -3917,6 +3917,7 @@ UNCOVERED: dict[str, str] = {
     # Need a real build tree / toolchain, not a fixture dir.
     "shellcheck": "third-party binary; upstream-tested",
     "py-syntax": "stdlib compileall; liveness is not in question",
+    "ruff": "third-party linter over our python; check-tooling runs the same roots",
     "scan_nightly_surface": "no positional path arg; scans a fixed workspace root",
     "verify_conv_macros": "needs a populated sdk/include header tree",
     "verify_lost_exports": "needs matching .spec + crate layout",

@@ -183,6 +183,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(verify_svc_numbering::VerifySvcNumbering),
         Box::new(vendored_registry::VendoredRegistry),
         Box::new(external_tools::Shellcheck),
+        Box::new(external_tools::Ruff),
         Box::new(external_tools::PythonSyntax),
         Box::new(verify_tables::VerifyTables),
         Box::new(verify_match_consts::VerifyMatchConsts),

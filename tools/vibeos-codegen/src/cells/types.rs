@@ -55,6 +55,9 @@ pub struct Cell {
     pub msvcrtex: Option<String>,
     pub static_libs: BTreeMap<String, Vec<String>>,
     pub spec: Option<(String, String)>,
+    /// spec2def(... NO_DBG): reactos-link `Linker::spec2def_no_dbg`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spec_no_dbg: bool,
     pub spec_stubs: bool,
     pub c_shims: Vec<String>,
     pub rc: Option<String>,
@@ -163,6 +166,7 @@ impl Default for Cell {
             msvcrtex: Default::default(),
             static_libs: Default::default(),
             spec: Default::default(),
+            spec_no_dbg: false,
             spec_stubs: Default::default(),
             c_shims: Default::default(),
             rc: Default::default(),

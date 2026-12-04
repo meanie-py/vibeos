@@ -472,6 +472,9 @@ pub fn build_rs(cell: &Cell) -> Result<String> {
     }
     if let Some((spec, dll)) = &cell.spec {
         l.push(format!("        .spec2def(\"{spec}\", \"{dll}\")"));
+        if cell.spec_no_dbg {
+            l.push("        .spec2def_no_dbg()".into());
+        }
     }
     if cell.spec_stubs {
         l.push("        .spec_stubs()".into());

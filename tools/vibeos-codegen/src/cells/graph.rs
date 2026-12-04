@@ -2099,7 +2099,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                 cell.link_order.get_mut(a).unwrap().insert(0, obj.clone());
             }
         } else if name.ends_with(".def") {
-            let pat = re(r"spec2def\(\s*(\S+)\s+(\S+\.spec)");
+            let pat = re(r"spec2def\(\s*(\S+)\s+(\S+\.spec)([^)]*)\)");
             let caps: Vec<_> = pat.captures_iter(&cmtext).collect();
             // Several spec2def() calls are if()/else() branches (uxtheme: uxtheme_vista.spec
             // when DLL_EXPORT_VERSION >= 0x600, else uxtheme.spec). The first in the text was
@@ -2130,6 +2130,18 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                     .ok_or_else(|| Error::new(format!("{target}: a .def without a spec2def()")))?
             };
             cell.spec = Some((rel(root, &cmake_dir.join(&cap[2]))?, cap[1].into()));
+            // NO_DBG leaves the spec's -dbg entries out of a DBG build's .def (ucrtbase).
+            // WITH_DBG and the default are the same on this DBG configuration.
+            let flags: Vec<&str> = cap[3].split_whitespace().collect();
+            cell.spec_no_dbg = flags.contains(&"NO_DBG");
+            if let Some(f) = flags
+                .iter()
+                .find(|f| !["ADD_IMPORTLIB", "NO_DBG", "WITH_DBG", "NO_PRIVATE_WARNINGS"].contains(f))
+            {
+                return Err(Error::new(format!(
+                    "{target}: spec2def() flag {f} is not modelled"
+                )));
+            }
         } else if name.ends_with(".c.obj")
             || re(r"\.(cpp|cxx|cc)\.obj$").is_match(name)
             // A source `.S` (win32u's sys-stubs.S) replays like C: its recipe line is `asm`.

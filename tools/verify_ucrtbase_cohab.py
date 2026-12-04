@@ -140,8 +140,9 @@ OURS_REFERENCE = {
 }
 
 #: ucrtbase's OWN object: since 2026-10-04 that is only spec2def's generated stubs,
-#: and since 2026-10-06 those are Rust (`ucrtbase_stubs.rs.obj`, compiled outside
-#: CMakeFiles, hence a FILE entry where the libraries are directories). Kept SEPARATE
+#: and since ucrtbase became a cargo cell (2026-12-04) the cell compiles them into its
+#: OUT_DIR, so the path below is nominal and `_cell_own_objects` resolves the real
+#: `*-module_stubs.o` through the depfile beside ucrtbase.dll. Kept SEPARATE
 #: from OURS_REFERENCE because that set must stay exactly ucrtbase's link libraries
 #: (test_the_authority_set_is_the_whole_link_line_except_ucrt pins it against the
 #: CMake, so drift is caught); the DLL's own objects are not a library and would break
@@ -154,7 +155,7 @@ OURS_REFERENCE = {
 #: modelling the authority as too small turned a correct ucrtbase math flip into 60
 #: findings.
 OURS_OWN_TUS = {
-    "ucrtbase-own": Path("dll/win32/ucrtbase/ucrtbase_stubs.rs.obj"),
+    "ucrtbase-own": Path("dll/win32/ucrtbase"),
 }
 
 #: Everything of OURS that contributes symbols to ucrtbase.dll, which is what the
@@ -335,8 +336,16 @@ def check_rebuild_lists(repo: Path | None = None, ws: Path | None = None) -> lis
     findings = []
     for cmake, var, root in REBUILD_LISTS:
         text = (repo / cmake).read_text(errors="replace")
+        cell = re.search(r"add_cargo_module\([^)]*\bBODY_CRATE\s+(\S+)", text)
         call = re.search(rf"rust_crate_sources\(\s*{var}\s+\S+\s+(\S+)\s*\)", text)
-        if not call:
+        if cell:
+            # A cargo cell: add_cargo_module walks BODY_CRATE's closure itself (gcc.cmake).
+            if cell.group(1) != root:
+                findings.append(
+                    f"{cmake}: the cell's BODY_CRATE is `{cell.group(1)}`, but this DLL's "
+                    f"body is `{root}`. fix: BODY_CRATE {root}"
+                )
+        elif not call:
             findings.append(
                 f"{cmake}: {var} is not derived by `rust_crate_sources({var} <ws> {root})` -- "
                 f"a hand-kept list drifts and ships a STALE archive. fix: derive it"
@@ -409,15 +418,42 @@ def _content_changed_at() -> tuple[float, str] | None:
     return (best, what) if best else None
 
 
+def _cell_link(build: Path) -> tuple[Path, Path] | None:
+    """(body archive, cell OUT_DIR) that ucrtbase.dll's cargo-cell link read.
+
+    ucrtbase is a cargo cell (sdk/lib/rust/ucrtbase-cargo); the depfile beside the PE names
+    every input under the canonical /tmp/vibeos path. Never a fixed build-dir path: a tree
+    that linked ucrtbase through cmake left a libcrt_shared_cargo.a there nothing rebuilds.
+    """
+    try:
+        dep = (build / "dll" / "win32" / "ucrtbase" / "ucrtbase.dll.d").read_text(errors="replace")
+    except OSError:
+        return None
+
+    def real(tok: str) -> Path:
+        return REPO / tok[len("/tmp/vibeos/") :] if tok.startswith("/tmp/vibeos/") else Path(tok)
+
+    toks = [t.rstrip(":") for t in dep.split()]
+    archive = next((t for t in toks if t.endswith("/libcrt_shared_cargo.a")), None)
+    stubs = next((t for t in toks if t.endswith("/out/spec-gen/module_stubs.c")), None)
+    if archive is None or stubs is None or not real(archive).is_file():
+        return None
+    return real(archive), real(stubs).parent.parent
+
+
 def _ucrt_archive(build: Path, triple: str) -> Path | None:
-    """The libcrt_shared_cargo.a a build dir links into ucrtbase, if it has one."""
-    for archive in (
-        build / "sdk" / "lib" / "rust" / "target" / triple / "release" / "libcrt_shared_cargo.a",
-        build / "dll" / "win32" / "ucrtbase" / "libcrt_shared_cargo.a",
-    ):
-        if archive.is_file():
-            return archive
-    return None
+    """The libcrt_shared_cargo.a ucrtbase's cell linked in this build dir, if any."""
+    del triple  # the cell's shard dir encodes it; kept for the callers' signature
+    link = _cell_link(build)
+    return link[0] if link else None
+
+
+def _cell_own_objects(build: Path) -> list[Path]:
+    """ucrtbase's own objects: the spec2def stubs its cell compiled (`*-module_stubs.o`)."""
+    link = _cell_link(build)
+    if link is None:
+        return []
+    return sorted((link[1] / "objs").glob("*-module_stubs.o"))
 
 
 def burndown_stale(arch: str) -> str | None:
@@ -601,7 +637,9 @@ def check_archive() -> list[str]:
         live = _graph_objects(build)
         for target, obj_dir in OURS_C_AUTHORITY.items():
             d = build / obj_dir
-            if d.suffix == ".obj":
+            if target in OURS_OWN_TUS:
+                found = _cell_own_objects(build)
+            elif d.suffix == ".obj":
                 found = [d] if d.is_file() else []
             else:
                 found = sorted(d.rglob("*.obj")) + sorted(d.rglob("*.o"))

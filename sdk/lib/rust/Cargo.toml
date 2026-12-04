@@ -1,5 +1,10 @@
 [workspace]
 members = [
+    "msvcrt40-cargo",
+    "msvcrt20-cargo",
+    "crtdll-cargo",
+    "msvcrt-cargo",
+    "ucrtbase-cargo",
     "msxml3-cargo",
     "wdmaud_drv-cargo",
     "svchost-cargo",

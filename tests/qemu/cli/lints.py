@@ -130,13 +130,23 @@ def _lint_stage(
     )
 
 
-def _ruff_cmd(repo: Path) -> list[str]:
+def _ruff_bin() -> str | None:
+    """ruff from the venv beside this interpreter (check-tooling's), or None."""
     ruff = Path(sys.executable).parent / "ruff"
-    if not ruff.is_file():
+    return str(ruff) if ruff.is_file() else None
+
+
+def _ruff_cmd(repo: Path) -> list[str]:
+    """The ruff stage's command for the legacy path; the native plugin (vibeos-lint
+    `ruff`) derives the same roots from tooling_checks.json and runs it in the gate."""
+    ruff = _ruff_bin()
+    plan_file = repo / "tools/vibeos-test/src/tooling_checks.json"
+    if ruff is None or not plan_file.is_file():
+        # No ruff, or no roots to lint, is coverage lost, not "nothing to do": fail loud.
         return ["MISSING"]
-    plan = json.loads((repo / "tools/vibeos-test/src/tooling_checks.json").read_text())
+    plan = json.loads(plan_file.read_text())
     tools = sorted(str(p.relative_to(repo)) for p in (repo / "tools").glob("*.py"))
-    return [str(ruff), "check", "--quiet", "--output-format=concise", *plan["_RUFF_ROOTS"], *tools]
+    return [ruff, "check", "--quiet", "--output-format=concise", *plan["_RUFF_ROOTS"], *tools]
 
 
 def source_lint_specs(repo: Path) -> list[tuple]:
