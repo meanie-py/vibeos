@@ -274,7 +274,8 @@ fn hkey_local_machine() -> HKEY {
 
 // build-version literals baked at compile time, exactly like the C `#include`s
 // (reactos/version.h: COPYRIGHT_YEAR="2026"; buildno.h: KERNEL_VERSION_STR / _BUILD_STR).
-static KERNEL_VERSION_STR: [CHAR; 16] = asz("0.4.16-x86-dev");
+// The About box shows the product's version, not the ReactOS kernel's (de-brand, 2026-12).
+static VIBEOS_VERSION_STR: [CHAR; 6] = asz("0.0.1");
 static KERNEL_VERSION_BUILD_STR: [CHAR; 18] = asz("20260628-b2549d2");
 
 // ── wide string literals ────────────────────────────────────────────────────────────────
@@ -2141,7 +2142,7 @@ pub unsafe extern "system" fn ShellAboutW(
         szVersionString.as_mut_ptr(),
         szVersionString.len(),
         szFormat.as_ptr(),
-        KERNEL_VERSION_STR.as_ptr(),
+        VIBEOS_VERSION_STR.as_ptr(),
         KERNEL_VERSION_BUILD_STR.as_ptr(),
     );
 
