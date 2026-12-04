@@ -1857,6 +1857,13 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # no-op under a check-only scan — then wire it here as a strict 0-baseline.
     # The bind-all *fixes* themselves are already in the tree and compile-verified.
 
+    # A native rule needs no hand-written spec: every ported rule the list above does not
+    # name runs too, after it. A rule registered in rules/mod.rs and rustlints.PORTED but
+    # missing here used to be silently skipped (smp-bringup's scan_guid_alias_vs_c showed
+    # only by its absent ✓); test_ported_rules_are_the_native_registry holds PORTED equal
+    # to `vibeos-lint --list-rules`, so the registry is the one list to edit.
+    named = {name for name, _, _ in specs}
+    specs += [(n, ["MISSING"], "stdout") for n in sorted(rustlints.PORTED - named)]
     return [
         (name, [rustlints.SENTINEL, name], "stdout")
         if name in rustlints.PORTED
