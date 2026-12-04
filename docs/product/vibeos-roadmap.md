@@ -4051,30 +4051,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failure that matters.
   ALSO SURFACED BY THIS: we now ship **two zlibs** — the vendored C one (1.3.2) and
   `zlib-rs` 0.6.3 via `libz-rs-sys`. Possibly deliberate, never recorded.
-- **Mbed TLS is five years past end-of-life, and three other vendored trees are stale.
-  UNOWNED** (2026-09-20). `tools/vendored.py --emit` prints the full BEHIND UPSTREAM
-  section; read that, not this line, because it is generated from `vendor.yaml` and this
-  is not. The headline: **ours is 2.16.11, and the 2.16 LTS branch stopped receiving
-  upstream security fixes at the end of 2021** — in the library behind `bcrypt` and
-  `schannel`. Sized so it is not a vague someday: two consumers, 77 distinct `mbedtls_*`
-  symbols, and a 2.x -> 3.x migration (the `*_ret` hash suffixes are gone, fields moved
-  behind `MBEDTLS_PRIVATE`, several `ssl_conf` entry points changed shape). ~~**The trap:
-  schannel LAZY-LOADS mbedtls, so a missed rename fails at RUNTIME, not at link time**~~
-  — DISPROVEN 2026-09-20. That lazy-load header is inside `#ifndef __REACTOS__`; our
-  CMakeLists does `add_importlibs(schannel mbedtls ...)` and `objdump -x` on the built
-  DLL shows `mbedtls.dll` in the import table, so every symbol break is a LINK error.
-  The real cost driver is different: the glue includes `mbedtls/md_internal.h` and
-  `mbedtls/ssl_internal.h` and reads ten struct fields that 3.x puts behind
-  `MBEDTLS_PRIVATE`. **"There is no TLS test in this tree" WAS true and is now fixed**
-  — `sdk/lib/rust/schannel-tls-difftest` drives a real TLS 1.2 handshake through the
-  genuine backend and runs in the `vibeos-cli difftest` gate.
-  Also open: **libtirpc 0.1.11 -> 1.3.8** (largest version gap in the registry) and
-  **FreeType 2.10.0 -> 2.14.3**. FreeType is NOT exposed to the famous one
-  (CVE-2020-15999, the sbix embedded-PNG overflow exploited in the wild) — checked in the
-  tree, not inferred: `FT_CONFIG_OPTION_USE_PNG` is undefined, so `pngshim.c` compiles to
-  `typedef int _pngshim_dummy;`. The remaining CVEs are in the sfnt/cff/type1 parsers we
-  DO build, so it is wanted but not urgent. libtiff (4.1.0 -> 4.7.0), libpng
-  (1.6.39 -> 1.6.58) and the zlib audit are DONE.
+- **Stale vendored trees: Mbed TLS DONE; FreeType, libtirpc and adns still behind.
+  UNOWNED** (2026-09-20, re-verified against the tree 2026-12-04). Read
+  `tools/vendored.py --emit`'s BEHIND UPSTREAM section, not this line: it is generated
+  from `vendor.yaml`, and this entry went stale the day it was written.
+  ~~Mbed TLS 2.16.11 (EOL 2021) behind bcrypt and schannel~~: BUMPED to **3.6.7 LTS on
+  2026-09-20**, a pure upstream drop (`modified: no`); `vendor.yaml`'s review has the
+  three phases. Re-checked 2026-12-04: `build_info.h` says 3.6.7, the schannel glue
+  uses no `*_ret` or `*_internal.h` API, and `schannel-tls-difftest` (a real TLS 1.2
+  handshake through the genuine backend) passes 5/5.
+  Still open, in order of exposure: **adns 1.0 -> 1.7.0** (DNS parser on untrusted input;
+  a re-port, the Windows port's upstream is gone), **libtirpc 0.2.1 -> 1.3.8** (RPC wire
+  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (boot
+  path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
+  undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
+  sfnt/cff/type1 parsers we build). libxml2 is one minor line behind by policy (needs
+  kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.
 
 - **A deterministic failure was classified `CONFORMANCE_FLAKE`, and the wrong LABEL cost
   more than the retries. LABEL FIXED 2026-09-26; the discriminator is still OPEN** (2026-09-19).
