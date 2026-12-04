@@ -4,6 +4,7 @@ pub mod admission;
 #[cfg(test)]
 mod admission_controls;
 pub mod backend;
+pub mod batch;
 pub mod callback;
 pub mod characterize;
 pub mod checkpoint;

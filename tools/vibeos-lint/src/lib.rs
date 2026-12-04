@@ -5,6 +5,7 @@ pub mod binary;
 pub mod catalog;
 pub mod const_shared;
 pub mod const_values;
+pub mod diff_check;
 mod crate_cfg;
 pub mod vendor_registry;
 pub mod yaml;
