@@ -741,32 +741,33 @@ pub unsafe extern "system" fn DnsQuery_W(
     }
 
     NameLen = wcslen(Name) as usize;
-    if NameLen == 0 {
-        return ERROR_INVALID_NAME;
-    }
-
-    if (*Name as u16) == ('-' as u16) || (*Name as u16) == ('_' as u16) ||
-       (*Name.add(NameLen - 1) as u16) == ('-' as u16) || (*Name.add(NameLen - 1) as u16) == ('_' as u16)
-    {
-        return ERROR_INVALID_NAME;
-    }
-
-    let dotdot: [u16; 3] = [0x002Eu16, 0x002Eu16, 0x0000u16];
-    if !wcsstr(Name, dotdot.as_ptr()).is_null() {
-        return ERROR_INVALID_NAME;
-    }
-
-    i = 0;
-    while i < NameLen {
-        let c = *Name.add(i) as u16;
-        if !((c >= ('a' as u16) && c <= ('z' as u16)) ||
-             (c >= ('A' as u16) && c <= ('Z' as u16)) ||
-             (c >= ('0' as u16) && c <= ('9' as u16)) ||
-             c == ('-' as u16) || c == ('_' as u16) || c == ('.' as u16))
+    // The empty name means this host: Windows 11 answers DnsQuery_A("") with the local
+    // A records (winref 20261204-104521-Y7gWZt), and Query_Main already looks the host name
+    // up when it is given "". The C ran the checks below on it anyway and read Name[-1].
+    if NameLen != 0 {
+        if (*Name as u16) == ('-' as u16) || (*Name as u16) == ('_' as u16) ||
+           (*Name.add(NameLen - 1) as u16) == ('-' as u16) || (*Name.add(NameLen - 1) as u16) == ('_' as u16)
         {
-            return DNS_ERROR_INVALID_NAME_CHAR;
+            return ERROR_INVALID_NAME;
         }
-        i += 1;
+
+        let dotdot: [u16; 3] = [0x002Eu16, 0x002Eu16, 0x0000u16];
+        if !wcsstr(Name, dotdot.as_ptr()).is_null() {
+            return ERROR_INVALID_NAME;
+        }
+
+        i = 0;
+        while i < NameLen {
+            let c = *Name.add(i) as u16;
+            if !((c >= ('a' as u16) && c <= ('z' as u16)) ||
+                 (c >= ('A' as u16) && c <= ('Z' as u16)) ||
+                 (c >= ('0' as u16) && c <= ('9' as u16)) ||
+                 c == ('-' as u16) || c == ('_' as u16) || c == ('.' as u16))
+            {
+                return DNS_ERROR_INVALID_NAME_CHAR;
+            }
+            i += 1;
+        }
     }
 
     // RpcTryExcept, as the C: before the DNS Client service is up the stub raises

@@ -153,10 +153,8 @@ user approval. The guest probe (hostapps `dnsq`, amd64 `20261204-135403-wCR7FG`)
 DNS: NXDOMAIN 9003, NODATA 9501, real names resolve, invalid names 123.
 
 Owed:
-- The empty name. Windows 11 answers `DnsQuery_A("")` with the local host's A records;
-  `DnsQuery_W` refuses it with ERROR_INVALID_NAME before the resolver runs (pre-existing,
-  not the cutover). Query_Main already maps an empty name to the host name, so the fix is
-  in DnsQuery_W's validation.
+- ~~The empty name~~ DONE: DnsQuery_W no longer refuses it, so Query_Main answers with the
+  local host, as Windows does (guest `20261204-145345-rZRmXk`: `empty ok a_records>0=1`).
 - NXDOMAIN and NODATA statuses are the documented ones; measure them on a networked winref.
 - AAAA, if dnsapi ever resolves it (RFC 3596).
 - dnsrslvr-cargo and mswsock-cargo still list vendor/adns in their generated rc include
