@@ -326,6 +326,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # dll/3rdparty/ otherwise joins the translation denominator with nobody noticing.
     vnd = repo / "tools" / "vendored.py"
     specs.append(("vendored_registry", [py, str(vnd)] if vnd.is_file() else ["MISSING"], "stdout"))
+    # A locally defined Interlocked* / IoSetCancelRoutine whose body is a plain store (native
+    # Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
+    # IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
+    specs.append(("scan_interlocked_plain_store", ["MISSING"], "stdout"))
     # msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
     # copied — 514 numbers with no compiler check is the one shape where a single wrong
     # entry misclassifies exactly one character and nothing anywhere says so. This is the

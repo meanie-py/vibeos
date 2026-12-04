@@ -164,6 +164,7 @@ pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
+pub mod interlocked_plain_store;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod verify_svc_numbering;
@@ -184,6 +185,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(gen_ctype_tables::GenCtypeTables),
         Box::new(verify_svc_numbering::VerifySvcNumbering),
         Box::new(vendored_registry::VendoredRegistry),
+        Box::new(interlocked_plain_store::InterlockedPlainStore),
         Box::new(external_tools::Shellcheck),
         Box::new(external_tools::Ruff),
         Box::new(external_tools::PythonSyntax),
