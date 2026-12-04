@@ -9776,7 +9776,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9798,7 +9799,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9827,7 +9829,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9864,7 +9867,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9901,7 +9905,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9932,7 +9937,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9961,7 +9967,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9997,7 +10004,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -10018,7 +10026,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -10039,7 +10048,8 @@
       "allow_stale": true,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -14957,5 +14967,28 @@
       "--unknown-fixture"
     ],
     "code": 2
+  },
+  {
+    "argv": [
+      "farm",
+      "--payload",
+      "chrome"
+    ],
+    "arguments": {
+      "cmd": "farm",
+      "arches": "amd64",
+      "boots": 0,
+      "minutes": 0,
+      "tripwire": "",
+      "require_probe": null,
+      "smp": 0,
+      "ahci": false,
+      "polite": false,
+      "allow_stale": false,
+      "fn": {
+        "callable": "tests.qemu.cli.farm:farm"
+      },
+      "payload": "chrome"
+    }
   }
 ]
