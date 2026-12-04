@@ -2935,6 +2935,31 @@ mod collection_tests {
     use super::*;
 
     #[test]
+    fn simple_map_finds_keys_through_its_tequal() {
+        // shlwapi's CPropMapEqual: property names compare case-insensitively.
+        struct NoCase;
+        impl CSimpleMapEqual<u8> for NoCase {
+            fn IsEqualKey(k1: &u8, k2: &u8) -> bool {
+                k1.eq_ignore_ascii_case(k2)
+            }
+        }
+        unsafe {
+            let mut m: CSimpleMap<u8, i32, NoCase> = CSimpleMap::new();
+            assert_eq!(m.SetAt(b'm', 1), 1);
+            assert_eq!(m.SetAt(b'M', 2), 1);
+            assert_eq!(m.GetSize(), 1, "SetAt overwrote the case-insensitive match");
+            assert_eq!(m.Lookup(b'm'), 2);
+            assert_eq!(*m.GetValuePtrAt(0), 2);
+            assert!(m.GetValuePtrAt(1).is_null());
+
+            let mut d: CSimpleMap<u8, i32> = CSimpleMap::new();
+            d.SetAt(b'm', 1);
+            d.SetAt(b'M', 2);
+            assert_eq!(d.GetSize(), 2, "the default TEqual is operator==");
+        }
+    }
+
+    #[test]
     fn simple_array_find_is_the_first_equal_index() {
         let mut a: CSimpleArray<u32> = CSimpleArray::new();
         unsafe {

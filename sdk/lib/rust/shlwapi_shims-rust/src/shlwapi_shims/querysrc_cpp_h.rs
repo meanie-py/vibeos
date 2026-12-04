@@ -220,30 +220,6 @@ impl CRegistryEnumKeys {
     }
 }
 
-/// querysrc.cpp's `template<WORD Ver> static bool CRegistrySource::ExposeFeature()`, by hand:
-/// cppapp renders no member template. Which of the XP (IQuerySourceOld) and Vista
-/// (IQuerySource) interface sets QueryInterface exposes. evalcmd.h pins
-/// SHELL32_CAssocElement_Version to _WIN32_WINNT_WINXP (its Vista arm is `#if /*TODO*/0`).
-pub unsafe fn CRegistrySource_ExposeFeature<const VER: WORD>() -> bool {
-    const _WIN32_WINNT_VISTA: WORD = 0x0600;
-    const SHELL32_CAssocElement_Version: WORD = 0x0501;
-    if VER >= _WIN32_WINNT_VISTA && SHELL32_CAssocElement_Version >= _WIN32_WINNT_VISTA {
-        return true;
-    }
-    if VER < _WIN32_WINNT_VISTA && SHELL32_CAssocElement_Version < _WIN32_WINNT_VISTA {
-        return true;
-    }
-
-    let packed: DWORD = GetVersion();
-    // MAKEWORD(HIBYTE(packed), LOBYTE(packed)): GetVersion's low word is major | minor << 8.
-    let W32Nt: WORD = (((packed >> 8) & 0xFF) | ((packed & 0xFF) << 8)) as WORD;
-    if VER >= _WIN32_WINNT_VISTA {
-        return W32Nt >= _WIN32_WINNT_VISTA;
-    }
-    // The C's `#else` arm: "FIXME: The apitest currently only uses the NT5 interface".
-    VER < _WIN32_WINNT_VISTA
-}
-
 impl CRegistrySource {
     pub unsafe fn __dtor__body(&mut self) {
         let this_: *mut Self = self;
@@ -529,4 +505,28 @@ impl CRegistrySource {
         (*this_).m_cRefs = 1;
         (*this_).m_hKey = core::ptr::null_mut();
     }
+}
+
+/// querysrc.cpp's `template<WORD Ver> static bool CRegistrySource::ExposeFeature()`, by hand:
+/// cppapp renders no member template. Which of the XP (IQuerySourceOld) and Vista
+/// (IQuerySource) interface sets QueryInterface exposes. evalcmd.h pins
+/// SHELL32_CAssocElement_Version to _WIN32_WINNT_WINXP (its Vista arm is `#if /*TODO*/0`).
+pub unsafe fn CRegistrySource_ExposeFeature<const VER: WORD>() -> bool {
+    const _WIN32_WINNT_VISTA: WORD = 0x0600;
+    const SHELL32_CAssocElement_Version: WORD = 0x0501;
+    if VER >= _WIN32_WINNT_VISTA && SHELL32_CAssocElement_Version >= _WIN32_WINNT_VISTA {
+        return true;
+    }
+    if VER < _WIN32_WINNT_VISTA && SHELL32_CAssocElement_Version < _WIN32_WINNT_VISTA {
+        return true;
+    }
+
+    let packed: DWORD = GetVersion();
+    // MAKEWORD(HIBYTE(packed), LOBYTE(packed)): GetVersion's low word is major | minor << 8.
+    let W32Nt: WORD = (((packed >> 8) & 0xFF) | ((packed & 0xFF) << 8)) as WORD;
+    if VER >= _WIN32_WINNT_VISTA {
+        return W32Nt >= _WIN32_WINNT_VISTA;
+    }
+    // The C's `#else` arm: "FIXME: The apitest currently only uses the NT5 interface".
+    VER < _WIN32_WINNT_VISTA
 }
