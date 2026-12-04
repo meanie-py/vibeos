@@ -1,1 +1,5 @@
-@ stdcall KbdLayerDescriptor() kbdjpn_KbdLayerDescriptor
+1 stdcall KbdLayerDescriptor() kbdjpn_KbdLayerDescriptor
+2 stdcall KbdNlsLayerDescriptor() kbdjpn_KbdNlsLayerDescriptor
+3 stdcall KbdLayerRealDllFileNT4(ptr) kbdjpn_KbdLayerRealDllFileNT4
+5 stdcall KbdLayerRealDllFile(ptr ptr ptr ptr) kbdjpn_KbdLayerRealDllFile
+6 stdcall KbdLayerMultiDescriptor(ptr) kbdjpn_KbdLayerMultiDescriptor

@@ -8886,6 +8886,15 @@ def _legacy_verdict(state: dict, entry: Path, h: dict) -> tuple[str, str]:
     return "pinned", now
 
 
+def _pin_bank(entry: Path, h: dict, sha: str) -> None:
+    """Record a proven c_sha, keeping the bank's mtime: that is its capture time, the evidence
+    every later legacy judgement (and a human re-checking this one) starts from."""
+    st = entry.stat()
+    h["c_sha"] = sha
+    entry.write_text(json.dumps(h, indent=1))
+    os.utime(entry, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
 def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
     """Give each hand bank that predates c_sha one, where git proves its C unchanged since
     capture (`_legacy_verdict`). A bank whose C did change is reported, never pinned: it needs
@@ -8899,8 +8908,7 @@ def pin_legacy_hand(stem: str) -> dict[str, list[str]]:
         tag = f"{h['file']}:{h['name']}"
         verdict, why = _legacy_verdict(state, entry, h)
         if verdict == "pinned":
-            h["c_sha"] = why
-            entry.write_text(json.dumps(h, indent=1))
+            _pin_bank(entry, h, why)
             out["pinned"].append(tag)
         else:
             out[verdict].append(f"{tag} ({why})")
@@ -9166,8 +9174,7 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         elif not h.get("c_sha") and not h.get("added") and h["name"] != "*":
             verdict, why = _legacy_verdict(state, entry, h)
             if verdict == "pinned":
-                h["c_sha"] = why
-                entry.write_text(json.dumps(h, indent=1))
+                _pin_bank(entry, h, why)
             elif verdict == "stale":
                 stale.append(f"{h['file']}:{h['name']} ({why})")
             else:

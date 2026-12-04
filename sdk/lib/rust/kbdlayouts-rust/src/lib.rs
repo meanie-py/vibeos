@@ -12,6 +12,8 @@
 
 pub mod types; // bindgen island, per arch (gen_driver_types.sh kbdlayouts)
 pub mod prelude; // what the generated layout modules glob
+// kbdjpn/kbdkor's table switcher (dll/keyboard/jpnkor.c), hand-ported: ordinals 3, 5, 6.
+pub mod jpnkor;
 
 // One module per layout, written by `python -m rustconv.kbd_layouts`; do not hand-edit.
 // BEGIN GENERATED: layouts (python -m rustconv.kbd_layouts)

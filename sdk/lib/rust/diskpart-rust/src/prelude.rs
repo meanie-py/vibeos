@@ -99,6 +99,8 @@ pub use crate::diskpart::partlist::GetPrevUnpartitionedEntry;
 pub use crate::diskpart::partlist::GetPrimaryPartitionCount;
 pub use crate::diskpart::partlist::GetVolumeFromPartition;
 pub use crate::diskpart::misc::HasPrefix;
+pub use crate::diskpart::misc::IsDriveLetter;
+pub use crate::diskpart::partlist::UpdateVolumeInfo;
 pub use crate::diskpart::interpreter::InterpretMain;
 pub use crate::diskpart::interpreter::InterpretScript;
 pub use crate::diskpart::list::ListDisk;
@@ -214,6 +216,11 @@ pub const VOLUME_TYPE_CDROM: _VOLUME_TYPE = _VOLUME_TYPE_VOLUME_TYPE_CDROM; // i
 pub const VOLUME_TYPE_PARTITION: _VOLUME_TYPE = _VOLUME_TYPE_VOLUME_TYPE_PARTITION; // island enum
 pub const VOLUME_TYPE_REMOVABLE: _VOLUME_TYPE = _VOLUME_TYPE_VOLUME_TYPE_REMOVABLE; // island enum
 pub const VOLUME_TYPE_UNKNOWN: _VOLUME_TYPE = _VOLUME_TYPE_VOLUME_TYPE_UNKNOWN; // island enum
+pub const VOLUME_STATUS_HEALTHY: _VOLUME_STATUS = _VOLUME_STATUS_VOLUME_STATUS_HEALTHY; // island enum
+pub const VOLUME_STATUS_FAILED: _VOLUME_STATUS = _VOLUME_STATUS_VOLUME_STATUS_FAILED; // island enum
+pub const VOLUME_STATUS_NO_MEDIA: _VOLUME_STATUS = _VOLUME_STATUS_VOLUME_STATUS_NO_MEDIA; // island enum
+pub const VOLUME_STATUS_REBUILD: _VOLUME_STATUS = _VOLUME_STATUS_VOLUME_STATUS_REBUILD; // island enum
+pub const VOLUME_STATUS_UNUSABLE: _VOLUME_STATUS = _VOLUME_STATUS_VOLUME_STATUS_UNUSABLE; // island enum
 extern "C" {
     pub fn ConPrintf(Stream: *mut CON_STREAM, szStr: *const u16, ...) -> i32; // conutils-rust/src/conutils/outstream.rs
     pub fn ConPuts(Stream: *mut CON_STREAM, szStr: *const u16,) -> i32; // conutils-rust/src/conutils/outstream.rs
@@ -324,6 +331,7 @@ extern "C" {
 extern "system" {
     pub fn FreeLibrary(_: HMODULE) -> BOOL; // format.c
     pub fn GetLastError() -> DWORD; // partlist.c
+    pub fn SetLastError(_: DWORD); // partlist.c
     pub fn GetModuleHandleW(_: LPCWSTR) -> HMODULE; // detail.c
     pub fn GetProcAddress(_: HINSTANCE, _: LPCSTR) -> FARPROC; // format.c
     pub fn GetProcessHeap() -> HANDLE; // mountmgr.c

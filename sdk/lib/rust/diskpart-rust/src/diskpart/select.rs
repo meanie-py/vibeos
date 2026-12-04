@@ -209,37 +209,58 @@ pub unsafe extern "C" fn SelectVolume(argc: INT, argv: *mut PWSTR) -> EXIT_CODE 
         return EXIT_SUCCESS;
     }
 
-    if IsDecString(*argv.offset(2 as isize)) == 0 {
-        ConResPuts(StdErr, (IDS_ERROR_INVALID_ARGS) as u32);
-        return EXIT_SUCCESS;
-    }
+    // `select volume <letter>[:]`, upstream's drive-letter path.
+    let DriveLetter: WCHAR = IsDriveLetter(*argv.offset(2 as isize));
+    if DriveLetter != UNICODE_NULL {
+        CurrentVolume = core::ptr::null_mut();
 
-    ulValue = wcstoul(
-        *argv.offset(2 as isize),
-        core::ptr::null_mut(),
-        10,
-    ) as u32;
+        Entry = VolumeListHead.Flink;
+        while Entry != &mut VolumeListHead {
+            VolumeEntry = CONTAINING_RECORD!(Entry, VOLENTRY, ListEntry);
 
-    if ulValue == 0 && *_errno() == ERANGE as c_int {
-        ConResPuts(StdErr, (IDS_ERROR_INVALID_ARGS) as u32);
-        return EXIT_SUCCESS;
-    }
+            if towupper((*VolumeEntry).DriveLetter as wint_t) == towupper(DriveLetter as wint_t) {
+                CurrentVolume = VolumeEntry;
+                ConResPrintf(StdOut, (IDS_SELECT_VOLUME) as u32, (*CurrentVolume).VolumeNumber);
+                return EXIT_SUCCESS;
+            }
 
-    CurrentVolume = core::ptr::null_mut();
-
-    Entry = VolumeListHead.Flink;
-    while Entry != &mut VolumeListHead {
-        VolumeEntry = CONTAINING_RECORD!(Entry, VOLENTRY, ListEntry);
-
-        if (*VolumeEntry).VolumeNumber == ulValue {
-            CurrentVolume = VolumeEntry;
-            ConResPrintf(StdOut, (IDS_SELECT_VOLUME) as u32, (*CurrentVolume).VolumeNumber);
-            return (TRUE) as EXIT_CODE;
+            Entry = (*Entry).Flink;
         }
 
-        Entry = (*Entry).Flink;
+        ConResPuts(StdErr, (IDS_SELECT_VOLUME_INVALID) as u32);
+        return EXIT_SUCCESS;
     }
 
-    ConResPuts(StdErr, (IDS_SELECT_VOLUME_INVALID) as u32);
-    return EXIT_SUCCESS;
+    if IsDecString(*argv.offset(2 as isize)) != 0 {
+        ulValue = wcstoul(
+            *argv.offset(2 as isize),
+            core::ptr::null_mut(),
+            10,
+        ) as u32;
+        if ulValue == 0 && *_errno() == ERANGE as c_int {
+            ConResPuts(StdErr, (IDS_ERROR_INVALID_ARGS) as u32);
+            return EXIT_SUCCESS;
+        }
+
+        CurrentVolume = core::ptr::null_mut();
+
+        Entry = VolumeListHead.Flink;
+        while Entry != &mut VolumeListHead {
+            VolumeEntry = CONTAINING_RECORD!(Entry, VOLENTRY, ListEntry);
+
+            if (*VolumeEntry).VolumeNumber == ulValue {
+                CurrentVolume = VolumeEntry;
+                ConResPrintf(StdOut, (IDS_SELECT_VOLUME) as u32, (*CurrentVolume).VolumeNumber);
+                return EXIT_SUCCESS;
+            }
+
+            Entry = (*Entry).Flink;
+        }
+
+        ConResPuts(StdErr, (IDS_SELECT_VOLUME_INVALID) as u32);
+        return EXIT_SUCCESS;
+    }
+
+    ConResPuts(StdErr, (IDS_ERROR_INVALID_ARGS) as u32);
+    EXIT_SUCCESS
 }

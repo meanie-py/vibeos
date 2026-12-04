@@ -51,20 +51,19 @@ run_bindgen() {
     DEFINES=$(grep -A8 "$NINJA_RULE" "$NINJA" | grep -m1 -E '^  DEFINES' | sed 's/^  DEFINES = //')
     INCLUDES=$(grep -A8 "$NINJA_RULE" "$NINJA" | grep -m1 -E '^  INCLUDES' | sed 's/^  INCLUDES = //')
     RAWFLAGS=$(grep -A8 "$NINJA_RULE" "$NINJA" | grep -m1 -E '^  FLAGS' | sed 's/^  FLAGS = //')
+    # Builds run at the canonical path (tools/canon-run.sh bind-mounts this worktree at
+    # /tmp/vibeos), so build.ninja's paths name the mount, which does not exist outside a build.
+    # Map it back to this worktree, or every -I misses ('win32k.h' file not found).
+    local CANON="${VIBEOS_CANON:-/tmp/vibeos}"
+    DEFINES=${DEFINES//"${CANON}/"/"${SRC}/"}
+    INCLUDES=${INCLUDES//"${CANON}/"/"${SRC}/"}
+    RAWFLAGS=${RAWFLAGS//"${CANON}/"/"${SRC}/"}
     # Drop codegen/PCH-only flags that break or are irrelevant to bindgen
     # parsing (keep -fms-extensions, -nostdinc, -isystem, -std=, the
     # -fno-* parse-affecting ones). NEVER add -fms-compatibility.
     SANITIZED=$(echo "$RAWFLAGS" | tr ' ' '\n' \
         | grep -vE '^-g|^-O|^-Winvalid-pch|^-ffile-prefix-map|^-include-pch|\.pch$|^-fno-omit|^-mstackrealign|^-fno-optimize|^-march|^-mtune' \
         | grep -vE '^-Xclang$|^-include$|cmake_pch' | tr '\n' ' ')
-    # Builds run with the worktree bind-mounted at the canonical path (tools/canon-run.sh),
-    # so build.ninja's paths say /tmp/vibeos/..., which exists only inside a build's mount
-    # namespace. Out here clang would find no header at all (`'win32k.h' file not found`):
-    # map the canonical prefix back to this worktree.
-    local CANON="${VIBEOS_CANON:-/tmp/vibeos}"
-    DEFINES=${DEFINES//"$CANON/"/"$SRC/"}
-    INCLUDES=${INCLUDES//"$CANON/"/"$SRC/"}
-    SANITIZED=${SANITIZED//"$CANON/"/"$SRC/"}
 
     bindgen "$WRAPPER" \
         --use-core --no-layout-tests --no-doc-comments \
@@ -103,3 +102,8 @@ ls -la "${OUT_DIR}"/bindgen_*.rs 2>/dev/null
 # normalization that the next regeneration of any other crate silently undoes.
 _isl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python3 "${_isl_dir}/../../../../tools/rustconv/normalize_island_abi.py" --apply "${_isl_dir}"
+
+# The de-prefixed enum aliases are derived from the bindings just written, so they are
+# regenerated with them: a regeneration that drops an enum member (upstream's PnP
+# PowerEvent) otherwise leaves an alias naming it, and every consumer fails to compile.
+python3 "${_isl_dir}/gen_enum_aliases.py"
