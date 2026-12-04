@@ -19,7 +19,7 @@ use vibeos_build::{
 };
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
-pub const NATIVE: &[&str] = &["host-status"];
+pub const NATIVE: &[&str] = &["host-status", "disk-status"];
 
 const POLICY_NAME: &str = "build-policy.json";
 const EXAMPLE_NAME: &str = "build-policy.example.json";
@@ -235,6 +235,65 @@ fn host_status(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) 
     Ok(0)
 }
 
+/// Python's `tempfile.gettempdir()`: the first of TMPDIR, TEMP, TMP, /tmp, /var/tmp,
+/// /usr/tmp that is a writable directory, else the working directory.
+fn temp_dir(env: &Environment) -> PathBuf {
+    let named = ["TMPDIR", "TEMP", "TMP"]
+        .iter()
+        .filter_map(|k| env.get(*k).map(PathBuf::from));
+    let fixed = ["/tmp", "/var/tmp", "/usr/tmp"].iter().map(PathBuf::from);
+    named
+        .chain(fixed)
+        .find(|d| {
+            d.is_dir()
+                && std::ffi::CString::new(d.as_os_str().as_encoded_bytes())
+                    .is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0)
+        })
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()))
+}
+
+/// `vibeos-cli disk-status`: headroom per backing volume, live reservations, and with
+/// `--sizes` this lane's outputs and the shared caches. A refusal prints the same
+/// `DISK_ADMISSION_FAIL:` line the conductor classifies as infrastructure, never code.
+fn disk_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use vibeos_build::diskspace;
+    let report = || -> Result<Value> {
+        let hostlock = hostlock_dir(env);
+        let backing_file = Path::new(diskspace::BACKING_FILE);
+        let paths = diskspace::volume_paths(repo, env, &temp_dir(env), backing_file)?;
+        let footprints = if args["sizes"] == true {
+            let cache = build_policy::cache_make(repo, env)?;
+            let mut f = vec![
+                cache.ccache_dir,
+                cache.sccache_dir,
+                repo.join("sdk/lib/rust/target"),
+            ];
+            f.extend(["i386", "amd64", "arm64"].map(|a| repo.join(format!("build-{a}"))));
+            Some(f)
+        } else {
+            None
+        };
+        diskspace::status(
+            &hostlock.join("disk"),
+            &hostlock,
+            &diskspace::filesystems(&paths)?,
+            &diskspace::backing_mounts(backing_file, env)?,
+            backing_file,
+            footprints.as_deref(),
+        )
+    };
+    match report() {
+        Ok(st) => {
+            println!("{}", serde_json::to_string_pretty(&st)?);
+            Ok(0)
+        }
+        Err(e) => {
+            println!("DISK_ADMISSION_FAIL: {}", e.message);
+            Ok(2)
+        }
+    }
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -258,6 +317,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let args = &parsed["arguments"];
     match args["cmd"].as_str().unwrap_or("") {
         "host-status" => host_status(repo, &env, &policy_dir, args),
+        "disk-status" => disk_status(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
         ))),
