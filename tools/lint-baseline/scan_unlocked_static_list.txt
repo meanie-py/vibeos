@@ -27,11 +27,6 @@ sdk/lib/rust/lsasrv-rust/src/lsasrv/authport.rs: LsapHandlePortConnection mutate
 sdk/lib/rust/lsasrv-rust/src/lsasrv/session.rs: LsapCreateLogonSession mutates static list SessionListHead with no lock held on any path
 sdk/lib/rust/opengl32-rust/src/opengl32/wgl.rs: wglCreateContext mutates static list ContextListHead with no lock held on any path
 sdk/lib/rust/opengl32-rust/src/opengl32/wgl.rs: wglCreateLayerContext mutates static list ContextListHead with no lock held on any path
-sdk/lib/rust/pnpmgr-rust/src/plugplay.rs: IopQueueDeviceChangeEvent mutates static list IopPnpEventQueueHead with no lock held on any path
-sdk/lib/rust/pnpmgr-rust/src/plugplay.rs: IopQueueDeviceInstallEvent mutates static list IopPnpEventQueueHead with no lock held on any path
-sdk/lib/rust/pnpmgr-rust/src/plugplay.rs: IopQueueDevicePropertyChangeEvent mutates static list IopPnpEventQueueHead with no lock held on any path
-sdk/lib/rust/pnpmgr-rust/src/plugplay.rs: IopQueueTargetDeviceEvent mutates static list IopPnpEventQueueHead with no lock held on any path
-sdk/lib/rust/pnpmgr-rust/src/plugplay.rs: IopRemovePlugPlayEvent mutates static list IopPnpEventQueueHead with no lock held on any path
 sdk/lib/rust/ps-rust/src/apphelp.rs: ApphelpCacheParse mutates static list ApphelpShimCacheAge with no lock held on any path
 sdk/lib/rust/rtl-heappage/src/heappage.rs: RtlpDphFreeDelayedBlocksFromHeap mutates static list RtlpDphDelayedFreeQueue with no lock held on any path
 sdk/lib/rust/services-rust/src/database.rs: ScmCreateNewServiceRecord mutates static list ServiceListHead with no lock held on any path
