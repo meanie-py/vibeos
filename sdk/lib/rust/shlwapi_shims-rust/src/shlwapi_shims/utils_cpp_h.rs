@@ -287,7 +287,7 @@ pub unsafe extern "system" fn IShellFolder_GetDisplayNameOf(psf: *mut IShellFold
 
     // Retry with other flags to get successful results
     let mut iEntry: SIZE_T = 0;
-    'entries: while iEntry < _countof!(g_RetryData) {
+    'entries: while iEntry < _countof!(g_RetryData) as SIZE_T {
         'body: {
             let pData: *const RETRY_DATA = core::ptr::addr_of!(g_RetryData[(iEntry) as usize]);
             if (dwRetryFlags & (*pData).dwRetryFlags) == 0 {

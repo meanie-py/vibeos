@@ -735,6 +735,12 @@ pub unsafe fn RETRY_DATA__new_in_0(__p: *mut RETRY_DATA) -> *mut RETRY_DATA { if
 pub unsafe fn RETRY_DATA__new_0() -> *mut RETRY_DATA { RETRY_DATA__new_in_0(cpp_alloc::<RETRY_DATA>()) }
 pub unsafe fn RETRY_DATA__delete(p: *mut RETRY_DATA) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
+impl atl_rust::CSimpleMapEqual<CStringW> for CPropMapEqual {
+    fn IsEqualKey(k1: &CStringW, k2: &CStringW) -> bool {
+        unsafe { CPropMapEqual::IsEqualKey(k1, k2) }
+    }
+}
+
 pub static g_RetryData: [RETRY_DATA; 5] = [
     RETRY_DATA { uRemove: (SHGDN_FOREDITING) as _, uAdd: (SHGDN_NORMAL) as _, dwRetryFlags: (SFGDNO_RETRYALWAYS) as _ },
     RETRY_DATA { uRemove: (SHGDN_FORADDRESSBAR) as _, uAdd: (SHGDN_NORMAL) as _, dwRetryFlags: (SFGDNO_RETRYALWAYS) as _ },

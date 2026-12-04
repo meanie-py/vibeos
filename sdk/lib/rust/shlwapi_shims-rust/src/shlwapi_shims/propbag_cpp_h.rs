@@ -35,7 +35,8 @@ pub struct OLD_STREAM_HEADER {
 pub type POLD_STREAM_HEADER = *mut OLD_STREAM_HEADER;
 
 // CComPtr<T> is a single-pointer smart wrapper; represented as the raw pointer it holds.
-pub static mut g_pCachedBag: *mut CViewStatePropertyBag = core::ptr::null_mut();
+// propbag.cpp: `CComPtr<CViewStatePropertyBag> g_pCachedBag;` -- the cache OWNS a reference.
+pub static mut g_pCachedBag: CComPtr<CViewStatePropertyBag> = CComPtr::new();
 
 pub static mut g_csBagCacheLock: CRITICAL_SECTION = unsafe { core::mem::zeroed() };
 
@@ -135,7 +136,7 @@ static mut BindCtx_CreateWithMode_UNUSED: u8 = 0;
 pub unsafe extern "system" fn SHCreatePropertyBagOnMemory(dwMode: DWORD, riid: REFIID, ppvObj: *mut LPVOID) -> HRESULT {
     *ppvObj = core::ptr::null_mut();
 
-    let mut pMemBag: CComPtr<CMemPropertyBag> = CComPtr::from_raw(CMemPropertyBag__new_0(dwMode));
+    let mut pMemBag: CComPtr<CMemPropertyBag> = CComPtr::from_addref(CMemPropertyBag__new_0(dwMode));
 
     return (*pMemBag.Get()).QueryInterface(&*(riid), ppvObj);
 }
@@ -144,7 +145,7 @@ pub unsafe extern "system" fn SHCreatePropertyBagOnMemory(dwMode: DWORD, riid: R
 pub unsafe extern "system" fn SHCreatePropertyBagOnRegKey(hKey: HKEY, pszSubKey: LPCWSTR, dwMode: DWORD, riid: *const IID, ppvObj: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppvObj = core::ptr::null_mut();
 
-    let mut pRegBag: CComPtr<CRegPropertyBag> = CComPtr::from_raw(CRegPropertyBag__new_0(dwMode));
+    let mut pRegBag: CComPtr<CRegPropertyBag> = CComPtr::from_addref(CRegPropertyBag__new_0(dwMode));
 
     let mut hr: HRESULT = (*pRegBag.Get()).Init(hKey, pszSubKey);
     if hr < 0 {
@@ -188,11 +189,12 @@ pub unsafe extern "system" fn SHGetIniStringW(
     }
 
     // Okay, now ".W" version is valid. Its value is a UTF-7 string in UTF-16
-    let wide2utf7 = CW2A::new(pszWideBuff.GetString());
+    // `CW2A wide2utf7(pszWideBuff)`: atlconv.h's one-argument CW2AEX converts with CP_ACP.
+    let wide2utf7 = CW2AEX::<128>(pszWideBuff.GetString(), CP_ACP);
     MultiByteToWideChar(
         CP_UTF7,
         0,
-        wide2utf7.as_ptr(),
+        wide2utf7.GetString() as _,
         -(1 as i32),
         out,
         outLen as i32,
@@ -244,8 +246,8 @@ pub unsafe extern "system" fn SHSetIniStringW(
 
     // Now str is not 7-bit clean. It needs UTF-7 encoding in UTF-16.
     // We write ".A" and ".W"-appended sections
-    let wide2utf7 = CW2A::new(str, CP_UTF7);
-    let utf72wide = CA2W::new(wide2utf7.as_ptr(), CP_ACP);
+    let wide2utf7 = CW2AEX::<128>(str, CP_UTF7);
+    let utf72wide = CA2WEX::<128>(wide2utf7.GetString() as _, CP_ACP);
 
     let mut ret: BOOL = (TRUE as i32);
 
@@ -311,10 +313,11 @@ pub unsafe extern "system" fn SHCreatePropertyBagOnProfileSection(lpFileName: LP
         return HRESULT_FROM_WIN32!(ERROR_FILE_NOT_FOUND);
     }
 
-    let mut pIniPB: CComPtr<CIniPropertyBag> = CComPtr::from_raw(CIniPropertyBag__new_0(dwMode));
+    let mut pIniPB: CComPtr<CIniPropertyBag> = CComPtr::from_addref(CIniPropertyBag__new_0(dwMode));
 
     let mut hr: HRESULT = (*pIniPB.Get()).Init(lpFileName, pszSection);
     if hr < 0 {
+        ERR!("0x%08X\n", hr);
         return hr;
     }
 
@@ -323,7 +326,7 @@ pub unsafe extern "system" fn SHCreatePropertyBagOnProfileSection(lpFileName: LP
 #[no_mangle]
 pub unsafe extern "C" fn SHGetDesktopUpgradePropertyBag(riid: *const IID, ppvObj: *mut *mut core::ffi::c_void) -> HRESULT {
     *ppvObj = core::ptr::null_mut();
-    let mut pPropBag: CComPtr<CDesktopUpgradePropertyBag> = CComPtr::from_raw(CDesktopUpgradePropertyBag__new_0());
+    let mut pPropBag: CComPtr<CDesktopUpgradePropertyBag> = CComPtr::from_addref(CDesktopUpgradePropertyBag__new_0());
     return (*pPropBag.Get()).QueryInterface(&*(riid), ppvObj);
 }
 
@@ -388,9 +391,10 @@ pub unsafe extern "system" fn SHGetViewStatePropertyBag(pidl: LPCITEMIDLIST, bag
 
     EnterCriticalSection(core::ptr::addr_of_mut!(g_csBagCacheLock));
 
-    if !g_pCachedBag.is_null() && (*(*g_pCachedBag).Get()).IsSameBag(pidl, bag_name, flags) != 0
+    let cache = &mut *core::ptr::addr_of_mut!(g_pCachedBag);
+    if !cache.is_null() && (*cache.Get()).IsSameBag(pidl, bag_name, flags) != 0
     {
-        hr = (*(*g_pCachedBag).Get()).QueryInterface(riid, ppv);
+        hr = (*cache.Get()).QueryInterface(&*(riid), ppv);
         LeaveCriticalSection(core::ptr::addr_of_mut!(g_csBagCacheLock));
         return hr;
     }
@@ -401,22 +405,24 @@ pub unsafe extern "system" fn SHGetViewStatePropertyBag(pidl: LPCITEMIDLIST, bag
         return E_FAIL;
     }
 
-    let mut pBag: CComPtr<CViewStatePropertyBag> = CComPtr::from_raw(CViewStatePropertyBag__new_0());
+    let mut pBag: CComPtr<CViewStatePropertyBag> = CComPtr::from_addref(CViewStatePropertyBag__new_0());
 
     hr = (*pBag.Get()).Init(pidl, bag_name, flags);
     if hr < 0
     {
+        ERR!("0x%08X\n", hr);
         LeaveCriticalSection(core::ptr::addr_of_mut!(g_csBagCacheLock));
         return hr;
     }
-    (*g_pCachedBag).assign(pBag.Get());
+    // `g_pCachedBag = pBag;`: CComPtr's operator= AddRefs the new bag, Releases the old.
+    cache.assign(pBag.Get());
     LeaveCriticalSection(core::ptr::addr_of_mut!(g_csBagCacheLock));
     return (*pBag.Get()).QueryInterface(&*(riid), ppv);
 }
 #[no_mangle]
 pub unsafe extern "C" fn FreeViewStatePropertyBagCache() {
     EnterCriticalSection(core::ptr::addr_of_mut!(g_csBagCacheLock));
-    (*g_pCachedBag).Release();
+    (*core::ptr::addr_of_mut!(g_pCachedBag)).Release();
     LeaveCriticalSection(core::ptr::addr_of_mut!(g_csBagCacheLock));
 }
 
@@ -451,6 +457,7 @@ pub unsafe extern "system" fn IUnknown_QueryServicePropertyBag(
         pService.GetAddressOf() as *mut *mut core::ffi::c_void,
     );
     if hr < 0 {
+        ERR!("0x%X\n", hr);
         return hr;
     }
 
@@ -472,12 +479,19 @@ impl CBasePropertyBag {
             return E_POINTER;
         }
 
+        // `#if (_WIN32_WINNT < _WIN32_WINNT_VISTA)`: shlwapi builds with 0x502, so this is live.
+        if IsEqualGUID!(riid, &IID_IPropertyBag2) != false {
+            (*this_).AddRef();
+            *ppvObject = core::ptr::addr_of_mut!((*this_).__base1) as *mut core::ffi::c_void;
+            return S_OK;
+        }
         if IsEqualGUID!(riid, &IID_IUnknown) != false || IsEqualGUID!(riid, &IID_IPropertyBag) != false {
             (*this_).AddRef();
             *ppvObject = core::ptr::addr_of_mut!((*this_).__base0) as *mut core::ffi::c_void;
             return S_OK;
         }
 
+        ERR!("%p: %s: E_NOINTERFACE\n", this_, debugstr_guid(riid));
         return E_NOINTERFACE;
     }
     pub unsafe fn AddRef(&mut self) -> ULONG {
@@ -559,22 +573,33 @@ impl CMemPropertyBag {
 
         VariantInit(pvari);
 
+        // `#if (_WIN32_WINNT < _WIN32_WINNT_VISTA)`: shlwapi builds with 0x502, so this is live.
+        if !MODE_CAN_READ!((*this_).__base0.m_dwMode) {
+            ERR!("%p: 0x%X\n", this_, (*this_).__base0.m_dwMode);
+            return E_ACCESSDENIED;
+        }
+
         if pszPropName.is_null() || pvari.is_null() {
+            ERR!("%p: %s %p %p\n", this_, debugstr_w(pszPropName), pvari, pErrorLog);
             return E_INVALIDARG;
         }
 
         let iItem: INT = (*this_).m_PropMap.FindKey(&CStringW::from_ptr(pszPropName));
         if iItem == -1 {
+            ERR!("%p: %s %p %p\n", this_, debugstr_w(pszPropName), pvari, pErrorLog);
             return E_FAIL;
         }
 
-        let mut hr: HRESULT = VariantCopy(pvari, &(*this_).m_PropMap.GetValueAt(iItem) as *const CComVariant as *const VARIANT);
+        // `&m_PropMap.GetValueAt(iItem)`: ATL returns the stored value by reference.
+        let mut hr: HRESULT = VariantCopy(pvari, (*this_).m_PropMap.GetValuePtrAt(iItem) as *const VARIANT);
         if hr < 0 {
+            ERR!("%p: 0x%08X %p\n", this_, hr, pvari);
             return hr;
         }
 
         hr = VariantChangeTypeForRead(pvari, vt);
         if hr < 0 {
+            ERR!("%p: 0x%08X %p\n", this_, hr, pvari);
             return hr;
         }
 
@@ -582,17 +607,27 @@ impl CMemPropertyBag {
     }
     pub unsafe fn Write(&mut self, pszPropName: LPCWSTR, pvari: *mut VARIANT) -> HRESULT {
         let this_: *mut Self = self;
+        // `#if (_WIN32_WINNT < _WIN32_WINNT_VISTA)`: shlwapi builds with 0x502, so this is live.
+        if !MODE_CAN_WRITE!((*this_).__base0.m_dwMode) {
+            ERR!("%p: 0x%X\n", this_, (*this_).__base0.m_dwMode);
+            return E_ACCESSDENIED;
+        }
+
         if pszPropName.is_null() || pvari.is_null() {
+            ERR!("%p: %s %p\n", this_, debugstr_w(pszPropName), pvari);
             return E_INVALIDARG;
         }
 
-        let mut vari = ATL::CComVariant::new();
+        let mut vari = CComVariant::new();
         let hr: HRESULT = vari.Copy(pvari);
         if hr < 0 {
+            ERR!("%p: %s %p: 0x%08X\n", this_, debugstr_w(pszPropName), pvari, hr);
             return hr;
         }
 
-        if (*this_).m_PropMap.SetAt(CStringW::from_ptr(pszPropName), vari) == 0 {
+        // ATL's SetAt copies `vari` (operator=); moving it in is the same value, one VariantCopy fewer.
+        if (*this_).m_PropMap.SetAtOwned(CStringW::from_ptr(pszPropName), vari) == 0 {
+            ERR!("%p: %s %p\n", this_, debugstr_w(pszPropName), pvari);
             return E_FAIL;
         }
 
@@ -612,10 +647,10 @@ impl CRegPropertyBag {
         V_VT!(pvari) = (VT_UI4 as u16);
         return S_OK;
     }
-    pub unsafe fn _ReadString(&mut self, pszPropName: LPCWSTR, pvarg: *mut VARIANTARG, len: UINT) -> HRESULT {
+    pub unsafe fn _ReadString(&mut self, pszPropName: LPCWSTR, pvarg: *mut VARIANTARG, mut len: UINT) -> HRESULT {
         let this_: *mut Self = self;
         let bstr: BSTR = SysAllocStringByteLen(core::ptr::null_mut(), len);
-        *V_BSTR!(pvarg) = bstr;
+        V_BSTR!(pvarg) = bstr;
         if bstr.is_null() {
             return E_OUTOFMEMORY;
         }
@@ -767,6 +802,7 @@ impl CRegPropertyBag {
         }
 
         if error != (ERROR_SUCCESS as LONG) {
+            ERR!("%p %s 0x%08X\n", hKey, debugstr_w(lpSubKey), error);
             return HRESULT_FROM_WIN32!(error);
         }
 
@@ -777,6 +813,7 @@ impl CRegPropertyBag {
         UNREFERENCED_PARAMETER!(pErrorLog);
 
         if !MODE_CAN_READ!((*this_).__base0.m_dwMode) {
+            ERR!("%p: 0x%X\n", this_, (*this_).__base0.m_dwMode);
             VariantInit(pvari);
             return E_ACCESSDENIED;
         }
@@ -808,12 +845,14 @@ impl CRegPropertyBag {
         }
 
         if hr < 0 {
+            ERR!("%p: 0x%08X %ld: %s %p\n", this_, hr, dwType, debugstr_w(pszPropName), pvari);
             VariantInit(pvari);
             return hr;
         }
 
         hr = VariantChangeTypeForRead(pvari, vt);
         if hr < 0 {
+            ERR!("%p: 0x%08X %ld: %s %p\n", this_, hr, dwType, debugstr_w(pszPropName), pvari);
             VariantInit(pvari);
         }
 
@@ -822,6 +861,7 @@ impl CRegPropertyBag {
     pub unsafe fn Write(&mut self, pszPropName: LPCWSTR, pvari: *mut VARIANT) -> HRESULT {
         let this_: *mut Self = self;
         if !MODE_CAN_WRITE!((*this_).__base0.m_dwMode) {
+            ERR!("%p: 0x%X\n", this_, (*this_).__base0.m_dwMode);
             return E_ACCESSDENIED;
         }
 
@@ -865,7 +905,8 @@ impl CRegPropertyBag {
 
             VT_UNKNOWN => {
                 let mut pStream: CComPtr<IStream> = CComPtr::new();
-                hr = (*V_UNKNOWN!(pvari)).QueryInterface(&IID_IStream, pStream.GetAddressOf() as *mut *mut core::ffi::c_void);
+                let punk: *mut IUnknown = V_UNKNOWN!(pvari);
+                hr = ((*(*punk).lpVtbl).QueryInterface.unwrap_unchecked())(punk, &IID_IStream, pStream.GetAddressOf() as *mut *mut core::ffi::c_void);
                 if hr < 0 {
                     return hr;
                 }
@@ -925,6 +966,7 @@ impl CIniPropertyBag {
             return S_OK;
         }
 
+        ERR!("%p: %s\n", this_, debugstr_w(pszStart));
         return E_INVALIDARG;
     }
     pub unsafe fn __ctor_0(&mut self, dwMode: DWORD) {
@@ -970,6 +1012,7 @@ impl CIniPropertyBag {
         VariantInit(pvari);
 
         if !MODE_CAN_READ!((*this_).__base0.m_dwMode) {
+            ERR!("%p: 0x%X\n", this_, (*this_).__base0.m_dwMode);
             return E_ACCESSDENIED;
         }
 
@@ -1003,7 +1046,7 @@ impl CIniPropertyBag {
         }
 
         let bstr: BSTR = SysAllocString(pszBuff.op_to_LPCWSTR());
-        *V_BSTR!(pvari) = bstr;
+        V_BSTR!(pvari) = bstr;
         if bstr.is_null() {
             return E_OUTOFMEMORY;
         }
@@ -1014,6 +1057,7 @@ impl CIniPropertyBag {
     pub unsafe fn Write(&mut self, pszPropName: LPCWSTR, pvari: *mut VARIANT) -> HRESULT {
         let this_: *mut Self = self;
         if !MODE_CAN_WRITE!((*this_).__base0.m_dwMode) {
+            ERR!("%p: 0x%X\n", this_, (*this_).__base0.m_dwMode);
             return E_ACCESSDENIED;
         }
 
@@ -1041,7 +1085,7 @@ impl CIniPropertyBag {
             if hr >= 0 {
                 if SHSetIniStringUTF7W(szSection.as_mut_ptr(), szName.as_mut_ptr(), bstr, (*this_).m_pszFileName) != 0 {
                     if (*this_).m_bAlternateStream == 0 {
-                        SHChangeNotify((SHCNE_UPDATEITEM) as LONG, SHCNF_PATHW, (*this_).m_pszFileName, core::ptr::null_mut());
+                        SHChangeNotify((SHCNE_UPDATEITEM) as LONG, SHCNF_PATHW, (*this_).m_pszFileName as LPCVOID, core::ptr::null_mut());
                     }
                 } else {
                     hr = E_FAIL;
@@ -1096,7 +1140,7 @@ impl CDesktopUpgradePropertyBag {
         let mut hr: HRESULT = E_FAIL;
         let pNewStream: *mut IStream = (*this_)._NewStreamFromOld(pOldStream.Get());
         if !pNewStream.is_null() {
-            *V_UNKNOWN!(pvari) = pNewStream as _;
+            V_UNKNOWN!(pvari) = pNewStream as *mut IUnknown;
             V_VT!(pvari) = VT_UNKNOWN as _;
             hr = S_OK;
         }
@@ -1219,7 +1263,7 @@ impl CDesktopUpgradePropertyBag {
         pvari: *mut VARIANT,
     ) -> HRESULT {
         let this_: *mut Self = self;
-        // ERR("%p: %s: Read-only\n", this_, debugstr_w(pszPropName));
+        ERR!("%p: %s: Read-only\n", this_, debugstr_w(pszPropName));
         E_NOTIMPL
     }
 }

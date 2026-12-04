@@ -569,12 +569,54 @@ def render_classes(
         if short(cls.qualified) in h.module_ifaces:
             continue
         out.append(_render_class(cls, h, model, cls.name in island_structs and _plain(cls)))
+    out += _simple_map_equal_impls("\n".join(out), frozenset(h.by_short))
     if any(c.method("GetWndClassInfo") for c in model.classes.values() if not c.external):
         out.append(_START_WINDOW_PROC)
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
     return "\n".join(out) + "\n"
+
+
+def _generic_args(text: str, i: int) -> tuple[list[str], int]:
+    """The top-level comma-separated arguments of the `<...>` whose `<` is just before `i`,
+    and the index past its `>`."""
+    args, depth, start = [], 1, i
+    while i < len(text) and depth:
+        c = text[i]
+        if c in "<([":
+            depth += 1
+        elif c in ">)]":
+            depth -= 1
+        if depth == 1 and c == "," or depth == 0:
+            args.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    return args, i
+
+
+def _simple_map_equal_impls(rendered: str, own: frozenset[str]) -> list[str]:
+    """ATL's third `CSimpleMap` parameter, `TEqual`, is a class of static `IsEqualKey` /
+    `IsEqualValue` that `FindKey` calls; atl_rust spells it as the `CSimpleMapEqual` trait. A
+    module class used there (shlwapi's `CPropMapEqual`, whose CompareNoCase makes property
+    names case-insensitive) gets the impl here, forwarding to its translated static. Without
+    it the field does not compile; with `operator==` instead, `Read("Mode")` after
+    `Write("mode")` would miss."""
+    out, seen = [], set()
+    for m in re.finditer(r"\bCSimpleMap\s*<", rendered):
+        args, _ = _generic_args(rendered, m.end())
+        if len(args) != 3 or args[2] not in own or (args[0], args[2]) in seen:
+            continue
+        key, eq = args[0], args[2]
+        seen.add((key, eq))
+        out.append(
+            f"impl atl_rust::CSimpleMapEqual<{key}> for {eq} {{\n"
+            f"    fn IsEqualKey(k1: &{key}, k2: &{key}) -> bool {{\n"
+            f"        unsafe {{ {eq}::IsEqualKey(k1, k2) }}\n"
+            "    }\n"
+            "}\n"
+        )
+    return out
 
 
 # atl_rust's own spellings of ATL types, re-exported by every C++ crate's prelude.
@@ -3548,6 +3590,23 @@ def publish_header_statics(rust: str) -> str:
     return re.sub(
         r'^(?:pub\(crate\) )?((?:unsafe )?(?:extern "[\w-]+" )?fn )', r"pub \1", rust, flags=re.M
     )
+
+
+_FROM_RAW_NEW = re.compile(
+    r"\bCComPtr(\s*(?:::\s*<[^<>]*>)?\s*::\s*)from_raw(\s*\(\s*\w+__new_\d+\s*\()"
+)
+
+
+def ccomptr_new_addrefs(rust: str) -> str:
+    """`CComPtr<T> p(new T(..))` AddRefs: ATL's `CComPtr(T* lp)` calls `lp->AddRef()`, and so
+    does `p = new T`. A worker that spells it `CComPtr::from_raw(T__new_N(..))` (atl_rust's
+    adopt-without-AddRef, i.e. `Attach`) drops that reference, and with the usual
+    `m_cRefs(0)` constructor the object is freed while still in use: shlwapi's five
+    property-bag factories all came back that way, each returning an object its own
+    `pBag` drop had already released (QueryInterface 0->1, drop 1->0). No C++ spelling hands a
+    FRESH `new` to a CComPtr without the AddRef (`Attach` is lowered as `.Attach(..)`), so
+    this is rewritten, not flagged."""
+    return _FROM_RAW_NEW.sub(r"CComPtr\1from_addref\2", rust)
 
 
 def drop_global_qualifier(rust: str) -> str:

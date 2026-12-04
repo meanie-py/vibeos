@@ -14,11 +14,13 @@ unsafe fn AutoComplete_AddMRU(pManager: CComPtr<IObjMgr>, pszKey: LPCWSTR) -> HR
     let mut hr: HRESULT = CoCreateInstance(&CLSID_ACLCustomMRU, core::ptr::null_mut(), CLSCTX_INPROC_SERVER as u32,
                                   &IID_IACLCustomMRU, pMRU.GetAddressOf() as *mut LPVOID);
     if hr < 0 {
+        ERR!("CoCreateInstance(CLSID_ACLMRU) failed with 0x%08lX\n", hr);
         return hr;
     }
 
     hr = (*pMRU.Get()).Initialize(pszKey, ('z' as i32 - 'a' as i32 + 1) as DWORD); // Load the list from registry
     if hr < 0 {
+        ERR!("pMRU->Initialize(%ls) failed with 0x%08lX\n", pszKey, hr);
         return hr;
     }
 
@@ -33,6 +35,7 @@ unsafe fn IUnknown_AddOptions(punk: CComPtr<IUnknown>, dwACLO: u32) -> HRESULT {
     let mut pList: CComPtr<IACList2> = CComPtr::new();
     let mut hr: HRESULT = (*punk.Get()).QueryInterface(&IID_IACList2, pList.GetAddressOf() as *mut LPVOID);
     if hr < 0 {
+        ERR!("punk->QueryInterface failed: 0x%08lX\n", hr);
         return hr;
     }
 
@@ -58,6 +61,7 @@ unsafe fn AutoComplete_LoadList(dwSHACF: DWORD, dwACLO: DWORD) -> CComPtr<IUnkno
     );
     if hr < 0 // Failed to create the list
     {
+        ERR!("CoCreateInstance(CLSID_ACLMulti) failed with 0x%08lX\n", hr);
         return CComPtr::null();
     }
 
@@ -68,6 +72,7 @@ unsafe fn AutoComplete_LoadList(dwSHACF: DWORD, dwACLO: DWORD) -> CComPtr<IUnkno
     );
     if hr < 0 // Failed to get interface
     {
+        ERR!("pList->QueryInterface failed: 0x%08lX\n", hr);
         return CComPtr::null();
     }
 
@@ -97,6 +102,7 @@ unsafe fn AutoComplete_LoadList(dwSHACF: DWORD, dwACLO: DWORD) -> CComPtr<IUnkno
         }
         else
         {
+            ERR!("CLSID_ACLHistory hr:%08lX\n", hr);
         }
     }
 
@@ -119,6 +125,7 @@ unsafe fn AutoComplete_LoadList(dwSHACF: DWORD, dwACLO: DWORD) -> CComPtr<IUnkno
         }
         else
         {
+            ERR!("CLSID_ACListISF hr:%08lX\n", hr);
         }
     }
 
@@ -187,6 +194,7 @@ pub unsafe extern "system" fn SHAutoComplete(hwndEdit: HWND, dwFlags: DWORD) -> 
     // Load the list (with IEnumString interface)
     let mut pList: CComPtr<IUnknown> = AutoComplete_LoadList(dwSHACF, dwACLO);
     if pList.is_null() {
+        ERR!("Out of memory\n");
         return E_OUTOFMEMORY;
     }
 
@@ -200,6 +208,7 @@ pub unsafe extern "system" fn SHAutoComplete(hwndEdit: HWND, dwFlags: DWORD) -> 
         pAC2.GetAddressOf() as *mut LPVOID,
     );
     if hr < 0 {
+        ERR!("CoCreateInstance(CLSID_AutoComplete) failed: 0x%lX\n", hr);
         return hr;
     }
 

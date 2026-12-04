@@ -56,6 +56,7 @@ pub use atl_rust::{atl_format, atl_format_id, CA2WEX, CW2AEX, CAtlArray, CAtlLis
 pub use atl_rust::CStringW as CSimpleString;
 pub use atl_rust::CStringW as CString;
 pub use atl_rust::CComHeapPtr;
+pub use atl_rust::CComVariant;
 
 // ================= CRT ========================================================================
 // NEVER hand-write memcpy/memset/memmove/memcmp in Rust: LLVM folds any byte-copy loop back into
@@ -191,6 +192,7 @@ pub const STGM_WRITE: u32 = 1; // activeds-rust/src/types_amd64.rs // gen:d6b05a
 pub const STREAM_SEEK_CUR: DWORD = 1; // comctl32-rust/src/prelude.rs // gen:fb3424458022
 pub const STREAM_SEEK_SET: DWORD = 0; // comctl32-rust/src/prelude.rs // gen:7efdff3b6280
 extern "C" {
+    pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
     pub static GUID_NULL: IID; // evr-rust/src/types_amd64.rs // gen:baf72c332eee
     pub static IID_IStream: GUID; // aclui-rust/src/types_amd64.rs // gen:fa5c22881679
 }
@@ -265,3 +267,17 @@ pub type PTCH = LPWSTR;
 /// shlwapi_undoc.h: `HRESULT_FROM_WIN32(ERROR_DATATYPE_MISMATCH)`, a function-like macro
 /// bindgen drops. ERROR_DATATYPE_MISMATCH is 1629 (0x65D).
 pub const E_DATATYPE_MISMATCH: HRESULT = 0x8007_065D_u32 as HRESULT;
+
+// ==== port resolve: wine debug channels (generated) ====
+#[repr(C)]
+pub struct __wine_debug_channel { // wine/debug.h
+    pub flags: ::core::ffi::c_uchar,
+    pub name: [::core::ffi::c_char; 15],
+}
+pub static mut __wine_dbch_shell: __wine_debug_channel = __wine_debug_channel {
+    flags: !0u8, // (unsigned char)~0
+    name: unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"\x73\x68\x65\x6c\x6c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00") },
+};
+pub static mut __wine_dbch___default: *mut __wine_debug_channel =
+    unsafe { &raw mut __wine_dbch_shell };
+// ==== end wine debug channels ====

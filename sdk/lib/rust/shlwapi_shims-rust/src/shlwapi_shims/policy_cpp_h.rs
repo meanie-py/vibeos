@@ -263,7 +263,7 @@ impl CPolicyCache {
     }
     pub unsafe fn _GetValue(&mut self, pszSubKey: LPCWSTR, pszValueName: LPCWSTR, pConstraint: *const SHPOLICY_CONSTRAINT, pdwType: PDWORD, pvData: PVOID, pcbData: PDWORD) -> HRESULT {
         let this_: *mut Self = self;
-        let mut szFullKey = CStringW((*this_).m_pszRootKey);
+        let mut szFullKey = CStringW::from_ptr((*this_).m_pszRootKey);
         szFullKey += CPP_COM_WSTR_B7FC02907B1F.as_ptr();
         szFullKey += pszSubKey;
 
