@@ -153,3 +153,15 @@ def test_a_cargo_cell_is_read_from_the_depfile_beside_the_pe(tmp_path, monkeypat
     assert [p.name for p in whole] == ["librust.a"]
     assert [p.name for p in lazy] == ["libdelayimp_rust.a", "libntdll.a"]
     assert [p.name for p in mod.module_objects(tmp_path, m)] == ["ab12-module_stubs.o"]
+
+
+def test_cell_stubs_in_the_native_layout_are_found_by_their_depfile(tmp_path):
+    """reactos-link's native path names the stubs `native-<hash>.o`: only the depfile beside
+    it says which source it compiled. A clean build has ONLY this layout (batch 249)."""
+    (tmp_path / "native-00ff.o").write_text("")
+    (tmp_path / "native-00ff.d").write_text(
+        "native-00ff.o: /tmp/vibeos/x/out/spec-gen/module_stubs.c\n"
+    )
+    (tmp_path / "native-11aa.o").write_text("")
+    (tmp_path / "native-11aa.d").write_text("native-11aa.o: /tmp/vibeos/x/out/other.c\n")
+    assert [p.name for p in mod.cell_stub_objects(tmp_path)] == ["native-00ff.o"]

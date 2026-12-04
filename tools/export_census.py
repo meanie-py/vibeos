@@ -248,6 +248,23 @@ def _dll_block(build: Path, mod: dict) -> str:
     return text[at : text.find("\nbuild ", at + 1)]
 
 
+def cell_stub_objects(out_dir: Path) -> list[Path]:
+    """The spec2def stubs object(s) a cargo cell compiled into `out_dir` (its OUT_DIR).
+
+    Two layouts, both live: reactos-link's native-object path writes `native-<hash>.o`
+    beside a `native-<hash>.d` naming the source (the hash is of the path, so the NAME says
+    nothing; the depfile does), and the older path wrote `objs/<hash>-module_stubs.o`. A
+    tree built before the switch keeps the old file, which is how a checker that knew only
+    `objs/` passed on a warm lane tree and failed batch 249's clean gate build.
+    """
+    found = list((out_dir / "objs").glob("*-module_stubs.o"))
+    for dep in out_dir.glob("native-*.d"):
+        obj = dep.with_suffix(".o")
+        if obj.is_file() and "/spec-gen/module_stubs.c" in dep.read_text(errors="replace"):
+            found.append(obj)
+    return sorted(found)
+
+
 def module_objects(build: Path, mod: dict) -> list[Path]:
     """The objects linked DIRECTLY into the DLL: the build statement's explicit inputs.
 
@@ -257,7 +274,7 @@ def module_objects(build: Path, mod: dict) -> list[Path]:
     """
     cell = _cell_inputs(build, mod)
     if cell is not None:
-        return sorted((cell[1] / "objs").glob("*-module_stubs.o"))
+        return cell_stub_objects(cell[1])
     statement = _dll_block(build, mod).split("\n", 1)[0]
     explicit = statement.split(":", 1)[1].split("|", 1)[0].split()[1:]  # [0] is the rule
     return [build / t for t in explicit if t.endswith(".obj")]
@@ -339,6 +356,8 @@ def census(module: str, arch: str) -> dict:
     # so they precede everything; --whole-archive members precede every lazy archive.
     providers: list[tuple[str, dict[str, str]]] = []
     mod_objs: dict[str, str] = {}
+    # A cell's only module objects ARE its spec2def stubs, whatever the file is called.
+    cell_stubs = {o.name for o in module_objects(build, mod)} if _cell_inputs(build, mod) else set()
     for obj in module_objects(build, mod):
         for sym, _member in defined_in(nm, obj).items():
             mod_objs.setdefault(sym, obj.name)
@@ -362,7 +381,7 @@ def census(module: str, arch: str) -> dict:
             elif who == mod["own_c"]:
                 label = f"C: {table[hit]}"
             elif who == "module-obj":
-                stubs = table[hit] == mod.get("stubs_obj") or table[hit].endswith("-module_stubs.o")
+                stubs = table[hit] == mod.get("stubs_obj") or table[hit] in cell_stubs
                 label = "stub" if stubs else f"module-obj: {table[hit]}"
             else:
                 label = f"archive: {who}"

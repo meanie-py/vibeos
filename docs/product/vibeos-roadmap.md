@@ -4076,8 +4076,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   handshake through the genuine backend) passes 5/5.
   Still open, in order of exposure: **adns 1.0 -> 1.7.0** (DNS parser on untrusted input;
   a re-port, the Windows port's upstream is gone), **libtirpc 0.2.1 -> 1.3.8** (RPC wire
-  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (boot
-  path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
+  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (OWNED by the CRT lane since
+  2026-12-04, `docs/engineering/freetype-2.14-plan.md`; boot path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
   undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
   sfnt/cff/type1 parsers we build). libxml2 is one minor line behind by policy (needs
   kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.

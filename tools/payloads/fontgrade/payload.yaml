@@ -1,0 +1,35 @@
+# fontgrade -- the font/GDI/theme conformance suites under the apitest sweep runner.
+#
+# Font rendering regresses silently: the smoke marker proves explorer started, not that a
+# glyph came out right. This is the before/after grade for a FreeType bump
+# (docs/engineering/freetype-2.14-plan.md): gdi32 (CreateFontIndirect, GetGlyphOutline,
+# GetTextExtentPoint, GetKerningPairs, AddFontResource), fontext and uxtheme apitests,
+# plus Wine's gdi32 (font.c lives there) and uxtheme suites. Run it on the tree before
+# the change and after, and diff the [APITEST:...] lines; a pass count that drops is a
+# regression until a documented upstream behaviour change explains it.
+#
+# The apitests are staged to reactos/bin by --apitests; the two winetests are copied in.
+name: fontgrade
+description: gdi32/fontext/uxtheme apitests + gdi32/uxtheme winetests, for a font-stack before/after
+
+build_hint: 'bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --apitests --winetests "gdi32 uxtheme"'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/fontgrade/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/fontgrade/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/fontgrade/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/gdi32/gdi32_winetest.exe
+    dest: bin/gdi32_winetest.exe
+  - src: build-{arch}/modules/rostests/winetests/uxtheme/uxtheme_winetest.exe
+    dest: bin/uxtheme_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
