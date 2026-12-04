@@ -36,16 +36,13 @@ Landing with it:
   root for the registry's "SMP guest-time stall" entry, not a proven one: that entry's sample
   left no hang-cpustate.
 
-Train and ship the caches (about 50 min, then about 30 min):
-1. `VIBEOS_QEMU_USB_DISK=1 VIBEOS_QEMU_USB_STICK_MIB=1024 VIBEOS_QEMU_USB_STICK_KEEP=<dir>
-   ./vibeos-cli smoke --arch arm64 --payload appstorm64 --smp 2 --tripwire
-   "FEX_ENABLECODECACHINGWIP=1 FEX_ENABLELAZYCODECACHINGWIP=1"`.
-   With KEEP set, the pytest VM skips its per-test `loadvm ready`: that rewinds the stick too,
-   and silently threw the export away in four runs.
-2. `qemu-img convert -O raw <dir>/usbdisk.qcow2 s.raw && mcopy -s -i s.raw@@1M ::/FEXCACHE/*
-   qemu/fex-cache/` (gitignored).
-3. `VIBEOS_FEX=1 VIBEOS_PAYLOAD=appstorm64 VIBEOS_FEX_CACHE_DIR=$PWD/qemu/fex-cache
-   ./vibeos-cli build --arch arm64`. mkramdisk checks every file against `MANIFEST.TXT`.
+Train and ship the caches: `./vibeos-cli fex-cache --build`. That is a training boot of about
+50 min, then extraction, then about 5 min of build. Without `--build` it stops at
+`qemu/fex-cache/` (gitignored); `--from-stick <kept usbdisk.qcow2>` skips the boot. It runs the
+real `smoke` and `build` front doors, refuses an incomplete export (the full `MANIFEST.TXT`
+check), and replaces the output only once the new set is whole. Pitfall it encodes: with
+`VIBEOS_QEMU_USB_STICK_KEEP` the pytest VM skips its per-test `loadvm ready`, which rewinds the
+stick and silently threw the export away in four runs.
 
 Measured, one sample each, smp2, the 51-app sweep's own time:
 - 618-677 s cold (training pass 1, two runs);
@@ -62,8 +59,7 @@ Open (roadmap registry):
 - arm64 SMP guest-time stall: see the usbehci candidate above.
 
 Next:
-- Mechanize steps 1-3 (a Rust `vibeos-cli` verb, not a script), and decide whether the gate
-  owns retraining.
+- Decide whether the gate owns retraining (`fex-cache` exists; nothing runs it on a schedule).
 - Pi 4 TSO A/B (design doc item 5, about 2 h on the bench, waits on the bench); the
   amd64-bios hang (registry).
 

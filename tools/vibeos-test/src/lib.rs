@@ -13,6 +13,7 @@ pub mod conformance_run;
 pub mod debugcmd;
 pub mod debugcon;
 pub mod farm;
+pub mod fex_cache;
 pub mod ladder;
 pub mod ladder_watch;
 pub mod launch_policy;

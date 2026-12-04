@@ -269,8 +269,8 @@ media (and `--arch amd64 --ladder` for wow64.dll). Owed, most valuable first:
    the codegen options and host features. So a cache trained on a uniprocessor (TSO off) is
    never loaded into an smp2 process (TSO on).
    First image-built sweep (`20261204-081538-e2D40D`, smp2): 108 processes loaded caches, 20
-   of them x86. The 51 apps took 582 s, against 618-677 s cold in two training runs. The
-   recipe is in `active-lanes/wow64-plan.md`.
+   of them x86. The 51 apps took 582 s, against 618-677 s cold in two training runs. One
+   command trains and ships them: `./vibeos-cli fex-cache --build`.
 
 They are graded where the media carries them (`tests/qemu/cli/ladder.py` `STAGED_LADDER`): they
 need build-amd64 to exist at all, so an arm64-only tree does not owe them. `hello64` (no
