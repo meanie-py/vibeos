@@ -34,7 +34,8 @@ const EFLAGS_INTERRUPT_MASK: u32 = 0x00000200;
 // TF, DF and ID. EFLAGS_USER_SANITIZE above is i386's mask and keeps NT, AC, RF, VM and
 // VIF/VIP; `iretq` with NT set raises #GP in long mode, so a user context of 0xFFFFFEFF
 // would take the box down on the way out. x64 Windows yields 0x200ED7 for exactly that
-// input (ntdll_apitest NtCreateThread), which is this mask plus IF.
+// input (ntdll_apitest NtCreateThread), which is this mask plus IF. AC (0x40000) is
+// dropped on purpose: it is set in that input and clear in Windows' result.
 const EFLAGS_USER_SANITIZE_AMD64: u32 = 0x00200DD7;
 
 // ndk/amd64/ketypes.h:377 `(16 * 8)`: trap.S's KiSystemCallEntry64 allocates exactly

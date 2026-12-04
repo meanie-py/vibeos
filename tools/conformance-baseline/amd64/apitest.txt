@@ -26,11 +26,14 @@ ntdll_apitest.exe NtCreateProfile FAIL-EXIT pass=55 fail=2 skip=0 exit=2
     assert NtCreateProfile.c:210
     assert NtCreateProfile.c:50
 ntdll_apitest.exe NtCreateThread FAIL-EXIT pass=103 fail=47 skip=0 exit=47
+    count-varies: the new thread's x87 state (103/47 alone, 96/54 in the full 675-subtest sweep; a REAL gap, owed: the test wants FltSave all-initial and gets StatusWord 0x20 and ST=1.0 left by code that ran in the thread before its first capture)
     assert NtCreateThread.c:185
     assert NtCreateThread.c:214
+    assert? NtCreateThread.c:216
     assert NtCreateThread.c:219
     assert NtCreateThread.c:226
     assert NtCreateThread.c:227
+    assert? NtCreateThread.c:230
     assert NtCreateThread.c:231
     assert NtCreateThread.c:236
     assert NtCreateThread.c:237
