@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from tests.qemu.cli import archcfg, config, hostlock
+from tests.qemu.cli import archcfg, config
 from tests.qemu.cli.artifacts import Run, Stage, create_run_dir, ledger_append
 
 
@@ -99,10 +99,11 @@ class Bindings:
         return payload_compile.read_stamp(self.repo / f"build-{arguments['arch']}")
 
     def quiet(self, _arguments):
-        return {
-            "land_holder": hostlock.land_holder(),
-            "foreign_boot_holders": hostlock.foreign_boot_holders(0),
-        }
+        # The same facts the native controller reports (farm::host_quiet_facts), so a
+        # polite farm yields by one policy whichever host drives it.
+        from tools import qemu_infra_compat as native
+
+        return native.call("farm_host_quiet", {"env": dict(os.environ)}, root=self.repo)
 
     def debug_owner(self, arguments):
         from tests.qemu.cli import debugcmd, gdbengine

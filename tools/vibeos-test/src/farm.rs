@@ -368,7 +368,7 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
                     if why != announced {
                         events
                             .send(Event::Notice(format!(
-                                "[farm {arch}] polite: waiting, {why}"
+                                "[farm {arch}] polite: {why}"
                             )))
                             .map_err(|_| Error::new("farm reporting owner closed"))?;
                         announced = why;
@@ -1003,6 +1003,7 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
     let a = request.get("kwargs").unwrap_or(request);
     match s(request, "op") {
         "farm_run" => run(root, a, host),
+        "farm_host_quiet" => host_quiet_facts(root, &env_map(a)?),
         "farm_report" => report(a, host),
         "farm_extract_evidence" => Ok(extract_evidence(
             Path::new(s(a, "run_dir")),
@@ -1132,12 +1133,76 @@ mod tests {
     }
 }
 
-// Integrate helper into farm.rs. In Event::Quiet response closure, replace the
-// inline holder-policy block with:
-// Ok(quiet_reason(&v, &owner_pids.iter().copied().collect(), std::process::id()))
-// Policy is tested natively; Python only returns existing raw holder metadata.
+/// `--polite` yields boot slots to another agent's boots only past this share of the pool
+/// (percent). The intent is "give way to gates and builds", not "run only on an idle host":
+/// yielding to ANY other boot starved a 480-minute amd64-bios soak to 0 boots in 77 minutes
+/// on a day fleet that is never without one smoke (2026-12-04).
+pub const POLITE_BOOT_SHARE_PCT: u64 = 50;
+
+/// What a `farm --polite` worker reads before each boot, from one place for both hosts (the
+/// native controller's `host_quiet` and the Python runner's): the land lock, boot permits
+/// held by others and the pool size, and the host-jobs broker's queue (state and class of
+/// each job). An unreadable broker is reported, not skipped: `quiet_reason` then yields.
+pub fn host_quiet_facts(repo: &Path, env: &BTreeMap<String, String>) -> Result<Value> {
+    let dir = crate::cli_front::hostlock_dir(env);
+    let leases = crate::cli_front::boot_leases(env)?;
+    let jobs = vibeos_build::build_policy::policy_dir(repo)
+        .and_then(|policy| vibeos_build::build_policy::host_jobs_status_at(repo, env, &policy));
+    let (jobs, jobs_error) = match jobs {
+        Ok(state) => (
+            state["jobs"]
+                .as_array()
+                .map(|rows| {
+                    rows.iter()
+                        .map(|r| json!({"state": r["state"], "job_class": r["job_class"]}))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+            Value::Null,
+        ),
+        Err(e) => (Vec::new(), json!(e.message)),
+    };
+    Ok(json!({
+        "land_holder": crate::cli_front::land_holder(&dir),
+        "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
+        "boot_leases": leases,
+        "jobs": jobs,
+        "jobs_error": jobs_error,
+    }))
+}
+
+/// Why a polite worker must yield now, or None to boot. In order: a land holds the lock; a
+/// gate is present (an `integration` job at the broker, or a boot permit marked `landing`);
+/// the broker has waiters (someone's
+/// build is queued for CPU); other agents hold more than POLITE_BOOT_SHARE_PCT of the boot
+/// permits. One other smoke on the host is NOT a reason. Our own worker clients' permits
+/// (`owners`, `owner_pid`) never count against us.
 fn quiet_reason(response: &Value, owners: &BTreeSet<u32>, owner_pid: u32) -> Option<String> {
     let holder = &response["land_holder"];
+    if !holder.is_null() && holder.as_object().is_some_and(|m| !m.is_empty()) {
+        return Some(format!("yielding: a land is gating ({})", s(holder, "kind")));
+    }
+    if let Some(e) = response["jobs_error"].as_str() {
+        return Some(format!("yielding: cannot read the host-jobs broker ({e})"));
+    }
+    let empty = Vec::new();
+    let jobs = response["jobs"].as_array().unwrap_or(&empty);
+    let gate_jobs = jobs.iter().filter(|j| j["job_class"] == "integration").count();
+    let gate_boots = response["foreign_boot_holders"]
+        .as_array()
+        .map_or(0, |h| h.iter().filter(|m| m["landing"] == true).count());
+    if gate_jobs + gate_boots > 0 {
+        return Some(format!(
+            "yielding: gate present ({gate_jobs} integration jobs, {gate_boots} landing boots)"
+        ));
+    }
+    let waiting = jobs
+        .iter()
+        .filter(|j| !matches!(j["state"].as_str(), Some("active" | "granted")))
+        .count();
+    if waiting > 0 {
+        return Some(format!("yielding: host-jobs broker has {waiting} waiting"));
+    }
     let other = response["foreign_boot_holders"]
         .as_array()
         .map(|holders| {
@@ -1151,40 +1216,61 @@ fn quiet_reason(response: &Value, owners: &BTreeSet<u32>, owner_pid: u32) -> Opt
                     pid != Some(owner_pid as u64)
                         && !pid.is_some_and(|p| owners.contains(&(p as u32)))
                 })
-                .count()
+                .count() as u64
         })
         .unwrap_or(0);
-    if !holder.is_null() && holder.as_object().is_some_and(|m| !m.is_empty()) {
-        Some(format!("a land is gating ({})", s(holder, "kind")))
-    } else if other > 0 {
-        Some(format!("{other} other boot(s) running"))
-    } else {
-        None
+    let total = response["boot_leases"].as_u64().unwrap_or(0);
+    if other * 100 > total * POLITE_BOOT_SHARE_PCT {
+        return Some(format!("yielding: boot slots {other}/{total}"));
     }
+    None
 }
 #[cfg(test)]
 mod quiet_controls {
     use super::*;
+    /// The facts host_quiet_facts reports, with a 16-permit pool and nothing else going on.
+    fn facts(extra: Value) -> Value {
+        let mut v = json!({"land_holder":{},"foreign_boot_holders":[],"boot_leases":16,"jobs":[],"jobs_error":null});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    }
+    fn boots(n: usize) -> Value {
+        json!((0..n).map(|i| json!({"pid": 1000 + i})).collect::<Vec<_>>())
+    }
     #[test]
-    fn land_then_foreign_boot_then_quiet_never_admits_early() {
+    fn a_land_a_gate_or_a_queued_build_makes_a_polite_farm_yield() {
         let own = BTreeSet::from([12, 13]);
-        assert!(quiet_reason(
-            &json!({"land_holder":{"kind":"land"},"foreign_boot_holders":[]}),
-            &own,
-            11
-        )
-        .unwrap()
-        .contains("land"));
-        assert!(quiet_reason(
-            &json!({"land_holder":{},"foreign_boot_holders":[{"pid":99}]}),
-            &own,
-            11
-        )
-        .unwrap()
-        .contains("1 other"));
+        let why = |extra| quiet_reason(&facts(extra), &own, 11);
+        assert!(why(json!({"land_holder":{"kind":"land"}})).unwrap().contains("a land is gating"));
+        assert_eq!(
+            why(json!({"jobs":[{"state":"active","job_class":"integration"}]})).unwrap(),
+            "yielding: gate present (1 integration jobs, 0 landing boots)"
+        );
+        assert_eq!(
+            why(json!({"foreign_boot_holders":[{"pid":5,"landing":true}]})).unwrap(),
+            "yielding: gate present (0 integration jobs, 1 landing boots)"
+        );
+        assert_eq!(
+            why(json!({"jobs":[{"state":"active","job_class":"interactive"},{"state":"queued","job_class":"interactive"}]}))
+                .unwrap(),
+            "yielding: host-jobs broker has 1 waiting"
+        );
+        assert!(why(json!({"jobs_error":"host-jobs status failed"})).unwrap().contains("cannot read"));
+    }
+    #[test]
+    fn other_boots_only_count_past_half_the_pool() {
+        let own = BTreeSet::from([12, 13]);
+        let why = |n| quiet_reason(&facts(json!({"foreign_boot_holders": boots(n)})), &own, 11);
+        // The 2026-12-04 starvation: one other smoke used to be enough to wait forever.
+        assert_eq!(why(1), None);
+        assert_eq!(why(8), None);
+        assert_eq!(why(9).unwrap(), "yielding: boot slots 9/16");
+        // Active builds that nobody is queued behind are not a reason either.
         assert_eq!(
             quiet_reason(
-                &json!({"land_holder":{},"foreign_boot_holders":[]}),
+                &facts(json!({"jobs":[{"state":"active","job_class":"interactive"},{"state":"granted","job_class":"background"}]})),
                 &own,
                 11
             ),
@@ -1192,39 +1278,16 @@ mod quiet_controls {
         );
     }
     #[test]
-    fn native_api_leases_are_attributed_to_their_own_worker_clients() {
-        assert_eq!(
-            quiet_reason(
-                &json!({"land_holder":{},"foreign_boot_holders":[{"pid":999,"client_pid":12}]}),
-                &BTreeSet::from([12]),
-                11
-            ),
-            None
-        );
-        assert!(quiet_reason(
-            &json!({"land_holder":{},"foreign_boot_holders":[{"pid":999,"client_pid":98}]}),
-            &BTreeSet::from([12]),
-            11
-        )
-        .is_some());
-    }
-    #[test]
-    fn own_parallel_workers_are_not_foreign_and_unknown_owners_remain_busy() {
-        let own = BTreeSet::from([12, 13]);
-        assert_eq!(
-            quiet_reason(
-                &json!({"land_holder":{},"foreign_boot_holders":[{"pid":11},{"pid":12},{"pid":13}]}),
-                &own,
-                11
-            ),
-            None
-        );
-        assert!(quiet_reason(
-            &json!({"land_holder":{},"foreign_boot_holders":[{}]}),
-            &own,
-            11
-        )
-        .is_some());
+    fn our_own_worker_clients_never_count_against_us() {
+        let own = BTreeSet::from([12]);
+        // Nine permits, but one is our own worker's (client_pid 12): 8 of 16 foreign.
+        let mut held: Vec<Value> = (0..8).map(|i| json!({"pid": 2000 + i})).collect();
+        held.push(json!({"pid": 999, "client_pid": 12}));
+        assert_eq!(quiet_reason(&facts(json!({"foreign_boot_holders": held})), &own, 11), None);
+        // A permit with no owner metadata is someone else's.
+        let mut held: Vec<Value> = (0..8).map(|i| json!({"pid": 2000 + i})).collect();
+        held.push(json!({}));
+        assert!(quiet_reason(&facts(json!({"foreign_boot_holders": held})), &own, 11).is_some());
     }
     #[test]
     fn a_payload_farm_asks_its_worker_for_a_payload_boot() {
