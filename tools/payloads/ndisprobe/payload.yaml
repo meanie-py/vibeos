@@ -19,5 +19,5 @@ test:
   launch_drain_secs: 300
   # A NIC an NDIS miniport drives and netstack does not: QEMU's 82544GC (PCI 8086:100C) is
   # in nete1000.inf on every arch. netstack claims only 100E/100F. `model=rtl8139` passes too
-  # (arm64 since the HAL translates PCI I/O ports), but floods the log with "Receive failed".
+  # (arm64 since the HAL translates PCI I/O ports), with no "Receive failed" since 2026-12-04.
   qemu_extra_args: "-nic user,model=e1000-82544gc"

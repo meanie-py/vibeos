@@ -117,7 +117,7 @@ TestWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
                     textRect.top    = 20;
                     textRect.right  = rc.right - 20;
                     textRect.bottom = 60;
-                    DrawTextW(hdc, L"ReactOS ARM64 - Hello from client area!", -1,
+                    DrawTextW(hdc, L"VibeOS ARM64 - Hello from client area!", -1,
                               &textRect, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
                 }
 
@@ -202,7 +202,7 @@ wWinMain(HINSTANCE hInstance,
     hWnd = CreateWindowExW(
         0,
         TESTGUI_CLASS,
-        L"ReactOS ARM64 Test",
+        L"VibeOS ARM64 Test",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
         0, 0,                       /* Position: top-left */
         400, 300,                   /* Size */

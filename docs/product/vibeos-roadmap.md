@@ -40,7 +40,7 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
     About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
     strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
-    authorship lines, the `X:\reactos` system root. Not yet: other languages' .rc files, and the
+    authorship lines, and the `X:\reactos` system root, which the desktop text shows (renaming SystemRoot is a much larger change, deliberately not done). The arm64 test window (testgui) is "VibeOS ARM64 Test". Not yet: other languages' .rc files, and the
     boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
@@ -1541,9 +1541,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   port BAR was untranslated (fixed by the HAL's I/O-window translation, entry above), and the
   firmware gave it bus port 0, which the driver took to mean "no port". It now tests the
   length. ndisprobe with `-nic user,model=rtl8139` PASSes on arm64 and on amd64. Both arches
-  also log ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not empty)
-  on the way. The receive loop is the C's logic as translated; not chased yet. **Owner:
-  `rpi-bringup` (netstack), re-homed 2026-11-29 from the retired `shell32-com`.** (2) FIXED 2026-11-29: ndis published an adapter
+  also logged ~7,700 `Receive failed: 0x0` (an empty ring header while the chip says not
+  empty). FIXED 2026-12-04 (graviton-spike): QEMU's model resets the receive ring on every
+  RCR write, and `NICApplyPacketFilter` rewrites RCR when ndisuio sets a filter mid-run; the
+  driver kept its own offset (chip at 0x48 with CAPR 0xFFF0, driver at 0x6E8) and walked the
+  ring. It now reloads its offset from CAPR after the write. 7,743 -> 0 on amd64. (2) FIXED 2026-11-29: ndis published an adapter
   whose MiniportInitialize failed, or was still running, to protocols. ndisuio bound one named
   `\`, and its first OID bugchecked 0xA. NdisIPnPStartDevice puts the adapter on the global
   list before MiniportInitialize, and the C does the same. `MiniLocateDevice` (the "has it
