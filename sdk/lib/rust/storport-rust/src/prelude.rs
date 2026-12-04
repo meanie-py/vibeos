@@ -32,6 +32,21 @@ extern "C" {
     pub fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> c_int;
 }
 
+// ================= exfuncs.h inlines ==========================================================
+// ExAllocatePoolZero is a FORCEINLINE in exfuncs.h, not an ntoskrnl export. The Win8 types
+// island declares it as an extern, which links as an undefined symbol on every arch, so it is
+// defined here as the header defines it. This local item shadows the island's glob-imported
+// extern for every module that imports the prelude.
+#[inline]
+pub unsafe fn ExAllocatePoolZero(PoolType: POOL_TYPE, NumberOfBytes: SIZE_T, Tag: ULONG) -> PVOID {
+    let Allocation = ExAllocatePoolWithTag(PoolType, NumberOfBytes, Tag);
+    if !Allocation.is_null() {
+        // RtlZeroMemory(Allocation, NumberOfBytes) is memset: the imported one, never a loop.
+        memset(Allocation, 0, NumberOfBytes as usize);
+    }
+    Allocation
+}
+
 // bindgen does not emit NULL (a macro) nor NT_SUCCESS (an inline).
 pub const NULL: *mut c_void = core::ptr::null_mut();
 #[inline(always)]
