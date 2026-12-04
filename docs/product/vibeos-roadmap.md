@@ -622,6 +622,26 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
+  by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
+  (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on
+  both and nobody saw it. i386's `rtl_unittest` failed to link (a stub missing for the Rust
+  dispatcher), and arm64's `kernel32_apitest` failed to compile (the SSE test). Both are fixed.
+  On arm64, `ninja -k 0` over the corpus then found 11 more failures in four suites that have
+  never built there. Those suites are now left out on arm64 in
+  `modules/rostests/apitests/CMakeLists.txt` (each is owed):
+  - **msvcrt, ucrtbase (CRT lane):** `_isnanf`, `_nextafterf` and `_scalbf` are declared
+    (`crt/math.h`) and exported (both specs) for x86_64 only, where Windows and Wine have them
+    on every non-x86 target. The bodies already compile for arm64. `rand_s.c` uses `__rdtsc`,
+    `fpcontrol.c` includes `xmmintrin.h`, and `setjmp.c` needs an arm64 `setjmp_helper.s`.
+  - **ntdll:** `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
+    (`FlsBadCallback` is defined under an x86 guard but used outside it), `RtlInitializeContext`
+    (its non-x86 branch calls `_WARN`, a `debug.h` pragma macro the test never includes),
+    `UserModeException` (`__cpuid`).
+  - **umkm:** `SystemCall.c` ("Unsupported architecture", `__rdtsc`), `XStateConfig.cpp`.
+  Also owed is the gate side, so it cannot rot again: at least build the corpus on every arch,
+  and ideally baseline the i386 and arm64 apitest runs as amd64 does.
+
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (OPEN, owner: lint-rs, priority; 2026-12-03, seen
   twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
