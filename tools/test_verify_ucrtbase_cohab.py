@@ -125,18 +125,24 @@ def test_unreadable_nm_does_not_silently_pass(tmp_path: Path, nm_name: str):
 
 
 def _ucrtbase_link_libraries() -> list[str]:
-    """The names inside ucrtbase's `target_link_libraries(ucrtbase ...)` block."""
+    """The libraries on ucrtbase's link line: its cargo cell's `link_order`, every arch.
+
+    ucrtbase.dll is a cargo cell since 2026-12-04, so the line lives in
+    sdk/lib/rust/ucrtbase-cargo/build.rs. Linker flags, `body` (the Rust archive) and
+    `import:` libraries are not C libraries; anything else names one (`engine:x` too).
+    """
     import re
 
-    text = (REPO / "dll" / "win32" / "ucrtbase" / "CMakeLists.txt").read_text()
-    m = re.search(r"target_link_libraries\(ucrtbase\b(.*?)\)", text, re.S)
+    text = (REPO / "sdk" / "lib" / "rust" / "ucrtbase-cargo" / "build.rs").read_text()
+    m = re.search(
+        r"let link_order: &\[&str\] = match arch\.as_str\(\) \{(.*?)\n    \};", text, re.S
+    )
     assert m, "ucrtbase's link line moved or changed shape"
     names = []
-    for tok in m.group(1).split():
-        # skip linker flags and the ${...} holding the Rust archive path
-        if tok.startswith(("-", "$")):
+    for tok in re.findall(r'"([^"]+)"', m.group(1)):
+        if tok in ("x86", "x86_64", "aarch64", "body") or tok.startswith(("-", "import:")):
             continue
-        names.append(tok)
+        names.append(tok.split(":", 1)[-1])
     return names
 
 
@@ -380,8 +386,18 @@ def test_a_stale_archive_is_a_NOTE_not_a_finding(tmp_path: Path, monkeypatch, ca
 
     build = tmp_path / "build-amd64" / "dll" / "win32" / "ucrtbase"
     build.mkdir(parents=True)
-    archive = build / "libcrt_shared_cargo.a"
+    # ucrtbase is a cargo cell: the depfile beside the PE names the archive it linked.
+    out = (
+        "sdk/lib/rust/target/cell-link-v1-amd64-1/x86_64-pc-windows-gnu/release/build/"
+        "ucrtbase-cargo-0123456789abcdef/out"
+    )
+    archive = tmp_path / out / "body-storage" / "0" / "libcrt_shared_cargo.a"
+    archive.parent.mkdir(parents=True)
     archive.write_bytes(b"")
+    (build / "ucrtbase.dll.d").write_text(
+        f"ucrtbase.dll: /tmp/vibeos/{archive.relative_to(tmp_path)} "
+        f"/tmp/vibeos/{out}/spec-gen/module_stubs.c\n"
+    )
 
     src = tmp_path / "sdk" / "lib" / "rust" / "cnt-rust" / "src"
     src.mkdir(parents=True)
@@ -476,20 +492,26 @@ def test_the_authority_includes_ucrtbases_own_objects_not_just_its_libraries():
 
     ucrtbase's own C (printf.c, stubs.c, ucrt_varargs_shim.c) is all Rust now and stays
     on disk only as the record; the one object it still compiles is spec2def's generated
-    stubs. So the guard against a silent second definition is that none of the record
-    files is back in the source list, and that the bodies they held live in ucrt-rust.
+    stubs, and since 2026-12-04 the cargo cell (sdk/lib/rust/ucrtbase-cargo) compiles
+    them. So the guard against a silent second definition is that cmake builds no
+    ucrtbase library at all, that the cell compiles no C of its own, and that the bodies
+    the record files held live in ucrt-rust.
     """
     assert set(vuc.OURS_C_AUTHORITY) == set(vuc.OURS_REFERENCE) | set(vuc.OURS_OWN_TUS)
     assert set(vuc.OURS_REFERENCE) & set(vuc.OURS_OWN_TUS) == set(), "the two must be disjoint"
 
     cmake = (REPO / "dll" / "win32" / "ucrtbase" / "CMakeLists.txt").read_text()
     code = "\n".join(line.split("#", 1)[0] for line in cmake.splitlines())
-    sources = re.search(r"add_library\(ucrtbase SHARED([^)]*)\)", code)
-    assert sources, "no add_library(ucrtbase SHARED ...) in dll/win32/ucrtbase/CMakeLists.txt"
-    listed = set(sources.group(1).split())
-    assert listed == {"ucrtbase_stubs.c", "ucrtbase.def"}, (
-        f"ucrtbase compiles {sorted(listed)}: a record .c back in the list defines its "
-        "symbols a second time beside ucrt-rust's -- re-derive OURS_OWN_TUS"
+    assert not re.search(r"add_library\(\s*ucrtbase\b", code), (
+        "cmake builds a ucrtbase library again: a record .c in it defines its symbols a "
+        "second time beside ucrt-rust's -- re-derive OURS_OWN_TUS"
+    )
+    assert re.search(
+        r"add_cargo_module\(ucrtbase\s+ucrtbase-cargo\b[^)]*BODY_CRATE\s+crt-shared-cargo", code
+    )
+    cell = (REPO / "sdk" / "lib" / "rust" / "ucrtbase-cargo" / "build.rs").read_text()
+    assert not re.search(r"\.c_(shims|compiled|from_compile_db)\(", cell), (
+        "the ucrtbase cell compiles C of its own"
     )
 
     rust = REPO / "sdk" / "lib" / "rust" / "ucrt-rust" / "src"
@@ -643,15 +665,22 @@ def test_a_registry_crate_is_not_a_rebuild_input(tmp_path: Path) -> None:
 
 
 def test_a_hand_kept_or_misrooted_rebuild_list_is_named(tmp_path: Path) -> None:
-    """Control: replacing the derivation with a hand list, or walking the wrong root,
-    must be reported -- a gate nobody has watched fail is a gate nobody knows works."""
-    (cmake_a, var_a, _), (cmake_b, _, root_b) = vuc.REBUILD_LISTS
+    """Control: dropping the derivation, bringing a hand list back, or rooting the cell at
+    the wrong crate must be reported -- a gate nobody has watched fail is a gate nobody
+    knows works. Both CRT DLLs are cargo cells, whose add_cargo_module walks BODY_CRATE's
+    closure; without one, the old `rust_crate_sources` form is the only derivation."""
+    import re
+
+    (cmake_a, _, root_a), (cmake_b, _, root_b) = vuc.REBUILD_LISTS
     for cmake, edit in (
         (
             cmake_a,
-            lambda t: t.replace(f"rust_crate_sources({var_a}", "set(UCRT_SHARED_RUST_CRATES", 1),
+            lambda t: (
+                re.sub(rf"\s*BODY_CRATE {root_a}", "", t, count=1)
+                + "\nset(UCRT_SHARED_RUST_CRATES crt-shared-cargo)\n"
+            ),
         ),
-        (cmake_b, lambda t: t.replace(f" {root_b})", " msvcrt-crt-rust)", 1)),
+        (cmake_b, lambda t: t.replace(f"BODY_CRATE {root_b}", "BODY_CRATE msvcrt-crt-rust", 1)),
     ):
         dst = tmp_path / cmake
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -659,7 +688,8 @@ def test_a_hand_kept_or_misrooted_rebuild_list_is_named(tmp_path: Path) -> None:
     found = vuc.check_rebuild_lists(repo=tmp_path)
     assert any(cmake_a in f and "not derived" in f for f in found), found
     assert any(cmake_a in f and "hand-kept" in f for f in found), found
-    assert any(cmake_b in f and "walks `msvcrt-crt-rust`" in f for f in found), found
+    assert any(cmake_b in f and "BODY_CRATE is `msvcrt-crt-rust`" in f for f in found), found
+    assert vuc.check_rebuild_lists() == [], "the real tree must pass"
 
 
 def test_a_stale_build_is_not_a_ratchet_regression(tmp_path: Path, monkeypatch) -> None:

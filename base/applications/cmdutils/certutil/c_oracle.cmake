@@ -6,7 +6,6 @@ set(SOURCE_C_ORACLE
     asn.cpp
     certutil.cpp
     hashfile.cpp
-    rust_cohab_stub.cpp
     precomp.h
 )
 add_executable(certutil_c EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE})

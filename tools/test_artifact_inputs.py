@@ -148,8 +148,11 @@ def test_conditional_optional_build_script_eligibility(fixture):
 def test_unsupported_constructs_are_explicit(fixture, construct):
     manifest = fixture / "body/Cargo.toml"
     if construct == "target":
+        # Path-only [target.<cfg>.dependencies] are projected (artifact_inputs.rs, and its
+        # target_dependency_tables test); any other table under a target is still refused.
         manifest.write_text(
-            manifest.read_text() + "\n[target.'cfg(unix)'.dependencies]\ndep={path=\"../dep\"}\n"
+            manifest.read_text()
+            + "\n[target.'cfg(unix)'.build-dependencies]\ndep={path=\"../dep\"}\n"
         )
     elif construct == "workspace-dep":
         manifest.write_text(

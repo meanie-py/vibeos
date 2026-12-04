@@ -5184,9 +5184,21 @@ def scaffold_crate(
         dll = any(re.search(r"\bBEGIN_OBJECT_MAP\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
+        # CComVariant (atl_rust::variant): oleaut32's Variant* calls.
+        variant = any(re.search(r"\bCComVariant\b", t) for t in texts)
         # CComHeapPtr is the COM task allocator (ole32), CPath is shlwapi's
         # PathCompactPathExW: only a module that uses one imports its DLL.
-        feats = [f for f, on in (("bstr", bstr), ("com", com), ("dll", dll), ("path", path)) if on]
+        feats = [
+            f
+            for f, on in (
+                ("bstr", bstr),
+                ("com", com),
+                ("dll", dll),
+                ("path", path),
+                ("variant", variant),
+            )
+            if on
+        ]
         deps += (
             'atlclasses-rust = { path = "../atlclasses-rust", features = ['
             + ", ".join(f'"{f}"' for f in feats)
@@ -5208,6 +5220,7 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
+            + ("pub use atl_rust::CComVariant;\n" if variant else "")
             + ("pub use atl_rust::CPath;\npub use atl_rust::CPath as CPathW;\n" if path else "")
             # shellutils.h's shared half (g_cfHIDA, which the CDataObjectHIDA lowering calls;
             # the HIDA accessors), by what the module names.

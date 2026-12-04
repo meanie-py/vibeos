@@ -311,7 +311,18 @@ pub fn parse_apitest(text: &str) -> Result<(Vec<TestResult>, Value)> {
         re(r"\[APITEST-SWEEP\] (?:ENUM-TIMEOUT (\S+)|TIMEOUT (\S+) during enumeration)");
     let timeout = re(r"\[APITEST-SWEEP\] TIMEOUT (\S+) (\S+) \(\d+s\) - terminated");
     let exit = re(r"\[APITEST-SWEEP\] exit (\S+) (\S+) code=(-?\d+)");
-    let child = re(r"\[APITEST:(\S+) (\S+)\] (.*)");
+    let child = re(r"\[APITEST:([^\s\]]+) ([^\s\]]+)\] (.*)");
+    // A suite with no subtest list (NOSUBTESTS) is run ONCE more by sweep.c with its
+    // output on the serial: `[APITEST:<suite>] ...`, then `exit <suite> (single test)
+    // code=N` or `TIMEOUT <suite> (single test, Ns)`. Those lines matched neither pattern
+    // above, so 24 of amd64's 61 launched suites (apisets' 4484 checks, crypt32, ole32,
+    // wininet, ...) never became rows (2026-12-04). They bank as ONE row,
+    // `<suite> <single>`; a binary running several tests prints one summary each, so the
+    // counts accumulate.
+    let single_child = re(r"\[APITEST:([^\s\]]+)\] (.*)");
+    let single_exit = re(r"\[APITEST-SWEEP\] exit (\S+) \(single test\) code=(-?\d+)");
+    let single_timeout = re(r"\[APITEST-SWEEP\] TIMEOUT (\S+) \(single test, \d+s\) - terminated");
+    let mut single_seen = BTreeSet::new();
     let summary = re(
         r"^\S+: (\d+) tests? executed \((\d+) marked as todo, (\d+) failures?\), (\d+) skipped\.",
     );
@@ -376,6 +387,52 @@ pub fn parse_apitest(text: &str) -> Result<(Vec<TestResult>, Value)> {
                 c.get(1).or_else(|| c.get(2)).unwrap().as_str()
             );
             api_row(&mut rows, &mut index, &name).status = Some("ENUM-TIMEOUT".into());
+            continue;
+        }
+        if let Some(c) = single_timeout.captures(&line) {
+            let name = format!("{} <single>", &c[1]);
+            api_row(&mut rows, &mut index, &name).status = Some("TIMEOUT".into());
+            continue;
+        }
+        if let Some(c) = single_exit.captures(&line) {
+            let name = format!("{} <single>", &c[1]);
+            let r = api_row(&mut rows, &mut index, &name);
+            let code = c[2]
+                .parse()
+                .map_err(|_| Error::new("conformance exit code exceeds supported i64 range"))?;
+            r.exit = Some(code);
+            if r.status.as_deref() != Some("NO-END") {
+                r.status = Some(if code == 0 { "OK" } else { "FAIL-EXIT" }.into());
+            }
+            continue;
+        }
+        if let Some(c) = single_child.captures(&line) {
+            let name = format!("{} <single>", &c[1]);
+            let first = single_seen.insert(name.clone());
+            let r = api_row(&mut rows, &mut index, &name);
+            if first {
+                r.pass = 0;
+                r.fail = 0;
+                r.skip = 0;
+                r.todo = Some(0);
+            }
+            let body = &c[2];
+            if let Some(s) = summary.captures(body) {
+                let n = |i: usize| -> Result<u64> {
+                    s[i].parse::<u64>()
+                        .map_err(|_| Error::new("conformance count exceeds supported u64 range"))
+                };
+                let (executed, todo, failed, skipped) = (n(1)?, n(2)?, n(3)?, n(4)?);
+                r.todo = Some(r.todo.unwrap_or(0) + todo);
+                r.fail += failed;
+                r.skip += skipped;
+                r.pass += executed.saturating_sub(failed);
+                r.status = Some(if r.fail == 0 { "OK" } else { "FAIL-EXIT" }.into());
+                continue;
+            }
+            if let Some(c) = assertion.captures(body) {
+                r.asserts.insert(c[1].to_owned());
+            }
             continue;
         }
         if let Some(c) = timeout.captures(&line) {
@@ -1386,6 +1443,29 @@ mod tests {
             vec!["A: NEW failing assertion Test.c:2"]
         );
     }
+    #[test]
+    fn a_nosubtests_suite_banks_one_single_row_with_summed_counts() {
+        let log = "[APITEST-SWEEP] enumerate c.exe\n\
+[APITEST-SWEEP] NOSUBTESTS c.exe (exit 1) first-line=A: 3 tests executed (0 marked as todo, 0 failures), 0 skipped.\n\
+[APITEST:c.exe] A: 3 tests executed (0 marked as todo, 0 failures), 0 skipped.\n\
+[APITEST:c.exe] b.c:7: Test failed: nope\n\
+[APITEST:c.exe] B: 5 tests executed (1 marked as todo, 1 failures), 2 skipped.\n\
+[APITEST-SWEEP] exit c.exe (single test) code=1\n\
+[APITEST-SWEEP] enumerate d.exe\n\
+[APITEST-SWEEP] NOSUBTESTS d.exe (exit 0) first-line=x\n\
+[APITEST-SWEEP] TIMEOUT d.exe (single test, 120s) - terminated\n\
+[APITEST-SWEEP] done total=2\n";
+        let (rows, meta) = parse_apitest(log).unwrap();
+        let c = rows.iter().find(|r| r.name == "c.exe <single>").expect("c row");
+        assert_eq!((c.pass, c.fail, c.skip, c.todo, c.exit), (7, 1, 2, Some(1), Some(1)));
+        assert_eq!(c.status.as_deref(), Some("FAIL-EXIT"));
+        assert!(c.asserts.contains("b.c:7"));
+        let d = rows.iter().find(|r| r.name == "d.exe <single>").expect("d row");
+        assert_eq!(d.status.as_deref(), Some("TIMEOUT"));
+        assert!(rows.iter().all(|r| !r.name.ends_with("<enumeration>")), "{rows:?}");
+        assert!(meta["nosubtests"].get("c.exe").is_some());
+    }
+
     #[test]
     fn apitest_summary_then_crash_and_resolved_timeout() {
         let(s,m)=parse_apitest("[APITEST-SWEEP] launch a.exe One\n[APITEST:a.exe One] One: 1 test executed (0 marked as todo, 0 failures), 0 skipped.\n*** BUGCHECK: 0x1E (0x1,0,0,0)\n").unwrap();

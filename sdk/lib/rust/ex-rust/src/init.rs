@@ -210,13 +210,13 @@ pub static mut CmCSDVersionString: _UNICODE_STRING = unsafe { core::mem::zeroed(
 // `<build>.<branch>.<date>-<time>` on Windows; here the build, and this arch's lab tag.
 #[cfg(target_arch = "x86")]
 #[no_mangle]
-pub static NtBuildLab: [u8; 23] = *b"22631.reactos.0.x86fre\0";
+pub static NtBuildLab: [u8; 22] = *b"22631.vibeos.0.x86fre\0";
 #[cfg(target_arch = "x86_64")]
 #[no_mangle]
-pub static NtBuildLab: [u8; 25] = *b"22631.reactos.0.amd64fre\0";
+pub static NtBuildLab: [u8; 24] = *b"22631.vibeos.0.amd64fre\0";
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
-pub static NtBuildLab: [u8; 25] = *b"22631.reactos.0.arm64fre\0";
+pub static NtBuildLab: [u8; 24] = *b"22631.vibeos.0.arm64fre\0";
 
 #[no_mangle]
 pub static mut ExpInitializationPhase: ULONG = 0;

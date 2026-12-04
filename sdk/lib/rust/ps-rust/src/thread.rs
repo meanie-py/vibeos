@@ -689,8 +689,13 @@ unsafe fn PspCreateThread(
         );
         ObReleaseObjectSecurity(SecurityDescriptor, SdAllocated);
 
-        // The C zeroed Process->GrantedAccess here (copy-paste; upstream fixed it in
-        // c64fd88dea8): a failed access check on a new thread revoked the PROCESS's access.
+        // The THREAD's access goes when its check fails. The C zeroed the PROCESS's
+        // (`Process->GrantedAccess = 0`, a copy-paste typo; upstream fixed it in c64fd88dea8),
+        // which is what NtCurrentProcess() grants: a sandboxed child, whose lockdown token fails
+        // this check by design, lost every right on its own pseudo-handle when it made a thread,
+        // so NtQueryInformationProcess(NtCurrentProcess()) was ACCESS_DENIED, GlobalMemoryStatusEx
+        // failed, and Chrome's GPU and renderer processes CHECKed (sandbox step 12). Windows
+        // zeroes the thread's.
         if Result == 0 {
             (*Thread).GrantedAccess = 0;
         }

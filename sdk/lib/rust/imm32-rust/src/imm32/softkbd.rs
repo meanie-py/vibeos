@@ -357,6 +357,21 @@ unsafe extern "C" fn T1_GetTextMetric(ptm: LPTEXTMETRICW) {
         _countof!(szFace) as core::ffi::c_int,
         szFace.as_mut_ptr(),
     );
+    // The C's `#if DBG` arm (live: DBG=1 here) traces the face it got.
+    if ((*__wine_dbch___default).flags as core::ffi::c_int
+        & ((1 as core::ffi::c_int) << (__WINE_DBCL_TRACE as core::ffi::c_int)))
+        != 0
+    {
+        ros_dbg_log(
+            __WINE_DBCL_TRACE,
+            __wine_dbch___default,
+            b"win32ss/user/imm32/softkbd.c\0" as *const u8 as *const core::ffi::c_char,
+            b"T1_GetTextMetric\0" as *const u8 as *const core::ffi::c_char,
+            202 as core::ffi::c_int,
+            b"szFace: %s\n\0" as *const u8 as *const core::ffi::c_char,
+            debugstr_w(szFace.as_mut_ptr()),
+        );
+    }
 
     GetTextMetricsW(hDC, ptm);
 

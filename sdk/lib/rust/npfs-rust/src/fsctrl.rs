@@ -62,6 +62,8 @@ const FSCTL_PIPE_IMPERSONATE: ULONG = 0x0011_001C;
 const FSCTL_PIPE_SET_CLIENT_PROCESS: ULONG = 0x0011_0020;
 // sdk/include/xdk/iotypes.h:7267  FSCTL_PIPE_QUERY_CLIENT_PROCESS
 const FSCTL_PIPE_QUERY_CLIENT_PROCESS: ULONG = 0x0011_0024;
+/// CTL_CODE(FILE_DEVICE_NAMED_PIPE, 10, METHOD_BUFFERED, FILE_ANY_ACCESS).
+const FSCTL_PIPE_GET_PIPE_ATTRIBUTE: ULONG = 0x0011_0028;
 /// CTL_CODE(FILE_DEVICE_NAMED_PIPE, 12, METHOD_BUFFERED, FILE_ANY_ACCESS).
 const FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE: ULONG = 0x0011_0030;
 // sdk/include/xdk/iotypes.h:7276  FSCTL_PIPE_INTERNAL_READ
@@ -183,6 +185,47 @@ pub unsafe extern "system" fn NpGetConnectionAttribute(
 
     ExReleaseResourceLite(addr_of_mut!((*(*Ccb).NonPagedCcb).Lock));
     Status
+}
+
+/// FSCTL_PIPE_GET_PIPE_ATTRIBUTE: "ServerProcessId" and "ServerSessionId", recorded when the
+/// instance was created (NpCreateCcb), so they answer in every state, from either end. Not
+/// in the C, which has no such FSCTL. Windows 11's contract (hostapps `pipeattr.win11.txt`):
+/// the name must carry its NUL (without one, STATUS_INVALID_PARAMETER), an unknown name or a
+/// connection attribute is STATUS_NOT_FOUND, and an output under a ULONG is
+/// STATUS_BUFFER_TOO_SMALL.
+pub unsafe extern "system" fn NpGetPipeAttribute(
+    DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+) -> NTSTATUS {
+    let mut Ccb: PNP_CCB = null_mut();
+    // PAGED_CODE();
+
+    let IoStackLocation = IoGetCurrentIrpStackLocation(Irp);
+    let NodeTypeCode = NpDecodeFileObject((*IoStackLocation).FileObject, null_mut(), &mut Ccb, null_mut());
+    if NodeTypeCode != NPFS_NTC_CCB {
+        return STATUS_PIPE_DISCONNECTED;
+    }
+
+    let SystemBuffer = (*Irp).AssociatedIrp.SystemBuffer as *mut u8;
+    let InputBufferLength = (*IoStackLocation).Parameters.FileSystemControl.InputBufferLength as usize;
+    let OutputBufferLength = (*IoStackLocation).Parameters.FileSystemControl.OutputBufferLength as usize;
+    if InputBufferLength == 0 || SystemBuffer.is_null() || *SystemBuffer.add(InputBufferLength - 1) != 0 {
+        return STATUS_INVALID_PARAMETER;
+    }
+    let name = core::slice::from_raw_parts(SystemBuffer, InputBufferLength);
+    let value = if name == b"ServerProcessId\0" {
+        (*Ccb).ServerProcessId as ULONG_PTR as ULONG
+    } else if name == b"ServerSessionId\0" {
+        (*Ccb).ServerSessionId
+    } else {
+        return STATUS_NOT_FOUND;
+    };
+    if OutputBufferLength < core::mem::size_of::<ULONG>() {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    *(SystemBuffer as *mut ULONG) = value;
+    (*Irp).IoStatus.Information = core::mem::size_of::<ULONG>() as _;
+    STATUS_SUCCESS
 }
 
 pub unsafe extern "system" fn NpQueryClientProcess(
@@ -980,6 +1023,10 @@ pub unsafe extern "system" fn NpCommonFileSystemControl(
         FSCTL_PIPE_SET_CLIENT_PROCESS => {
             NpAcquireExclusiveVcb();
             Status = NpSetClientProcess(DeviceObject, Irp);
+        }
+        FSCTL_PIPE_GET_PIPE_ATTRIBUTE => {
+            NpAcquireSharedVcb();
+            Status = NpGetPipeAttribute(DeviceObject, Irp);
         }
         FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE => {
             NpAcquireSharedVcb();

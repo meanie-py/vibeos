@@ -10,7 +10,7 @@
 
 use ntkrnl_sys::base::{PVOID, UCHAR, ULONG, USHORT};
 use ntkrnl_sys::ddk::{
-    ERESOURCE, KDPC, KTIMER, LARGE_INTEGER, LIST_ENTRY, PEPROCESS, PFILE_OBJECT, PIRP,
+    ERESOURCE, HANDLE, KDPC, KTIMER, LARGE_INTEGER, LIST_ENTRY, PEPROCESS, PFILE_OBJECT, PIRP,
     PKEVENT, PSECURITY_CLIENT_CONTEXT, PSECURITY_DESCRIPTOR, RTL_GENERIC_TABLE,
     SECURITY_QUALITY_OF_SERVICE, KSPIN_LOCK, UNICODE_PREFIX_TABLE,
     UNICODE_PREFIX_TABLE_ENTRY, UNICODE_STRING,
@@ -176,6 +176,11 @@ pub struct NP_CCB {
     pub DataQueue: [NP_DATA_QUEUE; 2],
     pub ClientContext: PSECURITY_CLIENT_CONTEXT,
     pub IrpList: LIST_ENTRY,
+    /// The process that created this pipe instance and its session, recorded by NpCreateCcb
+    /// for FSCTL_PIPE_GET_PIPE_ATTRIBUTE ("ServerProcessId", "ServerSessionId"). The id,
+    /// not a referenced EPROCESS: Windows keeps reporting it after the server exits.
+    pub ServerProcessId: HANDLE,
+    pub ServerSessionId: ULONG,
 }
 
 #[repr(C)]

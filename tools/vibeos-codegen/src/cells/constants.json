@@ -37,7 +37,9 @@
     "target_link_libraries",
     "add_pch",
     "add_cd_file",
-    "add_dependencies"
+    "add_dependencies",
+    "link_strict",
+    "link_msvcrt_rust_cohab"
   ],
   "TRANSFERRED": [
     "target_compile_definitions",

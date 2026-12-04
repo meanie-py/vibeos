@@ -241,7 +241,7 @@ pub trait RuntimeHost {
         o: &RequestOptions,
         toolchain: &Path,
     ) -> Result<Value> {
-        Ok(inputs::discover(
+        Ok(inputs::discover_cached(
             repo,
             body,
             context.clone(),
@@ -251,6 +251,7 @@ pub trait RuntimeHost {
                 cargo: toolchain.join("bin/cargo").to_string_lossy().into_owned(),
                 ..Default::default()
             },
+            &repo.join(".cache/artifact-discovery"),
         ))
     }
     fn unchanged(&mut self, discovery: &Value) -> Result<bool> {
@@ -694,8 +695,10 @@ pub fn receipt_stats(activity: &Path) -> Result<Value> {
     let count = |name: &str| receipts.iter().filter(|r| r[name] == true).count();
     let mut timings = BTreeMap::new();
     for name in [
+        "setup_seconds",
         "discovery_seconds",
         "lookup_wait_build_seconds",
+        "finish_seconds",
         "revalidation_seconds",
         "total_seconds",
         "compile_seconds",
@@ -1058,6 +1061,7 @@ fn request_inner<H: RuntimeHost>(
             );
         }
         let context = host.context(toolchain, &state["provisioned"], body, &o.executor(None))?;
+        let setup = started.elapsed().as_secs_f64();
         let start = Instant::now();
         let discovery = host.discover(repo, body, &context, &o, toolchain)?;
         if discovery["eligible"] != true
@@ -1150,6 +1154,7 @@ fn request_inner<H: RuntimeHost>(
             ));
         }
         let revalidation = start.elapsed().as_secs_f64();
+        let start = Instant::now();
         let config_after = host.audit_request(repo, broker, &o)?;
         watches.extend(strings(&config_after["watches"])?);
         watches.sort();
@@ -1165,7 +1170,8 @@ fn request_inner<H: RuntimeHost>(
             .iter()
             .map(|r| r["compile_seconds"].as_f64().unwrap_or(0.0))
             .sum();
-        let result = json!({"schema":SCHEMA,"cargo_config":{"before":config_before,"after":config_after},"body":body,"action_key":expected,"archive":handle.blob_path().map_err(se)?,"watches":watches,"hit":handle.hit&&builds.is_empty(),"builder_calls":builds.len(),"sampled_worker_target_peak_allocated_bytes":peak,"verified_rebuild":handle.verified_rebuild,"verification_compared":handle.session_verified,"manifest":store.manifest_path(expected).map_err(se)?,"reference":reference,"timings":{"discovery_seconds":discovery_seconds,"lookup_wait_build_seconds":lookup,"revalidation_seconds":revalidation,"total_seconds":started.elapsed().as_secs_f64(),"compile_seconds":compile}});
+        let finish = start.elapsed().as_secs_f64();
+        let result = json!({"schema":SCHEMA,"cargo_config":{"before":config_before,"after":config_after},"body":body,"action_key":expected,"archive":handle.blob_path().map_err(se)?,"watches":watches,"hit":handle.hit&&builds.is_empty(),"builder_calls":builds.len(),"sampled_worker_target_peak_allocated_bytes":peak,"verified_rebuild":handle.verified_rebuild,"verification_compared":handle.session_verified,"manifest":store.manifest_path(expected).map_err(se)?,"reference":reference,"discovery_cache":discovery["provenance"]["cache"],"timings":{"setup_seconds":setup,"discovery_seconds":discovery_seconds,"lookup_wait_build_seconds":lookup,"revalidation_seconds":revalidation,"finish_seconds":finish,"total_seconds":started.elapsed().as_secs_f64(),"compile_seconds":compile}});
         protocol_lines(&result)?;
         write_json(
             &Path::new(s(&state, "activity")?).join(format!("{}.json", unique())),

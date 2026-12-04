@@ -145,4 +145,6 @@ def apply(worktree: Path, plan: TrimPlan) -> tuple[int, int]:
     result = native.call("trim_apply", {"root": str(worktree), "plan": plan_json})
     for line in result["failures"]:
         print(f"  FAILED {line}")
+    for profile in result.get("busy", []):
+        print(f"  SKIPPED {profile}: a cargo build holds it")
     return int(result["freed"]), len(result["failures"])
