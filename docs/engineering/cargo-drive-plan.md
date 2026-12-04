@@ -626,6 +626,16 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
+     - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
+     - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
+       (smp-bringup-quest.md).
+     - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.
+       Nothing in this configuration builds them, so there is no cmake link to prove
+       against. User's decision, 2026-12-03: make them build first, then convert them.
+     - The store follow-ups went to research (research-win11.md). (The scan_self_recursive
+       arch column, listed as owed above, was already done: ca224a9dee4, 2026-11-29.) The de-brand went to rpi-bringup
+       (graviton-spike-plan.md).
    - **2026-12-04: the boot-path three converted (smp-bringup), ratchet 13 -> 10.**
      - kernel32_vista: EQUIVALENT ×3. Its two Rust archives are built by plain `cargo
        build -p` commands in the PARENT CMakeLists (kernel32's). Such an archive in an
@@ -722,8 +732,8 @@ extends it from the boot spine to every fully-Rust module.
          all three arches at master d35bb200823 (UB 115 -> 0 after warnings-burndown's
          batch 212). Negative control: a probe static_mut_refs in store-only classpnp-rust
          was reported NEW after a genuine store hit.
-       - scan_self_recursive.txt is still hand-edited. `lint --update-baseline` needs an
-         arch column in that file first, or a per-arch update drops other arches' entries.
+       - ~~scan_self_recursive.txt is still hand-edited.~~ Done 2026-11-29 (ca224a9dee4): a
+         per-arch baseline owned by `lint --arch X --rules scan_self_recursive --update-baseline`.
        - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
          Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
          `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs

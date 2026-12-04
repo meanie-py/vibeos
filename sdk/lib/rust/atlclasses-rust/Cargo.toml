@@ -25,6 +25,9 @@ com = []
 # CComBSTR (atlcomcli.h): oleaut32's Sys*String. Off by default so a module without BSTRs
 # never imports oleaut32.
 bstr = []
+# CComVariant (atlcomcli.h): oleaut32's Variant* calls. Off by default so a module without
+# VARIANTs never imports oleaut32.
+variant = []
 # CPath (atlpath.h's CPathT<CStringW>): shlwapi's PathCompactPathExW. Off by default so a
 # module that never builds a CPath never imports shlwapi.
 path = []

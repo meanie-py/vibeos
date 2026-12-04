@@ -46,6 +46,7 @@ pub const TOP_KEYS: &[&str] = &[
     "dev-dependencies",
     "features",
     "lints",
+    "target",
 ];
 pub const LIB_KEYS: &[&str] = &[
     "name",
@@ -479,7 +480,22 @@ impl Discovery {
             logical.clone(),
             String::from_utf8(data).map_err(|e| Error::new(e.to_string()))?,
         );
-        for (name, dep) in object(&table(&raw, "dependencies"))? {
+        // `[target.<cfg>.dependencies]`, path dependencies only. The cfg is not evaluated:
+        // every gated dependency is projected (an unused one only costs a miss), and the raw
+        // tables enter the descriptor (`target_dependencies` below), because Cargo metadata
+        // reports a gated edge the same whatever its cfg says.
+        let mut dependency_tables = vec![table(&raw, "dependencies")];
+        for (cfg, spec) in object(&table(&raw, "target"))? {
+            check_keys(spec, &["dependencies"], &format!("{logical}/target.{cfg}"))?;
+            dependency_tables.push(table(spec, "dependencies"));
+        }
+        for (name, dep) in dependency_tables
+            .iter()
+            .map(object)
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+        {
             if !dep.is_object() {
                 return Err(Error::new(format!(
                     "{logical}/{name}: only path dependencies supported"
@@ -564,16 +580,28 @@ impl Discovery {
             if !object(&deps)?.is_empty() {
                 lines.push("[dependencies]".into());
             }
-            for (name, dep) in object(&deps)? {
-                let child = self.logical(&self.roots[key].join(string(&dep["path"])?))?;
-                let mut replacement = dep.clone();
-                replacement["path"] = json!(format!("../{}", ids[&child]));
-                lines.push(format!(
-                    "{} = {}",
-                    toml_literal(&json!(name))?,
-                    toml_literal(&replacement)?
-                ));
-                dep_names.push(self.manifests[&child]["package"]["name"].clone());
+            let mut sections = vec![(None, deps)];
+            for (cfg, spec) in object(&table(raw, "target"))? {
+                sections.push((Some(cfg.clone()), table(spec, "dependencies")));
+            }
+            for (cfg, deps) in sections {
+                if let Some(cfg) = &cfg {
+                    lines.push(format!(
+                        "[target.{}.dependencies]",
+                        toml_literal(&json!(cfg))?
+                    ));
+                }
+                for (name, dep) in object(&deps)? {
+                    let child = self.logical(&self.roots[key].join(string(&dep["path"])?))?;
+                    let mut replacement = dep.clone();
+                    replacement["path"] = json!(format!("../{}", ids[&child]));
+                    lines.push(format!(
+                        "{} = {}",
+                        toml_literal(&json!(name))?,
+                        toml_literal(&replacement)?
+                    ));
+                    dep_names.push(self.manifests[&child]["package"]["name"].clone());
+                }
             }
             if raw.get("features").is_some_and(truthy) {
                 lines.push("[features]".into());
@@ -587,6 +615,7 @@ impl Discovery {
             }
             fs::write(dest.join("Cargo.toml"), lines.join("\n") + "\n")?;
             dep_names.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+            dep_names.dedup();
             lock_entries.push(json!({"name":package["name"],"version":package["version"],"dependencies":dep_names}));
         }
         lock_entries.sort_by(|a, b| {
@@ -863,6 +892,52 @@ impl Discovery {
             json!({"directories":dirs,"files":files,"exclusions":["top-level target/","top-level .git/"]}),
         )
     }
+    /// A `#[path]` module outside its package (kernel32 and ntdll both take normaliz-rust's
+    /// nameprep tables this way). Accepted only as a self-contained Rust file in the
+    /// repository's sources: it is read, stamped and audited like the package's own sources,
+    /// and recorded as a data input, which source capture copies into the build snapshot. A
+    /// nested `#[path]` or out-of-line `mod` would pull in files this does not project, so
+    /// either refuses. If this ever resolves a path differently from rustc, the sandboxed
+    /// compile, which sees only projected files, fails instead of reading the live tree.
+    fn external_module(&mut self, key: &str, target: &Path, name: &str) -> Result<()> {
+        let refuse = |why: &str| {
+            Err(Error::new(format!(
+                "{key}: external module path unsupported in {name}: {why}"
+            )))
+        };
+        let Some(rel) = target.strip_prefix(&self.repo).ok() else {
+            return refuse("outside the repository");
+        };
+        let components: Vec<_> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        if components.is_empty()
+            || ["target", ".git"].contains(&components[0].as_str())
+            || components[0].starts_with("build-")
+            || components.iter().any(|c| c == "target")
+            || target.extension().is_none_or(|e| e != "rs")
+            || target.is_symlink()
+            || !target.is_file()
+        {
+            return refuse("not a Rust source file in the repository's sources");
+        }
+        let logical = self.logical(target)?;
+        if self.data_inputs.contains_key(&logical) {
+            return Ok(());
+        }
+        let bytes = self.read(target)?;
+        let text =
+            without_comments(std::str::from_utf8(&bytes).map_err(|e| Error::new(e.to_string()))?)?;
+        if rx(r#"\bpath\s*=\s*""#).is_match(&text)
+            || rx(r"\bmod\s+(?:r#)?[A-Za-z_][A-Za-z0-9_]*\s*;").is_match(&text)
+        {
+            return refuse("it declares modules of its own");
+        }
+        self.data_inputs
+            .insert(logical, json!({"sha256":hash(&bytes),"bytes":bytes.len()}));
+        self.audit_source(key, target, &bytes)
+    }
     pub fn audit_source(&mut self, key: &str, path: &Path, data: &[u8]) -> Result<()> {
         let mut text =
             without_comments(std::str::from_utf8(data).map_err(|e| Error::new(e.to_string()))?)?;
@@ -975,10 +1050,9 @@ impl Discovery {
             }
         }
         for cap in rx(r#"\bpath\s*=\s*"([^"\\]*)""#).captures_iter(&text) {
-            if !resolve(&path.parent().unwrap().join(&cap[1]))?.starts_with(&root) {
-                return Err(Error::new(format!(
-                    "{key}: external module path unsupported in {name}"
-                )));
+            let target = resolve(&path.parent().unwrap().join(&cap[1]))?;
+            if !target.starts_with(&root) {
+                self.external_module(key, &target, &name)?;
             }
         }
         for cap in rx(r"\b(?:env|option_env)\s*!\s*[({\[]([^)}\]]*)[)}\]]").captures_iter(&text) {
@@ -1162,7 +1236,12 @@ fn project(
     for (key, node) in object(&resolved)? {
         let raw = state.manifests[key].clone();
         let inventory = state.inventory(key)?;
-        packages.insert(key.clone(),json!({"package":raw["package"],"lib":table(&raw,"lib"),"lints":table(&raw,"lints"),"features":node["features"],"edges":node["edges"],"inventory":inventory}));
+        let mut entry = json!({"package":raw["package"],"lib":table(&raw,"lib"),"lints":table(&raw,"lints"),"features":node["features"],"edges":node["edges"],"inventory":inventory});
+        // Only when present, so a package without one keeps its action key.
+        if raw.get("target").is_some() {
+            entry["target_dependencies"] = table(&raw, "target");
+        }
+        packages.insert(key.clone(), entry);
     }
     let mut descriptor = json!({"schema":SCHEMA,"request":{"package":selected,"features":features,"default_features":options.default_features,"profile":options.profile,"invocation":if options.force_staticlib{"cargo rustc --lib --crate-type staticlib"}else{"cargo build --lib"}},"resolver":resolver,"resolution_cargo":state.evidence["cargo_identity"],"profiles":projected_profile,"packages":packages,"lock":lock_projection});
     if !state.data_inputs.is_empty() {
@@ -1205,6 +1284,114 @@ fn project(
     result["package_count"] = json!(packages.len());
     Ok(())
 }
+/// A cached discovery is trusted only if every input it stamped was already this old when
+/// discovery began: timestamps are coarse, and a same-size edit in the tick a stamp was taken
+/// in would keep the stamp (git's "racily clean" case), serving an action key for old source.
+const DISCOVERY_RACY_NS: i64 = 2_000_000_000;
+
+/// What a cached discovery is valid for besides its stamped inputs: this projection's own
+/// source and its parser dependencies, so a changed projection never reuses an old result.
+fn discovery_identity() -> String {
+    hash(
+        &[
+            include_bytes!("artifact_inputs.rs").as_slice(),
+            include_bytes!("json.rs").as_slice(),
+            include_bytes!("../Cargo.lock").as_slice(),
+        ]
+        .concat(),
+    )
+}
+
+/// `discover`, reusing this worktree's last result for the same request while every input it
+/// stamped is unchanged (`unchanged`: each file read, each package directory, the workspace
+/// manifest and lock). Each request is a fresh process, so without this every one re-ran
+/// the projection (~0.15-0.5 s: two Cargo spawns and a text audit of every source file of
+/// every package in the closure) even when nothing had moved. The request still revalidates
+/// the result after its lookup, as before. A record that cannot be read, or that names other
+/// key material, is recomputed; one that cannot be written is reported in `provenance.cache`.
+pub fn discover_cached(
+    repo: &Path,
+    body: &str,
+    context: Value,
+    options: &DiscoverOptions,
+    cache: &Path,
+) -> Value {
+    let identity = discovery_identity();
+    let cargo_stamp = fs::metadata(&options.cargo)
+        .map(|m| stamp(&m))
+        .unwrap_or(Value::Null);
+    let material = json!({"schema":SCHEMA,"implementation":identity,"repo":repo,"body":body,"context":context,"features":options.features,"default_features":options.default_features,"profile":options.profile,"force_staticlib":options.force_staticlib,"workspace":options.workspace,"cargo":options.cargo,"cargo_stamp":cargo_stamp});
+    let Ok(key) = digest(&material) else {
+        return discover(repo, body, context, options);
+    };
+    let directory = cache.join(&identity[..16]);
+    let path = directory.join(format!("{key}.json"));
+    if let Some(cached) = fs::read(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .filter(|v| v["material"] == material && unchanged(&v["discovery"]))
+    {
+        let mut d = cached["discovery"].clone();
+        d["provenance"]["cache"] = json!("hit");
+        return d;
+    }
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0);
+    let mut d = discover(repo, body, context, options);
+    let settled = d["provenance"]["stamps"].as_object().is_some_and(|m| {
+        m.values().all(|s| {
+            s[4].as_i64()
+                .is_some_and(|ctime| ctime < started - DISCOVERY_RACY_NS)
+        })
+    });
+    let outcome = if d["eligible"] != true {
+        "miss (ineligible, not recorded)".to_owned()
+    } else if !settled {
+        "miss (an input changed under 2 s before discovery, not recorded)".to_owned()
+    } else {
+        match save_discovery(
+            cache,
+            &directory,
+            &path,
+            &json!({"material":material,"discovery":d}),
+        ) {
+            Ok(()) => "miss (recorded)".to_owned(),
+            Err(e) => format!("miss (not recorded: {e})"),
+        }
+    };
+    d["provenance"]["cache"] = json!(outcome);
+    d
+}
+
+fn save_discovery(cache: &Path, directory: &Path, path: &Path, record: &Value) -> Result<()> {
+    if !directory.is_dir() {
+        // A new projection identity: results recorded by any other are dead.
+        if let Ok(entries) = fs::read_dir(cache) {
+            for entry in entries.flatten() {
+                if entry.path() != directory && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    let _ = fs::remove_dir_all(entry.path());
+                }
+            }
+        }
+        fs::create_dir_all(directory)?;
+    }
+    let mut nonce = [0u8; 8];
+    fs::File::open("/dev/urandom")
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut nonce))?;
+    let temporary = directory.join(format!(
+        ".{}.{}",
+        path.file_name().unwrap_or_default().to_string_lossy(),
+        nonce.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    ));
+    fs::write(&temporary, canonical(record)?)?;
+    fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = fs::remove_file(&temporary);
+    })?;
+    Ok(())
+}
+
 /// Project live inputs. Even an eligible result remains discovery evidence, not authorization.
 pub fn discover(repo: &Path, body: &str, context: Value, options: &DiscoverOptions) -> Value {
     let started = Instant::now();

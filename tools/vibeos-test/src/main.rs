@@ -297,6 +297,12 @@ fn run() -> Result<u8> {
             }
             "--api-jsonl" | "--resource-jsonl" => lines = true,
             "--api-json" => {}
+            "cli" => {
+                return Ok(vibeos_test::cli_front::run(
+                    &root,
+                    &args.collect::<Vec<_>>(),
+                ));
+            }
             "cli-command-worker" => {
                 return Ok(vibeos_build::cli_artifacts::worker(
                     &args.collect::<Vec<_>>(),
@@ -320,7 +326,7 @@ fn run() -> Result<u8> {
                 )
             }
             "--help" | "-h" => {
-                println!("Usage: tools/test-infra [--root DIR] [--client-pid PID] --api-json|--api-jsonl|--resource-jsonl");
+                println!("Usage: tools/test-infra [--root DIR] [--client-pid PID] --api-json|--api-jsonl|--resource-jsonl\n       tools/test-infra [--root DIR] cli VIBEOS-CLI-ARGS...  (the native vibeos-cli commands)");
                 return Ok(0);
             }
             _ => return Err(Error::new(format!("unknown test option {arg}"))),

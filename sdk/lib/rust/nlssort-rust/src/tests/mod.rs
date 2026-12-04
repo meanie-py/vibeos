@@ -22,7 +22,11 @@ impl Heap for StdHeap {
 }
 
 fn root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
+    // Read at run time (`cargo test` sets it), not with `env!`: a compile-time observation
+    // of the package's absolute path makes every body linking nlssort store-ineligible,
+    // because artifact discovery cannot tell this module is test-only.
+    std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").expect("run under cargo test"))
+        .join("../../../..")
 }
 
 fn nls_bytes() -> Vec<u8> {

@@ -621,6 +621,17 @@ unsafe fn SepAccessCheckWorker(
         );
 
         if SeTokenIsRestricted(Token) != 0 {
+            // A restricted token gets what BOTH passes grant. The C accumulates the restricted
+            // pass into the normal pass's rights, which grants their UNION: a right the normal
+            // SIDs were granted cannot be denied any more (its deny is masked by what is
+            // already granted), and a restricted SID's allow adds rights the user never had.
+            // So a sandboxed child asking MAXIMUM_ALLOWED of Chrome's alternate desktop got the
+            // very rights the DENY ACE on the RESTRICTED SID withholds. Run the restricted pass
+            // on its own and intersect. The object-type-list form keeps the C's accumulation:
+            // its per-entry rights are updated in place (directory objects only; no restricted
+            // caller of it exists here yet).
+            let mut Restricted: ACCESS_CHECK_RIGHTS = core::mem::zeroed();
+            let list = !(ObjectTypeList.is_null() && ObjectTypeListLength == 0);
             SepAnalyzeAcesFromDacl(
                 ACCESS_CHECK_RIGHT_TYPE_AccessCheckMaximum,
                 0,
@@ -633,8 +644,11 @@ unsafe fn SepAccessCheckWorker(
                 ObjectTypeList,
                 ObjectTypeListLength,
                 UseResultList,
-                &mut AccessCheckRights as PACCESS_CHECK_RIGHTS,
+                if list { &mut AccessCheckRights as PACCESS_CHECK_RIGHTS } else { &mut Restricted as PACCESS_CHECK_RIGHTS },
             );
+            if !list {
+                AccessCheckRights.GrantedAccessRights &= Restricted.GrantedAccessRights;
+            }
         }
 
         if ObjectTypeList.is_null() && ObjectTypeListLength == 0 {
