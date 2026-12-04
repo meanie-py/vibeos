@@ -3765,6 +3765,15 @@ UNCOVERED: dict[str, str] = {
         "be flagged, a section no RegisterDlls names must not, and an empty reference is "
         "NO_REFERENCE rather than a silent pass."
     ),
+    "scan_unlocked_static_list": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/unlocked_static_list.rs: an unlocked insert on a static "
+        "head (also through an alias), a helper with one unlocked caller and a runtime "
+        "`PiInitializeDevNode` caller must be flagged; a lock in the function or in every "
+        "caller, a boot-phase init caller, an interlocked op, a nolint, a field head and a "
+        "non-mut static must not."
+    ),
     "scan_shared_system_time": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
