@@ -4,6 +4,7 @@ use ntkrnl_sys::ddk::{PsGetCurrentThreadWin32Thread, ZwDeviceIoControlFile, ExAl
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES};
 use ntkrnl_sys::constants::{STATUS_BUFFER_TOO_SMALL, STATUS_NOT_SUPPORTED, STATUS_INVALID_HANDLE};
 use core::ffi::c_void;
+use crate::input::ghKeyboardDevice; // upstream dropped its input.h extern (RIT opens every keyboard); ours is defined in input.rs
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 const UNICODE_NULL: WCHAR = 0;
