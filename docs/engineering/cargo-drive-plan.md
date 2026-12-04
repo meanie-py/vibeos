@@ -659,6 +659,11 @@ extends it from the boot spine to every fully-Rust module.
        comments ahead of `add_library(x INTERFACE)` are its source list. Before, it
        regenerated setuplib's oracle without setuplib_static_c or setuplib_probe_c, and
        linked setuplib_c against the Rust. Now all 78 oracles pass `--check`.
+     - **Commit the generated manifests with the cell.** A local build never reads
+       sdk/lib/rust/cells/*.jsonl or boot/media/*.json (it derives both from build.ninja), so
+       a conversion committed without them gated green. Both CRT commits went out that way.
+       `generated_manifests_fresh` (vibeos-lint, in `check`) now fails on it; the fix is
+       `tools/build-infra cell-manifest --write` and `media-manifest --write`.
    - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
      - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
        Done 2026-12-04 (above).

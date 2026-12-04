@@ -156,6 +156,7 @@ pub mod verify_lost_exports;
 
 pub mod atl_slot_cast;
 pub mod clib_recipes_fresh;
+pub mod generated_manifests_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
 pub mod fnclass_cc;
@@ -173,6 +174,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
     vec![
         Box::new(scan_cmake_linked_rust::ScanCmakeLinkedRust),
         Box::new(clib_recipes_fresh::ClibRecipesFresh),
+        Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
         Box::new(cmake_linked_modules::CmakeLinkedModules),
         Box::new(verify_ucrtbase_cohab::VerifyUcrtbaseCohab),
         Box::new(marshalgen_audit::MarshalgenAudit),

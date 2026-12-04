@@ -239,6 +239,19 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             "stdout",
         )
     )
+    # The committed cell and boot-media manifests are derived from build-<arch>, and a local
+    # build never reads them, so a conversion committed without them gates green (the CRT
+    # five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
+    bi = repo / "tools" / "build-infra"
+    specs.append(
+        (
+            "generated_manifests_fresh",
+            ["bash", str(bi), "cell-manifest", "--check"]
+            if bi.is_file()
+            else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
+            "stderr",
+        )
+    )
     # Cargo supremacy: each PE module cmake still links. The baseline is the remainder, so
     # a NEW line is a module added outside a cargo cell; new ports aim for cargo from the
     # start (`tools/codegen cargo-cell --convert <target>`). Deferred: reads build-<arch>.
