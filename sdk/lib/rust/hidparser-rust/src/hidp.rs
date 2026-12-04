@@ -588,24 +588,33 @@ pub unsafe extern "system" fn HidP_TranslateUsagesToI8042ScanCodes(
 
 #[no_mangle]
 pub unsafe extern "system" fn HidP_SetUsages(
-    _ReportType: HIDP_REPORT_TYPE,
-    _UsagePage: USAGE,
-    _LinkCollection: USHORT,
-    _UsageList: PUSAGE,
-    _UsageLength: PULONG,
-    _PreparsedData: PHIDP_PREPARSED_DATA,
-    _Report: PCHAR,
-    _ReportLength: ULONG,
+    ReportType: HIDP_REPORT_TYPE,
+    UsagePage: USAGE,
+    LinkCollection: USHORT,
+    UsageList: PUSAGE,
+    UsageLength: PULONG,
+    PreparsedData: PHIDP_PREPARSED_DATA,
+    Report: PCHAR,
+    ReportLength: ULONG,
 ) -> NTSTATUS {
-
-    DebugFunction(
-        b"%s is UNIMPLEMENTED\n\0".as_ptr() as *const i8,
-        b"HidP_SetUsages\0".as_ptr() as *const core::ffi::c_void,
-    );
-
-    // ASSERT(FALSE) disabled upstream (60a3898b735): kbdhid's LED report reaches here now.
-
-    return ntkrnl_sys::base::STATUS_NOT_IMPLEMENTED;
+    extern "system" {
+        fn HidParser_SetUsages(
+            CollectionContext: PVOID, ReportType: HIDP_REPORT_TYPE, UsagePage: USAGE,
+            LinkCollection: USHORT, UsageList: PUSAGE, UsageLength: PULONG, Report: PCHAR,
+            ReportLength: ULONG,
+        ) -> NTSTATUS;
+    }
+    // Implemented here (upstream's is a stub): kbdhid's LED report is built with it.
+    HidParser_SetUsages(
+        PreparsedData as PVOID,
+        ReportType,
+        UsagePage,
+        LinkCollection,
+        UsageList,
+        UsageLength,
+        Report,
+        ReportLength,
+    )
 }
 
 #[no_mangle]
