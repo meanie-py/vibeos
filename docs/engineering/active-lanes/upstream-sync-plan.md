@@ -45,8 +45,9 @@ inherited upstream fixes) and the gate fixes after it (arm64 `_fltused`, input/c
 islands, enum constants). The next sync starts from `539b424a612`. Drift measured
 2026-12-03: 163 commits in 33 days (~4.9/day), 66 conflict files (~2/day), the same rate as
 11-29. Also on the branch: `e020e21b213`, the locale.c:7064 fix (thread UI-language list
-carries the neutral parent; check it against tools/payloads/hostapps/uilang.win11.txt with
-the hostapps payload on amd64).
+carries the neutral parent). VERIFIED 2026-12-04: the hostapps payload on amd64
+(`/tmp/vibeos-cli/20261204-025121-r29OVp-smoke-amd64`) prints uilang's 40 lines identical to
+tools/payloads/hostapps/uilang.win11.txt.
 
 **Owed from this sync** (all on disk as oracle C unless noted):
 
@@ -56,12 +57,12 @@ the hostapps payload on amd64).
 | usbdex rework (941 lines: UCX-mode handles, capabilities, composite registration) | 065abb35f5e | usbdex-rust still has the pre-USB3 bodies (now stdcall). usbhub3 links against them; nothing loads usbhub3 at runtime yet |
 | USB3 stack as a runtime path (usbxhci KMDF/UCX, ucx01000, usbhub3, ~96K lines C++) | 065abb35f5e | ucx01000/usbhub3 build as C cargo cells over upstream's full lists; usbxhci stays the Rust USBPORT miniport. Declined in hivesys: USB#ROOT_HUB30/USB20_HUB/USB30_HUB -> usbhub3 (would take USB 2 hubs from usbhub) and the CC_0C0330 MSISupported row |
 | ARM64 header bring-up (~20 [NDK:ARM64]/[XDK:ARM64]/[NTOS:KE] commits) | 3eb825b9d6f, 951201ee843, 09e85ef9b68, 6ac6b2b3153, f724f45f3ea, ... | Declined wholesale (ours boots; theirs duplicates KSWITCH_FRAME/KSTART_FRAME, moves KINTERRUPT to the 64-bit layout and aligns CONTEXT to 16). Compare each against ours: CONTEXT DECLSPEC_ALIGN(16) and KNONVOLATILE_CONTEXT_POINTERS_ARM64 match real Windows and are candidates to take with an ntkrnl-sys regen + verify_sizes |
-| user32 Win8+ functions for Chromium (EnableMouseInPointer, IsMouseInPointerEnabled, GetAutoRotationState, SetCoalescableTimer) | 629981105ad | user32-rust bodies (all tiny); our spec has them as generated 0xA00+ stubs. Upstream's SetCoalescableTimer row has the wrong arguments (int64 for TIMERPROC) |
+| user32 SetCoalescableTimer | 629981105ad | the other three (EnableMouseInPointer, IsMouseInPointerEnabled, GetAutoRotationState) are done in `1d6743ccd19`. Upstream's SetCoalescableTimer row has the wrong arguments (int64 for TIMERPROC) |
 | NTUSER keyboard: all keyboards initialized, LED sync thread, repeat delay/rate to drivers, hotkeys by keyboard presence, firmware LED state, KbdCheckKeyNames crash | a5c7888770f, 6021ec94065, 01041b9e116, c019f2e5653, 43b734bc350, e67f8b0d72d, 539b424a612 | win32k-rust (input/keyboard/kbdlayout are Rust; the C stays deleted) |
-| HIDCLASS (6), KBDHID (3), KBDCLASS (2), HIDUSB write report, HIDPARSER assert | ad51604cb49..60a3898b735 | their Rust ports' semantic review |
+| HidP_SetUsages | (none upstream) | the HID series is ported (`ba678be3865` LEDs down the stack, `046d9967678` read sizing + BusRelations, `dce23d40d47` ids, `fc912496211` open sharing + no raw keyboards), but hidparser's HidP_SetUsages is a stub here as upstream, so kbdhid's LED report goes out zeroed (LEDs off). Implement it to light them |
 | NDIS configuration refactor + KD flow control (6) | 554648714e7..ad3ac54a953 | ndis-rust |
 | storport Win8-Win11 features (storport.h +8K lines) | 0375a3de742 | storport-rust |
-| Smaller leads | 462307282ba advapi32 LogonUser network logon; afc59c18eb3 DhcpNotifyConfigChangeEx; 303d27d62f8 wshtcpip SO_KEEPALIVE; 7b2cd533bb0 HALX86 pending RTC interrupts; 3e6033a613f/08840a41796 shell32 CExtractIcon::Extract, CShellItemArray::GetAttributes; 66cbfdd61b5 uxtheme region; 6ce607eb9e9 videoprt HwInitializationData sizes; 01c154cab13 bootvid blit; 4d1f0148bed cmd /close; 447673979ce mouse metrics; 52dbaeb5fd2 edit caret revert | check each against its Rust port |
+| Smaller leads | 462307282ba advapi32 LogonUser network logon; 3e6033a613f/08840a41796 shell32 CExtractIcon::Extract, CShellItemArray::GetAttributes; 66cbfdd61b5 uxtheme region; 6ce607eb9e9 videoprt HwInitializationData sizes; 01c154cab13 bootvid blit; 447673979ce mouse metrics; ad25814a68b CRT musl math (CRT lane); a1e0efe72e7 ucrtbase stubs | check each against its Rust port. Done in `1d6743ccd19`: wshtcpip SO_KEEPALIVE, HALX86 RTC, edit caret, shellord, ldrinit, ksecdd arm64, e1000/rtl8139 names, pnpmgr ContainerID, rapps silent dialog. Already ours: DhcpNotifyConfigChangeEx, LsarLookupSids, comctl32 ARCH; cmd /close is dead (NT4_INTERNAL_COMMANDS off) |
 
 **Done in this sync (no longer leads):** PspCreateThread zeroed Process->GrantedAccess
 (ps-rust, c64fd88dea8); DnsHostnameToComputerNameA/W (kernel32-rust, 286ca37937e);
