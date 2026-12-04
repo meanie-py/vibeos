@@ -570,7 +570,39 @@ def _prev_code_byte(masked: bytes, pos: int) -> bytes:
     return masked[pos : pos + 1] if pos >= 0 else b""
 
 
-_ARITH_BEFORE = re.compile(rb"(?:<<|>>|(?<![&|])[&|]|[-+*/%^])=?\s*\Z")
+#: `let [mut] NAME: TYPE =` directly before an assignment's value, or `NAME =` (a plain store,
+#: never `==`, `<=`, `+=` and friends) with the value as the whole right-hand side.
+_RE_LET_ANNOTATED_TAIL = re.compile(rb"\blet\s+(?:mut\s+)?(\w+)\s*:\s*(\w+)\s*=\s*\Z")
+_RE_STORE_TAIL = re.compile(rb"(?:^|[;{}])\s*(\w+)\s*(?<![=!<>+\-*/%&|^])=\s*\Z")
+
+
+def _assigned_local_alias(masked: bytes, start: int, end: int) -> tuple[str, str] | None:
+    """``(local, declared type)`` when ``masked[start:end]`` is the WHOLE value stored into a
+    local declared with a single-word type in this file -- or None.
+
+    The declaration is the nearest `let [mut] NAME: T` above the site (a C local declared at
+    the top of its block, which is how translated bodies read). A shadowed name re-declared
+    without a type, or a value that is only part of the right-hand side, yields None."""
+    if _next_code_byte(masked, end) != b";":
+        return None
+    head = masked[max(0, start - 200) : start]
+    m = _RE_LET_ANNOTATED_TAIL.search(head)
+    if m:
+        return m.group(1).decode(), m.group(2).decode()
+    m = _RE_STORE_TAIL.search(head)
+    if m is None:
+        return None
+    name = m.group(1).decode()
+    decls = list(
+        re.finditer(rb"\blet\s+(?:mut\s+)?" + re.escape(name.encode()) + rb"\b\s*(:\s*(\w+))?",
+                    masked[:start])
+    )
+    if not decls or decls[-1].group(2) is None:
+        return None
+    return name, decls[-1].group(2).decode()
+
+
+_ARITH_BEFORE =re.compile(rb"(?:<<|>>|(?<![&|])[&|]|[-+*/%^])=?\s*\Z")
 _ARITH_AFTER = re.compile(rb"\s*(?:<<|>>|[&|](?![&|])|[-+*/%^](?!>))")
 
 
@@ -1231,6 +1263,42 @@ def _width_alias_rule(
                     authority=(
                         f"the enclosing function returns `{returned}`, declared in this crate; "
                         f"the expression is `{found}`. Casting to the NAME is portable."
+                    ),
+                    original=text,
+                    line=line,
+                    column=int(span.get("column_start") or 0),
+                    requires_target_agreement=False,
+                    targets=(ctx.target,),
+                )
+            )
+            continue
+        local = _assigned_local_alias(masked, start, end)
+        if local is not None:
+            # `let mut Ret: INT_PTR = FALSE;` / `Ret = TRUE;`: the local's own declaration is
+            # the authority, as a callee's parameter is below. devmgr's dialog procs had 13
+            # of these withheld as target_divergent (`FALSE as _` on 64-bit, `as i32` on i386).
+            name, target = local
+            here = file_name[len(ctx.own_prefix) :] if _is_own(ctx, file_name) else file_name
+            scope = ctx.alias_scope.get(target)
+            if target in INT_PRIMITIVES:
+                continue  # RULE_NUMERIC_CAST's `as <expected>` is the same edit
+            if target not in ctx.local_aliases or (scope is not None and here not in scope):
+                decline("local_alias_not_local", f"`{name}: {target}`")
+                continue
+            inner = _RE_TRAILING_CAST.sub("", text).strip()
+            if not _balanced(_mask_lexical(inner.encode())):
+                inner = text.strip()
+            ctx.claimed.add((file_name, start, end))
+            edits.append(
+                Edit(
+                    file_name=file_name,
+                    byte_start=start,
+                    byte_end=end,
+                    replacement=f"({inner}) as {target}",
+                    rule=RULE_WIDTH_ALIAS,
+                    authority=(
+                        f"`{name}` is declared `{target}`, a type this crate declares; the "
+                        f"value is `{found}`. Casting to the NAME is portable."
                     ),
                     original=text,
                     line=line,
@@ -6990,6 +7058,10 @@ _RE_TYPE_FIELD = re.compile(r"^\s*pub (\w+)\s*:\s*(.+?),\s*$", re.M)
 #: How deep a chain of nested anonymous unions to follow. prsht.h and objidl.h both nest twice;
 #: the bound exists so a malformed island cannot make the walk unbounded.
 _ANON_DEPTH = 3
+#: A bindgen bitfield GETTER: `pub fn NAME(&self) -> T` inside `impl TYPE {`. The `_raw`
+#: variants take `this: *const Self` and the setters `&mut self`, so neither matches.
+_RE_IMPL_BLOCK = re.compile(r"^impl (\w+) \{(.*?)^\}", re.S | re.M)
+_RE_BITFIELD_GETTER = re.compile(r"^\s*pub fn (\w+)\(&self\) ->", re.M)
 
 
 def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], str]:
@@ -7023,6 +7095,17 @@ def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], s
             ]
         if not items:
             continue
+        # A C bitfield inside an anonymous member is no FIELD of it: bindgen stores
+        # `_bitfield_N` and gives the type a getter per bitfield. devmgr's
+        # `_DEVADVPROP_INFO` keeps 13 `BOOL x : 1` in a union's anonymous struct, and none was
+        # routed, so `RULE_BITFIELD` never saw them either (49 errors). Routed like a field,
+        # the next pass's E0615 turns each into the getter/setter.
+        getters: dict[str, list[str]] = {}
+        for match in _RE_IMPL_BLOCK.finditer(text):
+            if any(f.startswith("_bitfield_") for f, _ in items.get(match.group(1), [])):
+                getters.setdefault(match.group(1), []).extend(
+                    _RE_BITFIELD_GETTER.findall(match.group(2))
+                )
         direct = {name: {f for f, _ in fields} for name, fields in items.items()}
         for name, fields in direct.items():
             direct_anywhere.update((name, f) for f in fields)
@@ -7036,6 +7119,7 @@ def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], s
             _items: dict[str, list[tuple[str, str]]] = items,
             _direct: dict[str, set[str]] = direct,
             _local: dict[tuple[str, str], str] = local,
+            _getters: dict[str, list[str]] = getters,
         ) -> None:
             if depth > _ANON_DEPTH:
                 return
@@ -7046,6 +7130,9 @@ def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], s
                 if field_name in _direct[owner]:
                     continue  # the outer struct has its own; C would shadow it the same way
                 _local.setdefault((owner, field_name), f"{prefix}{field_name}")
+            for getter in _getters.get(container, []):
+                if getter not in _direct[owner]:
+                    _local.setdefault((owner, getter), f"{prefix}{getter}")
 
         for name, fields in items.items():
             for field_name, field_type in fields:

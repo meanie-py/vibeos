@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -9661,6 +9662,33 @@ def stage_status(stem: str) -> None:
             usd[st["stage"]] = usd.get(st["stage"], 0.0) + st["usd"]
     by_stage = ", ".join(f"{k} ${v:.2f}" for k, v in sorted(usd.items()))
     print(f"spent ${sum(usd.values()):.2f} ({by_stage or 'nothing'})")
+    owed = owed_stages(state)
+    if owed:
+        print(f"next, in order ($0): {', '.join(f'port {s} {stem}' for s in owed)}")
+
+
+#: The $0 stages every translation needs after it, in the order they must run.
+_AFTER_TRANSLATE = ("translate", "integrate", "resolve", "macros")
+
+
+def owed_stages(state: dict) -> list[str]:
+    """The stages a module still owes, from its own ledger rather than a recipe remembered.
+
+    devmgr ran cppapp before resolve, then resolve with no integrate and no macros, and met
+    1300 errors the skipped stages exist to remove (39 SDK macros, the `NAME(` -> `NAME!(`
+    call sites). The chain starts at translate: resolve's own re-derive/re-island does not
+    make a bought translation stale."""
+    order = [s["stage"] for s in state.get("stages", [])]
+    last = {name: i for i, name in enumerate(order)}
+    owed: list[str] = []
+    if state.get("cpp_tus") and "cppapp" not in last:
+        owed.append("cppapp")
+    if "translate" not in last:
+        return owed
+    for prev, stage in itertools.pairwise(_AFTER_TRANSLATE):
+        if (owed and owed[-1] == prev) or last.get(stage, -1) < last[prev]:
+            owed.append(stage)
+    return owed
 
 
 def _module(arg: str) -> Path:
