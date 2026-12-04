@@ -57,6 +57,14 @@ run_bindgen() {
     SANITIZED=$(echo "$RAWFLAGS" | tr ' ' '\n' \
         | grep -vE '^-g|^-O|^-Winvalid-pch|^-ffile-prefix-map|^-include-pch|\.pch$|^-fno-omit|^-mstackrealign|^-fno-optimize|^-march|^-mtune' \
         | grep -vE '^-Xclang$|^-include$|cmake_pch' | tr '\n' ' ')
+    # Builds run with the worktree bind-mounted at the canonical path (tools/canon-run.sh),
+    # so build.ninja's paths say /tmp/vibeos/..., which exists only inside a build's mount
+    # namespace. Out here clang would find no header at all (`'win32k.h' file not found`):
+    # map the canonical prefix back to this worktree.
+    local CANON="${VIBEOS_CANON:-/tmp/vibeos}"
+    DEFINES=${DEFINES//"$CANON/"/"$SRC/"}
+    INCLUDES=${INCLUDES//"$CANON/"/"$SRC/"}
+    SANITIZED=${SANITIZED//"$CANON/"/"$SRC/"}
 
     bindgen "$WRAPPER" \
         --use-core --no-layout-tests --no-doc-comments \

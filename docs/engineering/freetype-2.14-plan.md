@@ -134,8 +134,14 @@ adds 33 (dlg, the HarfBuzz glue in autofit, ttgpos, ttsvg, the zlib 1.3 gzip fil
 Every file `CMakeLists.txt` names exists in 2.14.3. HarfBuzz and `FT_DEBUG_LOGGING` stay
 off, so the new autofit and dlg files are compiled out.
 
+**The noise floor (before2, 7c5f8889098, measured):** A vs B is identical on i386 and arm64.
+amd64 moves only at gdi32 winetest `font.c:1328`, `:1331` and `:3319` (glyph-origin and ABC
+width checks), by a few occurrences each, so an AFTER change at those three amd64 sites is
+noise unless it exceeds that spread. wine_vdmx reads 0 in all six runs. Totals per run: i386
+fail 6114, amd64 6231-6232, arm64 6143, over 101 subtest rows, 0 timeouts, 0 bugchecks.
+
 **Owed next, in order:**
-1. Wait for `before2` to finish, then diff A against B per arch.
+1. ~~Diff before2 A against B per arch~~ (above).
 2. Prove both island generators reproduce the committed files on the 2.10.4 tree
    (`win32k-sys/generate_bindings.sh`; `tools/rustconv/gen_driver_types.sh` for ftfd).
    Both overwrite committed files, so never run them while a build of this tree is going.

@@ -397,6 +397,7 @@ pub const MAXUCHAR: u32 = 255;
 pub const MAXUSHORT: u32 = 65535;
 pub const MAXULONG: u32 = 4294967295;
 pub const MAXLONGLONG: u64 = 9223372036854775807;
+pub const MINLONGLONG: i64 = -9223372036854775808;
 pub const VER_WORKSTATION_NT: u32 = 1073741824;
 pub const VER_SERVER_NT: u32 = 2147483648;
 pub const VER_SUITE_SMALLBUSINESS: u32 = 1;
@@ -2603,6 +2604,42 @@ pub const PNP_DEVICE_FAILED: u32 = 4;
 pub const PNP_DEVICE_REMOVED: u32 = 8;
 pub const PNP_DEVICE_RESOURCE_REQUIREMENTS_CHANGED: u32 = 16;
 pub const PNP_DEVICE_NOT_DISABLEABLE: u32 = 32;
+pub const DEVPROP_TYPEMOD_ARRAY: u32 = 4096;
+pub const DEVPROP_TYPEMOD_LIST: u32 = 8192;
+pub const DEVPROP_TYPE_EMPTY: u32 = 0;
+pub const DEVPROP_TYPE_NULL: u32 = 1;
+pub const DEVPROP_TYPE_SBYTE: u32 = 2;
+pub const DEVPROP_TYPE_BYTE: u32 = 3;
+pub const DEVPROP_TYPE_INT16: u32 = 4;
+pub const DEVPROP_TYPE_UINT16: u32 = 5;
+pub const DEVPROP_TYPE_INT32: u32 = 6;
+pub const DEVPROP_TYPE_UINT32: u32 = 7;
+pub const DEVPROP_TYPE_INT64: u32 = 8;
+pub const DEVPROP_TYPE_UINT64: u32 = 9;
+pub const DEVPROP_TYPE_FLOAT: u32 = 10;
+pub const DEVPROP_TYPE_DOUBLE: u32 = 11;
+pub const DEVPROP_TYPE_DECIMAL: u32 = 12;
+pub const DEVPROP_TYPE_GUID: u32 = 13;
+pub const DEVPROP_TYPE_CURRENCY: u32 = 14;
+pub const DEVPROP_TYPE_DATE: u32 = 15;
+pub const DEVPROP_TYPE_FILETIME: u32 = 16;
+pub const DEVPROP_TYPE_BOOLEAN: u32 = 17;
+pub const DEVPROP_TYPE_STRING: u32 = 18;
+pub const DEVPROP_TYPE_STRING_LIST: u32 = 8210;
+pub const DEVPROP_TYPE_SECURITY_DESCRIPTOR: u32 = 19;
+pub const DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING: u32 = 20;
+pub const DEVPROP_TYPE_DEVPROPKEY: u32 = 21;
+pub const DEVPROP_TYPE_DEVPROPTYPE: u32 = 22;
+pub const DEVPROP_TYPE_BINARY: u32 = 4099;
+pub const DEVPROP_TYPE_ERROR: u32 = 23;
+pub const DEVPROP_TYPE_NTSTATUS: u32 = 24;
+pub const DEVPROP_TYPE_STRING_INDIRECT: u32 = 25;
+pub const MAX_DEVPROP_TYPE: u32 = 25;
+pub const MAX_DEVPROP_TYPEMOD: u32 = 8192;
+pub const DEVPROP_MASK_TYPE: u32 = 4095;
+pub const DEVPROP_MASK_TYPEMOD: u32 = 61440;
+pub const DEVPROPID_FIRST_USABLE: u32 = 2;
+pub const PLUGPLAY_PROPERTY_PERSISTENT: u32 = 1;
 pub const PNP_REPLACE_NO_MAP: u64 = 9223372036854775807;
 pub const PNP_REPLACE_PARAMETERS_VERSION: u32 = 2;
 pub const PNP_REPLACE_DRIVER_INTERFACE_VERSION: u32 = 1;
@@ -3103,8 +3140,8 @@ pub const THREAD_SET_INFORMATION: u32 = 32;
 pub const THREAD_SET_LIMITED_INFORMATION: u32 = 1024;
 pub const THREAD_QUERY_LIMITED_INFORMATION: u32 = 2048;
 pub const PROCESS_DUP_HANDLE: u32 = 64;
-pub const PROCESS_ALL_ACCESS: u32 = 2035711;
-pub const THREAD_ALL_ACCESS: u32 = 2032639;
+pub const PROCESS_ALL_ACCESS: u32 = 2097151;
+pub const THREAD_ALL_ACCESS: u32 = 2097151;
 pub const LOW_PRIORITY: u32 = 0;
 pub const LOW_REALTIME_PRIORITY: u32 = 16;
 pub const HIGH_PRIORITY: u32 = 31;
@@ -13539,6 +13576,7 @@ pub const IMAGE_FILE_MACHINE_AM33: u32 = 467;
 pub const IMAGE_FILE_MACHINE_AMD64: u32 = 34404;
 pub const IMAGE_FILE_MACHINE_ARM: u32 = 448;
 pub const IMAGE_FILE_MACHINE_ARMV7: u32 = 452;
+pub const IMAGE_FILE_MACHINE_ARM64: u32 = 43620;
 pub const IMAGE_FILE_MACHINE_EBC: u32 = 3772;
 pub const IMAGE_FILE_MACHINE_I386: u32 = 332;
 pub const IMAGE_FILE_MACHINE_IA64: u32 = 512;
@@ -13760,6 +13798,13 @@ pub const CM_BOOT_FLAG_SMSS: u32 = 0;
 pub const CM_BOOT_FLAG_SETUP: u32 = 1;
 pub const CM_BOOT_FLAG_ACCEPTED: u32 = 2;
 pub const CM_BOOT_FLAG_MAX: u32 = 1001;
+pub const PNP_QUERY_AND_REMOVE_NO_RESTART: u32 = 1;
+pub const PNP_QUERY_AND_REMOVE_DISABLE: u32 = 2;
+pub const PNP_QUERY_AND_REMOVE_UNINSTALL: u32 = 4;
+pub const PNP_QUERY_AND_REMOVE_EJECT_DEVICE: u32 = 8;
+pub const HAL_TARGET_MSI_CAPABLE: u32 = 1;
+pub const HAL_TARGET_LOGICAL_DESTINATION_VALID: u32 = 2;
+pub const HAL_TARGET_FIXED_DESTINATIONS: u32 = 16;
 pub const HAL_PRIVATE_DISPATCH_VERSION: u32 = 2;
 pub const HAL_SUPPORTED_RANGE_VERSION: u32 = 1;
 pub const HAL_BUS_HANDLER_VERSION: u32 = 1;
@@ -15108,6 +15153,7 @@ pub const BREAKPOINT_PROMPT: u32 = 2;
 pub const BREAKPOINT_LOAD_SYMBOLS: u32 = 3;
 pub const BREAKPOINT_UNLOAD_SYMBOLS: u32 = 4;
 pub const BREAKPOINT_COMMAND_STRING: u32 = 5;
+pub const PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS: u32 = 1;
 pub const RTL_SKIP_BUFFER_COPY: u32 = 1;
 pub const RTL_UNCHANGED_UNK_PATH: u32 = 1;
 pub const RTL_CONVERTED_UNC_PATH: u32 = 2;
@@ -15288,11 +15334,75 @@ pub const ATTR_CANT_SELECT: u32 = 8;
 pub const ATTR_RGN_VALID: u32 = 16;
 pub const ATTR_RGN_DIRTY: u32 = 32;
 pub const SC_BB_STOCKOBJ: u32 = 1;
+pub const KBDEXT: u32 = 256;
+pub const KBDMULTIVK: u32 = 512;
+pub const KBDSPECIAL: u32 = 1024;
+pub const KBDNUMPAD: u32 = 2048;
+pub const KBDSHIFT: u32 = 1;
+pub const KBDCTRL: u32 = 2;
+pub const KBDALT: u32 = 4;
+pub const SHFT_INVALID: u32 = 15;
+pub const DKF_DEAD: u32 = 1;
+pub const KBD_VERSION: u32 = 1;
+pub const KLLF_ALTGR: u32 = 1;
+pub const KLLF_SHIFTLOCK: u32 = 2;
+pub const KLLF_LRM_RLM: u32 = 4;
+pub const WCH_NONE: u32 = 61440;
+pub const WCH_DEAD: u32 = 61441;
+pub const WCH_LGTR: u32 = 61442;
+pub const CAPLOK: u32 = 1;
+pub const SGCAPS: u32 = 2;
+pub const CAPLOKALTGR: u32 = 4;
+pub const KANALOK: u32 = 8;
+pub const GRPSELTAP: u32 = 128;
+pub const VK_ABNT_C1: u32 = 193;
+pub const VK_ABNT_C2: u32 = 194;
+pub const SCANCODE_LSHIFT: u32 = 42;
+pub const SCANCODE_RSHIFT: u32 = 54;
+pub const SCANCODE_CTRL: u32 = 29;
+pub const SCANCODE_ALT: u32 = 56;
+pub const KBDTABLE_MULTI_MAX: u32 = 8;
+pub const KBDNLS_TYPE_NULL: u32 = 0;
+pub const KBDNLS_TYPE_NORMAL: u32 = 1;
+pub const KBDNLS_TYPE_TOGGLE: u32 = 2;
+pub const KBDNLS_INDEX_NORMAL: u32 = 1;
+pub const KBDNLS_INDEX_ALT: u32 = 2;
+pub const KBDNLS_NULL: u32 = 0;
+pub const KBDNLS_NOEVENT: u32 = 1;
+pub const KBDNLS_SEND_BASE_VK: u32 = 2;
+pub const KBDNLS_SEND_PARAM_VK: u32 = 3;
+pub const KBDNLS_KANALOCK: u32 = 4;
+pub const KBDNLS_ALPHANUM: u32 = 5;
+pub const KBDNLS_HIRAGANA: u32 = 6;
+pub const KBDNLS_KATAKANA: u32 = 7;
+pub const KBDNLS_SBCSDBCS: u32 = 8;
+pub const KBDNLS_ROMAN: u32 = 9;
+pub const KBDNLS_CODEINPUT: u32 = 10;
+pub const KBDNLS_HELP_OR_END: u32 = 11;
+pub const KBDNLS_HOME_OR_CLEAR: u32 = 12;
+pub const KBDNLS_NUMPAD: u32 = 13;
+pub const KBDNLS_KANAEVENT: u32 = 14;
+pub const KBDNLS_CONV_OR_NONCONV: u32 = 15;
+pub const VK_DBE_ALPHANUMERIC: u32 = 240;
+pub const VK_DBE_KATAKANA: u32 = 241;
+pub const VK_DBE_HIRAGANA: u32 = 242;
+pub const VK_DBE_SBCSCHAR: u32 = 243;
+pub const VK_DBE_DBCSCHAR: u32 = 244;
+pub const VK_DBE_ROMAN: u32 = 245;
+pub const VK_DBE_NOROMAN: u32 = 246;
+pub const VK_DBE_ENTERWORDREGISTERMODE: u32 = 247;
+pub const VK_DBE_ENTERIMECONFIGMODE: u32 = 248;
+pub const VK_DBE_FLUSHSTRING: u32 = 249;
+pub const VK_DBE_CODEINPUT: u32 = 250;
+pub const VK_DBE_NOCODEINPUT: u32 = 251;
+pub const VK_DBE_DETERMINESTRING: u32 = 252;
+pub const VK_DBE_ENTERDLGCONVERSIONMODE: u32 = 253;
 pub const FIRST_USER_HANDLE: u32 = 32;
 pub const LAST_USER_HANDLE: u32 = 65519;
 pub const HANDLEENTRY_DESTROY: u32 = 1;
 pub const HANDLEENTRY_INDESTROY: u32 = 2;
 pub const HANDLEENTRY_GRANTED: u32 = 4;
+pub const MAX_LAYOUT_FILENAME: u32 = 32;
 pub const NB_HOOKS: u32 = 16;
 pub const CTI_THREADSYSLOCK: u32 = 1;
 pub const CTI_INSENDMESSAGE: u32 = 2;
@@ -16184,75 +16294,14 @@ pub const IDHK_SNAP_LEFT: i32 = -10;
 pub const IDHK_SNAP_RIGHT: i32 = -11;
 pub const IDHK_SNAP_UP: i32 = -12;
 pub const IDHK_SNAP_DOWN: i32 = -13;
-pub const KBDEXT: u32 = 256;
-pub const KBDMULTIVK: u32 = 512;
-pub const KBDSPECIAL: u32 = 1024;
-pub const KBDNUMPAD: u32 = 2048;
-pub const KBDSHIFT: u32 = 1;
-pub const KBDCTRL: u32 = 2;
-pub const KBDALT: u32 = 4;
-pub const SHFT_INVALID: u32 = 15;
-pub const DKF_DEAD: u32 = 1;
-pub const KBD_VERSION: u32 = 1;
-pub const KLLF_ALTGR: u32 = 1;
-pub const KLLF_SHIFTLOCK: u32 = 2;
-pub const KLLF_LRM_RLM: u32 = 4;
-pub const WCH_NONE: u32 = 61440;
-pub const WCH_DEAD: u32 = 61441;
-pub const WCH_LGTR: u32 = 61442;
-pub const CAPLOK: u32 = 1;
-pub const SGCAPS: u32 = 2;
-pub const CAPLOKALTGR: u32 = 4;
-pub const KANALOK: u32 = 8;
-pub const GRPSELTAP: u32 = 128;
-pub const VK_ABNT_C1: u32 = 193;
-pub const VK_ABNT_C2: u32 = 194;
-pub const SCANCODE_LSHIFT: u32 = 42;
-pub const SCANCODE_RSHIFT: u32 = 54;
-pub const SCANCODE_CTRL: u32 = 29;
-pub const SCANCODE_ALT: u32 = 56;
-pub const KBDTABLE_MULTI_MAX: u32 = 8;
-pub const KBDNLS_TYPE_NULL: u32 = 0;
-pub const KBDNLS_TYPE_NORMAL: u32 = 1;
-pub const KBDNLS_TYPE_TOGGLE: u32 = 2;
-pub const KBDNLS_INDEX_NORMAL: u32 = 1;
-pub const KBDNLS_INDEX_ALT: u32 = 2;
-pub const KBDNLS_NULL: u32 = 0;
-pub const KBDNLS_NOEVENT: u32 = 1;
-pub const KBDNLS_SEND_BASE_VK: u32 = 2;
-pub const KBDNLS_SEND_PARAM_VK: u32 = 3;
-pub const KBDNLS_KANALOCK: u32 = 4;
-pub const KBDNLS_ALPHANUM: u32 = 5;
-pub const KBDNLS_HIRAGANA: u32 = 6;
-pub const KBDNLS_KATAKANA: u32 = 7;
-pub const KBDNLS_SBCSDBCS: u32 = 8;
-pub const KBDNLS_ROMAN: u32 = 9;
-pub const KBDNLS_CODEINPUT: u32 = 10;
-pub const KBDNLS_HELP_OR_END: u32 = 11;
-pub const KBDNLS_HOME_OR_CLEAR: u32 = 12;
-pub const KBDNLS_NUMPAD: u32 = 13;
-pub const KBDNLS_KANAEVENT: u32 = 14;
-pub const KBDNLS_CONV_OR_NONCONV: u32 = 15;
-pub const VK_DBE_ALPHANUMERIC: u32 = 240;
-pub const VK_DBE_KATAKANA: u32 = 241;
-pub const VK_DBE_HIRAGANA: u32 = 242;
-pub const VK_DBE_SBCSCHAR: u32 = 243;
-pub const VK_DBE_DBCSCHAR: u32 = 244;
-pub const VK_DBE_ROMAN: u32 = 245;
-pub const VK_DBE_NOROMAN: u32 = 246;
-pub const VK_DBE_ENTERWORDREGISTERMODE: u32 = 247;
-pub const VK_DBE_ENTERIMECONFIGMODE: u32 = 248;
-pub const VK_DBE_FLUSHSTRING: u32 = 249;
-pub const VK_DBE_CODEINPUT: u32 = 250;
-pub const VK_DBE_NOCODEINPUT: u32 = 251;
-pub const VK_DBE_DETERMINESTRING: u32 = 252;
-pub const VK_DBE_ENTERDLGCONVERSIONMODE: u32 = 253;
 pub const HID_REVISION: u32 = 1;
 pub const GUID_CLASS_INPUT_STR: &[u8; 37] = b"4D1E55B2-F16F-11CF-88CB-001111000030\0";
 pub const KS_DOWN_BIT: u32 = 128;
 pub const KS_LOCK_BIT: u32 = 1;
 pub const SC_KEY_UP: u32 = 32768;
 pub const LP_DO_NOT_CARE_BIT: u32 = 33554432;
+pub const KBD_UPDATE_LEDS: u32 = 1;
+pub const KBD_UPDATE_TYPEMATIC: u32 = 2;
 pub const TMRF_READY: u32 = 1;
 pub const TMRF_SYSTEM: u32 = 2;
 pub const TMRF_RIT: u32 = 4;
@@ -25828,6 +25877,22 @@ pub struct _TARGET_DEVICE_REMOVAL_NOTIFICATION {
 }
 pub type TARGET_DEVICE_REMOVAL_NOTIFICATION = _TARGET_DEVICE_REMOVAL_NOTIFICATION;
 pub type PTARGET_DEVICE_REMOVAL_NOTIFICATION = *mut _TARGET_DEVICE_REMOVAL_NOTIFICATION;
+pub type DEVPROPTYPE = ULONG;
+pub type PDEVPROPTYPE = *mut ULONG;
+pub type DEVPROP_BOOLEAN = CHAR;
+pub type PDEVPROP_BOOLEAN = *mut CHAR;
+pub type DEVPROPGUID = GUID;
+pub type PDEVPROPGUID = *mut GUID;
+pub type DEVPROPID = ULONG;
+pub type PDEVPROPID = *mut ULONG;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _DEVPROPKEY {
+    pub fmtid: DEVPROPGUID,
+    pub pid: DEVPROPID,
+}
+pub type DEVPROPKEY = _DEVPROPKEY;
+pub type PDEVPROPKEY = *mut _DEVPROPKEY;
 pub type PREPLACE_MAP_MEMORY = ::core::option::Option<
     unsafe extern "system" fn(
         TargetPhysicalAddress: PHYSICAL_ADDRESS,
@@ -26710,6 +26775,19 @@ pub struct _DEVOBJ_EXTENSION {
     pub Type: CSHORT,
     pub Size: USHORT,
     pub DeviceObject: PDEVICE_OBJECT,
+    pub PowerFlags: ULONG,
+    pub Dope: *mut _DEVICE_OBJECT_POWER_EXTENSION,
+    pub ExtensionFlags: ULONG,
+    pub DeviceNode: PVOID,
+    pub AttachedTo: PDEVICE_OBJECT,
+    pub StartIoCount: LONG,
+    pub StartIoKey: LONG,
+    pub StartIoFlags: ULONG,
+    pub Vpb: PVPB,
+    pub DependencyNode: PVOID,
+    pub InterruptContext: PVOID,
+    pub InterruptCount: LONG,
+    pub VerifierContext: PVOID,
 }
 pub type DEVOBJ_EXTENSION = _DEVOBJ_EXTENSION;
 pub type PDEVOBJ_EXTENSION = *mut _DEVOBJ_EXTENSION;
@@ -91081,6 +91159,10 @@ pub struct _EXTENDED_DEVOBJ_EXTENSION {
     pub StartIoKey: LONG,
     pub StartIoFlags: ULONG,
     pub Vpb: *mut _VPB,
+    pub DependencyNode: PVOID,
+    pub InterruptContext: PVOID,
+    pub InterruptCount: LONG,
+    pub VerifierContext: PVOID,
 }
 pub type EXTENDED_DEVOBJ_EXTENSION = _EXTENDED_DEVOBJ_EXTENSION;
 pub type PEXTENDED_DEVOBJ_EXTENSION = *mut _EXTENDED_DEVOBJ_EXTENSION;
@@ -91093,6 +91175,9 @@ pub struct _EXTENDED_DRIVER_EXTENSION {
     pub ServiceKeyName: UNICODE_STRING,
     pub ClientDriverExtension: PIO_CLIENT_EXTENSION,
     pub FsFilterCallbacks: PFS_FILTER_CALLBACKS,
+    pub KseCallbacks: PVOID,
+    pub DvCallbacks: PVOID,
+    pub VerifierContext: PVOID,
 }
 pub type EXTENDED_DRIVER_EXTENSION = _EXTENDED_DRIVER_EXTENSION;
 pub type PEXTENDED_DRIVER_EXTENSION = *mut _EXTENDED_DRIVER_EXTENSION;
@@ -91190,10 +91275,12 @@ pub const _PLUGPLAY_EVENT_CATEGORY_DeviceClassChangeEvent: _PLUGPLAY_EVENT_CATEG
 pub const _PLUGPLAY_EVENT_CATEGORY_CustomDeviceEvent: _PLUGPLAY_EVENT_CATEGORY = 3;
 pub const _PLUGPLAY_EVENT_CATEGORY_DeviceInstallEvent: _PLUGPLAY_EVENT_CATEGORY = 4;
 pub const _PLUGPLAY_EVENT_CATEGORY_DeviceArrivalEvent: _PLUGPLAY_EVENT_CATEGORY = 5;
-pub const _PLUGPLAY_EVENT_CATEGORY_PowerEvent: _PLUGPLAY_EVENT_CATEGORY = 6;
-pub const _PLUGPLAY_EVENT_CATEGORY_VetoEvent: _PLUGPLAY_EVENT_CATEGORY = 7;
-pub const _PLUGPLAY_EVENT_CATEGORY_BlockedDriverEvent: _PLUGPLAY_EVENT_CATEGORY = 8;
-pub const _PLUGPLAY_EVENT_CATEGORY_MaxPlugEventCategory: _PLUGPLAY_EVENT_CATEGORY = 9;
+pub const _PLUGPLAY_EVENT_CATEGORY_VetoEvent: _PLUGPLAY_EVENT_CATEGORY = 6;
+pub const _PLUGPLAY_EVENT_CATEGORY_BlockedDriverEvent: _PLUGPLAY_EVENT_CATEGORY = 7;
+pub const _PLUGPLAY_EVENT_CATEGORY_InvalidIDEvent: _PLUGPLAY_EVENT_CATEGORY = 8;
+pub const _PLUGPLAY_EVENT_CATEGORY_DevicePropertyChangeEvent: _PLUGPLAY_EVENT_CATEGORY = 9;
+pub const _PLUGPLAY_EVENT_CATEGORY_DeviceInstanceRemovalEvent: _PLUGPLAY_EVENT_CATEGORY = 10;
+pub const _PLUGPLAY_EVENT_CATEGORY_MaxPlugEventCategory: _PLUGPLAY_EVENT_CATEGORY = 11;
 pub type _PLUGPLAY_EVENT_CATEGORY = ::core::ffi::c_uint;
 pub use self::_PLUGPLAY_EVENT_CATEGORY as PLUGPLAY_EVENT_CATEGORY;
 #[repr(C)]
@@ -92401,6 +92488,41 @@ pub struct _INTERRUPT_CONNECTION_DATA {
 }
 pub type INTERRUPT_CONNECTION_DATA = _INTERRUPT_CONNECTION_DATA;
 pub type PINTERRUPT_CONNECTION_DATA = *mut _INTERRUPT_CONNECTION_DATA;
+pub const _INTERRUPT_TARGET_TYPE_TargetApic: _INTERRUPT_TARGET_TYPE = 0;
+pub const _INTERRUPT_TARGET_TYPE_TargetApicRequest: _INTERRUPT_TARGET_TYPE = 1;
+pub type _INTERRUPT_TARGET_TYPE = ::core::ffi::c_uint;
+pub use self::_INTERRUPT_TARGET_TYPE as INTERRUPT_TARGET_TYPE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_MESSAGE_SIGNAL_TARGET_REQUEST {
+    pub InterruptTargetType: INTERRUPT_TARGET_TYPE,
+    pub ApicTarget: _HAL_MESSAGE_SIGNAL_TARGET_REQUEST__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_MESSAGE_SIGNAL_TARGET_REQUEST__bindgen_ty_1 {
+    pub InterruptVector: ULONG,
+    pub TargetProcessors: KAFFINITY,
+    pub ApicDestinationMode: HAL_APIC_DESTINATION_MODE,
+}
+pub type HAL_MESSAGE_SIGNAL_TARGET_REQUEST = _HAL_MESSAGE_SIGNAL_TARGET_REQUEST;
+pub type PHAL_MESSAGE_SIGNAL_TARGET_REQUEST = *mut _HAL_MESSAGE_SIGNAL_TARGET_REQUEST;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_INTERRUPT_TARGET_DESCRIPTOR {
+    pub TargetType: INTERRUPT_TARGET_TYPE,
+    pub ProcessorIndex: ULONG,
+    pub Capabilities: ULONG,
+    pub ApicRouting: _HAL_INTERRUPT_TARGET_DESCRIPTOR__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_INTERRUPT_TARGET_DESCRIPTOR__bindgen_ty_1 {
+    pub LogicalDestination: ULONG,
+    pub DestinationFormat: HAL_APIC_DESTINATION_MODE,
+}
+pub type HAL_INTERRUPT_TARGET_DESCRIPTOR = _HAL_INTERRUPT_TARGET_DESCRIPTOR;
+pub type PHAL_INTERRUPT_TARGET_DESCRIPTOR = *mut _HAL_INTERRUPT_TARGET_DESCRIPTOR;
 pub const _FIRMWARE_REENTRY_HalHaltRoutine: _FIRMWARE_REENTRY = 0;
 pub const _FIRMWARE_REENTRY_HalPowerDownRoutine: _FIRMWARE_REENTRY = 1;
 pub const _FIRMWARE_REENTRY_HalRestartRoutine: _FIRMWARE_REENTRY = 2;
@@ -93735,6 +93857,22 @@ pub struct _HAL_PRIVATE_DISPATCH {
     pub HalVectorToIDTEntry: pHalVectorToIDTEntry,
     pub KdMapPhysicalMemory64: pKdMapPhysicalMemory64,
     pub KdUnmapVirtualAddress: pKdUnmapVirtualAddress,
+    pub KdGetPciDataByOffset: pKdGetPciDataByOffset,
+    pub KdSetPciDataByOffset: pKdSetPciDataByOffset,
+    pub HalGetInterruptVectorOverride: pHalGetInterruptVector,
+    pub HalGetVectorInputOverride: pHalGetVectorInput,
+    pub HalLoadMicrocode: pHalLoadMicrocode,
+    pub HalUnloadMicrocode: pHalUnloadMicrocode,
+    pub HalPostMicrocodeUpdate: pHalPostMicrocodeUpdate,
+    pub HalAllocateMessageTargetOverride: pHalAllocateMessageTarget,
+    pub HalFreeMessageTargetOverride: pHalFreeMessageTarget,
+    pub HalDpReplaceBegin: pHalDpReplaceBegin,
+    pub HalDpReplaceTarget: pHalDpReplaceTarget,
+    pub HalDpReplaceControl: pHalDpReplaceControl,
+    pub HalDpReplaceEnd: pHalDpReplaceEnd,
+    pub HalPrepareForBugcheck: pHalPrepareForBugcheck,
+    pub HalReadWheaPhysicalMemory: pHalReadWheaPhysicalMemory,
+    pub HalWriteWheaPhysicalMemory: pHalWriteWheaPhysicalMemory,
 }
 pub type HAL_PRIVATE_DISPATCH = _HAL_PRIVATE_DISPATCH;
 pub type PHAL_PRIVATE_DISPATCH = *mut _HAL_PRIVATE_DISPATCH;
@@ -97205,6 +97343,9 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub static mut NtBuildNumber: ULONG;
+}
+unsafe extern "C" {
+    pub static mut InitSafeBootMode: ULONG;
 }
 pub const _SHUTDOWN_ACTION_ShutdownNoReboot: _SHUTDOWN_ACTION = 0;
 pub const _SHUTDOWN_ACTION_ShutdownReboot: _SHUTDOWN_ACTION = 1;
@@ -111243,6 +111384,210 @@ pub type THREAD_NAME_INFORMATION = _THREAD_NAME_INFORMATION;
 pub type PTHREAD_NAME_INFORMATION = *mut _THREAD_NAME_INFORMATION;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct _THREAD_LAST_SYSCALL_INFORMATION {
+    pub FirstArgument: PVOID,
+    pub SystemCallNumber: USHORT,
+    pub WaitTime: ULONG64,
+}
+pub type THREAD_LAST_SYSCALL_INFORMATION = _THREAD_LAST_SYSCALL_INFORMATION;
+pub type PTHREAD_LAST_SYSCALL_INFORMATION = *mut _THREAD_LAST_SYSCALL_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_CYCLE_TIME_INFORMATION {
+    pub AccumulatedCycles: ULONG64,
+    pub CurrentCycleCount: ULONG64,
+}
+pub type THREAD_CYCLE_TIME_INFORMATION = _THREAD_CYCLE_TIME_INFORMATION;
+pub type PTHREAD_CYCLE_TIME_INFORMATION = *mut _THREAD_CYCLE_TIME_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_TEB_INFORMATION {
+    pub TebInformation: PVOID,
+    pub TebOffset: ULONG,
+    pub BytesToRead: ULONG,
+}
+pub type THREAD_TEB_INFORMATION = _THREAD_TEB_INFORMATION;
+pub type PTHREAD_TEB_INFORMATION = *mut _THREAD_TEB_INFORMATION;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandInvalid:
+    _THREAD_UMS_INFORMATION_COMMAND = 0;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandAttach:
+    _THREAD_UMS_INFORMATION_COMMAND = 1;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandDetach:
+    _THREAD_UMS_INFORMATION_COMMAND = 2;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandQuery:
+    _THREAD_UMS_INFORMATION_COMMAND = 3;
+pub type _THREAD_UMS_INFORMATION_COMMAND = ::core::ffi::c_uint;
+pub use self::_THREAD_UMS_INFORMATION_COMMAND as THREAD_UMS_INFORMATION_COMMAND;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct _THREAD_UMS_INFORMATION {
+    pub Command: THREAD_UMS_INFORMATION_COMMAND,
+    pub CompletionList: *mut _RTL_UMS_COMPLETION_LIST,
+    pub UmsContext: *mut _RTL_UMS_CONTEXT,
+    pub __bindgen_anon_1: _THREAD_UMS_INFORMATION__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _THREAD_UMS_INFORMATION__bindgen_ty_1 {
+    pub Flags: ULONG,
+    pub __bindgen_anon_1: _THREAD_UMS_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_UMS_INFORMATION__bindgen_ty_1__bindgen_ty_1 {
+    pub _bindgen_align: [u32; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _THREAD_UMS_INFORMATION__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IsUmsSchedulerThread(&self) -> ULONG {
+        unsafe { (self._bitfield_1.get_const::<0usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IsUmsSchedulerThread(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IsUmsSchedulerThread_raw(this: *const Self) -> ULONG {
+        unsafe {
+            (
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IsUmsSchedulerThread_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IsUmsWorkerThread(&self) -> ULONG {
+        unsafe { (self._bitfield_1.get_const::<1usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IsUmsWorkerThread(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IsUmsWorkerThread_raw(this: *const Self) -> ULONG {
+        unsafe {
+            (
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IsUmsWorkerThread_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn SpareBits(&self) -> ULONG {
+        unsafe { (self._bitfield_1.get_const::<2usize, 30u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_SpareBits(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            self._bitfield_1.set_const::<2usize, 30u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn SpareBits_raw(this: *const Self) -> ULONG {
+        unsafe {
+            (<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                2usize,
+                30u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_SpareBits_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<2usize, 30u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        IsUmsSchedulerThread: ULONG,
+        IsUmsWorkerThread: ULONG,
+        SpareBits: ULONG,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let IsUmsSchedulerThread: u32 = IsUmsSchedulerThread as u32;
+            IsUmsSchedulerThread as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let IsUmsWorkerThread: u32 = IsUmsWorkerThread as u32;
+            IsUmsWorkerThread as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 30u8>({
+            let SpareBits: u32 = SpareBits as u32;
+            SpareBits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type THREAD_UMS_INFORMATION = _THREAD_UMS_INFORMATION;
+pub type PTHREAD_UMS_INFORMATION = *mut _THREAD_UMS_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_PROFILING_INFORMATION {
+    pub HardwareCounters: ULONG64,
+    pub Flags: ULONG,
+    pub Enable: ULONG,
+    pub PerformanceData: *mut _THREAD_PERFORMANCE_DATA,
+}
+pub type THREAD_PROFILING_INFORMATION = _THREAD_PROFILING_INFORMATION;
+pub type PTHREAD_PROFILING_INFORMATION = *mut _THREAD_PROFILING_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _POWER_THROTTLING_THREAD_STATE {
+    pub Version: ULONG,
+    pub ControlMask: ULONG,
+    pub StateMask: ULONG,
+}
+pub type POWER_THROTTLING_THREAD_STATE = _POWER_THROTTLING_THREAD_STATE;
+pub type PPOWER_THROTTLING_THREAD_STATE = *mut _POWER_THROTTLING_THREAD_STATE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct _JOB_SET_ARRAY {
     pub JobHandle: HANDLE,
     pub MemberLevel: ULONG,
@@ -118160,6 +118505,271 @@ pub struct _THRDCARETINFO {
 pub type THRDCARETINFO = _THRDCARETINFO;
 pub type PTHRDCARETINFO = *mut _THRDCARETINFO;
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_BIT {
+    pub Vk: BYTE,
+    pub ModBits: BYTE,
+}
+pub type VK_TO_BIT = _VK_TO_BIT;
+pub type PVK_TO_BIT = *mut _VK_TO_BIT;
+#[repr(C)]
+#[derive(Debug)]
+pub struct _MODIFIERS {
+    pub pVkToBit: PVK_TO_BIT,
+    pub wMaxModBits: WORD,
+    pub ModNumber: __IncompleteArrayField<BYTE>,
+}
+pub type MODIFIERS = _MODIFIERS;
+pub type PMODIFIERS = *mut _MODIFIERS;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS1 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 1usize],
+}
+pub type VK_TO_WCHARS1 = _VK_TO_WCHARS1;
+pub type PVK_TO_WCHARS1 = *mut _VK_TO_WCHARS1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS2 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 2usize],
+}
+pub type VK_TO_WCHARS2 = _VK_TO_WCHARS2;
+pub type PVK_TO_WCHARS2 = *mut _VK_TO_WCHARS2;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS3 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 3usize],
+}
+pub type VK_TO_WCHARS3 = _VK_TO_WCHARS3;
+pub type PVK_TO_WCHARS3 = *mut _VK_TO_WCHARS3;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS4 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 4usize],
+}
+pub type VK_TO_WCHARS4 = _VK_TO_WCHARS4;
+pub type PVK_TO_WCHARS4 = *mut _VK_TO_WCHARS4;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS5 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 5usize],
+}
+pub type VK_TO_WCHARS5 = _VK_TO_WCHARS5;
+pub type PVK_TO_WCHARS5 = *mut _VK_TO_WCHARS5;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS6 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 6usize],
+}
+pub type VK_TO_WCHARS6 = _VK_TO_WCHARS6;
+pub type PVK_TO_WCHARS6 = *mut _VK_TO_WCHARS6;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS7 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 7usize],
+}
+pub type VK_TO_WCHARS7 = _VK_TO_WCHARS7;
+pub type PVK_TO_WCHARS7 = *mut _VK_TO_WCHARS7;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS8 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 8usize],
+}
+pub type VK_TO_WCHARS8 = _VK_TO_WCHARS8;
+pub type PVK_TO_WCHARS8 = *mut _VK_TO_WCHARS8;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS9 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 9usize],
+}
+pub type VK_TO_WCHARS9 = _VK_TO_WCHARS9;
+pub type PVK_TO_WCHARS9 = *mut _VK_TO_WCHARS9;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS10 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 10usize],
+}
+pub type VK_TO_WCHARS10 = _VK_TO_WCHARS10;
+pub type PVK_TO_WCHARS10 = *mut _VK_TO_WCHARS10;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHAR_TABLE {
+    pub pVkToWchars: PVK_TO_WCHARS1,
+    pub nModifications: BYTE,
+    pub cbSize: BYTE,
+}
+pub type VK_TO_WCHAR_TABLE = _VK_TO_WCHAR_TABLE;
+pub type PVK_TO_WCHAR_TABLE = *mut _VK_TO_WCHAR_TABLE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _DEADKEY {
+    pub dwBoth: DWORD,
+    pub wchComposed: WCHAR,
+    pub uFlags: USHORT,
+}
+pub type DEADKEY = _DEADKEY;
+pub type PDEADKEY = *mut _DEADKEY;
+pub type DEADKEY_LPWSTR = LPWSTR;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VSC_LPWSTR {
+    pub vsc: BYTE,
+    pub pwsz: LPWSTR,
+}
+pub type VSC_LPWSTR = _VSC_LPWSTR;
+pub type PVSC_LPWSTR = *mut _VSC_LPWSTR;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VSC_VK {
+    pub Vsc: BYTE,
+    pub Vk: USHORT,
+}
+pub type VSC_VK = _VSC_VK;
+pub type PVSC_VK = *mut _VSC_VK;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE1 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 1usize],
+}
+pub type LIGATURE1 = _LIGATURE1;
+pub type PLIGATURE1 = *mut _LIGATURE1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE2 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 2usize],
+}
+pub type LIGATURE2 = _LIGATURE2;
+pub type PLIGATURE2 = *mut _LIGATURE2;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE3 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 3usize],
+}
+pub type LIGATURE3 = _LIGATURE3;
+pub type PLIGATURE3 = *mut _LIGATURE3;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE4 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 4usize],
+}
+pub type LIGATURE4 = _LIGATURE4;
+pub type PLIGATURE4 = *mut _LIGATURE4;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE5 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 5usize],
+}
+pub type LIGATURE5 = _LIGATURE5;
+pub type PLIGATURE5 = *mut _LIGATURE5;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _KBDTABLES {
+    pub pCharModifiers: PMODIFIERS,
+    pub pVkToWcharTable: PVK_TO_WCHAR_TABLE,
+    pub pDeadKey: PDEADKEY,
+    pub pKeyNames: *mut VSC_LPWSTR,
+    pub pKeyNamesExt: *mut VSC_LPWSTR,
+    pub pKeyNamesDead: *mut DEADKEY_LPWSTR,
+    pub pusVSCtoVK: *mut USHORT,
+    pub bMaxVSCtoVK: BYTE,
+    pub pVSCtoVK_E0: PVSC_VK,
+    pub pVSCtoVK_E1: PVSC_VK,
+    pub fLocaleFlags: DWORD,
+    pub nLgMaxd: BYTE,
+    pub cbLgEntry: BYTE,
+    pub pLigature: PLIGATURE1,
+}
+pub type KBDTABLES = _KBDTABLES;
+pub type PKBDTABLES = *mut _KBDTABLES;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_DESC {
+    pub wszDllName: [WCHAR; 32usize],
+    pub dwType: DWORD,
+    pub dwSubType: DWORD,
+}
+pub type KBDTABLE_DESC = tagKBDTABLE_DESC;
+pub type PKBDTABLE_DESC = *mut tagKBDTABLE_DESC;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_MULTI {
+    pub nTables: UINT,
+    pub aKbdTables: [KBDTABLE_DESC; 8usize],
+}
+pub type KBDTABLE_MULTI = tagKBDTABLE_MULTI;
+pub type PKBDTABLE_MULTI = *mut tagKBDTABLE_MULTI;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_FUNCTION_PARAM {
+    pub NLSFEProcIndex: BYTE,
+    pub NLSFEProcParam: ULONG,
+}
+pub type VK_FPARAM = _VK_FUNCTION_PARAM;
+pub type PVK_FPARAM = *mut _VK_FUNCTION_PARAM;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_FUNCTION_TABLE {
+    pub Vk: BYTE,
+    pub NLSFEProcType: BYTE,
+    pub NLSFEProcCurrent: BYTE,
+    pub NLSFEProcSwitch: BYTE,
+    pub NLSFEProc: [VK_FPARAM; 8usize],
+    pub NLSFEProcAlt: [VK_FPARAM; 8usize],
+}
+pub type VK_F = _VK_TO_FUNCTION_TABLE;
+pub type PVK_F = *mut _VK_TO_FUNCTION_TABLE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKbdNlsLayer {
+    pub OEMIdentifier: USHORT,
+    pub LayoutInformation: USHORT,
+    pub NumOfVkToF: ULONG,
+    pub pVkToF: PVK_F,
+    pub NumOfMouseVKey: INT,
+    pub pusMouseVKey: PUSHORT,
+}
+pub type KBDNLSTABLES = tagKbdNlsLayer;
+pub type PKBDNLSTABLES = *mut tagKbdNlsLayer;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLES_FE {
+    pub Base: KBDTABLES,
+    pub dwType: DWORD,
+    pub dwSubType: DWORD,
+}
+pub type KBDTABLES_FE = tagKBDTABLES_FE;
+pub type PKBDTABLES_FE = *mut tagKBDTABLES_FE;
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _USER_HANDLE_ENTRY {
     pub ptr: *mut ::core::ffi::c_void,
@@ -118521,6 +119131,32 @@ impl _LARGE_ANSI_STRING {
 }
 pub type LARGE_ANSI_STRING = _LARGE_ANSI_STRING;
 pub type PLARGE_ANSI_STRING = *mut _LARGE_ANSI_STRING;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_MULTI_AUX_ENTRY {
+    pub hFile: HANDLE,
+    pub offTable: ULONG,
+}
+pub type KBDTABLE_MULTI_AUX_ENTRY = tagKBDTABLE_MULTI_AUX_ENTRY;
+pub type PKBDTABLE_MULTI_AUX_ENTRY = *mut tagKBDTABLE_MULTI_AUX_ENTRY;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_MULTI_EX {
+    pub Multi: KBDTABLE_MULTI,
+    pub szRealDllName: [WCHAR; 32usize],
+    pub AuxEntries: [KBDTABLE_MULTI_AUX_ENTRY; 8usize],
+}
+pub type KBDTABLE_MULTI_EX = tagKBDTABLE_MULTI_EX;
+pub type PKBDTABLE_MULTI_EX = *mut tagKBDTABLE_MULTI_EX;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagCLIENTKEYBOARDTYPE {
+    pub Type: ULONG,
+    pub SubType: ULONG,
+    pub FunctionKey: ULONG,
+}
+pub type CLIENTKEYBOARDTYPE = tagCLIENTKEYBOARDTYPE;
+pub type PCLIENTKEYBOARDTYPE = *mut tagCLIENTKEYBOARDTYPE;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _DESKTOPINFO {
@@ -121952,11 +122588,11 @@ unsafe extern "system" {
 unsafe extern "system" {
     pub fn NtUserLoadKeyboardLayoutEx(
         hFile: HANDLE,
-        offTable: DWORD,
-        pTables: PVOID,
+        offTable: ULONG,
+        pMulti: PKBDTABLE_MULTI_EX,
         hOldKL: HKL,
         puszKLID: PUNICODE_STRING,
-        dwNewKL: DWORD,
+        dwNewKL: ULONG,
         Flags: UINT,
     ) -> HKL;
 }
@@ -128384,271 +129020,6 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn UserUnregisterHotKey(pWnd: PWND, id: ::core::ffi::c_int) -> BOOL;
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_BIT {
-    pub Vk: BYTE,
-    pub ModBits: BYTE,
-}
-pub type VK_TO_BIT = _VK_TO_BIT;
-pub type PVK_TO_BIT = *mut _VK_TO_BIT;
-#[repr(C)]
-#[derive(Debug)]
-pub struct _MODIFIERS {
-    pub pVkToBit: PVK_TO_BIT,
-    pub wMaxModBits: WORD,
-    pub ModNumber: __IncompleteArrayField<BYTE>,
-}
-pub type MODIFIERS = _MODIFIERS;
-pub type PMODIFIERS = *mut _MODIFIERS;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS1 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 1usize],
-}
-pub type VK_TO_WCHARS1 = _VK_TO_WCHARS1;
-pub type PVK_TO_WCHARS1 = *mut _VK_TO_WCHARS1;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS2 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 2usize],
-}
-pub type VK_TO_WCHARS2 = _VK_TO_WCHARS2;
-pub type PVK_TO_WCHARS2 = *mut _VK_TO_WCHARS2;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS3 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 3usize],
-}
-pub type VK_TO_WCHARS3 = _VK_TO_WCHARS3;
-pub type PVK_TO_WCHARS3 = *mut _VK_TO_WCHARS3;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS4 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 4usize],
-}
-pub type VK_TO_WCHARS4 = _VK_TO_WCHARS4;
-pub type PVK_TO_WCHARS4 = *mut _VK_TO_WCHARS4;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS5 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 5usize],
-}
-pub type VK_TO_WCHARS5 = _VK_TO_WCHARS5;
-pub type PVK_TO_WCHARS5 = *mut _VK_TO_WCHARS5;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS6 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 6usize],
-}
-pub type VK_TO_WCHARS6 = _VK_TO_WCHARS6;
-pub type PVK_TO_WCHARS6 = *mut _VK_TO_WCHARS6;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS7 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 7usize],
-}
-pub type VK_TO_WCHARS7 = _VK_TO_WCHARS7;
-pub type PVK_TO_WCHARS7 = *mut _VK_TO_WCHARS7;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS8 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 8usize],
-}
-pub type VK_TO_WCHARS8 = _VK_TO_WCHARS8;
-pub type PVK_TO_WCHARS8 = *mut _VK_TO_WCHARS8;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS9 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 9usize],
-}
-pub type VK_TO_WCHARS9 = _VK_TO_WCHARS9;
-pub type PVK_TO_WCHARS9 = *mut _VK_TO_WCHARS9;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS10 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 10usize],
-}
-pub type VK_TO_WCHARS10 = _VK_TO_WCHARS10;
-pub type PVK_TO_WCHARS10 = *mut _VK_TO_WCHARS10;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHAR_TABLE {
-    pub pVkToWchars: PVK_TO_WCHARS1,
-    pub nModifications: BYTE,
-    pub cbSize: BYTE,
-}
-pub type VK_TO_WCHAR_TABLE = _VK_TO_WCHAR_TABLE;
-pub type PVK_TO_WCHAR_TABLE = *mut _VK_TO_WCHAR_TABLE;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _DEADKEY {
-    pub dwBoth: DWORD,
-    pub wchComposed: WCHAR,
-    pub uFlags: USHORT,
-}
-pub type DEADKEY = _DEADKEY;
-pub type PDEADKEY = *mut _DEADKEY;
-pub type DEADKEY_LPWSTR = *mut WCHAR;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VSC_LPWSTR {
-    pub vsc: BYTE,
-    pub pwsz: LPWSTR,
-}
-pub type VSC_LPWSTR = _VSC_LPWSTR;
-pub type PVSC_LPWSTR = *mut _VSC_LPWSTR;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VSC_VK {
-    pub Vsc: BYTE,
-    pub Vk: USHORT,
-}
-pub type VSC_VK = _VSC_VK;
-pub type PVSC_VK = *mut _VSC_VK;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE1 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 1usize],
-}
-pub type LIGATURE1 = _LIGATURE1;
-pub type PLIGATURE1 = *mut _LIGATURE1;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE2 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 2usize],
-}
-pub type LIGATURE2 = _LIGATURE2;
-pub type PLIGATURE2 = *mut _LIGATURE2;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE3 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 3usize],
-}
-pub type LIGATURE3 = _LIGATURE3;
-pub type PLIGATURE3 = *mut _LIGATURE3;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE4 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 4usize],
-}
-pub type LIGATURE4 = _LIGATURE4;
-pub type PLIGATURE4 = *mut _LIGATURE4;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE5 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 5usize],
-}
-pub type LIGATURE5 = _LIGATURE5;
-pub type PLIGATURE5 = *mut _LIGATURE5;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _KBDTABLES {
-    pub pCharModifiers: PMODIFIERS,
-    pub pVkToWcharTable: PVK_TO_WCHAR_TABLE,
-    pub pDeadKey: PDEADKEY,
-    pub pKeyNames: *mut VSC_LPWSTR,
-    pub pKeyNamesExt: *mut VSC_LPWSTR,
-    pub pKeyNamesDead: *mut LPWSTR,
-    pub pusVSCtoVK: *mut USHORT,
-    pub bMaxVSCtoVK: BYTE,
-    pub pVSCtoVK_E0: PVSC_VK,
-    pub pVSCtoVK_E1: PVSC_VK,
-    pub fLocaleFlags: DWORD,
-    pub nLgMaxd: BYTE,
-    pub cbLgEntry: BYTE,
-    pub pLigature: PLIGATURE1,
-}
-pub type KBDTABLES = _KBDTABLES;
-pub type PKBDTABLES = *mut _KBDTABLES;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKBDTABLE_DESC {
-    pub wszDllName: [WCHAR; 32usize],
-    pub dwType: DWORD,
-    pub dwSubType: DWORD,
-}
-pub type KBDTABLE_DESC = tagKBDTABLE_DESC;
-pub type PKBDTABLE_DESC = *mut tagKBDTABLE_DESC;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKBDTABLE_MULTI {
-    pub nTables: UINT,
-    pub aKbdTables: [KBDTABLE_DESC; 8usize],
-}
-pub type KBDTABLE_MULTI = tagKBDTABLE_MULTI;
-pub type PKBDTABLE_MULTI = *mut tagKBDTABLE_MULTI;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_FUNCTION_PARAM {
-    pub NLSFEProcIndex: BYTE,
-    pub NLSFEProcParam: ULONG,
-}
-pub type VK_FPARAM = _VK_FUNCTION_PARAM;
-pub type PVK_FPARAM = *mut _VK_FUNCTION_PARAM;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_FUNCTION_TABLE {
-    pub Vk: BYTE,
-    pub NLSFEProcType: BYTE,
-    pub NLSFEProcCurrent: BYTE,
-    pub NLSFEProcSwitch: BYTE,
-    pub NLSFEProc: [VK_FPARAM; 8usize],
-    pub NLSFEProcAlt: [VK_FPARAM; 8usize],
-}
-pub type VK_F = _VK_TO_FUNCTION_TABLE;
-pub type PVK_F = *mut _VK_TO_FUNCTION_TABLE;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKbdNlsLayer {
-    pub OEMIdentifier: USHORT,
-    pub LayoutInformation: USHORT,
-    pub NumOfVkToF: ULONG,
-    pub pVkToF: PVK_F,
-    pub NumOfMouseVKey: INT,
-    pub pusMouseVKey: PUSHORT,
-}
-pub type KBDNLSTABLES = tagKbdNlsLayer;
-pub type PKBDNLSTABLES = *mut tagKbdNlsLayer;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKBDTABLES_FE {
-    pub Base: KBDTABLES,
-    pub dwType: DWORD,
-    pub dwSubType: DWORD,
-}
-pub type KBDTABLES_FE = tagKBDTABLES_FE;
-pub type PKBDTABLES_FE = *mut tagKBDTABLES_FE;
 pub type USAGE = USHORT;
 pub type PUSAGE = *mut USHORT;
 pub type PHIDP_REPORT_DESCRIPTOR = PUCHAR;
@@ -129581,26 +129952,14 @@ pub type HID_XFER_PACKET = _HID_XFER_PACKET;
 pub type PHID_XFER_PACKET = *mut _HID_XFER_PACKET;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct tagKBDNLSLAYER {
-    pub OEMIdentifier: USHORT,
-    pub LayoutInformation: USHORT,
-    pub NumOfVkToF: UINT,
-    pub pVkToF: *mut _VK_TO_FUNCTION_TABLE,
-    pub NumOfMouseVKey: INT,
-    pub pusMouseVKey: PUSHORT,
-}
-pub type KBDNLSLAYER = tagKBDNLSLAYER;
-pub type PKBDNLSLAYER = *mut tagKBDNLSLAYER;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct tagKBDFILE {
     pub head: HEAD,
     pub pkfNext: *mut tagKBDFILE,
     pub awchKF: [WCHAR; 20usize],
     pub hBase: HANDLE,
-    pub pKbdTbl: *mut _KBDTABLES,
+    pub pKbdTbl: PKBDTABLES,
     pub Size: ULONG,
-    pub pKbdNlsTbl: PKBDNLSLAYER,
+    pub pKbdNlsTbl: PKBDNLSTABLES,
 }
 pub type KBDFILE = tagKBDFILE;
 pub type PKBDFILE = *mut tagKBDFILE;
@@ -129772,7 +130131,10 @@ unsafe extern "C" {
     pub static mut gSystemCPCharSet: UINT;
 }
 unsafe extern "C" {
-    pub static mut ghKeyboardDevice: HANDLE;
+    pub static mut gKeyboardFlags: LONG;
+}
+unsafe extern "C" {
+    pub static mut gKeyboardUpdatesEvent: PKEVENT;
 }
 unsafe extern "C" {
     pub static mut ptiRawInput: PTHREADINFO;
@@ -129788,6 +130150,9 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub static mut gspklBaseLayout: PKL;
+}
+unsafe extern "C" {
+    pub static mut gIndicators: KEYBOARD_INDICATOR_PARAMETERS;
 }
 unsafe extern "C" {
     pub static mut gKeyboardInfo: KEYBOARD_ATTRIBUTES;
@@ -133364,17 +133729,17 @@ pub struct lconv {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct _DEVICE_OBJECT_POWER_EXTENSION {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct _SCSI_REQUEST_BLOCK {
     pub _address: u8,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _ECP_LIST {
-    pub _address: u8,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _DEVICE_OBJECT_POWER_EXTENSION {
     pub _address: u8,
 }
 #[repr(C)]
@@ -133395,6 +133760,21 @@ pub struct _ACTIVATION_CONTEXT_DATA {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _ASSEMBLY_STORAGE_MAP {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _RTL_UMS_COMPLETION_LIST {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _RTL_UMS_CONTEXT {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_PERFORMANCE_DATA {
     pub _address: u8,
 }
 #[repr(C)]
