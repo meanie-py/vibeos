@@ -1205,6 +1205,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # tools/vibeos-lint/src/rules/sizeof_vs_c.rs). crypt32's CRYPT_CopyChainToElement sized the
     # embedded CERT_CHAIN_CONTEXT for a CertificateChain: a heap overrun.
     specs.append(("scan_sizeof_vs_c", ["MISSING"], "stdout"))
+    # A GUID name its C twin's TU #defines to ANOTHER GUID via an included header (native Rust
+    # rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
+    # whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
+    specs.append(("scan_guid_alias_vs_c", ["MISSING"], "stdout"))
     # A ==/!= against a different named constant than the C twin's (native Rust rule,
     # tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
     # compared the store type with E_INVALIDARG for StoreTypeCollection.
