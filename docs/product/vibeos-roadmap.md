@@ -990,17 +990,26 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   surviving the full 360 s storm. The other 3 hit the next entry. Field manual: "Bookkeeping keyed
   by an IRP's address outlives the IRP".
 
-- **A thread's kernel-APC list holds an APC in freed memory under a socket storm (open, found
-  2026-12-04, graviton lane).** Once netstack survives cancelstorm, 3 of 6 runs bugcheck instead
-  in iomgr `iop_check_stranded_completion` (0xA / 0x1E at `movq (%r9),%r9`: walking the current
-  thread's kernel-APC list, one `Flink` into dead `fffff880…` memory) after `AfdDispatch`
-  returns from a socket close (`KillSelectsForFCB` on the stack), and one run hit 0x44
-  MULTIPLE_IRP_COMPLETE_REQUESTS from afd `UnlockAndMaybeComplete` after the storm finished.
-  The check is the messenger: an IRP is completed twice, or freed while its completion APC is
-  queued. Suspect AFD's close path (`AfdCloseSocket` cancels its in-flight TDI IRPs and frees
-  the FCB windows at once). SPECIALPOOL=* did not catch a culprit store (IRPs are lookaside).
+- **iomgr's stranded-completion check walked a detached thread's stale SavedApcState (FIXED
+  2026-12-04, graviton lane; shipped in `ad0898c9624`, 2026-10-06).** `iop_check_stranded_completion`
+  runs after every `IofCallDriver` that returns a final status and walked BOTH
+  `ApcStatePointer` entries. `[1]` is `&SavedApcState` even when the thread is not attached, and
+  after a detach `KiMoveApcState` leaves its list heads pointing at APCs that moved back to
+  `ApcState` and have since run and been freed. So on any thread that had ever attached, every
+  synchronous IoCallDriver read freed memory: usually silently, as false `[IO-STRANDED]` reports
+  (netstack, Afd and Npfs IRPs, in plain desktop boots as well as payloads), and as a 0xA/0x1E at
+  the `Flink` load when the page was gone (3 of 6 cancelstorm runs after afd's socket close). Now
+  only the live states are walked (`[1]` only while `ApcStateIndex != 0`). cancelstorm x3
+  (20261204-094748-GCiAzk): no check fault, 0 `[IO-STRANDED]` lines (8-16 per run before).
+  flake-report (60 days): no family symbolicates to the check.
+
+- **afd: an IRP completed twice at process exit after a socket storm, BUGCHECK 0x44 (open, found
+  2026-12-04, graviton lane).** cancelstorm finishes its 360 s storm and prints PASS, then 3 of 3
+  runs bugcheck 0x44 MULTIPLE_IRP_COMPLETE_REQUESTS (P1 the IRP) as the process exits, with afd
+  `UnlockAndMaybeComplete` and `PspExitThread` on the stack (20261204-094748-GCiAzk). The
+  payload stage still reads green because the bugcheck follows the pass marker.
   Reproduce: `VIBEOS_PAYLOAD=cancelstorm ./vibeos-cli build --arch amd64`, then
-  `./vibeos-cli smoke --arch amd64 --payload cancelstorm --repeat 3`.
+  `./vibeos-cli smoke --arch amd64 --payload cancelstorm`.
 
 - **amd64 `-smp 4` Chrome payload: a CPU spins forever releasing a thread's ApcQueueLock
   (FIXED 2026-11-21, graviton lane).** 3 of 3 boots wedged right after chrome.exe spawned

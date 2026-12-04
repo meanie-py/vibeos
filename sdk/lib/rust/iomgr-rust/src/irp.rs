@@ -1356,8 +1356,16 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
         return;
     }
     let tcb = &mut (*thread).Tcb as *mut _ as *mut ntkrnl_sys::ddk::_KTHREAD;
+    // Only the LIVE APC states. ApcStatePointer[1] is &SavedApcState whether or not the
+    // thread is attached, and after a detach SavedApcState keeps stale list heads pointing
+    // at APCs that were moved back into ApcState and have long since run and been freed.
+    // Walking both made this diagnostic itself fault on any thread that had ever attached
+    // (0xA/0x1E at the Flink load, after afd's socket close, under cancelstorm).
+    let live = if (*tcb).ApcStateIndex as u32 == 0 { 1 } else { 2 };
+    let pointers = (*tcb).ApcStatePointer;
+    let states = &pointers[..live];
     // The healthy case costs one read: no kernel APC queued to this thread.
-    let queued = (*tcb).ApcStatePointer.iter().any(|&st| {
+    let queued = states.iter().any(|&st| {
         !st.is_null() && (*st).ApcListHead[0].Flink != &raw mut (*st).ApcListHead[0]
     });
     if !queued {
@@ -1378,7 +1386,7 @@ unsafe fn iop_check_stranded_completion(driver: PDRIVER_OBJECT, irp: PIRP, major
     let mut handle: ntkrnl_sys::ddk::KLOCK_QUEUE_HANDLE = core::mem::zeroed();
     ntkrnl_sys::inline::ke::KiAcquireApcLockRaiseToDpc(tcb, &mut handle);
     let mut found: Option<(u8, u8)> = None; // (KernelApcInProgress, KernelApcPending)
-    'states: for state in (*tcb).ApcStatePointer {
+    'states: for &state in states {
         if state.is_null() {
             continue;
         }
