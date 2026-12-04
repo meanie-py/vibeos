@@ -145,12 +145,18 @@ M5 next, in order:
    bring-up 5802b15ed60) is ever reached here: removing both changed nothing (patch kept at
    `~/vibeos-rust-staging/conformance-m5/umcb_guards_removed.patch`; both are back). :255
    (`PostContext.Rax = 2`) was sweep-context flakiness, absent when umkm runs alone.
-   The fix is three coordinated boot-path changes, graded by this test: call
-   co_IntClientThreadSetup on amd64+arm64, and drop both guards so the dispatcher's table load
-   faults in user mode. The VEH then does `NtCallbackReturn(0xdeadbeef)`, the conversion
-   fails, the syscall still returns SUCCESS on amd64, and the NEXT win32k call converts again,
-   so g_HandlerCalled reaches 2. Needs smoke x3 on amd64 AND arm64 (every GUI thread takes this
-   path), plus the comctl32-before-user32 case the old C comment names.
+   **FIXED on amd64 (2026-12-04):** win32k calls co_IntClientThreadSetup there and both
+   guards are gone, so :231/:240 pass (the VEH runs, twice). Still owed on amd64: :227/:237,
+   `PostContext.Rax = c0000017`. A failed conversion returns STATUS_NO_MEMORY, hardcoded in
+   trap.S `KiConvertToGuiThreadFailed`, where Windows returns SUCCESS for 0x1000 and
+   INVALID_SYSTEM_SERVICE for 0x1FFF. Find what Windows' failure path returns; don't guess.
+   **arm64 still skips the call (owed).** Two arm64 bugs on the way are fixed: the syscall
+   path never published Thread->TrapFrame before GUI conversion, so KiUserModeCallout
+   copied from NULL (BUGCHECK 0xE0525354); and KeUserModeCallback's argument copy needs a
+   length-0 guard (C's RtlCopyMemory takes NULL,0). With the call enabled, user32's DllMain
+   then returns FALSE (STATUS_DLL_INIT_FAILED) in the first GUI process, and win32k's
+   IntGetDesktopObjectHandle passes ObOpenObjectByPointer a NULL object: 0x1E, FAR -0x20,
+   3/3 boots. Serial: `~/vibeos-rust-staging/conformance-m5/serials/arm64_clientthreadsetup_dllinitfail.serial.log`.
 2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
    `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
 3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,
