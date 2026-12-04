@@ -128,7 +128,16 @@ already shares the compiles of.
   in the repository's sources. One with a nested `#[path]` or out-of-line `mod` is refused,
   which is menuband's case. And nlssort's tests read `CARGO_MANIFEST_DIR` at run time, not
   with `env!`, which had made every body linking nlssort ineligible.
-- **Still owed:** the registry-crate bodies below.
+- **Still owed: the registry-crate bodies, which are blocked on build scripts, not on
+  registries (measured 2026-12-04).** Fetching a crate offline is easy: a `directory`
+  source replacement built from the `.crate` in `~/.cargo/registry/cache`, whose
+  `.cargo-checksum.json` carries Cargo.lock's checksum, so Cargo itself verifies the bytes.
+  But it would make no body eligible on its own. libm 0.2.16 and smoltcp 0.13.1 have build
+  scripts, libz-rs-sys's `libc` has one too, and virtio-drivers needs the `thiserror` and
+  `enumn` proc macros. The prerequisite is running build scripts and proc macros inside the
+  sandbox, which changes what a projection must capture (a script can read anything the
+  sandbox can see, and emit cfgs that select sources). That is a trust-model decision for
+  the store owner, so it is not started.
 
 ## Objective and scope
 

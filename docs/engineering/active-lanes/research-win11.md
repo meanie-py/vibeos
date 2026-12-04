@@ -25,9 +25,9 @@ kernel32 win7_misc.rs): each pipe instance records its creating process id and s
 exports) are real. hostapps `pipeattr` is byte-identical to `pipeattr.win11.txt` (winref
 `20261204-013638-cEKh44`; guest `20261204-035441-xbxRJD`).
 
-**Store, still owed (mine):** registry crates (libm for cnt-rust, so rtl/blrtl), by
-Cargo.lock checksum. The refs scan is parallel since 2026-12-04 (cold 20 s -> 1-2 s); a
-per-lane ref layout would need a fleet cutover (immutable-build-artifacts.md).
+**Store:** the fixed costs are done. Registry-crate bodies are blocked on running build
+scripts and proc macros in the sandbox (a trust-model decision, immutable-build-artifacts.md
+"Still owed"), not on fetching crates offline, so they are parked pending control-plane.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
 kernel32 checks bInheritHandles and stages `[parent, handles...]` on the creating thread

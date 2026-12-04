@@ -62,8 +62,9 @@ under it; reported by the CRT lane). Still owed:
 
 **Store-ineligible bodies.** kernel32, ntdll, ks, wer, virtdisk and icuuc became eligible
 2026-12-04 (research). The rest, with reasons: immutable-build-artifacts.md, the paragraph
-after the eligibility list. The largest left is libm (cnt-rust, so rtl and blrtl): registry
-crates need a projection keyed by Cargo.lock's checksum.
+after the eligibility list. The largest left is libm (cnt-rust, so rtl and blrtl). Every
+registry body left needs build scripts or proc macros run in the sandbox (libm, smoltcp,
+libc, thiserror), so offline registry fetching alone frees none; that decision is yours.
 
 **Cargo-drive.** Wave 13 and the first `--convert` batch on 2026-10-17; new modules
 convert by default (`cargo_cell_gen --convert`, enforced by `scan_cmake_linked_rust`).
