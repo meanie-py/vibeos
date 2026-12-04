@@ -617,14 +617,23 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
   `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
   Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
+- [ ] **Build scripts and proc-macros inside the artifact-store sandbox** *(LOW priority;
+  user, 2026-12-04: "adjust the build sandboxing later in a broader caching pass")*: the four
+  registry crates the store still cannot cache (libm 0.2.16 and smoltcp 0.13.1 have `build.rs`;
+  libz-rs-sys pulls `libc`'s `build.rs`; virtio-drivers needs the `thiserror`/`enumn`
+  proc-macros) are blocked on EXECUTING compile-time code in the sandbox, not on registry
+  fetching. That is a trust-model change (a script can read whatever the sandbox exposes and
+  emit cfgs that choose sources), so design it with the broader caching pass, not alone.
+  Payoff today is small: four small crates. *(research lane; `immutable-build-artifacts`
+  "Still owed", 686507a6c5a)*
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
 ## Known bugs & flakes (live registry)
 
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
-  and cargo then drops `release/<bin>.d` (OPEN, owner: lint-rs, priority; 2026-12-03, seen
-  twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
+  and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
+  247; found 2026-12-03, seen twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
   with `.../cell-link-v1-i386-<N>/i686-pc-windows-gnu/release/<bin>.d: No such file or
   directory`, right after cargo printed `Finished`. It hit integrator gate batch 245
   (`20261203-233534-8nev5r`, swenum, shard 15) and CRT's tree (`20261203-232226-cEJuOn`,
@@ -639,8 +648,18 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - Observed: rustc's own `deps/swenum-<hash>.d` existed, and only cargo's uplift was missing.
     Rerunning the same ninja rule rebuilt swenum and wrote the `.d`. Ruled out: ninja
     deps=gcc deletion (the edge's depfile is `CMakeFiles/d/<hash>.d`).
-  - Mitigation until the trim.rs reachability fix lands: gate and build with `VIBEOS_TRIM=0`
-    (skips only the post-build trim).
+  - Fix (`ecae2c620a7`, batch 247): trim keeps every superseded unit a surviving unit still
+    links (transitive, through the fingerprint deps), clears the whole plan on an unreadable
+    fingerprint, and try-locks each profile's `.cargo-lock`, leaving a busy profile alone.
+    `53fa89297f8` (queued in batch 253) makes it report what it did, as a `trim` stage.
+  - Proof, a deliberate concurrent real-tree repro (lint-rs run 3, read by control-plane and
+    the integrator): an amd64 build started inside an in-flight i386 cargo
+    (`20261204-082436-kZ4K49-build-i386`, `20261204-082448-0MK4yT-build-amd64`). amd64's trim
+    left 4 busy i386 profiles alone and kept 55 linked superseded units, i386's kept 43, all
+    57 linked twins survived, all 48 orphans were removed, and both builds were rc=0. Durable
+    evidence: `~/vibeos-trim-evidence/2026-12-04-run3/`. The `VIBEOS_TRIM=0` mitigation was
+    lifted the same day. If a missing `release/<bin>.d` ever recurs, re-impose it at once
+    and tell control-plane.
 
 - **arm64 -smp 2: BUGCHECK 0x0A at KiAcquirePrcbLock with a NULL PRCB (FIXED 2026-11-29,
   smp lane; found by the fex lane).** About 1 in 4 `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`
