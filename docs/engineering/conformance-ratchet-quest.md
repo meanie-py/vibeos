@@ -69,6 +69,15 @@ weekend), this lane takes on periodic multiprocessor testing and SMP bugcheck tr
 `conformance --arch <a> --smp 2 --repeat 5` soaks (deterministic on i386/arm64; on amd64 only
 MmMdl's count varies, marked) and bugchecks like 2026-11-29's arm64 0x0A. The arm64 0x19
 BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
+**SMP cadence, taken over 2026-12-04** (handoff: smp-bringup-quest.md "SMP handoff to
+conformance"). The bar: `conformance --smp 2 --repeat 5` ratchets against
+`kmtest-smp2.txt`; desktop and apitest have no smp2 baseline, so the bar there is a green
+`smoke --smp 2` and the same pass/fail set as UP. First soak, on 645e5410012 + this lane:
+amd64 conformance 5/5 clean (108/108), i386 5/5 clean, `smoke --smp 2 --repeat 5` 5/5 on
+both (soak roll-up in `~/vibeos-flake-farm/conformance.jsonl`). arm64 0x19 went to
+smp-bringup that night: 12/12 clean sweeps on master (so unreproduced), and the decoded P4
+points at an unlocked PnP event queue (plugplay.rs, also unlocked in the C). Its fix is
+recorded as "fixed by reading, never reproduced"; read its doc's Known-open, not this line.
 
 **Main quest: M5**, the apitest then winetest ratchet. Only kmtest baselines exist
 (tools/conformance-baseline/<arch>/kmtest*.txt). Scoped on amd64 on 2026-11-29:
@@ -120,8 +129,20 @@ M5 next, in order:
    `--only <suite> --ignore-quarantine`; a BUGCHECK is a kernel bug to fix (each so far was),
    a wedge gets the serial's `spawned/closed/waiting` lines read. The 09-23 wedge cluster
    (msvcrt x4, kernel32, cmd x3) is DONE: none reproduces, released in 4f949135af8 on a full
-   749-row sweep. 15 entries remain (opengl32, msgina, powrprof whole; advapi32, afd,
-   iphlpapi x3, user32 x7, umkm subtests). NOSUBTESTS rows land with 3e8a76270d2.
+   749-row sweep. NOSUBTESTS rows land with 3e8a76270d2. **DONE 2026-12-04: amd64's
+   quarantine has NO live entry.** The rest ran clean except umkm SystemCall, a real BUGCHECK
+   0x1E at PC 0: the NT service Limit was a hand-kept 0x1000 over the 303-entry MainSSDT, so
+   0x0FFF jumped through a NULL slot (e7c372a69cc; the limit now comes from the codegen).
+   Owed from it: SystemCall.c:231/:240 (VEH count 0). KeUserModeCallback's DUMMY_PSEH guard
+   returns STATUS_UNSUCCESSFUL in kernel mode when user32 is absent, where Windows lets
+   KiUserCallbackDispatcher fault in user mode for the VEH to catch. MEASURED the same night:
+   the guard fired 0 times across 3 amd64 smokes, so no boot path needs it; but REMOVING it
+   did not fix :231/:240 (a full 753-row sweep, no bugcheck, ntdll holds) and added a new
+   :255 failure (`PostContext.Rax = 2, expected 0` for syscall 0x3000+noop), so the guard is
+   not what keeps the exception from reaching the VEH, and it went back unchanged. Next:
+   find whether 0x1000 reaches a user-mode callback at all (KiConvertToGuiThread ->
+   PsConvertToGuiThread -> win32k thread init), then why :255 depends on it. Serial:
+   `~/vibeos-rust-staging/conformance-m5/serials/full_noguard.serial.log`.
 2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
    `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
 3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,
