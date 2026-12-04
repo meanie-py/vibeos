@@ -626,6 +626,37 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **2026-12-04: the boot-path three converted (smp-bringup), ratchet 13 -> 10.**
+     - kernel32_vista: EQUIVALENT ×3. Its two Rust archives are built by plain `cargo
+       build -p` commands in the PARENT CMakeLists (kernel32's). Such an archive in an
+       ancestor CMakeLists now maps to `engine:crate:<crate>::TRUE`, as a module's own
+       extra commands do. Its `add_delay_importlibs(ntdll_vista)` comes after the regular
+       import lib in cmake's link, so it is dead: lld resolves everything from the regular
+       lib and the PE has no delay-import directory. A delay lib linked after the same
+       DLL's regular one is now skipped instead of refused.
+     - installfreeldr: EQUIVALENT (byte-identical) on i386 and amd64. The refusal ("fat.c
+       found in no build dir") was two things. The target is EXCLUDE_FROM_ALL, so a normal
+       build never generated its bin2c sources: `ninja installfreeldr` first. And on arm64
+       it was never buildable: bootsect's `fat`/`fat32` exist only on i386/amd64, and
+       ninja saw a self-cycle. `install/` is now gated to those arches, like `bootsect/`.
+     - lfbbvid: EQUIVALENT ×3. `add_bootvid()`'s C branch had one caller left (bootvid
+       takes the RUST branch), so lfbbvid is written out at top level. Its build.ninja
+       edges were identical before and after on all 3 arches. The function now
+       FATAL_ERRORs on a non-RUST call. Its version resource was configure_file()'d from
+       bootvid.rc into the build tree, so the first cell compiled `build-amd64/.../
+       lfbbvid.rc` on EVERY arch. pe_equiv still passed, since the bytes are the same.
+       The smoke's provenance oracle caught it, through the amd64 paths in i386's
+       depfile. The resolved file is now committed as `lfbbvid.rc`, and cmake's link from
+       it is byte-identical to the old one ×3. The generator now refuses a build-tree
+       .rc. Generator bugs that surfaced on the way:
+       - When two `spec2def()` calls read the same .spec, the one naming the module's
+         output wins.
+       - The cell's quoted `MODULE_HEADER="framebuf/framebuf.h"` define needed two fixes.
+         The renderer now escapes `"`/`\` in build.rs literals. reactos-link's replay of
+         compile_commands.json now splits commands shell-style (`shell_words`), not on
+         whitespace, so the `\"` escapes are undone.
+     - Proof dirs: `~/vibeos-cargo-baselines/convert-1796361493` (kernel32_vista,
+       installfreeldr) and `convert-1796372116` (lfbbvid).
    - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
      weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
      batches 208-239 landed.
@@ -662,11 +693,7 @@ extends it from the boot spine to every fully-Rust module.
        - msvcrt, ucrtbase: a custom `cargo build` command that _custom_body doesn't read.
        - crtdll, msvcrt20, msvcrt40: `link_msvcrt_rust_cohab`, a --whole-archive of
          another crate's cmake-built archive.
-       - kernel32_vista: links Rust archives built in the parent CMakeLists
-         (KERNEL32_VISTA_RUST_LIB, KERNEL32_SHARED_RUST_LIB), not via rust_staticlib_variant.
-         It is on the boot path.
-       - installfreeldr (fat.c from no source dir); lfbbvid (a target made by a shared
-         function in a loop).
+       - ~~kernel32_vista, installfreeldr, lfbbvid~~ converted 2026-12-04 (entry above).
        - Not built in this configuration, so there is nothing to prove against: setuplib,
          setuplib_probe, audio_test, fdebug, skiplist_test.
      - **Done 2026-11-22:** the explorer-class audit (conformance, 5ad25d4ae81). Of 87

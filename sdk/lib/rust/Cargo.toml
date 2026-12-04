@@ -1,5 +1,8 @@
 [workspace]
 members = [
+    "lfbbvid-cargo",
+    "installfreeldr-cargo",
+    "kernel32_vista-cargo",
     "msxml3-cargo",
     "wdmaud_drv-cargo",
     "svchost-cargo",
