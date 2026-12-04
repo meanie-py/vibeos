@@ -35,9 +35,13 @@ msxml3 --replay-only` rebuilds the crate for $0.
 - **Landed 2026-11-29:** msxml3 (master 5dda53cc632, batch 230) and the lint that would have
   caught its DllMain (`scan_entry_point_cc` flags an entry point defined without
   `#[no_mangle]`, 4439cee2ed7).
-- Owed, deferred (candidates for the lane's last weekend): `sizeof_vs_c` misses the
-  `sizeof(*p->field)` spelling, as in msxml3's BSTR pool; it needs the C field's type. Also
-  a per-TU GUID-alias pass for headers that `#define CLSID_X CLSID_Y` (msxml2.h).
+- Done 2026-12-04: `scan_sizeof_vs_c` resolves `sizeof(*name)` / `sizeof(*a->f)`. It follows
+  the chain through each struct's body, not a file-wide field search, which collides in
+  msxml3 (`BSTR *pool` vs `struct bstrpool pool`). It compares scalar/pointer WIDTHS where a
+  resolved deref is involved, and flags the real pre-fix msxml3 `bstr_pool_insert`
+  (54fbdbb7c35~1) at both sites. 0 new findings on the tree.
+- Owed, deferred: a per-TU GUID-alias pass for headers that `#define CLSID_X CLSID_Y`
+  (msxml2.h).
 - **shlwapi's C++ tail: recommend handing it to the C++ cluster lane.** shlwapi's port
   state has no `.cpp` TUs (derive left them out). The 5 files (3.6K lines, ATL
   CAutoComplete and the property bags) need a re-derive with ATL/C++ headers, in an island

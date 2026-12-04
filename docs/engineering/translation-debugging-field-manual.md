@@ -13873,8 +13873,15 @@ lock hook in `MIXER_CONTEXT`. The sweep method, which got 5/5 on the pre-fix plu
 each `static mut` LIST_ENTRY, flag functions that name it and mutate a list with no lock
 primitive, propagating "a lock is held" up the crate's call graph. Exempt init/teardown, IoCsq
 callbacks and `KeSynchronizeExecution` routines (they run under a lock the graph cannot see),
-and win32k (the user lock). Heads inside device extensions are where the misses live: the
-static-only pass found the PnP queue but not either sibling.
+and win32k (the user lock). Do NOT exempt names containing "Initialize": that silenced the
+5th PnP inserter, whose callers are PiInitializeDevNode/PiControlInitializeDevice. The
+static-head form now GATES this class: `scan_unlocked_static_list` (`vibeos-cli check`,
+baselined, `// nolint: unlocked-list (why)`). Heads inside device extensions are where the
+misses live: the static-only pass found the PnP queue but not either sibling, and that form is
+a report, not a gate. A stressor that "should" crash the unlocked build may not. kmtest
+IoPnpEventStorm made ~2.8M unlocked inserts with no crash. A race that is real by reading can
+still be too narrow to hit on purpose, so a null negative control is a fact to record, not a
+fix to drop.
 
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom:** at `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
