@@ -1276,6 +1276,28 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
     }
     Ok(f)
 }
+/// Every global a static archive defines, undecorated (`_memchr` and `_f@8` -> `memchr`,
+/// `f`), read with the pinned llvm-nm.
+fn archive_defined(root: &Path, lib: &Path) -> Result<std::collections::BTreeSet<String>> {
+    let nm = root.join(".build-tools/llvm-mingw/bin/llvm-nm");
+    let out = std::process::Command::new(&nm)
+        .args(["-g", "--defined-only", "--format=just-symbols"])
+        .arg(lib)
+        .output()
+        .map_err(|e| Error::new(format!("{}: {e}", nm.display())))?;
+    if !out.status.success() {
+        return Err(Error::new(format!(
+            "llvm-nm {}: {}",
+            lib.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    let undecorate = re(r"^_?([^@]+)(?:@\d+)?$");
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| undecorate.captures(l.trim()).map(|c| c[1].to_owned()))
+        .collect())
+}
 /// The custom cargo body of the CMakeLists beside the `msvcrt_rust_cohab.cmake` a module
 /// includes (`${REACTOS_SOURCE_DIR}/dll/win32/msvcrt/msvcrt_rust_cohab.cmake`).
 fn msvcrt_cohab_body(cmake: &Path, text: &str) -> Option<serde_json::Value> {
@@ -2299,9 +2321,28 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
             .get(target)
             .map(strings)
             .unwrap_or_default();
-        if bound.iter().any(|x| !permitted.contains(x)) {
+        bound.retain(|x| !permitted.contains(x));
+        // The hazard is a body that DEFINES the export and lost it to the import thunk
+        // (user32_vista): the cell would link that never-linked body. An export the body
+        // does not define binds to the import in any link order. The CRT DLLs' i386
+        // memmove (and ucrtbase's mem/str family) is that: ntdll's, on a strict link with
+        // no clang_rt.
+        if !bound.is_empty() {
+            let body_lib = body_ar.as_deref().and_then(|ar| {
+                links[a]
+                    .libs
+                    .iter()
+                    .find(|l| l.rsplit('/').next() == Some(ar))
+            });
+            if let Some(lib) = body_lib {
+                let lib = local(root, &root.join(format!("build-{a}")).join(lib))?;
+                let defined = archive_defined(root, &lib)?;
+                bound.retain(|x| defined.contains(x));
+            }
+        }
+        if !bound.is_empty() {
             return Err(Error::new(format!(
-                "{target}: {a} exports resolve to import thunks {bound:?}"
+                "{target}: {a} exports resolve to import thunks the body defines {bound:?}"
             )));
         }
     }
