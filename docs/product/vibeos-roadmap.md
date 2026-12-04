@@ -898,8 +898,12 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   multi-process Chrome trips the §9.56 `[RQ5A]` drain-insert guard a few times per boot, always
   a `KiSetPriorityThread` Ready-branch requeue (stamp 9002) at priority 14 (the ERESOURCE owner
   boost) whose stale links form a short ring reaching no PRCB list head (2026-11-21: 2 hits in 1 of
-  3 one-vCPU boots, 0 in 3 four-vCPU boots). Still owed to smp-bringup: settle whether that guard is a false positive on
-  stale union links. Under `--smp 4` the payload wedged on a different bug, fixed below.
+  3 one-vCPU boots, 0 in 3 four-vCPU boots). SETTLED 2026-12-04, a false positive: a requeue writes
+  the deferred SLIST's Next into the same union as `WaitListEntry.Flink`, so the leftover links of a
+  thread that left its ready list by RemoveEntryList can pass "neighbours point back". The guard now
+  walks Flink for a PRCB `DispatcherReadyListHead` and reports a stale ring separately; only a real
+  link prints ALREADY-LINKED and arms 0x5A. Chrome x3 one-vCPU (20261204-121214-ESLdOw): 2 hits in 2
+  boots, both stale rings at pri 14 deferred by a requeue, no corruption fingerprint after. Under `--smp 4` the payload wedged on a different bug, fixed below.
 
 - **Chrome payload: the sweep never finishes after a Chrome hang; dhcpcsvc ApiCriticalSection
   deadlock (FIXED 2026-11-29, graviton lane `250484dd61f`/`80506e2dbf4`, on master since `52663edb906`).**
