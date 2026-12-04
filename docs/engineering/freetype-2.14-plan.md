@@ -95,10 +95,40 @@ amd64 and arm64, with `VIBEOS_TRIM=0`, BEFORE and AFTER the bump:
 3. **winetests** (`modules/rostests/winetests`): gdi32 `font`, uxtheme.
    Steps 2 and 3 are one payload, `tools/payloads/fontgrade` (the apitest sweep runner
    over those five suites): `VIBEOS_TRIM=0 VIBEOS_PAYLOAD=fontgrade ./vibeos-cli build
-   --arch A --apitests --winetests gdi32,uxtheme`, then `./vibeos-cli smoke --arch A
+   --arch A --apitests --winetests "gdi32 uxtheme"`, then `./vibeos-cli smoke --arch A
    --payload fontgrade`. Diff the `[APITEST:...]` lines of the two runs.
 4. Pass counts must not drop. A new failure is a regression until a 2.14 behaviour
    change explains it.
+
+## Port status (2026-12-04)
+
+**RESUME HERE.** The source port is DONE, in its own git repo at
+`~/vibeos-rust-staging/freetype-2.14.3/`. Its first commit is pristine 2.14.3 (the
+vendored file set), and there is one commit per re-derived file. The tarballs are beside
+it, along with `ft-perfile/` (the 2.10.4 patch split per file) and `ft-tools/`:
+- `exits.py` lists every return/goto of each malloc'ing function.
+- `unros.py` strips the `__REACTOS__` regions. With `__REACTOS__` undefined, **every
+  patched file is byte-identical to pristine 2.14.3**; re-run it after any touch.
+
+| File | How it came over |
+|---|---|
+| ftoption.h, ftbitmap.h, base/ftbitmap.c, cid/cidgload.c, psaux/psintrp.c, sfnt/ttsbit.c, type1/t1gload.c | applied with no fuzz; every exit read |
+| sfnt/ttcmap.c, builds/windows/ftdebug.c | re-placed by hand (context changed) |
+| config/ftmodule.h | NEW guard: the SDF and SVG renderers are kept out |
+| autofit/{afcjk,aflatin}.c | re-derived; `Exit:` touches only `metrics` |
+| autofit/afmodule.c | re-derived, and **a 2.10.4 port bug fixed**: on a failed malloc it freed both pointers, then freed them again at `Exit:` (a kernel pool double free) |
+| raster/ftraster.c | re-derived for 2.14's split (the pool moved into `Render_Glyph`). **Fixes a live 2.10.4 leak:** `ft_black_render` mallocs about 16 KB before nine early returns that never free it, two of which are success paths (empty outline, zero-size target). So a monochrome render of an empty glyph leaks pool today. |
+| smooth/ftgrays.c | re-derived; one `Exit:` each for the pool and the worker |
+| autofit/aflatin2.c | gone in 2.14; nothing to carry |
+
+**Owed next, in order:**
+1. Wait for the BEFORE baselines to finish (`~/vibeos-rust-staging/ft-baseline/before/`).
+2. Hotfix the ftraster leak in the 2.10.4 tree as its own commit, so it does not wait
+   for the bump.
+3. Replace `vendor/freetype/{builds,include,src}` with the staging tree. Delete the files
+   2.14 dropped (afangles, afwarp, aflatin2, the old gzip). `CMakeLists.txt` is
+   unchanged: upstream's `BASE_SRCS` minus sdf/svg is exactly today's list.
+4. Then step 4 onward below.
 
 ## Order
 

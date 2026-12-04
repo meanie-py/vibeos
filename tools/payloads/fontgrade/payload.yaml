@@ -12,7 +12,7 @@
 name: fontgrade
 description: gdi32/fontext/uxtheme apitests + gdi32/uxtheme winetests, for a font-stack before/after
 
-build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --apitests --winetests gdi32,uxtheme"
+build_hint: 'bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --apitests --winetests "gdi32 uxtheme"'
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
