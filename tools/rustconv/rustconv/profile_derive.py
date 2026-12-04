@@ -1022,6 +1022,9 @@ def _target_names(cmake: Path) -> set[str]:
     return names
 
 
+_CROSSCOMPILING_IF = re.compile(r"(NOT\s+)?CMAKE_CROSSCOMPILING")
+
+
 def parse_cmakelists(
     cmake: Path,
     repo_root: Path,
@@ -1070,6 +1073,12 @@ def parse_cmakelists(
     link_deps: dict[str, list[str]] = {}
     cargo_user: list[str] = []
 
+    # Per open `if`: its statically known truth, when CMAKE_CROSSCOMPILING decides it. Every
+    # target build cross-compiles, so `if(NOT CMAKE_CROSSCOMPILING)` is the HOST tool's arm:
+    # dbghelp's `add_definitions(-DDBGHELP_STATIC_LIB ..)` there put the host arm's defines
+    # in the DLL's island profile.
+    fixed_stack: list[bool | None] = []
+
     def cond() -> str | None:
         live = [c for c in cond_stack if c]
         return " && ".join(live) if live else None
@@ -1078,18 +1087,27 @@ def parse_cmakelists(
         args_raw = _split_args(raw)
         if name == "if":
             arches = _arch_or_chain(raw)
+            xc = _CROSSCOMPILING_IF.fullmatch(raw.strip())
+            fixed_stack.append(None if xc is None else not xc.group(1))
             if arches is not None:
                 cond_stack.append(None if arch in arches else "__dead__")
+            elif xc is not None:
+                cond_stack.append(None if fixed_stack[-1] else "__dead__")
             else:
                 cond_stack.append(raw.strip())
             continue
         if name in ("elseif", "else"):
             if cond_stack:
-                cond_stack[-1] = raw.strip() or "else"
+                if name == "else" and fixed_stack and fixed_stack[-1] is not None:
+                    cond_stack[-1] = "__dead__" if fixed_stack[-1] else None
+                else:
+                    cond_stack[-1] = raw.strip() or "else"
             continue
         if name == "endif":
             if cond_stack:
                 cond_stack.pop()
+            if fixed_stack:
+                fixed_stack.pop()
             continue
         if cond_stack and "__dead__" in cond_stack:
             continue  # a resolved-false ARCH branch: those sources are not compiled here
@@ -2147,10 +2165,15 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
     for tu in tus:
         tu_key = _rel(tu, env.repo_root)
         reached: set[Path] = set()
-        queue: list[tuple[Path, int]] = [(tu, 0)]
-        seen_files = {tu.resolve()}
+        # Each entry carries whether the file was reached only through a conditional include:
+        # compat.h's own includes are unconditional in compat.h, but dbghelp reaches compat.h
+        # only in the `#else` of `#ifndef DBGHELP_STATIC_LIB` (the host build's arm), and the
+        # derive hard-failed on its typedefs.h/pecoff.h. A file first met conditionally is
+        # walked again if an unconditional path reaches it later.
+        queue: list[tuple[Path, int, bool]] = [(tu, 0, False)]
+        seen_files: dict[Path, bool] = {tu.resolve(): False}
         while queue:
-            cur, depth = queue.pop(0)
+            cur, depth, cur_cond = queue.pop(0)
             try:
                 text = _read(cur)
             except OSError as exc:  # pragma: no cover - unreadable file
@@ -2158,6 +2181,7 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                 unresolved[key] = Unresolved(cur.name, tu_key, 0, f"unreadable: {exc}")
                 continue
             for inc in scan_includes(text):
+                cond = inc.conditional or cur_cond
                 target = resolve_include(inc, cur, env)
                 if target is None:
                     reason = (
@@ -2165,7 +2189,7 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                         if inc.name in CRT_HEADERS
                         else "NOT FOUND on the include path"
                     )
-                    if inc.conditional:
+                    if cond:
                         reason += " [inside #if — probably a dead platform arm]"
                     key = (inc.name, _rel(cur, env.repo_root), inc.line)
                     unresolved[key] = Unresolved(
@@ -2173,7 +2197,7 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                         _rel(cur, env.repo_root),
                         inc.line,
                         reason,
-                        conditional=inc.conditional,
+                        conditional=cond,
                     )
                     continue
                 ref = closure.headers.get(target)
@@ -2196,9 +2220,11 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                 # their internals select platform arms by `#if` the lexical walker cannot
                 # evaluate -- drwtsn32's <map> reached libc++'s android.h and pthread.h and
                 # failed the derive on headers no ReactOS compile ever opens.
-                if target not in seen_files and ref.kind != "toolchain":
-                    seen_files.add(target)
-                    queue.append((target, depth + 1))
+                if ref.kind != "toolchain" and seen_files.get(target, True) and (
+                    target not in seen_files or not cond
+                ):
+                    seen_files[target] = cond
+                    queue.append((target, depth + 1, cond))
             # macro-spelled includes (`#include SOME_MACRO`) cannot be walked lexically
             for line_no, line in enumerate(text.splitlines(), 1):
                 if _INCLUDE_RE.match(line) or not line.lstrip().startswith("#"):
