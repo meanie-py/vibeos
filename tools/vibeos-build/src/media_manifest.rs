@@ -137,7 +137,9 @@ fn cds_values(v: &Value) -> Result<Vec<&Value>> {
         .values()
         .collect())
 }
-pub fn committed(m: &Value, a: &str) -> Result<Value> {
+/// Why a derived manifest carries payload rostests (so it cannot become the committed list),
+/// or None. `committed` refuses on it; `--check` reports it as "cannot judge".
+pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
     let p = Regex::new(r"(?:^|/)modules/rostests/([^/]+)/")?;
     let mut hits = BTreeSet::new();
     for spec in cds_values(m)? {
@@ -157,6 +159,12 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
         if hits.contains("winetests") {
             msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so remove build-i386/modules/rostests/winetests and rebuild i386 and amd64 too");
         }
+        return Ok(Some(msg));
+    }
+    Ok(None)
+}
+pub fn committed(m: &Value, a: &str) -> Result<Value> {
+    if let Some(msg) = payload_rostests(m, a)? {
         return Err(Error::new(msg));
     }
     Ok(without_local_stages(m))
@@ -665,7 +673,20 @@ fn plan(
     let mut unjudged = unjudged;
     for a in arches {
         let path = manifest_path(a, root);
-        let want = committed(&derive(a, root)?, a)?;
+        let derived = derive(a, root)?;
+        if let Some(list) = unjudged.as_deref_mut() {
+            // A payload build's configure adds its test corpus to the image: such a build
+            // cannot say what the DEFAULT image's list should be. Before this was an error,
+            // and the native lint turned one rule's error into SCANNER_ERROR for every rule.
+            if let Some(why) = payload_rostests(&derived, a)? {
+                list.push(format!(
+                    "{}: cannot judge: {why}",
+                    path.strip_prefix(root).unwrap_or(&path).display()
+                ));
+                continue;
+            }
+        }
+        let want = committed(&derived, a)?;
         if let Some(list) = unjudged.as_deref_mut() {
             // --check: a build without a stage the committed manifest fills says nothing
             // about the manifest, so comparing would print "stale" plus a --write fix that
