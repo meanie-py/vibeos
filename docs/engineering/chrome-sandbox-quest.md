@@ -108,18 +108,25 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     `CreateWindowStation(NULL)` names the SERVICES' station `Service-0x0-3e7$` (it exists,
     so "create" opens it), which never happens on Windows, where the browser has its own
     logon session.
-12. **Sandboxed children hit CHECKs in chrome.dll; the browser gives up on the GPU process**
-    (open, next). Run 20261203-235010-yXQTmr: the browser ends on `FATAL:
-    gpu_data_manager_impl_private.cc:385 GPU process isn't usable` after the GPU process exits
-    0x80000003 twice and then 0xFFFF7001. Crashpad dumps (`dumpinfo`): gpu-process CHECK at
-    `chrome.dll+0x182879b`, renderer CHECKs at `+0x404cb3` and `+0x1deaf17`, utility CHECK at
-    `+0x9aef2c`; 190 child threads exit 0xFFFF7001. Also open: in smoke run
-    20261203-232830-MGcJrX the browser died at start-up on a CHECK right after
-    `BrokerServices::Init` (`chrome.dll+0x3759bbd`, `CreateAlternateDesktop(kAlternateWinstation)
-    == SBOX_ALL_OK`), and `deskprobe`'s `CreateDesktop` in the services' station is refused
-    with ERROR_ACCESS_DENIED in both runs; the next boot carries win32k prints at each failure
-    point of desktop creation (patch: `~/vibeos-graviton-artifacts/diag-createdesktop.patch`).
-    Evidence: `~/vibeos-graviton-artifacts/20261204-chrome-sandbox-runs/`.
+12. **Sandboxed children CHECK `GlobalMemoryStatusEx`; the browser gives up on the GPU process**
+    (fixed 2026-12-04, pending its run). Run 20261203-235010-yXQTmr: the browser ended on
+    `FATAL: gpu_data_manager_impl_private.cc:385 GPU process isn't usable` after the GPU process
+    exited 0x80000003 twice. The GPU CHECK (`chrome.dll+0x182879b`) and the renderer's
+    (`+0x404cb3`) are both `CHECK(GlobalMemoryStatusEx(&ms))` (a 0x40-byte MEMORYSTATUSEX,
+    `base::SysInfo::AmountOfPhysicalMemory`). Ours queries `NtCurrentProcess()`
+    (ProcessQuotaLimits, ProcessVmCounters), and the pseudo-handle grants
+    `EPROCESS.GrantedAccess`. `PspCreateThread` zeroed THAT when the new THREAD's access check
+    failed (`Process->GrantedAccess = 0` in the C, a typo for `Thread->`), and a lockdown token
+    (restricting SID = NULL) fails it by design, so a sandboxed child's first thread took away
+    its own process access. Fixed; `deskprobe`'s restricted children now call
+    `GlobalMemoryStatusEx` too. Not yet read: the utility CHECK at `chrome.dll+0x9aef2c` and
+    the renderer's at `+0x1deaf17`; 190 child threads exit 0xFFFF7001.
+    Open beside it: `deskprobe`'s `CreateDesktop` in the services' station is refused by the
+    object manager (`ObOpenObjectByName` -> 0xC0000022, access 0xE0003, with no win32k parse or
+    map failure; run 20261204-002110-C5IUgu), though Chrome's own `CreateAlternateDesktop`
+    succeeds in the same boots. Once, in run 20261203-232830-MGcJrX, it did not: the browser
+    died at start-up on `CHECK(CreateAlternateDesktop(kAlternateWinstation) == SBOX_ALL_OK)`
+    (`chrome.dll+0x3759bbd`). Evidence: `~/vibeos-graviton-artifacts/20261204-chrome-sandbox-runs/`.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

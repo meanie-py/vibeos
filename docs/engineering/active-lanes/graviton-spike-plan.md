@@ -16,7 +16,9 @@
 > commits: summary, payload serial logs, hang CPU state). TEMP diagnostics (`[STARVE]`,
 > `[CTXWAIT]`, RQ5A stamps) stay parked on branch `graviton-diag-ctxwait` @ `a09f763602a`,
 > not for landing. Next, in order:
-> 1. **Sandbox step 12: sandboxed children CHECK in chrome.dll, the GPU process is unusable**
+> 1. **Sandbox step 12: sandboxed children CHECK `GlobalMemoryStatusEx`** (fix landed
+>    2026-12-04: a thread's failed access check zeroed its PROCESS's pseudo-handle access);
+>    read the next Run S, then the utility CHECK and the probe's refused `CreateDesktop`
 >    ([chrome-sandbox-quest.md](../chrome-sandbox-quest.md), step 12; step 11, the alternate
 >    desktop, was fixed 2026-12-04). Steps 4-10 landed 2026-11-28/29 (master `1cb50e1c7e8`; labels and unenforced
 >    mitigations are NOT enforced; ACG and strict handle checks are). Temporary diagnostics
