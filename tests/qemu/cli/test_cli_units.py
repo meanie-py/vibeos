@@ -1775,18 +1775,23 @@ def test_run_summary_json(tmp_path, monkeypatch):
 
 
 def test_a_run_dir_claims_INCOMPLETE_before_the_work_starts():
-    """A killed run must not read as a pass.
+    """A killed run must not read as a pass, and a live one must not read as killed.
 
     Nothing here reaches finalize(), which is the whole point: this is the state a
     SIGKILL leaves behind. Before the marker the dir held a full.log of green stage
     lines and no summary.json at all, and a caller whose exit status was not the
     work's (a pipeline's last stage, a backgrounded shell's `echo`) read that as a
-    pass.
+    pass. The marker then said RUN_INTERRUPTED from the first second, and two sessions
+    relayed live runs as killed; it now says RUNNING and names its owner process.
     """
     run = Run("build", "arm64", ts=1700000000)
     summary = json.loads((run.dir / "summary.json").read_text())
-    assert summary["verdict"] == "INCOMPLETE"
-    assert summary["classification"] == "RUN_INTERRUPTED"
+    assert summary["incomplete"] is True
+    assert summary["verdict"] == "RUNNING"
+    assert summary["classification"] == ""
+    stat = Path(f"/proc/{os.getpid()}/stat").read_text()
+    assert summary["pid_start_ticks"] == int(stat.rsplit(")", 1)[1].split()[19])
+    assert "RUN_INTERRUPTED" in summary["note"], "the note tells a reader how to call it dead"
     assert summary["arch"] == "arm64"
     assert summary["command"] == "build"
     assert summary["pid"] == os.getpid()
