@@ -1515,8 +1515,18 @@ def _unit_stale(state: dict, tu: str) -> bool:
     re-run buys only the changed bodies; the rest replay from the bank for $0. A unit with
     no recorded hash counts as changed (its replay is free)."""
     if not state.get("cppapp") or tu not in state.get("header_tus", {}):
-        return False
+        # A plain C TU whose text changed since it was last translated (an upstream sync:
+        # storport's 0375a3de742 rewrote 33 functions across eight TUs, and translate skipped
+        # all eight as done). Only a TU with a recorded hash can be judged; an older port
+        # has none, so name its TUs once with `--revisit`.
+        recorded = state.get("c_hash", {}).get(tu)
+        return recorded is not None and recorded != _c_hash(tu)
     return state.get("unit_hash", {}).get(tu) != _unit_hash(tu)
+
+
+def _c_hash(tu: str) -> str:
+    path = REPO / tu
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16] if path.is_file() else ""
 
 
 def _cppapp_assemble_all(state: dict) -> list[str]:
@@ -2469,6 +2479,10 @@ def stage_translate(
             cmd += ["--rebuy-fn", *mine]
             if "--reassemble" not in cmd:
                 cmd.append("--reassemble")
+        if Path(tu).name in (revisit or []) and "--reassemble" not in cmd:
+            # Named for a revisit (its C changed upstream): translate's shipping-module guard
+            # asks for exactly this consent. Unchanged bodies replay for $0.
+            cmd.append("--reassemble")
         t0 = time.time()
         proc = subprocess.run(
             cmd, cwd=REPO / "tools" / "rustconv", capture_output=True, text=True, env=env
@@ -2522,6 +2536,8 @@ def stage_translate(
             )
             cost += _run_cost(proc.stdout + proc.stderr)
         spent += cost
+        if not (dry_run or replay_only) and proc.returncode == 0 and not state.get("cppapp"):
+            state.setdefault("c_hash", {})[tu] = _c_hash(tu)
         if tu in vias and state.get("cppapp") and not (dry_run or replay_only):
             if proc.returncode == 0:
                 state.setdefault("unit_hash", {})[tu] = _unit_hash(tu)
@@ -9768,7 +9784,11 @@ def _main(args) -> int:
                 print(f"translate: macros expanded in the C for {', '.join(on)}")
             spent, ran = stage_translate(
                 args.stem,
-                revisit=(args.only or None) if args.expand_macros else None,
+                revisit=[
+                    *(args.revisit or []),
+                    *((args.only or []) if args.expand_macros else []),
+                ]
+                or None,
                 model=args.model,
                 cost_cap=args.cost_cap,
                 only=args.only or [],
@@ -10032,6 +10052,16 @@ def add_parser(sub) -> None:
         default=[],
         metavar="NAME",
         help="accepted bodies to buy again (passed to translate --rebuy-fn); revisits their TUs",
+    )
+    q.add_argument(
+        "--revisit",
+        action="extend",
+        nargs="*",
+        default=[],
+        metavar="TU",
+        help="TU file names that already have output but whose C changed (an upstream sync): "
+        "unchanged bodies replay from the bank for $0, changed ones are bought. Needed once "
+        "per older port; after that the recorded C hash finds changed TUs itself",
     )
     q.add_argument(
         "--no-c2rust",

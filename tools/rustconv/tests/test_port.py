@@ -2527,3 +2527,18 @@ def test_dprint1_with_a_shared_format_is_settled_by_the_enclosing_function(tmp_p
     assert port._dprint1_as_c_macro({"tus": ["saxreader.c"]}) == 2
     out = rs.read_text()
     assert out.count("TRACE!(") == 1 and out.count("FIXME!(") == 1 and out.count("DPRINT1!(") == 1
+
+
+def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
+    # storport's upstream sync rewrote 33 functions across eight TUs that already had output;
+    # only cppapp units were ever judged stale, so translate skipped all eight as done.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    tu = "drivers/x/a.c"
+    (tmp_path / "drivers" / "x").mkdir(parents=True)
+    (tmp_path / tu).write_text("int f(void) { return 1; }\n")
+    state: dict = {}
+    assert not port._unit_stale(state, tu)  # no recorded hash: an older port, use --revisit
+    state["c_hash"] = {tu: port._c_hash(tu)}
+    assert not port._unit_stale(state, tu)
+    (tmp_path / tu).write_text("int f(void) { return 2; }\n")
+    assert port._unit_stale(state, tu)
