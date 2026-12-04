@@ -79,9 +79,14 @@ fn write_refusal_preserves_every_arch_and_override_is_explicit() {
     }
     // The library entry point used by Cargo-cell refresh has the same guard.
     assert!(m::write_plan(&root, &["amd64".into()]).is_err());
+    // --check must not call the manifest "stale" and print the --write that just refused:
+    // the build cannot judge it (exit 2), and the line names the fix that works.
     let check = invoke(&root, &["--check"]);
-    assert_eq!(check.status.code(), Some(1));
-    assert!(!String::from_utf8_lossy(&check.stderr).contains("--allow-drop"));
+    assert_eq!(check.status.code(), Some(2));
+    let said = String::from_utf8_lossy(&check.stderr);
+    assert!(said.contains("boot/media/amd64.json: cannot judge: build-amd64 carries nothing under reactos/syswow64"), "{said}");
+    assert!(said.contains("./vibeos-cli build --arch amd64"), "{said}");
+    assert!(!said.contains("amd64.json: stale"), "{said}");
     for (path, bytes) in &originals {
         assert_eq!(&fs::read(path).unwrap(), bytes);
     }

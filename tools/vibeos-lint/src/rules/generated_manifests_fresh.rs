@@ -13,8 +13,11 @@ pub struct GeneratedManifestsFresh;
 const KINDS: &[&str] = &["cell-manifest", "media-manifest"];
 const ARCHES: &[&str] = &["i386", "amd64", "arm64"];
 
-/// One `--check` run: Ok(stale lines) on exit 0/1, Err on anything else (a tool failure
-/// must never read as "fresh").
+/// One `--check` run: Ok(findings) on exit 0/1/2, Err on anything else (a tool failure
+/// must never read as "fresh"). Exit 2 is "cannot judge": the build lacks a stage the
+/// committed manifest fills. It is a finding, not a skip. The gate runs this after fresh
+/// cold builds, where a missing stage is itself the regression, and nothing else catches
+/// it there: the WoW64 ladder SKIPS when the guests are built but not staged.
 fn check(root: &std::path::Path, kind: &str, arch: &str) -> Result<Vec<String>, String> {
     let out = Command::new("bash")
         .arg(root.join("tools/build-infra"))
@@ -28,9 +31,15 @@ fn check(root: &std::path::Path, kind: &str, arch: &str) -> Result<Vec<String>, 
         .filter(|l| l.ends_with(&format!("(tools/build-infra {kind} --write)")))
         .map(str::to_owned)
         .collect::<Vec<_>>();
+    let unjudged = stderr
+        .lines()
+        .filter(|l| l.contains(": cannot judge: "))
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
     match out.status.code() {
         Some(0) if stale.is_empty() => Ok(vec![]),
         Some(1) if !stale.is_empty() => Ok(stale),
+        Some(2) if !unjudged.is_empty() => Ok(unjudged.into_iter().chain(stale).collect()),
         _ => Err(format!(
             "tools/build-infra {kind} --check --arch {arch} exited {}: {stderr}",
             out.status

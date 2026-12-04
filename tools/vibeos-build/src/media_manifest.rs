@@ -652,12 +652,36 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
         .collect())
 }
 
-fn plan(root: &Path, arches: &[String], guard_drop: bool) -> Result<BTreeMap<PathBuf, String>> {
+/// Why a manifest cannot be judged against this build dir, as a `--check` line.
+pub type Unjudged = String;
+
+fn plan(
+    root: &Path,
+    arches: &[String],
+    guard_drop: bool,
+    unjudged: Option<&mut Vec<Unjudged>>,
+) -> Result<BTreeMap<PathBuf, String>> {
     let mut out = BTreeMap::new();
+    let mut unjudged = unjudged;
     for a in arches {
         let path = manifest_path(a, root);
         let want = committed(&derive(a, root)?, a)?;
-        if guard_drop && path.exists() {
+        if let Some(list) = unjudged.as_deref_mut() {
+            // --check: a build without a stage the committed manifest fills says nothing
+            // about the manifest, so comparing would print "stale" plus a --write fix that
+            // the guard below refuses. Say what is really wrong.
+            if path.exists() {
+                let gone = vanished_dirs(&load(a, root)?, &want)?;
+                if !gone.is_empty() {
+                    list.push(format!(
+                        "{}: cannot judge: build-{a} carries nothing under {}, which the committed manifest fills (fix: ./vibeos-cli build --arch {a}; or tools/build-infra media-manifest --write --allow-drop --arch {a} if the stage was removed)",
+                        path.strip_prefix(root).unwrap_or(&path).display(),
+                        gone.join(", ")
+                    ));
+                    continue;
+                }
+            }
+        } else if guard_drop && path.exists() {
             let gone = vanished_dirs(&load(a, root)?, &want)?;
             if !gone.is_empty() {
                 return Err(Error::new(format!(
@@ -671,9 +695,14 @@ fn plan(root: &Path, arches: &[String], guard_drop: bool) -> Result<BTreeMap<Pat
     Ok(out)
 }
 
-/// Derive comparison bytes without applying the write-only stage-loss guard.
-pub fn check_plan(root: &Path, arches: &[String]) -> Result<BTreeMap<PathBuf, String>> {
-    plan(root, arches, false)
+/// Derive comparison bytes. A manifest whose stage the build lacks is not compared: its
+/// reason goes to `unjudged` (the --check exit is then 2, never a false "stale").
+pub fn check_plan(
+    root: &Path,
+    arches: &[String],
+    unjudged: &mut Vec<Unjudged>,
+) -> Result<BTreeMap<PathBuf, String>> {
+    plan(root, arches, false, Some(unjudged))
 }
 
 /// Native callers, including Cargo-cell refresh, preserve populated staged sets.
@@ -687,7 +716,7 @@ pub fn write_plan_with_options(
     arches: &[String],
     allow_drop: bool,
 ) -> Result<BTreeMap<PathBuf, String>> {
-    plan(root, arches, !allow_drop)
+    plan(root, arches, !allow_drop, None)
 }
 
 #[cfg(test)]
