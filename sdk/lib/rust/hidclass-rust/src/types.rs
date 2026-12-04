@@ -163,9 +163,20 @@ pub struct HIDCLASS_PDO_DEVICE_EXTENSION {
     pub CollectionNumber: ULONG,
     /// PDO index, 0-based: the instance id (upstream 5b5e4bda967)
     pub InstanceID: ULONG,
+    /// keyboard or mouse: kbdclass/mouclass own it, so no raw open and no HID interface
+    /// (upstream 60596996795)
+    pub IsKeyboardOrMouse: BOOLEAN,
     pub DeviceInterface: UNICODE_STRING,
     pub FDODeviceObject: PDEVICE_OBJECT,
     pub FDODeviceExtension: PHIDCLASS_FDO_EXTENSION,
+    /// opening counters (upstream 6712c70f34d), guarded by OpenLock
+    pub OpenCount: ULONG,
+    pub OpenReadCount: ULONG,
+    pub OpenWriteCount: ULONG,
+    pub BlockOpenCount: ULONG,
+    pub BlockReadCount: ULONG,
+    pub BlockWriteCount: ULONG,
+    pub OpenLock: KSPIN_LOCK,
 }
 pub type PHIDCLASS_PDO_DEVICE_EXTENSION = *mut HIDCLASS_PDO_DEVICE_EXTENSION;
 
@@ -180,6 +191,9 @@ pub struct HIDCLASS_FILEOP_CONTEXT {
     pub IrpCompletedListHead: LIST_ENTRY,
     pub StopInProgress: BOOLEAN,
     pub IrpReadComplete: KEVENT,
+    /// the open's access rights (upstream 6712c70f34d)
+    pub DesiredAccess: ULONG,
+    pub ShareAccess: ULONG,
 }
 pub type PHIDCLASS_FILEOP_CONTEXT = *mut HIDCLASS_FILEOP_CONTEXT;
 

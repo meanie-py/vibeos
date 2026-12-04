@@ -502,6 +502,8 @@ pub unsafe extern "system" fn HidClassPDO_PnP(DeviceObject: PDEVICE_OBJECT, Irp:
                 (*caps).set_Removable(FALSE as ULONG);
                 (*caps).set_SilentInstall(TRUE as ULONG);
                 (*caps).set_SurpriseRemovalOK(TRUE as ULONG);
+                // upstream 60596996795: kbdclass/mouclass own keyboards and mice
+                (*caps).set_RawDeviceOK(((*PDODeviceExtension).IsKeyboardOrMouse == 0) as ULONG);
 
                 Status = STATUS_SUCCESS;
             }
@@ -563,19 +565,23 @@ pub unsafe extern "system" fn HidClassPDO_PnP(DeviceObject: PDEVICE_OBJECT, Irp:
             // FIXME: support polled devices
             // ASSERT(DevicesArePolled == FALSE);
 
-            // now register the device interface
-            Status = IoRegisterDeviceInterface(
-                (*PDODeviceExtension).Common.HidDeviceExtension.PhysicalDeviceObject,
-                &GUID_DEVINTERFACE_HID,
-                null_mut(),
-                &mut (*PDODeviceExtension).DeviceInterface,
-            );
-            if nt_success(Status) {
-                // enable device interface
-                Status = IoSetDeviceInterfaceState(
+            // Upstream 60596996795: a keyboard or mouse publishes no HID interface, since
+            // kbdclass/mouclass own it and win32k opens it through them.
+            if (*PDODeviceExtension).IsKeyboardOrMouse == 0 {
+                // now register the device interface
+                Status = IoRegisterDeviceInterface(
+                    (*PDODeviceExtension).Common.HidDeviceExtension.PhysicalDeviceObject,
+                    &GUID_DEVINTERFACE_HID,
+                    null_mut(),
                     &mut (*PDODeviceExtension).DeviceInterface,
-                    TRUE,
                 );
+                if nt_success(Status) {
+                    // enable device interface
+                    Status = IoSetDeviceInterfaceState(
+                        &mut (*PDODeviceExtension).DeviceInterface,
+                        TRUE,
+                    );
+                }
             }
 
             // done
@@ -759,6 +765,16 @@ pub unsafe fn HidClassPDO_CreatePDO(
             .add(Index as usize))
         .CollectionNumber as ULONG;
         (*PDODeviceExtension).InstanceID = Index as ULONG;
+        ntkrnl_sys::inline::ke::KeInitializeSpinLock(&mut (*PDODeviceExtension).OpenLock as *mut _ as *mut _);
+        {
+            let Coll = (*FDODeviceExtension).Common.DeviceDescription.CollectionDesc.add(Index as usize);
+            let u = (*Coll).Usage;
+            (*PDODeviceExtension).IsKeyboardOrMouse = ((*Coll).UsagePage == HID_USAGE_PAGE_GENERIC
+                && (u == HID_USAGE_GENERIC_POINTER
+                    || u == HID_USAGE_GENERIC_MOUSE
+                    || u == HID_USAGE_GENERIC_KEYBOARD
+                    || u == HID_USAGE_GENERIC_KEYPAD)) as ntkrnl_sys::base::BOOLEAN;
+        }
 
         // copy device data
         RtlCopyMemory(

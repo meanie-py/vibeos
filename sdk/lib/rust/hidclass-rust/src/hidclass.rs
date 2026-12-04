@@ -3,6 +3,7 @@
 //               completion + the HidClass_BuildIrp/GetIrp helpers.
 // Faithful translation of drivers/hid/hidclass/hidclass.c.
 
+use ntkrnl_sys::constants::STATUS_SHARING_VIOLATION;
 use core::mem::{size_of, transmute};
 use core::ptr::null_mut;
 
@@ -264,6 +265,22 @@ unsafe extern "system" fn HidClass_Create(DeviceObject: PDEVICE_OBJECT, Irp: *mu
     InitializeListHead(&mut (*Context).ReadPendingIrpListHead);
     InitializeListHead(&mut (*Context).IrpCompletedListHead);
     KeInitializeEvent(&mut (*Context).IrpReadComplete, NotificationEvent, FALSE);
+    let Security = (*IoStack).Parameters.Create.SecurityContext;
+    (*Context).DesiredAccess = if Security.is_null() { 0 } else { (*Security).DesiredAccess };
+    (*Context).ShareAccess = (*IoStack).Parameters.Create.ShareAccess as ULONG;
+
+    // Upstream 6712c70f34d: refuse an open the existing ones do not share with, so win32k
+    // cannot open a keyboard kbdclass already owns. Two divergences: the C tests the NEW
+    // open's share mask against the read/write blocks where it means its DesiredAccess (a
+    // block counts opens that refused to share read; what conflicts is a new READER), and
+    // it checks and counts unlocked, so two racing creates could both pass; here both are
+    // one step under the PDO's OpenLock.
+    if !open_counts_acquire(PDODeviceExtension, (*Context).DesiredAccess, (*Context).ShareAccess) {
+        ExFreePoolWithTag(Context as PVOID, HIDCLASS_TAG);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SHARING_VIOLATION;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return STATUS_SHARING_VIOLATION;
+    }
 
     // store context
     // ASSERT(IoStack->FileObject);
@@ -273,6 +290,42 @@ unsafe extern "system" fn HidClass_Create(DeviceObject: PDEVICE_OBJECT, Irp: *mu
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
     STATUS_SUCCESS
+}
+
+/// The share check and the counting of one open, atomically. False is a sharing violation.
+unsafe fn open_counts_acquire(Pdo: PHIDCLASS_PDO_DEVICE_EXTENSION, Desired: ULONG, Share: ULONG) -> bool {
+    use ntkrnl_sys::constants::{FILE_READ_DATA, FILE_WRITE_DATA, FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let mut OldLevel: KIRQL = 0;
+    KeAcquireSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, &mut OldLevel);
+    let conflict = (*Pdo).BlockOpenCount != 0
+        || ((*Pdo).OpenCount != 0 && Share == 0)
+        || ((*Pdo).BlockReadCount != 0 && Desired & FILE_READ_DATA != 0)
+        || ((*Pdo).BlockWriteCount != 0 && Desired & FILE_WRITE_DATA != 0)
+        || ((*Pdo).OpenReadCount != 0 && Share & FILE_SHARE_READ == 0)
+        || ((*Pdo).OpenWriteCount != 0 && Share & FILE_SHARE_WRITE == 0);
+    if !conflict {
+        (*Pdo).OpenCount += 1;
+        if Share == 0 { (*Pdo).BlockOpenCount += 1; }
+        if Share & FILE_SHARE_READ == 0 { (*Pdo).BlockReadCount += 1; }
+        if Share & FILE_SHARE_WRITE == 0 { (*Pdo).BlockWriteCount += 1; }
+        if Desired & FILE_READ_DATA != 0 { (*Pdo).OpenReadCount += 1; }
+        if Desired & FILE_WRITE_DATA != 0 { (*Pdo).OpenWriteCount += 1; }
+    }
+    KeReleaseSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, OldLevel);
+    !conflict
+}
+
+unsafe fn open_counts_release(Pdo: PHIDCLASS_PDO_DEVICE_EXTENSION, Desired: ULONG, Share: ULONG) {
+    use ntkrnl_sys::constants::{FILE_READ_DATA, FILE_WRITE_DATA, FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let mut OldLevel: KIRQL = 0;
+    KeAcquireSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, &mut OldLevel);
+    (*Pdo).OpenCount -= 1;
+    if Share == 0 { (*Pdo).BlockOpenCount -= 1; }
+    if Share & FILE_SHARE_READ == 0 { (*Pdo).BlockReadCount -= 1; }
+    if Share & FILE_SHARE_WRITE == 0 { (*Pdo).BlockWriteCount -= 1; }
+    if Desired & FILE_READ_DATA != 0 { (*Pdo).OpenReadCount -= 1; }
+    if Desired & FILE_WRITE_DATA != 0 { (*Pdo).OpenWriteCount -= 1; }
+    KeReleaseSpinLock(&mut (*Pdo).OpenLock as *mut _ as *mut _, OldLevel);
 }
 
 // ===========================================================================
@@ -310,6 +363,13 @@ unsafe extern "system" fn HidClass_Close(DeviceObject: PDEVICE_OBJECT, Irp: *mut
 
     // signal stop
     (*IrpContext).StopInProgress = TRUE;
+
+    // decrease open counts (upstream 6712c70f34d)
+    open_counts_release(
+        (*IrpContext).DeviceExtension,
+        (*IrpContext).DesiredAccess,
+        (*IrpContext).ShareAccess,
+    );
 
     // release lock
     KeReleaseSpinLock(&mut (*IrpContext).Lock as *mut _ as *mut _, OldLevel);
