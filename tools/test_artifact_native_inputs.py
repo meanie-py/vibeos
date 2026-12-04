@@ -109,7 +109,11 @@ def test_pinned_staticlib_defers_dylib_but_requires_static_archive(tmp_path, tar
         for key, value in os.environ.items()
         if key.startswith("VIBEOS_") and key != "VIBEOS_HOST_JOB_HELD"
     )
-    cases = []
+    # The three compiles are admitted CONCURRENTLY. Each waits for a fleet compile slot,
+    # and under a loaded gate a ticket ages in after about two minutes: queued back to
+    # back, three of them outlived the 300s pytest timeout on a host where every compile
+    # takes well under a second.
+    pending = []
     for kind in ("default", "dylib", "static"):
         root = tmp_path / kind
         root.mkdir()
@@ -150,9 +154,19 @@ def test_pinned_staticlib_defers_dylib_but_requires_static_archive(tmp_path, tar
             "-o",
             str(archive),
         ]
-        result = subprocess.run(
-            command, cwd=root, env=environment, capture_output=True, text=True, check=False
+        process = subprocess.Popen(
+            command,
+            cwd=root,
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
+        pending.append((kind, command, archive, process))
+    cases = []
+    for kind, command, archive, process in pending:
+        stdout, stderr = process.communicate()
+        result = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
         case = {
             "target": target,
             "kind": kind,

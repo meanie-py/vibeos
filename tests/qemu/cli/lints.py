@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from tools import build_infra_compat
@@ -129,6 +130,25 @@ def _lint_stage(
     )
 
 
+def _ruff_bin() -> str | None:
+    """ruff from the venv beside this interpreter (check-tooling's), or None."""
+    ruff = Path(sys.executable).parent / "ruff"
+    return str(ruff) if ruff.is_file() else None
+
+
+def _ruff_cmd(repo: Path) -> list[str]:
+    """The ruff stage's command for the legacy path; the native plugin (vibeos-lint
+    `ruff`) derives the same roots from tooling_checks.json and runs it in the gate."""
+    ruff = _ruff_bin()
+    plan_file = repo / "tools/vibeos-test/src/tooling_checks.json"
+    if ruff is None or not plan_file.is_file():
+        # No ruff, or no roots to lint, is coverage lost, not "nothing to do": fail loud.
+        return ["MISSING"]
+    plan = json.loads(plan_file.read_text())
+    tools = sorted(str(p.relative_to(repo)) for p in (repo / "tools").glob("*.py"))
+    return [ruff, "check", "--quiet", "--output-format=concise", *plan["_RUFF_ROOTS"], *tools]
+
+
 def source_lint_specs(repo: Path) -> list[tuple]:
     """(name, cmd, findings_from) for every source lint. Single source of truth
     shared by run_source_lints and write_baselines."""
@@ -153,6 +173,12 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             "stdout",
         ),
         ("py-syntax", [py, "-m", "compileall", "-q", "tests/qemu", "tools"], "both"),
+        # ruff here as well as in check-tooling, so a lint error in OUR python is caught
+        # by the check every lane runs before a merge request rather than at the
+        # integrator's gate. The same roots check-tooling uses (tools/vibeos-test's
+        # tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
+        # = strict: check-tooling keeps master clean.
+        ("ruff", _ruff_cmd(repo), "stdout"),
     ]
     # verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
     # (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
@@ -211,6 +237,19 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             if cgn.is_file()
             else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
             "stdout",
+        )
+    )
+    # The committed cell and boot-media manifests are derived from build-<arch>, and a local
+    # build never reads them, so a conversion committed without them gates green (the CRT
+    # five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
+    bi = repo / "tools" / "build-infra"
+    specs.append(
+        (
+            "generated_manifests_fresh",
+            ["bash", str(bi), "cell-manifest", "--check"]
+            if bi.is_file()
+            else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
+            "stderr",
         )
     )
     # Cargo supremacy: each PE module cmake still links. The baseline is the remainder, so
@@ -1857,6 +1896,22 @@ def _newer_count(why: str) -> str:
     return m.group(1) if m else "some"
 
 
+#: How long check waits for a running build to regenerate a stale build dir it owns. A
+#: build regenerates before any compile edge, so this covers its admission wait plus cmake.
+OWNER_REGEN_WAIT_S = float(os.environ.get("VIBEOS_CHECK_REGEN_WAIT", "300"))
+_REGEN_POLL_S = 2.0
+
+
+def _await_owner_regeneration(repo: Path, build: Path) -> str | None:
+    """Poll `build` (without its lock) until it is fresh; why it is still stale on timeout."""
+    deadline = time.monotonic() + OWNER_REGEN_WAIT_S
+    while True:
+        why = _configure_stale(repo, build)
+        if why is None or time.monotonic() >= deadline:
+            return why
+        time.sleep(_REGEN_POLL_S)
+
+
 def refresh_stale_configures(run: Run, repo: Path) -> bool:
     """Regenerate any of this tree's build.ninja that predates its cmake inputs, before a
     scanner reads it. False when one could not be refreshed.
@@ -1867,9 +1922,13 @@ def refresh_stale_configures(run: Run, repo: Path) -> bool:
     fix was a command every lane had to remember. That is the same regeneration any build
     runs first, so check runs it now -- once per dir, named in its own stage.
 
-    Never against a build: the dir's lock is tried WITHOUT waiting. A build that holds it is
-    reconfiguring that dir itself (the gate's early scanners run beside its builds), so the
-    dir is left to it."""
+    Never against a build: the dir's lock is tried WITHOUT waiting. A build that holds it
+    regenerates that dir itself, first thing (the gate's early scanners run beside its
+    builds), so check waits for THAT regeneration, bounded, instead of running its own. It
+    used to record the skip as `ok` and go on, and then every scanner that reads the dir
+    refused the same stale configure and the run still ended SCANNER_ERROR, under a stage
+    that said all was well. When the owner has not regenerated it in time, that dir's stage
+    fails with the reason, once."""
     ok = True
     for manifest in sorted(repo.glob("build-*/build.ninja")):
         build = manifest.parent
@@ -1877,8 +1936,23 @@ def refresh_stale_configures(run: Run, repo: Path) -> bool:
             continue
         fd = hostlock.acquire_build_dir(build, timeout=0, arch=build.name[len("build-") :])
         if fd is None:
+            name = f"reconfigure:{build.name}"
+            why = _await_owner_regeneration(repo, build)
+            if why is None:
+                run.add(Stage(name, status="ok", detail="regenerated by the build that owns it"))
+                continue
+            ok = False
             run.add(
-                Stage(f"reconfigure:{build.name}", status="ok", detail="a build owns it; skipped")
+                Stage(
+                    name,
+                    status="fail",
+                    detail=(
+                        f"a running build owns {build.name} and had not regenerated it after "
+                        f"{OWNER_REGEN_WAIT_S:g}s; every scanner reading it would refuse. "
+                        "Re-run check once that build is past its configure."
+                    ),
+                    salient=[why],
+                )
             )
             continue
         try:

@@ -26,6 +26,8 @@
 /// the bytes.
 pub type SSDTEntry = *const ();
 
+pub const MAIN_SYSCALL_COUNT: usize = 303;
+
 extern "system" {
     pub fn NtAcceptConnectPort(_: usize, _: usize, _: usize, _: usize, _: usize, _: usize);
     pub fn NtAccessCheck(_: usize, _: usize, _: usize, _: usize, _: usize, _: usize, _: usize, _: usize);
@@ -335,7 +337,7 @@ extern "system" {
 // `static mut` (not `static`) so consumers can `addr_of_mut!` to match
 // the original C `ULONG_PTR MainSSDT[]` declaration.
 #[no_mangle]
-pub static mut MainSSDT: [SSDTEntry; 303] = [
+pub static mut MainSSDT: [SSDTEntry; MAIN_SYSCALL_COUNT] = [
     NtAcceptConnectPort as SSDTEntry,
     NtAccessCheck as SSDTEntry,
     NtAccessCheckAndAuditAlarm as SSDTEntry,
@@ -644,7 +646,7 @@ pub static mut MainSSDT: [SSDTEntry; 303] = [
 // `argcount * sizeof(void*)` per entry — pointer size differs per arch
 // so the multiplier is computed at const-eval time.
 #[no_mangle]
-pub static mut MainSSPT: [u8; 303] = [
+pub static mut MainSSPT: [u8; MAIN_SYSCALL_COUNT] = [
     (6 * core::mem::size_of::<usize>()) as u8,
     (8 * core::mem::size_of::<usize>()) as u8,
     (11 * core::mem::size_of::<usize>()) as u8,
@@ -951,4 +953,4 @@ pub static mut MainSSPT: [u8; 303] = [
 ];
 
 #[no_mangle]
-pub static mut MainNumberOfSysCalls: u32 = 303;
+pub static mut MainNumberOfSysCalls: u32 = MAIN_SYSCALL_COUNT as u32;

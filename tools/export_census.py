@@ -81,16 +81,16 @@ MODULES = {
         # rather than misfiled as some other archive.
         "own_c": "libmsvcrt_static.a",
         "rust": "libmsvcrt_crt_cargo.a",
-        # spec2def generates this object (Rust since 2026-10-06) and puts NOTHING but
-        # stub bodies in it. An export backed by it is a stub whatever its spec line
-        # says — msvcrt's `_cprintf_p`
-        # family reaches it through `@ stub _cprintf_p(str)`, whose argument list makes
-        # the directive scan below see a normal entry.
+        # spec2def generates this object and puts NOTHING but stub bodies in it. An export
+        # backed by it is a stub whatever its spec line says — msvcrt's `_cprintf_p` family
+        # reaches it through `@ stub _cprintf_p(str)`, whose argument list makes the
+        # directive scan below see a normal entry. The cmake link named it
+        # `msvcrt_stubs.rs.obj`; the cargo cell compiles `<hash>-module_stubs.o`.
         "stubs_obj": "msvcrt_stubs.rs.obj",
     },
 }
-# The i386-only legacy CRTs link the same archive (msvcrt_rust_cohab.cmake); their own
-# behaviour is in it too, under CRTDLL_/MSVCRT20_ names their specs map.
+# The i386-only legacy CRTs are cargo cells over the same body crate; their own behaviour
+# is in it too, under CRTDLL_/MSVCRT20_ names their specs map.
 for _legacy in ("msvcrt20", "msvcrt40", "crtdll"):
     MODULES[_legacy] = {
         **MODULES["msvcrt"],
@@ -213,6 +213,30 @@ def defined_in(nm: Path, path: Path) -> dict[str, str]:
     return out
 
 
+def _cell_inputs(build: Path, mod: dict) -> tuple[list[Path], Path] | None:
+    """`(inputs, OUT_DIR)` of a cargo-cell link, from the depfile beside the PE; None if cmake.
+
+    A cell (add_cargo_module) has no ninja link statement to read: reactos-link links it
+    inside the cell crate's build script and writes `<pe>.d` naming every input it read,
+    under the canonical /tmp/vibeos path. The import libraries it generated are not
+    inputs it tracks, so they are read from the OUT_DIR's implib-gen/.
+    """
+    dep = build / (mod["dll"] + ".d")
+    if not dep.is_file():
+        return None
+    inputs: list[Path] = []
+    out_dir = None
+    for tok in dep.read_text(errors="replace").split():
+        tok = tok.rstrip(":")
+        p = ROOT / tok[len("/tmp/vibeos/") :] if tok.startswith("/tmp/vibeos/") else Path(tok)
+        if tok.endswith("/out/spec-gen/module_stubs.c"):
+            out_dir = p.parent.parent
+        inputs.append(p)
+    if out_dir is None:
+        sys.exit(f"export_census: {dep} names no spec-gen/module_stubs.c — not a cell depfile")
+    return inputs, out_dir
+
+
 def _dll_block(build: Path, mod: dict) -> str:
     ninja = build / "build.ninja"
     if not ninja.is_file():
@@ -224,6 +248,23 @@ def _dll_block(build: Path, mod: dict) -> str:
     return text[at : text.find("\nbuild ", at + 1)]
 
 
+def cell_stub_objects(out_dir: Path) -> list[Path]:
+    """The spec2def stubs object(s) a cargo cell compiled into `out_dir` (its OUT_DIR).
+
+    Two layouts, both live: reactos-link's native-object path writes `native-<hash>.o`
+    beside a `native-<hash>.d` naming the source (the hash is of the path, so the NAME says
+    nothing; the depfile does), and the older path wrote `objs/<hash>-module_stubs.o`. A
+    tree built before the switch keeps the old file, which is how a checker that knew only
+    `objs/` passed on a warm lane tree and failed batch 249's clean gate build.
+    """
+    found = list((out_dir / "objs").glob("*-module_stubs.o"))
+    for dep in out_dir.glob("native-*.d"):
+        obj = dep.with_suffix(".o")
+        if obj.is_file() and "/spec-gen/module_stubs.c" in dep.read_text(errors="replace"):
+            found.append(obj)
+    return sorted(found)
+
+
 def module_objects(build: Path, mod: dict) -> list[Path]:
     """The objects linked DIRECTLY into the DLL: the build statement's explicit inputs.
 
@@ -231,6 +272,9 @@ def module_objects(build: Path, mod: dict) -> list[Path]:
     there, and the glob counted msvcrt's five retired `rust_*_shim.c.obj` as live providers
     of 113 exports for weeks after the shims became va_entry! thunks in the Rust archive.
     """
+    cell = _cell_inputs(build, mod)
+    if cell is not None:
+        return cell_stub_objects(cell[1])
     statement = _dll_block(build, mod).split("\n", 1)[0]
     explicit = statement.split(":", 1)[1].split("|", 1)[0].split()[1:]  # [0] is the rule
     return [build / t for t in explicit if t.endswith(".obj")]
@@ -245,6 +289,16 @@ def link_inputs(build: Path, mod: dict) -> tuple[list[Path], list[Path]]:
     matters too: msvcrt's `memmove` comes from a compiler-rt builtins archive that appears
     only there, so a tool reading LINK_LIBRARIES alone reports it as backed by nothing.
     """
+    cell = _cell_inputs(build, mod)
+    if cell is not None:
+        # The cell whole-archives its body crate (`link_order`'s `body`); everything else
+        # it links is lazy: the other archives it read, then the import libraries.
+        inputs, out_dir = cell
+        archives = [p for p in inputs if p.suffix == ".a" and p.is_file()]
+        whole = [p for p in archives if p.name == mod["rust"]]
+        lazy = [p for p in archives if p.name != mod["rust"]]
+        lazy += sorted((out_dir / "implib-gen").glob("*.a"))
+        return whole, lazy
     block = _dll_block(build, mod)
     whole, lazy, in_whole = [], [], False
     for var in ("LINK_LIBRARIES", "LINK_FLAGS"):
@@ -302,6 +356,8 @@ def census(module: str, arch: str) -> dict:
     # so they precede everything; --whole-archive members precede every lazy archive.
     providers: list[tuple[str, dict[str, str]]] = []
     mod_objs: dict[str, str] = {}
+    # A cell's only module objects ARE its spec2def stubs, whatever the file is called.
+    cell_stubs = {o.name for o in module_objects(build, mod)} if _cell_inputs(build, mod) else set()
     for obj in module_objects(build, mod):
         for sym, _member in defined_in(nm, obj).items():
             mod_objs.setdefault(sym, obj.name)
@@ -325,9 +381,8 @@ def census(module: str, arch: str) -> dict:
             elif who == mod["own_c"]:
                 label = f"C: {table[hit]}"
             elif who == "module-obj":
-                label = (
-                    "stub" if table[hit] == mod.get("stubs_obj") else f"module-obj: {table[hit]}"
-                )
+                stubs = table[hit] == mod.get("stubs_obj") or table[hit] in cell_stubs
+                label = "stub" if stubs else f"module-obj: {table[hit]}"
             else:
                 label = f"archive: {who}"
             buckets[label].append((name, table[hit]))

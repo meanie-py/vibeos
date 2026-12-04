@@ -1,10 +1,14 @@
 """Exercise native build commands and their refusal/write boundaries."""
 
 import json
+import os
 import subprocess
+import types
 from pathlib import Path
 
 import pytest
+
+from tools import build_infra_compat as bridge
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -177,3 +181,49 @@ def test_native_broker_bootstrap_keeps_compiler_output_out_of_json_protocol(tmp_
     produced = Path(native.call("build_policy_ensure_host_jobs", {"repo": tmp_path}))
     assert produced == tmp_path / ".cache/host-jobs/host-jobs"
     assert produced.read_text() == "#!/bin/sh\nexit 0\n"
+
+
+class _CountingSession:
+    """A DedicatedSession transport stand-in: counts source signatures, and answers a
+    native operation that makes `callbacks` clock callbacks before replying."""
+
+    def __init__(self, callbacks, edit_after=None):
+        self.owner = os.getpid()
+        self.signature = "v1"
+        self.signatures = 0
+        self.callbacks, self.edit_after, self.sent = callbacks, edit_after, 0
+        self.process = types.SimpleNamespace(stdin=None)
+
+    def source_signature(self):
+        self.signatures += 1
+        return "v2" if self.edit_after is not None and self.sent > self.edit_after else "v1"
+
+    def check_fresh(self):
+        if self.signature != self.source_signature():
+            raise bridge.NativeError("native build sources changed during artifact request")
+
+    def request(self, payload, *, fence=True):
+        self.sent += 1
+        if fence:
+            self.check_fresh()
+        if self.sent <= self.callbacks:
+            return json.dumps({"callback": {"kind": "clock", "arguments": {}}})
+        return json.dumps({"ok": self.sent})
+
+    def close(self):
+        pass
+
+
+def test_a_chatty_callback_exchange_is_fenced_once_not_per_callback():
+    session = _CountingSession(callbacks=5000)
+    connection = bridge.DedicatedSession("--x", session_factory=lambda *_a, **_k: session)
+    assert connection.call("op", {}, {"clock": lambda _a: 1.0}) == 5001
+    # one fence when the call starts, one when it completes; none per callback
+    assert session.signatures == 2
+
+
+def test_an_edit_during_a_callback_exchange_still_refuses_the_reply():
+    session = _CountingSession(callbacks=50, edit_after=10)
+    connection = bridge.DedicatedSession("--x", session_factory=lambda *_a, **_k: session)
+    with pytest.raises(bridge.NativeError, match="sources changed during artifact request"):
+        connection.call("op", {}, {"clock": lambda _a: 1.0})

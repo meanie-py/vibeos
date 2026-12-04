@@ -195,7 +195,9 @@ elseif(ARCH STREQUAL "arm64")
         math/fabsf.c
         math/floorf.c
         math/sin.c
+        math/__math_invalid.c
         math/sqrt.c
+        math/sqrt_data.c
         math/sqrtf.c
         math/arm64/atan.c
         math/arm64/atan2.c

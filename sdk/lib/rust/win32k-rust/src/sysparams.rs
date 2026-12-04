@@ -1029,13 +1029,17 @@ unsafe fn SpiGetSet_SPI_GETKEYBOARDSPEED(pvParam: PVOID, fl: FLONG) -> UINT_PTR 
 }
 
 unsafe fn SpiGetSet_SPI_SETKEYBOARDSPEED(uiParam: UINT, fl: FLONG) -> UINT_PTR {
-    SpiSetInt(
+    let Ret = SpiSetInt(
         core::ptr::addr_of_mut!(gspv.dwKbdSpeed) as *mut core::ffi::c_void,
         uiParam as INT,
         KEY_KBD.as_ptr(),
         VAL_KBDSPD.as_ptr(),
         fl,
-    )
+    );
+    if Ret != 0 {
+        crate::keyboard::UserSetKeyboardTypematic();
+    }
+    Ret
 }
 
 unsafe fn SpiGetSet_SPI_GETSCREENSAVETIMEOUT(pvParam: PVOID, fl: FLONG) -> UINT_PTR {
@@ -1091,13 +1095,17 @@ unsafe fn SpiGetSet_SPI_GETKEYBOARDDELAY(pvParam: PVOID, fl: FLONG) -> UINT_PTR 
 }
 
 unsafe fn SpiGetSet_SPI_SETKEYBOARDDELAY(uiParam: UINT, fl: FLONG) -> UINT_PTR {
-    SpiSetInt(
+    let Ret = SpiSetInt(
         core::ptr::addr_of_mut!(gspv.iKbdDelay) as *mut core::ffi::c_void,
         uiParam as INT,
         KEY_KBD.as_ptr(),
         VAL_KBDDELAY.as_ptr(),
         fl,
-    )
+    );
+    if Ret != 0 {
+        crate::keyboard::UserSetKeyboardTypematic();
+    }
+    Ret
 }
 
 unsafe fn SpiGetSet_SPI_ICONHORIZONTALSPACING(mut uiParam: UINT, pvParam: PVOID, fl: FLONG) -> UINT_PTR {

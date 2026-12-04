@@ -10,8 +10,11 @@
  * 0xBADx codes name the failing rung so serial alone triages. The winlogon
  * harness (TryStartWow64Gui) logs the exit code.
  *
- * Visual side effect: a magenta rectangle at the top-left of the arm64
- * desktop — a 32-bit x86 app drawing through the 64-bit arm64 win32k.
+ * It draws a magenta rectangle at the top-left of the live desktop, then puts
+ * back what was there: the readback is the proof, and an unrestored rectangle
+ * stayed on every amd64 smoke screenshot over the "My Computer" icon until
+ * explorer happened to repaint it (taken for a rendering bug, 2026-12-04). The
+ * restore is GDI-only (a memory DC), so the rung still needs no user32.
  */
 
 #include <windows.h>
@@ -33,6 +36,8 @@ int start(void) /* cdecl: i386 symbol is _start, matching -Wl,-e,_start */
 {
     HDC dc;
     HBRUSH brush, old;
+    HDC save_dc;
+    HBITMAP save_bm = NULL, save_old = NULL;
     COLORREF px;
     int attempt;
 
@@ -42,6 +47,21 @@ int start(void) /* cdecl: i386 symbol is _start, matching -Wl,-e,_start */
     {
         Report("[gui32] FAIL: CreateDCA returned NULL\n");
         ExitProcess(GUI32_FAIL_CREATEDC);
+    }
+
+    /* Keep what is under the rectangle; best effort, a failure only skips the restore. */
+    save_dc = CreateCompatibleDC(dc);
+    if (save_dc)
+        save_bm = CreateCompatibleBitmap(dc, 160, 120);
+    if (save_bm)
+    {
+        save_old = (HBITMAP)SelectObject(save_dc, save_bm);
+        if (!BitBlt(save_dc, 0, 0, 160, 120, dc, 8, 8, SRCCOPY))
+        {
+            SelectObject(save_dc, save_old);
+            DeleteObject(save_bm);
+            save_bm = NULL;
+        }
     }
 
     Report("[gui32] display DC ok; PatBlt 160x120 magenta\n");
@@ -72,6 +92,15 @@ int start(void) /* cdecl: i386 symbol is _start, matching -Wl,-e,_start */
     }
     SelectObject(dc, old);
     DeleteObject(brush);
+    if (save_bm)
+    {
+        BitBlt(dc, 8, 8, 160, 120, save_dc, 0, 0, SRCCOPY);
+        GdiFlush();
+        SelectObject(save_dc, save_old);
+        DeleteObject(save_bm);
+    }
+    if (save_dc)
+        DeleteDC(save_dc);
     DeleteDC(dc);
     if (px != RGB(255, 0, 255))
     {

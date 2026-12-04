@@ -45,7 +45,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 import export_census  # noqa: E402
 
-#: Every CRT DLL that links msvcrt-crt-rust (dll/win32/msvcrt/msvcrt_rust_cohab.cmake).
+#: Every CRT DLL whose cargo cell links msvcrt-crt-cargo (BODY_CRATE in its CMakeLists).
 #: msvcrt20/msvcrt40/crtdll are i386-only.
 DLLS = ("msvcrt", "msvcrt20", "msvcrt40", "crtdll")
 

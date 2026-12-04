@@ -312,14 +312,6 @@ fn once(
         )?;
         return Ok(2);
     }
-    let run = PathBuf::from(
-        h.call(
-            "create_run_dir",
-            json!({"command":"conformance","arch":arch}),
-        )?
-        .as_str()
-        .ok_or("create_run_dir returned non-path")?,
-    );
     let mut e = env(a)?;
     if flag(args, "no_build") {
         if let Some(gap) = media_payload_gap(&root.join(format!("build-{arch}"))) {
@@ -367,6 +359,16 @@ fn once(
         )?;
         return Ok(2);
     }
+    // The sweep's own run dir is made only once nothing can refuse: a refused round used to
+    // leave an empty INCOMPLETE dir behind that read as a killed run.
+    let run = PathBuf::from(
+        h.call(
+            "create_run_dir",
+            json!({"command":"conformance","arch":arch}),
+        )?
+        .as_str()
+        .ok_or("create_run_dir returned non-path")?,
+    );
     if smp > 0 {
         e.insert("VIBEOS_QEMU_SMP".into(), smp.to_string());
     }

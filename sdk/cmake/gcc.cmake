@@ -754,6 +754,9 @@ endfunction()
 ##                                                       setup does not install it))
 ##                    [PEFIXUP <native-pefixup args>]   (the target's own POST_BUILD
 ##                                                       pefixup, after the KIND's)
+##                    [EXCLUDE_FROM_ALL]                (built only on request, as
+##                                                       cmake's add_executable(x
+##                                                       EXCLUDE_FROM_ALL ..): a probe)
 ##
 ## <crate> is the cargo bin crate whose build.rs uses reactos-link and is
 ## arch-aware (i686/x86_64/aarch64-kernel.json under the crate dir); its
@@ -776,7 +779,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cargo_link_context.cmake)
 ## so the shared body crate compiles once instead of once per module (the 95 keyboard
 ## layouts). Each output gets the kind's post-link and its own cd entry.
 function(add_cargo_module _target _crate _output)
-    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
+    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
     if(NOT _acm_KIND)
         set(_acm_KIND kerneldll)
     endif()
@@ -1195,7 +1198,14 @@ function(add_cargo_module _target _crate _output)
     if(POLICY CMP0116)
         cmake_policy(POP)
     endif()
-    add_custom_target(${_tgt} ALL DEPENDS ${_outs})
+    if(_acm_EXCLUDE_FROM_ALL)
+        if(NOT _acm_NO_CD)
+            message(FATAL_ERROR "add_cargo_module(${_target}): EXCLUDE_FROM_ALL with a CD placement would ship a module nothing builds")
+        endif()
+        add_custom_target(${_tgt} DEPENDS ${_outs})
+    else()
+        add_custom_target(${_tgt} ALL DEPENDS ${_outs})
+    endif()
     add_dependencies(${_tgt} reactos_cargo_compile_db)
     set_property(TARGET ${_tgt} PROPERTY CARGO_OUTPUTS ${_outs})
 

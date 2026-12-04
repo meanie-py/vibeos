@@ -106,7 +106,12 @@ class _ArtifactSession:
             process.stdout.close()
         self.resources.close()
 
-    def request(self, payload):
+    def request(self, payload, *, fence=True):
+        """Send one line, read one line. `fence` re-signs the native sources afterwards and
+        refuses a reply that raced an edit. A callback exchange passes fence=False and its
+        caller fences once when the whole request completes: a chatty guest drain makes
+        ~60,000 callbacks, and re-signing ~300 source files on each one cost longer than
+        the 300s test budget on a loaded host (2026-12-04)."""
         process = self.process
         if process.stdin is None or process.stdout is None:
             raise NativeError("native artifact transport has no pipes")
@@ -116,11 +121,15 @@ class _ArtifactSession:
         if not line:
             self.errors.seek(0)
             raise NativeError("native artifact transport ended: " + self.errors.read().strip())
+        if fence:
+            self.check_fresh()
+        return line
+
+    def check_fresh(self):
         if self.signature != self.source_signature():
             raise NativeError(
                 "native build sources changed during artifact request; retry after edits finish"
             )
-        return line
 
 
 _dedicated = weakref.WeakSet()
@@ -167,7 +176,7 @@ class DedicatedSession:
             try:
                 payload = json.dumps({"op": op, "kwargs": _json(arguments)}, ensure_ascii=False)
                 while True:
-                    response = json.loads(self._session.request(payload))
+                    response = json.loads(self._session.request(payload, fence=False))
                     if isinstance(response, dict) and set(response) == {"callback"}:
                         callback = response["callback"]
                         try:
@@ -198,6 +207,8 @@ class DedicatedSession:
                     ):
                         raise NativeError("invalid native resource error envelope")
                     break
+                # One freshness fence for the whole exchange, callbacks included.
+                self._session.check_fresh()
                 if saved_error is not None:
                     raise saved_error
             except BaseException:

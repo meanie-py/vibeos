@@ -189,13 +189,6 @@ fn claim(irp: usize) -> bool {
     }
 }
 
-fn is_pending(irp: usize) -> bool {
-    unsafe {
-        let _lock = SpinLockGuard::acquire(PENDING.lock.get());
-        (*PENDING.irps.get()).contains(&irp)
-    }
-}
-
 /// Run `f` on a pended IRP's buffers while no cancel can complete it underneath;
 /// None if it has been cancelled (drop the entry). Runs at DISPATCH_LEVEL under the
 /// lock, so `f` must only copy (smoltcp's slice copies are fine) and must not
@@ -214,10 +207,16 @@ fn with_pending<R>(irp: usize, f: impl FnOnce() -> R) -> Option<R> {
 unsafe extern "system" fn cancel_routine(_dev: PDEVICE_OBJECT, irp: PIRP) {
     IoReleaseCancelSpinLock((*irp).CancelIrql);
     if claim(irp as usize) {
-        complete_unregistered(irp as usize, STATUS_CANCELLED, 0);
-        // The worker drops its references (and aborts a pending connect). It compares
-        // the pointer only; the IRP may be gone by the time it looks.
+        // Tell the worker to drop its references (and abort a pending connect) BEFORE
+        // completing. Completion runs AFD's routine, which can issue a new TDI request at
+        // once, from the same lookaside slot: same IRP address, new buffer. Posted first,
+        // this Cancel is ahead of that request's command in the FIFO inbox, so every entry
+        // the worker holds for the address when it handles the Cancel is the dead IRP's.
+        // Posted after, the worker saw the address pended again and kept the stale
+        // `(irp, buf)` receive entry; the bridge later copied into the dead IRP's unmapped
+        // MDL mapping (BUGCHECK 0xA in recv_slice's memcpy, run 20261122-094733-aQAAcc).
         post(Cmd::Cancel { irp: irp as usize });
+        complete_unregistered(irp as usize, STATUS_CANCELLED, 0);
     }
 }
 
@@ -814,11 +813,9 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             }
         }
         Cmd::Cancel { irp } => {
-            // Already completed by the cancel routine. If the same address is pended
-            // again, that is a NEW request reusing a freed IRP's memory: leave it.
-            if is_pending(irp) {
-                return;
-            }
+            // Completed by the cancel routine, which posted this BEFORE completing, so a
+            // new request reusing the freed IRP's address is queued behind it: every entry
+            // for `irp` held now is the cancelled one's, even if the address is pended again.
             for c in state.conns.iter_mut() {
                 if c.connect_irp == irp {
                     c.connect_irp = 0;

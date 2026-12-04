@@ -18,6 +18,11 @@ then `catfile` (Chrome's log) and `dumpinfo` (the Crashpad report). Read, in ord
    chrome.exe; disassemble the local copy around that address
    (`x86_64-w64-mingw32-objdump -d --start-address=...`) and read the strings the failing
    branch passes. Code `0x0517a7ed` is Crashpad's dump-without-crashing, not the crash.
+4. No dump at all, and children keep respawning: grep the serial log for `[PS] exit:` and
+   `[PS] kill:`. The kernel prints every process that exits with a failure status and every
+   cross-process kill, with the image and pid. A status in 7006-7014 is the sandbox
+   terminating ITSELF (`TerminationCodes` in `sandbox_types.h`); find the
+   `movl $0x1b.., %edx` before `TerminateProcess` in chrome.exe to see which check failed.
 
 Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
 
@@ -90,20 +95,63 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     NtProtectVirtualMemory, was refused on the PEB's NoChange VAD. MM now applies the
     secured-VAD rules there, as Windows does. `jobprobe` repeats the broker's job and PEB
     steps. (Both diagnostics are on branch `graviton-diag-kill`.)
-11. **Sandboxed children cannot open their alternate desktop** (open, next). The browser
-    launches renderers and the storage service over and over (flags 0x8040c); each dies in
+11. **Sandboxed children cannot open their alternate desktop** (fixed 2026-12-04). The browser
+    launched renderers and the storage service over and over (flags 0x8040c); each died in
     user32 start-up. Pinned with temporary diagnostics (branch `graviton-diag-kill`, run
-    20261129-120903-Y8tAEw): user32's `NtUserProcessConnect` returns 0xC0000017 because
-    win32k's `IntResolveDesktop` fails with **STATUS_ACCESS_DENIED (0xC0000022)** on
-    `Service-0x0-3e7$\sbox_alternate_desktop_0xE40`; the `Cannot open winsta` clipboard line
-    is collateral. So: the access check of a sandboxed child opening Chrome's alternate
-    window station/desktop. On Windows the child does this while still impersonating its
-    INITIAL token (USER_RESTRICTED_SAME_ACCESS; the broker sets it on the suspended thread,
-    SetThreadToken), and Chrome's `window.cc` adds a DENY ACE for the RESTRICTED SID with a
-    specific mask on that desktop. Candidates, in order: win32k opening the objects with the
-    primary rather than the impersonation token; the cross-process impersonation the broker
-    set not being in effect; our restricted-token second pass or deny-ACE handling. A probe
-    that builds the same desktop + DACL + initial token and opens it is the next tool.
+    20261129-120903-Y8tAEw): user32's `NtUserProcessConnect` returned 0xC0000017 because
+    win32k's `IntResolveDesktop` failed with STATUS_ACCESS_DENIED on
+    `Service-0x0-3e7$\sbox_alternate_desktop_0xE40`. Chrome's `window.cc` puts a DENY ACE for
+    the RESTRICTED SID on that desktop (WRITE_DAC, WRITE_OWNER, DELETE, CREATEMENU,
+    CREATEWINDOW, HOOKCONTROL, JOURNAL*, SWITCHDESKTOP), and `IntResolveDesktop` opened the
+    window station and desktop asking for EVERY right, as the C does; Windows asks for
+    MAXIMUM_ALLOWED. Fixed there. That exposed a second bug: `SepAccessCheckWorker`'s
+    MAXIMUM_ALLOWED path for a restricted token accumulated the restricted pass into the
+    normal one (the UNION), so the denied rights would have been granted anyway; it now
+    intersects them, as Windows does. Run 20261203-235010-yXQTmr: renderers, utility and GPU
+    processes get past user32 and run into chrome.dll. `deskprobe` rebuilds Chrome's objects
+    and tokens in one exe. Note that everything here runs as SYSTEM, so
+    `CreateWindowStation(NULL)` names the SERVICES' station `Service-0x0-3e7$` (it exists,
+    so "create" opens it), which never happens on Windows, where the browser has its own
+    logon session.
+12. **Sandboxed children CHECK `GlobalMemoryStatusEx`; the browser gives up on the GPU process**
+    (fixed 2026-12-04, in two halves). Run 20261203-235010-yXQTmr: the browser ended on
+    `FATAL: gpu_data_manager_impl_private.cc:385 GPU process isn't usable` after the GPU process
+    exited 0x80000003 twice. The GPU CHECK (`chrome.dll+0x182879b`) and the renderer's
+    (`+0x404cb3`) are both `CHECK(GlobalMemoryStatusEx(&ms))` (a 0x40-byte MEMORYSTATUSEX,
+    `base::SysInfo::AmountOfPhysicalMemory`). Ours queries `NtCurrentProcess()`
+    (ProcessQuotaLimits, ProcessVmCounters), and the pseudo-handle grants
+    `EPROCESS.GrantedAccess`. `PspCreateThread` zeroed THAT when the new THREAD's access check
+    failed (`Process->GrantedAccess = 0` in the C, a typo for `Thread->`), and a lockdown token
+    (restricting SID = NULL) fails it by design, so a sandboxed child's first thread took away
+    its own process access. Fixed; `deskprobe`'s restricted children now call
+    `GlobalMemoryStatusEx` too.
+    That fixed children A and B, but not child C, which is Chrome's real shape: a lockdown
+    primary token started by `CreateProcessAsUser`, impersonating the initial token. It
+    bisected (run 20261204-015358-NhfGin) to the pseudo-handle alone: a duplicate of it and a
+    real `OpenProcess` handle both worked, with or without `RevertToSelf`. The
+    duplicate looked fine only because `ObpAddImpliedAccess` adds the limited rights back.
+    `PspSetPrimaryToken`'s fallback self-access (when the token is denied its own process)
+    predates NT6 and lacked `PROCESS_QUERY_LIMITED_INFORMATION`, which every limited
+    query class needs; `PspCreateProcess`'s copy had it. One shared
+    `PSP_PROCESS_SELF_ACCESS` now (ps-rust `security.rs`). The GPU process and renderers
+    then stopped crashing; the utility and renderer CHECKs above were the same failure.
+    Open beside it: `deskprobe`'s `CreateDesktop` in the services' station is refused by the
+    object manager (`ObOpenObjectByName` -> 0xC0000022, access 0xE0003, with no win32k parse or
+    map failure; run 20261204-002110-C5IUgu), though Chrome's own `CreateAlternateDesktop`
+    succeeds in the same boots. Once, in run 20261203-232830-MGcJrX, it did not: the browser
+    died at start-up on `CHECK(CreateAlternateDesktop(kAlternateWinstation) == SBOX_ALL_OK)`
+    (`chrome.dll+0x3759bbd`). Evidence: `~/vibeos-graviton-artifacts/20261204-chrome-sandbox-runs/`.
+13. **Renderers kill themselves with `SBOX_FATAL_CLOSEHANDLES`** (fixed 2026-12-04). With
+    step 12 fixed, Run S hung instead: a renderer started every ~8 s and vanished with no dump
+    and no log line. The new `[PS] exit:` trace (run 20261204-030027-bdC946) gave status
+    0x1b62 = 7010 for each, from no killer. In chrome.exe, `TargetServicesBase::LowerToken`
+    (`+0x2a215b`) sends it when `HandleCloserAgent::CloseHandles` returns false. That lists
+    the process's own handles with `NtQueryInformationProcess(ProcessHandleTable)` (class 58,
+    Windows 8.1), and ReactOS's info-class table ends before 58. Implemented in ps-rust
+    `handle_table.rs` (ob-rust exports `ObReferenceProcessHandleTable`, NTAPI in the C).
+    **Run S then passed** (run 20261204-040529-Vv1CeP): the sandboxed browser dumped
+    `hello.html`'s DOM with its script's output (`js ran: 42`) and exited 0. This is the first
+    sandboxed page render.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

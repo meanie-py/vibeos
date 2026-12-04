@@ -999,7 +999,7 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
                 && args(r).first().is_some_and(|x| x == target)
         })
         .map(|i| paths[i].clone());
-    let mut f = json!({"destinations":[],"name_on_cd":null,"body":null,"body_var":"","transfer":[],"reg_objects":[],"unknown":[],"unicode":false,"body_rustflags":{},"body_env_block":"","extra_cd":[],"no_cab":false});
+    let mut f = json!({"destinations":[],"name_on_cd":null,"body":null,"body_var":"","transfer":[],"reg_objects":[],"unknown":[],"unicode":false,"body_rustflags":{},"body_env_block":"","extra_cd":[],"no_cab":false,"exclude_from_all":false});
     let mut variants: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut defined = false;
     for (i, (_, _, cmd, raw)) in stmts.iter().enumerate() {
@@ -1011,6 +1011,10 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
             && a.first().is_some_and(|v| v == target)
         {
             defined = true;
+            // Built only on request (setuplib_probe): the cell must not join ALL.
+            if a.iter().any(|x| x == "EXCLUDE_FROM_ALL") {
+                f["exclude_from_all"] = json!(true);
+            }
         }
         // spec2def names the OUTPUT file (`msadp32.dll`), which for a dotted target
         // (`msadp32.acm`, `stdole2.tlb`) is the target's own name: it is the module's
@@ -1137,13 +1141,14 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
                     .unwrap()
                     .push(json!(format!("{stem}{suffix}.o")));
             }
-        } else if cmd == "link_strict" || cmd == "link_msvcrt_rust_cohab" {
-            let why = if cmd == "link_strict" {
-                "link_strict (the link drops --allow-multiple-definition, so lld rejects any duplicate symbol; reactos-link always passes the flag)"
-            } else {
-                "link_msvcrt_rust_cohab (--whole-archive of libmsvcrt_crt_cargo.a, a cmake-built archive of another crate; the cell has no whole-archive input)"
-            };
-            f["unknown"].as_array_mut().unwrap().push(json!(why));
+        } else if cmd == "link_strict" && a.len() == 1 {
+            // No --allow-multiple-definition and no clang_rt builtins: reactos-link
+            // `Linker::strict`.
+            f["strict"] = json!(true);
+        } else if cmd == "link_msvcrt_rust_cohab" && a.len() == 1 {
+            // --whole-archive of msvcrt's Rust body (msvcrt_rust_cohab.cmake): resolved
+            // below to the custom body msvcrt's own CMakeLists builds.
+            f["msvcrt_cohab"] = json!(true);
         } else if !const_contains("REPLACED", cmd) && !const_contains("KEPT", cmd) {
             f["unknown"].as_array_mut().unwrap().push(json!(cmd));
         }
@@ -1254,7 +1259,64 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
             .unwrap()
             .push(json!("custom cargo body is not yet modelled"));
     }
+    if f["msvcrt_cohab"] == true && f["body"].is_null() {
+        // A legacy CRT (crtdll, msvcrt20, msvcrt40) links the archive msvcrt's CMakeLists
+        // builds: the body is that custom command's crate, built with its RUSTFLAGS. The
+        // cell builds the crate itself, so this CMakeLists has nothing of it to rewrite.
+        match msvcrt_cohab_body(cmake, &text) {
+            Some(custom) => {
+                f["body"] = json!([custom["crate"], [], true]);
+                f["body_rustflags"] = custom["rustflags"].clone();
+                let archive = custom["archive"].as_str().unwrap_or("");
+                f["body_var"] = json!(archive
+                    .strip_prefix("lib")
+                    .and_then(|a| a.strip_suffix(".a"))
+                    .unwrap_or(""));
+            }
+            None => f["unknown"].as_array_mut().unwrap().push(json!(
+                "link_msvcrt_rust_cohab, but msvcrt's CMakeLists has no custom body _custom_body reads"
+            )),
+        }
+    }
     Ok(f)
+}
+/// Every global a static archive defines, undecorated (`_memchr` and `_f@8` -> `memchr`,
+/// `f`), read with the pinned llvm-nm.
+fn archive_defined(root: &Path, lib: &Path) -> Result<std::collections::BTreeSet<String>> {
+    let nm = root.join(".build-tools/llvm-mingw/bin/llvm-nm");
+    let out = std::process::Command::new(&nm)
+        .args(["-g", "--defined-only", "--format=just-symbols"])
+        .arg(lib)
+        .output()
+        .map_err(|e| Error::new(format!("{}: {e}", nm.display())))?;
+    if !out.status.success() {
+        return Err(Error::new(format!(
+            "llvm-nm {}: {}",
+            lib.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    let undecorate = re(r"^_?([^@]+)(?:@\d+)?$");
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| undecorate.captures(l.trim()).map(|c| c[1].to_owned()))
+        .collect())
+}
+/// The custom cargo body of the CMakeLists beside the `msvcrt_rust_cohab.cmake` a module
+/// includes (`${REACTOS_SOURCE_DIR}/dll/win32/msvcrt/msvcrt_rust_cohab.cmake`).
+fn msvcrt_cohab_body(cmake: &Path, text: &str) -> Option<serde_json::Value> {
+    let inc = statements(text).into_iter().find_map(|(_, _, cmd, raw)| {
+        let a = args(&raw);
+        (cmd == "include" && a.len() == 1 && a[0].ends_with("/msvcrt_rust_cohab.cmake"))
+            .then(|| a[0].clone())
+    })?;
+    let rel = inc.strip_prefix("${REACTOS_SOURCE_DIR}/")?;
+    let root = cmake
+        .ancestors()
+        .find(|p| p.join("sdk/lib/rust").is_dir())?;
+    let dir = root.join(rel).parent()?.to_path_buf();
+    let other = std::fs::read_to_string(dir.join("CMakeLists.txt")).ok()?;
+    custom_body(&other)
 }
 
 /// rust_staticlib_variant extras that are only file DEPENDS: each a `${VAR}` set to the
@@ -1971,6 +2033,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
         cell.body_features = strings(&body[1]);
         cell.body_defaults = body[2].as_bool().unwrap_or(true);
     }
+    cell.strict = facts["strict"] == true;
     cell.body_var = facts["body_var"].as_str().unwrap_or("").into();
     cell.body_rustflags = serde_json::from_value(facts["body_rustflags"].clone())?;
     cell.body_env_block = facts["body_env_block"].as_str().unwrap_or("").into();
@@ -2040,7 +2103,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                 cell.link_order.get_mut(a).unwrap().insert(0, obj.clone());
             }
         } else if name.ends_with(".def") {
-            let pat = re(r"spec2def\(\s*(\S+)\s+(\S+\.spec)");
+            let pat = re(r"spec2def\(\s*(\S+)\s+(\S+\.spec)([^)]*)\)");
             let caps: Vec<_> = pat.captures_iter(&cmtext).collect();
             // Several spec2def() calls are if()/else() branches (uxtheme: uxtheme_vista.spec
             // when DLL_EXPORT_VERSION >= 0x600, else uxtheme.spec). The first in the text was
@@ -2071,6 +2134,17 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                     .ok_or_else(|| Error::new(format!("{target}: a .def without a spec2def()")))?
             };
             cell.spec = Some((rel(root, &cmake_dir.join(&cap[2]))?, cap[1].into()));
+            // NO_DBG leaves the spec's -dbg entries out of a DBG build's .def (ucrtbase).
+            // WITH_DBG and the default are the same on this DBG configuration.
+            let flags: Vec<&str> = cap[3].split_whitespace().collect();
+            cell.spec_no_dbg = flags.contains(&"NO_DBG");
+            if let Some(f) = flags.iter().find(|f| {
+                !["ADD_IMPORTLIB", "NO_DBG", "WITH_DBG", "NO_PRIVATE_WARNINGS"].contains(f)
+            }) {
+                return Err(Error::new(format!(
+                    "{target}: spec2def() flag {f} is not modelled"
+                )));
+            }
         } else if name.ends_with(".c.obj")
             || re(r"\.(cpp|cxx|cc)\.obj$").is_match(name)
             // A source `.S` (win32u's sys-stubs.S) replays like C: its recipe line is `asm`.
@@ -2262,9 +2336,28 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
             .get(target)
             .map(strings)
             .unwrap_or_default();
-        if bound.iter().any(|x| !permitted.contains(x)) {
+        bound.retain(|x| !permitted.contains(x));
+        // The hazard is a body that DEFINES the export and lost it to the import thunk
+        // (user32_vista): the cell would link that never-linked body. An export the body
+        // does not define binds to the import in any link order. The CRT DLLs' i386
+        // memmove (and ucrtbase's mem/str family) is that: ntdll's, on a strict link with
+        // no clang_rt.
+        if !bound.is_empty() {
+            let body_lib = body_ar.as_deref().and_then(|ar| {
+                links[a]
+                    .libs
+                    .iter()
+                    .find(|l| l.rsplit('/').next() == Some(ar))
+            });
+            if let Some(lib) = body_lib {
+                let lib = local(root, &root.join(format!("build-{a}")).join(lib))?;
+                let defined = archive_defined(root, &lib)?;
+                bound.retain(|x| defined.contains(x));
+            }
+        }
+        if !bound.is_empty() {
             return Err(Error::new(format!(
-                "{target}: {a} exports resolve to import thunks {bound:?}"
+                "{target}: {a} exports resolve to import thunks the body defines {bound:?}"
             )));
         }
     }
@@ -2294,6 +2387,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
     cell.name_on_cd = facts["name_on_cd"].as_str().map(str::to_owned);
     cell.extra_cd = strings(&facts["extra_cd"]);
     cell.no_cab = facts["no_cab"] == true;
+    cell.exclude_from_all = facts["exclude_from_all"] == true;
     if facts["require_defined"] == true {
         cell.require_defined = links
             .iter()
@@ -2563,6 +2657,59 @@ mod multi_body_tests {
             "endif()\nmessage(${MRUST_ENV})\nrust_storage",
         );
         assert!(super::custom_body(&extra).is_none());
+    }
+
+    #[test]
+    fn a_legacy_crt_takes_the_body_msvcrt_builds_and_link_strict_is_a_fact() {
+        // crtdll/msvcrt20/msvcrt40: link_msvcrt_rust_cohab whole-archives the custom body
+        // msvcrt's CMakeLists builds, named by the msvcrt_rust_cohab.cmake they include.
+        let body = cmd("MRUST", "m-rust", "libm_rust.a", "").replace(
+            "-E env\n        CARGO_TARGET_DIR=${MRUST_DIR}\n",
+            "-E env\n        ${MRUST_ENV}\n",
+        );
+        let msvcrt = format!(
+            "set(M_WS \"${{CMAKE_SOURCE_DIR}}/sdk/lib/rust\")\n\
+             if(ARCH STREQUAL \"i386\")\n    set(M_TARGET \"i686-pc-windows-gnu\")\n\
+             elseif(ARCH STREQUAL \"amd64\")\n    set(M_TARGET \"x86_64-pc-windows-gnu\")\n\
+             elseif(ARCH STREQUAL \"arm64\")\n    set(M_TARGET \"aarch64-pc-windows-gnullvm\")\nendif()\n\
+             set(MRUST_ENV CARGO_TARGET_DIR=${{MRUST_DIR}})\n\
+             if(ARCH STREQUAL \"i386\")\n    list(APPEND MRUST_ENV \"RUSTFLAGS=-C target-feature=+sse,+sse2\")\nendif()\n{body}"
+        );
+        let root = std::env::temp_dir().join(format!("cohab-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("sdk/lib/rust")).unwrap();
+        std::fs::create_dir_all(root.join("dll/win32/msvcrt")).unwrap();
+        std::fs::create_dir_all(root.join("dll/win32/crtdll")).unwrap();
+        std::fs::write(root.join("dll/win32/msvcrt/CMakeLists.txt"), msvcrt).unwrap();
+        let legacy = "add_library(crtdll MODULE crtdll.def)\n\
+                      include(${REACTOS_SOURCE_DIR}/dll/win32/msvcrt/msvcrt_rust_cohab.cmake)\n\
+                      link_msvcrt_rust_cohab(crtdll)\nlink_strict(crtdll)\n";
+        let cmake = root.join("dll/win32/crtdll/CMakeLists.txt");
+        std::fs::write(&cmake, legacy).unwrap();
+        let f = super::cmake_facts(&cmake, "crtdll", &[]).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(f["unknown"], serde_json::json!([]), "{f}");
+        assert_eq!(f["strict"], true);
+        assert_eq!(f["body"][0], "m-rust");
+        assert_eq!(f["body_var"], "m_rust");
+        assert_eq!(f["body_rustflags"]["i386"], "-C target-feature=+sse,+sse2");
+    }
+
+    #[test]
+    fn exclude_from_all_is_a_fact_of_the_targets_own_add() {
+        // setuplib_probe: built only on request; dropping it would put a probe in ALL.
+        let root = std::env::temp_dir().join(format!("efa-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cmake = root.join("CMakeLists.txt");
+        std::fs::write(
+            &cmake,
+            "add_executable(p EXCLUDE_FROM_ALL p.c)\nadd_executable(q q.c)\n",
+        )
+        .unwrap();
+        let p = super::cmake_facts(&cmake, "p", &[]).unwrap();
+        let q = super::cmake_facts(&cmake, "q", &[]).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(p["exclude_from_all"], true);
+        assert_eq!(q["exclude_from_all"], false);
     }
 
     #[test]
