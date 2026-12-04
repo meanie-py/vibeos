@@ -220,6 +220,50 @@ unsafe fn kbd_ioctl(
     Status
 }
 
+pub const KBD_UPDATE_LEDS: i32 = 0x1;
+
+/// Pending keyboard updates for the RIT (KBD_UPDATE_*), and the event that wakes it. The event
+/// is the RIT's own (input.rs allocates it before the device loop); a request made before it
+/// exists is picked up on the RIT's first pass.
+pub static gKeyboardFlags: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+pub static mut gKeyboardUpdatesEvent: PKEVENT = core::ptr::null_mut();
+
+unsafe fn RequestKeyboardUpdate(Update: i32) {
+    gKeyboardFlags.fetch_or(Update, core::sync::atomic::Ordering::SeqCst);
+    let Event = core::ptr::read_volatile(core::ptr::addr_of!(gKeyboardUpdatesEvent));
+    if !Event.is_null() {
+        ntkrnl_sys::ddk::KeSetEvent(Event as _, 0, 0);
+    }
+}
+
+/// On the RIT: apply the pending updates to every open keyboard (upstream ProcessKeyboardUpdates).
+pub unsafe fn ProcessKeyboardUpdates() {
+    let Updates = gKeyboardFlags.swap(0, core::sync::atomic::Ordering::SeqCst);
+    if Updates == 0 {
+        return;
+    }
+    // One snapshot for every device; the user lock's holders keep toggling gIndicators.
+    let mut Indicators = core::ptr::read_volatile(core::ptr::addr_of!(gIndicators));
+    crate::input::AcquireDeviceInfoListMutex();
+    let mut DeviceInfo = gpInputDeviceInfo;
+    while !DeviceInfo.is_null() {
+        if !(*DeviceInfo).Handle.is_null() && (*DeviceInfo).DeviceType == RIM_TYPEKEYBOARD as ULONG {
+            if Updates & KBD_UPDATE_LEDS != 0 {
+                kbd_ioctl(
+                    (*DeviceInfo).Handle,
+                    IOCTL_KEYBOARD_SET_INDICATORS,
+                    &mut Indicators as *mut _ as PVOID,
+                    core::mem::size_of::<KEYBOARD_INDICATOR_PARAMETERS>() as ULONG,
+                    core::ptr::null_mut(),
+                    0,
+                );
+            }
+        }
+        DeviceInfo = (*DeviceInfo).pNextDeviceInfo;
+    }
+    crate::input::ReleaseDeviceInfoListMutex();
+}
+
 /// Upstream a5c7888770f: the keyboard repeat delay and rate go to the device, clamped to the
 /// range it reports. Unlike the C, which sends the SPI INDICES (speed 0-31, delay 0-3) as the
 /// IOCTL's characters-per-second and milliseconds, they are converted first; otherwise the
@@ -402,7 +446,6 @@ unsafe extern "system" fn IntKeyboardGetIndicatorTrans(
 }
 
 unsafe extern "system" fn IntKeyboardUpdateLeds(
-    hKeyboardDevice: HANDLE,
     wVk: WORD,
     wScanCode: WORD,
 ) -> NTSTATUS {
@@ -432,10 +475,9 @@ unsafe extern "system" fn IntKeyboardUpdateLeds(
 
     if LedFlag != 0 {
         gIndicators.LedFlags ^= LedFlag;
-
-        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32, core::ptr::null_mut(), 0);
-
-        return Status;
+        // The RIT tells every keyboard (upstream 01041b9e116/6021ec94065), so this caller, which
+        // holds the user lock and may be any thread (SendInput), never waits on a device.
+        RequestKeyboardUpdate(KBD_UPDATE_LEDS);
     }
 
     STATUS_SUCCESS
@@ -1378,7 +1420,7 @@ unsafe fn ProcessKeyEvent_impl(wVk: WORD, wScanCode: WORD, dwFlags: DWORD, bInje
 
     if bIsDown != 0 {
         /* Update keyboard LEDs */
-        IntKeyboardUpdateLeds(ghKeyboardDevice, wSimpleVk, wScanCode);
+        IntKeyboardUpdateLeds(wSimpleVk, wScanCode);
     }
 
     /* Call WH_KEYBOARD_LL hook */
