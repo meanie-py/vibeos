@@ -342,11 +342,14 @@ reserved `vibeos-cli: exit=N` last line.
   seeds 1-4 gave two different answers). Native always picks the alphabetically first.
 - The native door now restores SIGPIPE's default, so `| head` ends it quietly; it used
   to panic on the closed pipe.
-- `host_quiet` is now hosted natively, which is the last callback `farm` makes. `farm`
-  is NOT routed yet: its stale-media and argument paths are cheap to compare, but no
-  real soak has gone through the native host. Run one at a quiet moment (fresh build of
-  this tree, HOME pointed at a scratch farm dir so the shared corpus is not touched),
-  then route it.
+- `farm` is eleventh. `host_quiet` and now `payload_stamp` are hosted natively, which
+  covers every callback it makes (`payload_stamp` reads the build dir's
+  payload-selection.json through `payload_build::read_stamp`, already native). It was
+  routed only after a real soak through the native host: two amd64 boots on fresh media,
+  run again through the Python door, with HOME on a scratch farm dir. The corpus records
+  had the same keys and the same non-volatile values (everything but ts, run_dir,
+  durations, timings, worker_log, screenshot). `farm --payload`'s refusal (PAYLOAD NOT IN
+  MEDIA) printed the same text on both doors.
 - `conformance_signatures` is native (`cli_report.rs`). The Python `flakes` function
   now calls it, so there is one copy, and the 18 flake tests pass against it.
 - `conformance` is eighth. All its callbacks are now hosted. Its refusal paths

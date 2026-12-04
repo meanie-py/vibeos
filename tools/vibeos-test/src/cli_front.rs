@@ -31,6 +31,7 @@ pub const NATIVE: &[&str] = &[
     "conformance",
     "check-tooling",
     "flake-report",
+    "farm",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -1216,6 +1217,21 @@ fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli farm`: the flake-farm soak on the native controller host.
+fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    crate::cli_controller::run_controller(
+        repo,
+        "farm_run",
+        args,
+        env,
+        "farm",
+        "all",
+        json!({"farm_dir": farm, "corpus": farm.join("corpus.jsonl"), "env": env}),
+    )
+}
+
 /// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
 /// the base arch (`amd64-bios` -> `amd64`), as the run dir and ledger name it.
 fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
@@ -1521,6 +1537,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
+        "farm" => farm(repo, &env, args),
         "conformance" => conformance(repo, &env, args),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
