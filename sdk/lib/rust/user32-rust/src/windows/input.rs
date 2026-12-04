@@ -967,9 +967,9 @@ pub unsafe extern "system" fn LoadKeyboardLayoutA(
 // HANDLE plus the RVAs of its tables. win32k reads the file as data and never runs it, so the
 // layout DLL is executed (for its descriptor functions) only here, in user mode. ──
 
-// user32's ERR/WARN/TRACE are off in this build, like every other trace in this file.
-macro_rules! ERR { ($($t:tt)*) => {}; }
-macro_rules! WARN { ($($t:tt)*) => {}; }
+// user32's ERR/WARN/TRACE are off in this build; the arguments are still type-checked.
+macro_rules! ERR { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }
+macro_rules! WARN { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }
 
 const KLF_INITTIME: UINT = 0x80000000;
 const KLF_FORCE: UINT = 0x200;
@@ -1193,21 +1193,42 @@ unsafe fn IntPrepareLayoutModule(
     puFlags: *mut UINT,
     pMulti: PKBDTABLE_MULTI_EX,
 ) -> Option<PFN_KbdLayerDescriptor> {
-    if _wcsicmp(*ppszFile, w!("kbdus.dll").as_ptr()) != 0 {
-        /* Not English US? */
-        if !pMulti.is_null() && IntIsConsoleSession() {
-            IntLoadMultiTables(*phModule, puFlags, pMulti);
+    // _SEH2_TRY: IntLoadMultiTables and IntFollowRealDll call into the layout DLL's own code.
+    let guarded = ntdll_sys::seh::try_except_all(|| {
+        if _wcsicmp(*ppszFile, w!("kbdus.dll").as_ptr()) != 0 {
+            /* Not English US? */
+            if !pMulti.is_null() && IntIsConsoleSession() {
+                IntLoadMultiTables(*phModule, puFlags, pMulti);
+            }
+            IntFollowRealDll(phModule, ppszFile, pszRealFile, pszKLID);
         }
-        IntFollowRealDll(phModule, ppszFile, pszRealFile, pszKLID);
-    }
 
-    /* Retrieve the KbdLayerDescriptor procedure */
-    GetProcByOrdinal::<PFN_KbdLayerDescriptor>(*phModule, IFN_KbdLayerDescriptor)
+        /* Retrieve the KbdLayerDescriptor procedure */
+        GetProcByOrdinal::<PFN_KbdLayerDescriptor>(*phModule, IFN_KbdLayerDescriptor)
+    });
+    match guarded {
+        Ok(pfnMain) => pfnMain,
+        Err(code) => {
+            ERR!("Exception caught! Status: 0x%lx\n", code);
+            None
+        }
+    }
 }
 
 /// Gets the 16-bit offsets of the tables, as NtUserLoadKeyboardLayoutEx expects them:
 /// LOWORD is the main table and HIWORD is the NLS table (0 if none).
 unsafe fn IntGetTableOffsets(hModule: HMODULE, pfnMain: PFN_KbdLayerDescriptor, poffTable: *mut ULONG) -> bool {
+    // _SEH2_TRY: both descriptors are the layout DLL's own code.
+    match ntdll_sys::seh::try_except_all(|| IntGetTableOffsetsBody(hModule, pfnMain, poffTable)) {
+        Ok(ok) => ok,
+        Err(code) => {
+            ERR!("Exception caught! Status: 0x%x\n", code);
+            false
+        }
+    }
+}
+
+unsafe fn IntGetTableOffsetsBody(hModule: HMODULE, pfnMain: PFN_KbdLayerDescriptor, poffTable: *mut ULONG) -> bool {
     /* Get the main table offset */
     let MainOffset = (pfnMain() as isize).wrapping_sub(hModule as isize);
     if MainOffset <= 0 || MainOffset > 0xFFFF {

@@ -287,15 +287,8 @@ unsafe fn ParseDynamicTableEntry(pMulti: &mut KBDTABLE_MULTI, pInfo: *const KEY_
         *c = 0;
     }
     // "kbd106.dll,something" -> "kbd106.dll"
-    for c in pDesc.wszDllName.iter_mut() {
-        match *c {
-            0 => break,
-            0x2C => {
-                *c = 0;
-                break;
-            }
-            _ => {}
-        }
+    if let Some(c) = pDesc.wszDllName.iter_mut().take_while(|c| **c != 0).find(|c| **c == 0x2C) {
+        *c = 0;
     }
     let pdw = (pInfo as *const u8).add(doff) as *const ULONG;
     if read_unaligned(pdw) != 0 {

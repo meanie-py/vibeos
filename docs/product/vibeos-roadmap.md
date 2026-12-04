@@ -631,6 +631,20 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
+  by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
+  Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
+  `__REACTOS__` in xdk and ndk `pstypes.h`. ps-rust registers those as ValidAccessMask
+  (psmgr.rs `*_ALL_ACCESS_NT6`). The win32k-sys island predated that until its 2026-12-04 regen,
+  so it still agreed with 0x1F03FF/0x1F0FFF constants written into atapi, kd, netstack, po, sdhc,
+  se, vioblk, rtl-strings, smss and taskmgr.
+  - Harmless today: those callers request a subset of the rights the C requests.
+  - Fix per site, from the header its C actually takes:
+    - kernel-mode (xdk/ndk with `__REACTOS__`): NT6.
+    - user-mode psdk `winnt_old.h` at 0x502: stays NT5. taskmgr's value is right, so baseline it permanently with that reason.
+    - ntoskrnl-rust `ke/census.rs`: Rust-original and deliberately NT5 (its comment says why).
+  - Then drop each line from the baseline.
+
 - **kbdal.dll (Albanian) is refused by the layout loader (OPEN, owner: upstream-sync; 2026-12-04,
   found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612), which
   our kbdlayouts-rust port copies faithfully, has `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0
@@ -653,7 +667,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     kernel also accept an I386/HDR32 image whose slots are 64-bit, with the SysWOW64 directory
     allowed beside system32. Alternatively, the wow64 thunk could re-resolve the native file.
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
-  link (OPEN, rare, owner: upstream-sync pending repro; first seen 2026-12-04, batch 251).**
+  link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
   `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after
   the desktop marker while WOW64 DLLs were mapping. Gate `20261204-092925-JlgoQD`,
   `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. NOT a
