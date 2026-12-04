@@ -191,6 +191,18 @@ def test_a_module_born_cargo_says_so(tmp_path):
         co.write(tmp_path)
 
 
+def test_an_uncommitted_cargo_flip_says_commit_first(tmp_path):
+    """Mid-merge (or before committing), HEAD's history has no add_cargo_module yet."""
+    _git(tmp_path, "init", "-q")
+    cml = tmp_path / "CMakeLists.txt"
+    cml.write_text(_PLAIN_C)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "c")
+    cml.write_text(_CARGO)
+    with pytest.raises(co.OracleError, match="not in HEAD's copy"):
+        co.write(tmp_path)
+
+
 def test_the_em_dash_flip_spelling_counts_as_flipped():
     # advapi32 and setupapi spell it `# x.c — replaced by Rust (...)`; ~450 lines do.
     out = co.generate(_CML.replace("  # replaced by Rust", " — replaced by Rust"))
