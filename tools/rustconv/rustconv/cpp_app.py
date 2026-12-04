@@ -520,6 +520,7 @@ def render_classes(
     hand_methods: dict[str, set[str]] | None = None,
     hand_names: frozenset[str] = frozenset(),
     substrate: str = "",
+    kernel: bool = False,
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -551,8 +552,8 @@ def render_classes(
         "#![allow(non_camel_case_types, non_snake_case, dead_code, unused_unsafe)]",
         "use crate::prelude::*;",
         "",
-        _HELPERS,
-        _allocator_helpers(model),
+        _KM_HELPERS if kernel else _HELPERS,
+        _allocator_helpers(model, kernel=kernel),
     ]
     for e in model.enums:
         if re.search(rf"^\s*pub type {re.escape(e.name)}\b", island, re.M):
@@ -2790,12 +2791,13 @@ def _render_globals(model: ModuleModel, h: Hierarchy) -> str:
     return "\n".join(out)
 
 
-_HELPERS = """// ---- C++ runtime pieces the lowered bodies call (cpp_lower) ----
-extern "C" {
+_CRT_EXTERNS = """extern "C" {
     fn malloc(n: usize) -> *mut core::ffi::c_void;
     fn calloc(n: usize, size: usize) -> *mut core::ffi::c_void;
     fn free(p: *mut core::ffi::c_void);
 }
+"""
+_HELPERS_BODY = """\
 /// `new T(v)` for a non-class T, into storage from an allocator (NULL stays NULL).
 pub unsafe fn cpp_new_in<T>(p: *mut T, v: T) -> *mut T {
     if p.is_null() { return p; } // a nothrow new's NULL; never construct into it
@@ -2817,6 +2819,21 @@ pub(crate) use ATLTRACE;
 /// A pure virtual reached at runtime: the C++ runtime's `_purecall` terminates the process.
 pub fn cpp_pure_virtual_call(what: &str) -> ! { panic!("pure virtual call: {}", what) }
 """
+_HELPERS = (
+    "// ---- C++ runtime pieces the lowered bodies call (cpp_lower) ----\n"
+    + _CRT_EXTERNS
+    + _HELPERS_BODY
+)
+# A kernel-mode module has no CRT: no malloc/calloc/free to fall back on, and ReactOS's C++
+# runtime (cpprt) is user-mode only, so a driver's `new` is ALWAYS its own operator (usbhub3's
+# and portcls's pool-backed ones). The ATL macros are user-mode too.
+_KM_HELPERS = (
+    "// ---- C++ runtime pieces the lowered bodies call (cpp_lower; kernel mode) ----\n"
+    + _HELPERS_BODY.split("/// atlbase.h's ATLASSERT")[0]
+    + "/// A pure virtual reached at runtime: the C++ runtime's `_purecall` bugchecks.\n"
+    + "pub fn cpp_pure_virtual_call(what: &str) -> ! "
+    + '{ panic!("pure virtual call: {}", what) }\n'
+)
 
 
 # ---------------------------------------------------------------------------------------
@@ -2835,19 +2852,39 @@ def _link_name(i386: str, alias: str, sig: str) -> str:
     )
 
 
-def _allocator_helpers(model: ModuleModel) -> str:
+def _allocator_helpers(model: ModuleModel, *, kernel: bool = False) -> str:
     """cpp_alloc/cpp_free and friends. Where the module (or a library it links, cicero's
     cicbase.h) REPLACES a global allocation operator, they call that operator by its mangled
     name -- what the C++ calls -- so an object a C++ half allocates and a Rust half frees
     (or the reverse) stays on one heap while a static lib's users flip one at a time. The
-    defaults are msvcrt's calloc/free, zeroed as before."""
+    defaults are msvcrt's calloc/free, zeroed as before.
+
+    A KERNEL module has no CRT and no global operator to default to: where it defines none,
+    the role calls an extern that exists nowhere, so a `new` the module uses without its own
+    operator fails the link by NAME, exactly as the C++ would -- never a silent CRT call."""
     a = model.allocators
     ext: list[str] = []
     out: list[str] = []
     void = "*mut core::ffi::c_void"
+    if kernel:
+        missing = [r for r in ("new", "delete", "new[]", "delete[]") if r not in a]
+        suffix = {
+            "new": "new",
+            "delete": "delete",
+            "new[]": "new_array",
+            "delete[]": "delete_array",
+        }
+        for role in missing:
+            sig = f"(p: {void})" if "delete" in role else f"(n: usize) -> {void}"
+            ext.append(
+                f'    #[link_name = "cppapp_kernel_module_defines_no_operator_{suffix[role]}"]\n'
+                f"    fn __km_no_operator_{suffix[role]}{sig};"
+            )
     if "new" in a:
         ext.append(_link_name(a["new"], "__cxx_op_new", f"(n: usize) -> {void}"))
         alloc = "__cxx_op_new(core::mem::size_of::<T>())"
+    elif kernel:
+        alloc = "__km_no_operator_new(core::mem::size_of::<T>())"
     else:
         alloc = "calloc(1, core::mem::size_of::<T>())"
     out.append("/// `operator new` for a class: storage, constructed by the caller.")
@@ -2856,10 +2893,13 @@ def _allocator_helpers(model: ModuleModel) -> str:
         ext.append(_link_name(a["delete"], "__cxx_op_delete", f"(p: {void})"))
         out.append(f"pub unsafe fn cpp_free(p: {void}) {{ __cxx_op_delete(p) }}")
     else:
-        out.append(f"pub unsafe fn cpp_free(p: {void}) {{ free(p) }}")
+        free_fn = "__km_no_operator_delete" if kernel else "free"
+        out.append(f"pub unsafe fn cpp_free(p: {void}) {{ {free_fn}(p) }}")
     if "new[]" in a:
         ext.append(_link_name(a["new[]"], "__cxx_op_new_array", f"(n: usize) -> {void}"))
         arr = "__cxx_op_new_array(n.max(1) * core::mem::size_of::<T>())"
+    elif kernel:
+        arr = "__km_no_operator_new_array(n.max(1) * core::mem::size_of::<T>())"
     else:
         arr = "calloc(n.max(1), core::mem::size_of::<T>())"
     out.append("/// `new T[n]` (trivial T: no cookie, no per-element construction).")
@@ -2867,7 +2907,11 @@ def _allocator_helpers(model: ModuleModel) -> str:
         "pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { "
         f"let n: usize = n.try_into().unwrap_or(0); {arr} as *mut T }}"
     )
-    free_arr = "__cxx_op_delete_array(p as *mut _)" if "delete[]" in a else "free(p as *mut _)"
+    free_arr = (
+        "__cxx_op_delete_array(p as *mut _)"
+        if "delete[]" in a
+        else ("__km_no_operator_delete_array" if kernel else "free") + "(p as *mut _)"
+    )
     if "delete[]" in a:
         ext.append(_link_name(a["delete[]"], "__cxx_op_delete_array", f"(p: {void})"))
     out.append(
