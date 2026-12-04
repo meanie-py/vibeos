@@ -141,6 +141,26 @@ pub unsafe extern "system" fn MiniportHandleInterrupt(MiniportAdapterContext: ND
             // NextPacket is the shared tail; the labeled block is the jump scope
             //
             'next_packet: {
+                // TEMP DIAG (rtl8139 ring desync): driver offset vs the chip's write pointer.
+                {
+                    static mut DIAG_GOOD: u32 = 0;
+                    static mut DIAG_BAD: u32 = 0;
+                    static mut LAST_OFF: u32 = 0;
+                    static mut LAST_LEN: u32 = 0;
+                    let mut cbr: USHORT = 0;
+                    let mut capr: USHORT = 0;
+                    NdisRawReadPortUshort!((*adapter).IoBase.offset(0x3A), core::ptr::addr_of_mut!(cbr));
+                    NdisRawReadPortUshort!((*adapter).IoBase.offset(R_CAPR as isize), core::ptr::addr_of_mut!(capr));
+                    let ok = ((*nicHeader).Status as ULONG & RSR_ROK as ULONG) != 0;
+                    let say = if ok { DIAG_GOOD += 1; DIAG_GOOD <= 6 } else { DIAG_BAD += 1; DIAG_BAD <= 6 };
+                    if say {
+                        NDIS_DbgPrint!(MIN_TRACE, "[RTLDIAG] %s off=0x%x cbr=0x%x capr=0x%x hdr=0x%08x last_off=0x%x last_len=0x%x good=%u bad=%u\n",
+                            if ok { b"ok \0".as_ptr() } else { b"BAD\0".as_ptr() },
+                            (*adapter).ReceiveOffset as u32, cbr as u32, capr as u32,
+                            *(nicHeader as *const u32), LAST_OFF, LAST_LEN, DIAG_GOOD, DIAG_BAD);
+                    }
+                    if ok { LAST_OFF = (*adapter).ReceiveOffset as u32; LAST_LEN = (*nicHeader).PacketLength as u32; }
+                }
                 if ((*nicHeader).Status as ULONG & RSR_ROK as ULONG) == 0 {
                     //
                     // Receive failed
