@@ -352,6 +352,13 @@ pub unsafe extern "C" fn FreeEventData(EventData: PVOID) {
     FreeItem((*Data).__bindgen_anon_1.EventHandle.Event as PVOID);
     FreeItem(Data as PVOID);
 }
+// Guards every client's MixerEventList. The C has no lock on it, and EventCallback runs
+// on the thread of whichever client changed a control (mmixer notifies every opener),
+// inserting into OTHER clients' lists while each client's own thread unlinks and frees
+// in WdmAudGetMixerEvent. On SMP that tears the list the same way the unlocked PnP event
+// queue tore (pnpmgr plugplay.rs). Allocation, KeSetEvent and FreeItem stay outside it.
+static mut WdmAudMixerEventLock: KSPIN_LOCK = 0;
+
 #[no_mangle]
 pub unsafe extern "system" fn EventCallback(
     MixerEventContext: PVOID,
@@ -389,10 +396,13 @@ pub unsafe extern "system" fn EventCallback(
                 (*Entry).hMixer = hMixer;
 
                 /* insert entry */
+                let mut irql: KIRQL = 0;
+                KeAcquireSpinLock(&raw mut WdmAudMixerEventLock, &mut irql);
                 InsertTailList(
                     &raw mut (*ClientInfo).MixerEventList,
                     &raw mut (*Entry).Entry,
                 );
+                KeReleaseSpinLock(&raw mut WdmAudMixerEventLock, irql);
 
                 /* now notify the client */
                 KeSetEvent(
@@ -763,21 +773,37 @@ pub unsafe extern "system" fn WdmAudGetMixerEvent(
     let mut Entry: PLIST_ENTRY;
     let mut EventEntry: PEVENT_ENTRY;
 
-    /* enumerate event list and check if there is a new event */
+    /* enumerate event list and check if there is a new event: the search and the unlink
+       are under the lock, the copy-out and the free after it */
+    let hDevice = (*DeviceInfo).hDevice;
+    let mut found: PEVENT_ENTRY = core::ptr::null_mut();
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut WdmAudMixerEventLock, &mut irql);
     Entry = (*ClientInfo).MixerEventList.Flink;
 
     while Entry != core::ptr::addr_of_mut!((*ClientInfo).MixerEventList) {
         /* grab event entry */
         EventEntry = CONTAINING_RECORD!(Entry, EVENT_ENTRY, Entry) as PEVENT_ENTRY;
 
-        if (*EventEntry).hMixer == (*DeviceInfo).hDevice {
+        if (*EventEntry).hMixer == hDevice {
+            /* remove entry from list */
+            RemoveEntryList(core::ptr::addr_of_mut!((*EventEntry).Entry));
+            found = EventEntry;
+            break;
+        }
+
+        /* move to next */
+        Entry = (*Entry).Flink;
+    }
+    KeReleaseSpinLock(&raw mut WdmAudMixerEventLock, irql);
+
+    if !found.is_null() {
+        EventEntry = found;
+        {
             /* found an entry */
             (*DeviceInfo).u.MixerEvent.hMixer = (*EventEntry).hMixer;
             (*DeviceInfo).u.MixerEvent.NotificationType = (*EventEntry).NotificationType;
             (*DeviceInfo).u.MixerEvent.Value = (*EventEntry).Value;
-
-            /* remove entry from list */
-            RemoveEntryList(core::ptr::addr_of_mut!((*EventEntry).Entry));
 
             /* free event entry */
             FreeItem(EventEntry as PVOID);
@@ -789,9 +815,6 @@ pub unsafe extern "system" fn WdmAudGetMixerEvent(
                 core::mem::size_of::<WDMAUD_DEVICE_INFO>() as ULONG,
             );
         }
-
-        /* move to next */
-        Entry = (*Entry).Flink;
     }
 
     /* no event entry available */

@@ -19,6 +19,7 @@ pub mod let_shadow;
 pub mod sizeof_pointer;
 pub mod extern_copy;
 pub mod list_walk_from_head;
+pub mod unlocked_static_list;
 pub mod misaligned_cast;
 pub mod read_after_clear;
 pub mod shadowed_c_define;
@@ -58,6 +59,8 @@ pub mod ptr_highword_mask;
 pub mod queued_lock_plain_acquire;
 pub mod null_out_param;
 pub mod shallow_sid_array_copy;
+pub mod cpp_vtbl_ahead_of_com;
+pub mod variant_scalar_as_ptr;
 pub mod raw_bitfield;
 pub mod raw_uart_writes;
 pub mod typed_byte_copy;
@@ -164,6 +167,8 @@ pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
+pub mod vendor_patch_fresh;
+pub mod interlocked_plain_store;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod verify_svc_numbering;
@@ -184,6 +189,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(gen_ctype_tables::GenCtypeTables),
         Box::new(verify_svc_numbering::VerifySvcNumbering),
         Box::new(vendored_registry::VendoredRegistry),
+        Box::new(vendor_patch_fresh::VendorPatchFresh),
+        Box::new(interlocked_plain_store::InterlockedPlainStore),
         Box::new(external_tools::Shellcheck),
         Box::new(external_tools::Ruff),
         Box::new(external_tools::PythonSyntax),
@@ -302,12 +309,15 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(queued_lock_plain_acquire::QueuedLockPlainAcquire),
         Box::new(null_out_param::NullOutParam),
         Box::new(shallow_sid_array_copy::ShallowSidArrayCopy),
+        Box::new(cpp_vtbl_ahead_of_com::CppVtblAheadOfCom),
+        Box::new(variant_scalar_as_ptr::VariantScalarAsPtr),
         Box::new(bindgen_padding_index::BindgenPaddingIndex),
         Box::new(raw_uart_writes::RawUartWrites),
         Box::new(fourcc_literals::FourccLiterals),
         Box::new(match_arm_break::MatchArmBreak),
         Box::new(assert_to_ub::AssertToUb),
         Box::new(list_walk_from_head::ListWalkFromHead),
+        Box::new(unlocked_static_list::UnlockedStaticList),
         Box::new(dowhile_continue::DowhileContinue),
         Box::new(variadic_array_arg::VariadicArrayArg),
         Box::new(let_shadow::LetShadow),

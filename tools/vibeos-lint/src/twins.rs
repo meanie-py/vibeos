@@ -427,6 +427,11 @@ impl CIndex {
     pub fn get(&self, name: &str) -> &[Function] {
         self.definitions.get(name).map_or(&[], Vec::as_slice)
     }
+    /// A C file's text with comments and literals blanked (offsets preserved), for rules that
+    /// read a twin's surroundings, such as the struct that declares a field it dereferences.
+    pub fn file_text(&self, path: &Path) -> Option<&str> {
+        self.blanked.get(path).map(String::as_str)
+    }
     /// Match Python's local lookup: unlike global get, this intentionally has no
     /// defined_names gate, because its caller has already identified the C file.
     pub fn in_file(&self, path: &Path, name: &str) -> Vec<Function> {

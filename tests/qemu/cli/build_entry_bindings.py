@@ -37,8 +37,6 @@ class EntryBindings(BuildBindings):
             return m.canon.ensure_toolchain(self.repo)
         if name == "broker":
             return str(m.hostjobs.ensure(self.repo))
-        if name == "trim":
-            return m._trim_own_target(self.repo)
         if name == "store_gc":
             return m._scheduled_store_gc(self.args)
         raise RuntimeError("unknown build entry fact " + name)

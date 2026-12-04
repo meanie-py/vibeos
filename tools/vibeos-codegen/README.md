@@ -329,7 +329,8 @@ quoting and `arguments` arrays both work, including include paths containing spa
 
 The classifier, layout/prototype parser, probe recipes and target metadata are shared
 with the native linter audit. Syscall and callback renderers preserve nested structures,
-self-describing size fields, array sizes, signed widening, output direction and kernel
+self-describing size fields, array sizes, widening by C type (handles and LONG_PTR
+sign-extend, pointers and ULONG_PTR zero-extend: `widens_signed`), output direction and kernel
 pointer preservation. The old Python module retains data classes and JSON bridges for
 its imported APIs; generation and reports execute in Rust. The IOCTL report batches
 its layout comparisons and borrows flags from the TDI helper's current cohab stub.

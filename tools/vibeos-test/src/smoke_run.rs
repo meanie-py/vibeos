@@ -597,7 +597,38 @@ fn fail_preflight(
 }
 pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut c = Context::new(root, a, host)?;
-    let options = a.get("args").unwrap_or(a);
+    let mut options = a.get("args").unwrap_or(a);
+    let liked;
+    if !text(options, "like").is_empty() {
+        match crate::smoke_like::resolve(root, options, &c.env)? {
+            Ok(l) => {
+                c.stage(
+                    "like",
+                    "warn",
+                    format!("booting like {}", l.run.display()),
+                    json!(l.lines),
+                )?;
+                liked = l.options;
+                options = &liked;
+            }
+            Err((class, detail, salient)) => {
+                return fail_preflight(&mut c, &class, "like", detail, json!(salient))
+            }
+        }
+    }
+    // What this boot looks like to the guest and which media it reads, for `smoke --like`.
+    let media = crate::smoke_like::media_path(root, text(options, "arch"), &c.env);
+    let media = if text(options, "media").is_empty() {
+        media
+    } else {
+        let m = PathBuf::from(text(options, "media"));
+        let m = if m.is_absolute() { m } else { root.join(m) };
+        fs::canonicalize(&m).unwrap_or(m)
+    };
+    c.update(json!({"extra":{"invocation":{
+        "args": crate::smoke_like::record(options),
+        "media": crate::smoke_like::identity(&media),
+    }}}))?;
     let raw_arch = text(options, "arch");
     let arch = base_arch(raw_arch);
     let boot_arch = vm_arch(raw_arch)?;

@@ -20674,11 +20674,7 @@ unsafe extern "system" {
 unsafe extern "system" {
     pub fn ClosePopupTipbar();
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct ITfLangBarMgr_P {
-    pub _base: ITfLangBarMgr,
-}
+// ITfLangBarMgr_P: laid out (with its vtable) in cpp_classes.rs -- a C++-declared interface.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ITfLangBarEventSink_P {

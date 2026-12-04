@@ -1331,7 +1331,22 @@ pub unsafe extern "system" fn AfdCancelHandler(
     Irp: PIRP,
 ) {
     let IrpSp = IoGetCurrentIrpStackLocation(Irp);
+    // Read everything this handler dispatches on NOW, before waiting for the socket lock.
+    // The C (and our completers, faithfully) ignore IoSetCancelRoutine's return value, so a
+    // completer that dequeued this IRP under the lock completes it even though IoCancelIrp
+    // already took the cancel routine. Its completion clears the stack location's
+    // Argument1-3 and FileObject (IopClearStackLocation) but keeps MajorFunction, so reading
+    // IoControlCode AFTER the wait saw IRP_MJ_DEVICE_CONTROL with code 0, fell to the default
+    // arm and completed the IRP a second time: BUGCHECK 0x44 at thread exit under
+    // cancelstorm, with IoCancelThreadIo on the stack.
+    let MajorFunction = (*IrpSp).MajorFunction;
+    let DeviceIoControlCode = (*IrpSp).Parameters.DeviceIoControl.IoControlCode;
     let FileObject = (*IrpSp).FileObject;
+    if FileObject.is_null() {
+        // Already completed by a racing completer (see above): it is not ours to touch.
+        IoReleaseCancelSpinLock((*Irp).CancelIrql);
+        return;
+    }
     let FCB = (*FileObject).FsContext as PAFD_FCB;
     let Function: ULONG;
     let IoctlCode: ULONG;
@@ -1347,9 +1362,9 @@ pub unsafe extern "system" fn AfdCancelHandler(
         return;
     }
 
-    match (*IrpSp).MajorFunction {
+    match MajorFunction {
         IRP_MJ_DEVICE_CONTROL => {
-            IoctlCode = (*IrpSp).Parameters.DeviceIoControl.IoControlCode;
+            IoctlCode = DeviceIoControlCode;
         }
 
         IRP_MJ_READ => {
@@ -1421,7 +1436,12 @@ pub unsafe extern "system" fn AfdCancelHandler(
         }
 
         _ => {
-            UnlockAndMaybeComplete(FCB, STATUS_CANCELLED, Irp, 0);
+            // Every IRP AFD makes cancellable carries one of the codes above (QueueUserModeIrp
+            // and the SELECT/datagram paths), so a live one never lands here. The C completed
+            // it anyway; only an IRP someone else already completed can arrive here, and
+            // completing it again is BUGCHECK 0x44. Diverges from the C deliberately.
+            SocketStateUnlock(FCB);
+            DbgPrint(b"WARNING!!! AfdCancelHandler: IRP %p with unexpected ioctl 0x%x left alone\n\0".as_ptr() as PCHAR, Irp, IoctlCode);
             return;
         }
     }

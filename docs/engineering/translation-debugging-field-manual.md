@@ -1710,21 +1710,46 @@ candidates. The rest freed a different object, or stepped to `Blink` before the 
 system-PTE address (`fffff880…` on amd64) that was a buffer of a request already completed.
 netstack hit it about once in twenty Chrome boots, in smoltcp's `recv_slice` called by the TDI
 bridge, with afd.sys's completion routines on the stack (run 20261122-094733-aQAAcc).
+`tools/payloads/cancelstorm` (loopback connect/read/closesocket storm) reproduces it in about
+a minute.
 
-**Cause:** a worker held `(irp, buf)` entries and checked "is `irp` still pending?" by
-address. IRPs come from a lookaside list, so a completed IRP's address returns at once as a NEW
-request, and completion is exactly when that happens: the completion routine (AFD) issues the
-next request from inside it. The cancel routine completed first and posted "forget this IRP"
-to the worker afterwards, so the new request's command was queued AHEAD of the cancel. The
-worker then saw the address pending again, kept the dead IRP's entry, and later copied through
-its unmapped MDL mapping.
+**Cause:** a worker held `(irp, buf)` entries and queued commands, and decided "is this request
+still live?" by the IRP's ADDRESS. IRPs come from a lookaside list, so a completed IRP's
+address returns at once as a NEW request, often from inside the completion routine. A stale
+entry or command then found the new request in the pending table, passed the check, and copied
+through the dead request's unmapped MDL mapping. A command that touched its buffer with no
+liveness check at all (netstack's `SendDatagram`) faulted the same way.
 
-**Fix:** order the bookkeeping against completion. Post the "forget" BEFORE completing, so in
-a FIFO inbox every entry the worker holds for that address when it handles the forget is the
-dead request's. Where no such order exists, key the entry by something completion retires,
-such as a per-pend generation number, never by the address alone. Triage: for each table keyed
-by an IRP, FILE_OBJECT or other pooled pointer, find the place an entry is dropped and ask
-whether the object can be freed and REALLOCATED between that drop and the last use.
+**Fix:** never identify a request by a recyclable address. Hand out a never-reused token when
+the request is pended, and carry it in every command, queued entry and completion; map it back
+to the IRP only at the point of completion. Touch a request's buffers only under the same lock
+that decides liveness. ORDERING IS NOT A FIX: posting the "forget this IRP" before completing
+(netstack `74b6c3b25c6`) still crashed 3 of 3 cancelstorm runs, because a command for the dead
+IRP can already be queued ahead of it, and a cancel can land between pend and post. Run the
+reproducer against the unfixed code FIRST, so a clean run on the fix means something.
+Triage: for each table keyed by an IRP, FILE_OBJECT or other pooled pointer, ask whether the
+object can be freed and REALLOCATED between the drop of an entry and its last use.
+
+### An IRP completed twice: the cancel claim was not atomic, and the cancel handler trusted a cleared stack location
+
+**Symptom:** BUGCHECK 0x44 MULTIPLE_IRP_COMPLETE_REQUESTS as threads exit with socket I/O in
+flight (`IoCancelThreadIo` on the stack). The bugcheck names only the SECOND completer.
+
+**Cause:** two halves, both easy to translate wrong. (1) `IoSetCancelRoutine` is
+`InterlockedExchangePointer`; the exchange is what decides whether the canceller or the
+completer owns the IRP. iomgr had re-implemented it locally as a load then a store, so
+`IoCancelIrp` and a driver's clear could both "win". (2) afd (faithful to its C) ignores the
+exchange's result and completes anyway; completion runs `IopClearStackLocation`, which zeroes
+Argument1-3 and `FileObject` but keeps `MajorFunction`. Its cancel handler read the ioctl
+after waiting for the socket lock, saw `IRP_MJ_DEVICE_CONTROL` with code 0, and its default
+arm completed the IRP again.
+
+**Fix:** keep every interlocked-named routine atomic (`interlocked-plain-store` in vibeos-lint
+gates the shape). A cancel routine reads what it dispatches on at entry, before any wait, and
+never completes an IRP it cannot find on its own queue. To find the first completer, arm
+`--tripwire IRPTRACE=1`: a 0x44 then prints the IRP address's init/complete/free history with
+unwound callers, so two COMPLETEs with no INIT between them name both culprits. Special pool
+cannot see this class, because IRPs come from lookaside lists.
 
 ### A C byte count kept as the element count of a `u16` copy moves twice the bytes
 **Symptom.** A string copy that over-reads its source and over-writes its destination by
@@ -13821,6 +13846,42 @@ struct's lock fields with no acquirer is a cheap sweep for more of these.
 port of an upstream fix that missed half of it) — a livelock no smoke boot had shown except as
 an unexplained HANG_TIMEOUT. A new hot lock exercises the lock primitive's slow paths far more
 than boot ever did.
+
+**Second instance, where the C has no lock at all: the PnP event queue.** **Symptom:** arm64
+`-smp 2`, once (gate batch 214), BUGCHECK 0x19 BAD_POOL_HEADER P1=8 (POOL_HEADER_IS_ZERO), with
+P4, the "pool entry", a page-aligned address inside ntkrnlmp's own `.data`, as kmtest's
+IoDeviceProperty began. **Cause:** `IopPnpEventQueueHead` (plugplay.c, plugplay.rs) is a bare
+LIST_ENTRY. Four kernel inserters (`IopQueue*Event`; `IoSetDevicePropertyData` is one) use
+`InsertHeadList`, and umpnpmgr's `NtPlugPlayControl` uses `RemoveTailList` + `ExFreePool`. Let a
+remove of the last entry interleave with an insert, the inserter having read `head.Flink`
+first: `head.Flink` ends at the new entry and `head.Blink` at the head. The next remove takes
+the HEAD as an entry and frees `CONTAINING_RECORD(&IopPnpEventQueueHead)`. The free path's page
+walk starts at PAGE_ALIGN of it, a zero header inside a zero-filled static array. **How it
+was read:** P4 alone named nothing until the gate's exact kernel was rebuilt (lld is
+deterministic, so rebuild the commit the integrator says the gate built) and the page's
+neighbours listed (`llvm-nm -n` over [P4, P4+0x1000)). The queue head was in that page.
+**Fix:** a `KSPIN_LOCK` over every queue operation, with `ExFreePool` after the release. The
+reader that peeked `Blink` blind (and so handed user mode the head on an empty queue) peeks
+under the lock and waits again on a signalled empty wake. Never reproduced: it is fixed by
+reading, and the P1/P4 decoding above is what a recurrence must be checked against.
+**Sweep for more (2026-12-04): two upstream siblings found and fixed.** ks swenum's
+`IrpPendingList` is inserted by Create on the opener's thread and drained by the bus worker and
+PnP START/REMOVE; the C's bus lock guards the device list and is dropped before the drain.
+wdmaud's per-client `MixerEventList` is inserted by whichever client changed a control and
+drained by the owner's IOCTL. Owed: mmixer's `EventList` (open/close vs notify), which needs a
+lock hook in `MIXER_CONTEXT`. The sweep method, which got 5/5 on the pre-fix plugplay.rs: for
+each `static mut` LIST_ENTRY, flag functions that name it and mutate a list with no lock
+primitive, propagating "a lock is held" up the crate's call graph. Exempt init/teardown, IoCsq
+callbacks and `KeSynchronizeExecution` routines (they run under a lock the graph cannot see),
+and win32k (the user lock). Do NOT exempt names containing "Initialize": that silenced the
+5th PnP inserter, whose callers are PiInitializeDevNode/PiControlInitializeDevice. The
+static-head form now GATES this class: `scan_unlocked_static_list` (`vibeos-cli check`,
+baselined, `// nolint: unlocked-list (why)`). Heads inside device extensions are where the
+misses live: the static-only pass found the PnP queue but not either sibling, and that form is
+a report, not a gate. A stressor that "should" crash the unlocked build may not. kmtest
+IoPnpEventStorm made ~2.8M unlocked inserts with no crash. A race that is real by reading can
+still be too narrow to hit on purpose, so a null negative control is a fact to record, not a
+fix to drop.
 
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom:** at `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe

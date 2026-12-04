@@ -29,6 +29,8 @@ PORTED = frozenset(
         "scan_fnclass_cc",
         "scan_list_walk_cursor_after_loop",
         "vendored_registry",
+        "vendor_patch_fresh",
+        "scan_interlocked_plain_store",
         "verify_signatures",
         "verify_ucrtbase_cohab",
         "gen_ctype_tables",
@@ -139,6 +141,8 @@ PORTED = frozenset(
         "scan_queued_lock_plain_acquire",
         "scan_null_out_param",
         "scan_shallow_sid_array_copy",
+        "scan_cpp_vtbl_ahead_of_com",
+        "scan_variant_scalar_as_ptr",
         "scan_raw_bitfield",
         "scan_raw_uart_writes",
         "scan_typed_byte_copy",
@@ -173,6 +177,7 @@ PORTED = frozenset(
         "scan_compare_const_vs_c",
         "scan_devobj_as_extension",
         "scan_shared_system_time",
+        "scan_unlocked_static_list",
         "scan_hkey_zero_extend",
     }
 )

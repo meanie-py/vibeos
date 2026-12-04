@@ -2,7 +2,7 @@
 //! `run_controller` and `Bindings` do in Python, so a controller-backed command can run
 //! from the native front door without a Python process.
 //!
-//! A callback that still needs Python (payload stamps, the gdb engine) is refused by name rather than approximated: route a command here
+//! A callback that still needs Python (the gdb engine) is refused by name rather than approximated: route a command here
 //! only once every callback its controller makes is listed in [`Bindings::call`].
 use crate::{
     callback::Host,
@@ -181,6 +181,13 @@ impl Host for Bindings<'_> {
                     "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
                 }))
             }
+            "payload_stamp" => {
+                // Which payloads this tree's build-<arch> media carries (Python's
+                // `payload_compile.read_stamp`, already a native operation).
+                let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
+                let dir = self.repo.join(format!("build-{arch}"));
+                Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
+            }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
                 &a["record"]
             ))),
@@ -330,4 +337,34 @@ pub fn run_controller(
     }
     run.finalize(repo)?;
     Ok(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_stamp_reads_the_arch_build_dirs_selection() {
+        let repo = tempfile::tempdir().unwrap();
+        let mut b = Bindings {
+            repo: repo.path(),
+            run: None,
+        };
+        // No build dir yet: no payloads, as Python's read_stamp says.
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!([])
+        );
+        std::fs::create_dir_all(repo.path().join("build-amd64")).unwrap();
+        std::fs::write(
+            repo.path().join("build-amd64/payload-selection.json"),
+            r#"{"payloads":["chrome","kmtest"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!(["chrome", "kmtest"])
+        );
+        assert!(b.call("payload_stamp", json!({})).is_err());
+    }
 }
