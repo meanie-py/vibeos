@@ -35,10 +35,16 @@ binaries:
     dest: bin/w32sock/w32sock.exe
   - src: tools/payloads/hostapps/inhlist-{arch}.exe
     dest: bin/inhlist/inhlist.exe
+  - src: tools/payloads/hostapps/kbdload-{arch}.exe
+    dest: bin/kbdload/kbdload.exe
   - src: tools/payloads/hostapps/ppid-{arch}.exe
     dest: bin/ppid/ppid.exe
   - src: tools/payloads/hostapps/pipeattr-{arch}.exe
     dest: bin/pipeattr/pipeattr.exe
+  - src: tools/payloads/hostapps/w11mach-{arch}.exe
+    dest: bin/w11mach/w11mach.exe
+  - src: tools/payloads/hostapps/w11mach32-{arch}.exe
+    dest: bin/w11mach/w11mach32.exe
   - src: tools/payloads/hostapps/uilang-{arch}.exe
     dest: bin/uilang/uilang.exe
 binaries_from: tools/payloads/hostapps/stage.py

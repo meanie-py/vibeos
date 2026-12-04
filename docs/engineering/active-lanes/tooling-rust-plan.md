@@ -342,11 +342,14 @@ reserved `vibeos-cli: exit=N` last line.
   seeds 1-4 gave two different answers). Native always picks the alphabetically first.
 - The native door now restores SIGPIPE's default, so `| head` ends it quietly; it used
   to panic on the closed pipe.
-- `host_quiet` is now hosted natively, which is the last callback `farm` makes. `farm`
-  is NOT routed yet: its stale-media and argument paths are cheap to compare, but no
-  real soak has gone through the native host. Run one at a quiet moment (fresh build of
-  this tree, HOME pointed at a scratch farm dir so the shared corpus is not touched),
-  then route it.
+- `farm` is eleventh. `host_quiet` and now `payload_stamp` are hosted natively, which
+  covers every callback it makes (`payload_stamp` reads the build dir's
+  payload-selection.json through `payload_build::read_stamp`, already native). It was
+  routed only after a real soak through the native host: two amd64 boots on fresh media,
+  run again through the Python door, with HOME on a scratch farm dir. The corpus records
+  had the same keys and the same non-volatile values (everything but ts, run_dir,
+  durations, timings, worker_log, screenshot). `farm --payload`'s refusal (PAYLOAD NOT IN
+  MEDIA) printed the same text on both doors.
 - `conformance_signatures` is native (`cli_report.rs`). The Python `flakes` function
   now calls it, so there is one copy, and the 18 flake tests pass against it.
 - `conformance` is eighth. All its callbacks are now hosted. Its refusal paths
@@ -364,8 +367,26 @@ reserved `vibeos-cli: exit=N` last line.
   One deliberate difference: rows with equal grade and count now come in (source, arch,
   sig) order. Python's order there was set-iteration order, which varies with
   PYTHONHASHSEED. `days` prints as Python's `%g` (`py_g`), and health now uses it too.
-- Next: `gate` and `land` (also REQUESTS kinds, so admission is ready for them), then
-  `build`, which claims its budget inside the command.
+- `land` (plain) is native; `land --direct` stays on the Python door with `land_lock`.
+- `gate` is hosted natively (`cli_gate.rs`) and reachable as `tools/test-infra cli gate`,
+  but deliberately NOT routed: it is the integrator's critical path and the push-stamp
+  minter, so the integrator cuts it over between batches and keeps Python as fallback.
+  Parity (2026-12-04), both doors on one frozen tree, every child summary.json diffed
+  stage by stage after normalizing run ids, durations and paths:
+  - red tree: native `20261204-101936-9IGh9j` vs Python `20261204-101021-ZtRve8`,
+    0 differences across 12 summaries and stdout.
+  - green tree 2aaa030d3ec: native `20261204-113744-o1XMBh` vs Python
+    `20261204-124439-FItImH`, both rc 0. Every verdict and classification identical; the
+    push stamp byte-identical except its `time`. Explained differences: top-level stage
+    ORDER is completion order; ladder:arm64 skipped for a different reason because the
+    worktree had no `build-fex-arm64` until the first gate's fexmedia lane built it
+    (state, not door); tooling receipts hit 38/128 native and 0/128 Python. The last is
+    pre-existing (every Python gate, e.g. `oBiBNK`, executes all 128; standalone Python
+    check-tooling reuses 39), a receipt-key miss on the Python gate's inherited
+    environment (the key includes PYTHONPATH). Verdict-neutral.
+  Routing it is the wrapper's case line plus `cli_front.rs` NATIVE, on the integrator's
+  word.
+- Next: `build`, which claims its budget inside the command (deferred admission).
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same

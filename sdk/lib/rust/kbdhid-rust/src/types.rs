@@ -6,7 +6,7 @@ use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PIRP, PFILE_OBJECT, PMDL, KEVENT};
 use ntkrnl_sys::ddk::{
     KEYBOARD_ATTRIBUTES, KEYBOARD_INDICATOR_PARAMETERS, KEYBOARD_TYPEMATIC_PARAMETERS,
 };
-use hid_sys::{PHIDP_PREPARSED_DATA, HIDP_KEYBOARD_MODIFIER_STATE};
+use hid_sys::{PHIDP_PREPARSED_DATA, HIDP_KEYBOARD_MODIFIER_STATE, HIDP_CAPS};
 
 // ============================================================================
 // USAGE / USAGE_AND_PAGE — defined in hidpi.h but absent from hid_sys bindgen.
@@ -75,8 +75,8 @@ pub struct KBDHID_DEVICE_EXTENSION {
     pub ReportMDL: PMDL,
     /// input report buffer
     pub Report: PCHAR,
-    /// input report length
-    pub ReportLength: ULONG,
+    /// capabilities (upstream b5d8686797c; was the input report length alone)
+    pub Capabilities: HIDP_CAPS,
     /// file object the device is reading reports from
     pub FileObject: PFILE_OBJECT,
     /// report read is active

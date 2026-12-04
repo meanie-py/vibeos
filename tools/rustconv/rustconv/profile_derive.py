@@ -957,11 +957,12 @@ def _interface_include_index(repo_root: Path) -> dict[str, tuple[Path, ...]]:
 
 
 _CARGO_KERNEL_RE = re.compile(r"\badd_cargo_module\s*\(\s*(\w+)[^)]*\bKIND\s+kernelexe\b")
-#: A user-mode module whose link tools/cargo_cell_gen.py moved to cargo. Its CMakeLists keeps
-#: no source list: the translated C survives only as the comment block below, and the flags
-#: its sources were compiled with moved onto the `<name>_shims` OBJECT library.
+#: A module whose link tools/cargo_cell_gen.py moved to cargo (user mode, or a kernel-mode
+#: driver: storport, scsiport). Its CMakeLists keeps no source list: the translated C survives
+#: only as the comment block below, and the flags its sources were compiled with moved onto the
+#: `<name>_shims` OBJECT library.
 _CARGO_USER_RE = re.compile(
-    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll)\b"
+    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll|kernelmodedriver)\b"
 )
 _KEPT_ON_DISK = "# The translated C, kept on disk:"
 
@@ -984,8 +985,15 @@ def _expand_target_property_defs(defs: list[str], per_target: dict[str, list[str
     return out
 
 
-def _kept_on_disk(raw_text: str) -> list[str]:
-    """The `# a.c  # replaced by Rust (...)` entries cargo_cell_gen carried into its block."""
+def _kept_on_disk(
+    raw_text: str, module_dir: Path | None = None, repo_root: Path | None = None
+) -> list[str]:
+    """The `# a.c  # replaced by Rust (...)` entries cargo_cell_gen carried into its block.
+
+    An entry is module-relative, except one naming a TU shared from elsewhere in the tree
+    (user32's `win32ss/user/rtl/image.c`), which is repo-relative: that one comes back absolute
+    (these entries are joined to the module dir without variable expansion). Read as
+    module-relative it pointed at a file that does not exist, and every user32 report died."""
     out: list[str] = []
     lines = raw_text.splitlines()
     for i, line in enumerate(lines):
@@ -995,7 +1003,15 @@ def _kept_on_disk(raw_text: str) -> list[str]:
             m = _COMMENTED_ENTRY.match(entry)
             if m is None:
                 break
-            out.append(m.group(1))
+            rel = m.group(1)
+            if (
+                module_dir is not None
+                and repo_root is not None
+                and not (module_dir / rel).is_file()
+                and (repo_root / rel).is_file()
+            ):
+                rel = str(repo_root / rel)
+            out.append(rel)
     return out
 
 
@@ -1142,7 +1158,7 @@ def parse_cmakelists(
         ):
             # Without this a cargo-linked module had no owner for its own flipped sources, so
             # `port replay` refused every one of them ("no proven CMake source owner").
-            kept = _kept_on_disk(raw_text) if flipped_sources else []
+            kept = _kept_on_disk(raw_text, module_dir, repo_root) if flipped_sources else []
             if flipped_sources:
                 # ~47 cargo modules (netcfgx, lsasrv, ws2_32, scsiport, ...) were already
                 # flipped when cargo_cell_gen wrote their "kept on disk" block, so it is empty
@@ -1158,7 +1174,12 @@ def parse_cmakelists(
             restored_sources.extend(k for k in kept if k not in restored_sources)
             exe = "win32exe" in args_raw
             targets[args[0]] = ("executable" if exe else "library", kept)
-            module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
+            if "kernelmodedriver" in args_raw:
+                # Re-deriving a cargo-linked driver for an upstream re-port (storport,
+                # 0375a3de742) refused with "no add_library()/add_executable() found".
+                module_types[args[0]] = ("kernelmodedriver", False)
+            else:
+                module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
             cargo_user.append(args[0])
         elif name == "target_link_libraries" and len(args) >= 2:
             link_deps.setdefault(args[0], []).extend(
@@ -1416,6 +1437,7 @@ def build_include_env(
         (d if d.is_absolute() else module.module_dir / d, "idl") for d in module.include_dirs
     )
     search.extend((repo_root / p, "sdk") for p in _SDK_SEARCH)
+    search.extend((repo_root / p, "sdk") for p in _vendor_include_roots(repo_root))
     if build_dir is not None:
         search.extend((build_dir / p, "generated") for p in _BUILD_SEARCH)
     else:
@@ -1430,6 +1452,22 @@ def build_include_env(
         build_dir=build_dir,
         search=[(d, k) for d, k in search if d.is_dir()],
     )
+
+
+_VENDOR_ROOTS_RE = re.compile(r"set\(\s*VENDOR_INCLUDE_ROOTS\s+([^)]*)\)")
+
+
+def _vendor_include_roots(repo_root: Path) -> list[str]:
+    """The root CMakeLists' VENDOR_INCLUDE_ROOTS: vendored public headers every TU reaches as
+    `<d3dkmthk.h>` / `<GL/gl.h>`. Read from that one list rather than copied here, so the next
+    root added there is seen. Without it, every TU that includes psdk's d3dnthal.h (all of
+    win32k) failed the closure with d3dkmthk.h NOT FOUND."""
+    try:
+        text = (repo_root / "CMakeLists.txt").read_text(errors="replace")
+    except OSError:
+        return []
+    m = _VENDOR_ROOTS_RE.search(text)
+    return m.group(1).split() if m else []
 
 
 _SDK_SEARCH = (
@@ -3461,8 +3499,12 @@ def derive_source(
     arch: str,
     preferred_target: str | None = None,
     usermode: bool | None = None,
+    focus: bool = False,
 ) -> DerivedProfile:
     """Audit the CMake source owner, including retained sources after a Rust flip.
+
+    *focus*: the caller translates *source* alone, so only its own include closure can
+    hard-fail the derive (see ``derive``'s *focus*).
 
     A nearby DLL target need not own the TU (msvcrt_static does), and auditing
     only the remaining C after a partial flip silently excludes the requested file.
@@ -3515,6 +3557,7 @@ def derive_source(
                 usermode=usermode,
                 flipped_sources=flipped,
                 sources=scoped,
+                focus=source if focus else None,
             )
         if directory == repo_root.resolve():
             break
@@ -3535,8 +3578,15 @@ def derive(
     flipped_sources: bool = False,
     sources: tuple[Path, ...] = (),
     stem: str | None = None,
+    focus: Path | None = None,
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
+
+    *focus* is the one TU a caller is about to translate: an unconditional unresolved include
+    then hard-fails only when THAT TU's closure reaches it. One reached only through a sibling
+    TU is still recorded as an error finding, but it says nothing about this file's allowlist
+    (user32's flipped cursoricon.c includes libpng's png.h through a link-propagated include
+    dir, and blocked every user32 file).
 
     Raises :class:`ProfileDeriveError` when an UNCONDITIONAL include cannot be resolved
     (unless *strict_unresolved* is false) — a partial allowlist that looks complete is the
@@ -3659,20 +3709,31 @@ def derive(
     hard_unresolved = [
         u for u in closure.unresolved if u.name not in CRT_HEADERS and not u.conditional
     ]
+    blocking_unresolved = hard_unresolved
+    if focus is not None:
+        mine = {(u.includer, u.line, u.name) for u in walk_includes([focus], env).unresolved}
+        blocking_unresolved = [u for u in hard_unresolved if (u.includer, u.line, u.name) in mine]
     for u in closure.unresolved:
         findings.append(
             Finding(
                 "error" if u in hard_unresolved else ("warn" if not u.conditional else "info"),
                 "UNRESOLVED_INCLUDE",
                 f"{u.includer}:{u.line} #include {u.name} — {u.reason}",
+                # Under a focus, one the focused TU never reaches is ABOUT its includer, so
+                # blocking_errors(focus) defers it instead of refusing this file.
+                subject=(
+                    u.includer
+                    if focus is not None and u in hard_unresolved and u not in blocking_unresolved
+                    else None
+                ),
             )
         )
-    if hard_unresolved and strict_unresolved:
+    if blocking_unresolved and strict_unresolved:
         listing = "\n".join(
-            f"    {u.includer}:{u.line}  {u.name}  ({u.reason})" for u in hard_unresolved[:20]
+            f"    {u.includer}:{u.line}  {u.name}  ({u.reason})" for u in blocking_unresolved[:20]
         )
         raise ProfileDeriveError(
-            f"{len(hard_unresolved)} unconditional include(s) could not be resolved for "
+            f"{len(blocking_unresolved)} unconditional include(s) could not be resolved for "
             f"{module.name}; the include closure — and therefore the allowlist — would be "
             f"incomplete:\n{listing}\n"
             "  Fix the search path (build_include_env / --extra-inc) or pass "

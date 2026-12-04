@@ -4,14 +4,12 @@ include_directories(${REACTOS_SOURCE_DIR}/win32ss ../gditools)
 list(APPEND SOURCE
     AddFontMemResourceEx.c
     AddFontResource.c
-    AddFontResourceEx.c
     BeginPath.c
     CombineRgn.c
     CombineTransform.c
     CreateBitmap.c
     CreateBitmapIndirect.c
     CreateCompatibleDC.c
-    CreateDIBitmap.c
     CreateDIBPatternBrush.c
     CreateFont.c
     CreateFontIndirect.c
@@ -25,7 +23,6 @@ list(APPEND SOURCE
     EngReleaseSemaphore.c
     EnumFontFamilies.c
     ExcludeClipRect.c
-    ExtCreatePen.c
     ExtCreateRegion.c
     FrameRgn.c
     GdiConvertBitmap.c
@@ -49,7 +46,6 @@ list(APPEND SOURCE
     GetFontResourceInfoW.c
     GetGlyphIndices.c
     GetGlyphOutline.c
-    GetObject.c
     GetRandomRgn.c
     GetPixel.c
     GetStockObject.c
@@ -67,7 +63,6 @@ list(APPEND SOURCE
     RealizePalette.c
     SelectObject.c
     SetBoundsRect.c
-    SetBrushOrgEx.c
     SetDCPenColor.c
     SetDIBits.c
     SetDIBitsToDevice.c
@@ -80,8 +75,30 @@ list(APPEND SOURCE
     StretchBlt.c
     TextTransform.c)
 
+# These five catch an exception they provoke on purpose (a NULL or -1 argument) in
+# _SEH2_EXCEPT. Under the default _USE_DUMMY_PSEH that handler is dead code, so the
+# expected exception killed the process (0xC0000005, every arch, 2026-12-04 fontgrade).
+# They get real SEH the delayimp apitests' way: _USE_NATIVE_SEH plus the -windows-msvc
+# retarget. They skip the PCH, which is built for the gnu target.
+list(APPEND GDI32_APITEST_NATIVE_SEH
+    AddFontResourceEx.c
+    CreateDIBitmap.c
+    ExtCreatePen.c
+    GetObject.c
+    SetBrushOrgEx.c
+)
+set_source_files_properties(${GDI32_APITEST_NATIVE_SEH} PROPERTIES COMPILE_DEFINITIONS _USE_NATIVE_SEH)
+if(ARCH STREQUAL "i386")
+    set_source_files_properties(${GDI32_APITEST_NATIVE_SEH} PROPERTIES COMPILE_OPTIONS "--target=i686-pc-windows-msvc;-fasync-exceptions")
+elseif(ARCH STREQUAL "amd64")
+    set_source_files_properties(${GDI32_APITEST_NATIVE_SEH} PROPERTIES COMPILE_OPTIONS "--target=x86_64-pc-windows-msvc;-fasync-exceptions")
+elseif(ARCH STREQUAL "arm64")
+    set_source_files_properties(${GDI32_APITEST_NATIVE_SEH} PROPERTIES COMPILE_OPTIONS "--target=aarch64-pc-windows-msvc;-fasync-exceptions")
+endif()
+
 list(APPEND PCH_SKIP_SOURCE
-    testlist.c)
+    testlist.c
+    ${GDI32_APITEST_NATIVE_SEH})
 
 add_executable(gdi32_apitest
     ${SOURCE}

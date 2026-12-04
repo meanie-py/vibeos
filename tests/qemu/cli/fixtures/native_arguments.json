@@ -5848,7 +5848,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -5891,7 +5892,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -5942,7 +5944,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -5984,7 +5987,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6029,7 +6033,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6080,7 +6085,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6122,7 +6128,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6167,7 +6174,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6219,7 +6227,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6281,7 +6290,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6342,7 +6352,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6384,7 +6395,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6426,7 +6438,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6468,7 +6481,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6510,7 +6524,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6552,7 +6567,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6594,7 +6610,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6636,7 +6653,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6678,7 +6696,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6720,7 +6739,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6763,7 +6783,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6814,7 +6835,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6857,7 +6879,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6909,7 +6932,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -6960,7 +6984,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -7002,7 +7027,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -7044,7 +7070,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -7086,7 +7113,8 @@
       "cache": null,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -7128,7 +7156,8 @@
       "cache": true,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -7170,7 +7199,8 @@
       "cache": false,
       "fn": {
         "callable": "tests.qemu.cli.build:build"
-      }
+      },
+      "reconcile_sticky": false
     }
   },
   {
@@ -7731,7 +7761,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -7773,7 +7804,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -7823,7 +7855,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -7865,7 +7898,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -7915,7 +7949,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -7956,7 +7991,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -7998,7 +8034,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8059,7 +8096,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8110,7 +8148,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8161,7 +8200,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8214,7 +8254,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8265,7 +8306,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8325,7 +8367,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8366,7 +8409,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8408,7 +8452,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8468,7 +8513,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8510,7 +8556,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8560,7 +8607,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8601,7 +8649,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8643,7 +8692,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8684,7 +8734,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8725,7 +8776,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8766,7 +8818,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8807,7 +8860,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8848,7 +8902,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8890,7 +8945,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8941,7 +8997,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -8991,7 +9048,8 @@
       "ladder": false,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -9032,7 +9090,8 @@
       "ladder": true,
       "fn": {
         "callable": "tests.qemu.cli.smoke:smoke"
-      }
+      },
+      "like": ""
     }
   },
   {
@@ -9776,7 +9835,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9798,7 +9858,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9827,7 +9888,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9864,7 +9926,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9901,7 +9964,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9932,7 +9996,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9961,7 +10026,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -9997,7 +10063,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -10018,7 +10085,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -10039,7 +10107,8 @@
       "allow_stale": true,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
-      }
+      },
+      "payload": ""
     }
   },
   {
@@ -14957,5 +15026,71 @@
       "--unknown-fixture"
     ],
     "code": 2
+  },
+  {
+    "argv": [
+      "farm",
+      "--payload",
+      "chrome"
+    ],
+    "arguments": {
+      "cmd": "farm",
+      "arches": "amd64",
+      "boots": 0,
+      "minutes": 0,
+      "tripwire": "",
+      "require_probe": null,
+      "smp": 0,
+      "ahci": false,
+      "polite": false,
+      "allow_stale": false,
+      "fn": {
+        "callable": "tests.qemu.cli.farm:farm"
+      },
+      "payload": "chrome"
+    }
+  },
+  {
+    "argv": [
+      "smoke",
+      "--arch",
+      "amd64-bios",
+      "--like",
+      "/tmp/x"
+    ],
+    "arguments": {
+      "cmd": "smoke",
+      "arch": "amd64-bios",
+      "allow_stale": false,
+      "media": null,
+      "timing": false,
+      "attach_on_fail": false,
+      "repeat": 1,
+      "until": "",
+      "fail_on": null,
+      "tripwire": "",
+      "require_probe": null,
+      "smp": 0,
+      "ahci": false,
+      "isa_ide": false,
+      "gic": null,
+      "smmu": false,
+      "cpu": null,
+      "headless": false,
+      "boot_nvme": false,
+      "xhci": null,
+      "nvme": false,
+      "nvme_bridge": false,
+      "nvme_segment": false,
+      "no_net": false,
+      "payload": "",
+      "vm_memory": "",
+      "doom": false,
+      "ladder": false,
+      "fn": {
+        "callable": "tests.qemu.cli.smoke:smoke"
+      },
+      "like": "/tmp/x"
+    }
   }
 ]

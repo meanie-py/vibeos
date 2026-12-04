@@ -9781,3 +9781,87 @@ def test_an_owner_that_never_regenerates_fails_the_stage_not_ok(tmp_path, monkey
     (stage,) = run.stages
     assert stage.status == "fail"
     assert "build-amd64" in stage.detail and stage.salient == ["older than 3"]
+
+
+def test_a_shared_scanner_fatal_is_said_once_last_and_in_the_summary():
+    """One FATAL in the shared vibeos-lint run used to print ~170 identical SCANNER_ERROR
+    tails that buried the cause; it now becomes one final `scanner-cause` stage."""
+    import subprocess
+
+    from tests.qemu.cli import lints
+    from tests.qemu.cli.artifacts import Stage
+
+    class FakeRun:
+        def __init__(self):
+            self.stages, self.extra = [], {}
+
+        def add(self, stage):
+            self.stages.append(stage)
+            return stage
+
+    err = "FATAL: vibeos-lint: FATAL: /r/build-amd64 not found: run ./vibeos-cli build"
+    ported = ["a", "b", "c"]
+    done = {n: subprocess.CompletedProcess([], 2, "", err) for n in ported}
+    run = FakeRun()
+    for n in ported:
+        run.add(Stage(n, exit=2, status="fail", detail="SCANNER_ERROR: x", salient=["t1"]))
+    lints._headline_shared_fatal(cast(Any, run), ported, done)
+    assert [s.salient for s in run.stages[:3]] == [[], [], []]
+    assert run.stages[-1].name == "scanner-cause" and run.stages[-1].salient == [err]
+    assert run.extra["scanner_error_cause"] == err
+    # Scanners that ran keep their own story.
+    done["c"] = subprocess.CompletedProcess([], 0, "", "")
+    other = FakeRun()
+    lints._headline_shared_fatal(cast(Any, other), ported, done)
+    assert other.stages == []
+
+
+def test_ported_rules_are_the_native_registry():
+    """rustlints.PORTED and the binary's registry must agree: a rule in one and not the
+    other is either never run by check or fails its run as an unknown rule."""
+    from tests.qemu.cli import rustlints
+
+    repo = Path(__file__).resolve().parents[3]
+    listed = subprocess.run(
+        [str(rustlints.ensure(repo)), "--list-rules"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    assert set(listed) == set(rustlints.PORTED), {
+        "registered, not in PORTED": sorted(set(listed) - rustlints.PORTED),
+        "in PORTED, not registered": sorted(rustlints.PORTED - set(listed)),
+    }
+    names = {name for name, _, _ in lints.source_lint_specs(repo)}
+    assert names >= rustlints.PORTED, sorted(rustlints.PORTED - names)
+
+
+def test_a_replayed_rerere_resolution_is_a_warn_stage():
+    """The shared rerere cache replays a recorded resolution in every worktree; land's
+    merge must name each one rather than let it apply silently."""
+    from tests.qemu.cli import land
+
+    class FakeRun:
+        def __init__(self):
+            self.stages = []
+
+        def add(self, stage):
+            self.stages.append(stage)
+            return stage
+
+    run = FakeRun()
+    land._note_rerere(
+        cast(Any, run),
+        "Auto-merging vibeos-cli\nCONFLICT (content): Merge conflict in vibeos-cli\n"
+        "Resolved 'vibeos-cli' using previous resolution.\n"
+        "Staged 'tools/vibeos-test/src/cli_front.rs' using previous resolution.\n",
+    )
+    (stage,) = run.stages
+    assert stage.name == "merge-rerere" and stage.status == "warn"
+    assert stage.salient == [
+        "Resolved 'vibeos-cli' using previous resolution.",
+        "Staged 'tools/vibeos-test/src/cli_front.rs' using previous resolution.",
+    ]
+    quiet = FakeRun()
+    land._note_rerere(cast(Any, quiet), "Merge made by the 'ort' strategy.\n")
+    assert quiet.stages == []

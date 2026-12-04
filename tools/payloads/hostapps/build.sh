@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tools/payloads/hostapps/build.sh — cross-compile fsquery, regsd, w11api, w11tok, w32sock, inhlist, uilang, ppid and pipeattr (the host apps themselves are
+# tools/payloads/hostapps/build.sh — cross-compile fsquery, regsd, w11api, w11tok, w32sock, inhlist, uilang, kbdload, ppid, pipeattr and w11mach (the host apps themselves are
 # copied, not built). Usage: build.sh [amd64]   Output: fsquery-<arch>.exe
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,9 +16,13 @@ A="${1:-amd64}"; [ "$A" = "all" ] && A=amd64
 "$TC/x86_64-w64-mingw32-gcc" -O2 -municode -o "$HERE/inhlist-$A.exe" "$HERE/inhlist.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -municode -o "$HERE/ppid-$A.exe" "$HERE/ppid.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -municode -o "$HERE/pipeattr-$A.exe" "$HERE/pipeattr.c" -lmsvcrt-os -lkernel32
+# w11mach twice: native, and 32-bit to run under WoW64.
+"$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/w11mach-$A.exe" "$HERE/w11mach.c" -lmsvcrt-os -lkernel32
+"$TC/i686-w64-mingw32-gcc" -O2 -o "$HERE/w11mach32-$A.exe" "$HERE/w11mach.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/w11tok-$A.exe" "$HERE/w11tok.c" -lmsvcrt-os -lntdll -ladvapi32 -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/uilang-$A.exe" "$HERE/uilang.c" -lmsvcrt-os -lkernel32
-for P in fsquery regsd w11api w11tok w32sock inhlist uilang ppid pipeattr; do
+"$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/kbdload-$A.exe" "$HERE/kbdload.c" -lmsvcrt-os -luser32 -lkernel32
+for P in fsquery regsd w11api w11tok w32sock inhlist uilang kbdload ppid pipeattr w11mach w11mach32; do
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/$P-$A.exe" --tag $P --forbid-dll api-ms-win-crt
 done
 echo "[hostapps] OK"

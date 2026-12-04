@@ -326,6 +326,14 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # dll/3rdparty/ otherwise joins the translation denominator with nobody noticing.
     vnd = repo / "tools" / "vendored.py"
     specs.append(("vendored_registry", [py, str(vnd)] if vnd.is_file() else ["MISSING"], "stdout"))
+    # Each vendor.yaml `patch:` must still reverse-apply to its tree (native Rust rule,
+    # tools/vibeos-lint/src/rules/vendor_patch_fresh.rs): an edit inside a patched region
+    # that never regenerated the patch (freetype afmodule.c via f10c6e53844).
+    specs.append(("vendor_patch_fresh", ["MISSING"], "stdout"))
+    # A locally defined Interlocked* / IoSetCancelRoutine whose body is a plain store (native
+    # Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
+    # IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
+    specs.append(("scan_interlocked_plain_store", ["MISSING"], "stdout"))
     # msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
     # copied — 514 numbers with no compiler check is the one shape where a single wrong
     # entry misclassifies exactly one character and nothing anywhere says so. This is the
@@ -1243,6 +1251,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # tools/vibeos-lint/src/rules/sizeof_vs_c.rs). crypt32's CRYPT_CopyChainToElement sized the
     # embedded CERT_CHAIN_CONTEXT for a CertificateChain: a heap overrun.
     specs.append(("scan_sizeof_vs_c", ["MISSING"], "stdout"))
+    # A GUID name its C twin's TU #defines to ANOTHER GUID via an included header (native Rust
+    # rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
+    # whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
+    specs.append(("scan_guid_alias_vs_c", ["MISSING"], "stdout"))
     # A ==/!= against a different named constant than the C twin's (native Rust rule,
     # tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
     # compared the store type with E_INVALIDARG for StoreTypeCollection.
@@ -1259,6 +1271,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # 4-aligned), or through an invented zeroed `SharedSystemTime` global (native Rust rule,
     # tools/vibeos-lint/src/rules/shared_system_time.rs). Armed usb/ksecdd bugchecked on it.
     specs.append(("scan_shared_system_time", ["MISSING"], "stdout"))
+    # A `static mut` LIST_ENTRY / SINGLE_LIST_ENTRY head mutated with no lock in the function
+    # or in any in-crate caller (native Rust rule, tools/vibeos-lint/src/rules/
+    # unlocked_static_list.rs): pnpmgr's unlocked PnP event queue, the arm64 SMP 0x19.
+    specs.append(("scan_unlocked_static_list", ["MISSING"], "stdout"))
     # An INF RegisterDlls entry naming a DLL some arch's install media does not carry (native
     # Rust rule, tools/vibeos-lint/src/rules/scan_inf_unbuilt_dlls.rs). Setup's LoadLibrary then
     # puts up a modal box and an unattended install hangs: syssetup.inf's uiautomationcore.dll
@@ -1849,6 +1865,13 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # no-op under a check-only scan — then wire it here as a strict 0-baseline.
     # The bind-all *fixes* themselves are already in the tree and compile-verified.
 
+    # A native rule needs no hand-written spec: every ported rule the list above does not
+    # name runs too, after it. A rule registered in rules/mod.rs and rustlints.PORTED but
+    # missing here used to be silently skipped (smp-bringup's scan_guid_alias_vs_c showed
+    # only by its absent ✓); test_ported_rules_are_the_native_registry holds PORTED equal
+    # to `vibeos-lint --list-rules`, so the registry is the one list to edit.
+    named = {name for name, _, _ in specs}
+    specs += [(n, ["MISSING"], "stdout") for n in sorted(rustlints.PORTED - named)]
     return [
         (name, [rustlints.SENTINEL, name], "stdout")
         if name in rustlints.PORTED
@@ -2082,6 +2105,47 @@ def run_source_lints(
             cp=done.get(name),
             new_fail=new_fail,
         )
+    _headline_shared_fatal(run, ported, done)
+
+
+def _headline_shared_fatal(
+    run: Run, ported: list[str], done: dict[str, subprocess.CompletedProcess]
+) -> None:
+    """One FATAL in the shared vibeos-lint run fails EVERY ported scanner with it: ~170
+    SCANNER_ERROR stages, each repeating the same four-line tail, buried the line that
+    said why (a missing build-<arch>, a sticky configure refused by
+    generated_manifests_fresh). Say it once, LAST, and in summary.json: the scanners keep
+    their stages (each still names the cause in its detail) but drop the repeated tail,
+    and a final `scanner-cause` stage carries it."""
+    failed = [done[n] for n in ported if n in done and done[n].returncode]
+    if len(failed) < 2 or len(failed) != len(ported):
+        return
+    errors = {cp.stderr for cp in failed}
+    if len(errors) != 1:
+        return
+    text = errors.pop()
+    cause = next(
+        (ln.strip() for ln in text.splitlines() if ln.strip().startswith("FATAL:")),
+        text.strip().splitlines()[-1] if text.strip() else "shared scanner failed",
+    )
+    names = set(ported)
+    failed_stages = [s for s in run.stages if s.name in names and s.status == "fail"]
+    if not failed_stages:
+        # The scanners' own stages say nothing failed (a caller that grades them itself, as
+        # the partition-inventory test does): there is no buried cause to headline.
+        return
+    for stage in failed_stages:
+        stage.salient = []
+    run.extra["scanner_error_cause"] = cause
+    run.add(
+        Stage(
+            "scanner-cause",
+            exit=failed[0].returncode,
+            status="fail",
+            detail=f"{len(failed)} scanners did not run",
+            salient=[cause],
+        )
+    )
 
 
 def lint_tool_names(repo: Path) -> set[str]:

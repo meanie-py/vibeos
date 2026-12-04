@@ -36,7 +36,45 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-11-28, parked 2026-11-29; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
+
+**The 2026-12 sync.** Merge `f10c6e53844` takes upstream `80dec44f649..539b424a612`
+(2026-10-31..12-02, 163 commits, 66 conflicts; every resolution is in its commit message),
+plus `2ea06c370f3` (wiring: USB3 cells, 36 layouts, usbd hubsup, usbdex stdcall, three
+inherited upstream fixes) and the gate fixes after it (arm64 `_fltused`, input/calc
+islands, enum constants). The next sync starts from `539b424a612`. Drift measured
+2026-12-03: 163 commits in 33 days (~4.9/day), 66 conflict files (~2/day), the same rate as
+11-29. Also on the branch: `e020e21b213`, the locale.c:7064 fix (thread UI-language list
+carries the neutral parent). VERIFIED 2026-12-04: the hostapps payload on amd64
+(`/tmp/vibeos-cli/20261204-025121-r29OVp-smoke-amd64`) prints uilang's 40 lines identical to
+tools/payloads/hostapps/uilang.win11.txt.
+
+**Owed from this sync** (all on disk as oracle C unless noted):
+
+| item | upstream | what it needs |
+|---|---|---|
+| ~~jpnkor.c + the new kbdlayout loader~~ CODE DONE 2026-12-04, smoke owed: win32k `kbdimage.rs` + kbdlayout.rs (`1e54e0f3914`), user32 loader, wow64 thunk, jpnkor.rs + regenerated kbdjpn/kbdkor at ordinals 1/2/3/5/6 (`2c821a1b53c`). Graded by `tests/host/kbdimage` (genuine C vs Rust, 132 layouts x 3 arches agree, `33fcafecf04`). Filed in the roadmap: kbdal.dll is refused by both loaders (upstream data), and WOW64 LoadKeyboardLayout returns NULL (BUILD_WOW6432 layouts not built). Still owed: a guest check that 0411/0412 load through KbdLayerMultiDescriptor (smoke never loads them) | 3d4a8069433, 4f43d356c42 | gate x3, then the integrator |
+| usbdex rework (941 lines: UCX-mode handles, capabilities, composite registration) | 065abb35f5e | usbdex-rust still has the pre-USB3 bodies (now stdcall). usbhub3 links against them; nothing loads usbhub3 at runtime yet |
+| USB3 stack as a runtime path (usbxhci KMDF/UCX, ucx01000, usbhub3, ~96K lines C++) | 065abb35f5e | ucx01000/usbhub3 build as C cargo cells over upstream's full lists; usbxhci stays the Rust USBPORT miniport. Declined in hivesys: USB#ROOT_HUB30/USB20_HUB/USB30_HUB -> usbhub3 (would take USB 2 hubs from usbhub) and the CC_0C0330 MSISupported row |
+| ARM64 header bring-up (~20 [NDK:ARM64]/[XDK:ARM64]/[NTOS:KE] commits) | 3eb825b9d6f, 951201ee843, 09e85ef9b68, 6ac6b2b3153, f724f45f3ea, ... | Declined wholesale (ours boots; theirs duplicates KSWITCH_FRAME/KSTART_FRAME, moves KINTERRUPT to the 64-bit layout and aligns CONTEXT to 16). Compare each against ours: CONTEXT DECLSPEC_ALIGN(16) and KNONVOLATILE_CONTEXT_POINTERS_ARM64 match real Windows and are candidates to take with an ntkrnl-sys regen + verify_sizes |
+| NTUSER keyboard series | a5c7888770f, 6021ec94065, 01041b9e116, c019f2e5653, 43b734bc350, e67f8b0d72d | win32k-rust's RawInputThreadMain is the OLD single-device RIT (opens KeyboardClass0/PointerClass0, ZwReadFile's them); upstream moved to a device-list RIT (gpInputDeviceInfo, gDeviceListChangedEvent, ProcessDeviceChanges) BEFORE this sync and the series builds on it. Transferable now: a5c7888770f typematic (SET_TYPEMATIC on open and on SPI_SETKEYBOARDSPEED/DELAY) and e67f8b0d72d firmware LED state. Needs the device-list rework first: 43b734bc350, c019f2e5653, 01041b9e116/6021ec94065. Do NOT copy a5c7888770f's units: it sends the SPI indices (speed 0-31, delay 0-3) as cps/ms, so the clamped delay is always the device minimum; convert (Delay = 250*(i+1) ms, Rate = 2 + i*28/31 cps). Keep the AT-101/12-F-key defaults e67f8b0d72d drops when the firmware lists no keyboard (arm64) |
+| ~~storport Win8-Win11 features (storport.h +8K lines)~~ DONE `e036cea1952` ($0.1446 Haiku; 54 fns + srbex.c spliced into the shipping files, `_v` twins hand-ported; legacy hand banks now refused when a newer purchase exists) | 0375a3de742 | stortest is the integrator batch-251 gate's lane |
+| Smaller leads | ad25814a68b CRT musl math (CRT lane); a1e0efe72e7 ucrtbase stubs | check each against its Rust port |
+
+**Done in this sync (no longer leads):** Phase 4 batch `1d6743ccd19` (wshtcpip SO_KEEPALIVE, HALX86 RTC, edit caret, shellord, ldrinit, ksecdd arm64, e1000/rtl8139 names, pnpmgr ContainerID, rapps silent dialog, user32 EnableMouseInPointer/IsMouseInPointerEnabled/GetAutoRotationState); the HID series (`ba678be3865`, `046d9967678`, `dce23d40d47`, `fc912496211`) and HidP_SetUsages (`0c11c85005c`, a stub upstream); LogonUser network logon with the msv1_0 cleartext path it needs (`7644cd1bcaf`; upstream's C NULL-derefs PlainPwd in lsass); shell32 CExtractIcon::Extract + CShellItemArray::GetAttributes (`04ec9a78b2d`); ndis config (`8b9bffa174b`). Already ours or moot: SetCoalescableTimer, DhcpNotifyConfigChangeEx, LsarLookupSids, comctl32 ARCH, cmd /close (dead), 447673979ce mouse metrics (fixed 1/1/2), uxtheme region and videoprt sizes (still C, merged), bootvid blit (refactor). PspCreateThread zeroed Process->GrantedAccess
+(ps-rust, c64fd88dea8); DnsHostnameToComputerNameA/W (kernel32-rust, 286ca37937e);
+regedit REG_MULTI_SZ NUL overrun (regedit-rust, f7dca66c307); usbd hubsup.c (usbd-rust
+hubsup.rs). Already ours before upstream: LsapDeregisterLogonProcess RemoveHeadList
+(26db3e7f740; lsasrv-rust since the arm64 modrun crash).
+
+**libtirpc 0.2.1 -> 1.3.8 (queued) is PARKED on a question to control-plane (2026-12-04).** It has had no
+in-tree consumer since `be5f5abf300` deleted the ms-nfs41-client stack (nfsd, nfs41_np, the nfs minirdr),
+and libtirpc was that stack's RPC library. The options are retire / re-port / leave; I recommended retiring it.
+
+**Then:** Phase 4 review of the refreshed dead C (upstream-sync-phase4-review-queue.md; add
+per-file progress marks).
+
+## Earlier RESUME HERE (2026-11-28, parked 2026-11-29; superseded)
 
 **Where it stands.** kernel32:locale on i386 is **1 failure** (66 on 2026-11-22), run
 `/tmp/vibeos-cli/20261128-210847-jKLLtD-smoke-i386` (tmp). Every sort-key line is gone.

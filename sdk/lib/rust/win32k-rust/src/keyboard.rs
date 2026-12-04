@@ -4,6 +4,7 @@ use ntkrnl_sys::ddk::{PsGetCurrentThreadWin32Thread, ZwDeviceIoControlFile, ExAl
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES};
 use ntkrnl_sys::constants::{STATUS_BUFFER_TOO_SMALL, STATUS_NOT_SUPPORTED, STATUS_INVALID_HANDLE};
 use core::ffi::c_void;
+use crate::input::ghKeyboardDevice; // upstream dropped its input.h extern (RIT opens every keyboard); ours is defined in input.rs
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 const UNICODE_NULL: WCHAR = 0;
@@ -21,6 +22,7 @@ const USERTAG_KBDTABLE: u32 = u32::from_le_bytes(*b"Uskt");
 pub const IOCTL_KEYBOARD_QUERY_ATTRIBUTES: u32 = 0x000B_0000; // fn 0x0000
 pub const IOCTL_KEYBOARD_SET_INDICATORS: u32 = 0x000B_0008; // fn 0x0002
 pub const IOCTL_KEYBOARD_QUERY_INDICATORS: u32 = 0x000B_0040; // fn 0x0010
+pub const IOCTL_KEYBOARD_SET_TYPEMATIC: u32 = 0x000B_0004; // fn 0x0001
 pub const IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION: u32 = 0x000B_0080; // fn 0x0020
 
 // ---- key-state bit-array macros (input.h) ----
@@ -168,6 +170,192 @@ static mut gafAsyncKeyStateRecentDown: [BYTE; 256 / 8] = [0; 256 / 8];
 static mut gpKeyboardIndicatorTrans: PKEYBOARD_INDICATOR_TRANSLATION = core::ptr::null_mut();
 static mut gIndicators: KEYBOARD_INDICATOR_PARAMETERS = KEYBOARD_INDICATOR_PARAMETERS { UnitId: 0, LedFlags: 0 };
 
+/// A keyboard IOCTL that has finished when it returns. The RIT opens the device handle
+/// asynchronously (OpenOptions 0), so an IOCTL with no event of its own that pends (kbdhid's
+/// SET_INDICATORS is a USB write now) would write its IO_STATUS_BLOCK into a stack frame that
+/// has returned, and on completion signal the FILE OBJECT's event, which is the one the RIT
+/// waits on for read completion: a phantom keystroke. A private event per call, and a wait,
+/// rule both out. Per call, not cached, because UserInitKeyboard runs outside the user lock
+/// and these are rare (lock-key presses, keyboard-speed changes).
+unsafe fn kbd_ioctl(
+    hDevice: HANDLE,
+    IoControlCode: ULONG,
+    InputBuffer: PVOID,
+    InputLength: ULONG,
+    OutputBuffer: PVOID,
+    OutputLength: ULONG,
+) -> NTSTATUS {
+    use ntkrnl_sys::ddk::{ZwClose, ZwCreateEvent, ZwWaitForSingleObject};
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut hEvent: HANDLE = core::ptr::null_mut();
+    let mut Oa: _OBJECT_ATTRIBUTES = core::mem::zeroed();
+    Oa.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as u32;
+    Oa.Attributes = OBJ_KERNEL_HANDLE as u32;
+    let mut Status = ZwCreateEvent(
+        &mut hEvent as *mut _ as _,
+        0x1F0003, // EVENT_ALL_ACCESS
+        &mut Oa as *mut _ as _,
+        _EVENT_TYPE_NotificationEvent,
+        0,
+    );
+    if !NT_SUCCESS(Status) {
+        return Status;
+    }
+    Status = ZwDeviceIoControlFile(
+        hDevice,
+        hEvent as _,
+        None,
+        core::ptr::null_mut(),
+        &mut Iosb as *mut _ as _,
+        IoControlCode,
+        InputBuffer as _,
+        InputLength,
+        OutputBuffer as _,
+        OutputLength,
+    );
+    if Status == ntkrnl_sys::constants::STATUS_PENDING {
+        ZwWaitForSingleObject(hEvent as _, 0, core::ptr::null_mut());
+        Status = Iosb.__bindgen_anon_1.Status;
+    }
+    ZwClose(hEvent as _);
+    Status
+}
+
+pub const KBD_UPDATE_LEDS: i32 = 0x1;
+
+/// Pending keyboard updates for the RIT (KBD_UPDATE_*), and the event that wakes it. The event
+/// is the RIT's own (input.rs allocates it before the device loop); a request made before it
+/// exists is picked up on the RIT's first pass.
+pub static gKeyboardFlags: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(0);
+pub static mut gKeyboardUpdatesEvent: PKEVENT = core::ptr::null_mut();
+
+unsafe fn RequestKeyboardUpdate(Update: i32) {
+    gKeyboardFlags.fetch_or(Update, core::sync::atomic::Ordering::SeqCst);
+    let Event = core::ptr::read_volatile(core::ptr::addr_of!(gKeyboardUpdatesEvent));
+    if !Event.is_null() {
+        ntkrnl_sys::ddk::KeSetEvent(Event as _, 0, 0);
+    }
+}
+
+/// On the RIT: apply the pending updates to every open keyboard (upstream ProcessKeyboardUpdates).
+pub unsafe fn ProcessKeyboardUpdates() {
+    let Updates = gKeyboardFlags.swap(0, core::sync::atomic::Ordering::SeqCst);
+    if Updates == 0 {
+        return;
+    }
+    // One snapshot for every device; the user lock's holders keep toggling gIndicators.
+    let mut Indicators = core::ptr::read_volatile(core::ptr::addr_of!(gIndicators));
+    crate::input::AcquireDeviceInfoListMutex();
+    let mut DeviceInfo = gpInputDeviceInfo;
+    while !DeviceInfo.is_null() {
+        if !(*DeviceInfo).Handle.is_null() && (*DeviceInfo).DeviceType == RIM_TYPEKEYBOARD as ULONG {
+            if Updates & KBD_UPDATE_LEDS != 0 {
+                kbd_ioctl(
+                    (*DeviceInfo).Handle,
+                    IOCTL_KEYBOARD_SET_INDICATORS,
+                    &mut Indicators as *mut _ as PVOID,
+                    core::mem::size_of::<KEYBOARD_INDICATOR_PARAMETERS>() as ULONG,
+                    core::ptr::null_mut(),
+                    0,
+                );
+            }
+        }
+        DeviceInfo = (*DeviceInfo).pNextDeviceInfo;
+    }
+    crate::input::ReleaseDeviceInfoListMutex();
+}
+
+/// Upstream a5c7888770f: the keyboard repeat delay and rate go to the device, clamped to the
+/// range it reports. Unlike the C, which sends the SPI INDICES (speed 0-31, delay 0-3) as the
+/// IOCTL's characters-per-second and milliseconds, they are converted first; otherwise the
+/// clamp pins every delay to the device minimum. Sent on open and on SPI_SETKEYBOARDSPEED /
+/// SPI_SETKEYBOARDDELAY.
+pub unsafe fn UserSetKeyboardTypematic() {
+    if ghKeyboardDevice.is_null() {
+        return;
+    }
+    let mut Rate = 2 + (gspv.dwKbdSpeed.min(31) as u16) * 28 / 31;
+    let mut Delay = 250 * ((gspv.iKbdDelay.clamp(0, 3) as u16) + 1);
+    let Min = gKeyboardInfo.KeyRepeatMinimum;
+    let Max = gKeyboardInfo.KeyRepeatMaximum;
+    if Max.Rate != 0 {
+        Rate = Rate.clamp(Min.Rate.min(Max.Rate), Max.Rate);
+    }
+    if Max.Delay != 0 {
+        Delay = Delay.clamp(Min.Delay.min(Max.Delay), Max.Delay);
+    }
+    let mut Typematic: KEYBOARD_TYPEMATIC_PARAMETERS = core::mem::zeroed();
+    Typematic.Rate = Rate;
+    Typematic.Delay = Delay;
+    kbd_ioctl(
+        ghKeyboardDevice,
+        IOCTL_KEYBOARD_SET_TYPEMATIC,
+        &mut Typematic as *mut _ as PVOID,
+        core::mem::size_of::<KEYBOARD_TYPEMATIC_PARAMETERS>() as ULONG,
+        core::ptr::null_mut(),
+        0,
+    );
+}
+
+/// The keyboard the firmware reported (freeldr stores it under the hardware tree, with the
+/// BIOS shift-state LEDs in KeyboardFlags). Upstream e67f8b0d72d.
+struct FirmwareKeyboard {
+    Data: CM_KEYBOARD_DEVICE_DATA,
+    Found: bool,
+}
+
+/// Set once InitKeyboardImpl has taken the LED state from the firmware; UserInitKeyboard then
+/// pushes it to the device instead of asking the device (which knows only its own default).
+static mut gbFirmwareIndicators: bool = false;
+
+unsafe extern "system" fn KeyboardDeviceCallout(
+    Context: PVOID,
+    _PathName: PUNICODE_STRING,
+    _BusType: INTERFACE_TYPE,
+    _BusNumber: ULONG,
+    _BusInformation: *mut PKEY_VALUE_FULL_INFORMATION,
+    _ControllerType: CONFIGURATION_TYPE,
+    _ControllerNumber: ULONG,
+    _ControllerInformation: *mut PKEY_VALUE_FULL_INFORMATION,
+    _PeripheralType: CONFIGURATION_TYPE,
+    _PeripheralNumber: ULONG,
+    PeripheralInformation: *mut PKEY_VALUE_FULL_INFORMATION,
+) -> NTSTATUS {
+    let Info = Context as *mut FirmwareKeyboard;
+    if (*Info).Found || PeripheralInformation.is_null() {
+        return STATUS_SUCCESS;
+    }
+    let Value = *PeripheralInformation.add(_IO_QUERY_DEVICE_DATA_FORMAT_IoQueryDeviceConfigurationData as usize);
+    if Value.is_null() || (*Value).DataLength == 0 {
+        return STATUS_SUCCESS;
+    }
+    let ListOffset = core::mem::offset_of!(CM_FULL_RESOURCE_DESCRIPTOR, PartialResourceList);
+    // Beyond the C: every descriptor read is bounded by the value's DataLength.
+    let DataEnd = (*Value).DataLength as usize;
+    let ListHeader = core::mem::offset_of!(CM_PARTIAL_RESOURCE_LIST, PartialDescriptors);
+    if DataEnd < ListOffset + ListHeader {
+        return STATUS_SUCCESS;
+    }
+    let List = (Value as *mut u8).add((*Value).DataOffset as usize + ListOffset) as *mut CM_PARTIAL_RESOURCE_LIST;
+    let Descriptors = core::ptr::addr_of_mut!((*List).PartialDescriptors) as *mut CM_PARTIAL_RESOURCE_DESCRIPTOR;
+    let DescSize = core::mem::size_of::<CM_PARTIAL_RESOURCE_DESCRIPTOR>();
+    for i in 0..(*List).Count as usize {
+        let End = ListOffset + ListHeader + (i + 1) * DescSize;
+        if End > DataEnd {
+            break;
+        }
+        let Descriptor = Descriptors.add(i);
+        if (*Descriptor).Type as u32 == CmResourceTypeDeviceSpecific as u32 {
+            if End + core::mem::size_of::<CM_KEYBOARD_DEVICE_DATA>() > DataEnd {
+                break;
+            }
+            (*Info).Data = core::ptr::read_unaligned(Descriptor.add(1) as *const CM_KEYBOARD_DEVICE_DATA);
+            (*Info).Found = true;
+        }
+    }
+    STATUS_SUCCESS
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
     RtlZeroMemory(
@@ -182,8 +370,38 @@ pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
         core::ptr::addr_of_mut!(gKeyboardInfo) as *mut core::ffi::c_void,
         core::mem::size_of_val(&*(&raw const gKeyboardInfo)),
     );
+    // AT-101 with 12 F-keys unless the firmware says otherwise. Upstream e67f8b0d72d dropped
+    // these defaults, leaving Type 0 when the firmware lists no keyboard (UEFI, arm64).
     gKeyboardInfo.KeyboardIdentifier.Type = 4;
     gKeyboardInfo.NumberOfFunctionKeys = 12;
+
+    let mut Firmware = FirmwareKeyboard { Data: core::mem::zeroed(), Found: false };
+    let mut ControllerType: CONFIGURATION_TYPE = _CONFIGURATION_TYPE_KeyboardController;
+    let mut PeripheralType: CONFIGURATION_TYPE = _CONFIGURATION_TYPE_KeyboardPeripheral;
+    let mut BusType: INTERFACE_TYPE = 0;
+    while (BusType as i32) < _INTERFACE_TYPE_MaximumInterfaceType as i32 && !Firmware.Found {
+        ntkrnl_sys::ddk::IoQueryDeviceDescription(
+            &mut BusType as *mut _ as _,
+            core::ptr::null_mut(),
+            &mut ControllerType as *mut _ as _,
+            core::ptr::null_mut(),
+            &mut PeripheralType as *mut _ as _,
+            core::ptr::null_mut(),
+            core::mem::transmute(Some(KeyboardDeviceCallout as unsafe extern "system" fn(_, _, _, _, _, _, _, _, _, _, _) -> _)),
+            &mut Firmware as *mut _ as PVOID,
+        );
+        BusType += 1;
+    }
+    if Firmware.Found {
+        let Flags = Firmware.Data.KeyboardFlags;
+        gIndicators.LedFlags = 0;
+        if Flags & 0x10 != 0 { gIndicators.LedFlags |= KEYBOARD_SCROLL_LOCK_ON as u16; }
+        if Flags & 0x20 != 0 { gIndicators.LedFlags |= KEYBOARD_NUM_LOCK_ON as u16; }
+        if Flags & 0x40 != 0 { gIndicators.LedFlags |= KEYBOARD_CAPS_LOCK_ON as u16; }
+        gKeyboardInfo.KeyboardIdentifier.Type = Firmware.Data.Type;
+        gKeyboardInfo.KeyboardIdentifier.Subtype = Firmware.Data.Subtype;
+        gbFirmwareIndicators = true;
+    }
     STATUS_SUCCESS
 }
 
@@ -193,7 +411,6 @@ unsafe extern "system" fn IntKeyboardGetIndicatorTrans(
 ) -> NTSTATUS {
     let mut Status: NTSTATUS = 0;
     let mut dwSize: DWORD;
-    let mut Block: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut pRet: PKEYBOARD_INDICATOR_TRANSLATION;
 
     dwSize = core::mem::size_of::<KEYBOARD_INDICATOR_TRANSLATION>() as DWORD;
@@ -202,18 +419,7 @@ unsafe extern "system" fn IntKeyboardGetIndicatorTrans(
         as PKEYBOARD_INDICATOR_TRANSLATION;
 
     while !pRet.is_null() {
-        Status = ZwDeviceIoControlFile(
-            hKeyboardDevice,
-            core::ptr::null_mut(),
-            None,
-            core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(Block) as _,
-            IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION,
-            core::ptr::null_mut(),
-            0,
-            pRet as *mut core::ffi::c_void,
-            dwSize,
-        );
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION, core::ptr::null_mut(), 0, pRet as *mut core::ffi::c_void, dwSize);
 
         if Status != STATUS_BUFFER_TOO_SMALL {
             break;
@@ -241,14 +447,12 @@ unsafe extern "system" fn IntKeyboardGetIndicatorTrans(
 }
 
 unsafe extern "system" fn IntKeyboardUpdateLeds(
-    hKeyboardDevice: HANDLE,
     wVk: WORD,
     wScanCode: WORD,
 ) -> NTSTATUS {
     let Status: NTSTATUS;
     let mut i: UINT;
     let mut LedFlag: USHORT = 0;
-    let mut Block: _IO_STATUS_BLOCK = core::mem::zeroed();
 
     if gpKeyboardIndicatorTrans.is_null() {
         return STATUS_NOT_SUPPORTED;
@@ -272,21 +476,9 @@ unsafe extern "system" fn IntKeyboardUpdateLeds(
 
     if LedFlag != 0 {
         gIndicators.LedFlags ^= LedFlag;
-
-        Status = ZwDeviceIoControlFile(
-            hKeyboardDevice,
-            core::ptr::null_mut(),
-            None,
-            core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(Block) as _,
-            IOCTL_KEYBOARD_SET_INDICATORS,
-            core::ptr::addr_of_mut!(gIndicators) as *mut _,
-            core::mem::size_of_val(&*(&raw const gIndicators)) as u32,
-            core::ptr::null_mut(),
-            0,
-        );
-
-        return Status;
+        // The RIT tells every keyboard (upstream 01041b9e116/6021ec94065), so this caller, which
+        // holds the user lock and may be any thread (SendInput), never waits on a device.
+        RequestKeyboardUpdate(KBD_UPDATE_LEDS);
     }
 
     STATUS_SUCCESS
@@ -294,29 +486,24 @@ unsafe extern "system" fn IntKeyboardUpdateLeds(
 #[no_mangle]
 pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
     let mut Status: NTSTATUS;
-    let mut Block: _IO_STATUS_BLOCK = core::mem::zeroed();
 
     IntKeyboardGetIndicatorTrans(
         hKeyboardDevice,
         core::ptr::addr_of_mut!(gpKeyboardIndicatorTrans),
     );
 
-    Status = ZwDeviceIoControlFile(
-        hKeyboardDevice,
-        core::ptr::null_mut(),
-        None,
-        core::ptr::null_mut(),
-        core::ptr::addr_of_mut!(Block) as _,
-        IOCTL_KEYBOARD_QUERY_INDICATORS,
-        core::ptr::null_mut(),
-        0,
-        core::ptr::addr_of_mut!(gIndicators) as *mut _,
-        core::mem::size_of_val(&*(&raw const gIndicators)) as u32,
-    );
-
-    if !NT_SUCCESS(Status) {
-        gIndicators.LedFlags = 0;
+    if gbFirmwareIndicators {
+        // The firmware's lock state wins (upstream e67f8b0d72d), and the device is told, so its
+        // LEDs match what the keys will now do (upstream leaves that to its LED sync thread,
+        // which needs the device-list RIT).
         gIndicators.UnitId = 0;
+        kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32, core::ptr::null_mut(), 0);
+    } else {
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32);
+        if !NT_SUCCESS(Status) {
+            gIndicators.LedFlags = 0;
+            gIndicators.UnitId = 0;
+        }
     }
 
     SET_KEY_LOCKED!(
@@ -335,20 +522,11 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         (gIndicators.LedFlags & KEYBOARD_SCROLL_LOCK_ON as u16) as i32,
     );
 
-    Status = ZwDeviceIoControlFile(
-        hKeyboardDevice,
-        core::ptr::null_mut(),
-        None,
-        core::ptr::null_mut(),
-        core::ptr::addr_of_mut!(Block) as _,
-        IOCTL_KEYBOARD_QUERY_ATTRIBUTES,
-        core::ptr::null_mut(),
-        0,
-        core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _,
-        core::mem::size_of_val(&*(&raw const gKeyboardInfo)) as u32,
-    );
+    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_ATTRIBUTES, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _, core::mem::size_of_val(&*(&raw const gKeyboardInfo)) as u32);
 
     if !NT_SUCCESS(Status) {}
+
+    UserSetKeyboardTypematic();
 }
 
 unsafe fn IntSimplifyVk(wVk: WORD) -> WORD {
@@ -1156,15 +1334,39 @@ pub unsafe extern "system" fn NtUserVkKeyScanEx(
             pVkToWchTbl = &mut *(*pKbdTbl).pVkToWcharTable.offset(i as isize);
             pVkToWch = (*pVkToWchTbl).pVkToWchars as PVK_TO_WCHARS10;
 
+            // DIVERGES FROM THE C, which has two bugs here (Windows 11's answers are in
+            // tools/payloads/hostapps/kbdload.win11.txt):
+            // - It reports ModNumber[column] as the shift state, but ModNumber maps shift
+            //   BITS to a column. German AltGr is column 2, and ModNumber[2] = 3 (Shift+Ctrl)
+            //   where Windows says 6 (Ctrl+Alt). The bits are the smallest index whose
+            //   ModNumber is the column.
+            // - A 0xFF row is the previous key's dead-key continuation (kbdgr's `^`, the
+            //   row its source marks "FIXME - why doesn't this work?"). Windows reports
+            //   the owning key, not VK 0xFF.
+            let pMods = (*pKbdTbl).pCharModifiers;
+            let mut prevVk: DWORD = 0;
             while (*pVkToWch).VirtualKey != 0 {
+                let rowVk = (*pVkToWch).VirtualKey as DWORD & 0xFF;
+                let keyVk = if rowVk == 0xFF { prevVk } else { rowVk };
                 dwModNumber = 0;
                 while dwModNumber < (*pVkToWchTbl).nModifications as DWORD {
                     if (*pVkToWch).wch[dwModNumber as usize] == wch {
-                        dwModBits = (*(*pKbdTbl).pCharModifiers).ModNumber.as_ptr().add(dwModNumber as usize).read() as DWORD;
-                        Ret = (dwModBits << 8) | ((*pVkToWch).VirtualKey as DWORD & 0xFF);
-                        break 'exit;
+                        let mut bits: DWORD = 0;
+                        while bits <= (*pMods).wMaxModBits as DWORD
+                            && (*pMods).ModNumber.as_ptr().add(bits as usize).read() as DWORD != dwModNumber
+                        {
+                            bits += 1;
+                        }
+                        if bits <= (*pMods).wMaxModBits as DWORD && keyVk != 0 {
+                            dwModBits = bits;
+                            Ret = (dwModBits << 8) | keyVk;
+                            break 'exit;
+                        }
                     }
                     dwModNumber += 1;
+                }
+                if rowVk != 0xFF {
+                    prevVk = rowVk;
                 }
                 pVkToWch = ((pVkToWch as *mut BYTE).offset((*pVkToWchTbl).cbSize as isize)) as PVK_TO_WCHARS10;
             }
@@ -1243,7 +1445,7 @@ unsafe fn ProcessKeyEvent_impl(wVk: WORD, wScanCode: WORD, dwFlags: DWORD, bInje
 
     if bIsDown != 0 {
         /* Update keyboard LEDs */
-        IntKeyboardUpdateLeds(ghKeyboardDevice, wSimpleVk, wScanCode);
+        IntKeyboardUpdateLeds(wSimpleVk, wScanCode);
     }
 
     /* Call WH_KEYBOARD_LL hook */

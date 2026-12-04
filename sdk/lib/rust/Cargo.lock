@@ -4288,6 +4288,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installfreeldr-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "interlck"
 version = "0.1.0"
 
@@ -4682,6 +4690,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernel32_vista-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "kernelbase-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4832,6 +4848,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lfbbvid-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.186"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4861,14 +4885,6 @@ dependencies = [
 
 [[package]]
 name = "libtiff-cargo"
-version = "0.1.0"
-dependencies = [
- "panic-lean",
- "reactos-link",
-]
-
-[[package]]
-name = "libtirpc-cargo"
 version = "0.1.0"
 dependencies = [
  "panic-lean",
@@ -9578,6 +9594,7 @@ dependencies = [
 name = "storport-rust"
 version = "0.1.0"
 dependencies = [
+ "ddk-macros-rust",
  "ntkrnl-sys",
  "panic-common",
  "strsafe-rust",

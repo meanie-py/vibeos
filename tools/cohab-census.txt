@@ -2354,6 +2354,7 @@ drivers/storage/port/storport/CMakeLists.txt	1	#miniport.c
 drivers/storage/port/storport/CMakeLists.txt	1	#misc.c
 drivers/storage/port/storport/CMakeLists.txt	1	#pdo.c
 drivers/storage/port/storport/CMakeLists.txt	1	#srb.c
+drivers/storage/port/storport/CMakeLists.txt	1	#srbex.c
 drivers/storage/port/storport/CMakeLists.txt	1	#storport.c
 drivers/storage/port/storport/CMakeLists.txt	1	#stubs.c
 drivers/usb/usbaudio/CMakeLists.txt	1	# C bodies replaced by Rust (usbaudio/pool/filter/pin.c) — kept on disk per the never-delete rule.
@@ -3182,13 +3183,6 @@ vendor/libtiff/CMakeLists.txt	1	#tif_ojpeg.c
 vendor/libtiff/CMakeLists.txt	1	#tif_stream.cxx
 vendor/libtiff/CMakeLists.txt	1	#tif_webp.c
 vendor/libtiff/CMakeLists.txt	1	#tif_zstd.c
-vendor/libtirpc/CMakeLists.txt	1	# src/auth_des.c
-vendor/libtirpc/CMakeLists.txt	1	# src/auth_gss.c
-vendor/libtirpc/CMakeLists.txt	1	# src/authgss_prot.c
-vendor/libtirpc/CMakeLists.txt	1	# src/crypt_client.c
-vendor/libtirpc/CMakeLists.txt	1	# src/des_crypt.c
-vendor/libtirpc/CMakeLists.txt	1	# src/svc_auth_des.c
-vendor/libtirpc/CMakeLists.txt	1	# src/svc_auth_gss.c
 vendor/libxml2/CMakeLists.txt	1	# our include/libxml/xmlversion.h still defines LIBXML_ZLIB_ENABLED, so tree.c
 vendor/libxslt/CMakeLists.txt	1	# Pre-defining HAVE_STAT here makes security.c's `#ifndef HAVE_STAT` guard
 vendor/libxslt/CMakeLists.txt	1	# This tree supplies its own CRT, so security.c's HAVE__STAT->stat()->_stat()

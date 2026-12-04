@@ -2,7 +2,7 @@
 #
 # Upstream: https://www.ijg.org/files/jpegsrc.v9f.tar.gz
 #           sha256 04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b
-# Apply from sdk/include/reactos/libs/libjpeg/ with:
+# Apply from vendor/libjpeg/include/ with:
 #   patch -p1 < vendor-patches/libjpeg.patch
 #
 # NOTE the tree is SPLIT: sources live in dll/3rdparty/libjpeg and are byte-identical

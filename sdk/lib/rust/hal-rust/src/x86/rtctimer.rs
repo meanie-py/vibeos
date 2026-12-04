@@ -19,7 +19,7 @@ use ntkrnl_sys::driver_ddk::{DbgPrint};
 use ntkrnl_sys::hal_ddk::{
     CLOCK_LEVEL, HalBeginSystemInterrupt,
     HalpAcquireCmosSpinLock, HalpReadCmos, HalpReleaseCmosSpinLock, HalpWriteCmos,
-    KIRQL, PKTRAP_FRAME, RTC_REGISTER_A, RTC_REGISTER_B, RTC_REGISTER_C, RTC_REG_B_PI,
+    KIRQL, PKTRAP_FRAME, RTC_REGISTER_A, RTC_REGISTER_B, RTC_REGISTER_C, RTC_REGISTER_D, RTC_REG_B_PI,
     UCHAR, ULONG, ULONG_PTR, LARGE_INTEGER,
     _KINTERRUPT_MODE_Latched,
 };
@@ -324,6 +324,11 @@ pub unsafe extern "system" fn HalpInitializeClock() {
     HalpAcquireCmosSpinLock();
     let register_b = HalpReadCmos(RTC_REGISTER_B as UCHAR);
     HalpWriteCmos(RTC_REGISTER_B as UCHAR, register_b | RTC_REG_B_PI as UCHAR);
+
+    // Don't leave an interrupt already pending (upstream 7b2cd533bb0): reading C and D
+    // acknowledges whatever the RTC latched before we owned it.
+    HalpReadCmos(RTC_REGISTER_C as UCHAR);
+    HalpReadCmos(RTC_REGISTER_D as UCHAR);
     HalpReleaseCmosSpinLock();
 
     // Set the initial rate (rate 10 = 64 Hz / 15.625 ms).
@@ -337,6 +342,12 @@ pub unsafe extern "system" fn HalpInitializeClock() {
 
     // Unmask the RTC IRQ8 line (routed through the IOAPIC to vector 0xD1).
     HalEnableSystemInterrupt(APIC_CLOCK_VECTOR, CLOCK_LEVEL as KIRQL, _KINTERRUPT_MODE_Latched);
+
+    // The pin is edge triggered: a flag that went up between the read above and the unmask
+    // holds the line high, no edge ever arrives and the clock never ticks. Ack it once more.
+    HalpAcquireCmosSpinLock();
+    HalpReadCmos(RTC_REGISTER_C as UCHAR);
+    HalpReleaseCmosSpinLock();
 }
 
 // ----------------------------------------------------------------------------

@@ -59,14 +59,14 @@ unsafe fn complete_unregistered(irp: usize, status: NTSTATUS, info: usize) {
     IofCompleteRequest(irp, 0);
 }
 
-/// Worker→IRP completion of a pended IRP. Safe to call at PASSIVE with no engine lock
-/// held. A no-op if the cancel routine claimed the IRP first: it has completed it, and
-/// it may already be freed, so it must not be touched.
-unsafe fn complete(irp: usize, status: NTSTATUS, info: usize) {
-    crate::watch::phase(crate::watch::Phase::Complete, irp);
-    if irp == 0 || !claim(irp) {
+/// Worker→IRP completion of a pended IRP, named by its pend TOKEN (see PENDING). Safe to
+/// call at PASSIVE with no engine lock held. A no-op if the cancel routine claimed the IRP
+/// first: it has completed it, and it may already be freed, so it must not be touched.
+unsafe fn complete(tok: usize, status: NTSTATUS, info: usize) {
+    let Some(irp) = (if tok == 0 { None } else { claim(tok) }) else {
         return;
-    }
+    };
+    crate::watch::phase(crate::watch::Phase::Complete, irp);
     if IoSetCancelRoutine(irp as PIRP, None).is_none() {
         // IoCancelIrp has already called the routine, which lost the claim to us. It
         // holds the cancel spinlock until its first statement has read CancelIrql;
@@ -90,6 +90,17 @@ unsafe fn complete(irp: usize, status: NTSTATUS, info: usize) {
 // routine (completes STATUS_CANCELLED) or the worker (`complete`). The worker touches
 // a pended IRP's buffer only through `with_pending`, under the same lock, so a
 // cancelled IRP's memory is never written after its completion.
+//
+// The worker never names an IRP by its ADDRESS: `pend` hands out a token, unique for the
+// life of the driver, and every command, queued entry and completion carries that. IRPs
+// come from a lookaside list, so a completed IRP's address comes straight back as a new
+// request, often from inside the completion routine itself; keyed by address, a stale
+// command or `(irp, buf)` entry of the dead request found the new one in PENDING, passed
+// `with_pending`, and the worker copied through the dead request's unmapped MDL mapping
+// (BUGCHECK 0xA in recv_slice, 0x50 in a UDP send_slice; tools/payloads/cancelstorm
+// crashes the address-keyed version within about a minute). Ordering the cancel against
+// completion could not close it: a command already queued for the dead IRP is ahead of
+// any Cancel, and a cancel can land between `pend` and the dispatch's `post`.
 // --------------------------------------------------------------------------- #
 
 // --------------------------------------------------------------------------- #
@@ -165,7 +176,8 @@ fn publish_endpoints(iface: &Interface, sockets: &SocketSet<'static>, state: &Td
 
 struct Pending {
     lock: UnsafeCell<KSPIN_LOCK>,
-    irps: UnsafeCell<Vec<usize>>,
+    /// (token, IRP address) for every pended IRP nobody has claimed yet.
+    irps: UnsafeCell<Vec<(usize, usize)>>,
 }
 unsafe impl Sync for Pending {}
 
@@ -174,18 +186,27 @@ static PENDING: Pending = Pending {
     irps: UnsafeCell::new(Vec::new()),
 };
 
-/// Take ownership of a pended IRP: true if it was still registered.
-fn claim(irp: usize) -> bool {
+/// Pend tokens; never 0 (the "no IRP" value), never reused short of a usize wrap.
+static NEXT_TOKEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(1);
+
+/// Take ownership of a pended IRP by its token: its address if it was still registered.
+fn claim(tok: usize) -> Option<usize> {
     unsafe {
         let _lock = SpinLockGuard::acquire(PENDING.lock.get());
         let irps = &mut *PENDING.irps.get();
-        match irps.iter().position(|&i| i == irp) {
-            Some(pos) => {
-                irps.swap_remove(pos);
-                true
-            }
-            None => false,
-        }
+        let pos = irps.iter().position(|&(t, _)| t == tok)?;
+        Some(irps.swap_remove(pos).1)
+    }
+}
+
+/// The cancel routine's claim: it knows only the IRP. An IRP is pended at most once at a
+/// time, so its address names one live entry. Returns that entry's token.
+fn claim_irp(irp: usize) -> Option<usize> {
+    unsafe {
+        let _lock = SpinLockGuard::acquire(PENDING.lock.get());
+        let irps = &mut *PENDING.irps.get();
+        let pos = irps.iter().position(|&(_, i)| i == irp)?;
+        Some(irps.swap_remove(pos).0)
     }
 }
 
@@ -193,10 +214,10 @@ fn claim(irp: usize) -> bool {
 /// None if it has been cancelled (drop the entry). Runs at DISPATCH_LEVEL under the
 /// lock, so `f` must only copy (smoltcp's slice copies are fine) and must not
 /// complete anything.
-fn with_pending<R>(irp: usize, f: impl FnOnce() -> R) -> Option<R> {
+fn with_pending<R>(tok: usize, f: impl FnOnce() -> R) -> Option<R> {
     unsafe {
         let _lock = SpinLockGuard::acquire(PENDING.lock.get());
-        if (*PENDING.irps.get()).contains(&irp) {
+        if (*PENDING.irps.get()).iter().any(|&(t, _)| t == tok) {
             Some(f())
         } else {
             None
@@ -206,41 +227,42 @@ fn with_pending<R>(irp: usize, f: impl FnOnce() -> R) -> Option<R> {
 
 unsafe extern "system" fn cancel_routine(_dev: PDEVICE_OBJECT, irp: PIRP) {
     IoReleaseCancelSpinLock((*irp).CancelIrql);
-    if claim(irp as usize) {
-        // Tell the worker to drop its references (and abort a pending connect) BEFORE
-        // completing. Completion runs AFD's routine, which can issue a new TDI request at
-        // once, from the same lookaside slot: same IRP address, new buffer. Posted first,
-        // this Cancel is ahead of that request's command in the FIFO inbox, so every entry
-        // the worker holds for the address when it handles the Cancel is the dead IRP's.
-        // Posted after, the worker saw the address pended again and kept the stale
-        // `(irp, buf)` receive entry; the bridge later copied into the dead IRP's unmapped
-        // MDL mapping (BUGCHECK 0xA in recv_slice's memcpy, run 20261122-094733-aQAAcc).
-        post(Cmd::Cancel { irp: irp as usize });
+    if let Some(tok) = claim_irp(irp as usize) {
+        // The worker drops every reference to this token (and aborts a pending connect).
+        // Tokens are never reused, so this needs no ordering against the completion.
+        post(Cmd::Cancel { irp: tok });
         complete_unregistered(irp as usize, STATUS_CANCELLED, 0);
     }
 }
 
-/// Register an IRP the dispatch is about to pend (already IoMarkIrpPending'd).
-/// False if it was cancelled before the cancel routine was in place: it has been
-/// completed STATUS_CANCELLED here, and the caller must not post it to the worker.
-pub unsafe fn pend(irp: PIRP) -> bool {
+/// Register an IRP the dispatch is about to pend (already IoMarkIrpPending'd), and return
+/// the token the worker will know it by: pass it as the command's `irp`. None if it was
+/// cancelled before the cancel routine was in place: it has been completed
+/// STATUS_CANCELLED here, and the caller must not post it to the worker.
+pub unsafe fn pend(irp: PIRP) -> Option<usize> {
+    let mut tok = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+    if tok == 0 {
+        tok = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+    }
     {
         let _lock = SpinLockGuard::acquire(PENDING.lock.get());
-        (*PENDING.irps.get()).push(irp as usize);
+        (*PENDING.irps.get()).push((tok, irp as usize));
     }
     IoSetCancelRoutine(irp, Some(cancel_routine));
     if (*irp).Cancel != 0 && IoSetCancelRoutine(irp, None).is_some() {
         // IoCancelIrp ran before the routine existed and found nothing to call.
-        if claim(irp as usize) {
+        if claim(tok).is_some() {
             complete_unregistered(irp as usize, STATUS_CANCELLED, 0);
         }
-        return false;
+        return None;
     }
-    true
+    Some(tok)
 }
 
 // --------------------------------------------------------------------------- #
-// Commands (dispatch -> worker). Raw pointers are valid across threads (kernel).
+// Commands (dispatch -> worker). Raw pointers are valid across threads (kernel). Every
+// `irp` field is the pend TOKEN `pend` returned, not the IRP's address (see PENDING), and
+// a buffer pointer may be touched only inside `with_pending(irp, ..)`.
 // --------------------------------------------------------------------------- #
 
 pub enum Cmd {
@@ -390,7 +412,9 @@ unsafe fn fail_dead(cmd: Cmd) {
             let info = crate::tdi::TdiAddressInfo::new([0; 4], 0);
             let need = core::mem::size_of::<crate::tdi::TdiAddressInfo>();
             if out != 0 && out_len >= need {
-                core::ptr::copy_nonoverlapping(&info as *const _ as *const u8, out as *mut u8, need);
+                with_pending(irp, || {
+                    core::ptr::copy_nonoverlapping(&info as *const _ as *const u8, out as *mut u8, need)
+                });
             }
             complete(irp, STATUS_SUCCESS, need);
             return;
@@ -781,26 +805,41 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             unsafe { complete(irp, STATUS_SUCCESS, 0) };
         }
         Cmd::SendDatagram { addr_id, irp, data, len, ip, port } => {
+            // `data` is the request's MDL mapping: read it only inside with_pending. The
+            // request can be cancelled, completed and its mapping torn down while this
+            // command is still queued (BUGCHECK 0x50 in send_slice under cancelstorm).
             let mut done = STATUS_CONNECTION_REFUSED;
             let mut sent = 0usize;
             let mut src_port = 0u16;
+            let broadcast = is_broadcast(iface, ip);
+            // Allocated outside the PENDING spinlock; filled under it.
+            let mut local_copy: Vec<u8> = if broadcast { alloc::vec![0u8; len] } else { Vec::new() };
             if let Some(a) = state.addr(addr_id) {
                 if let Some(h) = ensure_udp(a, sockets) {
                     let s = sockets.get_mut::<udp::Socket>(h);
                     src_port = s.endpoint().port;
                     if s.can_send() {
-                        let slice = unsafe { core::slice::from_raw_parts(data as *const u8, len) };
                         let ep = (IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), port);
-                        if s.send_slice(slice, ep).is_ok() {
-                            sent = len;
-                            done = STATUS_SUCCESS;
+                        let ok = with_pending(irp, || {
+                            let slice = unsafe { core::slice::from_raw_parts(data as *const u8, len) };
+                            if broadcast {
+                                local_copy.copy_from_slice(slice);
+                            }
+                            s.send_slice(slice, ep).is_ok()
+                        });
+                        match ok {
+                            Some(true) => {
+                                sent = len;
+                                done = STATUS_SUCCESS;
+                            }
+                            Some(false) => {}
+                            None => return, // cancelled: already completed, buffer gone
                         }
                     }
                 }
             }
-            if done == STATUS_SUCCESS && is_broadcast(iface, ip) {
-                let slice = unsafe { core::slice::from_raw_parts(data as *const u8, len) };
-                loop_back_broadcast(state, sockets, iface_ipv4(iface), src_port, port, slice);
+            if done == STATUS_SUCCESS && broadcast {
+                loop_back_broadcast(state, sockets, iface_ipv4(iface), src_port, port, &local_copy);
             }
             unsafe { complete(irp, done, sent) };
         }
@@ -813,9 +852,8 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             }
         }
         Cmd::Cancel { irp } => {
-            // Completed by the cancel routine, which posted this BEFORE completing, so a
-            // new request reusing the freed IRP's address is queued behind it: every entry
-            // for `irp` held now is the cancelled one's, even if the address is pended again.
+            // Completed by the cancel routine. `irp` is its pend token, which no later
+            // request can carry, so every entry holding it is the cancelled one's.
             for c in state.conns.iter_mut() {
                 if c.connect_irp == irp {
                     c.connect_irp = 0;

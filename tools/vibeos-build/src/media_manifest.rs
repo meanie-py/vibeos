@@ -137,7 +137,9 @@ fn cds_values(v: &Value) -> Result<Vec<&Value>> {
         .values()
         .collect())
 }
-pub fn committed(m: &Value, a: &str) -> Result<Value> {
+/// Why a derived manifest carries payload rostests (so it cannot become the committed list),
+/// or None. `committed` refuses on it; `--check` reports it as "cannot judge".
+pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
     let p = Regex::new(r"(?:^|/)modules/rostests/([^/]+)/")?;
     let mut hits = BTreeSet::new();
     for spec in cds_values(m)? {
@@ -157,6 +159,12 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
         if hits.contains("winetests") {
             msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so remove build-i386/modules/rostests/winetests and rebuild i386 and amd64 too");
         }
+        return Ok(Some(msg));
+    }
+    Ok(None)
+}
+pub fn committed(m: &Value, a: &str) -> Result<Value> {
+    if let Some(msg) = payload_rostests(m, a)? {
         return Err(Error::new(msg));
     }
     Ok(without_local_stages(m))
@@ -167,12 +175,17 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
 ///   ON for conformance; the committed lists never carried them);
 /// - repo files under a gitignored `build-*` directory other than build-<arch> (wow64cpu's
 ///   `if(EXISTS ${REACTOS_SOURCE_DIR}/build-fex-hello/<guest>.exe)` stages whatever FEX
-///   guests that checkout happens to have built: 14 such entries were committed in amd64.json).
+///   guests that checkout happens to have built: 14 such entries were committed in amd64.json);
+/// - wow64cpu's on-demand extras (`_wow64_extras`): doom and its WAD under `tools/doom/`,
+///   sqlite32 and lua32 under `tools/stress/`. They are gitignored outputs of their own build
+///   scripts, staged only if present, so a tree that had built one failed
+///   `generated_manifests_fresh` for state no commit carries.
 /// Excluded entries are counted on stderr, never dropped silently.
 pub fn without_local_stages(m: &Value) -> Value {
     let rostest = Regex::new(r"(?:^|[:/])modules/rostests/(?:kmtests|testdata)/").unwrap();
     let local = Regex::new(r"^repo:build-[^/]+/").unwrap();
     let arch_build = Regex::new(r"^repo:build-(?:i386|amd64|arm64)/").unwrap();
+    let on_demand = Regex::new(r"^repo:tools/(?:doom|stress)/").unwrap();
     let mut out = m.clone();
     let mut dropped = 0usize;
     if let Some(cds) = out["cds"].as_object_mut() {
@@ -181,6 +194,7 @@ pub fn without_local_stages(m: &Value) -> Value {
                 entries.retain(|e| {
                     let src = e.get(1).and_then(Value::as_str).unwrap_or("");
                     let keep = !(rostest.is_match(src)
+                        || on_demand.is_match(src)
                         || (local.is_match(src) && !arch_build.is_match(src)));
                     if !keep {
                         dropped += 1;
@@ -200,7 +214,9 @@ pub fn without_local_stages(m: &Value) -> Value {
     {
         files.retain(|e| {
             let src = e.get(0).and_then(Value::as_str).unwrap_or("");
-            let keep = !(rostest.is_match(src) || (local.is_match(src) && !arch_build.is_match(src)));
+            let keep = !(rostest.is_match(src)
+                || on_demand.is_match(src)
+                || (local.is_match(src) && !arch_build.is_match(src)));
             if !keep {
                 dropped += 1;
             }
@@ -208,9 +224,113 @@ pub fn without_local_stages(m: &Value) -> Value {
         });
     }
     if dropped > 0 {
-        eprintln!("media-manifest: left {dropped} locally-staged entries (kmtests/testdata, build-fex-hello and similar) out of the committed lists");
+        eprintln!("media-manifest: left {dropped} locally-staged entries (kmtests/testdata, build-fex-hello, on-demand tools/doom+stress guests) out of the committed lists");
     }
     out
+}
+/// The other half of `without_local_stages`, which needs the repo: a `repo:` source that git
+/// IGNORES is a local build product, not part of the default image, and a configure stages it
+/// only because it exists here. wow64cpu's `if(EXISTS ...)` guest list does that for
+/// tools/doom/doom-i386.exe, tools/stress/{sqlite,lua}/*32.exe and doom1.wad, so `--check`
+/// failed in any tree that had built them and passed in one that had not. Tracked files are
+/// never ignored (git check-ignore reports only untracked paths), so nothing real can drop.
+/// No-op outside a git checkout's ignore rules, and a hard error if git itself fails.
+pub fn without_ignored_repo_files(m: &Value, root: &Path) -> Result<Value> {
+    let mut srcs = BTreeSet::new();
+    let mut each = |src: &str| {
+        // build-* is gitignored as a whole but is NOT local state here: build-<arch> is the
+        // wow64 staging, and the other build-* dirs are `without_local_stages`' business.
+        if let Some(rel) = src.strip_prefix("repo:") {
+            if !rel.starts_with("build-") {
+                srcs.insert(rel.to_owned());
+            }
+        }
+    };
+    if let Some(cds) = m["cds"].as_object() {
+        for spec in cds.values() {
+            for e in spec["entries"].as_array().into_iter().flatten() {
+                each(e.get(1).and_then(Value::as_str).unwrap_or(""));
+            }
+        }
+    }
+    if let Some(files) = m
+        .get("cab")
+        .and_then(|c| c.get("files"))
+        .and_then(Value::as_array)
+    {
+        for e in files {
+            each(e.get(0).and_then(Value::as_str).unwrap_or(""));
+        }
+    }
+    if srcs.is_empty() {
+        return Ok(m.clone());
+    }
+    let mut child = Command::new("git")
+        .current_dir(root)
+        .args(["check-ignore", "--stdin", "-z"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    {
+        use std::io::Write;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::new("git check-ignore: no stdin"))?;
+        for s in &srcs {
+            stdin.write_all(s.as_bytes())?;
+            stdin.write_all(b"\0")?;
+        }
+    }
+    let out = child.wait_with_output()?;
+    // 0: some ignored, 1: none ignored, anything else: git failed, and guessing would make the
+    // committed lists depend on which way the guess went.
+    if !matches!(out.status.code(), Some(0) | Some(1)) {
+        return Err(Error::new(format!(
+            "git check-ignore failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )));
+    }
+    let ignored: BTreeSet<String> = out
+        .stdout
+        .split(|b| *b == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect();
+    if ignored.is_empty() {
+        return Ok(m.clone());
+    }
+    let gone = |src: &str| {
+        src.strip_prefix("repo:")
+            .is_some_and(|r| ignored.contains(r))
+    };
+    let mut out = m.clone();
+    let mut dropped = 0usize;
+    if let Some(cds) = out["cds"].as_object_mut() {
+        for spec in cds.values_mut() {
+            if let Some(entries) = spec["entries"].as_array_mut() {
+                entries.retain(|e| {
+                    let keep = !gone(e.get(1).and_then(Value::as_str).unwrap_or(""));
+                    dropped += usize::from(!keep);
+                    keep
+                });
+            }
+        }
+    }
+    if let Some(files) = out
+        .get_mut("cab")
+        .and_then(|c| c.get_mut("files"))
+        .and_then(Value::as_array_mut)
+    {
+        files.retain(|e| {
+            let keep = !gone(e.get(0).and_then(Value::as_str).unwrap_or(""));
+            dropped += usize::from(!keep);
+            keep
+        });
+    }
+    eprintln!("media-manifest: left {dropped} gitignored repo files (locally built guests) out of the committed lists");
+    Ok(out)
 }
 pub fn render(m: &Value) -> Result<String> {
     let mut out = vec![format!(
@@ -652,12 +772,49 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
         .collect())
 }
 
-fn plan(root: &Path, arches: &[String], guard_drop: bool) -> Result<BTreeMap<PathBuf, String>> {
+/// Why a manifest cannot be judged against this build dir, as a `--check` line.
+pub type Unjudged = String;
+
+fn plan(
+    root: &Path,
+    arches: &[String],
+    guard_drop: bool,
+    unjudged: Option<&mut Vec<Unjudged>>,
+) -> Result<BTreeMap<PathBuf, String>> {
     let mut out = BTreeMap::new();
+    let mut unjudged = unjudged;
     for a in arches {
         let path = manifest_path(a, root);
-        let want = committed(&derive(a, root)?, a)?;
-        if guard_drop && path.exists() {
+        let derived = derive(a, root)?;
+        if let Some(list) = unjudged.as_deref_mut() {
+            // A payload build's configure adds its test corpus to the image: such a build
+            // cannot say what the DEFAULT image's list should be. Before this was an error,
+            // and the native lint turned one rule's error into SCANNER_ERROR for every rule.
+            if let Some(why) = payload_rostests(&derived, a)? {
+                list.push(format!(
+                    "{}: cannot judge: {why}",
+                    path.strip_prefix(root).unwrap_or(&path).display()
+                ));
+                continue;
+            }
+        }
+        let want = without_ignored_repo_files(&committed(&derived, a)?, root)?;
+        if let Some(list) = unjudged.as_deref_mut() {
+            // --check: a build without a stage the committed manifest fills says nothing
+            // about the manifest, so comparing would print "stale" plus a --write fix that
+            // the guard below refuses. Say what is really wrong.
+            if path.exists() {
+                let gone = vanished_dirs(&load(a, root)?, &want)?;
+                if !gone.is_empty() {
+                    list.push(format!(
+                        "{}: cannot judge: build-{a} carries nothing under {}, which the committed manifest fills (fix: ./vibeos-cli build --arch {a}; or tools/build-infra media-manifest --write --allow-drop --arch {a} if the stage was removed)",
+                        path.strip_prefix(root).unwrap_or(&path).display(),
+                        gone.join(", ")
+                    ));
+                    continue;
+                }
+            }
+        } else if guard_drop && path.exists() {
             let gone = vanished_dirs(&load(a, root)?, &want)?;
             if !gone.is_empty() {
                 return Err(Error::new(format!(
@@ -671,9 +828,14 @@ fn plan(root: &Path, arches: &[String], guard_drop: bool) -> Result<BTreeMap<Pat
     Ok(out)
 }
 
-/// Derive comparison bytes without applying the write-only stage-loss guard.
-pub fn check_plan(root: &Path, arches: &[String]) -> Result<BTreeMap<PathBuf, String>> {
-    plan(root, arches, false)
+/// Derive comparison bytes. A manifest whose stage the build lacks is not compared: its
+/// reason goes to `unjudged` (the --check exit is then 2, never a false "stale").
+pub fn check_plan(
+    root: &Path,
+    arches: &[String],
+    unjudged: &mut Vec<Unjudged>,
+) -> Result<BTreeMap<PathBuf, String>> {
+    plan(root, arches, false, Some(unjudged))
 }
 
 /// Native callers, including Cargo-cell refresh, preserve populated staged sets.
@@ -687,7 +849,61 @@ pub fn write_plan_with_options(
     arches: &[String],
     allow_drop: bool,
 ) -> Result<BTreeMap<PathBuf, String>> {
-    plan(root, arches, !allow_drop)
+    plan(root, arches, !allow_drop, None)
+}
+
+#[cfg(test)]
+mod ignored_repo_file_tests {
+    use super::without_ignored_repo_files;
+    use serde_json::json;
+    use std::process::Command;
+
+    #[test]
+    fn gitignored_guests_drop_and_tracked_or_build_dir_files_stay() {
+        let dir = std::env::temp_dir().join(format!("mm-ignored-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("tools/doom")).unwrap();
+        std::fs::write(dir.join(".gitignore"), "build-*/\n").unwrap();
+        std::fs::write(dir.join("tools/doom/.gitignore"), "doom-*.exe\n").unwrap();
+        std::fs::write(dir.join("tools/doom/doom-i386.exe"), "x").unwrap();
+        std::fs::write(dir.join("tools/doom/README"), "x").unwrap();
+        let ok = Command::new("git")
+            .arg("init")
+            .arg("-q")
+            .current_dir(&dir)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        let m = json!({"cds": {"livecd": {"entries": [
+            ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
+            ["reactos/syswow64/calc.exe", "repo:build-i386/base/applications/calc/calc.exe"],
+            ["reactos/readme", "repo:tools/doom/README"],
+            ["reactos/system32/kernel32.dll", "cell:dll/win32/kernel32/kernel32.dll"]
+        ]}}, "cab": {"files": [["repo:tools/doom/doom-i386.exe", "1"], ["repo:tools/doom/README", "1"]]}});
+        let out = without_ignored_repo_files(&m, &dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let srcs: Vec<_> = out["cds"]["livecd"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e[1].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            srcs,
+            [
+                "repo:build-i386/base/applications/calc/calc.exe",
+                "repo:tools/doom/README",
+                "cell:dll/win32/kernel32/kernel32.dll"
+            ]
+        );
+        let cab: Vec<_> = out["cab"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e[0].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(cab, ["repo:tools/doom/README"]);
+    }
 }
 
 #[cfg(test)]
@@ -703,7 +919,9 @@ mod local_stage_tests {
             ["reactos/system32/hello64.exe", "repo:build-fex-hello/hello64.exe"],
             ["reactos/bin/kmtest_drv.sys", "build:modules/rostests/kmtests/kmtest_drv/kmtest_drv.sys"],
             ["reactos/bin/testdata/x", "build:modules/rostests/testdata/x"],
-            ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"]
+            ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"],
+            ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
+            ["reactos/syswow64/sqlite32.exe", "repo:tools/stress/sqlite/sqlite32.exe"]
         ]}}});
         let mut m = m;
         m["cab"] = json!({"files": [

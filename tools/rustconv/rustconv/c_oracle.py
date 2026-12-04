@@ -368,6 +368,19 @@ def pre_cargo(cml_path: Path) -> str:
         where, "log", "--reverse", "--format=%H", "-S", "add_cargo_module", "--", cml_path.name
     )
     if not rel or not shas.split():
+        # The walk reads HISTORY. A working tree that already says add_cargo_module while
+        # HEAD's copy does not is an uncommitted flip or an unfinished merge, not a module
+        # born cargo, and the answer is to commit first. A lane once read the old "born
+        # cargo?" guess, mid-merge, as a defect in the tool.
+        try:
+            committed = _git(where, "show", f"HEAD:{rel}") if rel else ""
+        except OracleError:
+            committed = ""
+        if "add_cargo_module" not in committed:
+            raise OracleError(
+                f"{cml_path}: add_cargo_module is in the working tree but not in HEAD's copy "
+                "(an uncommitted change or an unfinished merge): commit it, then re-run"
+            )
         raise OracleError(f"{cml_path}: no commit introduced add_cargo_module (born cargo?)")
     try:
         return _git(where, "show", f"{shas.split()[0]}^:{rel}")

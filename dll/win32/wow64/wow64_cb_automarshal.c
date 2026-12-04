@@ -12,6 +12,7 @@
 typedef unsigned int ULONG;
 typedef int LONG;
 typedef long long LONGLONG;
+typedef unsigned long long ULONGLONG;
 
 static void WowCbCpy(unsigned char *d, const unsigned char *s, unsigned n)
 {
@@ -31,6 +32,16 @@ static void WowCbSx(unsigned char *d, const unsigned char *s)
     LONGLONG w;
     WowCbCpy((unsigned char *)&v, s, 4);
     w = (LONGLONG)v;
+    WowCbCpy(d, (const unsigned char *)&w, 8);
+}
+
+/* 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields (itemData, dwData) */
+static void WowCbZx(unsigned char *d, const unsigned char *s)
+{
+    ULONG v;
+    ULONGLONG w;
+    WowCbCpy((unsigned char *)&v, s, 4);
+    w = (ULONGLONG)v;
     WowCbCpy(d, (const unsigned char *)&w, 8);
 }
 
@@ -65,7 +76,7 @@ void WowCbUp_tagDRAWITEMSTRUCT(const unsigned char *s, unsigned char *d)
     WowCbSx(d + 24, s + 20); /* hwndItem */
     WowCbSx(d + 32, s + 24); /* hDC */
     WowCbCpy(d + 40, s + 28, 16); /* rcItem */
-    WowCbSx(d + 56, s + 44); /* itemData */
+    WowCbZx(d + 56, s + 44); /* itemData */
 }
 
 /* struct tagMEASUREITEMSTRUCT: 32-bit 24b <-> 64-bit 32b */
@@ -87,7 +98,7 @@ void WowCbUp_tagMEASUREITEMSTRUCT(const unsigned char *s, unsigned char *d)
     WowCbCpy(d + 8, s + 8, 4); /* itemID */
     WowCbCpy(d + 12, s + 12, 4); /* itemWidth */
     WowCbCpy(d + 16, s + 16, 4); /* itemHeight */
-    WowCbSx(d + 24, s + 20); /* itemData */
+    WowCbZx(d + 24, s + 20); /* itemData */
 }
 
 /* struct tagHELPINFO: 32-bit 28b <-> 64-bit 40b */
@@ -108,7 +119,7 @@ void WowCbUp_tagHELPINFO(const unsigned char *s, unsigned char *d)
     WowCbCpy(d + 4, s + 4, 4); /* iContextType */
     WowCbCpy(d + 8, s + 8, 4); /* iCtrlId */
     WowCbSx(d + 16, s + 12); /* hItemHandle */
-    WowCbSx(d + 24, s + 16); /* dwContextId */
+    WowCbZx(d + 24, s + 16); /* dwContextId */
     WowCbCpy(d + 32, s + 20, 8); /* MousePos */
 }
 
@@ -177,9 +188,9 @@ void WowCbDown_tagCOPYDATASTRUCT(const unsigned char *s, unsigned char *d)
 
 void WowCbUp_tagCOPYDATASTRUCT(const unsigned char *s, unsigned char *d)
 {
-    WowCbSx(d + 0, s + 0); /* dwData */
+    WowCbZx(d + 0, s + 0); /* dwData */
     WowCbCpy(d + 8, s + 4, 4); /* cbData */
-    WowCbSx(d + 16, s + 8); /* lpData */
+    WowCbZx(d + 16, s + 8); /* lpData */
 }
 
 typedef struct _WOW64_CB_MARSHAL {

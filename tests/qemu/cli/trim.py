@@ -88,6 +88,7 @@ class TrimPlan:
     dead_targets: int = 0
     retired_dirs: int = 0
     idle_caches: int = 0
+    kept_units: int = 0  # superseded twins kept because a live unit links them
 
     @property
     def total(self) -> int:
@@ -102,6 +103,7 @@ def _plan(value: dict) -> TrimPlan:
         dead_targets=value["dead_targets"],
         retired_dirs=value["retired_dirs"],
         idle_caches=value.get("idle_caches", 0),
+        kept_units=value.get("kept_units", 0),
     )
 
 

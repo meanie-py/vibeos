@@ -3750,6 +3750,21 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "vendor_patch_fresh": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/vendor_patch_fresh.rs: an edit inside a patched region "
+        "and a header naming a directory that moved must be flagged; a tree still carrying "
+        "its patch must not."
+    ),
+    "scan_interlocked_plain_store": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/interlocked_plain_store.rs: iomgr's plain-store "
+        "IoSetCancelRoutine, a += / indexed / ptr::write_volatile store must be flagged, also "
+        "under a comment saying atomic; an Atomic*/asm!/spin-locked body, a delegation and an "
+        "extern declaration must not."
+    ),
     "scan_guard_drop_late": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -3764,6 +3779,15 @@ UNCOVERED: dict[str, str] = {
         "uiautomationcore.dll (unbuilt on every arch) and a wbem DLL missing on one arch must "
         "be flagged, a section no RegisterDlls names must not, and an empty reference is "
         "NO_REFERENCE rather than a silent pass."
+    ),
+    "scan_unlocked_static_list": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/unlocked_static_list.rs: an unlocked insert on a static "
+        "head (also through an alias), a helper with one unlocked caller and a runtime "
+        "`PiInitializeDevNode` caller must be flagged; a lock in the function or in every "
+        "caller, a boot-phase init caller, an interlocked op, a nolint, a field head and a "
+        "non-mut static must not."
     ),
     "scan_shared_system_time": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -3799,6 +3823,14 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/sizeof_vs_c.rs: crypt32's CRYPT_CopyChainToElement sizing "
         "CERT_CHAIN_CONTEXT for a CertificateChain must be flagged, the faithful body must not, "
         "and neither must a C sizeof(var) the Rust spells as the variable's type."
+    ),
+    "scan_guid_alias_vs_c": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/guid_alias_vs_c.rs: msxml3's DOMDocument_version naming "
+        "CLSID_DOMDocument in a TU that includes msxml2.h must be flagged; naming "
+        "CLSID_DOMDocument2, an #undef TU, or a crate re-export must not; and a crate "
+        "re-export used in an #undef TU must be flagged."
     ),
     "scan_move_vs_nonoverlapping": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "

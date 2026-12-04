@@ -379,6 +379,68 @@ pub unsafe extern "C" fn HidParser_GetUsagesWithReport(
 
     HIDP_STATUS_SUCCESS
 }
+/// Sets each usage of `UsageList` in `Report` (not implemented in the C; upstream's HidP_SetUsages
+/// is a stub too). Same item model as the Get side: a 1-bit item stands for its UsageMinimum, a
+/// wider one is an array field holding the usage itself. The report id byte is written when
+/// the report has one. On a usage no item carries, `*UsageLength` becomes its index and the
+/// status is USAGE_NOT_FOUND, as Windows documents; the usages before it stay set.
+#[no_mangle]
+pub unsafe extern "C" fn HidParser_SetUsagesWithReport(
+    CollectionContext: *mut core::ffi::c_void,
+    ReportType: u8,
+    UsagePage: u16,
+    UsageList: *mut u16,
+    UsageLength: *mut u32,
+    ReportDescriptor: *mut i8,
+    ReportDescriptorLength: u32,
+) -> i32 {
+    let Report: *mut HID_REPORT = HidParser_GetReportInCollection(CollectionContext, ReportType);
+    if Report.is_null() {
+        return HIDP_STATUS_REPORT_DOES_NOT_EXIST;
+    }
+    if ((*Report).ReportSize as u32) / 8 != ReportDescriptorLength.wrapping_sub(1) {
+        return HIDP_STATUS_INVALID_REPORT_LENGTH;
+    }
+    if (*Report).ReportID != 0 {
+        *ReportDescriptor = (*Report).ReportID as i8;
+    }
+
+    for UsageIndex in 0..*UsageLength {
+        let Usage = *UsageList.add(UsageIndex as usize);
+        let mut Done = false;
+        for Index in 0..(*Report).ItemCount {
+            let ReportItem = (*Report).Items.as_mut_ptr().add(Index as usize) as *mut HID_REPORT_ITEM;
+            if (*ReportItem).HasData == 0 || ((*ReportItem).UsageMinimum >> 16) as u16 != UsagePage {
+                continue;
+            }
+            if (*ReportItem).ByteOffset >= ReportDescriptorLength.wrapping_sub(1) || (*ReportItem).BitCount > 8 {
+                continue;
+            }
+            let Byte = ReportDescriptor.add((*ReportItem).ByteOffset as usize + 1) as *mut u8;
+            let Field = ((*ReportItem).Mask << (*ReportItem).Shift) as u8;
+            if (*ReportItem).BitCount == 1 {
+                if ((*ReportItem).UsageMinimum & 0xFFFF) as u16 == Usage {
+                    *Byte |= Field;
+                    Done = true;
+                    break;
+                }
+            } else if (((*Byte as u32) >> (*ReportItem).Shift) & (*ReportItem).Mask) == 0
+                && (Usage as u32) <= (*ReportItem).Mask
+            {
+                // the first free slot of an array field
+                *Byte = (*Byte & !Field) | (((Usage as u32) << (*ReportItem).Shift) as u8 & Field);
+                Done = true;
+                break;
+            }
+        }
+        if !Done {
+            *UsageLength = UsageIndex;
+            return HIDP_STATUS_USAGE_NOT_FOUND;
+        }
+    }
+
+    HIDP_STATUS_SUCCESS
+}
 #[no_mangle]
 pub unsafe extern "C" fn HidParser_UsesReportId(
     CollectionContext: *mut core::ffi::c_void,

@@ -8,6 +8,7 @@ pub mod entry_point_cc;
 pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
+pub mod guid_alias_vs_c;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -19,6 +20,7 @@ pub mod let_shadow;
 pub mod sizeof_pointer;
 pub mod extern_copy;
 pub mod list_walk_from_head;
+pub mod unlocked_static_list;
 pub mod misaligned_cast;
 pub mod read_after_clear;
 pub mod shadowed_c_define;
@@ -167,6 +169,8 @@ pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
+pub mod vendor_patch_fresh;
+pub mod interlocked_plain_store;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod verify_svc_numbering;
@@ -187,6 +191,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(gen_ctype_tables::GenCtypeTables),
         Box::new(verify_svc_numbering::VerifySvcNumbering),
         Box::new(vendored_registry::VendoredRegistry),
+        Box::new(vendor_patch_fresh::VendorPatchFresh),
+        Box::new(interlocked_plain_store::InterlockedPlainStore),
         Box::new(external_tools::Shellcheck),
         Box::new(external_tools::Ruff),
         Box::new(external_tools::PythonSyntax),
@@ -262,6 +268,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
         Box::new(assert_negated_vs_c::AssertNegatedVsC),
         Box::new(sizeof_vs_c::SizeofVsC),
+        Box::new(guid_alias_vs_c::GuidAliasVsC),
         Box::new(compare_const_vs_c::CompareConstVsC),
         Box::new(devobj_as_extension::DevobjAsExtension),
         Box::new(shared_system_time::SharedSystemTime),
@@ -314,6 +321,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(match_arm_break::MatchArmBreak),
         Box::new(assert_to_ub::AssertToUb),
         Box::new(list_walk_from_head::ListWalkFromHead),
+        Box::new(unlocked_static_list::UnlockedStaticList),
         Box::new(dowhile_continue::DowhileContinue),
         Box::new(variadic_array_arg::VariadicArrayArg),
         Box::new(let_shadow::LetShadow),

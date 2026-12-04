@@ -386,6 +386,21 @@ pub unsafe fn HidClassFDO_StartDevice(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -
         return Status;
     }
 
+    // Upstream aab77ebc158: every read is sized for the largest input report of any
+    // collection, not just this collection's, since the device may deliver any of them.
+    let Desc = &(*FDODeviceExtension).Common.DeviceDescription;
+    (*FDODeviceExtension).MaxReportLength = 0;
+    for Index in 0..Desc.CollectionDescLength as usize {
+        let ReportLength = (*Desc.CollectionDesc.add(Index)).InputLength as ULONG;
+        if ReportLength > (*FDODeviceExtension).MaxReportLength {
+            (*FDODeviceExtension).MaxReportLength = ReportLength;
+        }
+    }
+    // A device with only report id 0 sends no id byte. (The C reads ReportIDs[0] unguarded.)
+    if crate::hidclass::device_has_report_ids(Desc) == 0 && (*FDODeviceExtension).MaxReportLength != 0 {
+        (*FDODeviceExtension).MaxReportLength -= 1;
+    }
+
     // complete request
     (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
     IoCompleteRequest(Irp, IO_NO_INCREMENT);
@@ -507,6 +522,12 @@ pub unsafe fn HidClassFDO_DeviceRelations(DeviceObject: PDEVICE_OBJECT, Irp: PIR
     // store result
     (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
     (*Irp).IoStatus.Information = DeviceRelations as _;
+
+    if nt_success(Status) {
+        // Upstream ad51604cb49: let the lower drivers add their PDOs too.
+        IoCopyCurrentIrpStackLocationToNext(Irp);
+        return HidClassFDO_DispatchRequest(DeviceObject, Irp);
+    }
 
     // complete request
     IoCompleteRequest(Irp, IO_NO_INCREMENT);

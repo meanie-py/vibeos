@@ -29,6 +29,8 @@ PORTED = frozenset(
         "scan_fnclass_cc",
         "scan_list_walk_cursor_after_loop",
         "vendored_registry",
+        "vendor_patch_fresh",
+        "scan_interlocked_plain_store",
         "verify_signatures",
         "verify_ucrtbase_cohab",
         "gen_ctype_tables",
@@ -173,9 +175,11 @@ PORTED = frozenset(
         "scan_copy_helper_nonoverlapping",
         "scan_assert_negated_vs_c",
         "scan_sizeof_vs_c",
+        "scan_guid_alias_vs_c",
         "scan_compare_const_vs_c",
         "scan_devobj_as_extension",
         "scan_shared_system_time",
+        "scan_unlocked_static_list",
         "scan_hkey_zero_extend",
     }
 )
