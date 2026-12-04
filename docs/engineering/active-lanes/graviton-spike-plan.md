@@ -25,8 +25,9 @@
 >    over the network. Steps 4-10 landed 2026-11-28/29; labels and unenforced mitigations
 >    are NOT enforced (ACG and strict handle checks are). Temporary diagnostics that found
 >    steps 10-11 are on branch `graviton-diag-kill` (not for landing).
->    De-brand follow-ups (control-plane, 2026-12-04): the magenta L over "My Computer" on
->    amd64 only (pre-existing; bisect amd64 vs i386 in the icon mask path).
+>    The magenta L over "My Computer" on amd64 screenshots (2026-12-04) was not a rendering bug:
+>    the WOW64 ladder's `gui32` rung PatBlt'ed it onto the live desktop and never restored it.
+>    It now restores the pixels it drew over.
 > 2. netstack BUGCHECK 0xA in the TCP receive bridge (registry entry; 1 in ~20 boots).
 >    Also netstack-adjacent, handed over from shell32 (2026-11-29), low priority: rtl8139
 >    logs ~7,700 `Receive failed: 0x0` per ndisprobe run (arm64 and amd64; probe still
