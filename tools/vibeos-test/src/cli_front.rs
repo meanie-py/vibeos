@@ -266,7 +266,7 @@ fn host_status(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) 
 
 /// Python's `tempfile.gettempdir()`: the first of TMPDIR, TEMP, TMP, /tmp, /var/tmp,
 /// /usr/tmp that is a writable directory, else the working directory.
-fn temp_dir(env: &Environment) -> PathBuf {
+pub(crate) fn temp_dir(env: &Environment) -> PathBuf {
     let named = ["TMPDIR", "TEMP", "TMP"]
         .iter()
         .filter_map(|k| env.get(*k).map(PathBuf::from));
@@ -1642,6 +1642,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "kill" => kill(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
         "farm" => farm(repo, &env, args),
+        "gate" => crate::cli_gate::gate(repo, &env, args),
         "land" => land(repo, args),
         "conformance" => conformance(repo, &env, args),
         "health" => health(repo, &env, args),

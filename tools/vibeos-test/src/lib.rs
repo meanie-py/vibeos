@@ -55,6 +55,7 @@ pub mod rr_commands;
 
 pub mod cli_controller;
 pub mod cli_front;
+pub mod cli_gate;
 pub mod cli_report;
 pub mod cli_run;
 pub mod cli_tooling;

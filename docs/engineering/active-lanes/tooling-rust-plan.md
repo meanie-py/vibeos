@@ -367,8 +367,26 @@ reserved `vibeos-cli: exit=N` last line.
   One deliberate difference: rows with equal grade and count now come in (source, arch,
   sig) order. Python's order there was set-iteration order, which varies with
   PYTHONHASHSEED. `days` prints as Python's `%g` (`py_g`), and health now uses it too.
-- Next: `gate` and `land` (also REQUESTS kinds, so admission is ready for them), then
-  `build`, which claims its budget inside the command.
+- `land` (plain) is native; `land --direct` stays on the Python door with `land_lock`.
+- `gate` is hosted natively (`cli_gate.rs`) and reachable as `tools/test-infra cli gate`,
+  but deliberately NOT routed: it is the integrator's critical path and the push-stamp
+  minter, so the integrator cuts it over between batches and keeps Python as fallback.
+  Parity (2026-12-04), both doors on one frozen tree, every child summary.json diffed
+  stage by stage after normalizing run ids, durations and paths:
+  - red tree: native `20261204-101936-9IGh9j` vs Python `20261204-101021-ZtRve8`,
+    0 differences across 12 summaries and stdout.
+  - green tree 2aaa030d3ec: native `20261204-113744-o1XMBh` vs Python
+    `20261204-124439-FItImH`, both rc 0. Every verdict and classification identical; the
+    push stamp byte-identical except its `time`. Explained differences: top-level stage
+    ORDER is completion order; ladder:arm64 skipped for a different reason because the
+    worktree had no `build-fex-arm64` until the first gate's fexmedia lane built it
+    (state, not door); tooling receipts hit 38/128 native and 0/128 Python. The last is
+    pre-existing (every Python gate, e.g. `oBiBNK`, executes all 128; standalone Python
+    check-tooling reuses 39), a receipt-key miss on the Python gate's inherited
+    environment (the key includes PYTHONPATH). Verdict-neutral.
+  Routing it is the wrapper's case line plus `cli_front.rs` NATIVE, on the integrator's
+  word.
+- Next: `build`, which claims its budget inside the command (deferred admission).
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
