@@ -13950,6 +13950,16 @@ vCPU stalls for two ticks, one pass drives the zeroed countdown negative and the
 VM: walk the list and look for an entry whose fields are all still zero except the ones the
 walker writes. When a C "create" helper links the object it returns, check whether anything
 walks that list on another thread.
+Second instance (2026-12-04), an IRP: usbstor's `USBSTOR_QueueAddIrp` linked the IRP onto
+`IrpListHead`, dropped `IrpListLock`, then set `USBSTOR_Cancel`. The other CPU could pop, run,
+complete and free the IRP inside that gap, so the cancel-routine swap wrote into freed pool.
+Seen as amd64-bios `-smp 2` 0x19/3 on a NonPagedPool free list whose first entry's Blink was
+`USBSTOR_Cancel`: the freed IRP had been re-split, which put a free LIST_ENTRY's Blink exactly at
+the old IRP+0x68. A function address in a pool link means a late store through a stale pointer;
+find whose field sits at that offset once the block is re-split. And symbolicate the kernel that
+BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the UP image for
+it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
+--serial` picks the image from the boot's `[FLDR]` line.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
