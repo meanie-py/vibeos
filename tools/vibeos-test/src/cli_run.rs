@@ -50,6 +50,7 @@ pub struct Run {
     pub classification: String,
     stages: Vec<Value>,
     pub extra: Value,
+    command_timings: Vec<Value>,
 }
 
 impl Run {
@@ -71,12 +72,25 @@ impl Run {
             classification: String::new(),
             stages: Vec::new(),
             extra: json!({}),
+            command_timings: Vec::new(),
         })
     }
 
     /// Record a stage; a `fail` makes the run FAIL, a `warn` makes an OK run WARN.
     pub fn add(&mut self, stage: Stage) {
-        let value = stage.value();
+        self.add_value(stage.value());
+    }
+
+    /// Record a stage sent as JSON (a controller's `stage` callback), with the Python
+    /// dataclass's defaults for any field it leaves out.
+    pub fn add_value(&mut self, mut value: Value) {
+        let defaults = json!({"exit": 0, "seconds": 0.0, "status": "ok", "detail": "",
+                              "salient": []});
+        for (k, v) in defaults.as_object().into_iter().flatten() {
+            if value.get(k).is_none() {
+                value[k] = v.clone();
+            }
+        }
         self.verdict = cli_artifacts::dispatch(
             Path::new("."),
             &json!({"op": "cli_artifacts_stage_verdict",
@@ -88,7 +102,44 @@ impl Run {
         self.stages.push(value);
     }
 
-    fn state(&self) -> Value {
+    pub fn verdict(&self) -> &str {
+        &self.verdict
+    }
+
+    pub fn set_verdict(&mut self, verdict: &str) {
+        self.verdict = verdict.into();
+    }
+
+    /// Append to full.log, under a `=== header ===` line when one is given.
+    pub fn log(&self, text: &str, header: Option<&str>) -> Result<()> {
+        cli_artifacts::dispatch(
+            Path::new("."),
+            &json!({"op": "cli_artifacts_log",
+                    "kwargs": {"dir": self.dir, "text": text, "header": header}}),
+        )?;
+        Ok(())
+    }
+
+    /// Run one external command under the run: complete logs in the artifact dir, a timing
+    /// record for the summary, and the result fields a controller's `command` callback gets.
+    pub fn command(&mut self, repo: &Path, arguments: &Value) -> Result<Value> {
+        let run_start = crate::hostlock::Now::read().mono - self.start.elapsed().as_secs_f64();
+        let mut request = json!({"dir": self.dir, "repo": repo, "argv": arguments["argv"],
+            "cwd": arguments["cwd"].as_str().map_or(repo.display().to_string(), str::to_owned),
+            "env": arguments["env"], "stage": arguments["stage"],
+            "timeout": arguments["timeout"], "run_start": run_start});
+        if request["env"].is_null() {
+            request.as_object_mut().unwrap().remove("env");
+        }
+        let result = cli_artifacts::command(&request)?;
+        self.command_timings.push(result["timing"].clone());
+        Ok(
+            json!({"returncode": result["returncode"], "stdout": result["stdout"],
+                  "stderr": result["stderr"], "timed_out": result["timed_out"]}),
+        )
+    }
+
+    pub fn state(&self) -> Value {
         json!({"command": self.command, "arch": self.arch, "verdict": self.verdict,
                "classification": self.classification, "stages": self.stages,
                "extra": self.extra})
@@ -104,7 +155,7 @@ impl Run {
             .join("vibeos-flake-farm");
         let result = cli_artifacts::finalize(&json!({
             "dir": self.dir, "repo": repo, "farm": farm, "state": self.state(),
-            "command_timings": [], "elapsed": elapsed,
+            "command_timings": self.command_timings, "elapsed": elapsed,
         }))?;
         let env: BTreeMap<String, String> = std::env::vars().collect();
         let context = crate::cli_report::ledger_context(Some(repo), &result["summary"]);

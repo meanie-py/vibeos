@@ -309,9 +309,23 @@ reserved `vibeos-cli: exit=N` last line.
   included. Native `--json` prints keys sorted; the content was identical.
 - How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
   takes no maintenance lock yet) and its body must be native already. That set is now
-  exhausted: `prune` is the only UNLOCKED command left, and it is a cleanup. The next
-  step is the maintenance activity lock and disk admission in the native door, which
-  opens up the locked commands.
+  exhausted: `prune` is the only UNLOCKED command left, and it is a cleanup.
+- The door now takes the maintenance activity lock (shared `maintenance.lock` plus this
+  worktree's lock, the same files and modes as `maintenance.activity`). On contention it
+  refuses with the same `DISK_ADMISSION_FAIL: maintenance:` line and exit 2. A test pins
+  its UNLOCKED set to `maintenance.py`'s. Retention's interlock check is still satisfied,
+  because the protocol is unchanged and the Python `__main__` still declares it. Before
+  the Python door is retired, retention must learn to read the native declaration.
+- Disk admission is NOT in the door yet. A test refuses to route any command in
+  diskspace `REQUESTS` (build, check-tooling, gate, land) until it is.
+- `farm-report` is sixth, and the first locked command. `cli_controller.rs` is a native
+  `run_controller` + `Bindings`: request options (config, arch cfgs, python), the
+  print/stage/log/get_run/set_run/finalize/command/env/create_run_dir/ledger_append
+  callbacks, and the failure-reasons finalize. payload_stamp, debug_owner and
+  conformance_signatures are refused by name. Output, exit codes and summary.json
+  matched Python for the full corpus, `--since`, and a filter that matched nothing.
+- Next on the same host: `farm` (its controller needs `host_quiet`), then
+  `conformance`, `pi4` and `pi5` once their remaining callbacks have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
   `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12

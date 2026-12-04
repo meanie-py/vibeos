@@ -19,7 +19,26 @@ use vibeos_build::{
 };
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
-pub const NATIVE: &[&str] = &["host-status", "disk-status", "land-status", "ps", "kill"];
+pub const NATIVE: &[&str] = &[
+    "host-status",
+    "disk-status",
+    "land-status",
+    "ps",
+    "kill",
+    "farm-report",
+];
+
+/// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
+/// holds the two equal). Everything else holds it shared, so a fleet cleanup cannot start
+/// underneath a command that reads generated artifacts.
+const UNLOCKED: &[&str] = &[
+    "prune",
+    "host-status",
+    "disk-status",
+    "land-status",
+    "ps",
+    "kill",
+];
 
 const POLICY_NAME: &str = "build-policy.json";
 const EXAMPLE_NAME: &str = "build-policy.example.json";
@@ -119,7 +138,7 @@ fn broker_enabled(env: &Environment, policy_dir: &Path) -> Result<bool> {
 }
 
 /// Python's `str()` of a JSON scalar, for the rows the job table prints verbatim.
-fn py_str(v: &Value) -> String {
+pub(crate) fn py_str(v: &Value) -> String {
     match v {
         Value::Null => "None".into(),
         Value::Bool(true) => "True".into(),
@@ -911,6 +930,11 @@ fn kill_one(info: &Value, dry_run: bool) -> String {
             _ => format!("FAILED {what}: PowerShell could not confirm uid {uid} is gone"),
         };
     }
+    // Local, not inherited from the selection path: kill(0, sig) signals our own process
+    // GROUP and kill(-1, sig) everything we may signal. Only a real pid is ever signalled.
+    if qpid <= 0 {
+        return format!("FAILED {what}: no Linux pid to signal");
+    }
     let signal = |sig| {
         if unsafe { libc::kill(qpid, sig) } == 0 {
             Ok(())
@@ -1107,6 +1131,77 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     run.finalize(repo)
 }
 
+/// Take one flock without waiting; `busy` is the refusal when someone else holds it.
+fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
+    use std::os::unix::io::AsRawFd;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let f = fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(path)?;
+    if unsafe { libc::flock(f.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
+        return Err(Error::classified("maintenance", busy));
+    }
+    Ok(f)
+}
+
+/// This worktree's activity lock, named for the tree and keyed by its resolved path.
+fn worktree_lock(hostlock: &Path, repo: &Path) -> PathBuf {
+    use sha2::Digest;
+    let resolved = repo.canonicalize().unwrap_or_else(|_| repo.to_owned());
+    let key = format!(
+        "{:x}",
+        sha2::Sha256::digest(resolved.to_string_lossy().as_bytes())
+    );
+    let name = resolved
+        .file_name()
+        .map_or(String::new(), |n| n.to_string_lossy().into());
+    hostlock
+        .join("worktrees")
+        .join(format!("{name}-{}.lock", &key[..12]))
+}
+
+/// `maintenance.activity(REPO)` for an ordinary command: the host maintenance lock and this
+/// worktree's lock, both SHARED, held for the life of the command (interlock protocol 1 with
+/// WORKTREE_LOCKS). Cleanup takes them exclusively, and then this refuses at once.
+fn activity(hostlock: &Path, repo: &Path) -> Result<Vec<fs::File>> {
+    Ok(vec![
+        flock_nb(
+            &hostlock.join("maintenance.lock"),
+            libc::LOCK_SH,
+            "fleet activity/cleanup in progress; retry after it completes",
+        )?,
+        flock_nb(
+            &worktree_lock(hostlock, repo),
+            libc::LOCK_SH,
+            &format!(
+                "cleanup of {} in progress; retry after it completes",
+                repo.file_name()
+                    .map_or(String::new(), |n| n.to_string_lossy().into())
+            ),
+        )?,
+    ])
+}
+
+/// `vibeos-cli farm-report`: cluster the flake-farm corpus into failure families (the
+/// native farm controller, hosted natively).
+fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    crate::cli_controller::run_controller(
+        repo,
+        "farm_report",
+        args,
+        env,
+        "farm-report",
+        "all",
+        json!({"farm_dir": farm, "corpus": farm.join("corpus.jsonl"), "env": env}),
+    )
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1128,12 +1223,27 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         return Ok(0);
     }
     let args = &parsed["arguments"];
-    match args["cmd"].as_str().unwrap_or("") {
+    let cmd = args["cmd"].as_str().unwrap_or("");
+    let _activity = if UNLOCKED.contains(&cmd) {
+        Vec::new()
+    } else {
+        match activity(&hostlock_dir(&env), repo) {
+            Ok(locks) => locks,
+            Err(e) => {
+                // Infrastructure, never a code regression: the conductor's classifier keys
+                // on this exact line, as it does for the Python front door's.
+                println!("DISK_ADMISSION_FAIL: maintenance: {}", e.message);
+                return Ok(2);
+            }
+        }
+    };
+    match cmd {
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
+        "farm-report" => farm_report(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
         ))),
@@ -1256,6 +1366,93 @@ mod tests {
         assert!(!pid_running(pid));
         drop(child);
         assert!(pid_running(std::process::id() as i64));
+    }
+
+    fn python_set(file: &str, name: &str) -> Vec<String> {
+        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+        let line = text
+            .lines()
+            .find(|l| l.starts_with(&format!("{name} = ")))
+            .unwrap_or_else(|| panic!("{name} not in {file}"));
+        let mut items: Vec<String> = line
+            .split(['{', '}', '(', ')', ','])
+            .filter_map(|t| {
+                t.trim()
+                    .strip_prefix('"')?
+                    .strip_suffix('"')
+                    .map(str::to_owned)
+            })
+            .collect();
+        items.sort();
+        items
+    }
+
+    #[test]
+    fn the_unlocked_set_matches_the_python_front_door() {
+        let mut native: Vec<String> = UNLOCKED.iter().map(|s| s.to_string()).collect();
+        native.sort();
+        assert_eq!(
+            native,
+            python_set("../../tests/qemu/cli/maintenance.py", "UNLOCKED")
+        );
+    }
+
+    /// The native door has no disk admission yet. A command that reserves disk
+    /// (diskspace REQUESTS, or the DEFERRED `build`) must not be routed here until it does.
+    #[test]
+    fn no_native_command_needs_disk_admission_yet() {
+        for cmd in NATIVE {
+            assert!(
+                !vibeos_build::diskspace::REQUESTS
+                    .iter()
+                    .any(|(k, _)| k == cmd)
+                    && *cmd != "build",
+                "{cmd} needs disk admission, which the native door does not take yet"
+            );
+        }
+    }
+
+    #[test]
+    fn the_worktree_lock_is_named_as_python_names_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = dir.path().join("lane-x");
+        fs::create_dir(&tree).unwrap();
+        let resolved = tree.canonicalize().unwrap();
+        let python = std::process::Command::new("python3")
+            .args([
+                "-c",
+                "import hashlib,sys;print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:12])",
+            ])
+            .arg(&resolved)
+            .output()
+            .unwrap();
+        let key = String::from_utf8(python.stdout).unwrap();
+        assert_eq!(
+            worktree_lock(Path::new("/h"), &tree),
+            Path::new("/h/worktrees").join(format!("lane-x-{}.lock", key.trim()))
+        );
+    }
+
+    #[test]
+    fn a_held_exclusive_lock_refuses_the_command_at_once() {
+        let host = tempfile::tempdir().unwrap();
+        let repo = tempfile::tempdir().unwrap();
+        let cleanup = flock_nb(&host.path().join("maintenance.lock"), libc::LOCK_EX, "x").unwrap();
+        let err = activity(host.path(), repo.path()).unwrap_err();
+        assert!(err.message.contains("fleet activity/cleanup in progress"));
+        drop(cleanup);
+        let held = activity(host.path(), repo.path()).unwrap();
+        // Shared: a second command runs beside the first.
+        assert!(activity(host.path(), repo.path()).is_ok());
+        drop(held);
+    }
+
+    #[test]
+    fn kill_one_never_signals_a_non_pid() {
+        for pid in [json!(0), json!(-1), json!(null)] {
+            let out = kill_one(&json!({"qemu_pid": pid, "arch": "amd64"}), false);
+            assert!(out.starts_with("FAILED"), "{out}");
+        }
     }
 
     #[test]
