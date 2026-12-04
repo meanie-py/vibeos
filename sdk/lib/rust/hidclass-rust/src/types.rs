@@ -147,6 +147,8 @@ pub struct HIDCLASS_FDO_EXTENSION {
     pub Capabilities: DEVICE_CAPABILITIES,
     pub HidDescriptor: HID_DESCRIPTOR,
     pub ReportDescriptor: *mut UCHAR,
+    /// largest input report of any collection (upstream aab77ebc158)
+    pub MaxReportLength: ULONG,
     pub DeviceRelations: PDEVICE_RELATIONS,
 }
 pub type PHIDCLASS_FDO_EXTENSION = *mut HIDCLASS_FDO_EXTENSION;
@@ -185,6 +187,8 @@ pub type PHIDCLASS_FILEOP_CONTEXT = *mut HIDCLASS_FILEOP_CONTEXT;
 #[repr(C)]
 pub struct HIDCLASS_IRP_CONTEXT {
     pub OriginalIrp: PIRP,
+    /// the device numbers its reports, so each read starts with the id byte
+    pub HasReportID: BOOLEAN,
     pub FileOp: PHIDCLASS_FILEOP_CONTEXT,
     pub InputReportBuffer: PVOID,
     pub InputReportBufferLength: ULONG,

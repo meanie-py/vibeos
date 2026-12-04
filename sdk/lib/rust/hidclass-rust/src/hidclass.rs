@@ -384,8 +384,8 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
             NormalPagePriority,
         ) as *mut UCHAR;
         if !Address.is_null() {
-            // reports may have a report id prepended
-            Offset = 0;
+            // reports may have a report id prepended (upstream aab77ebc158)
+            Offset = if (*IrpContext).HasReportID != 0 { 1 } else { 0 };
 
             // get collection description
             let CollectionDescription = HidClassPDO_GetCollectionDescription(
@@ -402,15 +402,21 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
             if !CollectionDescription.is_null() && !ReportDescription.is_null() {
                 // calculate offset
                 // ASSERT(InputLength >= InputLength);
-                Offset = (*CollectionDescription).InputLength as ULONG
+                Offset += (*CollectionDescription).InputLength as ULONG
                     - (*ReportDescription).InputLength as ULONG;
             }
 
-            // copy result
+            // copy result: this collection's report, not the whole (maximum-sized) read.
+            // The C reads ReportDescription unguarded here; without one, copy what was read.
+            let CopyLength = if ReportDescription.is_null() {
+                (*IrpContext).InputReportBufferLength as usize
+            } else {
+                (*ReportDescription).InputLength as usize
+            };
             RtlCopyMemory(
                 Address.add(Offset as usize) as PVOID,
                 (*IrpContext).InputReportBuffer,
-                (*IrpContext).InputReportBufferLength as usize,
+                CopyLength,
             );
         }
     }
@@ -459,6 +465,12 @@ unsafe extern "system" fn HidClass_ReadCompleteIrp(
 
     // done
     crate::glue::STATUS_MORE_PROCESSING_REQUIRED
+}
+
+/// `DeviceDescription.ReportIDs[0].ReportID != 0`, as the C spells "this device numbers its
+/// reports"; a description with no report-id entries is a device that does not.
+pub(crate) unsafe fn device_has_report_ids(Desc: *const hid_sys::HIDP_DEVICE_DESC) -> BOOLEAN {
+    ((*Desc).ReportIDsLength != 0 && !(*Desc).ReportIDs.is_null() && (*(*Desc).ReportIDs).ReportID != 0) as BOOLEAN
 }
 
 // ===========================================================================
@@ -529,12 +541,14 @@ unsafe fn HidClass_BuildIrp(
     }
 
     // get device extension
-    let _PDODeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    let PDODeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
 
     // init irp context
     RtlZeroMemory(IrpContext as PVOID, size_of::<HIDCLASS_IRP_CONTEXT>());
     (*IrpContext).OriginalIrp = RequestIrp;
     (*IrpContext).FileOp = Context;
+    (*IrpContext).HasReportID =
+        device_has_report_ids(&(*(*PDODeviceExtension).FDODeviceExtension).Common.DeviceDescription);
 
     // get collection description
     let _CollectionDescription = HidClassPDO_GetCollectionDescription(
@@ -558,8 +572,9 @@ unsafe fn HidClass_BuildIrp(
         return STATUS_CANCELLED;
     }
 
-    // store report length
-    (*IrpContext).InputReportBufferLength = (*ReportDescription).InputLength as ULONG;
+    // get maximum report length for this device (upstream aab77ebc158)
+    let _ = ReportDescription;
+    (*IrpContext).InputReportBufferLength = (*(*PDODeviceExtension).FDODeviceExtension).MaxReportLength;
 
     // allocate buffer
     (*IrpContext).InputReportBuffer = ExAllocatePoolWithTag(
