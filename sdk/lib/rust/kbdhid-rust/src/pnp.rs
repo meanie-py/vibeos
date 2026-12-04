@@ -34,7 +34,7 @@ use ntkrnl_sys::inline::tier1::{
     IoGetCurrentIrpStackLocation, IoSkipCurrentIrpStackLocation,
     IoCopyCurrentIrpStackLocationToNext, IoSetCompletionRoutine,
 };
-use hid_sys::{HIDP_CAPS, PHIDP_PREPARSED_DATA, HidP_Input};
+use hid_sys::{PHIDP_PREPARSED_DATA, HidP_Input};
 use crate::types::{PKBDHID_DEVICE_EXTENSION, USAGE_AND_PAGE, PUSAGE_AND_PAGE};
 use crate::glue::{
     KBDHID_TAG,
@@ -102,7 +102,6 @@ pub unsafe fn KbdHid_SubmitRequest(
 pub unsafe fn KbdHid_StartDevice(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
     let DeviceExtension = (*DeviceObject).DeviceExtension as PKBDHID_DEVICE_EXTENSION;
     let mut Information: HID_COLLECTION_INFORMATION = core::mem::zeroed();
-    let mut Capabilities: HIDP_CAPS = core::mem::zeroed();
 
     /* query collection information */
     let mut Status = KbdHid_SubmitRequest(
@@ -145,7 +144,7 @@ pub unsafe fn KbdHid_StartDevice(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
     }
 
     /* lets get the caps */
-    Status = HidP_GetCaps(PreparsedData, &mut Capabilities);
+    Status = HidP_GetCaps(PreparsedData, &mut (*DeviceExtension).Capabilities);
     if Status != hid_sys::HIDP_STATUS_SUCCESS {
         /* failed to get capabilities */
         ExFreePoolWithTag(PreparsedData as PVOID, KBDHID_TAG);
@@ -153,23 +152,22 @@ pub unsafe fn KbdHid_StartDevice(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
     }
 
     /* init input report */
-    (*DeviceExtension).ReportLength = Capabilities.InputReportByteLength as u32;
-    ntkrnl_sys::ASSERT!((*DeviceExtension).ReportLength != 0);
+    ntkrnl_sys::ASSERT!(((*DeviceExtension).Capabilities.InputReportByteLength as u32) != 0);
     (*DeviceExtension).Report = ExAllocatePoolWithTag(
         NonPagedPool,
-        (*DeviceExtension).ReportLength as _,
+        ((*DeviceExtension).Capabilities.InputReportByteLength as u32) as _,
         KBDHID_TAG,
     ) as *mut i8;
     ntkrnl_sys::ASSERT!(!(*DeviceExtension).Report.is_null());
     RtlZeroMemory(
         (*DeviceExtension).Report as PVOID,
-        (*DeviceExtension).ReportLength as _,
+        ((*DeviceExtension).Capabilities.InputReportByteLength as u32) as _,
     );
 
     /* build mdl */
     (*DeviceExtension).ReportMDL = IoAllocateMdl(
         (*DeviceExtension).Report as PVOID,
-        (*DeviceExtension).ReportLength,
+        ((*DeviceExtension).Capabilities.InputReportByteLength as u32),
         FALSE,
         FALSE,
         core::ptr::null_mut(),

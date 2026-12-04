@@ -1715,6 +1715,28 @@ head (`while !IsListEmpty { RemoveHeadList }`). To triage, look in each loop for
 `return` in between. The 2026-10-08 scan of `sdk/lib/rust` found 3 real hits in 13
 candidates. The rest freed a different object, or stepped to `Blink` before the free.
 
+### Bookkeeping keyed by an IRP's address outlives the IRP, and the next IRP inherits it
+
+**Symptom:** a rare BUGCHECK 0xA (or 0x50) in a `memcpy` at DISPATCH_LEVEL, writing a
+system-PTE address (`fffff880…` on amd64) that was a buffer of a request already completed.
+netstack hit it about once in twenty Chrome boots, in smoltcp's `recv_slice` called by the TDI
+bridge, with afd.sys's completion routines on the stack (run 20261122-094733-aQAAcc).
+
+**Cause:** a worker held `(irp, buf)` entries and checked "is `irp` still pending?" by
+address. IRPs come from a lookaside list, so a completed IRP's address returns at once as a NEW
+request, and completion is exactly when that happens: the completion routine (AFD) issues the
+next request from inside it. The cancel routine completed first and posted "forget this IRP"
+to the worker afterwards, so the new request's command was queued AHEAD of the cancel. The
+worker then saw the address pending again, kept the dead IRP's entry, and later copied through
+its unmapped MDL mapping.
+
+**Fix:** order the bookkeeping against completion. Post the "forget" BEFORE completing, so in
+a FIFO inbox every entry the worker holds for that address when it handles the forget is the
+dead request's. Where no such order exists, key the entry by something completion retires,
+such as a per-pend generation number, never by the address alone. Triage: for each table keyed
+by an IRP, FILE_OBJECT or other pooled pointer, find the place an entry is dropped and ask
+whether the object can be freed and REALLOCATED between that drop and the last use.
+
 ### A C byte count kept as the element count of a `u16` copy moves twice the bytes
 **Symptom.** A string copy that over-reads its source and over-writes its destination by
 exactly its own length. It is silent until the over-read crosses an unmapped page. On arm64,

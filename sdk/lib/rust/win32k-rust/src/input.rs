@@ -17,6 +17,7 @@ const STATUS_WAIT_0: NTSTATUS = 0;
 // USER pool tags (tags.h). C 4-char constants are big-endian; from_le_bytes
 // reverses to byte order.
 const USERTAG_SYSTEM: u32 = u32::from_le_bytes(*b"Ussy");      // 'yssU'
+const USERTAG_PNP: u32 = u32::from_le_bytes(*b"Uspp");         // 'ppsU'
 const USERTAG_ATTACHINFO: u32 = u32::from_le_bytes(*b"Usai");  // 'iasU'
 const USERTAG_Q: u32 = u32::from_le_bytes(*b"Usqu");           // 'uqsU'
 
@@ -354,11 +355,11 @@ pub unsafe extern "system" fn RawInputThreadMain() {
     let mut pKbdDevice: PFILE_OBJECT = core::ptr::null_mut();
     let mut pMouDevice: PFILE_OBJECT = core::ptr::null_mut();
     let mut ByteOffset: LARGE_INTEGER = core::mem::zeroed();
-    let mut WaitObjects: [PVOID; 4] = [core::ptr::null_mut(); 4];
+    let mut WaitObjects: [PVOID; 5] = [core::ptr::null_mut(); 5];
     let mut pSignaledObject: PVOID;
-    let mut WaitBlockArray: [KWAIT_BLOCK; 4] = core::mem::zeroed();
+    let mut WaitBlockArray: [KWAIT_BLOCK; 5] = core::mem::zeroed();
     let mut cWaitObjects: ULONG;
-    let mut cMaxWaitObjects: ULONG = 2;
+    let mut cMaxWaitObjects: ULONG = 3;
     let mut MouseInput: MOUSE_INPUT_DATA = core::mem::zeroed();
     let mut KeyInput: KEYBOARD_INPUT_DATA = core::mem::zeroed();
     let mut ShutdownEvent: PVOID = core::ptr::null_mut();
@@ -407,6 +408,12 @@ pub unsafe extern "system" fn RawInputThreadMain() {
     ntkrnl_sys::ASSERT!(!gpDeviceInfoListMutex.is_null());
     Status = ExInitializeResourceLite(gpDeviceInfoListMutex as _);
     ntkrnl_sys::ASSERT!(NT_SUCCESS(Status));
+
+    // Upstream 01041b9e116: keyboard updates (LEDs) are sent from here.
+    let KbdUpdates = ExAllocatePoolWithTag(NonPagedPool, core::mem::size_of::<KEVENT>() as _, USERTAG_PNP) as PKEVENT;
+    ntkrnl_sys::ASSERT!(!KbdUpdates.is_null());
+    ntkrnl_sys::ddk::KeInitializeEvent(KbdUpdates as _, _EVENT_TYPE_SynchronizationEvent as _, 0);
+    core::ptr::write_volatile(core::ptr::addr_of_mut!(crate::keyboard::gKeyboardUpdatesEvent), KbdUpdates);
 
     UserEnterExclusive();
     StartTheTimers();
@@ -478,6 +485,10 @@ pub unsafe extern "system" fn RawInputThreadMain() {
         cWaitObjects += 1;
         WaitObjects[cWaitObjects as usize] = MasterTimer as PVOID;
         cWaitObjects += 1;
+        WaitObjects[cWaitObjects as usize] = KbdUpdates as PVOID;
+        cWaitObjects += 1;
+        // A request made before the event existed, or while a device was opening.
+        crate::keyboard::ProcessKeyboardUpdates();
 
         if !ghMouseDevice.is_null() {
             if MouStatus != STATUS_PENDING {
@@ -547,6 +558,8 @@ pub unsafe extern "system" fn RawInputThreadMain() {
                     KbdStatus = KbdIosb.__bindgen_anon_1.Status;
                 } else if pSignaledObject == MasterTimer as PVOID {
                     ProcessTimers();
+                } else if pSignaledObject == KbdUpdates as PVOID {
+                    crate::keyboard::ProcessKeyboardUpdates();
                 } else if pSignaledObject == ShutdownEvent {
                     break;
                 } else {
@@ -615,6 +628,9 @@ pub unsafe extern "system" fn RawInputThreadMain() {
     AcquireDeviceInfoListMutex();
     gpInputDeviceInfo = core::ptr::null_mut();
     ReleaseDeviceInfoListMutex();
+
+    core::ptr::write_volatile(core::ptr::addr_of_mut!(crate::keyboard::gKeyboardUpdatesEvent), core::ptr::null_mut());
+    ExFreePoolWithTag(KbdUpdates as _, USERTAG_PNP);
 
     ExDeleteResourceLite(gpDeviceInfoListMutex as _);
     ExFreePoolWithTag(gpDeviceInfoListMutex as _, USERTAG_SYSTEM);

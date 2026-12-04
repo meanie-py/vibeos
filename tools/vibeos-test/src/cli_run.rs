@@ -102,6 +102,17 @@ impl Run {
         self.stages.push(value);
     }
 
+    /// The run's start on the monotonic clock `Now` reads, which command timings are
+    /// measured against (Python's `Run.start`).
+    pub fn run_start(&self) -> f64 {
+        crate::hostlock::Now::read().mono - self.start.elapsed().as_secs_f64()
+    }
+
+    /// Timing records from commands run elsewhere on the run's behalf (a native runner).
+    pub fn add_timings(&mut self, timings: Vec<Value>) {
+        self.command_timings.extend(timings);
+    }
+
     pub fn verdict(&self) -> &str {
         &self.verdict
     }
@@ -123,7 +134,7 @@ impl Run {
     /// Run one external command under the run: complete logs in the artifact dir, a timing
     /// record for the summary, and the result fields a controller's `command` callback gets.
     pub fn command(&mut self, repo: &Path, arguments: &Value) -> Result<Value> {
-        let run_start = crate::hostlock::Now::read().mono - self.start.elapsed().as_secs_f64();
+        let run_start = self.run_start();
         let mut request = json!({"dir": self.dir, "repo": repo, "argv": arguments["argv"],
             "cwd": arguments["cwd"].as_str().map_or(repo.display().to_string(), str::to_owned),
             "env": arguments["env"], "stage": arguments["stage"],

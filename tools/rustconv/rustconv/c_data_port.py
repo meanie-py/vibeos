@@ -839,10 +839,31 @@ def _render(node: dict, qual: str, ctx: Ctx, indent: str) -> str:
         "ArrayToPointerDecay" in casts or inner.get("opcode") == "&"
     ):
         ref = inner if ik == "DeclRefExpr" else _strip(inner["inner"][0])[0]
+        index = ""
+        if ref.get("kind") == "ArraySubscriptExpr":
+            # `&table[2]` (kbdjpn's `&aVkToBits[0]`): an element of a named array, at an index
+            # clang evaluates. Not `&raw const table[2]`: indexing a `static mut` is a use of it,
+            # which a static initializer may not make; offsetting the decayed pointer is const.
+            base, base_casts = _strip(ref["inner"][0])
+            if base.get("kind") != "DeclRefExpr" or "ArrayToPointerDecay" not in base_casts:
+                raise DataPortError(
+                    f"{ctx.where}: address of an element of something other than a named array"
+                )
+            try:
+                at = clang_int(ref["inner"][1])
+                elem = rust_type(ref["type"]["qualType"])
+                index = f" as *const {elem}" + (f").wrapping_add({at})" if at else ")")
+            except Exception as e:
+                raise DataPortError(
+                    f"{ctx.where}: address of an array element at a non-constant index"
+                ) from e
+            ref = base
         name = ref.get("referencedDecl", {}).get("name")
         if ref.get("kind") != "DeclRefExpr" or not name:
             raise DataPortError(f"{ctx.where}: address of something other than a named object")
         ctx.refs.add(name)
+        if index:
+            return f"(&raw const {name}{index} as {rust_type(qual)}"
         return f"&raw const {name} as {rust_type(qual)}"
     value = clang_int(node)
     if ik == "UnaryExprOrTypeTraitExpr" and inner.get("name") == "sizeof":

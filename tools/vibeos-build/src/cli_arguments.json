@@ -3870,7 +3870,7 @@
         },
         "farm": {
           "prog": "vibeos-cli farm",
-          "help": "usage: vibeos-cli farm [-h] [--arches ARCHES] [--boots BOOTS]\n                       [--minutes MINUTES] [--tripwire TRIPWIRE]\n                       [--require-probe LITERAL] [--smp SMP] [--ahci]\n                       [--polite] [--allow-stale]\n\noptions:\n  -h, --help            show this help message and exit\n  --arches ARCHES       comma list (default amd64); parallel worker per arch\n  --boots BOOTS         max boots per arch (default 5, or unlimited with\n                        --minutes)\n  --minutes MINUTES     wall-clock budget (overnight soak)\n  --tripwire TRIPWIRE   arm every boot, e.g. 'SPECIALPOOL=*' (see smoke\n                        --tripwire)\n  --require-probe LITERAL\n                        refuse to start unless LITERAL is in every boot image\n                        (repeatable). A soak is the expensive case: hours of\n                        boots against one frozen image, where a missing probe\n                        wastes the whole run AND reads as a null result. See\n                        smoke --require-probe\n  --smp SMP             soak with N vCPUs (VIBEOS_QEMU_SMP), same knob as\n                        `smoke --smp`. N>1 needs SMP-capable media (ntkrnlmp);\n                        every boot still runs smoke's _smp_check, so a soak\n                        that quietly booted the UP kernel FAILS rather than\n                        banking hours of false green. Without this the SMP\n                        lane could not use the farm corpus at all and had to\n                        hand-loop smoke\n  --ahci                soak with an ich9-ahci controller, same knob as `smoke\n                        --ahci`; every boot must show uniata (or pciidex, on\n                        --ata-stack media) driving AHCI, on interrupts\n  --polite              background soak: before each boot, wait while a land\n                        holds the lock or any OTHER process holds a boot\n                        permit, so the soak only fills idle time and never\n                        competes with another agent's smoke or gate\n  --allow-stale\n",
+          "help": "usage: vibeos-cli farm [-h] [--arches ARCHES] [--boots BOOTS]\n                       [--minutes MINUTES] [--tripwire TRIPWIRE]\n                       [--require-probe LITERAL] [--smp SMP] [--ahci]\n                       [--polite] [--allow-stale] [--payload PAYLOAD]\n\noptions:\n  -h, --help            show this help message and exit\n  --arches ARCHES       comma list (default amd64); parallel worker per arch\n  --boots BOOTS         max boots per arch (default 5, or unlimited with\n                        --minutes)\n  --minutes MINUTES     wall-clock budget (overnight soak)\n  --tripwire TRIPWIRE   arm every boot, e.g. 'SPECIALPOOL=*' (see smoke\n                        --tripwire)\n  --require-probe LITERAL\n                        refuse to start unless LITERAL is in every boot image\n                        (repeatable). A soak is the expensive case: hours of\n                        boots against one frozen image, where a missing probe\n                        wastes the whole run AND reads as a null result. See\n                        smoke --require-probe\n  --smp SMP             soak with N vCPUs (VIBEOS_QEMU_SMP), same knob as\n                        `smoke --smp`. N>1 needs SMP-capable media (ntkrnlmp);\n                        every boot still runs smoke's _smp_check, so a soak\n                        that quietly booted the UP kernel FAILS rather than\n                        banking hours of false green. Without this the SMP\n                        lane could not use the farm corpus at all and had to\n                        hand-loop smoke\n  --ahci                soak with an ich9-ahci controller, same knob as `smoke\n                        --ahci`; every boot must show uniata (or pciidex, on\n                        --ata-stack media) driving AHCI, on interrupts\n  --polite              background soak: before each boot, wait while a land\n                        holds the lock or any OTHER process holds a boot\n                        permit, so the soak only fills idle time and never\n                        competes with another agent's smoke or gate\n  --allow-stale\n  --payload PAYLOAD     run this payload suite on every boot instead of a bare\n                        desktop boot: smoke --payload's runner and failure\n                        classification, so a BUGCHECK that only a payload\n                        provokes lands in the corpus like any boot failure\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.farm:farm"
@@ -3990,6 +3990,19 @@
               "nargs": 0,
               "default": false,
               "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "payload",
+              "options": [
+                "--payload"
+              ],
+              "nargs": null,
+              "default": "",
+              "const": null,
               "required": false,
               "choices": null,
               "type": "str"

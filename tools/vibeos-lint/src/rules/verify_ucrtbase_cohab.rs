@@ -365,14 +365,35 @@ fn cell_own_objects(root: &Path, build: &Path) -> Vec<PathBuf> {
     let Some((_, out)) = cell_link(root, build) else {
         return Vec::new();
     };
-    objects_under(&out.join("objs"))
+    let mut found: Vec<PathBuf> = objects_under(&out.join("objs"))
         .into_iter()
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.ends_with("-module_stubs.o"))
         })
-        .collect()
+        .collect();
+    // reactos-link's native-object path compiles the stubs as `native-<hash>.o` in the OUT_DIR
+    // root instead, with a `native-<hash>.d` beside it naming the source it compiled.
+    if let Ok(entries) = std::fs::read_dir(&out) {
+        for dep in entries.flatten().map(|e| e.path()) {
+            let is_native_d = dep
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("native-") && n.ends_with(".d"));
+            if !is_native_d {
+                continue;
+            }
+            let names_stubs = std::fs::read_to_string(&dep)
+                .is_ok_and(|t| t.contains("/spec-gen/module_stubs.c"));
+            let obj = dep.with_extension("o");
+            if names_stubs && obj.is_file() {
+                found.push(obj);
+            }
+        }
+    }
+    found.sort();
+    found
 }
 fn archive_crates(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
     let manifests = files

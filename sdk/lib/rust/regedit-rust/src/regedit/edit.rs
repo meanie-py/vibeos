@@ -2224,7 +2224,8 @@ pub unsafe extern "C" fn ModifyValue(hwnd: HWND, hKey: HKEY, valueName: LPCWSTR,
                         }
                         src = src.offset((linechars + (if !nl.is_null() { c_nl } else { 0 as size_t })) as isize);
                     }
-                    dest += 1;
+                    // The final NUL goes at `dest`, the C wrote `lines[++dest]`: one WCHAR past the
+                    // buffer (upstream f7dca66c307).
                     *lines.offset(dest as isize) = 0x0000u16;
 
                     if EmptyLines != 0 {

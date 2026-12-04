@@ -298,6 +298,17 @@ def _kbd_repo(tmp_path: Path, tu_text: str = _KBD_TU):
 
 
 @pytest.mark.skipif(_clang() is None, reason="no clang on this host")
+def test_address_of_array_element(tmp_path):
+    # kbdjpn/kbdkor's `&aVkToBits[0]`: was refused as "address of something other than a named
+    # object"; the element's place is taken, with clang's index.
+    tu = _KBD_TU + "static MODS first = { &bits[0], 2 };\nstatic MODS second = { &bits[1 + 1], 1 };\n"
+    repo, tu_path, crate = _kbd_repo(tmp_path, tu)
+    mod = cdp.port(repo, tu_path, crate, ("i386", "amd64"))["mod.rs"]
+    assert "pBit: (&raw const bits as *const BIT) as PBIT" in mod
+    assert "pBit: (&raw const bits as *const BIT).wrapping_add(2) as PBIT" in mod
+
+
+@pytest.mark.skipif(_clang() is None, reason="no clang on this host")
 def test_flexible_array_sizeof_division_and_wrapping_casts(tmp_path):
     repo, tu, crate = _kbd_repo(tmp_path)
     mod = cdp.port(repo, tu, crate, ("i386", "amd64"))["mod.rs"]

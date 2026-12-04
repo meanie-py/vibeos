@@ -586,6 +586,20 @@ pub unsafe extern "system" fn DisplayConfigSetDeviceInfo(
     ERROR_NOT_SUPPORTED as LONG
 }
 
+// winuser.h tagAR_STATE: AR_NOSENSOR = 0x10 (absent from the island).
+const AR_NOSENSOR: u32 = 0x10;
+
+/// Wine's GetAutoRotationState (upstream 629981105ad): no orientation sensor exists.
+#[no_mangle]
+pub unsafe extern "system" fn GetAutoRotationState(state: *mut u32) -> BOOL {
+    if state.is_null() {
+        SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return (FALSE) as BOOL;
+    }
+    *state = AR_NOSENSOR;
+    (TRUE) as BOOL
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn GetDisplayAutoRotationPreferences(orientation: *mut ORIENTATION_PREFERENCE) -> BOOL {
     *orientation = ORIENTATION_PREFERENCE_NONE;

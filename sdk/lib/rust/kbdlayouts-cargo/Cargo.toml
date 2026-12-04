@@ -21,6 +21,14 @@ name = "kbd101a"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbd101b"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbd101c"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbd103"
 path = "src/main.rs"
 
@@ -57,6 +65,10 @@ name = "kbdarmw"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdax2"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdaze"
 path = "src/main.rs"
 
@@ -69,11 +81,19 @@ name = "kbdbe"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdbene"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdbga"
 path = "src/main.rs"
 
 [[bin]]
 name = "kbdbgt"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdbhc"
 path = "src/main.rs"
 
 [[bin]]
@@ -90,6 +110,10 @@ path = "src/main.rs"
 
 [[bin]]
 name = "kbdbur"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdca"
 path = "src/main.rs"
 
 [[bin]]
@@ -113,6 +137,10 @@ name = "kbdcz1"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdcz2"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdda"
 path = "src/main.rs"
 
@@ -125,7 +153,19 @@ name = "kbdeo"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdes"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdest"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdfa"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdfar"
 path = "src/main.rs"
 
 [[bin]]
@@ -137,6 +177,10 @@ name = "kbdfi"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdfi1"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdfo"
 path = "src/main.rs"
 
@@ -145,11 +189,19 @@ name = "kbdfr"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdgae"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdgeo"
 path = "src/main.rs"
 
 [[bin]]
 name = "kbdgerg"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdgkl"
 path = "src/main.rs"
 
 [[bin]]
@@ -177,11 +229,35 @@ name = "kbdhe"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdhe220"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdhe319"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdheb"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdhela2"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdhela3"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdhept"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdhu"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdibm02"
 path = "src/main.rs"
 
 [[bin]]
@@ -190,6 +266,10 @@ path = "src/main.rs"
 
 [[bin]]
 name = "kbdinasa"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdinbe2"
 path = "src/main.rs"
 
 [[bin]]
@@ -217,6 +297,14 @@ name = "kbdit"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdit142"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdiulat"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdjpn"
 path = "src/main.rs"
 
@@ -229,7 +317,23 @@ name = "kbdkor"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdkyr"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdla"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdlk41a"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdlk41j"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdlt"
 path = "src/main.rs"
 
 [[bin]]
@@ -241,7 +345,23 @@ name = "kbdlv"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdlv1"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdmac"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdmaori"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdmlt47"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdmlt48"
 path = "src/main.rs"
 
 [[bin]]
@@ -265,7 +385,19 @@ name = "kbdnecnt"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdnepr"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdno"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdno1"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdpash"
 path = "src/main.rs"
 
 [[bin]]
@@ -313,6 +445,14 @@ name = "kbdsl1"
 path = "src/main.rs"
 
 [[bin]]
+name = "kbdsmsfi"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdsmsno"
+path = "src/main.rs"
+
+[[bin]]
 name = "kbdsp"
 path = "src/main.rs"
 
@@ -350,6 +490,10 @@ path = "src/main.rs"
 
 [[bin]]
 name = "kbduk"
+path = "src/main.rs"
+
+[[bin]]
+name = "kbdukx"
 path = "src/main.rs"
 
 [[bin]]

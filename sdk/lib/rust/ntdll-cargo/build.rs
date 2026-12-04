@@ -189,8 +189,8 @@ fn main() {
     //     wrappers / SEH personality / _fltused, now self-contained/headerless
     //     and moved out of the cntpr_residue c_from_compile_db list (each
     //     verified symbol+disasm-identical vs the cmake object). i386 = ci*.c +
-    //     fltused; amd64 = ehandler.c + fltused; arm64 = none (no _CIxxx/SEH/
-    //     _fltused floor — see cntpr_residue).
+    //     fltused; amd64 = ehandler.c + fltused; arm64 = fltused only (no _CIxxx/SEH
+    //     floor — see cntpr_residue).
     // sehtry.c: the kernel's __try/__except trampolines, built for user mode
     // (-DSEHTRY_USER_MODE) and exported as RtlSehTryExcept/RtlSehTryFinally, so
     // user-mode Rust can catch an RPC exception (ntdll_sys::seh).
@@ -213,7 +213,8 @@ fn main() {
         // a VEH-on-hardware-AV probe; needs -fms-extensions (added to
         // c_shim_flags below). Headerless so no pseh2.h macro layer interferes.
         // Called once from LdrpInit, gated to smss.exe.
-        "aarch64" => ndll_shims.push("dll/ntdll/seh_poc_user.c"),
+        // fltused.c: ntdll exports _fltused on ARM64 too since upstream bf8c131797b.
+        "aarch64" => ndll_shims.extend_from_slice(&["dll/ntdll/seh_poc_user.c", "sdk/lib/crt/misc/fltused.c"]),
         _ => {}
     }
     // WS1 cmake-off printf+scanf batch (2026-06-21), all arches: the C-variadic

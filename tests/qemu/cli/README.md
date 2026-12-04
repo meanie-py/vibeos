@@ -350,6 +350,14 @@ a 1-in-50 flake becomes overnight statistics instead of lore. Canonical
 overnight soak: `farm --arches i386,amd64,arm64 --minutes 480 --tripwire
 "SPECIALPOOL=*"`. Staleness-gated like smoke.
 
+**`farm --payload NAME` soaks a payload instead of a bare boot.** Every boot runs
+`smoke --payload NAME`'s own stage (the suite boots its VM), so a failure is
+classified the way smoke classifies it — a `BUGCHECK` the payload provokes is a
+`BUGCHECK`, anything else unclassified is `PAYLOAD_FAIL` — and the stop code and
+faulting symbol come from the payload's serial, so `farm-report` families a
+1-in-20 netstack 0xA under one payload like any boot failure. Each record carries
+`payload`. A payload the arch cannot run is refused before the first boot.
+
 ### `flake-report [--days N] [--arch A] [--source smoke|conformance] [--min K] [--json]`
 **Which fleet failures are flakes.** `farm-report` reads only `farm` soaks; the fleet
 runs `smoke`/`gate`/`conformance`, so this reads the durable ledger (every run) plus the

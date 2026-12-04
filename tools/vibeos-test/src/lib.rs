@@ -55,6 +55,8 @@ pub mod cli_controller;
 pub mod cli_front;
 pub mod cli_report;
 pub mod cli_run;
+pub mod cli_tooling;
+pub mod flake_report;
 pub mod tooling;
 
 pub mod gate_child;

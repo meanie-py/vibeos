@@ -187,7 +187,7 @@ pub unsafe extern "system" fn KbdHid_ReadCompletion(
     }
 
     // print out raw report (DPRINT — omitted, debug only)
-    ntkrnl_sys::ASSERT!((*DeviceExtension).ReportLength >= 9);
+    ntkrnl_sys::ASSERT!(((*DeviceExtension).Capabilities.InputReportByteLength as u32) >= 9);
 
     /* get current usages */
     ButtonLength = (*DeviceExtension).UsageListLength as ULONG;
@@ -198,7 +198,7 @@ pub unsafe extern "system" fn KbdHid_ReadCompletion(
         &mut ButtonLength,
         (*DeviceExtension).PreparsedData,
         (*DeviceExtension).Report,
-        (*DeviceExtension).ReportLength,
+        ((*DeviceExtension).Capabilities.InputReportByteLength as u32),
     );
     if Status != hid_sys::HIDP_STATUS_SUCCESS {
         // Loud: parse failures here are otherwise invisible (debug_asserts
@@ -208,7 +208,7 @@ pub unsafe extern "system" fn KbdHid_ReadCompletion(
                 as *const i8,
             Status,
             irp_status,
-            (*DeviceExtension).ReportLength,
+            ((*DeviceExtension).Capabilities.InputReportByteLength as u32),
             ButtonLength,
         );
     }
@@ -294,7 +294,7 @@ pub unsafe fn KbdHid_InitiateRead(
     let IoStack = IoGetNextIrpStackLocation((*DeviceExtension).Irp);
 
     /* init stack location */
-    (*IoStack).Parameters.Read.Length = (*DeviceExtension).ReportLength;
+    (*IoStack).Parameters.Read.Length = ((*DeviceExtension).Capabilities.InputReportByteLength as u32);
     (*IoStack).Parameters.Read.Key = 0;
     (*IoStack).Parameters.Read.ByteOffset.QuadPart = 0;
     (*IoStack).MajorFunction = IRP_MJ_READ;

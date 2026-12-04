@@ -9565,6 +9565,7 @@ dependencies = [
 name = "storport-rust"
 version = "0.1.0"
 dependencies = [
+ "ddk-macros-rust",
  "ntkrnl-sys",
  "panic-common",
  "strsafe-rust",

@@ -4,6 +4,7 @@ use crate::substrate::{TRUE, FALSE};
 use crate::k32_externs::{RtlCopyMemory, LoadLibraryW, GetProcAddress};
 use crate::client::loader::FreeLibrary;
 use crate::string::lstring::lstrlenA;
+use crate::string::nls::WideCharToMultiByte;
 use core::ffi::c_void;
 
 extern "system" {
@@ -713,40 +714,57 @@ pub unsafe extern "system" fn SetComputerNameExW(
     }
 }
 
+// DnsHostnameToComputerNameA/W follow upstream 286ca37937e (2026-11-04), which fixed the C
+// this was translated from: it wrote the NUL one unit past the name (a 15-character name
+// overran a MAX_COMPUTERNAME_LENGTH + 1 buffer and left the result unterminated), never set
+// the size on success, accepted a buffer with no room for the NUL, and kept the whole DNS
+// name instead of its leftmost label, un-upper-cased. Contract (passes upstream's
+// kernel32_apitest on Windows 11): the leftmost label, upper-cased, cut to
+// MAX_COMPUTERNAME_LENGTH; the size is the length without the NUL; a short buffer gets
+// ERROR_MORE_DATA and the required length; an empty or missing name ERROR_INVALID_COMPUTERNAME.
+const ERROR_INVALID_COMPUTERNAME_: DWORD = 1210;
+const ERROR_MORE_DATA_: DWORD = 234;
+const ERROR_NOT_ENOUGH_MEMORY_: DWORD = 8;
+
 #[no_mangle]
 pub unsafe extern "system" fn DnsHostnameToComputerNameA(
     Hostname: LPCSTR,
     ComputerName: LPSTR,
     nSize: LPDWORD,
 ) -> BOOL {
-    let mut len: DWORD = 0;
-
-    if Hostname.is_null() || nSize.is_null() {
-        return 0;
+    if nSize.is_null() {
+        return FALSE;
     }
-
-    len = lstrlenA(Hostname) as DWORD;
-
-    if len > MAX_COMPUTERNAME_LENGTH as DWORD {
-        len = MAX_COMPUTERNAME_LENGTH as DWORD;
+    if Hostname.is_null() {
+        SetLastError(ERROR_INVALID_COMPUTERNAME_);
+        return FALSE;
     }
-
-    if *nSize < len {
-        *nSize = len;
-        return 0;
+    let mut host_u: UNICODE_STRING = core::mem::zeroed();
+    if RtlCreateUnicodeStringFromAsciiz(&mut host_u, Hostname as _) == 0 {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY_);
+        return FALSE;
     }
-
+    let mut name_w = [0u16; MAX_COMPUTERNAME_LENGTH as usize + 1];
+    let mut size_w: DWORD = name_w.len() as DWORD;
+    let ok = DnsHostnameToComputerNameW(host_u.Buffer, name_w.as_mut_ptr(), &mut size_w);
+    RtlFreeUnicodeString(&mut host_u);
+    if ok == FALSE {
+        return FALSE;
+    }
+    if *nSize < size_w + 1 {
+        *nSize = size_w;
+        SetLastError(ERROR_MORE_DATA_);
+        return FALSE;
+    }
     if ComputerName.is_null() {
-        return 0;
+        return FALSE;
     }
-
-    memcpy(
-        ComputerName as *mut core::ffi::c_void,
-        Hostname as *const core::ffi::c_void,
-        len as usize,
+    WideCharToMultiByte(
+        CP_ACP, 0, name_w.as_ptr(), (size_w + 1) as _, ComputerName, *nSize as _,
+        core::ptr::null(), core::ptr::null_mut(),
     );
-    *ComputerName.offset((len as DWORD).wrapping_add(1) as isize) = 0i8;
-    return 1;
+    *nSize = size_w;
+    TRUE
 }
 
 #[no_mangle]
@@ -755,37 +773,37 @@ pub unsafe extern "system" fn DnsHostnameToComputerNameW(
     computername: LPWSTR,
     size: LPDWORD,
 ) -> BOOL {
-    let mut len: DWORD = 0;
-
-    if hostname.is_null() || size.is_null() {
+    if size.is_null() {
         return FALSE;
     }
-
-    len = lstrlenW(hostname) as DWORD;
-
+    if hostname.is_null() || *hostname == 0 {
+        SetLastError(ERROR_INVALID_COMPUTERNAME_);
+        return FALSE;
+    }
+    // The computer name is the leftmost label of the DNS name.
+    let mut len: DWORD = 0;
+    while *hostname.add(len as usize) != 0 && *hostname.add(len as usize) != b'.' as u16 {
+        len += 1;
+    }
     if len > MAX_COMPUTERNAME_LENGTH as DWORD {
         len = MAX_COMPUTERNAME_LENGTH as DWORD;
     }
-
-    if *size < len {
+    if *size < len + 1 {
         *size = len;
+        SetLastError(ERROR_MORE_DATA_);
         return FALSE;
     }
-
     if computername.is_null() {
         return FALSE;
     }
-
-    memcpy(
-        computername as *mut core::ffi::c_void,
-        hostname as *const core::ffi::c_void,
-        (len as usize).wrapping_mul(core::mem::size_of::<WCHAR>()),
-    );
-
-    *computername.offset((len as isize).wrapping_add(1)) = 0 as WCHAR;
-
-    return TRUE;
+    for i in 0..len as usize {
+        *computername.add(i) = RtlUpcaseUnicodeChar(*hostname.add(i));
+    }
+    *computername.add(len as usize) = 0;
+    *size = len;
+    TRUE
 }
+
 #[no_mangle]
 pub unsafe extern "system" fn AddLocalAlternateComputerNameA(
     lpName: LPSTR,
