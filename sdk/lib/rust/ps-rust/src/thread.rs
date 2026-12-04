@@ -689,8 +689,10 @@ unsafe fn PspCreateThread(
         );
         ObReleaseObjectSecurity(SecurityDescriptor, SdAllocated);
 
+        // The C zeroed Process->GrantedAccess here (copy-paste; upstream fixed it in
+        // c64fd88dea8): a failed access check on a new thread revoked the PROCESS's access.
         if Result == 0 {
-            (*Process).GrantedAccess = 0;
+            (*Thread).GrantedAccess = 0;
         }
 
         (*Thread).GrantedAccess |= THREAD_TERMINATE
