@@ -772,6 +772,22 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
         .collect())
 }
 
+/// The build dirs a manifest stages binaries from (`repo:build-<x>/...` sources), sorted.
+fn source_builds(m: &Value) -> Result<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
+    for spec in cds_values(m)? {
+        for entry in array(&spec["entries"], "entries")? {
+            let s = string(&entry[1], "source")?;
+            if let Some(rel) = s.strip_prefix("repo:") {
+                if let Some(first) = rel.split('/').next().filter(|f| f.starts_with("build-")) {
+                    out.insert(first.to_owned());
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Why a manifest cannot be judged against this build dir, as a `--check` line.
 pub type Unjudged = String;
 
@@ -800,6 +816,29 @@ fn plan(
         }
         let want = without_ignored_repo_files(&committed(&derived, a)?, root)?;
         if let Some(list) = unjudged.as_deref_mut() {
+            // --check, and the derived list differs: if a build dir it stages binaries FROM
+            // predates this tree, the difference may be that build's, not the manifest's, and
+            // `--write` would commit the older list. amd64's syswow64 reads build-i386; batch
+            // 257 added five kbd DLLs to it while build-i386 was still 256's, and the
+            // suggested --write would have deleted the correct lines.
+            if path.exists() && std::fs::read(&path).ok() != Some(render(&want)?.into_bytes()) {
+                let behind = source_builds(&want)?
+                    .into_iter()
+                    .filter_map(|b| {
+                        crate::provenance::sources_moved_since(root, &root.join(&b))
+                            .map(|why| why.map(|why| format!("{b} {why}")))
+                            .transpose()
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                if !behind.is_empty() {
+                    list.push(format!(
+                        "{}: cannot judge: it differs from what this build derives, but {}; the difference may be that build's (fix: rebuild it, e.g. ./vibeos-cli build --arch <its arch>, then re-check; do NOT --write first)",
+                        path.strip_prefix(root).unwrap_or(&path).display(),
+                        behind.join("; ")
+                    ));
+                    continue;
+                }
+            }
             // --check: a build without a stage the committed manifest fills says nothing
             // about the manifest, so comparing would print "stale" plus a --write fix that
             // the guard below refuses. Say what is really wrong.
@@ -953,5 +992,34 @@ mod local_stage_tests {
                 "repo:boot/bootdata/hosts"
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod cross_build_tests {
+    use super::source_builds;
+    use serde_json::json;
+
+    #[test]
+    fn a_manifest_names_every_build_dir_it_stages_from() {
+        let m = json!({"cds": {"livecd": {"entries": [
+            ["reactos/system32/a.dll", "repo:build-amd64/dll/a.dll"],
+            ["reactos/syswow64/b.dll", "repo:build-i386/dll/b.dll"],
+            ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
+            ["reactos/reactos.cab", "build:reactos.cab"],
+        ]}}});
+        assert_eq!(
+            source_builds(&m).unwrap().into_iter().collect::<Vec<_>>(),
+            ["build-amd64", "build-i386"]
+        );
+    }
+
+    #[test]
+    fn a_build_dir_without_a_stamp_cannot_vouch_for_its_binaries() {
+        let t = tempfile::tempdir().unwrap();
+        let why = crate::provenance::sources_moved_since(t.path(), t.path())
+            .unwrap()
+            .unwrap();
+        assert!(why.contains("no build stamp"), "{why}");
     }
 }
