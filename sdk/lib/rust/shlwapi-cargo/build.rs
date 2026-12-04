@@ -58,8 +58,12 @@ fn main() {
     }
     link
         .rust_staticlib("shlwapi-rust")
-        .c_from_compile_db("shlwapi_shims", &["dll/win32/shlwapi/policy.cpp", "dll/win32/shlwapi/querysrc.cpp", "dll/win32/shlwapi/propbag.cpp", "dll/win32/shlwapi/utils.cpp", "dll/win32/shlwapi/rust_cohab_stub.c", "dll/win32/shlwapi/rust_varargs_shim.c"])
-        .c_from_compile_db("shlwapi_autocomp", &["dll/win32/shlwapi/autocomp.cpp"])
+        // The C++ tail (policy/querysrc/propbag/utils.cpp, autocomp.cpp), `port cppapp`'s.
+        // Built without body_rustflags: neither crate passes a float by value (the i386 SSE
+        // requirement is shlwapi-rust's wsprintf/string float paths).
+        .rust_lib("shlwapi_shims-rust", &[], true)
+        .rust_lib("shlwapi_autocomp-rust", &[], true)
+        .c_from_compile_db("shlwapi_shims", &["dll/win32/shlwapi/rust_cohab_stub.c", "dll/win32/shlwapi/rust_varargs_shim.c"])
         .rc("dll/win32/shlwapi/shlwapi.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/shlwapi/shlwapi.spec", "shlwapi.dll")
         .spec_stubs()

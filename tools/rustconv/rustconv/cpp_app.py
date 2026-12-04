@@ -3598,6 +3598,25 @@ _FROM_RAW_NEW = re.compile(
 )
 
 
+def c_linkage_statics(rust: str, model: ModuleModel) -> str:
+    """`#[no_mangle]` on each global the C++ defines inside `extern "C" { .. }`.
+
+    The worker translates a file-scope global as a plain `pub static mut`, which rustc
+    mangles: propbag.cpp's `extern "C" CRITICAL_SECTION g_csBagCacheLock;` is initialized
+    by shlwapi_main.c, and the flipped shlwapi.dll failed to link with it undefined. The
+    linkage is a fact of the AST, so it is restored here rather than asked of the model."""
+    for g in model.globals:
+        if not g.c_linkage:
+            continue
+        rust = re.sub(
+            rf"^(?<!#\[no_mangle\]\n)(?:pub\s+)?static\s+mut\s+{re.escape(g.name)}\b",
+            f"#[no_mangle]\npub static mut {g.name}",
+            rust,
+            flags=re.M,
+        )
+    return rust
+
+
 def ccomptr_new_addrefs(rust: str) -> str:
     """`CComPtr<T> p(new T(..))` AddRefs: ATL's `CComPtr(T* lp)` calls `lp->AddRef()`, and so
     does `p = new T`. A worker that spells it `CComPtr::from_raw(T__new_N(..))` (atl_rust's

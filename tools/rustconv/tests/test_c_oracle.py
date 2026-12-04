@@ -245,10 +245,9 @@ def test_the_oracle_links_the_modules_registry_object_instead_of_regenerating_it
 def test_a_pre_flip_oracle_is_the_one_the_flip_will_write(tmp_path):
     # wined3d is wired before its purchase. The oracle of the unflipped CMakeLists must be
     # byte-identical to the flipped one's, so `port flip`'s regeneration changes nothing.
-    unflipped = (
-        _CML.replace("    # active.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/active.rs)", "    active.c")
-        .replace("    # help.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/help.rs)", "    help.c")
-    )
+    unflipped = _CML.replace(
+        "    # active.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/active.rs)", "    active.c"
+    ).replace("    # help.c  # replaced by Rust (sdk/lib/rust/x-rust/src/x/help.rs)", "    help.c")
     (tmp_path / "CMakeLists.txt").write_text(unflipped)
     with pytest.raises(co.OracleError, match="nothing flipped"):
         co.write(tmp_path)
@@ -256,3 +255,33 @@ def test_a_pre_flip_oracle_is_the_one_the_flip_will_write(tmp_path):
     assert (tmp_path / "c_oracle.cmake").read_text() == co.generate(_CML)
     # Once included it stays a pre-flip oracle, so --check holds between wiring and flip.
     assert co.write(tmp_path, check=True) is True
+
+
+_OBJ_OLD = """\
+list(APPEND PCH_SKIP_SOURCE
+    # policy.cpp  # replaced by Rust
+    rust_cohab_stub.c)
+add_library(shlwapi MODULE ${PCH_SKIP_SOURCE} $<TARGET_OBJECTS:shlwapi_autocomp> shlwapi.rc)
+add_library(shlwapi_autocomp OBJECT autocomp.cpp)
+target_compile_definitions(shlwapi_autocomp PRIVATE
+    $<TARGET_PROPERTY:shlwapi,COMPILE_DEFINITIONS>)
+set_module_type(shlwapi win32dll UNICODE)
+"""
+
+
+def test_an_object_library_the_flip_removed_is_oracled_from_the_old_text():
+    # shlwapi's C++ flip deleted `shlwapi_autocomp`; the oracle still linked its objects, so
+    # every configure would have failed on a target that no longer exists.
+    current = "# autocomp.cpp  # replaced by Rust\nadd_cargo_module(shlwapi shlwapi-cargo x)\n"
+    out = co.generate(_OBJ_OLD, current)
+    assert "$<TARGET_OBJECTS:shlwapi_autocomp_c>" in out
+    assert "add_library(shlwapi_autocomp_c OBJECT EXCLUDE_FROM_ALL autocomp.cpp)" in out
+    assert "$<TARGET_PROPERTY:shlwapi_c,COMPILE_DEFINITIONS>" in out
+
+
+def test_an_object_library_that_still_exists_is_linked_as_is():
+    # Still defined, so still C and still the module's own: no second copy.
+    current = _OBJ_OLD.replace("# policy.cpp  # replaced by Rust", "policy.cpp")
+    out = co.generate(_OBJ_OLD, current)
+    assert "$<TARGET_OBJECTS:shlwapi_autocomp>" in out
+    assert "shlwapi_autocomp_c" not in out

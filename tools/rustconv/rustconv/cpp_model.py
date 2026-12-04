@@ -152,6 +152,9 @@ class GlobalVar:
     file: str
     init: str | None  # constructor arguments / initializer text, None for default
     static: bool = False
+    # Defined inside `extern "C" { .. }`: its symbol is the bare name, and C TUs of the
+    # module reference it (propbag.cpp's g_csBagCacheLock, initialized by shlwapi_main.c).
+    c_linkage: bool = False
 
 
 @dataclass
@@ -828,6 +831,7 @@ class _Extractor:
         # a body can name a member of a class defined LATER in the same TU.
         self.pending: list[tuple[Method | FreeFunc, dict, str | None]] = []
         self.pending_inits: list[tuple[Method, str, dict, str]] = []
+        self._c_linkage = False  # walking inside `extern "C" { .. }`
 
     def mine(self, f: str | None) -> bool:
         return bool(f) and str(Path(f).resolve()).startswith(self.module_dir + "/")
@@ -864,7 +868,13 @@ class _Extractor:
                 self.win_traits_typedef(n)
             if kind in ("NamespaceDecl", "LinkageSpecDecl"):
                 inner_scope = f"{scope}{n['name']}::" if n.get("name") else scope
-                self.walk(n.get("inner", []), inner_scope)
+                outer = self._c_linkage
+                if kind == "LinkageSpecDecl":
+                    self._c_linkage = n.get("language") == "C"
+                try:
+                    self.walk(n.get("inner", []), inner_scope)
+                finally:
+                    self._c_linkage = outer
             elif kind == "CXXRecordDecl" and n.get("completeDefinition"):
                 if not n.get("isImplicit") and (self.mine(_file_of(n)) or self.external_class(n)):
                     self.record(n, scope, record)
@@ -1677,6 +1687,7 @@ class _Extractor:
                 self.rel(_file_of(n) or ""),
                 init,
                 n.get("storageClass") == "static",
+                self._c_linkage and n.get("storageClass") != "static",
             )
         )
 

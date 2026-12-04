@@ -38,6 +38,7 @@ pub type POLD_STREAM_HEADER = *mut OLD_STREAM_HEADER;
 // propbag.cpp: `CComPtr<CViewStatePropertyBag> g_pCachedBag;` -- the cache OWNS a reference.
 pub static mut g_pCachedBag: CComPtr<CViewStatePropertyBag> = CComPtr::new();
 
+#[no_mangle]
 pub static mut g_csBagCacheLock: CRITICAL_SECTION = unsafe { core::mem::zeroed() };
 
 
