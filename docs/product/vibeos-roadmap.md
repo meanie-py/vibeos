@@ -715,14 +715,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     possibly more (CRT lane, 2026-12-04). Fixing the literals alone turns
     `scan_const_vs_own_island` red.
 
-- **kbdal.dll (Albanian) is refused by the layout loader (OPEN, owner: upstream-sync; 2026-12-04,
-  found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612), which
-  our kbdlayouts-rust port copies faithfully, has `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0
-  = - 6` but no dead-key table (`pDeadKey` NULL). The new loader rejects that, correctly, in both
-  the C and the Rust ("The layout uses WCH_LGTR/WCH_DEAD without the table"), so loading 0000041C
-  fails. The old loader accepted it, and the dead keys had nothing to compose with.
-  - Fix: author kbdal's dead-key table (as Windows' kbdal: caron, circumflex, breve, ring,
-    ogonek, ...) in kbdlayouts-rust, and send it upstream. Do not drop the check.
+- **kbdal.dll (Albanian) was refused by the layout loader (FIXED 2026-12-04, upstream-sync;
+  found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612) has
+  `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0 = - 6` but no dead-key table, so the new
+  loader rejected it ("The layout uses WCH_LGTR/WCH_DEAD without the table"). Those keys are
+  the Central European set that kbdycl.c also declares. kbdal.c now carries kbdycl's dead-key
+  names and DEADTRANS rows, minus kbdycl's extra U+201A key, and kbdlayouts-rust is
+  regenerated from it (`python -m rustconv.kbd_layouts --only kbdal`). The loader check
+  stays. The C change is upstreamable as-is. hostapps' kbdload checks that the layout loads
+  and maps keys like Windows 11; nothing yet checks the compositions against Windows.
 
 - **WOW64: `LoadKeyboardLayout` from a 32-bit process returned NULL (FIXED 2026-12-04,
   upstream-sync; proven by hostapps' `kbdload32`, whose output now equals the native probe's
