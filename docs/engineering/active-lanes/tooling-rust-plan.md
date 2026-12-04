@@ -357,6 +357,15 @@ reserved `vibeos-cli: exit=N` last line.
   it; see the commit for the outcome. The comparison found a leak both doors shared: a
   refused round left an empty INCOMPLETE run dir. The sweep's dir is now made only after
   the refusals.
+- `flake-report` is tenth (`flake_report.rs`). Sampling, grading and the report are one
+  native copy, and `flakes.py`'s `collect`/`grade`/`flake_report` are now facades over it,
+  so the 19 flake tests grade the native code. Eight argument sets (windows, --min, --arch,
+  --source, --json) were checked against the old Python, run back to back on the live
+  fleet corpus. The rows, tiers, headers and the dirty-only and below-min tails matched,
+  and the `--json` bytes are exactly `json.dumps(rows, indent=2)`, ensure_ascii included.
+  One deliberate difference: rows with equal grade and count now come in (source, arch,
+  sig) order. Python's order there was set-iteration order, which varies with
+  PYTHONHASHSEED. `days` prints as Python's `%g` (`py_g`), and health now uses it too.
 - Next: `gate` and `land` (also REQUESTS kinds, so admission is ready for them), then
   `build`, which claims its budget inside the command.
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
@@ -377,7 +386,7 @@ reserved `vibeos-cli: exit=N` last line.
   `qemu/ps` itself stays for direct callers.
 - Still on Python: the retention interlock noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health`, `conformance.conformance` and `tooling.check_tooling`). Delete them when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health`, `conformance.conformance`, `tooling.check_tooling` and `flakes.flake_report`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and

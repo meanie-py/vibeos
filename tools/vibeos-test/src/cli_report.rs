@@ -270,6 +270,27 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             "boot_signature" => json!(boot_signature(&a["boot"])),
             "run_signature" => json!(run_signature(&a["summary"])),
             "conformance_signatures" => json!(conformance_signatures(&a["record"])),
+            "flake_collect" => json!(crate::flake_report::collect(
+                Path::new(text(a, "ledger", "")),
+                Path::new(text(a, "preserved", "")),
+                Path::new(text(a, "conf_rounds", "")),
+                a["since"].as_f64().unwrap_or(0.0),
+            )),
+            "flake_grade" => json!(crate::flake_report::grade(
+                a["samples"].as_array().map_or(&[], Vec::as_slice)
+            )),
+            "flake_render" => json!(crate::flake_report::render(
+                a["samples"].as_array().map_or(&[], Vec::as_slice),
+                a["rows"].as_array().map_or(&[], Vec::as_slice),
+                crate::flake_report::days_arg(&a["days"]),
+                a["arch"].as_str(),
+                a["source"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("all"),
+                a["min"].as_i64().unwrap_or(2),
+                a["json"] == true,
+            )),
             "ledger_context" => ledger_context(a["repo"].as_str().map(Path::new), &a["summary"]),
             op => return Err(Error::new(format!("unknown CLI report operation {op}"))),
         },

@@ -30,6 +30,7 @@ pub const NATIVE: &[&str] = &[
     "health",
     "conformance",
     "check-tooling",
+    "flake-report",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -1240,12 +1241,38 @@ fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 }
 
 /// Python's `{x:g}` for the day counts `health` prints: no trailing `.0`.
-fn fmt_g(x: f64) -> String {
-    if x.fract() == 0.0 && x.abs() < 1e16 {
-        format!("{}", x as i64)
-    } else {
-        format!("{x}")
-    }
+/// `vibeos-cli flake-report`: the fleet's failures clustered by signature and graded.
+fn flake_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use crate::flake_report as fr;
+    let days = fr::days_arg(&args["days"]);
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    let samples = fr::collect(
+        &build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl"),
+        &farm.join("fails/auto"),
+        &farm.join("conformance.jsonl"),
+        now - days * 86400.0,
+    );
+    let rows = fr::grade(&samples);
+    print!(
+        "{}",
+        fr::render(
+            &samples,
+            &rows,
+            days,
+            args["arch"].as_str(),
+            args["source"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("all"),
+            args["min"].as_i64().unwrap_or(2),
+            args["json"] == true,
+        )
+    );
+    Ok(0)
 }
 
 /// (passes, runs, rate) — an empty window reads as healthy, as in Python.
@@ -1284,7 +1311,7 @@ fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if rows.is_empty() {
         println!(
             "health: no ledger rows in the last {}d ({})",
-            fmt_g(days),
+            crate::flake_report::py_g(days),
             ledger.display()
         );
         return Ok(0);
@@ -1293,7 +1320,7 @@ fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let (smokes, builds, gates) = (of("smoke"), of("build"), of("gate"));
     println!(
         "health (trailing {}d, {} runs across all worktrees)",
-        fmt_g(days),
+        crate::flake_report::py_g(days),
         rows.len()
     );
     let arch_of = |r: &Value| r.get("arch").map_or("?".into(), py_str);
@@ -1487,6 +1514,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     };
     match cmd {
         "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
+        "flake-report" => flake_report(repo, &env, args),
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
@@ -1725,6 +1753,10 @@ mod tests {
         let err = activity(host.path(), repo.path()).unwrap_err();
         assert!(err.message.contains("fleet activity/cleanup in progress"));
         drop(cleanup);
+        // A fresh host dir, not this one re-locked: a sibling test's fork, between its
+        // fork and exec, can still hold a copy of the dropped descriptor (and with it the
+        // exclusive flock). The door itself is single-threaded, so this is test-only.
+        let host = tempfile::tempdir().unwrap();
         let held = activity(host.path(), repo.path()).unwrap();
         // Shared: a second command runs beside the first.
         assert!(activity(host.path(), repo.path()).is_ok());
