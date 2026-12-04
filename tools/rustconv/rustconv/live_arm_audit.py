@@ -49,6 +49,16 @@ _KEYWORDS = frozenset(
         "_SEH2_FINALLY",
         "_SEH2_END",
         "_SEH2_LEAVE",
+        # A declaration's type, not a call: listview's `void (*next_pos)(...)`.
+        "void",
+        "int",
+        "char",
+        "short",
+        "long",
+        "unsigned",
+        "signed",
+        "float",
+        "double",
     ]
 )
 _CENSUS = re.compile(r"^(\S+CMakeLists\.txt)\t\d+\t#\s*(\S+\.c)\s+#\s*replaced by Rust \((\S+\.rs)")
@@ -62,6 +72,9 @@ class Miss:
     callee: str
     line: int
     guard: str
+    # The callee is a function-like macro of a header (`InitializeObjectAttributes`,
+    # `_countof`): the Rust may expand it inline, so its absence by NAME proves nothing.
+    macro: bool = False
 
 
 def _brace_end(text: str, opening: int) -> int:
@@ -141,6 +154,22 @@ def _find_c(module_dir: Path, repo: Path, rel: str) -> Path | None:
     return hits[0] if len(hits) == 1 else None
 
 
+_HEADER_MACROS: dict[Path, frozenset[str]] = {}
+
+
+def _header_macros(directory: Path) -> frozenset[str]:
+    """Function-like macro names `#define`d by the headers under `directory` (cached)."""
+    if directory not in _HEADER_MACROS:
+        names: set[str] = set()
+        for h in directory.rglob("*.h"):
+            try:
+                names.update(_FN_LIKE_DEFINE.findall(h.read_text(errors="replace")))
+            except OSError:
+                continue
+        _HEADER_MACROS[directory] = frozenset(names)
+    return _HEADER_MACROS[directory]
+
+
 def _find_rs(repo: Path, rel: str) -> Path | None:
     for cand in (repo / rel, repo / "sdk" / "lib" / "rust" / rel):
         if cand.is_file():
@@ -186,6 +215,7 @@ def audit(repo: Path, census: Path) -> tuple[list[Miss], dict[str, int]]:
             continue
         masked_lines = mask_code(c_text).splitlines()
         fn_like = set(_FN_LIKE_DEFINE.findall(c_text))
+        header_macros = _header_macros(repo / "sdk" / "include") | _header_macros(cmake.parent)
         try:
             functions = c_functions(c_path)
         except Exception:
@@ -209,7 +239,15 @@ def audit(repo: Path, census: Path) -> tuple[list[Miss], dict[str, int]]:
                     stats["live_arm_calls"] += 1
                     if not re.search(rf"\b{re.escape(callee)}\b", body):
                         misses.append(
-                            Miss(str(c_path.relative_to(repo)), rs_rel, name, callee, n, live[n][0])
+                            Miss(
+                                str(c_path.relative_to(repo)),
+                                rs_rel,
+                                name,
+                                callee,
+                                n,
+                                live[n][0],
+                                callee in header_macros,
+                            )
                         )
     return misses, stats
 
@@ -224,12 +262,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path, help="write the misses here as JSON")
     args = ap.parse_args(argv)
     misses, stats = audit(REACTOS_ROOT, args.census)
-    for x in misses:
+    calls = [x for x in misses if not x.macro]
+    macros = [x for x in misses if x.macro]
+    for x in calls:
+        print(f"{x.c_file}:{x.line}: {x.function}: `{x.callee}` ({x.guard}) not in {x.rs_file}")
+    if macros:
+        print("-- header macros, possibly expanded inline (read the body to settle):")
+    for x in macros:
         print(f"{x.c_file}:{x.line}: {x.function}: `{x.callee}` ({x.guard}) not in {x.rs_file}")
     print(
         f"live_arm_audit: {stats['files']} C files, {stats['functions_with_live_arms']} "
         f"functions with live arms, {stats['live_arm_calls']} live-arm calls, "
-        f"{len(misses)} not named by the Rust ({stats['skipped']} census rows unresolved, "
+        f"{len(calls)} calls + {len(macros)} header macros not named by the Rust "
+        f"({stats['skipped']} census rows unresolved, "
         f"{stats['tree_defines_only']} decided with the tree's defines only)",
         file=sys.stderr,
     )
