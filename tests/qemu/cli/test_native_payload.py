@@ -103,12 +103,15 @@ def test_unknown_drive_and_qmp_errors_are_loud(vm):
 
 
 def test_launch_honors_the_payload_own_verdict_and_rejects_unknown_graders(vm):
+    # post_marker_secs 0: the post-marker BUGCHECK watch runs on the wall clock, and this
+    # fake guest answers serial reads instantly, so it would spin out its idle window.
+    quiet = {"launch_marker": "done", "post_marker_secs": 0}
     payload.test_payload_launched(
-        vm, "amd64", "demo", {"test": {"launch_marker": "done", "pass_marker": "VERDICT=PASS"}}
+        vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "VERDICT=PASS"}}
     )
     with pytest.raises(AssertionError, match="lacks"):
         payload.test_payload_launched(
-            vm, "amd64", "demo", {"test": {"launch_marker": "done", "pass_marker": "other verdict"}}
+            vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "other verdict"}}
         )
     with pytest.raises(ValueError, match="unknown payload grader"):
         payload.test_payload_launched(
