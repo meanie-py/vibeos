@@ -973,8 +973,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   select() naming the closing socket twice signalled the freed poll again (the C has the
   same loop). Fix: stop at the first match.
 
-- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (FIXED 2026-12-04,
-  graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one vCPU; run
+- **netstack: BUGCHECK 0xA writing a TCP receive into an unmapped buffer (fixed 2026-12-04,
+  UNPROVEN until a soak backs it; graviton lane; found 2026-11-22).** One Chrome payload boot (`--no-net`, one vCPU; run
   20261122-094733-aQAAcc) in about twenty that day: `memcpy` at DISPATCH_LEVEL writing
   `fffff8807406815c` (Param1), from smoltcp `tcp::Socket::recv_slice` called by
   netstack-rust `tditrans.rs` `bridge` (the legacy receive-IRP path, `buf` captured when
@@ -983,8 +983,9 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   Cause: netstack's cancel routine completed the IRP and only then posted `Cmd::Cancel`. AFD's
   completion routine issued the next TDI request from the same lookaside slot, so the worker
   found the address pending again and kept the dead IRP's `(irp, buf)` receive entry. Fixed in
-  `tditrans.rs` by posting the cancel before completing (FIFO inbox). It reproduced too rarely
-  to verify by recurrence; the ordering argument is in the code. Field manual: "Bookkeeping
+  `tditrans.rs` by posting the cancel before completing (FIFO inbox). At ~1 in 20, about 60 clean
+  Chrome-payload boots would give ~95% confidence; `farm` cannot run payloads yet, so that
+  soak is owed (graviton plan). Field manual: "Bookkeeping
   keyed by an IRP's address outlives the IRP".
 
 - **amd64 `-smp 4` Chrome payload: a CPU spins forever releasing a thread's ApcQueueLock

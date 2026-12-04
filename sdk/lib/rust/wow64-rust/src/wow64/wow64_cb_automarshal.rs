@@ -31,6 +31,13 @@ unsafe fn WowCbSx(d: *mut u8, s: *const u8) {
     (d as *mut i64).write_unaligned(w)
 }
 
+/// 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields (itemData, dwData).
+#[inline(always)]
+unsafe fn WowCbZx(d: *mut u8, s: *const u8) {
+    let w = (s as *const u32).read_unaligned() as u64;
+    (d as *mut u64).write_unaligned(w)
+}
+
 /// 8 -> 4 narrow.
 #[inline(always)]
 unsafe fn WowCbNx(d: *mut u8, s: *const u8) {
@@ -89,7 +96,7 @@ pub unsafe extern "C" fn WowCbUp_tagDRAWITEMSTRUCT(s: *const u8, d: *mut u8) {
     WowCbSx(d.add(24), s.add(20)); // hwndItem
     WowCbSx(d.add(32), s.add(24)); // hDC
     WowCbCpy(d.add(40), s.add(28), 16); // rcItem
-    WowCbSx(d.add(56), s.add(44)); // itemData
+    WowCbZx(d.add(56), s.add(44)); // itemData
 }
 
 // struct tagMEASUREITEMSTRUCT: 32-bit 24b <-> 64-bit 32b
@@ -109,7 +116,7 @@ pub unsafe extern "C" fn WowCbUp_tagMEASUREITEMSTRUCT(s: *const u8, d: *mut u8) 
     WowCbCpy(d.add(8), s.add(8), 4); // itemID
     WowCbCpy(d.add(12), s.add(12), 4); // itemWidth
     WowCbCpy(d.add(16), s.add(16), 4); // itemHeight
-    WowCbSx(d.add(24), s.add(20)); // itemData
+    WowCbZx(d.add(24), s.add(20)); // itemData
 }
 
 // struct tagHELPINFO: 32-bit 28b <-> 64-bit 40b
@@ -128,7 +135,7 @@ pub unsafe extern "C" fn WowCbUp_tagHELPINFO(s: *const u8, d: *mut u8) {
     WowCbCpy(d.add(4), s.add(4), 4); // iContextType
     WowCbCpy(d.add(8), s.add(8), 4); // iCtrlId
     WowCbSx(d.add(16), s.add(12)); // hItemHandle
-    WowCbSx(d.add(24), s.add(16)); // dwContextId
+    WowCbZx(d.add(24), s.add(16)); // dwContextId
     WowCbCpy(d.add(32), s.add(20), 8); // MousePos
 }
 
@@ -189,9 +196,9 @@ pub unsafe extern "C" fn WowCbDown_tagCOPYDATASTRUCT(s: *const u8, d: *mut u8) {
 }
 
 pub unsafe extern "C" fn WowCbUp_tagCOPYDATASTRUCT(s: *const u8, d: *mut u8) {
-    WowCbSx(d.add(0), s.add(0)); // dwData
+    WowCbZx(d.add(0), s.add(0)); // dwData
     WowCbCpy(d.add(8), s.add(4), 4); // cbData
-    WowCbSx(d.add(16), s.add(8)); // lpData
+    WowCbZx(d.add(16), s.add(8)); // lpData
 }
 
 static Wow64CbMarshalTable: [WOW64_CB_MARSHAL; 6] = [

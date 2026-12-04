@@ -31,6 +31,13 @@ unsafe fn WowCbSx(d: *mut u8, s: *const u8) {
     (d as *mut i64).write_unaligned(w)
 }
 
+/// 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields (itemData, dwData).
+#[inline(always)]
+unsafe fn WowCbZx(d: *mut u8, s: *const u8) {
+    let w = (s as *const u32).read_unaligned() as u64;
+    (d as *mut u64).write_unaligned(w)
+}
+
 /// 8 -> 4 narrow.
 #[inline(always)]
 unsafe fn WowCbNx(d: *mut u8, s: *const u8) {
