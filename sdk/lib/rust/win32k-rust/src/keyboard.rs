@@ -1334,15 +1334,39 @@ pub unsafe extern "system" fn NtUserVkKeyScanEx(
             pVkToWchTbl = &mut *(*pKbdTbl).pVkToWcharTable.offset(i as isize);
             pVkToWch = (*pVkToWchTbl).pVkToWchars as PVK_TO_WCHARS10;
 
+            // DIVERGES FROM THE C, which has two bugs here (Windows 11's answers are in
+            // tools/payloads/hostapps/kbdload.win11.txt):
+            // - It reports ModNumber[column] as the shift state, but ModNumber maps shift
+            //   BITS to a column. German AltGr is column 2, and ModNumber[2] = 3 (Shift+Ctrl)
+            //   where Windows says 6 (Ctrl+Alt). The bits are the smallest index whose
+            //   ModNumber is the column.
+            // - A 0xFF row is the previous key's dead-key continuation (kbdgr's `^`, the
+            //   row its source marks "FIXME - why doesn't this work?"). Windows reports
+            //   the owning key, not VK 0xFF.
+            let pMods = (*pKbdTbl).pCharModifiers;
+            let mut prevVk: DWORD = 0;
             while (*pVkToWch).VirtualKey != 0 {
+                let rowVk = (*pVkToWch).VirtualKey as DWORD & 0xFF;
+                let keyVk = if rowVk == 0xFF { prevVk } else { rowVk };
                 dwModNumber = 0;
                 while dwModNumber < (*pVkToWchTbl).nModifications as DWORD {
                     if (*pVkToWch).wch[dwModNumber as usize] == wch {
-                        dwModBits = (*(*pKbdTbl).pCharModifiers).ModNumber.as_ptr().add(dwModNumber as usize).read() as DWORD;
-                        Ret = (dwModBits << 8) | ((*pVkToWch).VirtualKey as DWORD & 0xFF);
-                        break 'exit;
+                        let mut bits: DWORD = 0;
+                        while bits <= (*pMods).wMaxModBits as DWORD
+                            && (*pMods).ModNumber.as_ptr().add(bits as usize).read() as DWORD != dwModNumber
+                        {
+                            bits += 1;
+                        }
+                        if bits <= (*pMods).wMaxModBits as DWORD && keyVk != 0 {
+                            dwModBits = bits;
+                            Ret = (dwModBits << 8) | keyVk;
+                            break 'exit;
+                        }
                     }
                     dwModNumber += 1;
+                }
+                if rowVk != 0xFF {
+                    prevVk = rowVk;
                 }
                 pVkToWch = ((pVkToWch as *mut BYTE).offset((*pVkToWchTbl).cbSize as isize)) as PVK_TO_WCHARS10;
             }
