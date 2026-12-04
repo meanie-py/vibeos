@@ -4,6 +4,9 @@ Status checked against this checkout on 2026-11-07. This is the lane’s current
 work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
+> **Owner from 2026-12-03: the research lane** (control-plane reassignment, user-approved;
+> see research-win11.md). The lint-rs lane itself is not being restarted.
+
 ## RESUME HERE (parked 2026-11-08, fleet wind-down)
 
 Where it stopped: item 4. `build`'s Python helpers are down from 27 to 11 (see "Progress"

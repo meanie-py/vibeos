@@ -626,6 +626,16 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
+     - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
+     - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
+       (smp-bringup-quest.md).
+     - Undecided, owed to the user: setuplib, setuplib_probe, audio_test, fdebug,
+       skiplist_test. Nothing in this configuration builds them, so there is no cmake link
+       to prove against. Either drop them from the baseline or make them build first.
+     - The store follow-ups, the scan_self_recursive arch column and the lint-rs queue went
+       to research (research-win11.md). The de-brand went to rpi-bringup
+       (graviton-spike-plan.md).
    - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
      weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
      batches 208-239 landed.
