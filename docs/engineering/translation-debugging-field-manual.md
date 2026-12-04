@@ -1619,6 +1619,17 @@ read every field past offset 0 from 8x its address (Wine's vartype test died in
 destination rect (16bpp only, so the 32bpp smoke never saw it). **Gated:
 `tools/scan_byteptr_stride.py`** — the tree holds no legitimate `*mut PBYTE` arithmetic.
 
+### `(**pp.offset(n))` for the C's `(*pp)[n]` indexes the out-parameter, not the array
+**Symptom:** a wild write through a stack slot next to the caller's local buffer pointer.
+win32k's `GDI_InternalBezier` hit BUGCHECK 0x1E on the first PolyBezier (gdi32_winetest
+`metafile`, amd64). **Cause:** the C appends to a growable buffer passed as `POINT **PtsOut`,
+via `(*PtsOut)[n]`. The Rust wrote `(**PtsOut.offset(n))`, which means `*PtsOut[n]`. Index 0 is
+the same element either way, so the first point is right and every later one is not.
+**Fix:** `(*(*pp).offset(n))`, or bind `let a = *pp;` once. **Not gated**, because the same
+spelling is CORRECT for an array of pointers (`list[i]->f`, `*argv[i]`): 125 of the tree's 126
+`(**X.offset(` sites are that. Only the C tells them apart, so audit by grepping the
+counterpart C for `(*X)[` (in Dec 2026 that matched only bezier).
+
 ### `(p as *mut u8).add(1)` for the C's `(PUCHAR)(p + 1)` steps one BYTE, not one struct
 The reverse error: the C steps past a whole header (`p + 1`, then casts) and the Rust casts
 first. usetup's cabinet reader took `(PUCHAR)(PCABHeader + 1)` as `+1` byte, read the folder

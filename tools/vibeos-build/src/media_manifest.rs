@@ -137,7 +137,9 @@ fn cds_values(v: &Value) -> Result<Vec<&Value>> {
         .values()
         .collect())
 }
-pub fn committed(m: &Value, a: &str) -> Result<Value> {
+/// Why a derived manifest carries payload rostests (so it cannot become the committed list),
+/// or None. `committed` refuses on it; `--check` reports it as "cannot judge".
+pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
     let p = Regex::new(r"(?:^|/)modules/rostests/([^/]+)/")?;
     let mut hits = BTreeSet::new();
     for spec in cds_values(m)? {
@@ -157,6 +159,12 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
         if hits.contains("winetests") {
             msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so remove build-i386/modules/rostests/winetests and rebuild i386 and amd64 too");
         }
+        return Ok(Some(msg));
+    }
+    Ok(None)
+}
+pub fn committed(m: &Value, a: &str) -> Result<Value> {
+    if let Some(msg) = payload_rostests(m, a)? {
         return Err(Error::new(msg));
     }
     Ok(without_local_stages(m))
@@ -660,12 +668,49 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
         .collect())
 }
 
-fn plan(root: &Path, arches: &[String], guard_drop: bool) -> Result<BTreeMap<PathBuf, String>> {
+/// Why a manifest cannot be judged against this build dir, as a `--check` line.
+pub type Unjudged = String;
+
+fn plan(
+    root: &Path,
+    arches: &[String],
+    guard_drop: bool,
+    unjudged: Option<&mut Vec<Unjudged>>,
+) -> Result<BTreeMap<PathBuf, String>> {
     let mut out = BTreeMap::new();
+    let mut unjudged = unjudged;
     for a in arches {
         let path = manifest_path(a, root);
-        let want = committed(&derive(a, root)?, a)?;
-        if guard_drop && path.exists() {
+        let derived = derive(a, root)?;
+        if let Some(list) = unjudged.as_deref_mut() {
+            // A payload build's configure adds its test corpus to the image: such a build
+            // cannot say what the DEFAULT image's list should be. Before this was an error,
+            // and the native lint turned one rule's error into SCANNER_ERROR for every rule.
+            if let Some(why) = payload_rostests(&derived, a)? {
+                list.push(format!(
+                    "{}: cannot judge: {why}",
+                    path.strip_prefix(root).unwrap_or(&path).display()
+                ));
+                continue;
+            }
+        }
+        let want = committed(&derived, a)?;
+        if let Some(list) = unjudged.as_deref_mut() {
+            // --check: a build without a stage the committed manifest fills says nothing
+            // about the manifest, so comparing would print "stale" plus a --write fix that
+            // the guard below refuses. Say what is really wrong.
+            if path.exists() {
+                let gone = vanished_dirs(&load(a, root)?, &want)?;
+                if !gone.is_empty() {
+                    list.push(format!(
+                        "{}: cannot judge: build-{a} carries nothing under {}, which the committed manifest fills (fix: ./vibeos-cli build --arch {a}; or tools/build-infra media-manifest --write --allow-drop --arch {a} if the stage was removed)",
+                        path.strip_prefix(root).unwrap_or(&path).display(),
+                        gone.join(", ")
+                    ));
+                    continue;
+                }
+            }
+        } else if guard_drop && path.exists() {
             let gone = vanished_dirs(&load(a, root)?, &want)?;
             if !gone.is_empty() {
                 return Err(Error::new(format!(
@@ -679,9 +724,14 @@ fn plan(root: &Path, arches: &[String], guard_drop: bool) -> Result<BTreeMap<Pat
     Ok(out)
 }
 
-/// Derive comparison bytes without applying the write-only stage-loss guard.
-pub fn check_plan(root: &Path, arches: &[String]) -> Result<BTreeMap<PathBuf, String>> {
-    plan(root, arches, false)
+/// Derive comparison bytes. A manifest whose stage the build lacks is not compared: its
+/// reason goes to `unjudged` (the --check exit is then 2, never a false "stale").
+pub fn check_plan(
+    root: &Path,
+    arches: &[String],
+    unjudged: &mut Vec<Unjudged>,
+) -> Result<BTreeMap<PathBuf, String>> {
+    plan(root, arches, false, Some(unjudged))
 }
 
 /// Native callers, including Cargo-cell refresh, preserve populated staged sets.
@@ -695,7 +745,7 @@ pub fn write_plan_with_options(
     arches: &[String],
     allow_drop: bool,
 ) -> Result<BTreeMap<PathBuf, String>> {
-    plan(root, arches, !allow_drop)
+    plan(root, arches, !allow_drop, None)
 }
 
 #[cfg(test)]

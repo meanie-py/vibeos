@@ -654,6 +654,46 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **gdi32 winetest `font`, wine_vdmx: `tmHeight` reads 116 or 0 for one font, where 39 is
+  expected. Suspected uninitialized read, UNPROVEN (OPEN, CRT lane, recorded BEFORE the FreeType
+  2.14.3 swap so that this is the before-evidence; 2026-12-04).** `font.c:3917` loads the test's
+  own VDMX font and checks `NEWTEXTMETRIC.tmHeight`; `:3920` checks `tmAveCharWidth` (47 when
+  the height is 116, 1 when it is 0). Values across every fontgrade run so far, all on FreeType
+  2.10.4:
+  - **116:** i386 and amd64 at 918f1dd75ca (`ft-baseline/before.try1`) and at 56502adf127
+    (`before.try2`). In those runs gdi32_apitest's AddFontResourceEx and four others crashed
+    before gdi32_winetest ran.
+  - **0:** arm64 at 56502adf127 (`before.try2`), and i386, amd64 and arm64 at 0c2f6314f20
+    (`before`), where those five subtests run to completion first.
+  - Serial logs are under `~/vibeos-rust-staging/ft-baseline/<run>/run-<arch>/payload/`. The
+    `before` smoke dirs are `/tmp/vibeos-cli/20261204-092137-VeIpjP-smoke-i386`,
+    `-094415-40Yf19-smoke-amd64` and `-092152-MggE43-smoke-arm64`.
+  So the value follows the arch and the prior font state (AddFontResourceEx adds and removes
+  fonts), not run-to-run chance. No same-tree repeat has been taken yet. Neither 116 nor 0 is a
+  height FreeType could legitimately compute for that font, so the next step is to find who
+  fills `tmHeight` on this path in win32k-rust `freetype.rs`. Re-read this entry against the
+  2.14.3 runs: if the values move, it is FreeType's input; if they do not, it is ours.
+
+- **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
+  by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
+  (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on
+  both and nobody saw it. i386's `rtl_unittest` failed to link (a stub missing for the Rust
+  dispatcher), and arm64's `kernel32_apitest` failed to compile (the SSE test). Both are fixed.
+  On arm64, `ninja -k 0` over the corpus then found 11 more failures in four suites that have
+  never built there. Those suites are now left out on arm64 in
+  `modules/rostests/apitests/CMakeLists.txt` (each is owed):
+  - **msvcrt, ucrtbase (CRT lane):** `_isnanf`, `_nextafterf` and `_scalbf` are declared
+    (`crt/math.h`) and exported (both specs) for x86_64 only, where Windows and Wine have them
+    on every non-x86 target. The bodies already compile for arm64. `rand_s.c` uses `__rdtsc`,
+    `fpcontrol.c` includes `xmmintrin.h`, and `setjmp.c` needs an arm64 `setjmp_helper.s`.
+  - **ntdll:** `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
+    (`FlsBadCallback` is defined under an x86 guard but used outside it), `RtlInitializeContext`
+    (its non-x86 branch calls `_WARN`, a `debug.h` pragma macro the test never includes),
+    `UserModeException` (`__cpuid`).
+  - **umkm:** `SystemCall.c` ("Unsupported architecture", `__rdtsc`), `XStateConfig.cpp`.
+  Also owed is the gate side, so it cannot rot again: at least build the corpus on every arch,
+  and ideally baseline the i386 and arm64 apitest runs as amd64 does.
+
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
   link (OPEN, rare, owner: smp-bringup; first seen 2026-12-04, batch 251).**
   `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after

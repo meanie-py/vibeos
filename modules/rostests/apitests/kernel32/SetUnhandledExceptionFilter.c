@@ -7,7 +7,10 @@
 
 #include "precomp.h"
 
+/* SSE: the MXCSR exception test below is x86-only (vibeos arm64 builds this suite). */
+#if defined(_M_IX86) || defined(_M_AMD64)
 #include <xmmintrin.h>
+#endif
 
 /*
  * Keep these returning different values, to prevent compiler folding
@@ -37,6 +40,7 @@ TestSetUnhandledExceptionFilter(VOID)
     ok(p1 == Filter2, "SetUnhandledExceptionFilter didn't return previous filter\n");
 }
 
+#if defined(_M_IX86) || defined(_M_AMD64)
 static LONG WINAPI ExceptionFilterSSESupport(LPEXCEPTION_POINTERS exp)
 {
     PEXCEPTION_RECORD rec = exp->ExceptionRecord;
@@ -196,9 +200,14 @@ VOID TestSSEExceptions(VOID)
     p = SetUnhandledExceptionFilter(NULL);
     ok(p == ExceptionFilterSSEException, "Unexpected old filter : 0x%p", p);
 }
+#endif /* _M_IX86 || _M_AMD64 */
 
 START_TEST(SetUnhandledExceptionFilter)
 {
     TestSetUnhandledExceptionFilter();
+#if defined(_M_IX86) || defined(_M_AMD64)
     TestSSEExceptions();
+#else
+    skip("SSE exception test is x86-only\n");
+#endif
 }
