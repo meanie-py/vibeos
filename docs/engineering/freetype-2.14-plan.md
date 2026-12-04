@@ -146,14 +146,20 @@ vendor.yaml is current. The win32k-sys generator needed a fix to run at all (can
 flags), and the islands' unrelated post-sync drift landed first, separately (780414ff18b), so
 the bump's island diff is FreeType only.
 
-**Owed next, in order:**
-1. AFTER runs into `~/vibeos-rust-staging/ft-baseline/after/` (same shape as before2: one
-   build per arch, `run-<arch>-A`/`-B`). Diff each against before2 with
-   `summarize.py --diff`, reading amd64's `font.c:1328/1331/3319` against the noise floor
-   above. Compare `qemu`-saved screenshots in each run dir, before2 vs after.
-2. Re-read the roadmap's wine_vdmx entry against the AFTER values.
-3. Any new failure is a regression until a 2.14 behaviour change explains it.
-4. Then merge request to the integrator; update the roadmap's stale-vendored entry.
+**GRADED (2026-12-04) — no regression on any arch.** AFTER is `ft-baseline/after/` (d82b724a354).
+`ft-baseline/after.STALE-OBJECTS/` is an invalid first attempt: rsync -a kept the staging
+mtimes, so ninja did not recompile FreeType (field manual, "A vendor drop copied with
+`rsync -a`"). The valid run's shipped ftfd.dll carries 2.14.3 code on all three arches (its
+tricky-font table has 2.14's `DFMing`).
+- **Test counts (summarize.py --diff, before2 vs after, A and B):** arm64 identical; i386 run A
+  identical, run B +1 each at `font.c:1328/1331` (also after A vs after B: noise); amd64 moves
+  only at the three noise sites. No new failing site anywhere; 0 timeouts, 0 bugchecks.
+- **Screenshots:** every difference is the taskbar clock, the size grip, or capture timing
+  (i386 before2-A caught the desktop before its icons drew). Glyph regions are pixel-identical.
+- **wine_vdmx:** 0 after as before, so the wrong height is ours, not FreeType's (roadmap
+  Known bugs).
+
+**Owed:** nothing for the bump itself once it lands. The wine_vdmx fill is in Known bugs.
 
 ## Order
 
