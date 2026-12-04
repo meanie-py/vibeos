@@ -324,8 +324,20 @@ reserved `vibeos-cli: exit=N` last line.
   callbacks, and the failure-reasons finalize. payload_stamp, debug_owner and
   conformance_signatures are refused by name. Output, exit codes and summary.json
   matched Python for the full corpus, `--since`, and a filter that matched nothing.
-- Next on the same host: `farm` (its controller needs `host_quiet`), then
-  `conformance`, `pi4` and `pi5` once their remaining callbacks have native owners.
+- `health` is seventh. Its text matched Python's byte for byte over 7-, 1- and
+  0.5-day windows, and its `--json` rows matched (keys sorted). Over 30 days the
+  dominant-failure column differed on amd64-bios, where three classifications tie at 2.
+  Python breaks that tie by set order, which changes with PYTHONHASHSEED (checked:
+  seeds 1-4 gave two different answers). Native always picks the alphabetically first.
+- The native door now restores SIGPIPE's default, so `| head` ends it quietly; it used
+  to panic on the closed pipe.
+- `host_quiet` is now hosted natively, which is the last callback `farm` makes. `farm`
+  is NOT routed yet: its stale-media and argument paths are cheap to compare, but no
+  real soak has gone through the native host. Run one at a quiet moment (fresh build of
+  this tree, HOME pointed at a scratch farm dir so the shared corpus is not touched),
+  then route it.
+- After that: `conformance`, `pi4` and `pi5`, once their remaining callbacks
+  (conformance_signatures, payload_stamp, debug_owner) have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
   `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
@@ -345,7 +357,7 @@ reserved `vibeos-cli: exit=N` last line.
   can't move until the door takes those natively, along with the retention interlock
   noted above.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
-  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps` and `killvm.cmd_kill`). Delete them when that path is retired.
+  still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill` and `health.health`). Delete them when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and

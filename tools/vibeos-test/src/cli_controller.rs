@@ -171,6 +171,17 @@ impl Host for Bindings<'_> {
                 }))?;
                 Ok(created["dir"].clone())
             }
+            "host_quiet" => {
+                // What a `farm --polite` worker checks before each boot: a land in flight,
+                // or any boot permit held by someone else.
+                let env: Environment = std::env::vars().collect();
+                let dir = crate::cli_front::hostlock_dir(&env);
+                let leases = crate::cli_front::boot_leases(&env)?;
+                Ok(json!({
+                    "land_holder": crate::cli_front::land_holder(&dir),
+                    "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
+                }))
+            }
             "ledger_append" => {
                 let env: Environment = std::env::vars().collect();
                 let mut row = a.clone();

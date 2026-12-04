@@ -9,6 +9,7 @@
 use crate::hostlock;
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -26,6 +27,7 @@ pub const NATIVE: &[&str] = &[
     "ps",
     "kill",
     "farm-report",
+    "health",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -45,7 +47,7 @@ const EXAMPLE_NAME: &str = "build-policy.example.json";
 
 /// Where the host broker's flock state lives. EPHEMERAL by design: flock state dies with
 /// its holder, so /tmp losing it on reboot is correct (the policy is durable, elsewhere).
-fn hostlock_dir(env: &Environment) -> PathBuf {
+pub(crate) fn hostlock_dir(env: &Environment) -> PathBuf {
     env.get("VIBEOS_HOSTLOCK_DIR")
         .map_or("/tmp/vibeos-qemu-locks/host".into(), PathBuf::from)
 }
@@ -229,7 +231,7 @@ fn host_status(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) 
     let enabled = broker_enabled(env, policy_dir)?;
     let policy = build_policy::read(policy_dir)?.unwrap_or(Value::Null);
     let cpu_leases = env_int(env, "VIBEOS_HOST_CPU_LEASES", 4)?.max(1);
-    let boot_leases = env_int(env, "VIBEOS_BOOT_CPU_LEASES", derived_boot_leases())?.max(1);
+    let boot_leases = boot_leases(env)?;
     let mut st = hostlock::status(&hostlock::StatusFacts {
         dir: &dir,
         enabled,
@@ -406,6 +408,24 @@ fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
     Ok(1)
 }
 
+/// Metadata of the current land-lock holder, `{}` when the lock is free.
+pub(crate) fn land_holder(hostlock: &Path) -> Value {
+    let lock = hostlock.join("land");
+    if !(lock.is_file() && hostlock::is_held(&lock)) {
+        return json!({});
+    }
+    fs::read_to_string(&lock)
+        .ok()
+        .map(|t| if t.is_empty() { "{}".into() } else { t })
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+/// The `bootcpu` pool size: VIBEOS_BOOT_CPU_LEASES, else derived from the CPU count.
+pub(crate) fn boot_leases(env: &Environment) -> Result<i64> {
+    Ok(env_int(env, "VIBEOS_BOOT_CPU_LEASES", derived_boot_leases())?.max(1))
+}
+
 /// `vibeos-cli land-status`: who holds the land lock, who waits on it, and the
 /// integrator's current batch. With `--tip <sha>`, answers about one commit instead.
 fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
@@ -413,16 +433,7 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         return explain_tip(repo, tip);
     }
     let dir = hostlock_dir(env);
-    let lock = dir.join("land");
-    let holder = if lock.is_file() && hostlock::is_held(&lock) {
-        fs::read_to_string(&lock)
-            .ok()
-            .map(|t| if t.is_empty() { "{}".into() } else { t })
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .unwrap_or_else(|| json!({}))
-    } else {
-        json!({})
-    };
+    let holder = land_holder(&dir);
     let waiters = hostlock::queue_status(&dir, "land", hostlock::Now::read());
     let batch = integration_batch(repo)?;
     if args["json"] == true {
@@ -1202,6 +1213,143 @@ fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// Python's `{x:g}` for the day counts `health` prints: no trailing `.0`.
+fn fmt_g(x: f64) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e16 {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
+}
+
+/// (passes, runs, rate) — an empty window reads as healthy, as in Python.
+fn pass_rate(rows: &[&Value]) -> (usize, usize, f64) {
+    let ok = rows
+        .iter()
+        .filter(|r| matches!(r["verdict"].as_str(), Some("OK" | "WARN")))
+        .count();
+    let n = rows.len();
+    (ok, n, if n > 0 { ok as f64 / n as f64 } else { 1.0 })
+}
+
+/// `vibeos-cli health`: trailing per-arch smoke pass rates from the durable outcome ledger.
+/// A gate is a point sample of a stochastic system; an arch at 20% still rolls a green gate
+/// one time in five, so the RATE over a window is the truth, not the last gate.
+fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    const RECENT_N: usize = 10;
+    const ALERT_RATE: f64 = 0.8;
+    let days = args["days"].as_f64().filter(|d| *d != 0.0).unwrap_or(7.0);
+    let ledger = build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl");
+    let cutoff = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+        - days * 86400.0;
+    let rows: Vec<Value> = fs::read(&ledger)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok()) // torn/foreign lines skipped
+        .filter(|r| r["ts"].as_f64().unwrap_or(0.0) >= cutoff)
+        .collect();
+    if args["json"] == true {
+        println!("{}", serde_json::to_string(&rows)?);
+        return Ok(0);
+    }
+    if rows.is_empty() {
+        println!(
+            "health: no ledger rows in the last {}d ({})",
+            fmt_g(days),
+            ledger.display()
+        );
+        return Ok(0);
+    }
+    let of = |cmd: &str| -> Vec<&Value> { rows.iter().filter(|r| r["cmd"] == cmd).collect() };
+    let (smokes, builds, gates) = (of("smoke"), of("build"), of("gate"));
+    println!(
+        "health (trailing {}d, {} runs across all worktrees)",
+        fmt_g(days),
+        rows.len()
+    );
+    let arch_of = |r: &Value| r.get("arch").map_or("?".into(), py_str);
+    let arches: std::collections::BTreeSet<String> = smokes.iter().map(|r| arch_of(r)).collect();
+    let mut alerts = Vec::new();
+    for arch in arches {
+        let mut arows: Vec<&Value> = smokes
+            .iter()
+            .copied()
+            .filter(|r| arch_of(r) == arch)
+            .collect();
+        arows.sort_by(|a, b| {
+            let ts = |r: &Value| r["ts"].as_f64().unwrap_or(0.0);
+            ts(a).total_cmp(&ts(b))
+        });
+        let (ok, n, rate) = pass_rate(&arows);
+        let (rok, rn, rrate) = pass_rate(&arows[arows.len().saturating_sub(RECENT_N)..]);
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for r in arows
+            .iter()
+            .filter(|r| !matches!(r["verdict"].as_str(), Some("OK" | "WARN")))
+        {
+            let c = r["classification"]
+                .as_str()
+                .filter(|c| !c.is_empty())
+                .unwrap_or("FAIL");
+            *counts.entry(c.into()).or_default() += 1;
+        }
+        // Most frequent; a tie goes to the alphabetically first (Python's set order made
+        // the tie-break vary run to run).
+        let top = counts
+            .iter()
+            .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
+            .map_or(String::new(), |(k, _)| k.clone());
+        let mut flag = "";
+        if rn >= 3 && rrate < ALERT_RATE {
+            flag = "  ⚠ UNHEALTHY";
+            alerts.push(format!(
+                "{arch}: last-{rn} smoke rate {rok}/{rn} ({:.0}%) — dominant failure: {}",
+                rrate * 100.0,
+                if top.is_empty() { "n/a" } else { &top }
+            ));
+        }
+        let extra = if top.is_empty() {
+            String::new()
+        } else {
+            format!("  dominant-fail={top}")
+        };
+        println!(
+            "  smoke {arch:<14} {ok:>3}/{n:<3} ({:3.0}%)  last-{}: {rok}/{rn} ({:3.0}%){extra}{flag}",
+            rate * 100.0,
+            rn.min(RECENT_N),
+            rrate * 100.0
+        );
+    }
+    if !builds.is_empty() {
+        let (ok, n, rate) = pass_rate(&builds);
+        println!(
+            "  build (all arches)  {ok:>3}/{n:<3} ({:3.0}%)",
+            rate * 100.0
+        );
+    }
+    if !gates.is_empty() {
+        let (ok, n, rate) = pass_rate(&gates);
+        println!(
+            "  gate  (full)        {ok:>3}/{n:<3} ({:3.0}%)",
+            rate * 100.0
+        );
+    }
+    if !alerts.is_empty() {
+        println!("alerts:");
+        for a in &alerts {
+            println!("  ⚠ {a}");
+        }
+        println!(
+            "  (an arch can still roll a green gate at these rates — treat the RATE as the \
+             truth, not the last gate)"
+        );
+    }
+    Ok(0)
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1244,6 +1392,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
+        "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
         ))),
@@ -1254,6 +1403,9 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
 /// door, the status is ALSO printed as the last line: a pipeline reports its last stage's
 /// status, so `vibeos-cli ... | tail` would otherwise read green off a red command.
 pub fn run(repo: &Path, argv: &[String]) -> u8 {
+    // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
+    // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     let rc = match dispatch(repo, argv) {
         Ok(rc) => rc,
         Err(e) => {
