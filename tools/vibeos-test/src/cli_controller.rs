@@ -16,7 +16,7 @@ use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 
 /// `archcfg.arch_build(arch)` as JSON, the `cfgs` every controller request carries.
-fn arch_build(arch: &str) -> Result<Value> {
+pub(crate) fn arch_build(arch: &str) -> Result<Value> {
     let media = vibeos_build::arm64_media::dir().map_err(Error::new)?;
     Ok(match arch {
         "arm64" => json!({
