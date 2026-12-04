@@ -19,7 +19,7 @@ use std::{path::Path, process::Command};
 pub struct VendorPatchFresh;
 
 /// `Apply from <dir> with:` in the patch's comment header, without its trailing slash.
-fn apply_root(patch: &str) -> Option<String> {
+pub(crate) fn apply_root(patch: &str) -> Option<String> {
     patch
         .lines()
         .take_while(|l| l.starts_with('#') || l.trim().is_empty())
@@ -45,7 +45,7 @@ fn failing_files(stderr: &str) -> Vec<String> {
     out
 }
 
-fn check(root: &Path, tree: &str, patch_rel: &str) -> Result<Vec<String>, String> {
+pub(crate) fn check(root: &Path, tree: &str, patch_rel: &str) -> Result<Vec<String>, String> {
     // Only the comment header is read; vendored sources are not all UTF-8 (libtirpc).
     let bytes = std::fs::read(root.join(patch_rel)).map_err(|e| format!("{patch_rel}: {e}"))?;
     let text = String::from_utf8_lossy(&bytes);
