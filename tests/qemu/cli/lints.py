@@ -1259,6 +1259,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # 4-aligned), or through an invented zeroed `SharedSystemTime` global (native Rust rule,
     # tools/vibeos-lint/src/rules/shared_system_time.rs). Armed usb/ksecdd bugchecked on it.
     specs.append(("scan_shared_system_time", ["MISSING"], "stdout"))
+    # A `static mut` LIST_ENTRY / SINGLE_LIST_ENTRY head mutated with no lock in the function
+    # or in any in-crate caller (native Rust rule, tools/vibeos-lint/src/rules/
+    # unlocked_static_list.rs): pnpmgr's unlocked PnP event queue, the arm64 SMP 0x19.
+    specs.append(("scan_unlocked_static_list", ["MISSING"], "stdout"))
     # An INF RegisterDlls entry naming a DLL some arch's install media does not carry (native
     # Rust rule, tools/vibeos-lint/src/rules/scan_inf_unbuilt_dlls.rs). Setup's LoadLibrary then
     # puts up a modal box and an unattended install hangs: syssetup.inf's uiautomationcore.dll

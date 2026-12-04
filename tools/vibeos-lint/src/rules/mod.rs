@@ -19,6 +19,7 @@ pub mod let_shadow;
 pub mod sizeof_pointer;
 pub mod extern_copy;
 pub mod list_walk_from_head;
+pub mod unlocked_static_list;
 pub mod misaligned_cast;
 pub mod read_after_clear;
 pub mod shadowed_c_define;
@@ -308,6 +309,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(match_arm_break::MatchArmBreak),
         Box::new(assert_to_ub::AssertToUb),
         Box::new(list_walk_from_head::ListWalkFromHead),
+        Box::new(unlocked_static_list::UnlockedStaticList),
         Box::new(dowhile_continue::DowhileContinue),
         Box::new(variadic_array_arg::VariadicArrayArg),
         Box::new(let_shadow::LetShadow),

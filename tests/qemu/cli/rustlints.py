@@ -173,6 +173,7 @@ PORTED = frozenset(
         "scan_compare_const_vs_c",
         "scan_devobj_as_extension",
         "scan_shared_system_time",
+        "scan_unlocked_static_list",
         "scan_hkey_zero_extend",
     }
 )
