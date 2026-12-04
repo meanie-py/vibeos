@@ -37,7 +37,8 @@
 >    The magenta L over "My Computer" on amd64 screenshots (2026-12-04) was not a rendering bug:
 >    the WOW64 ladder's `gui32` rung PatBlt'ed it onto the live desktop and never restored it.
 >    It now restores the pixels it drew over.
-> 2. netstack BUGCHECK 0xA in the TCP receive bridge (registry entry; 1 in ~20 boots).
+> 2. netstack BUGCHECK 0xA in the TCP receive bridge: FIXED 2026-12-04 by ordering (cancel
+>    posted before completion; registry entry). Watch `farm` runs for a recurrence.
 >    The rtl8139 "Receive failed" flood handed over from shell32 is FIXED (2026-12-04): the
 >    driver resyncs its receive offset after an RCR write, which QEMU's model treats as a
 >    ring reset (roadmap registry, ndisprobe entry).
