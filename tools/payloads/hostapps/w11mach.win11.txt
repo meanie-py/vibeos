@@ -1,0 +1,27 @@
+# w11mach (64-bit, then w11mach32 under WoW64) on Windows 11, winref 20261204-064913-EjREeb-winref-run-x64; res0 dropped (Windows leaves it unwritten on the limited-handle path).
+w11mach 64-bit
+  self                         IsWow64Process2 process=0x0000 native=0x8664
+  self, machine only           IsWow64Process2 process=0x0000 native=0xffff
+  limited handle               IsWow64Process2 process=0x0000 native=0x8664
+  synchronize-only handle      IsWow64Process2 err=5
+  bad handle                   IsWow64Process2 err=6
+  self                         MachineTypeInfo size=8 machine=0x8664 attrs=0x3
+  self, size 4                 MachineTypeInfo size=4 err=24
+  self, size 12                MachineTypeInfo size=12 err=24
+  limited handle               MachineTypeInfo size=8 machine=0x8664 attrs=0x3
+  synchronize-only handle      MachineTypeInfo size=8 err=5
+  bad handle                   MachineTypeInfo size=8 err=6
+w11mach done
+w11mach 32-bit
+  self                         IsWow64Process2 process=0x014c native=0x8664
+  self, machine only           IsWow64Process2 process=0x014c native=0xffff
+  limited handle               IsWow64Process2 process=0x014c native=0x8664
+  synchronize-only handle      IsWow64Process2 err=5
+  bad handle                   IsWow64Process2 err=6
+  self                         MachineTypeInfo size=8 machine=0x014c attrs=0x5
+  self, size 4                 MachineTypeInfo size=4 err=24
+  self, size 12                MachineTypeInfo size=12 err=24
+  limited handle               MachineTypeInfo size=8 machine=0x014c attrs=0x5
+  synchronize-only handle      MachineTypeInfo size=8 err=5
+  bad handle                   MachineTypeInfo size=8 err=6
+w11mach done

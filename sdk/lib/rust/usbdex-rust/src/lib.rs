@@ -10,10 +10,10 @@
 //! URB where `IOCTL_INTERNAL_USB_SUBMIT_URB` carries it. Capabilities answer
 //! `STATUS_NOT_SUPPORTED`, as Windows does for one the hub lacks.
 //!
-//! ABI: the usbdlib.h prototypes carry NO `NTAPI` — they are plain **cdecl**
-//! on every arch (unlike the NTAPI cohab crates which use `extern "system"`).
-//! `#[no_mangle] extern "C"` gives the C cdecl symbol (`_USBD_*` on i386 PE,
-//! `USBD_*` on amd64/arm64), matching the C object these replace.
+//! ABI: `extern "system"` (stdcall on i386, `_USBD_*@N`). Upstream's usbdlib.h gave these
+//! prototypes `NTAPI` with the USB3 import (065abb35f5e, 2026-11-05), as the WDK's /Gz
+//! default makes them on Windows; until then they were plain cdecl here, and usbhub3's
+//! stdcall imports failed to link against the old symbols.
 //!
 //! crate-type = staticlib → `libusbdex_rust.a`, linked PUBLIC into the
 //! `usbdex` cmake target (cohabitation, usbdex.c kept on disk per the
@@ -82,7 +82,7 @@ unsafe fn alloc_urb(handle: USBD_HANDLE, bytes: usize, urb: *mut PVOID) -> NTSTA
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_QueryUsbCapability(
+pub unsafe extern "system" fn USBD_QueryUsbCapability(
     _USBDHandle: USBD_HANDLE,
     _CapabilityType: *const c_void, // const GUID*
     _OutputBufferLength: ULONG,
@@ -97,7 +97,7 @@ pub unsafe extern "C" fn USBD_QueryUsbCapability(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_AssignUrbToIoStackLocation(
+pub unsafe extern "system" fn USBD_AssignUrbToIoStackLocation(
     _USBDHandle: USBD_HANDLE,
     IoStackLocation: PVOID, // PIO_STACK_LOCATION
     Urb: PVOID,             // PURB
@@ -109,7 +109,7 @@ pub unsafe extern "C" fn USBD_AssignUrbToIoStackLocation(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_CreateHandle(
+pub unsafe extern "system" fn USBD_CreateHandle(
     DeviceObject: PVOID,       // PDEVICE_OBJECT
     TargetDeviceObject: PVOID, // PDEVICE_OBJECT
     USBDClientContractVersion: ULONG,
@@ -136,14 +136,14 @@ pub unsafe extern "C" fn USBD_CreateHandle(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_CloseHandle(USBDHandle: USBD_HANDLE) {
+pub unsafe extern "system" fn USBD_CloseHandle(USBDHandle: USBD_HANDLE) {
     if !USBDHandle.is_null() {
         ExFreePoolWithTag(USBDHandle, (*(USBDHandle as *mut UsbdHandle)).pool_tag);
     }
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_UrbAllocate(
+pub unsafe extern "system" fn USBD_UrbAllocate(
     USBDHandle: USBD_HANDLE,
     Urb: *mut PVOID, // PURB*
 ) -> NTSTATUS {
@@ -151,7 +151,7 @@ pub unsafe extern "C" fn USBD_UrbAllocate(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_IsochUrbAllocate(
+pub unsafe extern "system" fn USBD_IsochUrbAllocate(
     USBDHandle: USBD_HANDLE,
     NumberOfIsochPacket: ULONG,
     Urb: *mut PVOID, // PURB*
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn USBD_IsochUrbAllocate(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn USBD_UrbFree(
+pub unsafe extern "system" fn USBD_UrbFree(
     _USBDHandle: USBD_HANDLE,
     Urb: PVOID, // PURB
 ) {

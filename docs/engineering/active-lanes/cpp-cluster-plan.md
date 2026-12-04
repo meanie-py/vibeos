@@ -58,32 +58,49 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
-**RESUME HERE (2026-11-29, park):** shlwapi's C++ tail is BOUGHT and mid-repair, parked
-on branch `cpp-cluster-shlwapi-cpp-wip` (388307d48b0; never sent to merge, because a red
-workspace member would break everyone's cargo check). To resume:
-- Merge that branch into cpp-cluster. It holds `shlwapi_autocomp-rust` and
-  `shlwapi_shims-rust`, their gen_driver_types.sh arms and the workspace members.
-- Spend: 154 functions, Haiku 5.5, $0.17 (owner-approved via control-plane, $2 cap).
-  Banked under tools/rustconv/.responses/cppapp__{autocomp,policy,querysrc,propbag,utils}_cpp__*;
-  hand fixes are in ~/vibeos-rust-staging/port/<stem>/hand/, so `port replay <stem>` rebuilds
-  them at $0.
-- `shlwapi_autocomp-rust`: 0 cargo-check errors on i386, amd64 and arm64.
-- `shlwapi_shims-rust`: 23 errors on amd64 to go. They are, roughly:
-  - `CComVariant` (4): not in atlclasses-rust yet, so port it there from atlcomcli.h;
-  - CW2A/CA2W (3): use `CStringA`/`CStringW::from_ansi`/`from_wide`;
-  - a `CStringW(..)` constructor and an `ATL::` path;
-  - `CRegistrySource::ExposeFeature<_WIN32_WINNT_*>` (2): a template call cppapp
-    mis-rendered as a path;
-  - `CViewStatePropertyBag` Get/assign (3): a CComPtr of a module class;
-  - `*mut IStream as IUnknown`;
-  - about 6 type-only casts.
-  Then crate-repair on all three arches, and bank each hand fix (`port hand`).
-- After 0 errors: flip, i.e. drop the .cpp files from `shlwapi_shims`/`shlwapi_autocomp` and
-  add both crates to shlwapi-cargo's `BODY_CRATES`. Then grade with Wine's shlwapi suite
-  (`shlwapiwinetest` vs `shlwapiwinetestc`) on all three arches before landing.
-- Tool fixes this forced are on cpp-cluster: daca0cb04fa and 580a92d3c97 (genex defines,
-  cross-interface overloads, COM-only virtual dtor, derived re-install of base interface
-  tables, nothrow new, DECLARE_INTERFACE_IID_, IStream Vtbl unblock, REFIID reborrow).
+**RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
+shlwapi row): identical to the pre-flip C on all three arches. Two generator bugs found by it,
+both now static checks (`scan_cpp_vtbl_ahead_of_com`, `scan_variant_scalar_as_ptr`, baselines
+empty). ntobjshex regenerated with the fixed layout ($0). Next, in order:
+- msctf (CLangBarMgr) and msctfime (CicBridge, CFnDocFeed): `port cppapp` now refuses both
+  ("base ITfSysHookSink looks like a COM interface, but the island lays out no ...Vtbl"), so
+  each needs `port derive` + `port island` first. Their shipped layout puts `__vtbl` ahead of a
+  base the island never lays out as COM, which is why the lint cannot see them: same bug,
+  unflagged. Then runtime-check each against its oracle.
+- ntobjshex: run the modrun `ntobjshex` suite (`MODRUN_SUITES=ntobjshex`) on the relaid crate.
+- devmgr (14 .cpp): no existing output anywhere. `port derive` → estimate; Haiku, <=$1.50
+  estimate / $5 cap, all three seal flags (control-plane's pre-approval, 2026-12-03).
+- Owed, tooling: arm64's `--apitests` corpus does not build (11 targets: msvcrt _isnan/
+  fpcontrol/rand_s, ntdll NtContinue/NtCreateThread/RtlFls/RtlInitializeContext/
+  UserModeException, ucrtbase call_setjmp/get_sp, umkm SystemCall/XStateConfig); a named
+  apitest selector (`--apitests shlwapi`, like `--winetests`) would make one suite gradeable
+  without the rest. The oracle rename cannot reach a LoadLibrary-by-name test.
+- Owed from 2026-12-03, still open: `scan_dropped_prints` cannot see cppapp crates; cppapp
+  should pre-evaluate `#if` blocks the TU's defines settle (next module, not retroactively).
+- Spend this session: $0.
+
+**Earlier RESUME HERE (2026-12-03):** shlwapi's C++ tail COMPILES, not yet flipped. Both crates
+(`shlwapi_autocomp-rust`, `shlwapi_shims-rust`) are workspace members at 0 `cargo check` errors
+on i386, amd64 and arm64, and a $0 `port replay` of each reproduces the crate byte for byte (27
+hand items banked). Next:
+- Flip: drop the .cpp files from `shlwapi_shims`/`shlwapi_autocomp` and add both crates to
+  shlwapi-cargo's `BODY_CRATES`, then grade with Wine's shlwapi suite (`shlwapiwinetest` vs
+  `shlwapiwinetestc`) on all three arches before landing the flip.
+- What the repair found, all fixed: the five property-bag factories wrapped `new X` with
+  `CComPtr::from_raw` (no AddRef; each returned a freed object -- `cpp_app.ccomptr_new_addrefs`
+  now rewrites it on every assemble); the model dropped every ERR (22 propbag, 9 autocomp) and
+  every `#if (_WIN32_WINNT < _WIN32_WINNT_VISTA)` block, which is LIVE at shlwapi's 0x502
+  (CMemPropertyBag's E_ACCESSDENIED mode checks, CBasePropertyBag's IPropertyBag2 QI).
+  atlclasses-rust gained `CComVariant` (feature `variant`) and CSimpleMap's TEqual parameter.
+- Owed, tooling (both found here, neither fixed yet):
+  - `scan_dropped_prints` cannot see a cppapp crate: it compares against the C transcript a
+    plain-C port carries in the .rs, and cppapp output has none. Every C++ port so far is
+    unscanned; the counts above came from a by-hand grep of `ERR(`/`FIXME(` per .cpp.
+  - cppapp hands the model `#if` blocks the TU's own defines settle (shlwapi: 0x502). The
+    lowering should pre-evaluate them with the TU's compile command, as `port macros` does for
+    C. That changes the prompt text, so it re-bills banked bodies: do it for the NEXT module,
+    not retroactively.
+- Spend: none this session. The tail cost $0.17 (Haiku, 2026-11-29).
 
 **Earlier RESUME HERE (2026-11-29):**
 - **netcfgx upstream re-port: LANDED** (b33f2a2c997, batch 211, gate 20261129-035612-1fnpOF OK). tcpipconf_notify.c re-translated

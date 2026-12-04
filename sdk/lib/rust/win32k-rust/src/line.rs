@@ -571,7 +571,7 @@ unsafe fn IntGdiPolyBezier_impl(dc: *mut DC, pt: LPPOINT, Count: u32) -> BOOL {
         Pts = GDI_Bezier(pt as *const POINT, Count as i32, &mut nOut);
         if !Pts.is_null() {
             ret = IntGdiPolyline(dc, Pts, nOut);
-            ExFreePoolWithTag(Pts as *mut core::ffi::c_void, 0x72657a42);
+            ExFreePoolWithTag(Pts as *mut core::ffi::c_void, crate::bezier::TAG_BEZIER);
         }
     }
 
@@ -598,7 +598,7 @@ unsafe fn IntGdiPolyBezierTo_impl(dc: *mut DC, pt: LPPOINT, Count: u32) -> BOOL 
         let npt = ExAllocatePoolWithTag(
             PagedPool,
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
-            0x42455A49u32
+            crate::bezier::TAG_BEZIER
         ) as *mut POINT;
         if !npt.is_null() {
             (*npt.offset(0)).x = (*pdcattr).ptlCurrent.x;
@@ -609,7 +609,7 @@ unsafe fn IntGdiPolyBezierTo_impl(dc: *mut DC, pt: LPPOINT, Count: u32) -> BOOL 
                 core::mem::size_of::<POINT>() * Count as usize
             );
             ret = IntGdiPolyBezier(dc, npt, Count + 1);
-            ExFreePoolWithTag(npt as *mut core::ffi::c_void, 0x42455A49u32);
+            ExFreePoolWithTag(npt as *mut core::ffi::c_void, crate::bezier::TAG_BEZIER);
         }
     }
     if ret != 0 {
@@ -1114,7 +1114,7 @@ unsafe fn GdiPolyDraw(
                             (num_bzr_pts - 1) as usize,
                         );
                         num_pts += num_bzr_pts - 1;
-                        ExFreePoolWithTag(bzr_pts as *mut core::ffi::c_void, 0x525A4542u32);
+                        ExFreePoolWithTag(bzr_pts as *mut core::ffi::c_void, crate::bezier::TAG_BEZIER);
                         bzr_pts = core::ptr::null_mut();
                     }
                     i += 2;
@@ -1149,7 +1149,7 @@ unsafe fn GdiPolyDraw(
     }
 
     if !bzr_pts.is_null() {
-        ExFreePoolWithTag(bzr_pts as *mut core::ffi::c_void, 0x525A4542u32);
+        ExFreePoolWithTag(bzr_pts as *mut core::ffi::c_void, crate::bezier::TAG_BEZIER);
     }
 
     DC_UnlockDc(dc);

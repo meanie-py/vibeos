@@ -11,16 +11,29 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-11-29, evening)
+## RESUME HERE (2026-12-04, midday)
 
-**State:** everything is landed or in this branch's last merge. Landed this weekend:
-`3a084207574` (PARENT_PROCESS, ppid probe, never-expiring winref password), `5f0d58e21d3`
-(`winref install` refuses a busy host), `1cb50e1c7e8` (cdfs/fastfat DBCS macros), and
-`edaf6eb1256` (PARENT_PROCESS combined with HANDLE_LIST, the three Windows columns; batch 242,
-cold 3-arch gate `20261129-203144-LKSi8X` green). Nothing unlanded.
+**State:** landed: the artifact store's fixed costs (batches 245, 247), named-pipe attributes
+(batch 250). In this branch, submitted: `IsWow64Process2` / `ProcessMachineTypeInfo` and the
+adns `writev` fix, below.
 
-**winref is up again** (down 2026-11-22..29: the autologon password expired). The base was
-reinstalled on a quiet host; a reinstall at load ~25 came out broken. winref.md has the record.
+**Machine type** (kernel32 win8_misc.rs): `IsWow64Process2` (was a `-version=0xA00+` stub)
+and `GetProcessInformation(ProcessMachineTypeInfo)` (was ERROR_NOT_SUPPORTED), from
+ProcessWow64Information and RtlGetNativeSystemInformation. hostapps `w11mach`, built 64-bit
+and 32-bit, is byte-identical to `w11mach.win11.txt` in both, the WoW64 half included
+(winref `20261204-064913-EjREeb`; guest `20261204-121805-od4AUe`).
+
+**Named-pipe attributes** (npfs-rust fsctrl.rs `NpGetPipeAttribute`, strucsup.rs `NpCreateCcb`;
+kernel32 win7_misc.rs): each pipe instance records its creating process id and session, and
+`FSCTL_PIPE_GET_PIPE_ATTRIBUTE` answers "ServerProcessId"/"ServerSessionId" in every state.
+`GetNamedPipeServerProcessId` (was ERROR_NOT_SUPPORTED), `GetNamedPipeServerSessionId` and
+`GetNamedPipeClientSessionId` (were `-version=0x600+` stubs, which our NT5.2 kernel32 never
+exports) are real. hostapps `pipeattr` is byte-identical to `pipeattr.win11.txt` (winref
+`20261204-013638-cEKh44`; guest `20261204-035441-xbxRJD`).
+
+**Store:** the fixed costs are done. Registry-crate bodies are blocked on running build
+scripts and proc macros in the sandbox (a trust-model decision, immutable-build-artifacts.md
+"Still owed"). The user said no to that sandbox for now (2026-12-04), so it stays parked.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
 kernel32 checks bInheritHandles and stages `[parent, handles...]` on the creating thread
@@ -34,11 +47,22 @@ every `same=` (identity) value and every error code (hostapps `20261129-195501-g
 `open=` differs, where our and Windows' allocators reuse a value for an unrelated handle.
 `uilang.win11.txt` is upstream-sync's (its root cause is in their RESUME HERE).
 
-**Next, in order:**
-0. The amd64 in-page 0x1E (registry): an overnight soak gave 180/180 clean. If it is worth more,
-   soak with the hostapps payload, where it was seen.
-1. Registry open question: arm64 ZwAllocateVirtualMemory's thread order (benign).
-2. The cdfs/fastfat DBCS macro fixes (`1cb50e1c7e8`) are untested on a DBCS code page.
+**Current item: retire adns for a Rust resolver in dnsapi** (user decision 2026-12-04, via
+control-plane). Plan, clean-room record and its own RESUME HERE:
+[../dns-resolver-plan.md](../dns-resolver-plan.md). The parser, the policy and the difftest
+against shipped adns 1.0 are written and green in `~/vibeos-rust-staging/{dns-wire,
+dns-wire-difftest,dnsapi-resolver}`; the cutover into dnsapi is next.
+
+**Next, after it:**
+0. The amd64 in-page 0x1E (registry): closed as not reproducing. 180/180 overnight without a
+   payload, then 8/8 with hostapps, where it was seen (`20261204-065528-pRH1Z8`). Reopen only on
+   a new sighting.
+1. arm64 ZwAllocateVirtualMemory's thread order: re-measured 2026-12-04, now master's normal
+   order, 579 against the 570 floor (roadmap entry). Closed unless the floor is hit.
+2. The cdfs/fastfat DBCS macro fixes (`40fa51121f5`): the data imports are verified by
+   disassembly (roadmap entry); a run-time test needs a way to boot on OEMCP 932, which
+   payloads cannot set yet (owed: a payload hive `.inf`).
+3. Then modern-windows-compat-roadmap's "Still owed" list.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for
 control-plane's prune.

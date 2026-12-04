@@ -777,40 +777,151 @@ pub unsafe fn CEnumTfInputProcessorProfiles__new_in_0(__p: *mut CEnumTfInputProc
 pub unsafe fn CEnumTfInputProcessorProfiles__new_0() -> *mut CEnumTfInputProcessorProfiles { CEnumTfInputProcessorProfiles__new_in_0(cpp_alloc::<CEnumTfInputProcessorProfiles>()) }
 pub unsafe fn CEnumTfInputProcessorProfiles__delete(p: *mut CEnumTfInputProcessorProfiles) { if p.is_null() { return; } let sub = p as *mut CEnumTfInputProcessorProfiles; ((*((*sub).__base0.lpVtbl as *const CEnumTfInputProcessorProfiles__vtbl)).__delete)(sub); }
 
+// Grafted 2026-12-04 from a `port cppapp` render of this module's saved model (cpp_model now
+// records C++ interfaces declared in headers outside the module). The shipped file embedded
+// ITfLangBarMgr_P (cicutb.h, no IDL) with no vtable and laid a class-own `__vtbl` at offset
+// 0, so a CComPtr / QI caller AddRef'd through `__drop`. A full regen needs a fresh island
+// (two months of generator drift); until then this section is this file's one hand edit.
+/// `ITfLangBarMgr_P`: an interface the module declares in C++, laid out as WIDL would.
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ITfLangBarMgr_PVtbl {
+    pub QueryInterface: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT>,
+    pub AddRef: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P) -> ULONG>,
+    pub Release: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P) -> ULONG>,
+    pub AdviseEventSink: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, pSink: *mut ITfLangBarEventSink, hwnd: HWND, dwflags: DWORD, pdwCookie: *mut DWORD) -> HRESULT>,
+    pub UnAdviseEventSink: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, dwCookie: DWORD) -> HRESULT>,
+    pub GetThreadMarshalInterface: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, dwThreadId: DWORD, dwType: DWORD, riid: *const IID, ppunk: *mut *mut IUnknown) -> HRESULT>,
+    pub GetThreadLangBarItemMgr: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, dwThreadId: DWORD, pplbie: *mut *mut ITfLangBarItemMgr, pdwThreadid: *mut DWORD) -> HRESULT>,
+    pub GetInputProcessorProfiles: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, dwThreadId: DWORD, ppaip: *mut *mut ITfInputProcessorProfiles, pdwThreadid: *mut DWORD) -> HRESULT>,
+    pub RestoreLastFocus: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, dwThreadId: *mut DWORD, fPrev: BOOL) -> HRESULT>,
+    pub SetModalInput: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, pSink: *mut ITfLangBarEventSink, dwThreadId: DWORD, dwFlags: DWORD) -> HRESULT>,
+    pub ShowFloating: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, dwFlags: DWORD) -> HRESULT>,
+    pub GetShowFloatingStatus: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, pdwFlags: *mut DWORD) -> HRESULT>,
+    pub GetPrevShowFloatingStatus: Option<unsafe extern "system" fn(This: *mut ITfLangBarMgr_P, arg0: *mut DWORD) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct ITfLangBarMgr_P {
+    pub lpVtbl: *mut ITfLangBarMgr_PVtbl,
+}
+impl ITfLangBarMgr_P {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("ITfLangBarMgr_P::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("ITfLangBarMgr_P::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("ITfLangBarMgr_P::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn AdviseEventSink(&mut self, pSink: *mut ITfLangBarEventSink, hwnd: HWND, dwflags: DWORD, pdwCookie: *mut DWORD) -> HRESULT {
+        match (*self.lpVtbl).AdviseEventSink {
+            Some(f) => f(self, pSink, hwnd, dwflags, pdwCookie),
+            None => panic!("ITfLangBarMgr_P::AdviseEventSink: null vtable slot"),
+        }
+    }
+    pub unsafe fn UnAdviseEventSink(&mut self, dwCookie: DWORD) -> HRESULT {
+        match (*self.lpVtbl).UnAdviseEventSink {
+            Some(f) => f(self, dwCookie),
+            None => panic!("ITfLangBarMgr_P::UnAdviseEventSink: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetThreadMarshalInterface(&mut self, dwThreadId: DWORD, dwType: DWORD, riid: *const IID, ppunk: *mut *mut IUnknown) -> HRESULT {
+        match (*self.lpVtbl).GetThreadMarshalInterface {
+            Some(f) => f(self, dwThreadId, dwType, riid, ppunk),
+            None => panic!("ITfLangBarMgr_P::GetThreadMarshalInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetThreadLangBarItemMgr(&mut self, dwThreadId: DWORD, pplbie: *mut *mut ITfLangBarItemMgr, pdwThreadid: *mut DWORD) -> HRESULT {
+        match (*self.lpVtbl).GetThreadLangBarItemMgr {
+            Some(f) => f(self, dwThreadId, pplbie, pdwThreadid),
+            None => panic!("ITfLangBarMgr_P::GetThreadLangBarItemMgr: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetInputProcessorProfiles(&mut self, dwThreadId: DWORD, ppaip: *mut *mut ITfInputProcessorProfiles, pdwThreadid: *mut DWORD) -> HRESULT {
+        match (*self.lpVtbl).GetInputProcessorProfiles {
+            Some(f) => f(self, dwThreadId, ppaip, pdwThreadid),
+            None => panic!("ITfLangBarMgr_P::GetInputProcessorProfiles: null vtable slot"),
+        }
+    }
+    pub unsafe fn RestoreLastFocus(&mut self, dwThreadId: *mut DWORD, fPrev: BOOL) -> HRESULT {
+        match (*self.lpVtbl).RestoreLastFocus {
+            Some(f) => f(self, dwThreadId, fPrev),
+            None => panic!("ITfLangBarMgr_P::RestoreLastFocus: null vtable slot"),
+        }
+    }
+    pub unsafe fn SetModalInput(&mut self, pSink: *mut ITfLangBarEventSink, dwThreadId: DWORD, dwFlags: DWORD) -> HRESULT {
+        match (*self.lpVtbl).SetModalInput {
+            Some(f) => f(self, pSink, dwThreadId, dwFlags),
+            None => panic!("ITfLangBarMgr_P::SetModalInput: null vtable slot"),
+        }
+    }
+    pub unsafe fn ShowFloating(&mut self, dwFlags: DWORD) -> HRESULT {
+        match (*self.lpVtbl).ShowFloating {
+            Some(f) => f(self, dwFlags),
+            None => panic!("ITfLangBarMgr_P::ShowFloating: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetShowFloatingStatus(&mut self, pdwFlags: *mut DWORD) -> HRESULT {
+        match (*self.lpVtbl).GetShowFloatingStatus {
+            Some(f) => f(self, pdwFlags),
+            None => panic!("ITfLangBarMgr_P::GetShowFloatingStatus: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetPrevShowFloatingStatus(&mut self, arg0: *mut DWORD) -> HRESULT {
+        match (*self.lpVtbl).GetPrevShowFloatingStatus {
+            Some(f) => f(self, arg0),
+            None => panic!("ITfLangBarMgr_P::GetPrevShowFloatingStatus: null vtable slot"),
+        }
+    }
+}
+
 // ---- CLangBarMgr (base/ctf/msctf/langbarmgr.cpp)
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CLangBarMgr {
-    pub __vtbl: *const CLangBarMgr__vtbl,
     pub __base0: ITfLangBarMgr_P,
     pub m_cRefs: LONG,
 }
 
-#[repr(C)]
-pub struct CLangBarMgr__vtbl {
-    pub __delete: unsafe fn(*mut CLangBarMgr),
-    pub __drop: unsafe fn(*mut CLangBarMgr),
-}
-
-unsafe fn CLangBarMgr__vt_delete_own(p: *mut CLangBarMgr) { let d = (p as *mut CLangBarMgr); core::ptr::drop_in_place(d); cpp_free(d as *mut core::ffi::c_void); }
-unsafe fn CLangBarMgr__vt_drop_own(p: *mut CLangBarMgr) { core::ptr::drop_in_place((p as *mut CLangBarMgr)); }
-pub static CLangBarMgr__VTBL_own: CLangBarMgr__vtbl = CLangBarMgr__vtbl { __delete: CLangBarMgr__vt_delete_own, __drop: CLangBarMgr__vt_drop_own };
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_QueryInterface(This: *mut ITfLangBarMgr_P, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).QueryInterface(&*riid, ppvObject) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_AddRef(This: *mut ITfLangBarMgr_P) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).AddRef() }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_Release(This: *mut ITfLangBarMgr_P) -> ULONG { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).Release() }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_AdviseEventSink(This: *mut ITfLangBarMgr_P, pSink: *mut ITfLangBarEventSink, hwnd: HWND, dwflags: DWORD, pdwCookie: *mut DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).AdviseEventSink(pSink, hwnd, dwflags, pdwCookie) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_UnAdviseEventSink(This: *mut ITfLangBarMgr_P, dwCookie: DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).UnAdviseEventSink(dwCookie) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_GetThreadMarshalInterface(This: *mut ITfLangBarMgr_P, dwThreadId: DWORD, dwType: DWORD, riid: *const IID, ppunk: *mut *mut IUnknown) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).GetThreadMarshalInterface(dwThreadId, dwType, &*riid, ppunk) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_GetThreadLangBarItemMgr(This: *mut ITfLangBarMgr_P, dwThreadId: DWORD, pplbie: *mut *mut ITfLangBarItemMgr, pdwThreadid: *mut DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).GetThreadLangBarItemMgr(dwThreadId, pplbie, pdwThreadid) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_GetInputProcessorProfiles(This: *mut ITfLangBarMgr_P, dwThreadId: DWORD, ppaip: *mut *mut ITfInputProcessorProfiles, pdwThreadid: *mut DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).GetInputProcessorProfiles(dwThreadId, ppaip, pdwThreadid) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_RestoreLastFocus(This: *mut ITfLangBarMgr_P, dwThreadId: *mut DWORD, fPrev: BOOL) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).RestoreLastFocus(dwThreadId, fPrev) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_SetModalInput(This: *mut ITfLangBarMgr_P, pSink: *mut ITfLangBarEventSink, dwThreadId: DWORD, dwFlags: DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).SetModalInput(pSink, dwThreadId, dwFlags) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_ShowFloating(This: *mut ITfLangBarMgr_P, dwFlags: DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).ShowFloating(dwFlags) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_GetShowFloatingStatus(This: *mut ITfLangBarMgr_P, pdwFlags: *mut DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).GetShowFloatingStatus(pdwFlags) }
+unsafe extern "system" fn CLangBarMgr__ITfLangBarMgr_P_GetPrevShowFloatingStatus(This: *mut ITfLangBarMgr_P, arg0: *mut DWORD) -> HRESULT { (*((This as *mut u8).sub(core::mem::offset_of!(CLangBarMgr, __base0)) as *mut CLangBarMgr)).GetPrevShowFloatingStatus(arg0) }
+pub static CLangBarMgr__ITfLangBarMgr_P_VTBL: ITfLangBarMgr_PVtbl = ITfLangBarMgr_PVtbl { QueryInterface: Some(CLangBarMgr__ITfLangBarMgr_P_QueryInterface), AddRef: Some(CLangBarMgr__ITfLangBarMgr_P_AddRef), Release: Some(CLangBarMgr__ITfLangBarMgr_P_Release), AdviseEventSink: Some(CLangBarMgr__ITfLangBarMgr_P_AdviseEventSink), UnAdviseEventSink: Some(CLangBarMgr__ITfLangBarMgr_P_UnAdviseEventSink), GetThreadMarshalInterface: Some(CLangBarMgr__ITfLangBarMgr_P_GetThreadMarshalInterface), GetThreadLangBarItemMgr: Some(CLangBarMgr__ITfLangBarMgr_P_GetThreadLangBarItemMgr), GetInputProcessorProfiles: Some(CLangBarMgr__ITfLangBarMgr_P_GetInputProcessorProfiles), RestoreLastFocus: Some(CLangBarMgr__ITfLangBarMgr_P_RestoreLastFocus), SetModalInput: Some(CLangBarMgr__ITfLangBarMgr_P_SetModalInput), ShowFloating: Some(CLangBarMgr__ITfLangBarMgr_P_ShowFloating), GetShowFloatingStatus: Some(CLangBarMgr__ITfLangBarMgr_P_GetShowFloatingStatus), GetPrevShowFloatingStatus: Some(CLangBarMgr__ITfLangBarMgr_P_GetPrevShowFloatingStatus) };
 impl CLangBarMgr {
     /// Point every vtable this object contains at this class's tables: what a C++
     /// constructor does after its bases are built and before its members are.
     pub unsafe fn __init_vtables(&mut self) {
         let this: *mut Self = self;
-        (*this).__vtbl = &CLangBarMgr__VTBL_own as *const CLangBarMgr__vtbl as *const CLangBarMgr__vtbl;
+        (*this).__base0.lpVtbl = &CLangBarMgr__ITfLangBarMgr_P_VTBL as *const ITfLangBarMgr_PVtbl as *mut ITfLangBarMgr_PVtbl;
     }
 }
 
-impl core::ops::Deref for CLangBarMgr { type Target = ITfLangBarMgr_P; fn deref(&self) -> &ITfLangBarMgr_P { &self.__base0 } }
-impl core::ops::DerefMut for CLangBarMgr { fn deref_mut(&mut self) -> &mut ITfLangBarMgr_P { &mut self.__base0 } }
 pub unsafe fn CLangBarMgr__zeroed() -> CLangBarMgr { core::mem::zeroed() }
 pub unsafe fn CLangBarMgr__make_0() -> CLangBarMgr { let mut __obj = CLangBarMgr__zeroed(); __obj.__ctor_0(); __obj }
 pub unsafe fn CLangBarMgr__new_in_0(__p: *mut CLangBarMgr) -> *mut CLangBarMgr { if __p.is_null() { return __p; } (*__p).__ctor_0(); __p }
 pub unsafe fn CLangBarMgr__new_0() -> *mut CLangBarMgr { CLangBarMgr__new_in_0(cpp_alloc::<CLangBarMgr>()) }
-pub unsafe fn CLangBarMgr__delete(p: *mut CLangBarMgr) { if p.is_null() { return; } let sub = p as *mut CLangBarMgr; ((*((*sub).__vtbl as *const CLangBarMgr__vtbl)).__delete)(sub); }
+pub unsafe fn CLangBarMgr__delete(p: *mut CLangBarMgr) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
 // ---- MLNGINFO (base/ctf/msctf/mlng.h)
 #[derive(Clone, Copy)]
@@ -1256,8 +1367,6 @@ impl core::ops::Deref for ITfRangeAnchor { type Target = ITfRange; fn deref(&sel
 impl core::ops::DerefMut for ITfRangeAnchor { fn deref_mut(&mut self) -> &mut ITfRange { &mut self._base } }
 impl core::ops::Deref for ITfDisplayAttributeCollectionMgr { type Target = IUnknown; fn deref(&self) -> &IUnknown { &self._base } }
 impl core::ops::DerefMut for ITfDisplayAttributeCollectionMgr { fn deref_mut(&mut self) -> &mut IUnknown { &mut self._base } }
-impl core::ops::Deref for ITfLangBarMgr_P { type Target = ITfLangBarMgr; fn deref(&self) -> &ITfLangBarMgr { &self._base } }
-impl core::ops::DerefMut for ITfLangBarMgr_P { fn deref_mut(&mut self) -> &mut ITfLangBarMgr { &mut self._base } }
 impl core::ops::Deref for ITfLangBarEventSink_P { type Target = IUnknown; fn deref(&self) -> &IUnknown { &self._base } }
 impl core::ops::DerefMut for ITfLangBarEventSink_P { fn deref_mut(&mut self) -> &mut IUnknown { &mut self._base } }
 impl core::ops::Deref for INPUTCONTEXTDX { type Target = INPUTCONTEXT; fn deref(&self) -> &INPUTCONTEXT { &self._base } }

@@ -8,6 +8,9 @@ set(SOURCE_C_ORACLE
     ${wscript_folder}/main.c
     ${wscript_folder}/precomp.h
 )
+set(wscript_folder_C_ORACLE
+    ${REACTOS_SOURCE_DIR}/base/applications/cmdutils/wscript
+)
 add_executable(cscript_c EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} rsrc.rc)
 target_link_libraries(cscript_c uuid wine oldnames)
 set_module_type(cscript_c win32cui UNICODE)

@@ -51,7 +51,6 @@ def test_headers_build_invalidates_stamp_and_skips_full_lifecycle(tmp_path, monk
         raise AssertionError("full build operation reached")
 
     monkeypatch.setattr(build, "_build_supervised", forbidden)
-    monkeypatch.setattr(build, "_trim_own_target", forbidden)
     monkeypatch.setattr(build, "_scheduled_store_gc", forbidden)
     args = SimpleNamespace(arch="amd64", clean=False, headers_only=True)
     assert build.build(args, tmp_path) == 0

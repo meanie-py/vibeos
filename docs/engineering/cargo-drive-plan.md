@@ -290,9 +290,13 @@ extends it from the boot spine to every fully-Rust module.
        command cannot express); hidparse links two body crates; classpnp, framebuf
        and the kd transports link engine crates and C shims the twin recipe does not
        model; arm64input, sdhc and wpprecorder are not built on every arch, and the
-       generator models three; bootvid and hal are their own recipes. **Owed:**
-       bootvid's resource: its `.rc` is a `#cmakedefine` template configured into the
-       build dir, which `resource_from_rc` (a source-tree path) cannot replay.
+       generator models three; bootvid and hal are their own recipes. ~~Owed:
+       bootvid's resource~~ (done 2026-12-04): `bootvid.rc` was a `#cmakedefine`
+       template configured into the build dir. It is now plain source, and its three
+       strings are RC-only defines (cmake's `add_bootvid`; `Linker::rc` in the cell).
+       windres unescapes a `-D` value as a shell would, so a quote must arrive as `\"`.
+       lfbbvid's `.res` is byte-identical before and after on all three arches, and the
+       cell's equals cmake's command with bootvid's strings.
      - **What it costs on arm64:** keeping every section keeps the unreferenced
        `core` code lld collected, about 300 KB a module (kdcom's `.text` goes from
        268 bytes to 132 KB). cmake's arm64 links always carried it, which is why the
@@ -626,6 +630,87 @@ extends it from the boot spine to every fully-Rust module.
      (`wdmaud_drv_rust`) plus mmixer-rust's user-mode variant, a static library
      (`engine:crate:mmixer-rust:user:FALSE`). The body's name match missed it because the
      target is dotted. The match now also takes `<target with . as _>_rust`.
+   - **2026-12-04: the CRT five converted** (msvcrt-homebrew): msvcrt and ucrtbase
+     EQUIVALENT ×3; crtdll, msvcrt20 and msvcrt40 EQUIVALENT on i386, the only arch cmake
+     builds them for. The ratchet is **8**. Generator and reactos-link changes:
+     - `link_strict()` is a fact: `Linker::strict()` drops `--allow-multiple-definition` and
+       clang_rt builtins, as gcc.cmake's does.
+     - `link_msvcrt_rust_cohab` resolves to the custom body msvcrt's CMakeLists builds. Both
+       custom bodies were reshaped to the env-list form `_custom_body` reads (i386's
+       `+sse,+sse2` RUSTFLAGS become the cell's body rustflags).
+     - The import-thunk refusal (user32_vista) fires only for a bound export the body
+       archive DEFINES (llvm-nm). On i386, msvcrt's memmove and ucrtbase's 11 mem/str
+       exports are ntdll thunks the bodies do not define, so it refused a correct link.
+     - `spec2def(... NO_DBG)` is `Linker::spec2def_no_dbg()`. reactos-link always passed
+       `--dbg`, which exported ucrtbase's `-dbg` entries (`_CrtDbgReport`...) and failed the
+       strict link. Any other unmodelled spec2def flag is refused.
+     - Tools that read a CRT's cmake link (export_census, verify_ucrtbase_cohab,
+       ucrt_burndown) read the cell's `<dll>.d` depfile and OUT_DIR instead.
+   - **2026-12-04: the never-built five converted** (msvcrt-homebrew): setuplib,
+     setuplib_probe, audio_test, fdebug and skiplist_test, all EQUIVALENT ×3 (audio_test
+     byte-identical). The ratchet is **3**: kernel32_vista, installfreeldr and lfbbvid,
+     smp-bringup's.
+     - "Never built" meant only that nothing in `livecd` asks for them (`FOR bootcd`,
+       `EXCLUDE_FROM_ALL`, no CD placement). An explicit `ninja <target>` built every one
+       on every arch, with no source change, and that was the baseline.
+     - `add_cargo_module(... EXCLUDE_FROM_ALL)` is new, and its shims OBJECT library takes
+       the flag too. The generator used to drop setuplib_probe's flag silently, which would
+       have put an on-request probe into every build. With a CD placement it is a
+       configure error.
+     - A cell whose own C is still compiled beside its body (the probe, skiplist_test) is
+       no longer described as "all Rust".
+     - rustconv c_oracle reads a `cargo-cell --interface` library: the orphaned flipped-TU
+       comments ahead of `add_library(x INTERFACE)` are its source list. Before, it
+       regenerated setuplib's oracle without setuplib_static_c or setuplib_probe_c, and
+       linked setuplib_c against the Rust. Now all 78 oracles pass `--check`.
+     - **Commit the generated manifests with the cell.** A local build never reads
+       sdk/lib/rust/cells/*.jsonl or boot/media/*.json (it derives both from build.ninja), so
+       a conversion committed without them gated green. Both CRT commits went out that way.
+       `generated_manifests_fresh` (vibeos-lint, in `check`) now fails on it; the fix is
+       `tools/build-infra cell-manifest --write` and `media-manifest --write`.
+   - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
+     - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
+       Done 2026-12-04 (above).
+     - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
+       (smp-bringup-quest.md).
+     - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.
+       Done 2026-12-04 (above).
+       Nothing in this configuration builds them, so there is no cmake link to prove
+       against. User's decision, 2026-12-03: make them build first, then convert them.
+     - The store follow-ups went to research (research-win11.md). (The scan_self_recursive
+       arch column, listed as owed above, was already done: ca224a9dee4, 2026-11-29.) The de-brand went to rpi-bringup
+       (graviton-spike-plan.md).
+   - **2026-12-04: the boot-path three converted (smp-bringup), ratchet 13 -> 10.**
+     - kernel32_vista: EQUIVALENT ×3. Its two Rust archives are built by plain `cargo
+       build -p` commands in the PARENT CMakeLists (kernel32's). Such an archive in an
+       ancestor CMakeLists now maps to `engine:crate:<crate>::TRUE`, as a module's own
+       extra commands do. Its `add_delay_importlibs(ntdll_vista)` comes after the regular
+       import lib in cmake's link, so it is dead: lld resolves everything from the regular
+       lib and the PE has no delay-import directory. A delay lib linked after the same
+       DLL's regular one is now skipped instead of refused.
+     - installfreeldr: EQUIVALENT (byte-identical) on i386 and amd64. The refusal ("fat.c
+       found in no build dir") was two things. The target is EXCLUDE_FROM_ALL, so a normal
+       build never generated its bin2c sources: `ninja installfreeldr` first. And on arm64
+       it was never buildable: bootsect's `fat`/`fat32` exist only on i386/amd64, and
+       ninja saw a self-cycle. `install/` is now gated to those arches, like `bootsect/`.
+     - lfbbvid: EQUIVALENT ×3. `add_bootvid()`'s C branch had one caller left (bootvid
+       takes the RUST branch), so lfbbvid is written out at top level. Its build.ninja
+       edges were identical before and after on all 3 arches. The function now
+       FATAL_ERRORs on a non-RUST call. Its version resource was configure_file()'d from
+       bootvid.rc into the build tree, so the first cell compiled `build-amd64/.../
+       lfbbvid.rc` on EVERY arch. pe_equiv still passed, since the bytes are the same.
+       The smoke's provenance oracle caught it, through the amd64 paths in i386's
+       depfile. The resolved file is now committed as `lfbbvid.rc`, and cmake's link from
+       it is byte-identical to the old one ×3. The generator now refuses a build-tree
+       .rc. Generator bugs that surfaced on the way:
+       - When two `spec2def()` calls read the same .spec, the one naming the module's
+         output wins.
+       - The cell's quoted `MODULE_HEADER="framebuf/framebuf.h"` define needed two fixes.
+         The renderer now escapes `"`/`\` in build.rs literals. reactos-link's replay of
+         compile_commands.json now splits commands shell-style (`shell_words`), not on
+         whitespace, so the `\"` escapes are undone.
+     - Proof dirs: `~/vibeos-cargo-baselines/convert-1796361493` (kernel32_vista,
+       installfreeldr) and `convert-1796372116` (lfbbvid).
    - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
      weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
      batches 208-239 landed.
@@ -662,11 +747,7 @@ extends it from the boot spine to every fully-Rust module.
        - msvcrt, ucrtbase: a custom `cargo build` command that _custom_body doesn't read.
        - crtdll, msvcrt20, msvcrt40: `link_msvcrt_rust_cohab`, a --whole-archive of
          another crate's cmake-built archive.
-       - kernel32_vista: links Rust archives built in the parent CMakeLists
-         (KERNEL32_VISTA_RUST_LIB, KERNEL32_SHARED_RUST_LIB), not via rust_staticlib_variant.
-         It is on the boot path.
-       - installfreeldr (fat.c from no source dir); lfbbvid (a target made by a shared
-         function in a loop).
+       - ~~kernel32_vista, installfreeldr, lfbbvid~~ converted 2026-12-04 (entry above).
        - Not built in this configuration, so there is nothing to prove against: setuplib,
          setuplib_probe, audio_test, fdebug, skiplist_test.
      - **Done 2026-11-22:** the explorer-class audit (conformance, 5ad25d4ae81). Of 87
@@ -695,8 +776,8 @@ extends it from the boot spine to every fully-Rust module.
          all three arches at master d35bb200823 (UB 115 -> 0 after warnings-burndown's
          batch 212). Negative control: a probe static_mut_refs in store-only classpnp-rust
          was reported NEW after a genuine store hit.
-       - scan_self_recursive.txt is still hand-edited. `lint --update-baseline` needs an
-         arch column in that file first, or a per-arch update drops other arches' entries.
+       - ~~scan_self_recursive.txt is still hand-edited.~~ Done 2026-11-29 (ca224a9dee4): a
+         per-arch baseline owned by `lint --arch X --rules scan_self_recursive --update-baseline`.
        - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
          Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
          `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs

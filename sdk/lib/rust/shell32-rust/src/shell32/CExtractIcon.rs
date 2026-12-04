@@ -564,7 +564,12 @@ pub unsafe fn CExtractIcon_GetIconLocation_v1_body(this: *mut CExtractIcon, uFla
     return S_OK;
 }
 
-pub unsafe fn CExtractIcon_Extract_v1_body(this: *mut CExtractIcon, pszFile: LPCWSTR, nIconIndex: UINT, phiconLarge: *mut HICON, phiconSmall: *mut HICON, nIconSize: UINT) -> HRESULT { S_FALSE }
+/// Upstream 3e6033a613f: extract here, as Windows does; callers such as Java/Swing's file
+/// dialog call Extract() directly and draw a blank icon on a NULL handle. A failure still
+/// tells the caller (S_FALSE / E_FAIL) to load it from GetIconLocation itself.
+pub unsafe fn CExtractIcon_Extract_v1_body(_this: *mut CExtractIcon, pszFile: LPCWSTR, nIconIndex: UINT, phiconLarge: *mut HICON, phiconSmall: *mut HICON, nIconSize: UINT) -> HRESULT {
+    crate::shell32::iconcache::SHDefExtractIconW(pszFile, nIconIndex as i32, 0, phiconLarge, phiconSmall, nIconSize)
+}
 
 pub unsafe fn CExtractIcon_GetIconLocation_v2_body(this: *mut CExtractIcon, uFlags: UINT, szIconFile: LPSTR, cchMax: UINT, piIndex: *mut INT, pwFlags: *mut UINT) -> HRESULT {
     let mut szIconFileW: LPWSTR = core::ptr::null_mut();

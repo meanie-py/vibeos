@@ -31,3 +31,5 @@ add_cargo_module(msctf msctf-cargo msctf.dll
     DESTINATION reactos/system32
     DELAY_IMPORTS
     EXTRA_DEPENDS msctf_shims psdk reactos_idls uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

@@ -1619,6 +1619,17 @@ read every field past offset 0 from 8x its address (Wine's vartype test died in
 destination rect (16bpp only, so the 32bpp smoke never saw it). **Gated:
 `tools/scan_byteptr_stride.py`** — the tree holds no legitimate `*mut PBYTE` arithmetic.
 
+### `(**pp.offset(n))` for the C's `(*pp)[n]` indexes the out-parameter, not the array
+**Symptom:** a wild write through a stack slot next to the caller's local buffer pointer.
+win32k's `GDI_InternalBezier` hit BUGCHECK 0x1E on the first PolyBezier (gdi32_winetest
+`metafile`, amd64). **Cause:** the C appends to a growable buffer passed as `POINT **PtsOut`,
+via `(*PtsOut)[n]`. The Rust wrote `(**PtsOut.offset(n))`, which means `*PtsOut[n]`. Index 0 is
+the same element either way, so the first point is right and every later one is not.
+**Fix:** `(*(*pp).offset(n))`, or bind `let a = *pp;` once. **Not gated**, because the same
+spelling is CORRECT for an array of pointers (`list[i]->f`, `*argv[i]`): 125 of the tree's 126
+`(**X.offset(` sites are that. Only the C tells them apart, so audit by grepping the
+counterpart C for `(*X)[` (in Dec 2026 that matched only bezier).
+
 ### `(p as *mut u8).add(1)` for the C's `(PUCHAR)(p + 1)` steps one BYTE, not one struct
 The reverse error: the C steps past a whole header (`p + 1`, then casts) and the Rust casts
 first. usetup's cabinet reader took `(PUCHAR)(PCABHeader + 1)` as `+1` byte, read the folder
@@ -13883,6 +13894,43 @@ port of an upstream fix that missed half of it) — a livelock no smoke boot had
 an unexplained HANG_TIMEOUT. A new hot lock exercises the lock primitive's slow paths far more
 than boot ever did.
 
+**Second instance, where the C has no lock at all: the PnP event queue.** **Symptom:** arm64
+`-smp 2`, once (gate batch 214), BUGCHECK 0x19 BAD_POOL_HEADER P1=8 (POOL_HEADER_IS_ZERO), with
+P4, the "pool entry", a page-aligned address inside ntkrnlmp's own `.data`, as kmtest's
+IoDeviceProperty began. **Cause:** `IopPnpEventQueueHead` (plugplay.c, plugplay.rs) is a bare
+LIST_ENTRY. Four kernel inserters (`IopQueue*Event`; `IoSetDevicePropertyData` is one) use
+`InsertHeadList`, and umpnpmgr's `NtPlugPlayControl` uses `RemoveTailList` + `ExFreePool`. Let a
+remove of the last entry interleave with an insert, the inserter having read `head.Flink`
+first: `head.Flink` ends at the new entry and `head.Blink` at the head. The next remove takes
+the HEAD as an entry and frees `CONTAINING_RECORD(&IopPnpEventQueueHead)`. The free path's page
+walk starts at PAGE_ALIGN of it, a zero header inside a zero-filled static array. **How it
+was read:** P4 alone named nothing until the gate's exact kernel was rebuilt (lld is
+deterministic, so rebuild the commit the integrator says the gate built) and the page's
+neighbours listed (`llvm-nm -n` over [P4, P4+0x1000)). The queue head was in that page.
+**Fix:** a `KSPIN_LOCK` over every queue operation, with `ExFreePool` after the release. The
+reader that peeked `Blink` blind (and so handed user mode the head on an empty queue) peeks
+under the lock and waits again on a signalled empty wake. Never reproduced: it is fixed by
+reading, and the P1/P4 decoding above is what a recurrence must be checked against.
+**Sweep for more (2026-12-04): two upstream siblings found and fixed.** ks swenum's
+`IrpPendingList` is inserted by Create on the opener's thread and drained by the bus worker and
+PnP START/REMOVE; the C's bus lock guards the device list and is dropped before the drain.
+wdmaud's per-client `MixerEventList` is inserted by whichever client changed a control and
+drained by the owner's IOCTL. mmixer's `EventList` (open/close vs notify) is fixed too.
+A library that owns no lock takes it from its consumer: `MIXER_CONTEXT.AcquireLock`/`ReleaseLock`,
+gated on `SizeOfStruct` so an older consumer keeps working. The sweep method, which got 5/5 on the pre-fix plugplay.rs: for
+each `static mut` LIST_ENTRY, flag functions that name it and mutate a list with no lock
+primitive, propagating "a lock is held" up the crate's call graph. Exempt init/teardown, IoCsq
+callbacks and `KeSynchronizeExecution` routines (they run under a lock the graph cannot see),
+and win32k (the user lock). Do NOT exempt names containing "Initialize": that silenced the
+5th PnP inserter, whose callers are PiInitializeDevNode/PiControlInitializeDevice. The
+static-head form now GATES this class: `scan_unlocked_static_list` (`vibeos-cli check`,
+baselined, `// nolint: unlocked-list (why)`). Heads inside device extensions are where the
+misses live: the static-only pass found the PnP queue but not either sibling, and that form is
+a report, not a gate. A stressor that "should" crash the unlocked build may not. kmtest
+IoPnpEventStorm made ~2.8M unlocked inserts with no crash. A race that is real by reading can
+still be too narrow to hit on purpose, so a null negative control is a fact to record, not a
+fix to drop.
+
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom:** at `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
 spawned; desktop boots at `-smp 4` passed. Serial stopped mid-line. `hang-cpustate.txt`: one CPU
@@ -16856,6 +16904,32 @@ that is actually broken does DIFFERENT work: more iterations, a new error, a
 different stopping point. Two greps settle which, and skipping them cost this lane
 two wrong diagnoses in a row — first "contention" asserted with no control, then a
 "master regressed it" theory that the thread count refuted immediately.
+
+### A cell link fails `release/<bin>.d: No such file or directory` though cargo succeeded
+
+**Symptom.** A `Cargo-linking` edge fails in `build-infra retarget-depfile` with
+`<shard>/<triple>/release/<bin>.d: No such file or directory`. Cargo printed no error, and
+the `cmake -E copy` of `<bin>.exe` just before it worked. Rustc's own
+`deps/<bin>-<hash>.d` is there. Re-running the edge passes. Seen on i386 (swenum,
+ftp) 2026-12-03, one sibling arch finishing a couple of minutes before.
+
+**Cause.** Cargo exits 0 and still uplifts the binary, but silently DELETES the uplifted
+`release/<bin>.d`, whenever any unit in the bin's closure has an unreadable
+`.fingerprint/<unit>/dep-*` at the end of the build (cargo's `output_depinfo`: "dep-info
+generation failed, so delete output file"). Something removed a live unit under the running
+cargo. Here it was the post-build trim of the arch that finished first. It plans over the
+whole worktree. It judged "superseded" a unit that differed from a newer one only in `deps`:
+a `cell-link` shard serves many cells, each `cargo build -p <cell>` resolves features on
+its own, and so one package legitimately has several live hashes there. Cargo never rewrites
+a fresh unit, so the variant of a cell not rebuilt for a day also looked 24 h idle.
+
+**Fix.** `trim.rs` keeps any superseded candidate that a surviving unit still names in its
+fingerprint `deps`, transitively and across profiles. `deps[i][3]`, as little-endian hex,
+is the dependency's `<kind>-<name>` hash file. `apply` also takes each profile's
+`.cargo-lock` without blocking, and skips a profile that a build holds. The general rule:
+**never delete from a cargo target dir without holding its `.cargo-lock`**. A cross-target
+cargo holds both `release/.cargo-lock` and `<triple>/release/.cargo-lock`. Kill switches:
+`VIBEOS_TRIM=0`, or the host `maintenance-disabled` stamp.
 
 ### "It only fails under host load" — name the mechanism with `vibeos-cli stress`
 

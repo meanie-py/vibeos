@@ -541,12 +541,13 @@ fn run() -> Result<u8> {
             if o.mode != "--write" && o.mode != "--check" {
                 return Err("choose --write or --check".into());
             }
+            let mut unjudged = Vec::new();
             let plan = match command.as_str() {
                 "cell-manifest" => b::cell_manifest::write_plan(&root, &arches)?,
                 "media-manifest" if o.mode == "--write" => {
                     b::media_manifest::write_plan_with_options(&root, &arches, o.allow_drop)?
                 }
-                "media-manifest" => b::media_manifest::check_plan(&root, &arches)?,
+                "media-manifest" => b::media_manifest::check_plan(&root, &arches, &mut unjudged)?,
                 _ => b::sdk_recipe::write_plan(&root, &arches)?
                     .into_iter()
                     .map(|r| (r.path, r.text))
@@ -568,7 +569,10 @@ fn run() -> Result<u8> {
                         stale = true
                     }
                 }
-                return Ok(u8::from(stale));
+                for line in &unjudged {
+                    eprintln!("{line}");
+                }
+                return Ok(if !unjudged.is_empty() { 2 } else { u8::from(stale) });
             }
         }
         _ => return Err(Error::new(format!("unknown build command {command}"))),

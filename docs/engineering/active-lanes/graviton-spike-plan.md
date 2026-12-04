@@ -1,5 +1,14 @@
 # Lane: graviton-spike — our ARM64 on real ARM64
 
+> **Picked up 2026-12-03 (control-plane, user-approved): de-brand the desktop.** Work it when
+> the lane has space. The spec is `docs/product/vibeos-roadmap.md`, Tier 1, "De-brand the
+> desktop":
+> - replace the Start button's ReactOS logo with 💫 (explorer `IDB_START`, `res/bmp/143.bmp`);
+> - change the desktop's version text to "VibeOS v0.0.1";
+> - sweep for every other user-visible "ReactOS" on the boot-to-desktop path, including winver
+>   and shell32's About box;
+> - smoke ×3 must stay green. Look at the screenshots.
+
 > **RESUME HERE (2026-11-22, fleet parked until next weekend).** This worktree carries the
 > Chrome-on-vibeos work (amd64, `--payload chrome`, Chrome staged via `VIBEOS_CHROME_DIR`;
 > build the media with `VIBEOS_PAYLOAD=chrome` too or the smoke refuses it; boot it WITH the

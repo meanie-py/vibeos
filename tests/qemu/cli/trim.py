@@ -88,6 +88,7 @@ class TrimPlan:
     dead_targets: int = 0
     retired_dirs: int = 0
     idle_caches: int = 0
+    kept_units: int = 0  # superseded twins kept because a live unit links them
 
     @property
     def total(self) -> int:
@@ -102,6 +103,7 @@ def _plan(value: dict) -> TrimPlan:
         dead_targets=value["dead_targets"],
         retired_dirs=value["retired_dirs"],
         idle_caches=value.get("idle_caches", 0),
+        kept_units=value.get("kept_units", 0),
     )
 
 
@@ -145,4 +147,6 @@ def apply(worktree: Path, plan: TrimPlan) -> tuple[int, int]:
     result = native.call("trim_apply", {"root": str(worktree), "plan": plan_json})
     for line in result["failures"]:
         print(f"  FAILED {line}")
+    for profile in result.get("busy", []):
+        print(f"  SKIPPED {profile}: a cargo build holds it")
     return int(result["freed"]), len(result["failures"])

@@ -569,12 +569,54 @@ def render_classes(
         if short(cls.qualified) in h.module_ifaces:
             continue
         out.append(_render_class(cls, h, model, cls.name in island_structs and _plain(cls)))
+    out += _simple_map_equal_impls("\n".join(out), frozenset(h.by_short))
     if any(c.method("GetWndClassInfo") for c in model.classes.values() if not c.external):
         out.append(_START_WINDOW_PROC)
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
     return "\n".join(out) + "\n"
+
+
+def _generic_args(text: str, i: int) -> tuple[list[str], int]:
+    """The top-level comma-separated arguments of the `<...>` whose `<` is just before `i`,
+    and the index past its `>`."""
+    args, depth, start = [], 1, i
+    while i < len(text) and depth:
+        c = text[i]
+        if c in "<([":
+            depth += 1
+        elif c in ">)]":
+            depth -= 1
+        if (depth == 1 and c == ",") or depth == 0:
+            args.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    return args, i
+
+
+def _simple_map_equal_impls(rendered: str, own: frozenset[str]) -> list[str]:
+    """ATL's third `CSimpleMap` parameter, `TEqual`, is a class of static `IsEqualKey` /
+    `IsEqualValue` that `FindKey` calls; atl_rust spells it as the `CSimpleMapEqual` trait. A
+    module class used there (shlwapi's `CPropMapEqual`, whose CompareNoCase makes property
+    names case-insensitive) gets the impl here, forwarding to its translated static. Without
+    it the field does not compile; with `operator==` instead, `Read("Mode")` after
+    `Write("mode")` would miss."""
+    out, seen = [], set()
+    for m in re.finditer(r"\bCSimpleMap\s*<", rendered):
+        args, _ = _generic_args(rendered, m.end())
+        if len(args) != 3 or args[2] not in own or (args[0], args[2]) in seen:
+            continue
+        key, eq = args[0], args[2]
+        seen.add((key, eq))
+        out.append(
+            f"impl atl_rust::CSimpleMapEqual<{key}> for {eq} {{\n"
+            f"    fn IsEqualKey(k1: &{key}, k2: &{key}) -> bool {{\n"
+            f"        unsafe {{ {eq}::IsEqualKey(k1, k2) }}\n"
+            "    }\n"
+            "}\n"
+        )
+    return out
 
 
 # atl_rust's own spellings of ATL types, re-exported by every C++ crate's prelude.
@@ -748,15 +790,25 @@ def _render_class(
         f"{derive}#[repr({repr_})]",
         f"pub {kw} {n} {{",
     ]
-    if h.has_own_vtbl(cls):
+    order = _base_layout_order(cls, h)
+    own_vtbl = h.has_own_vtbl(cls)
+    # C++ gives such a class no vptr of its own: its virtual destructor is a slot in the
+    # PRIMARY base's table, so the object still starts with that interface's vptr. Ours is a
+    # Rust-side table and must not take offset 0 from it: `CComPtr<CMemPropertyBag>`
+    # AddRefs and Releases through slots 1 and 2 of whatever pointer is at offset 0, and with
+    # `__vtbl` there it called `__drop` on a fresh bag and then read past the table.
+    com_first = _starts_with_com_vptr(cls, h, order)
+    if own_vtbl and not com_first:
         lines.append(f"    pub __vtbl: *const {n}__vtbl,")
-    for i in _base_layout_order(cls, h):
+    for i in order:
         b = cls.bases[i]
         bn = short(b.name)
         if bn in h.by_short:
             lines.append(f"    pub __base{i}: {bn},")
         else:
             lines.append(f"    pub __base{i}: {_external_base(b.name, model)},")
+    if own_vtbl and com_first:
+        lines.append(f"    pub __vtbl: *const {n}__vtbl,")
     if atl_template(cls) == "CPropertyPageImpl":
         # The base's `PROPSHEETPAGE m_psp`, kept where the derived class can write it (acppage
         # sets its title in its constructor); filled by `__psp_init` before the body runs.
@@ -1424,6 +1476,20 @@ def _render_msg_map(cls: ClassModel, h: Hierarchy) -> list[str]:
 
 def _template_name(name: str) -> str:
     return name.split("<")[0].split("::")[-1].strip()
+
+
+def _starts_with_com_vptr(cls: ClassModel, h: Hierarchy, order: list[int] | None = None) -> bool:
+    """The first base laid out is a COM interface, or a module class that itself starts with
+    one (ntobjshex's CNtObjectFolder : CCommonFolder<..> : IShellFolder2): offset 0 is then
+    an interface vptr, which `CComPtr<cls>` and every `(IFoo *)obj` cast rely on."""
+    order = _base_layout_order(cls, h) if order is None else order
+    if not order:
+        return False
+    first = order[0]
+    if first in {i for i, _ in h.com_bases(cls)}:
+        return True
+    base = h.by_short.get(short(cls.bases[first].name))
+    return base is not None and _starts_with_com_vptr(base, h)
 
 
 def _base_layout_order(cls: ClassModel, h: Hierarchy) -> list[int]:
@@ -2660,8 +2726,9 @@ pub unsafe fn cpp_delete<T>(p: *mut T) {
 /// which is an optimization barrier that has uncloaked ABI bugs before).
 macro_rules! ATLASSERT { ($($t:tt)*) => {}; }
 pub(crate) use ATLASSERT;
-/// atltrace.h's ATLTRACE: debug output, compiled out in a release ReactOS build. No-op macro.
-macro_rules! ATLTRACE { ($($t:tt)*) => {}; }
+/// atltrace.h's ATLTRACE: debug output, compiled out in a release ReactOS build. Its arguments
+/// still type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error.
+macro_rules! ATLTRACE { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }
 pub(crate) use ATLTRACE;
 /// A pure virtual reached at runtime: the C++ runtime's `_purecall` terminates the process.
 pub fn cpp_pure_virtual_call(what: &str) -> ! { panic!("pure virtual call: {}", what) }
@@ -3548,6 +3615,42 @@ def publish_header_statics(rust: str) -> str:
     return re.sub(
         r'^(?:pub\(crate\) )?((?:unsafe )?(?:extern "[\w-]+" )?fn )', r"pub \1", rust, flags=re.M
     )
+
+
+_FROM_RAW_NEW = re.compile(
+    r"\bCComPtr(\s*(?:::\s*<[^<>]*>)?\s*::\s*)from_raw(\s*\(\s*\w+__new_\d+\s*\()"
+)
+
+
+def c_linkage_statics(rust: str, model: ModuleModel) -> str:
+    """`#[no_mangle]` on each global the C++ defines inside `extern "C" { .. }`.
+
+    The worker translates a file-scope global as a plain `pub static mut`, which rustc
+    mangles: propbag.cpp's `extern "C" CRITICAL_SECTION g_csBagCacheLock;` is initialized
+    by shlwapi_main.c, and the flipped shlwapi.dll failed to link with it undefined. The
+    linkage is a fact of the AST, so it is restored here rather than asked of the model."""
+    for g in model.globals:
+        if not g.c_linkage:
+            continue
+        rust = re.sub(
+            rf"^(?<!#\[no_mangle\]\n)(?:pub\s+)?static\s+mut\s+{re.escape(g.name)}\b",
+            f"#[no_mangle]\npub static mut {g.name}",
+            rust,
+            flags=re.M,
+        )
+    return rust
+
+
+def ccomptr_new_addrefs(rust: str) -> str:
+    """`CComPtr<T> p(new T(..))` AddRefs: ATL's `CComPtr(T* lp)` calls `lp->AddRef()`, and so
+    does `p = new T`. A worker that spells it `CComPtr::from_raw(T__new_N(..))` (atl_rust's
+    adopt-without-AddRef, i.e. `Attach`) drops that reference, and with the usual
+    `m_cRefs(0)` constructor the object is freed while still in use: shlwapi's five
+    property-bag factories all came back that way, each returning an object its own
+    `pBag` drop had already released (QueryInterface 0->1, drop 1->0). No C++ spelling hands a
+    FRESH `new` to a CComPtr without the AddRef (`Attach` is lowered as `.Attach(..)`), so
+    this is rewritten, not flagged."""
+    return _FROM_RAW_NEW.sub(r"CComPtr\1from_addref\2", rust)
 
 
 def drop_global_qualifier(rust: str) -> str:

@@ -189,10 +189,6 @@ def build(args, repo):
     )
 
 
-def _trim_own_target(repo):
-    _mechanism(None, repo, "trim")
-
-
 def _failure_over_moved_tree(run, repo, start_tree):
     _mechanism(run, repo, "failure_moved", tree=start_tree)
 

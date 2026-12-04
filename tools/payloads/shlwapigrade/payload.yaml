@@ -1,0 +1,30 @@
+# shlwapi's whole grade in one sweep: Wine's shlwapi suite (shlwapiwinetest's list) PLUS
+# ReactOS's own shlwapi apitests (modules/rostests/apitests/shlwapi). Wine's suite never
+# reaches shlwapi's C++ tail -- property bags, policy, query sources, autocomplete are ReactOS
+# code -- and the apitests test exactly those (SHPropertyBag, QuerySourceCreateFromKey,
+# IsQSForward, ...). Before/after: `shlwapigradec` runs the same list against the pre-flip C;
+# diff the [APITEST:...] lines of the two runs.
+name: shlwapigrade
+description: Wine shlwapi suite + ReactOS shlwapi apitests under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --apitests --winetests shlwapi && bash tools/payloads/shlwapigrade/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/shlwapigrade/grade-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/shlwapigrade/grade-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/shlwapigrade/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/shlwapi/shlwapi_winetest.exe
+    dest: bin/shlwapi_winetest.exe
+  - src: build-{arch}/modules/rostests/apitests/shlwapi/shlwapi_apitest.exe
+    dest: bin/shlwapi_apitest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

@@ -6908,6 +6908,7 @@ pub type PMIXER_OPEN_KEY = ::core::option::Option<
 pub type PMIXER_ALLOC_EVENT_DATA =
     ::core::option::Option<unsafe extern "C" fn(ExtraBytes: ULONG) -> PVOID>;
 pub type PMIXER_FREE_EVENT_DATA = ::core::option::Option<unsafe extern "C" fn(EventData: PVOID)>;
+pub type PMIXER_LOCK = ::core::option::Option<unsafe extern "C" fn()>;
 pub type PIN_CREATE_CALLBACK = ::core::option::Option<
     unsafe extern "C" fn(
         Context: PVOID,
@@ -6935,6 +6936,8 @@ pub struct MIXER_CONTEXT {
     pub CloseKey: PMIXER_CLOSEKEY,
     pub AllocEventData: PMIXER_ALLOC_EVENT_DATA,
     pub FreeEventData: PMIXER_FREE_EVENT_DATA,
+    pub AcquireLock: PMIXER_LOCK,
+    pub ReleaseLock: PMIXER_LOCK,
 }
 pub type PMIXER_CONTEXT = *mut MIXER_CONTEXT;
 #[repr(C)]

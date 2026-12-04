@@ -147,6 +147,8 @@ pub struct HIDCLASS_FDO_EXTENSION {
     pub Capabilities: DEVICE_CAPABILITIES,
     pub HidDescriptor: HID_DESCRIPTOR,
     pub ReportDescriptor: *mut UCHAR,
+    /// largest input report of any collection (upstream aab77ebc158)
+    pub MaxReportLength: ULONG,
     pub DeviceRelations: PDEVICE_RELATIONS,
 }
 pub type PHIDCLASS_FDO_EXTENSION = *mut HIDCLASS_FDO_EXTENSION;
@@ -159,9 +161,22 @@ pub struct HIDCLASS_PDO_DEVICE_EXTENSION {
     pub Common: HIDCLASS_COMMON_DEVICE_EXTENSION,
     pub Capabilities: DEVICE_CAPABILITIES,
     pub CollectionNumber: ULONG,
+    /// PDO index, 0-based: the instance id (upstream 5b5e4bda967)
+    pub InstanceID: ULONG,
+    /// keyboard or mouse: kbdclass/mouclass own it, so no raw open and no HID interface
+    /// (upstream 60596996795)
+    pub IsKeyboardOrMouse: BOOLEAN,
     pub DeviceInterface: UNICODE_STRING,
     pub FDODeviceObject: PDEVICE_OBJECT,
     pub FDODeviceExtension: PHIDCLASS_FDO_EXTENSION,
+    /// opening counters (upstream 6712c70f34d), guarded by OpenLock
+    pub OpenCount: ULONG,
+    pub OpenReadCount: ULONG,
+    pub OpenWriteCount: ULONG,
+    pub BlockOpenCount: ULONG,
+    pub BlockReadCount: ULONG,
+    pub BlockWriteCount: ULONG,
+    pub OpenLock: KSPIN_LOCK,
 }
 pub type PHIDCLASS_PDO_DEVICE_EXTENSION = *mut HIDCLASS_PDO_DEVICE_EXTENSION;
 
@@ -176,6 +191,9 @@ pub struct HIDCLASS_FILEOP_CONTEXT {
     pub IrpCompletedListHead: LIST_ENTRY,
     pub StopInProgress: BOOLEAN,
     pub IrpReadComplete: KEVENT,
+    /// the open's access rights (upstream 6712c70f34d)
+    pub DesiredAccess: ULONG,
+    pub ShareAccess: ULONG,
 }
 pub type PHIDCLASS_FILEOP_CONTEXT = *mut HIDCLASS_FILEOP_CONTEXT;
 
@@ -185,6 +203,8 @@ pub type PHIDCLASS_FILEOP_CONTEXT = *mut HIDCLASS_FILEOP_CONTEXT;
 #[repr(C)]
 pub struct HIDCLASS_IRP_CONTEXT {
     pub OriginalIrp: PIRP,
+    /// the device numbers its reports, so each read starts with the id byte
+    pub HasReportID: BOOLEAN,
     pub FileOp: PHIDCLASS_FILEOP_CONTEXT,
     pub InputReportBuffer: PVOID,
     pub InputReportBufferLength: ULONG,

@@ -1549,6 +1549,25 @@ unsafe extern "C" fn LsaApLogonUserEx2_Network(
     (*LogonPwdData).IsNetwork = (TRUE) as i32;
     (*LogonPwdData).LogonInfo = LogonInfo;
     (*LogonPwdData).ComputerName = ComputerName;
+
+    // MSV1_0_CLEARTEXT_PASSWORD_ALLOWED: the case-sensitive response IS the password, in
+    // UTF-16 (advapi32's LOGON32_LOGON_NETWORK sends it so, upstream 462307282ba). The C
+    // has no path for this and leaves PlainPwd NULL, which MsvpCheckPassword then
+    // dereferences: an lsass access violation on every network logon to a normal account.
+    // Challenge-response verification is still unimplemented, so without the flag there
+    // is no plain password and only a password-less account can pass.
+    // PlainPwd must stay valid through the caller's second SamValidateUser too, so it points
+    // into the submit buffer itself: a STRING is laid out as a UNICODE_STRING.
+    const _: () = assert!(core::mem::size_of::<STRING>() == core::mem::size_of::<UNICODE_STRING>());
+    (*LogonPwdData).PlainPwd = core::ptr::null_mut();
+    if ((*LogonInfo).ParameterControl & MSV1_0_CLEARTEXT_PASSWORD_ALLOWED) != 0 {
+        if (*LogonInfo).CaseSensitiveChallengeResponse.Length % 2 != 0 {
+            return STATUS_INVALID_PARAMETER;
+        }
+        (*LogonPwdData).PlainPwd =
+            core::ptr::addr_of_mut!((*LogonInfo).CaseSensitiveChallengeResponse) as PUNICODE_STRING;
+    }
+
     Status = SamValidateUser(
         Network,
         core::ptr::addr_of_mut!((*LogonInfo).UserName),

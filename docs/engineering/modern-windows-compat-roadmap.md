@@ -228,7 +228,7 @@ none of them existing code: apps 271 -> 251 missing functions, 671 -> 541 import
 (-19%).
 - kernel32 (`client/vista_ex.rs`): the `ProcThreadAttributeList` trio (Wine's layout;
   `CreateProcess` accepts `EXTENDED_STARTUPINFO_PRESENT`, applies `HANDLE_LIST` since
-  2026-11-22, and still ignores `PARENT_PROCESS`, which is owed), `CreateEventEx`/`CreateMutexEx`/
+  2026-11-22 and `PARENT_PROCESS` since 2026-11-29, graded against Windows 11), `CreateEventEx`/`CreateMutexEx`/
   `CreateWaitableTimerEx` A and W, `Get`/`SetThreadErrorMode` (through
   `RtlSetThreadErrorMode`: the TEB holds the RTL_SEM encoding, 0x10/0x20/0x40, not the
   SEM_ values), `RaiseFailFastException`, and `GetLogicalProcessorInformationEx`
@@ -282,8 +282,10 @@ missing functions, 541 -> 356 import sites (-34%).
 - kernel32: `QueryThreadCycleTime`/`QueryProcessCycleTime` (CPU time in 100 ns units, not
   cycles), `GetTimeZoneInformationForYear`, `GetDynamicTimeZoneInformation`,
   `GetProcessGroupAffinity`, `GetNumaNodeProcessorMaskEx`, `CallbackMayRunLong`,
-  `WerGet/SetFlags`, and `GetNamedPipeServerProcessId`, which fails with
-  ERROR_NOT_SUPPORTED because npfs has no `FSCTL_PIPE_GET_PIPE_ATTRIBUTE` (owed).
+  `WerGet/SetFlags`, and `GetNamedPipeServerProcessId`. Since 2026-12-04 that one and
+  `GetNamedPipe{Server,Client}SessionId` are real: npfs records each instance's creating
+  process and session and answers `FSCTL_PIPE_GET_PIPE_ATTRIBUTE` by Windows 11's rules
+  (hostapps `pipeattr`, matched line for line against `pipeattr.win11.txt`).
 - Every structure the agents laid out by hand (`MIB_IF_ROW2`, the `DISPLAYCONFIG_*` set,
   `POINTER_INFO`) carries compile-time size/offset asserts measured from the SDK headers.
 
@@ -551,9 +553,10 @@ runs it.
   `AllocateAdapterChannelEx`, `MapTransferEx`, `FlushAdapterBuffersEx`, `FreeAdapterObject`,
   ...), which every slot of both HALs' tables leaves NULL; until then accepting v3 would hand
   KMDF null calls. No in-tree KMDF driver uses DMA; the risk is third-party ones.
-- **Bodies that answer honestly but not fully:** `GetNamedPipeServerProcessId` (npfs has
-  no attribute FSCTL); `GetProcessInformation(ProcessMachineTypeInfo)` (no
-  NtQuerySystemInformationEx); Get/SetRestrictedErrorInfo stay E_NOTIMPL as in Wine.
+- **Bodies that answer honestly but not fully:** Get/SetRestrictedErrorInfo stay E_NOTIMPL as in
+  Wine. (`GetProcessInformation(ProcessMachineTypeInfo)` and `IsWow64Process2` are DONE
+  2026-12-04 without NtQuerySystemInformationEx, from ProcessWow64Information and the native
+  processor; hostapps `w11mach` matches Windows 11 natively and under WoW64.)
 - **Then the version flip to 10.0** (Windows 11 is 10.0 too, build 22000+): report it,
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the
   Windows 10 `supportedOS`; `RtlGetVersion` is never lied to), and audit the ~88 sources

@@ -597,7 +597,38 @@ fn fail_preflight(
 }
 pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut c = Context::new(root, a, host)?;
-    let options = a.get("args").unwrap_or(a);
+    let mut options = a.get("args").unwrap_or(a);
+    let liked;
+    if !text(options, "like").is_empty() {
+        match crate::smoke_like::resolve(root, options, &c.env)? {
+            Ok(l) => {
+                c.stage(
+                    "like",
+                    "warn",
+                    format!("booting like {}", l.run.display()),
+                    json!(l.lines),
+                )?;
+                liked = l.options;
+                options = &liked;
+            }
+            Err((class, detail, salient)) => {
+                return fail_preflight(&mut c, &class, "like", detail, json!(salient))
+            }
+        }
+    }
+    // What this boot looks like to the guest and which media it reads, for `smoke --like`.
+    let media = crate::smoke_like::media_path(root, text(options, "arch"), &c.env);
+    let media = if text(options, "media").is_empty() {
+        media
+    } else {
+        let m = PathBuf::from(text(options, "media"));
+        let m = if m.is_absolute() { m } else { root.join(m) };
+        fs::canonicalize(&m).unwrap_or(m)
+    };
+    c.update(json!({"extra":{"invocation":{
+        "args": crate::smoke_like::record(options),
+        "media": crate::smoke_like::identity(&media),
+    }}}))?;
     let raw_arch = text(options, "arch");
     let arch = base_arch(raw_arch);
     let boot_arch = vm_arch(raw_arch)?;
@@ -699,7 +730,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         && c.env
             .get(vibeos_build::arm64_media::ENV)
             .map(|v| v.trim())
-            .is_some_and(|v| !v.is_empty() && !vibeos_build::arm64_media::is_default(v.trim_end_matches('/')));
+            .is_some_and(|v| {
+                !v.is_empty() && !vibeos_build::arm64_media::is_default(v.trim_end_matches('/'))
+            });
     if flag(options, "ladder")
         && text(options, "payload").trim().is_empty()
         && !flag(options, "doom")
@@ -1206,9 +1239,53 @@ pub fn boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     boot_evidence(&mut c, &[r])?;
     c.finish()
 }
+/// Can `payloads` run on `arch` at all? The refusal `payload_stage` would record on every
+/// boot, asked once up front so a soak never spends hours banking the same refusal.
+pub fn payload_refusal(root: &Path, payloads: &str, arch: &str) -> Result<Option<String>> {
+    let base = arch.split('-').next().unwrap_or(arch);
+    Ok(payload_plan(root, payloads, base, Some(&vm_arch(arch)?), "")?.refusal)
+}
+
+/// One farm boot that runs a payload suite: smoke's own `payload_stage` (the suite boots its
+/// VM), driven over the farm worker's run, returned in `smoke_one_boot`'s result shape so the
+/// farm corpus and farm-report classify a payload failure exactly as smoke classifies it.
+fn payload_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let arch = text(a, "arch").to_owned();
+    let payloads = text(a, "payload").to_owned();
+    if payloads.is_empty() {
+        return Err("smoke_payload_boot needs a payload".into());
+    }
+    let base = arch.split('-').next().unwrap_or(&arch).to_owned();
+    let mut c = Context::new(root, a, host)?;
+    // test_payload.py's --arch is the VM arch (amd64-uefi), never the bare build arch.
+    let boot_arch = vm_arch(&arch)?;
+    payload_stage(&mut c, &base, &payloads, 0, 1, "", Some(&boot_arch))?;
+    let state = c.state()?;
+    let stage = state["stages"]
+        .as_array()
+        .and_then(|v| v.iter().rev().find(|s| s["name"] == "payload"))
+        .cloned()
+        .ok_or("payload_stage recorded no payload stage")?;
+    let ok = stage["status"] == "ok";
+    let classification = match text(&state, "classification") {
+        "" if !ok => "PAYLOAD_FAIL".to_owned(),
+        c => c.to_owned(),
+    };
+    let mut salient = vec![json!(text(&stage, "detail"))];
+    salient.extend(stage["salient"].as_array().cloned().unwrap_or_default());
+    Ok(json!({
+        "ok": ok,
+        "outcome": if ok { "payload_ok" } else { "payload_fail" },
+        "classification": if ok { String::new() } else { classification },
+        "payload": payloads,
+        "salient": salient,
+    }))
+}
+
 pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Value> {
     let a = args(request);
     Ok(match text(request, "op") {
+        "smoke_payload_boot" => payload_boot(root, a, host)?,
         "smoke_run" => smoke(root, a, host)?,
         "smoke_boot" => boot(root, a, host)?,
         "smoke_run_guest_reached_desktop" => json!(guest_reached_desktop(

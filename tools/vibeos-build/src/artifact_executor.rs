@@ -633,12 +633,21 @@ pub fn normalize(snapshot: &Path, projection: &Value, destination: &Path) -> Res
             ),
         ]);
         let mut deps = Vec::new();
-        if let Some(dependencies) = raw.get("dependencies") {
+        // Target-gated dependencies are locked like any other (Cargo locks every platform's).
+        let gated = match raw.get("target") {
+            Some(t) => obj(t, "target tables")?
+                .values()
+                .filter_map(|spec| spec.get("dependencies"))
+                .collect(),
+            None => vec![],
+        };
+        for dependencies in raw.get("dependencies").into_iter().chain(gated) {
             for (k, v) in obj(dependencies, "dependencies")? {
                 deps.push(v.get("package").unwrap_or(&json!(k)).clone());
             }
         }
         deps.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+        deps.dedup();
         if !deps.is_empty() {
             lock_lines.push(format!(
                 "dependencies = {}",
@@ -2017,11 +2026,12 @@ mod tests {
     fn normalized_graph_preserves_features_dev_exclusion_and_nested_packages() {
         let temp = tempfile::tempdir().unwrap();
         let snap = temp.path().join("snapshot");
-        for key in ["body", "dep", "inactive"] {
+        for key in ["body", "dep", "gated", "inactive"] {
             let mut manifest =
                 format!("[package]\nname=\"{key}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n");
             if key == "body" {
-                manifest.push_str("[dependencies]\ndep={path=\"../dep\",default-features=false,features=[\"base\"]}\ninactive={path=\"../inactive\",optional=true}\n[dev-dependencies]\nmissing-dev={path=\"../missing-dev\"}\n[features]\ndefault=[\"enabled\"]\nenabled=[\"dep/extra\"]\n");
+                // A target-gated dependency must reach the projected lock, or `--locked` fails.
+                manifest.push_str("[dependencies]\ndep={path=\"../dep\",default-features=false,features=[\"base\"]}\ninactive={path=\"../inactive\",optional=true}\n[target.'cfg(windows)'.dependencies]\ngated={path=\"../gated\"}\n[dev-dependencies]\nmissing-dev={path=\"../missing-dev\"}\n[features]\ndefault=[\"enabled\"]\nenabled=[\"dep/extra\"]\n");
             } else {
                 manifest.push_str("[features]\nbase=[]\nextra=[]\ndefault=[\"extra\"]\n");
             }
@@ -2037,10 +2047,11 @@ mod tests {
         write(&snap, &format!("{WORKSPACE}/Cargo.toml"), "[workspace]\n");
         let body = format!("{WORKSPACE}/body");
         let dep = format!("{WORKSPACE}/dep");
-        let projection = json!({"descriptor":{"request":{"package":body,"profile":"release"},"profiles":{"opt-level":1,"panic":"abort","package":{"dep":{"codegen-units":17}}},"packages":{body.clone():{},dep.clone():{}}}});
+        let gated = format!("{WORKSPACE}/gated");
+        let projection = json!({"descriptor":{"request":{"package":body,"profile":"release"},"profiles":{"opt-level":1,"panic":"abort","package":{"dep":{"codegen-units":17}}},"packages":{body.clone():{},dep.clone():{},gated.clone():{}}}});
         let out = temp.path().join("projection");
         let result = normalize(&snap, &projection, &out).unwrap();
-        assert_eq!(result["active_packages"], json!([body, dep]));
+        assert_eq!(result["active_packages"], json!([body, dep, gated]));
         assert!(
             !fs::read_to_string(out.join(WORKSPACE).join("body/Cargo.toml"))
                 .unwrap()
