@@ -3462,6 +3462,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
   (2026-09-24, corrected 2026-09-25).
 
+  **2026-12-04: ntdll_apitest is OUT of the cluster, and it does not wedge on today's
+  master.** Run alone with the quarantine ignored it BUGCHECKed 0x1E, deterministically, at
+  NtCreateThread (KeContextToTrapFrame trusted a user context's selectors and EFLAGS NT),
+  then NtQueryInformationProcess (OutputBounce passed a NULL user buffer straight through)
+  and NtSystemInformation (SSI_* handlers loaded the caller's buffer outside any fault
+  protection). All three fixed in dd01ab6eecb; ntdll now reaches `done` (140 subtests) and
+  is released from the quarantine on a full sweep (675 subtests). msvcrt, cmd and kernel32
+  remain quarantined and untested this way: that is the next step (conformance quest).
+
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
   with the quarantine disarmed refuted it**, and the refutation was one command away the
