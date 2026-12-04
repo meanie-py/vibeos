@@ -487,14 +487,12 @@ pub unsafe extern "system" fn IntDesktopObjectParse(
 
     Status = IntAssignDesktopSecurityOnParse(WinStaObject, Desktop, AccessState);
     if !NT_SUCCESS(Status) {
-        diag_print(b"[W32K-DIAG] desktop parse: assign security 0x%x\n\0".as_ptr(), Status);
         ObDereferenceObject(Desktop as *mut core::ffi::c_void);
         return Status;
     }
 
     Status = UserInitializeDesktop(Desktop, RemainingName, WinStaObject);
     if !NT_SUCCESS(Status) {
-        diag_print(b"[W32K-DIAG] desktop parse: UserInitializeDesktop 0x%x\n\0".as_ptr(), Status);
         ObDereferenceObject(Desktop as *mut core::ffi::c_void);
         return Status;
     }
@@ -561,7 +559,6 @@ pub unsafe extern "system" fn IntDesktopObjectOpen(
     UserEnterExclusive();
     Ret = IntMapDesktopView((*OpenParameters).Object as PDESKTOP);
     UserLeave();
-    if Ret < 0 { diag_print(b"[W32K-DIAG] desktop open: IntMapDesktopView 0x%x\n\0".as_ptr(), Ret); }
     Ret
 }
 #[cfg(target_arch = "x86")]
@@ -2849,7 +2846,6 @@ unsafe fn IntCreateDesktop_impl(
             core::ptr::addr_of_mut!(hDesk) as PHANDLE,
         );
         if !NT_SUCCESS(Status) {
-            diag_print(b"[W32K-DIAG] IntCreateDesktop: ObOpenObjectByName %wZ access 0x%x mode %d -> 0x%x\n\0".as_ptr(), (*ObjectAttributes).ObjectName, dwDesiredAccess, AccessMode as i32, Status);
             break 'quit;
         }
 
@@ -3668,6 +3664,3 @@ pub unsafe extern "system" fn NtUserSetThreadDesktop(hDesktop: HDESK) -> BOOL {
 
     ret
 }
-
-// TEMP DIAG (sandbox quest, step 11): where CreateDesktop in the services' station is refused.
-extern "C" { #[link_name = "DbgPrint"] fn diag_print(fmt: *const u8, ...) -> u32; }
