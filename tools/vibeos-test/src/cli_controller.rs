@@ -171,22 +171,9 @@ impl Host for Bindings<'_> {
                 Ok(created["dir"].clone())
             }
             "host_quiet" => {
-                // What a `farm --polite` worker checks before each boot: a land in flight,
-                // or any boot permit held by someone else.
+                // What a `farm --polite` worker checks before each boot (farm::quiet_reason).
                 let env: Environment = std::env::vars().collect();
-                let dir = crate::cli_front::hostlock_dir(&env);
-                let leases = crate::cli_front::boot_leases(&env)?;
-                Ok(json!({
-                    "land_holder": crate::cli_front::land_holder(&dir),
-                    "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
-                }))
-            }
-            "payload_stamp" => {
-                // Which payloads this tree's build-<arch> media carries (Python's
-                // `payload_compile.read_stamp`, already a native operation).
-                let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
-                let dir = self.repo.join(format!("build-{arch}"));
-                Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
+                crate::farm::host_quiet_facts(self.repo, &env)
             }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
                 &a["record"]
