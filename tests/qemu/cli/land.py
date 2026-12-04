@@ -749,6 +749,33 @@ def _difftest_preflight(repo: Path, run: Run, args) -> None:
     )
 
 
+def _rerere_lines(text: str) -> list[str]:
+    """git's own announcements that it REPLAYED a recorded conflict resolution."""
+    return [
+        ln.strip()
+        for ln in text.splitlines()
+        if ("Resolved '" in ln or "Staged '" in ln) and "using previous resolution" in ln
+    ]
+
+
+def _note_rerere(run: Run, text: str) -> None:
+    """The rerere cache is shared by every worktree, so a resolution recorded in one
+    replays silently in all of them -- including one that failed a test (the integrator's
+    wrong-order NATIVE entry, 2026-12-04). Never let an auto-applied resolution be quiet:
+    name each file in a ⚠ stage, so it reaches summary.json and the printed summary."""
+    lines = _rerere_lines(text)
+    if lines:
+        run.add(
+            Stage(
+                "merge-rerere",
+                status="warn",
+                detail=f"{len(lines)} conflict(s) resolved from the shared rerere cache; "
+                "check each against this merge (git rerere diff)",
+                salient=lines,
+            )
+        )
+
+
 def _merge_master(repo: Path, run: Run) -> str:
     """Merge origin/master into HEAD (no-op when already contained). Returns the new HEAD.
     A conflicting merge is aborted and reported — resolving it is the lane's call, not
@@ -764,6 +791,7 @@ def _merge_master(repo: Path, run: Run) -> str:
         text=True,
         timeout=900,
     )
+    _note_rerere(run, (cp.stdout or "") + (cp.stderr or ""))
     if cp.returncode != 0:
         conflicts = _git(repo, "diff", "--name-only", "--diff-filter=U", check=False)
         subprocess.run(["git", "merge", "--abort"], cwd=str(repo), capture_output=True, text=True)

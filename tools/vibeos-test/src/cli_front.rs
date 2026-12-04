@@ -31,6 +31,11 @@ pub const NATIVE: &[&str] = &[
     "conformance",
     "check-tooling",
     "flake-report",
+    "farm",
+    "fex-cache",
+    // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
+    // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
+    "land",
 ];
 
 /// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
@@ -261,7 +266,7 @@ fn host_status(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) 
 
 /// Python's `tempfile.gettempdir()`: the first of TMPDIR, TEMP, TMP, /tmp, /var/tmp,
 /// /usr/tmp that is a writable directory, else the working directory.
-fn temp_dir(env: &Environment) -> PathBuf {
+pub(crate) fn temp_dir(env: &Environment) -> PathBuf {
     let named = ["TMPDIR", "TEMP", "TMP"]
         .iter()
         .filter_map(|k| env.get(*k).map(PathBuf::from));
@@ -372,6 +377,105 @@ fn integration_batch(repo: &Path) -> Result<Option<String>> {
 /// `land-status --tip <sha>`: where did THIS commit get to? Answers about one commit,
 /// never "did this lane land anything recently": a lane that sent a newer sha has landed
 /// something without landing the one it is asking about.
+/// The grouping `land` names a change by: a top-level file or dir as itself, anything
+/// deeper by its first two components (`tools/vibeos-lint`, `docs/engineering`).
+fn land_top(path: &str) -> String {
+    if path.matches('/').count() < 2 {
+        path.split('/').next().unwrap_or(path).to_owned()
+    } else {
+        path.split('/').take(2).collect::<Vec<_>>().join("/")
+    }
+}
+
+/// `vibeos-cli land` without `--direct`: print the merge request for this lane's tip and
+/// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
+/// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
+/// before the commit printed it is how a request names the wrong tree).
+fn land(repo: &Path, args: &Value) -> Result<u8> {
+    if args["direct"] == true {
+        // The integrator's landing stays on the Python door; the wrapper only routes a
+        // command line without a literal --direct here, so an abbreviation got through.
+        println!(
+            "LAND_REFUSED: --direct (or an abbreviation of it) is the integrator's landing and \
+             runs on the Python door; spell it `--direct`"
+        );
+        return Ok(2);
+    }
+    let refuse = |why: String| -> Result<u8> {
+        println!("LAND_REFUSED: {why}");
+        Ok(2)
+    };
+    let branch = git(repo, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+    if !branch.ok {
+        return refuse("git rev-parse --abbrev-ref HEAD failed".into());
+    }
+    if branch.stdout == "HEAD" {
+        return refuse("detached HEAD — check out the lane branch you want to land".into());
+    }
+    let dirty = git(repo, &["status", "--porcelain", "--untracked-files=no"])?;
+    if !dirty.ok {
+        return refuse("git status --porcelain --untracked-files=no failed".into());
+    }
+    if !dirty.stdout.is_empty() {
+        return refuse(format!(
+            "{} uncommitted change(s) — commit (or `git stash push -m ...`) first; the gate \
+             stamp must hash the exact content being pushed, so a dirty tree can never mint one",
+            dirty.stdout.lines().count()
+        ));
+    }
+    let head = git(repo, &["rev-parse", "HEAD"])?;
+    if !head.ok {
+        return refuse("git rev-parse HEAD failed".into());
+    }
+    let head = head.stdout;
+    git(repo, &["fetch", "origin"])?;
+    if git(
+        repo,
+        &["merge-base", "--is-ancestor", &head, "origin/master"],
+    )?
+    .ok
+    {
+        println!(
+            "  nothing to land: {} is already on origin/master.",
+            &head[..head.len().min(12)]
+        );
+        return Ok(0);
+    }
+    let subjects = git(repo, &["log", "--format=%s", "origin/master..HEAD"])?.stdout;
+    let subjects: Vec<&str> = subjects.lines().collect();
+    let paths = git(repo, &["diff", "--name-only", "origin/master...HEAD"])?.stdout;
+    let tops: std::collections::BTreeSet<String> = paths.lines().map(land_top).collect();
+    let tops: Vec<&String> = tops.iter().collect();
+    let mut what = subjects
+        .first()
+        .map_or("(no commits ahead of origin/master)".to_owned(), |s| {
+            (*s).to_owned()
+        });
+    if subjects.len() > 1 {
+        what += &format!(" (+{} more commit(s))", subjects.len() - 1);
+    }
+    let mut touches = tops
+        .iter()
+        .take(6)
+        .map(|s| s.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if tops.len() > 6 {
+        touches += ", ...";
+    }
+    if touches.is_empty() {
+        touches = "nothing".into();
+    }
+    println!(
+        "Lanes do not land themselves: the integration session merges, gates and pushes\n\
+         (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
+         the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.",
+        branch.stdout
+    );
+    Ok(2)
+}
+
 fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
     let resolved = git(
         repo,
@@ -1216,6 +1320,21 @@ fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli farm`: the flake-farm soak on the native controller host.
+fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    crate::cli_controller::run_controller(
+        repo,
+        "farm_run",
+        args,
+        env,
+        "farm",
+        "all",
+        json!({"farm_dir": farm, "corpus": farm.join("corpus.jsonl"), "env": env}),
+    )
+}
+
 /// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
 /// the base arch (`amd64-bios` -> `amd64`), as the run dir and ledger name it.
 fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
@@ -1515,12 +1634,16 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     match cmd {
         "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
         "flake-report" => flake_report(repo, &env, args),
+        "fex-cache" => crate::fex_cache::fex_cache(repo, &env, args),
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
         "ps" => ps(&env, args),
         "kill" => kill(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
+        "farm" => farm(repo, &env, args),
+        "gate" => crate::cli_gate::gate(repo, &env, args),
+        "land" => land(repo, args),
         "conformance" => conformance(repo, &env, args),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(

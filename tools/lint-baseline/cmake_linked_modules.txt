@@ -1,3 +1,0 @@
-installfreeldr: linked by cmake, not a cargo cell
-kernel32_vista: linked by cmake, not a cargo cell
-lfbbvid: linked by cmake, not a cargo cell

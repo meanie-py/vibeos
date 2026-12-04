@@ -8025,10 +8025,11 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             /* COPYDATASTRUCT { ULONG_PTR dwData; DWORD cbData; PVOID lpData; } is 12 bytes
              * on the guest and 24 on the host; win32k sizes the copy from the host struct
              * and then copies cbData bytes from lpData, a guest address that is valid as
-             * is in this process. Both ULONG_PTR and the pointer ZERO-extend: the generated
-             * WowCbUp_tagCOPYDATASTRUCT sign-extends them, which turns a large-address-aware
-             * guest's buffer at or above 2 GiB into a kernel-half address. taskmgr.exe lost
-             * a WM_COPYDATA every refresh (every 2 s) to the failure below. */
+             * is in this process. Both ULONG_PTR and the pointer ZERO-extend: sign-extending
+             * them turns a large-address-aware guest's buffer at or above 2 GiB into a
+             * kernel-half address. taskmgr.exe lost a WM_COPYDATA every refresh (every 2 s)
+             * to the failure below. The generated WowCbUp_tagCOPYDATASTRUCT zero-extends too
+             * since 2026-12-04 (`widens_signed` in tools/vibeos-codegen marshal). */
             let g = lp32 as ULONG_PTR as *const u32;
             let h = core::ptr::addr_of_mut!(Payload64) as *mut u8;
             core::ptr::write_bytes(h, 0, 24);

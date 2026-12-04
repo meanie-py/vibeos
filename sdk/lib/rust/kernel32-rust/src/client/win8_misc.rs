@@ -350,6 +350,107 @@ pub unsafe extern "system" fn SetProcessInformation(
     }
 }
 
+// PROCESS_INFORMATION_CLASS ProcessMachineTypeInfo, and PROCESS_MACHINE_INFORMATION's
+// MACHINE_ATTRIBUTES bits (UserEnabled, KernelEnabled, Wow64Container).
+const PROCESS_MACHINE_TYPE_INFO: u32 = 9;
+const MACHINE_USER_ENABLED: u32 = 1;
+const MACHINE_KERNEL_ENABLED: u32 = 2;
+const MACHINE_WOW64_CONTAINER: u32 = 4;
+const ERROR_BAD_LENGTH_: u32 = 24;
+const IMAGE_FILE_MACHINE_UNKNOWN_: u16 = 0;
+const IMAGE_FILE_MACHINE_I386_: u16 = 0x014c;
+const IMAGE_FILE_MACHINE_AMD64_: u16 = 0x8664;
+const IMAGE_FILE_MACHINE_ARM64_: u16 = 0xAA64;
+
+/// The machine the OS runs natively, whatever this kernel32 was built for: a WoW64 guest's
+/// kernel32 asks the native side (RtlGetNativeSystemInformation), as GetNativeSystemInfo does.
+unsafe fn native_machine() -> Result<u16, NTSTATUS> {
+    let mut info: SYSTEM_PROCESSOR_INFORMATION = core::mem::zeroed();
+    let status = RtlGetNativeSystemInformation(
+        SystemProcessorInformation,
+        &mut info as *mut _ as PVOID,
+        core::mem::size_of::<SYSTEM_PROCESSOR_INFORMATION>() as ULONG,
+        core::ptr::null_mut(),
+    );
+    if !NT_SUCCESS(status) {
+        return Err(status);
+    }
+    Ok(match info.ProcessorArchitecture {
+        9 => IMAGE_FILE_MACHINE_AMD64_,  // PROCESSOR_ARCHITECTURE_AMD64
+        12 => IMAGE_FILE_MACHINE_ARM64_, // PROCESSOR_ARCHITECTURE_ARM64
+        _ => IMAGE_FILE_MACHINE_I386_,   // PROCESSOR_ARCHITECTURE_INTEL
+    })
+}
+
+/// The process's WoW64 guest machine, or None for a native process. Windows answers
+/// through NtQuerySystemInformationEx(SystemSupportedProcessorArchitectures), which we do
+/// not have; ProcessWow64Information gives the same split, under the same access
+/// (PROCESS_QUERY_LIMITED_INFORMATION). Our only WoW64 guest is i386 (amd64's WoW64 and
+/// arm64's FEX x86 plugin), so a WoW64 process is I386.
+unsafe fn wow64_machine(process: HANDLE) -> Result<Option<u16>, NTSTATUS> {
+    let mut peb32: ULONG_PTR = 0;
+    let status = NtQueryInformationProcess(
+        process,
+        ProcessWow64Information,
+        &mut peb32 as *mut _ as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+        core::ptr::null_mut(),
+    );
+    if !NT_SUCCESS(status) {
+        return Err(status);
+    }
+    Ok((peb32 != 0).then_some(IMAGE_FILE_MACHINE_I386_))
+}
+
+/// GetProcessInformation(ProcessMachineTypeInfo), by Windows 11's contract (hostapps
+/// `w11mach.win11.txt`): exactly sizeof(PROCESS_MACHINE_INFORMATION) or ERROR_BAD_LENGTH;
+/// a native process reports its machine as UserEnabled | KernelEnabled, a WoW64 one as
+/// UserEnabled | Wow64Container. Res0 is written as 0 (Windows leaves it unwritten on some
+/// paths, so no caller can depend on it).
+unsafe fn machine_type_info(process: HANDLE, info: LPVOID, size: DWORD) -> BOOL {
+    if size != 8 {
+        SetLastError(ERROR_BAD_LENGTH_);
+        return FALSE;
+    }
+    let native = match native_machine() {
+        Ok(m) => m,
+        Err(status) => return set_ntstatus(status),
+    };
+    let (machine, attributes) = match wow64_machine(process) {
+        Ok(Some(guest)) => (guest, MACHINE_USER_ENABLED | MACHINE_WOW64_CONTAINER),
+        Ok(None) => (native, MACHINE_USER_ENABLED | MACHINE_KERNEL_ENABLED),
+        Err(status) => return set_ntstatus(status),
+    };
+    let out = info as *mut u8;
+    (out as *mut u16).write_unaligned(machine);
+    (out.add(2) as *mut u16).write_unaligned(0);
+    (out.add(4) as *mut u32).write_unaligned(attributes);
+    TRUE
+}
+
+/// IsWow64Process2 (Windows 10 1709+): the WoW64 guest machine, IMAGE_FILE_MACHINE_UNKNOWN
+/// for a native process, and optionally the native machine. Graded against Windows 11 in
+/// hostapps `w11mach.win11.txt`.
+#[no_mangle]
+pub unsafe extern "system" fn IsWow64Process2(
+    hProcess: HANDLE,
+    pProcessMachine: *mut USHORT,
+    pNativeMachine: *mut USHORT,
+) -> BOOL {
+    let guest = match wow64_machine(hProcess) {
+        Ok(g) => g,
+        Err(status) => return set_ntstatus(status),
+    };
+    if !pNativeMachine.is_null() {
+        match native_machine() {
+            Ok(m) => *pNativeMachine = m,
+            Err(status) => return set_ntstatus(status),
+        }
+    }
+    *pProcessMachine = guest.unwrap_or(IMAGE_FILE_MACHINE_UNKNOWN_);
+    TRUE
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn GetProcessInformation(
     hProcess: HANDLE,
@@ -365,8 +466,9 @@ pub unsafe extern "system" fn GetProcessInformation(
             ProcessInformationSize,
             core::ptr::null_mut(),
         )),
-        // ProcessMachineTypeInfo (Wine: NtQuerySystemInformationEx
-        // SystemSupportedProcessorArchitectures) is not available in our kernel.
+        None if ProcessInformationClass as u32 == PROCESS_MACHINE_TYPE_INFO => {
+            machine_type_info(hProcess, ProcessInformation, ProcessInformationSize)
+        }
         None => {
             unmapped_class_error(ProcessInformationClass as u32, ProcessInformationClassMax as u32);
             FALSE

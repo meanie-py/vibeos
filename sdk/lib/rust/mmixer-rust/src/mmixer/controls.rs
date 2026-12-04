@@ -2673,11 +2673,13 @@ pub unsafe extern "C" fn MMixerAddEvent(
     (*EventNotification).MixerEventContext = MixerEventContext;
     (*EventNotification).MixerEventRoutine = MixerEventRoutine;
 
-    /* store event */
+    /* store event, under the EventList lock (see mmixer_event_lock) */
+    crate::mmixer::sup::mmixer_event_lock(MixerContext, true);
     InsertTailList(
         &raw mut (*MixerInfo).EventList,
         &raw mut (*EventNotification).Entry,
     );
+    crate::mmixer::sup::mmixer_event_lock(MixerContext, false);
     return MM_STATUS_SUCCESS;
 }
 #[no_mangle]
@@ -2690,7 +2692,8 @@ pub unsafe extern "C" fn MMixerRemoveEvent(
     let mut EventList: PLIST_ENTRY = core::ptr::null_mut();
     let mut NotificationEntry: PEVENT_NOTIFICATION_ENTRY = core::ptr::null_mut();
 
-    /* Lookup through mixers */
+    /* Lookup through mixers, under the EventList lock (see mmixer_event_lock) */
+    crate::mmixer::sup::mmixer_event_lock(MixerContext, true);
     EventList = (*MixerInfo).EventList.Flink;
     while EventList != core::ptr::addr_of_mut!((*MixerInfo).EventList) {
         NotificationEntry = CONTAINING_RECORD!(EventList, EVENT_NOTIFICATION_ENTRY, Entry);
@@ -2714,5 +2717,6 @@ pub unsafe extern "C" fn MMixerRemoveEvent(
             (*MixerContext).Free.unwrap_unchecked()(NotificationEntry as PVOID);
         }
     }
+    crate::mmixer::sup::mmixer_event_lock(MixerContext, false);
     return MM_STATUS_SUCCESS;
 }

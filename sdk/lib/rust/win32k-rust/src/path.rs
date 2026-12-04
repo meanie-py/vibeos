@@ -36,7 +36,7 @@ unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) {
 
 // GDI pool tags (multichar C literal big-endian -> little-endian bytes in memory).
 const TAG_PATH: u32 = u32::from_le_bytes(*b"Gh07");   // '70hG'
-const TAG_BEZIER: u32 = u32::from_le_bytes(*b"BEZR"); // 'RZEB'
+use crate::bezier::TAG_BEZIER;
 
 // PATH object macros (path.h) over GDIOBJ_* primitives.
 #[inline(always)]

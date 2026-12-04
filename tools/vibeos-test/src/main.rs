@@ -303,6 +303,9 @@ fn run() -> Result<u8> {
                     &args.collect::<Vec<_>>(),
                 ));
             }
+            "batch" => {
+                return Ok(vibeos_test::batch::main(&root, &args.collect::<Vec<_>>())?);
+            }
             "cli-command-worker" => {
                 return Ok(vibeos_build::cli_artifacts::worker(
                     &args.collect::<Vec<_>>(),

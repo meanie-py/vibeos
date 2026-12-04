@@ -90,25 +90,33 @@ target_link_options(wowx64fex PRIVATE
   -Wl,--file-alignment=4096,/mllvm:-align-loops=1
   -nostdlib -nostartfiles -nodefaultlibs -lc++ -lc++abi -lunwind)
 
-# fexcachegen64.exe: FEX's FEXOfflineCompiler, built a second time for x86-64 guests by
-# defining VIBEOS_X64_GUEST, which the tool's own VIBEOS PATCH reads: 64-bit mode and the Wow64 host type
-# this layer runs with. It turns the code maps the CPU layer writes into code caches the
-# layer can load, so a system DLL's blocks are compiled once rather than in every process
+# fexcachegen64.exe / fexcachegen32.exe: FEX's FEXOfflineCompiler, built again for each guest.
+# fexcachegen64 defines VIBEOS_X64_GUEST, which the tool's own VIBEOS PATCH reads: 64-bit mode and
+# the Wow64 host type this layer runs with; fexcachegen32 is the x86 guest's (libwow64fex). Each
+# turns the code maps its CPU layer writes into code caches the layer can load, so a system
+# DLL's blocks are compiled once rather than in every process
 # (docs/engineering/wow64-x64-guest-design.md, item 7). An ordinary exe on the mingw CRT,
-# linked as FEX links its own copy (build-fex-arm64/build.ninja), without the DLL's private CRT.
-add_executable(fexcachegen64 ${FEX_SRC}/Source/Tools/FEXOfflineCompiler/Main.cpp)
-target_compile_definitions(fexcachegen64 PRIVATE
-  VIBEOS_X64_GUEST=1
+# linked as FEX links its own copy (build-fex-arm64/build.ninja), without the DLL's private CRT
+# (FEX's own FEXOfflineCompiler.exe imports the UCRT api sets instead).
+foreach(GEN fexcachegen64 fexcachegen32)
+if(GEN STREQUAL "fexcachegen64")
+  set(GUEST_DEFS VIBEOS_X64_GUEST=1)
+else()
+  set(GUEST_DEFS "")
+endif()
+add_executable(${GEN} ${FEX_SRC}/Source/Tools/FEXOfflineCompiler/Main.cpp)
+target_compile_definitions(${GEN} PRIVATE
+  ${GUEST_DEFS}
   ARCHITECTURE_arm64=1
   FEXCORE_HAS_PRESERVE_ALL_ATTR=0 FEXCORE_PRESERVE_ALL_ATTR=
   FEX_HAS_PRESERVE_ALL_ATTR=0 FEX_PRESERVE_ALL_ATTR=
   GLOBAL_DATA_DIRECTORY="/usr/local/share/fex-emu/")
-target_compile_options(fexcachegen64 PRIVATE -march=armv8-a -fno-strict-aliasing -Wall
+target_compile_options(${GEN} PRIVATE -march=armv8-a -fno-strict-aliasing -Wall
   -Wno-deprecated-enum-enum-conversion)
-target_include_directories(fexcachegen64 PRIVATE
+target_include_directories(${GEN} PRIVATE
   ${FEX_SRC}/Source/Tools/FEXOfflineCompiler
   $<TARGET_PROPERTY:wowx64fex,INCLUDE_DIRECTORIES>)
-target_link_libraries(fexcachegen64 PRIVATE
+target_link_libraries(${GEN} PRIVATE
   -Wl,--start-group
   ${FEX_BUILD}/Source/Common/libCommon.a
   ${FEX_BUILD}/Source/Tools/CommonTools/libCommonTools.a
@@ -126,6 +134,7 @@ target_link_libraries(fexcachegen64 PRIVATE
   ${FEX_BUILD}/External/SoftFloat-3e/libsoftfloat_3e.a
   -lsynchronization
   -Wl,--end-group)
-target_link_options(fexcachegen64 PRIVATE
+target_link_options(${GEN} PRIVATE
   -static -static-libgcc -static-libstdc++
   -Wl,--file-alignment=4096,/mllvm:-align-loops=1)
+endforeach()

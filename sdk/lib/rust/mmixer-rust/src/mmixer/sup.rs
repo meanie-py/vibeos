@@ -681,6 +681,22 @@ pub unsafe extern "C" fn MMixerGetMixerControlById(
 
     return MM_STATUS_UNSUCCESSFUL;
 }
+/// The consumer's EventList lock (MIXER_CONTEXT.AcquireLock/ReleaseLock), when its context is
+/// new enough to carry one and it supplied one. The C library had no lock: MMixerOpen/Close
+/// link and free entries while another client's control change walks the list here, calling
+/// each routine, which is a torn list or a freed entry on SMP. One consumer that passes none
+/// keeps that old behaviour; both of ours pass one.
+pub(crate) unsafe fn mmixer_event_lock(ctx: PMIXER_CONTEXT, acquire: bool) {
+    let need = core::mem::offset_of!(MIXER_CONTEXT, ReleaseLock) + core::mem::size_of::<PMIXER_LOCK>();
+    if ctx.is_null() || ((*ctx).SizeOfStruct as usize) < need {
+        return;
+    }
+    let hook = if acquire { (*ctx).AcquireLock } else { (*ctx).ReleaseLock };
+    if let Some(f) = hook {
+        f();
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn MMixerNotifyControlChange(
     mut MixerContext: PMIXER_CONTEXT,
@@ -691,7 +707,9 @@ pub unsafe extern "C" fn MMixerNotifyControlChange(
     let mut Entry: PLIST_ENTRY = core::ptr::null_mut();
     let mut NotificationEntry: PEVENT_NOTIFICATION_ENTRY = core::ptr::null_mut();
 
-    /* enumerate list and perform notification */
+    /* enumerate list and perform notification, holding the EventList lock across the
+       callbacks so MMixerClose cannot free an entry (or its client) mid-call */
+    mmixer_event_lock(MixerContext, true);
     Entry = (*MixerInfo).EventList.Flink as PLIST_ENTRY;
     while Entry != core::ptr::addr_of_mut!((*MixerInfo).EventList) as PLIST_ENTRY {
         /* get notification entry offset */
@@ -710,6 +728,7 @@ pub unsafe extern "C" fn MMixerNotifyControlChange(
         /* move to next notification entry */
         Entry = (*Entry).Flink as PLIST_ENTRY;
     }
+    mmixer_event_lock(MixerContext, false);
 }
 #[no_mangle]
 pub unsafe extern "C" fn MMixerSetGetMuteControlDetails(

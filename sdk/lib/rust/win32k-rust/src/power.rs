@@ -111,9 +111,14 @@ unsafe fn IntValidateWin32PowerParams(pParameters: PWIN32_POWEREVENT_PARAMETERS)
     STATUS_SUCCESS
 }
 
-unsafe fn IntGetNextPowerCallout(
-    pPowerCallout: PWIN32POWERCALLOUT,
-) -> PWIN32POWERCALLOUT {
+/// Unlinks and returns the first queued callout (null when empty).
+///
+/// The C took the previous callout and read `pPowerCallout->Link.Flink`, but both of its
+/// loops had already ExFreePoolWithTag'd that callout: a read of freed pool on every
+/// iteration after the first. Each call unlinks the list's first entry, so the stale Flink
+/// was always the new `head.Flink`. Reading that directly is the same order with no
+/// freed memory involved.
+unsafe fn IntGetNextPowerCallout() -> PWIN32POWERCALLOUT {
     let Entry: PLIST_ENTRY;
     let pPowerCalloutEntry: PWIN32POWERCALLOUT;
 
@@ -121,11 +126,7 @@ unsafe fn IntGetNextPowerCallout(
         return core::ptr::null_mut();
     }
 
-    if pPowerCallout.is_null() {
-        Entry = gPowerCalloutsQueueList.Flink;
-    } else {
-        Entry = (*pPowerCallout).Link.Flink;
-    }
+    Entry = gPowerCalloutsQueueList.Flink;
 
     pPowerCalloutEntry = (Entry as *mut u8)
         .offset(-(core::mem::offset_of!(WIN32POWERCALLOUT, Link) as isize))
@@ -140,7 +141,7 @@ unsafe fn IntDeployPowerCallout() {
     UserEnterExclusive();
 
     int_acquire_power_callout_lock();
-    pWin32PwrCallout = IntGetNextPowerCallout(core::ptr::null_mut());
+    pWin32PwrCallout = IntGetNextPowerCallout();
     while !pWin32PwrCallout.is_null() {
         if (*pWin32PwrCallout).Type == POWER_CALLOUT_EVENT {
             IntHandlePowerEventWorker(core::ptr::addr_of_mut!((*pWin32PwrCallout).Params));
@@ -149,7 +150,7 @@ unsafe fn IntDeployPowerCallout() {
 
         ExFreePoolWithTag(pWin32PwrCallout as _, USERTAG_POWER);
 
-        pWin32PwrCallout = IntGetNextPowerCallout(pWin32PwrCallout);
+        pWin32PwrCallout = IntGetNextPowerCallout();
     }
 
     int_release_power_callout_lock();
@@ -216,10 +217,10 @@ pub unsafe extern "system" fn IntWin32PowerManagementCleanup() -> NTSTATUS {
     ObfDereferenceObject(gpPowerRequestCalloutEvent as _);
     gpPowerRequestCalloutEvent = core::ptr::null_mut();
 
-    pWin32PwrCallout = IntGetNextPowerCallout(core::ptr::null_mut());
+    pWin32PwrCallout = IntGetNextPowerCallout();
     while !pWin32PwrCallout.is_null() {
         ExFreePoolWithTag(pWin32PwrCallout as _, USERTAG_POWER);
-        pWin32PwrCallout = IntGetNextPowerCallout(pWin32PwrCallout);
+        pWin32PwrCallout = IntGetNextPowerCallout();
     }
 
     ExFreePoolWithTag(gpPowerCalloutMutexLock as _, USERTAG_POWER);

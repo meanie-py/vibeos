@@ -19,61 +19,49 @@ backlog. Registry redirection was the third item here until E24 landed it. See
 
 Owner: `wow64-amd64` lane.
 
-**RESUME HERE (parked 2026-11-29, Sunday wind-down).** Everything is on master (through
-`3a084207574`); nothing is in flight. Landed this weekend:
-- `150f7712a1e`: arm64 delivers user APCs on the IRQ exit to EL0, so TerminateProcess ends a
-  thread spinning in user mode on SMP (spawn64 rung 14).
-- `9e870ffa2cf`: FEX vendor patch "keep dead guest loads". FEX's DCE dropped
-  `___chkstk_ms`'s probes, so a frame over a page AV'd below the guard page. Also adds
-  thread32/64 rung 10.
-- `e0ede806b7d`: suspend a thread outside the JIT before TerminateThread on it. wow64 calls
-  libwow64fex's BTCpuSuspendLocalThread; wowx64fex gains BTCpu64SuspendLocalThread
-  (contract v5). Without it, apc32/apc64 rung 7 hung on a dead thread's JIT lock.
-- The `ladder:arm64-fex` gate stage (integrator, `b574a1d314a`), on my
-  `mkramdisk --fex-out-dir` plus `VIBEOS_ARM64_MEDIA_DIR`. Since `82a98a13a81` its media is the
-  guests only, and since `b8d09593064` smoke doesn't judge that media by build-arm64's payload
-  stamp. Every full gate now runs the FEX ladder at `--smp 2`.
-- `f019e1ecc09`: FEX vendor patch "content cache key". FileId mixes in the PE's CodeView
-  build id, which clears the caches-with-image blocker. Pass 2 of the cached sweep still
-  compiled 38,669 blocks to pass 1's 185,353.
-- `618701b65c4`: gui32/gui64 redraw and reread before calling GetPixel a mismatch. The live
-  desktop DC races explorer's repaint. Logs "readback matched on attempt N" every run.
+**RESUME HERE (2026-12-04, overnight).** Branch `wow64-amd64`, submitted to the integrator.
+Landing with it:
+- Caches built with the image (design doc item 7) work end to end on arm64 smp2. A training
+  boot runs pass 1 and both generators, then exports the caches to a USB stick. The host
+  stages them into the image, and every x64 and x86 guest process loads them
+  (`20261204-081538-e2D40D`: 108 processes in image mode, 20 of them x86 via libwow64fex,
+  55/55 PASS).
+- The libwow64fex (x86) cache loader: `Common/CodeCacheFiles.h`, shared with wowx64fex, plus
+  the `fexcachegen32.exe` generator.
+- The cache config id (vendor patch), so a cache only loads under the codegen options and
+  host features that built it.
+- usbehci `EHCI_FlushAsyncCache` waits are bounded by counted stall microseconds. On arm64 the
+  DPC that calls it runs with IRQs masked on the clock CPU, so its `KeQuerySystemTime`
+  deadline never arrived and guest time froze (`20261204-013133-lHgRd0`). It is a candidate
+  root for the registry's "SMP guest-time stall" entry, not a proven one: that entry's sample
+  left no hang-cpustate.
 
-FEX ladder by hand, as the stage runs it: `./vibeos-cli build --arch arm64`,
-`tools/fex/build-fex.sh`, `bash qemu/mkramdisk.sh --fex-out-dir qemu/fex`, then
-`VIBEOS_ARM64_MEDIA_DIR=qemu/fex ./vibeos-cli smoke --arch arm64 --no-net --smp 2 --ladder`.
+Train and ship the caches: `./vibeos-cli fex-cache --build`. That is a training boot of about
+50 min, then extraction, then about 5 min of build. Without `--build` it stops at
+`qemu/fex-cache/` (gitignored); `--from-stick <kept usbdisk.qcow2>` skips the boot. It runs the
+real `smoke` and `build` front doors, refuses an incomplete export (the full `MANIFEST.TXT`
+check), and replaces the output only once the new set is whole. Pitfall it encodes: with
+`VIBEOS_QEMU_USB_STICK_KEEP` the pytest VM skips its per-test `loadvm ready`, which rewinds the
+stick and silently threw the export away in four runs.
+
+Measured, one sample each, smp2, the 51-app sweep's own time:
+- 618-677 s cold (training pass 1, two runs);
+- 514-543 s in-guest-trained (pass 2);
+- 582 s image-built.
+
+Caches must be retrained whenever a cached binary changes (the content key then misses them).
+They are not built by the gate.
 
 Open (roadmap registry):
-- arm64 0x19 BAD_POOL_HEADER (mine). Seen once in gate batch 214. 0 of 14 repro runs since:
-  - kmtest-only and FEX+kmtest;
-  - FEX+kmtest with SPECIALPOOL=*;
-  - 4 after smp's idle-thread fix.
-  Watched by conformance:arm64 at `--smp 2` (gate, from batch 223). Its bogus entry is ~700 KB
-  from &KiProcessorBlock[64], so smp's fix is not shown to explain it.
-- arm64 SMP guest-time stall (fault64 rung 3b storm, LIFETIME_EXCEEDED once in batch 217).
-  The drain now takes a vCPU sample 60 s before the cap (`dd0371696d5`), so the next one
-  leaves boot0/hang-cpustate.txt to triage.
-- Closed: the SMP 0x0A (smp-bringup, `7455be82b34`: CPU1's idle thread was half initialized).
-  4 of 4 FEX+kmtest runs clean after it.
-
-The cached appstorm64 sweep (design doc item 7): compile 229 s -> 61 s, app time only
-969 s -> 913 s, so the cache stays opt-in. rapps fails both passes while rapps.reactos.org is
-down (unreachable from the host over IPv4 and IPv6, 2026-11-29). The test stays strict,
-because rapps is the sweep's only internet check.
+- arm64 0x19 BAD_POOL_HEADER: smp-bringup root-caused it (2026-12-04) as the unlocked PnP
+  event queue, where umpnpmgr's remove can free `IopPnpEventQueueHead` itself. Not FEX. Their
+  fix is landing via the integrator; point this entry at it once it lands.
+- arm64 SMP guest-time stall: see the usbehci candidate above.
 
 Next:
-- Caches built with the image, ~6–10 h. The generator compiles from code maps a run of the
-  apps writes, and it is an arm64 Windows program, so:
-  1. a training boot runs pass 1 plus the generator;
-  2. its `<SystemRoot>\fex-emu\cache` goes out through the stortest stick, a FAT `VIBEUSB`
-     image the guest writes and the host reads with mtools (`tests/qemu/test_stortest.py`);
-  3. the host stages it into the image.
-  Done: the content cache key (`f019e1ecc09`), so a stale cache no longer matches a rebuilt
-  binary.
-- The libwow64fex (x86) cache loader, ~4–6 h plus a sweep: a port of wowx64fex's
-  `CodeCacheFiles`, plus `Thread &&` in upstream `Common/JITGuardPage.h` (`WOW64/Module.cpp`
-  calls it before its `if (Thread)`).
-- Pi 4 TSO A/B (design doc item 5, ~2 h on the bench); the amd64-bios hang (registry).
+- Decide whether the gate owns retraining (`fex-cache` exists; nothing runs it on a schedule).
+- Pi 4 TSO A/B (design doc item 5, about 2 h on the bench, waits on the bench); the
+  amd64-bios hang (registry).
 
 Predecessor: `fex-bringup-plan.md` (rungs 0–3; this doc was its rung 4+).
 

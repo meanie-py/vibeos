@@ -25,7 +25,8 @@ pub unsafe fn cpp_delete<T>(p: *mut T) {
 /// which is an optimization barrier that has uncloaked ABI bugs before).
 macro_rules! ATLASSERT { ($($t:tt)*) => {}; }
 pub(crate) use ATLASSERT;
-/// atltrace.h's ATLTRACE: debug output, compiled out in a release ReactOS build. No-op macro.
+/// atltrace.h's ATLTRACE: debug output, compiled out in a release ReactOS build. Its arguments
+/// still type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error.
 macro_rules! ATLTRACE { ($($t:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($t)*) }; }
 pub(crate) use ATLTRACE;
 /// A pure virtual reached at runtime: the C++ runtime's `_purecall` terminates the process.
@@ -148,9 +149,9 @@ pub unsafe fn RegPidlEntry__anon0__delete(p: *mut RegPidlEntry__anon0) { if p.is
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CFolderViewCB {
-    pub __vtbl: *const CFolderViewCB__vtbl,
     pub __base1: IShellFolderViewCB,
     pub __base0: atl_rust::com::CComObjectRootEx,
+    pub __vtbl: *const CFolderViewCB__vtbl,
     pub m_View: *mut IShellView,
 }
 
@@ -225,10 +226,10 @@ pub unsafe fn CFolderViewCB__delete(p: *mut CFolderViewCB) { if p.is_null() { re
 // ---- CCommonFolder_CNtObjectFolder_NtPidlEntry_CNtObjectFolderExtractIcon (dll/shellext/ntobjshex/foldercommon.h)
 #[repr(C)]
 pub struct CCommonFolder_CNtObjectFolder_NtPidlEntry_CNtObjectFolderExtractIcon {
-    pub __vtbl: *const CCommonFolder_CNtObjectFolder_NtPidlEntry_CNtObjectFolderExtractIcon__vtbl,
     pub __base1: IShellFolder2,
     pub __base0: atl_rust::com::CComObjectRootEx,
     pub __base2: IPersistFolder2,
+    pub __vtbl: *const CCommonFolder_CNtObjectFolder_NtPidlEntry_CNtObjectFolderExtractIcon__vtbl,
     pub m_NtPath: [WCHAR; 260 as usize],
     pub m_shellPidl: LPITEMIDLIST,
 }
@@ -383,10 +384,10 @@ impl Drop for CCommonFolder_CNtObjectFolder_NtPidlEntry_CNtObjectFolderExtractIc
 // ---- CCommonFolder_CRegistryFolder_RegPidlEntry_CRegistryFolderExtractIcon (dll/shellext/ntobjshex/foldercommon.h)
 #[repr(C)]
 pub struct CCommonFolder_CRegistryFolder_RegPidlEntry_CRegistryFolderExtractIcon {
-    pub __vtbl: *const CCommonFolder_CRegistryFolder_RegPidlEntry_CRegistryFolderExtractIcon__vtbl,
     pub __base1: IShellFolder2,
     pub __base0: atl_rust::com::CComObjectRootEx,
     pub __base2: IPersistFolder2,
+    pub __vtbl: *const CCommonFolder_CRegistryFolder_RegPidlEntry_CRegistryFolderExtractIcon__vtbl,
     pub m_NtPath: [WCHAR; 260 as usize],
     pub m_shellPidl: LPITEMIDLIST,
 }
@@ -603,9 +604,9 @@ impl Drop for CNtObjectFolderExtractIcon {
 // ---- CNtObjectFolder (dll/shellext/ntobjshex/ntobjfolder.h)
 #[repr(C)]
 pub struct CNtObjectFolder {
-    pub __vtbl: *const CNtObjectFolder__vtbl,
     pub __base1: CCommonFolder_CNtObjectFolder_NtPidlEntry_CNtObjectFolderExtractIcon,
     pub __base0: atl_rust::com::CComCoClass,
+    pub __vtbl: *const CNtObjectFolder__vtbl,
 }
 
 #[repr(C)]
@@ -834,9 +835,9 @@ impl Drop for CRegistryFolderExtractIcon {
 // ---- CRegistryFolder (dll/shellext/ntobjshex/regfolder.h)
 #[repr(C)]
 pub struct CRegistryFolder {
-    pub __vtbl: *const CRegistryFolder__vtbl,
     pub __base1: CCommonFolder_CRegistryFolder_RegPidlEntry_CRegistryFolderExtractIcon,
     pub __base0: atl_rust::com::CComCoClass,
+    pub __vtbl: *const CRegistryFolder__vtbl,
     pub m_hRoot: HKEY,
 }
 

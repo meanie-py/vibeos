@@ -1,5 +1,5 @@
 use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::ExAllocatePoolWithTag;
+use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 
 // ---- file-scope preamble (translated) ----
 pub const BEZIERSHIFTBITS: i32 = 4;
@@ -9,6 +9,11 @@ pub const BEZIERPIXEL: i32 = 1 << BEZIERSHIFTBITS;
 pub const BEZIERMAXDEPTH: i32 = 8;
 
 pub const BEZIER_INITBUFSIZE: i32 = 150;
+
+/// `TAG_BEZIER` ('RZEB', win32ss/user/ntuser/tags.h). The one spelling for every buffer
+/// GDI_Bezier hands out, because its callers free it with this tag. The first translation
+/// invented three different values: 0x42455A49, 0x72657a42 and this one.
+pub const TAG_BEZIER: u32 = u32::from_le_bytes(*b"BEZR");
 
 unsafe fn BezierCheck(level: i32, Points: *mut POINT) -> BOOL {
     let mut dx: INT;
@@ -83,26 +88,45 @@ unsafe fn GDI_InternalBezier(
     nPtsOut: *mut i32,
     level: i32,
 ) {
+    // An earlier failed grow left no buffer: stop adding points. GDI_Bezier returns NULL.
+    if (*PtsOut).is_null() {
+        return;
+    }
     if *nPtsOut == *dwOut {
+        // Grow, keeping the points already produced. Divergence from the C, which
+        // allocated a fresh buffer without copying into it or freeing the old one
+        // (Wine's original is a HeapReAlloc). So any curve past 150 points came out with
+        // its first points garbage, and leaked the old buffer. A level-8 curve can
+        // produce 257 points.
+        let old = *PtsOut;
         *dwOut *= 2;
         *PtsOut = ExAllocatePoolWithTag(
             PagedPool,
-            (*dwOut * core::mem::size_of::<POINT>() as i32) as SIZE_T,
-            0x42455A49,
+            (*dwOut as usize * core::mem::size_of::<POINT>()) as SIZE_T,
+            TAG_BEZIER,
         ) as *mut POINT;
+        if !(*PtsOut).is_null() {
+            core::ptr::copy_nonoverlapping(old, *PtsOut, *nPtsOut as usize);
+        }
+        ExFreePoolWithTag(old as *mut core::ffi::c_void, TAG_BEZIER);
         if (*PtsOut).is_null() {
             return;
         }
     }
 
+    // `(*PtsOut)[n]`, an element of the output array. The first translation wrote
+    // `(**PtsOut.offset(n))`, which indexes the pointer-to-pointer: point 0 landed by luck,
+    // and every later point was written through whatever stack slot followed `out` in
+    // GDI_Bezier's frame. That was BUGCHECK 0x1E in gdi32_winetest metafile on amd64.
+    let pts = *PtsOut;
     if level == 0 || BezierCheck(level, Points) != 0 {
         if *nPtsOut == 0 {
-            (**PtsOut.offset(0)).x = ((*Points.offset(0)).x + (1 << (4 - 1))) >> 4 ;
-            (**PtsOut.offset(0)).y = ((*Points.offset(0)).y + (1 << (4 - 1))) >> 4 ;
+            (*pts).x = ((*Points.offset(0)).x + (1 << (4 - 1))) >> 4;
+            (*pts).y = ((*Points.offset(0)).y + (1 << (4 - 1))) >> 4;
             *nPtsOut = 1;
         }
-        (**PtsOut.offset(*nPtsOut as isize)).x = ((*Points.offset(3)).x + (1 << (4 - 1))) >> 4 ;
-        (**PtsOut.offset(*nPtsOut as isize)).y = ((*Points.offset(3)).y + (1 << (4 - 1))) >> 4 ;
+        (*pts.offset(*nPtsOut as isize)).x = ((*Points.offset(3)).x + (1 << (4 - 1))) >> 4;
+        (*pts.offset(*nPtsOut as isize)).y = ((*Points.offset(3)).y + (1 << (4 - 1))) >> 4;
         *nPtsOut += 1;
     } else {
         let mut Points2: [POINT; 4] = core::mem::zeroed();
@@ -141,7 +165,7 @@ pub unsafe extern "C" fn GDI_Bezier(Points: *const POINT, count: i32, nPtsOut: *
     }
     *nPtsOut = 0;
 
-    out = ExAllocatePoolWithTag(PagedPool, (dwOut * core::mem::size_of::<POINT>() as i32) as SIZE_T, 0x42455A49) as *mut POINT;
+    out = ExAllocatePoolWithTag(PagedPool, (dwOut as usize * core::mem::size_of::<POINT>()) as SIZE_T, TAG_BEZIER) as *mut POINT;
     if out.is_null() {
         return core::ptr::null_mut();
     }

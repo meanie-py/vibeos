@@ -1,0 +1,31 @@
+# shlwapigrade against shlwapi's pre-flip C: the same suite list, run by copies of both test
+# exes that import shlwapi_c.dll as shlwapc.dll (`python -m rustconv.c_oracle
+# dll/win32/shlwapi`). shlwapi is a KnownDLL, so the same-length rename is the only way in
+# (see shlwapiwinetestc). DLLs the suites load that import shlwapi themselves still bind the
+# Rust one: only the exes' own calls reach the C.
+name: shlwapigradec
+description: Wine shlwapi suite + ReactOS shlwapi apitests against shlwapi's pre-flip C
+
+build_hint: "bash tools/payloads/shlwapigrade/build.sh {arch} && bash tools/payloads/shlwapigradec/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/shlwapigrade/grade-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/shlwapigrade/grade-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/shlwapigrade/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/shlwapigradec/shlwapi_winetest_c-{arch}.exe
+    dest: bin/shlwapi_winetest.exe
+  - src: tools/payloads/shlwapigradec/shlwapi_apitest_c-{arch}.exe
+    dest: bin/shlwapi_apitest.exe
+  - src: tools/payloads/shlwapigradec/shlwapi_c-{arch}.dll
+    dest: bin/shlwapc.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

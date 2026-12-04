@@ -45,7 +45,6 @@ list(APPEND SOURCE
     SetConsoleWindowInfo.c
     SetCurrentDirectory.c
     SetSearchPathMode.c
-    SetUnhandledExceptionFilter.c
     SystemFirmware.c
     TerminateProcess.c
     TunnelCache.c
@@ -55,6 +54,11 @@ list(APPEND SOURCE
     Win8Surface.c
     WriteFile.c
 )
+
+if(ARCH STREQUAL "i386" OR ARCH STREQUAL "amd64")
+    # x86 only: SSE exceptions and an Eip/Rip fixup (`#error Architecture not handled`).
+    list(APPEND SOURCE SetUnhandledExceptionFilter.c)
+endif()
 
 list(APPEND PCH_SKIP_SOURCE
     testlist.c)

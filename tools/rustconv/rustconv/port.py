@@ -1555,6 +1555,7 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
         new = cpp_app.drop_global_qualifier(new)
         new = cpp_app.ccomptr_new_addrefs(new)
+        new = cpp_app.c_linkage_statics(new, app)
         if unit.endswith("_h.hpp"):
             new = cpp_app.publish_header_statics(new)
         if new != text:

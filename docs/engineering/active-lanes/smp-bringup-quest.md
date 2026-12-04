@@ -35,9 +35,18 @@ msxml3 --replay-only` rebuilds the crate for $0.
 - **Landed 2026-11-29:** msxml3 (master 5dda53cc632, batch 230) and the lint that would have
   caught its DllMain (`scan_entry_point_cc` flags an entry point defined without
   `#[no_mangle]`, 4439cee2ed7).
-- Owed, deferred (candidates for the lane's last weekend): `sizeof_vs_c` misses the
-  `sizeof(*p->field)` spelling, as in msxml3's BSTR pool; it needs the C field's type. Also
-  a per-TU GUID-alias pass for headers that `#define CLSID_X CLSID_Y` (msxml2.h).
+- Done 2026-12-04: `scan_sizeof_vs_c` resolves `sizeof(*name)` / `sizeof(*a->f)`. It follows
+  the chain through each struct's body, not a file-wide field search, which collides in
+  msxml3 (`BSTR *pool` vs `struct bstrpool pool`). It compares scalar/pointer WIDTHS where a
+  resolved deref is involved, and flags the real pre-fix msxml3 `bstr_pool_insert`
+  (54fbdbb7c35~1) at both sites. 0 new findings on the tree.
+- Done 2026-12-04: `scan_guid_alias_vs_c`. A Rust fn naming X, where its C twin's TU includes
+  a header or IDL `#define X Y` (directly or via a same-dir private header) and does not
+  `#undef X`, must name Y, unless the crate re-exports `Y as X` (the generator's `// sdk
+  alias` prelude lines). The inverse is flagged too: a crate re-export used in a TU that
+  `#undef`s X. It catches the real pre-fix msxml3 DOMDocument_version (54fbdbb7c35~1). The
+  tree is at 0 after crate re-exports were honoured; the first cut flagged 6 sites that
+  sxs/dsound/jsproxy/wscript already settle in their preludes.
 - **shlwapi's C++ tail: recommend handing it to the C++ cluster lane.** shlwapi's port
   state has no `.cpp` TUs (derive left them out). The 5 files (3.6K lines, ATL
   CAutoComplete and the property bags) need a re-derive with ATL/C++ headers, in an island
@@ -82,9 +91,19 @@ byte names the site):
   for another tree's binary, checking its mtime predates the run).
 
 **Known-open SMP signatures** (registry: docs/product/vibeos-roadmap.md, "Known bugs"):
-- arm64 0x19 BAD_POOL_HEADER in the kmtest sweep at smp2 (pool entry in ntoskrnl .bss). fex
-  is rechecking whether the 0x0A fix (KiProcessorBlock[64] read one past the array) was it.
+- arm64 0x19 BAD_POOL_HEADER in the kmtest sweep at smp2: **fixed by reading 2026-12-04, never
+  reproduced** (roadmap entry has the decoding). The unlocked PnP event queue let umpnpmgr free
+  the list head; it is now locked. If it recurs, check P4's page for a static list head first.
+  Verified state at handoff: 12/12 clean full arm64 smp2 kmtest sweeps on master (6 under
+  SPECIALPOOL=*), which shows no regression only.
 - arm64 SMP guest time stops under an x64 AV storm until LIFETIME_EXCEEDED (fex lane, once).
+  Candidate root, NOT shown to be the same hang: fex's 451e0c9b920 (wow64-amd64, landing).
+  usbehci's EHCI_FlushAsyncCache busy-waited on KeQuerySystemTime in a DPC that arm64 retires
+  at IRQ exit with IRQs masked, freezing CPU0's clock (run 20261204-013133-lHgRd0, which had a
+  USB stick attached). The registry's sample has no CPU state. On recurrence, read
+  boot0/hang-cpustate.txt. CPU0 in KiRetireDeviceDpcs -> EHCI_FlushAsyncCache means it is
+  this one. Another driver's time loop is the same class, needing the general dpc.rs fix.
+  Neither means a different hang.
 - amd64-bios `-smp 2` WoW64 MM signatures (demand-zero fault on an already-valid PTE),
   fixed by reading, never reproduced; on recurrence read x86 `MmDeleteRmap`'s per-VA ledger.
 - x86 `-smp 2` MP conformance deltas (roadmap, deterministic vs flaky).

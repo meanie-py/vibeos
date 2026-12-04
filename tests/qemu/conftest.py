@@ -268,6 +268,16 @@ def vm(
         vm.stop()
         return
 
+    if os.environ.get("VIBEOS_QEMU_USB_STICK_KEEP", "").strip():
+        # A kept USB stick is a write the run exists to take home (a training boot's FEX
+        # code caches). `loadvm ready` rewinds every drive, the stick included, so the
+        # next test's restore discarded the export: the stick came home holding its 34 MB
+        # as clusters its own tables no longer referenced, and read back empty.
+        print("[pytest] kept USB stick: no `ready` snapshot; tests share one live VM")
+        yield vm
+        vm.stop()
+        return
+
     if vm._nvme_enabled():
         # QEMU's nvme device registers a migration blocker, so `savevm` fails with
         # "State blocked by non-migratable device". The NVMe rig's tests are written
@@ -305,8 +315,13 @@ def vm(
 @pytest.fixture(autouse=True)
 def restore_vm(vm: QemuVM) -> Iterator[None]:
     """Restore to 'ready' snapshot before each test."""
-    if os.environ.get("VIBEOS_QEMU_RR", "").strip() or vm._nvme_enabled():
-        # No snapshot under record/replay or the NVMe rig (see the vm fixture), and
+    if (
+        os.environ.get("VIBEOS_QEMU_RR", "").strip()
+        or os.environ.get("VIBEOS_QEMU_USB_STICK_KEEP", "").strip()
+        or vm._nvme_enabled()
+    ):
+        # No snapshot under record/replay, a kept USB stick or the NVMe rig (see the vm
+        # fixture), and
         # HMP loadvm stops and restarts the VM before it finds that out.
         yield
         return

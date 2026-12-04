@@ -191,6 +191,18 @@ def test_a_module_born_cargo_says_so(tmp_path):
         co.write(tmp_path)
 
 
+def test_an_uncommitted_cargo_flip_says_commit_first(tmp_path):
+    """Mid-merge (or before committing), HEAD's history has no add_cargo_module yet."""
+    _git(tmp_path, "init", "-q")
+    cml = tmp_path / "CMakeLists.txt"
+    cml.write_text(_PLAIN_C)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "c")
+    cml.write_text(_CARGO)
+    with pytest.raises(co.OracleError, match="not in HEAD's copy"):
+        co.write(tmp_path)
+
+
 def test_the_em_dash_flip_spelling_counts_as_flipped():
     # advapi32 and setupapi spell it `# x.c — replaced by Rust (...)`; ~450 lines do.
     out = co.generate(_CML.replace("  # replaced by Rust", " — replaced by Rust"))
@@ -257,6 +269,36 @@ def test_a_pre_flip_oracle_is_the_one_the_flip_will_write(tmp_path):
     assert co.write(tmp_path, check=True) is True
 
 
+_OBJ_OLD = """\
+list(APPEND PCH_SKIP_SOURCE
+    # policy.cpp  # replaced by Rust
+    rust_cohab_stub.c)
+add_library(shlwapi MODULE ${PCH_SKIP_SOURCE} $<TARGET_OBJECTS:shlwapi_autocomp> shlwapi.rc)
+add_library(shlwapi_autocomp OBJECT autocomp.cpp)
+target_compile_definitions(shlwapi_autocomp PRIVATE
+    $<TARGET_PROPERTY:shlwapi,COMPILE_DEFINITIONS>)
+set_module_type(shlwapi win32dll UNICODE)
+"""
+
+
+def test_an_object_library_the_flip_removed_is_oracled_from_the_old_text():
+    # shlwapi's C++ flip deleted `shlwapi_autocomp`; the oracle still linked its objects, so
+    # every configure would have failed on a target that no longer exists.
+    current = "# autocomp.cpp  # replaced by Rust\nadd_cargo_module(shlwapi shlwapi-cargo x)\n"
+    out = co.generate(_OBJ_OLD, current)
+    assert "$<TARGET_OBJECTS:shlwapi_autocomp_c>" in out
+    assert "add_library(shlwapi_autocomp_c OBJECT EXCLUDE_FROM_ALL autocomp.cpp)" in out
+    assert "$<TARGET_PROPERTY:shlwapi_c,COMPILE_DEFINITIONS>" in out
+
+
+def test_an_object_library_that_still_exists_is_linked_as_is():
+    # Still defined, so still C and still the module's own: no second copy.
+    current = _OBJ_OLD.replace("# policy.cpp  # replaced by Rust", "policy.cpp")
+    out = co.generate(_OBJ_OLD, current)
+    assert "$<TARGET_OBJECTS:shlwapi_autocomp>" in out
+    assert "shlwapi_autocomp_c" not in out
+
+
 def test_an_interface_library_is_oracled_from_its_orphaned_tus():
     """`cargo-cell --interface` leaves the flipped TUs as bare comments ahead of
     `add_library(x INTERFACE)`; they are the C library's source list (setuplib_static)."""
@@ -281,3 +323,19 @@ target_link_libraries(probe x_static)
     assert "INTERFACE ${" not in out, "the Rust archive must not reach the oracle"
     assert "target_link_libraries(x_c x_static_c)" in out
     assert "target_link_libraries(probe_c x_static_c)" in out
+
+
+def test_a_library_another_module_oracles_is_linked_as_its_c_copy():
+    # msctf_c linked `cicero`, all Rust now with no C++ symbols; cicero has cicero_c.
+    cml = """\
+list(APPEND SOURCE
+    # langbarmgr.cpp  # replaced by Rust
+    msctf.cpp)
+add_library(msctf MODULE ${SOURCE})
+target_link_libraries(msctf uuid wine cicero)
+"""
+    out = co.generate(cml, foreign=frozenset({"cicero"}))
+    assert "target_link_libraries(msctf_c uuid wine cicero_c)" in out
+    # A library the module defines itself is its own business, oracled or not.
+    own = cml + "add_library(cicero STATIC x.c)\n"
+    assert "cicero_c" not in co.generate(own, foreign=frozenset({"cicero"}))

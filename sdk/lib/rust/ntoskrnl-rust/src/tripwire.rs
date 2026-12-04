@@ -75,6 +75,9 @@
 //!                       For A/B-ing a JIT option per boot.
 //!   KEYEDWAKE=1         release-to-run time of keyed-event waiters (ex-rust
 //!                       keyedevt.rs), one line per 64 wakes in a process.
+//!   IRPTRACE=1          remember the last 4096 IRP init/complete/free events (IRP,
+//!                       thread, six unwound callers); a BUGCHECK 0x44 then prints that
+//!                       address's history, so the FIRST completer is named too.
 //!   RUSTPANIC_SELFTEST=1  deliberate Rust panic!() at arm time — proves the
 //!                       shared panic handler (panic-common): expect the
 //!                       "*** RUST PANIC in ntoskrnl …" report + backtrace,
@@ -118,6 +121,9 @@ pub static mut VibeSvcTraceArmed: u8 = 0;
 /// KEYEDWAKE: read by ex-rust keyedevt.rs at every keyed-event release and wake.
 #[no_mangle]
 pub static mut VibeKeyedWakeArmed: u8 = 0;
+/// IRPTRACE: read by iomgr-rust irp.rs at every IofCompleteRequest.
+#[no_mangle]
+pub static mut VibeIrpTraceArmed: u8 = 0;
 static mut SVCFAIL_IMAGE: [u8; 15] = [0; 15];
 static mut SVCFAIL_IMAGE_LEN: usize = 0;
 /// A runaway retry loop must not bury the boot log.
@@ -443,6 +449,11 @@ unsafe fn apply_token(tok: &[u8]) {
         if val == b"1" {
             crate::ARM3::census::MEMCENSUS_ARMED.store(true, core::sync::atomic::Ordering::Relaxed);
             DbgPrint(b"[TRIPWIRE] memory census armed: a [MEMCENSUS] line at every process teardown\n\0".as_ptr());
+        }
+    } else if let Some(val) = token_val(tok, b"IRPTRACE") {
+        if val == b"1" {
+            VibeIrpTraceArmed = 1;
+            DbgPrint(b"[TRIPWIRE] IRP completion trace armed: a BUGCHECK 0x44 names every completer\n\0".as_ptr());
         }
     } else if let Some(val) = token_val(tok, b"KEYEDWAKE") {
         if val == b"1" {

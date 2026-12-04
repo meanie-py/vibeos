@@ -28,12 +28,20 @@ unsafe fn WowAmZero(d: *mut u8, n: usize) {
     core::ptr::write_bytes(d, 0, n)
 }
 
-/// 4 -> 8 sign-extend (covers pointers/handles: guest VAs < 2GB, and pseudo-handles
-/// (-1, -2), which are only correct sign-extended).
+/// 4 -> 8 sign-extend: handles and LONG_PTR-style fields. Pseudo-handles (-1, -2) are only
+/// correct sign-extended.
 #[inline(always)]
 unsafe fn WowAmSx(d: *mut u8, s: *const u8) {
     let w = (s as *const i32).read_unaligned() as i64;
     (d as *mut i64).write_unaligned(w)
+}
+
+/// 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields. A large-address-aware guest's
+/// buffer at or above 2 GiB sign-extended would become a kernel address.
+#[inline(always)]
+unsafe fn WowAmZx(d: *mut u8, s: *const u8) {
+    let w = (s as *const u32).read_unaligned() as u64;
+    (d as *mut u64).write_unaligned(w)
 }
 
 /// 8 -> 4 narrow.
@@ -77,7 +85,7 @@ unsafe fn WowAmIn__UNICODE_STRING(s: *const u8, d: *mut u8) {
     WowAmZero(d, 16);
     WowAmCpy(d.add(0), s.add(0), 2); // Length
     WowAmCpy(d.add(2), s.add(2), 2); // MaximumLength
-    WowAmSx(d.add(8), s.add(4)); // Buffer
+    WowAmZx(d.add(8), s.add(4)); // Buffer
 }
 
 unsafe fn WowAmOut__UNICODE_STRING(s: *const u8, d: *mut u8) {

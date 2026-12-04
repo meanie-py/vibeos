@@ -104,3 +104,15 @@ fn moved_bitfield_unit_is_marshalled_as_one_scalar() {
     shifted.get_mut("struct tagMENUBARINFO").unwrap().fields[5].bits = "2-2".into(); // fFocused, was 1-1
     assert_eq!(diff_struct("struct tagMENUBARINFO", &d32, &shifted).cls, "SEMANTIC");
 }
+#[test]
+fn pointer_fields_zero_extend_and_handles_sign_extend() {
+    for t in ["HWND", "HANDLE", "HMENU", "LPARAM", "LONG_PTR", "LRESULT", "DWORD"] {
+        assert!(widens_signed(t), "{t} must sign-extend");
+    }
+    for t in [
+        "PVOID", "LPVOID", "ULONG_PTR", "DWORD_PTR", "SIZE_T", "WPARAM", "LPWSTR", "PRECT",
+        "BYTE *", "const WCHAR *", "struct _FOO *",
+    ] {
+        assert!(!widens_signed(t), "{t} must zero-extend");
+    }
+}
