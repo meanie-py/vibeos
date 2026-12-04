@@ -642,6 +642,15 @@ trees:
     upstream: https://freetype.org/
     license: GPL-2.0-only  # ELECTED from FreeType's FTL-or-GPL dual grant
     license_file: COPYING  # the repo's own GPL-2.0 text; see review
+    license_extra:
+      BSL-1.0: >-
+        include/dlg/{dlg,output}.h and src/dlg/dlg.c (three files, new in the 2.14.3 drop)
+        are nyorain's dlg logging library under the Boost Software License 1.0, which
+        FreeType vendors for FT_DEBUG_LOGGING. 0% ours. No BSL code is in any binary we
+        ship: CMakeLists.txt does not compile src/dlg/dlgwrap.c (the only file that includes
+        dlg.c, and only under FT_DEBUG_LOGGING), and ftdebug.h includes dlg.h only under
+        that same option, which stays off. The files are in the tree, though, and their
+        grant is theirs, not FreeType's.
     modified: yes  # 15 files vs 2.14.3, ALL __REACTOS__-guarded; see patch
     patch: vendor-patches/freetype.patch
     version:

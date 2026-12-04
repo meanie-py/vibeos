@@ -631,6 +631,34 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **PROCESS_ALL_ACCESS / THREAD_ALL_ACCESS: the Rust still requests the NT5 values the
+  upstream sync retired (OPEN; owner: upstream-sync, which ported the rest of that commit;
+  recorded by the CRT lane 2026-12-04).** Upstream ReactOS `4b4063a01d6` ("Adjust process and
+  thread all access to NT6", arrived with f10c6e53844) makes `xdk/pstypes.h` and
+  `ndk/pstypes.h` give 0x1FFFFF for both under `__REACTOS__`. `ps-rust` already validates
+  against NT6 (`psmgr.rs` `*_ALL_ACCESS_NT6`), so requesting either value works. The Rust
+  requests the old value in two forms:
+  - **17 hand-written literals** (0x1F03FF / 0x1F0FFF): atapi `prelude.rs`, kd `kdio.rs`,
+    netstack `engine.rs`, ntoskrnl `ke/census.rs`, po `povolume.rs`, rtl-strings
+    `core_rs/{process,thread}.rs`, sdhc `pnp.rs`, se `token.rs`, smss `smloop.rs`,
+    `smsbapi.rs`, `smss.rs`, `smsubsys.rs`, vioblk `pnp.rs`. Their C sees the kernel or
+    native header, so they are stale. Several say they were copied from an island that was
+    itself stale.
+  - **Every driver `types_<arch>.rs` island generated before the sync** (atapi, e1000,
+    kmixer, mmixer, pciidex, sptilib, sysaudio, wdfldr, wdmaud, ...): the generators have to
+    be re-run against the post-sync headers, as was done for ntkrnl-sys and (780414ff18b)
+    win32k-sys.
+  Fix the literals and regenerate the islands TOGETHER, or `scan_const_vs_own_island` will
+  red on the half-done state. `scan_const_vs_island` saw this only once win32k-sys was
+  regenerated (it had been the last island still saying NT5). Its 18 findings are baselined
+  in `tools/lint-baseline/scan_const_vs_island.txt` so that the FreeType bump does not carry
+  them: drop each line as it is fixed.
+  The 18th, **taskmgr `prelude.rs` PROCESS_ALL_ACCESS = 0x1F0FFF, is CORRECT**: Win32
+  `winnt_old.h` does not consider `__REACTOS__`, and clang with this tree's defines
+  (`_WIN32_WINNT=0x502 -D__REACTOS__`) gives 0x1F0FFF/0x1F03FF. The lint compares every crate
+  against kernel islands regardless of which header the crate's C sees. That is a false
+  positive and a rule gap, so leave it baselined.
+
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` is 0 where 39 is expected, every run, and
   not FreeType's doing (OPEN, CRT lane; re-graded 2026-12-04).** `font.c:3917` loads the test's
   own VDMX font and checks `NEWTEXTMETRIC.tmHeight` (`:3920`, `tmAveCharWidth`, fails with it).
