@@ -1286,6 +1286,13 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   CPU. It is now i386-only and calls the HAL's `KfAcquireSpinLock`. Fixed 2026-11-29: cdfs's `FsRtlIsLeadDbcsCharacter` stand-in
   (always FALSE) and fastfat's `RtlOemStringToCountedUnicodeSize` (Length*2) now follow the
   DDK macros, so DBCS OEM code pages (932/936/949/950) split and size names correctly.
+  (cdfs's caller is `CdGenerate8dot3Name`, not CdIsLegalName as first written.) Checked
+  2026-12-04 by disassembly of amd64 cdfs.sys: one load through `__imp_NlsMbOemCodePageTag`
+  for the flag and one through `__imp_NlsOemLeadByteInfo` for the table pointer, indexed only
+  when the flag is set, which is ntifs.h's macro. Still untested at run time: nothing can boot
+  the guest on a DBCS OEM code page yet (`hivesys.inf` fixes OEMCP 437, and payloads can add
+  files but not hive values), although `c_932.nls` and friends are on the media. Owed: a
+  payload key that contributes a hive `.inf`, then a short-name probe on 932.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
@@ -1305,6 +1312,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   at 29-54, below `COMMIT_CHECKED_CHUNKS` (3 passes per checked chunk). The arm64 floor is 570,
   the most that race can cost (`a5f44ee4fcd`, header note). Why the order flipped is NOT
   explained; a scheduling change from the NT 10.0 client-scheduler move is the first suspect.
+  Re-measured 2026-12-04 on master (`20261204-055834-nXsBHo-conformance-arm64`): the branch's
+  order is now master's, thread 2 finishing first at 34 chunks and thread 1 at 453, pass 579
+  against the 570 floor. Thread 1's count is within 5% of October's, so commit available to
+  the test did not shrink. Which thread runs out first is the scheduler's call, not a contract
+  of the test, and the floor already prices it in: no action unless the floor is hit.
 - **i386 under `SPECIALPOOL=*` bugchecked `0x0F` SPIN_LOCK_ALREADY_OWNED in boot (FIXED
   2026-11-21, research; found 2026-10-19).** `MmDeleteSectionAssociation` freed its rmap entry
   under the PFN lock. rmap.c releases the lock first, but the Rust's lock-guard conversion had
