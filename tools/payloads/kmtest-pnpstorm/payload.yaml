@@ -1,0 +1,25 @@
+# kmtest-pnpstorm: the PnP event queue SMP stress (kmtest IoPnpEventStorm), kept off the
+# conformance sweep lists so their baselines never move. It reuses the kmtest payload's sweep
+# runner (build it with tools/payloads/kmtest/build.sh {arch}) and stages a list naming only
+# the storm, one 60 s round per line.
+#
+# Run it at --smp 2 or more; on one CPU the race it drives cannot happen. It is a SOAK, not
+# yet a reproducer: with the queue's lock compiled out it did not crash in ~2.8M events over 8
+# arm64 boots (2026-12-04; see the IoPnpEventStorm.c header). The crash it hunts would read
+# BUGCHECK 0x19 BAD_POOL_HEADER P1=8, with P4 in the ntoskrnl .data page holding
+# IopPnpEventQueueHead. Field manual: "A lock the C declares and never takes".
+name: kmtest-pnpstorm
+description: PnP event queue SMP stress (kmtest IoPnpEventStorm), off the conformance lists
+
+build_hint: "tools/payloads/kmtest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/kmtest/kmtest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/kmtest-sweep.exe
+  - src: tools/payloads/kmtest-pnpstorm/storm-tests.txt
+    dest: bin/kmtest-tests.txt
+
+test:
+  launch_marker: "[KMTEST-SWEEP] done"
+  launch_drain_secs: 1800
