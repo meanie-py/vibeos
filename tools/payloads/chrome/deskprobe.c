@@ -210,7 +210,8 @@ static void child(const char *tag, HANDLE primary, HANDLE thread_token, WCHAR *d
     DWORD w = WaitForSingleObject(pi.hProcess, 60000), code = 0xdead;
     GetExitCodeProcess(pi.hProcess, &code);
     snprintf(what, sizeof what, "%s: child connected, GlobalMemoryStatusEx ok (exit 0x%lx%s)", tag, code,
-             code >> 28 == 4 ? ": no query failed; own process access"
+             code >> 28 == 5 ? ": variant fail bits<<21 | dup access"
+             : code >> 28 == 4 ? ": no query failed; own process access"
              : code >> 28 ? ": failing query, its status" : "");
     report(what, w == WAIT_OBJECT_0 && code == 0);
     if (w != WAIT_OBJECT_0)
@@ -251,16 +252,32 @@ int main(int argc, char **argv)
             step = 2;
         else if ((st = nqip(GetCurrentProcess(), 3 /* ProcessVmCounters */, buf, 88, NULL)) < 0)
             step = 3;
-        if (step != 4)
+        if (step != 2)
             return (step << 28) | ((DWORD)st & 0x0fffffff);
+        /* ProcessQuotaLimits on NtCurrentProcess() is the one refused (0xC0000022), though the
+         * pseudo-handle's access holds the query right. Which variants also fail, one bit each:
+         * 0 ProcessBasicInformation on the pseudo-handle, 1 a duplicate of it, 2 a real
+         * OpenProcess handle, 3 the pseudo-handle again after RevertToSelf. Reported as
+         * 0x5<bits:5 at bit 21><the duplicate's granted access:21>. */
         HANDLE dup = NULL;
         ULONG obi[14] = { 0 };
+        DWORD bits = 0;
+        if (nqip(GetCurrentProcess(), 0, buf, 48, NULL) < 0)
+            bits |= 1;
         if (DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &dup, 0, FALSE,
-                            DUPLICATE_SAME_ACCESS))
+                            DUPLICATE_SAME_ACCESS)) {
             nqo(dup, 0, obi, sizeof obi, NULL);
-        else
-            obi[1] = 0x0eeeeee;
-        return (step << 28) | (obi[1] & 0x0fffffff);
+            if (nqip(dup, 1, buf, 48, NULL) < 0)
+                bits |= 2;
+        } else
+            bits |= 2;
+        HANDLE real = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, GetCurrentProcessId());
+        if (!real || nqip(real, 1, buf, 48, NULL) < 0)
+            bits |= 4;
+        RevertToSelf();
+        if (nqip(GetCurrentProcess(), 1, buf, 48, NULL) < 0)
+            bits |= 8;
+        return 0x50000000 | (bits << 21) | (obi[1] & 0x1fffff);
     }
 
     HWINSTA cur_ws = GetProcessWindowStation();
