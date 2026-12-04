@@ -30,6 +30,36 @@ static void report(const char *what, BOOL ok)
         fails++;
 }
 
+/* NtQueryObject(ObjectBasicInformation).GrantedAccess of a handle. */
+static void show_granted(const char *what, HANDLE h)
+{
+    typedef LONG (WINAPI *nqo_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+    nqo_fn nqo = (nqo_fn)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryObject");
+    ULONG obi[14] = { 0 }, got = 0;
+    LONG st = nqo ? nqo(h, 0, obi, sizeof obi, &got) : -1;
+    printf("[DESKPROBE] %s handle %p granted 0x%lx (status 0x%lx)\n", what, h, obi[1], (unsigned long)st);
+}
+
+static void show_token(void)
+{
+    HANDLE tok;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
+        return;
+    BYTE ubuf[256];
+    DWORD n = sizeof ubuf;
+    LPSTR s = NULL;
+    if (GetTokenInformation(tok, TokenUser, ubuf, n, &n))
+        ConvertSidToStringSidA(((TOKEN_USER *)ubuf)->User.Sid, &s);
+    TOKEN_STATISTICS ts;
+    n = sizeof ts;
+    GetTokenInformation(tok, TokenStatistics, &ts, n, &n);
+    printf("[DESKPROBE] token user %s logon luid 0x%lx:0x%lx restricted=%d\n", s ? s : "?",
+           ts.AuthenticationId.HighPart, ts.AuthenticationId.LowPart, IsTokenRestricted(tok));
+    if (s)
+        LocalFree(s);
+    CloseHandle(tok);
+}
+
 static void show_dacl(const char *what, HANDLE h)
 {
     PACL dacl = NULL;
@@ -197,13 +227,44 @@ int main(int argc, char **argv)
 
     HWINSTA cur_ws = GetProcessWindowStation();
     HDESK cur_desk = GetThreadDesktop(GetCurrentThreadId());
+    show_token();
     show_dacl("current winsta", cur_ws);
     show_dacl("current desktop", cur_desk);
+    show_granted("current winsta", cur_ws);
+    show_granted("current desktop", cur_desk);
+    /* Everything here runs as SYSTEM, so CreateWindowStation(NULL)'s per-logon name is the
+     * services' own station, which may already exist: then "create" is an open of it. */
+    HWINSTA svc = OpenWindowStationW(L"Service-0x0-3e7$", FALSE, READ_CONTROL);
+    printf("[DESKPROBE] OpenWindowStation(Service-0x0-3e7$, READ_CONTROL) %s (err=%lu)\n", svc ? "ok" : "FAILED",
+           svc ? 0 : GetLastError());
+    if (svc) {
+        show_dacl("services' winsta", svc);
+        CloseWindowStation(svc);
+    }
+    static const struct { const char *name; DWORD mask; } masks[] = {
+        { "GENERIC_READ|WINSTA_CREATEDESKTOP", GENERIC_READ | WINSTA_CREATEDESKTOP },
+        { "WINSTA_READATTRIBUTES|WINSTA_CREATEDESKTOP", WINSTA_READATTRIBUTES | WINSTA_CREATEDESKTOP },
+        { "MAXIMUM_ALLOWED", MAXIMUM_ALLOWED },
+    };
+    for (int i = 0; i < 3; i++) {
+        HWINSTA o = OpenWindowStationW(L"Service-0x0-3e7$", FALSE, masks[i].mask);
+        printf("[DESKPROBE] OpenWindowStation(Service-0x0-3e7$, %s) %s (err=%lu)\n", masks[i].name,
+               o ? "ok" : "FAILED", o ? 0 : GetLastError());
+        if (o) {
+            show_granted("  opened", o);
+            CloseWindowStation(o);
+        }
+    }
 
     /* window.cc CreateAltWindowStation. */
     SECURITY_ATTRIBUTES sa = { sizeof sa, dacl_of(cur_ws), FALSE };
-    HWINSTA ws = CreateWindowStationW(NULL, 0, GENERIC_ALL, &sa);
-    report("CreateWindowStation(NULL name, GENERIC_ALL, DACL of current)", ws != NULL);
+    /* Chrome's masks, with its fallback. */
+    HWINSTA ws = CreateWindowStationW(NULL, 0, GENERIC_READ | WINSTA_CREATEDESKTOP, &sa);
+    if (!ws) {
+        printf("[DESKPROBE] CreateWindowStation(GENERIC_READ|CREATEDESKTOP) err=%lu, retrying as Chrome does\n", GetLastError());
+        ws = CreateWindowStationW(NULL, 0, WINSTA_READATTRIBUTES | WINSTA_CREATEDESKTOP, &sa);
+    }
+    report("CreateWindowStation(NULL name, Chrome's masks, DACL of current)", ws != NULL);
     if (!ws)
         goto done;
     report("winsta: deny RESTRICTED (window.cc mask)",
