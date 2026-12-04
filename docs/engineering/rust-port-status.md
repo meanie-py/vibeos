@@ -54,8 +54,9 @@ C++; translated, flip pending). Clusters: the **IE engine** (mshtml + jscript + 
 ieframe + urlmon + wininet + winhttp, ~200K) and **DirectX** (263K, all Wine).
 
 **Cost is not the constraint.** Haiku 5.5 has been running $0.03–0.05 per 1K C lines on
-plain C (devmgr 10K for $0.30, netcfgx 9K for $0.36, setupapi 406 functions for $0.92), so the
-whole 1.12M remainder is on the order of $35–110 at the routine 2–5× over the estimate.
+plain C (devmgr 10K for $0.30, netcfgx 9K for $0.36, setupapi 406 functions for $0.92), and those are
+measured spend, not estimates, so the whole 1.12M remainder is on the order of $35–60 (more for
+C++ and the gnarliest bodies).
 Integration is what costs: crate-repair, hand fixes, grading against the C, and the flip.
 
 ## Earlier snapshot (2026-10-12, from the generated ledger)
