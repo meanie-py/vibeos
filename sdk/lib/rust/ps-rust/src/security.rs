@@ -58,6 +58,30 @@ const SecurityAnonymous: ULONG = 0;
 const SecurityIdentification: ULONG = 1;
 const KernelMode: KPROCESSOR_MODE = 0;
 
+/// What a process's own NtCurrentProcess() pseudo-handle keeps even when its token is
+/// denied its own process object, as a sandbox lockdown token is. The C has two copies:
+/// PspCreateProcess's includes the NT6 limited rights and PspSetPrimaryToken's predates
+/// them. With the old copy, a process started by CreateProcessAsUser with Chrome's
+/// lockdown token held PROCESS_QUERY_INFORMATION but not PROCESS_QUERY_LIMITED_INFORMATION,
+/// which every limited query class checks for. Its own ProcessBasicInformation and
+/// ProcessQuotaLimits came back ACCESS_DENIED, so GlobalMemoryStatusEx failed and every
+/// sandboxed child died on Chrome's CHECK (sandbox step 12). A duplicate of the pseudo-handle
+/// looked fine, because ObpAddImpliedAccess adds the limited rights back. One set now
+/// serves both paths.
+pub(crate) const PSP_PROCESS_SELF_ACCESS: ACCESS_MASK = PROCESS_VM_OPERATION
+    | PROCESS_VM_READ
+    | PROCESS_VM_WRITE
+    | PROCESS_QUERY_INFORMATION
+    | PROCESS_TERMINATE
+    | PROCESS_CREATE_THREAD
+    | PROCESS_DUP_HANDLE
+    | PROCESS_CREATE_PROCESS
+    | PROCESS_SET_INFORMATION
+    | STANDARD_RIGHTS_ALL
+    | PROCESS_SET_QUOTA
+    | PROCESS_QUERY_LIMITED_INFORMATION
+    | PROCESS_SET_LIMITED_INFORMATION;
+
 #[no_mangle]
 pub unsafe extern "system" fn PspDeleteProcessSecurity(Process: PEPROCESS) {
     let Process = opaque_ptr(Process);
@@ -308,17 +332,7 @@ pub unsafe extern "system" fn PspSetPrimaryToken(
                 (*(Process as *mut _EPROCESS)).GrantedAccess = 0;
             }
 
-            (*(Process as *mut _EPROCESS)).GrantedAccess |= PROCESS_VM_OPERATION
-                | PROCESS_VM_READ
-                | PROCESS_VM_WRITE
-                | PROCESS_QUERY_INFORMATION
-                | PROCESS_TERMINATE
-                | PROCESS_CREATE_THREAD
-                | PROCESS_DUP_HANDLE
-                | PROCESS_CREATE_PROCESS
-                | PROCESS_SET_INFORMATION
-                | STANDARD_RIGHTS_ALL
-                | PROCESS_SET_QUOTA;
+            (*(Process as *mut _EPROCESS)).GrantedAccess |= PSP_PROCESS_SELF_ACCESS;
         }
 
         if ObIsLUIDDeviceMapsEnabled() != 0 {
