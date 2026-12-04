@@ -617,6 +617,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
   `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
   Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
+- [ ] **Build scripts and proc-macros inside the artifact-store sandbox** *(LOW priority;
+  user, 2026-12-04: "adjust the build sandboxing later in a broader caching pass")*: the four
+  registry crates the store still cannot cache (libm 0.2.16 and smoltcp 0.13.1 have `build.rs`;
+  libz-rs-sys pulls `libc`'s `build.rs`; virtio-drivers needs the `thiserror`/`enumn`
+  proc-macros) are blocked on EXECUTING compile-time code in the sandbox, not on registry
+  fetching. That is a trust-model change (a script can read whatever the sandbox exposes and
+  emit cfgs that choose sources), so design it with the broader caching pass, not alone.
+  Payoff today is small: four small crates. *(research lane; `immutable-build-artifacts`
+  "Still owed", 686507a6c5a)*
 - [ ] **KeGetPcr x18 cohab dedup** *(cswitchdep arm64 first-light, task #2)*: the x18
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
