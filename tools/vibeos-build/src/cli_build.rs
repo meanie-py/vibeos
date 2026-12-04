@@ -34,7 +34,15 @@ const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcod
 fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
     let path = b.dir.join("wow64-closure.snapshot");
     let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(()); // this configure staged nothing
+        // Said, not silent: a gate's restage follows a deferred configure, which records
+        // no snapshot, and an absent stage line there read as a missing check.
+        return b.stage(
+            "wow64-closure",
+            "skip",
+            "no snapshot: the last configure staged no SysWOW64 set (deferred, or no guests); this configure records one",
+            0,
+            json!([]),
+        );
     };
     let (head, body) = text.split_once('\n').unwrap_or((text.as_str(), ""));
     let Some(argv) = head.strip_prefix("argv\t") else {
