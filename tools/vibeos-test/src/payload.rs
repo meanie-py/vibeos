@@ -347,7 +347,7 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if !out.contains(marker) {
         let result = drain(
             h,
-            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?}),
+            &json!({"output":out,"marker":marker,"fail_marker":fail,"budget_secs":number(t,"launch_drain_secs",30.)?,"idle_secs":number(t,"launch_idle_secs",0.)?,"silence_secs":number(t,"silence_sample_secs",0.)?,"callback_clock":a["callback_clock"]}),
             Some(&mut observer),
         )?;
         out = s(&result, "output").into();
@@ -369,6 +369,27 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
             .rev()
             .collect();
         return Err(assertion(format!("--payload {name} was passed but {marker:?} never appeared. Either the media was not built with VIBEOS_PAYLOAD={name} (fix: VIBEOS_PAYLOAD={name} ./vibeos-cli build --arch <arch>) or the launcher regressed (grep serial for CreateProcessW errors).\nserial tail: {tail:?}")));
+    }
+    // The launch marker says the payload's RUNNER finished, not that the guest survived it:
+    // a payload process that bugchecks as it exits prints its PASS first
+    // (cancelstorm: `[CANCELSTORM] done VERDICT=PASS`, then `*** BUGCHECK: 0x44`, an afd
+    // double completion in 20261204-094748-GCiAzk) and graded green. Keep reading until
+    // the guest goes quiet, then judge the whole output, like smoke's post-marker check.
+    if !fail.is_empty() && !out.contains(fail) {
+        let result = drain(
+            h,
+            &json!({"output":out,"marker":fail,"budget_secs":number(t,"post_marker_secs",20.)?,"idle_secs":number(t,"post_marker_idle_secs",5.)?,"callback_clock":a["callback_clock"]}),
+            Some(&mut observer),
+        )?;
+        out = s(&result, "output").into();
+    }
+    if let Some(at) = (!fail.is_empty()).then(|| out.find(fail)).flatten() {
+        let line = out[at..].lines().next().unwrap_or(fail);
+        let after = out.find(marker).is_some_and(|m| m < at);
+        return Err(assertion(format!(
+            "--payload {name}: the guest hit {line:?} {} — a crash is a fail whatever the payload printed",
+            if after { format!("AFTER {marker:?}") } else { "during the run".into() }
+        )));
     }
     if let Some(problem) = sweep_problem(&out) {
         return Err(assertion(format!("--payload {name}: {problem}")));
@@ -940,6 +961,31 @@ mod tests {
         let out=drain(&mut host,&json!({"callback_clock":true,"marker":"DONE","fail_marker":"*** BUGCHECK","budget_secs":7200.}),None).unwrap();
         assert_eq!(out["reason"], "fail");
         assert_eq!(host.reads, 1);
+    }
+    #[test]
+    fn a_bugcheck_after_the_pass_marker_fails_the_payload() {
+        let spec = json!({"test":{"launch_marker":"[CANCELSTORM] done","pass_marker":"VERDICT=PASS"}});
+        let run = |chunks: &[&str], boot: &str| {
+            let mut host = Script::new(1., chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"cancelstorm","boot_output":boot,
+                           "artifact_dir":"/nonexistent","callback_clock":true});
+            (launch(Path::new("."), &mut host, &a), host.reads)
+        };
+        // The 20261204-094748-GCiAzk shape: PASS, a few lines, then the exit-time bugcheck.
+        let (r, _) = run(
+            &["[CANCELSTORM] done VERDICT=PASS (0 failure(s))\n", "afd: close\n", "",
+              "*** BUGCHECK: 0x00000044 (0xfffffa800c9b8520)\n"],
+            "",
+        );
+        let e = r.unwrap_err().message;
+        assert!(e.contains("0x00000044") && e.contains("AFTER"), "{e}");
+        // Already in the boot output: no read is needed to see it.
+        let (r, _) = run(&[], "[CANCELSTORM] done VERDICT=PASS\n*** BUGCHECK: 0x44\n");
+        assert!(r.is_err());
+        // A clean exit still passes, after lingering only until the guest goes quiet.
+        let (r, reads) = run(&["[CANCELSTORM] done VERDICT=PASS\n", "bye\n"], "");
+        assert_eq!(r.unwrap()["status"], "pass");
+        assert!(reads <= 2 + 5 + 1, "lingered {reads} reads past a quiet guest");
     }
     #[test]
     fn input_order_and_fail_loud_unknown_verbs() {

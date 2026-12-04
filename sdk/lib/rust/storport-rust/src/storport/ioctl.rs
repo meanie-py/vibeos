@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP, PSTORAGE_ADAPTER_DESCRIPTOR, PSTORAGE_DESCRIPTOR_HEADER, PSTORAGE_DEVICE_DESCRIPTOR, PSTORAGE_PROPERTY_QUERY, STORAGE_DESCRIPTOR_HEADER, STORAGE_DEVICE_DESCRIPTOR, UINT32};
+use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP, PSTORAGE_DESCRIPTOR_HEADER, PSTORAGE_DEVICE_DESCRIPTOR, PSTORAGE_PROPERTY_QUERY, STORAGE_DESCRIPTOR_HEADER, STORAGE_DEVICE_DESCRIPTOR, UINT32};
 use core::ffi::c_void;
 
 unsafe extern "C" fn GetFieldLength(mut Name: PUCHAR, mut MaxLength: UINT32) -> UINT32 {
@@ -24,15 +24,15 @@ unsafe extern "C" fn FdoDeviceControlQueryProperty(
     FdoExtension: PFDO_DEVICE_EXTENSION,
     Irp: PIRP,
 ) -> NTSTATUS {
-    let mut IoStack: PIO_STACK_LOCATION;
-    let mut Miniport: PMINIPORT;
-    let mut AdapterDescriptor: PSTORAGE_ADAPTER_DESCRIPTOR;
-    let mut Query: PSTORAGE_PROPERTY_QUERY;
+    let mut IoStack: PIO_STACK_LOCATION = core::ptr::null_mut();
+    let mut Miniport: PMINIPORT = core::ptr::null_mut();
+    let mut AdapterDescriptor: PSTORAGE_ADAPTER_DESCRIPTOR = core::ptr::null_mut();
+    let mut Query: PSTORAGE_PROPERTY_QUERY = core::ptr::null_mut();
     let mut Status: NTSTATUS = 0;
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
     Query = (*Irp).AssociatedIrp.SystemBuffer as PSTORAGE_PROPERTY_QUERY;
-    Miniport = core::ptr::addr_of_mut!((*FdoExtension).Miniport);
+    Miniport = core::ptr::addr_of_mut!((*FdoExtension).Miniport) as PMINIPORT;
 
     loop {
         /* check property type (handle only StorageAdapterProperty) */
@@ -82,15 +82,13 @@ unsafe extern "C" fn FdoDeviceControlQueryProperty(
             (*DescriptorHeader).Size =
                 core::mem::size_of::<STORAGE_ADAPTER_DESCRIPTOR>() as ULONG;
             (*Irp).IoStatus.Information =
-                core::mem::size_of::<STORAGE_DESCRIPTOR_HEADER>() as usize as ULONG_PTR;
+                core::mem::size_of::<STORAGE_DESCRIPTOR_HEADER>() as ULONG_PTR;
             Status = STATUS_SUCCESS;
             break;
         }
 
         /* Return AdapterDescriptor */
         AdapterDescriptor = (*Irp).AssociatedIrp.SystemBuffer as PSTORAGE_ADAPTER_DESCRIPTOR;
-
-        /* Classpnp is built for NTDDI_WIN8 and reads SrbType and AddressType past our tail */
         RtlZeroMemory!(
             AdapterDescriptor as *mut core::ffi::c_void,
             core::mem::size_of::<STORAGE_ADAPTER_DESCRIPTOR>(),
@@ -103,16 +101,19 @@ unsafe extern "C" fn FdoDeviceControlQueryProperty(
         (*AdapterDescriptor).MaximumTransferLength = (*Miniport).PortConfig.MaximumTransferLength;
         (*AdapterDescriptor).MaximumPhysicalPages = (*Miniport).PortConfig.NumberOfPhysicalBreaks;
         (*AdapterDescriptor).AlignmentMask = (*Miniport).PortConfig.AlignmentMask;
-        (*AdapterDescriptor).AdapterUsesPio = FALSE; /* Storport requirement */
+        (*AdapterDescriptor).AdapterUsesPio = FALSE as BOOLEAN; /* Storport requirement */
         (*AdapterDescriptor).AdapterScansDown = (*Miniport).PortConfig.AdapterScansDown;
-        (*AdapterDescriptor).CommandQueueing = TRUE; /* Storport requirement */
-        (*AdapterDescriptor).AcceleratedTransfer = TRUE;
+        (*AdapterDescriptor).CommandQueueing = TRUE as BOOLEAN; /* Storport requirement */
+        (*AdapterDescriptor).AcceleratedTransfer = TRUE as BOOLEAN;
         (*AdapterDescriptor).BusType = BusTypeSata as UCHAR; /* FIXME: ＲＥＡＤ　ＦＲＯＭ　ＲＥＧＩＳＴＲＹ */
         (*AdapterDescriptor).BusMajorVersion = 2 as USHORT;
         (*AdapterDescriptor).BusMinorVersion = 0 as USHORT;
+        /* TODO: Report PortConfig SrbType and AddressType once PortPdoScsi accepts extended SRBs */
+        (*AdapterDescriptor).SrbType = SRB_TYPE_SCSI_REQUEST_BLOCK as UCHAR;
+        (*AdapterDescriptor).AddressType = STORAGE_ADDRESS_TYPE_BTL8 as UCHAR;
 
         (*Irp).IoStatus.Information =
-            core::mem::size_of::<STORAGE_ADAPTER_DESCRIPTOR>() as usize as ULONG_PTR;
+            core::mem::size_of::<STORAGE_ADAPTER_DESCRIPTOR>() as ULONG_PTR;
         Status = STATUS_SUCCESS;
 
         if !(0 != 0) {
@@ -121,7 +122,7 @@ unsafe extern "C" fn FdoDeviceControlQueryProperty(
     }
 
     (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-    IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+    IoCompleteRequest(Irp, IO_NO_INCREMENT as CCHAR);
 
     return Status;
 }

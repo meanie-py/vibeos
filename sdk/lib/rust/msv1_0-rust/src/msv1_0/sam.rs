@@ -70,11 +70,14 @@ unsafe extern "C" fn MsvpCheckPassword(
     LmPwdString.Buffer = LmPwdBuffer.as_mut_ptr();
     ZeroMemory!(LmPwdString.Buffer as *mut core::ffi::c_void, LmPwdString.MaximumLength as usize);
 
-    Status = RtlUpcaseUnicodeStringToOemString(
-        &mut LmPwdString,
-        (*UserPwdData).PlainPwd,
-        (FALSE) as u8,
-    );
+    // No plain password (a challenge-response network logon, which is not verified here):
+    // compute no hashes, so only an account with no password set can pass below. The C
+    // dereferences the NULL.
+    Status = if (*UserPwdData).PlainPwd.is_null() {
+        STATUS_UNSUCCESSFUL
+    } else {
+        RtlUpcaseUnicodeStringToOemString(&mut LmPwdString, (*UserPwdData).PlainPwd, (FALSE) as u8)
+    };
     if NT_SUCCESS(Status) {
         Status = SystemFunction006(
             LmPwdString.Buffer,
@@ -85,10 +88,11 @@ unsafe extern "C" fn MsvpCheckPassword(
         }
     }
 
-    Status = SystemFunction007(
-        (*UserPwdData).PlainPwd,
-        &mut UserNtPassword as *mut _ as LPBYTE,
-    );
+    Status = if (*UserPwdData).PlainPwd.is_null() {
+        STATUS_UNSUCCESSFUL
+    } else {
+        SystemFunction007((*UserPwdData).PlainPwd, &mut UserNtPassword as *mut _ as LPBYTE)
+    };
     if NT_SUCCESS(Status) {
         UserNtPasswordPresent = (TRUE) as u8;
     }

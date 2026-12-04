@@ -717,17 +717,43 @@ pub unsafe extern "C" fn KspDoReparseForIrp(
 
     STATUS_REPARSE
 }
+// Guards every BUS_DEVICE_ENTRY's IrpPendingList. The C has no lock on these lists:
+// BusDeviceExtension->Lock guards the device list, and the bus worker drops it before
+// completing pending IRPs. KsServiceBusEnumCreateRequest inserts on the opener's thread
+// while the bus worker or a PnP START/REMOVE drains on another, which is a torn list on
+// SMP (the shape of the PnP event queue's 0x19, see pnpmgr's plugplay.rs). One lock for
+// all entries: the lists are short and touched only on open and PnP. The IRPs are
+// completed outside it.
+static mut KspIrpPendingListLock: KSPIN_LOCK = 0;
+
+unsafe fn ksp_pend_irp(DeviceEntry: PBUS_DEVICE_ENTRY, Irp: PIRP) {
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut KspIrpPendingListLock as *mut usize, &mut irql);
+    InsertTailList(
+        &mut (*DeviceEntry).IrpPendingList,
+        &mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry,
+    );
+    KeReleaseSpinLock(&raw mut KspIrpPendingListLock as *mut usize, irql);
+}
+
+unsafe fn ksp_unpend_irp(DeviceEntry: PBUS_DEVICE_ENTRY) -> Option<PLIST_ENTRY> {
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut KspIrpPendingListLock as *mut usize, &mut irql);
+    let head = &raw mut (*DeviceEntry).IrpPendingList;
+    let entry = (!IsListEmpty(head)).then(|| RemoveHeadList(head));
+    KeReleaseSpinLock(&raw mut KspIrpPendingListLock as *mut usize, irql);
+    entry
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn KspCompletePendingIrps(
     DeviceEntry: PBUS_DEVICE_ENTRY,
     ResultCode: NTSTATUS,
 ) {
-    let mut Entry: PLIST_ENTRY;
     let mut Irp: PIRP;
     let mut Status: NTSTATUS;
 
-    while !IsListEmpty(&mut (*DeviceEntry).IrpPendingList) {
-        Entry = RemoveHeadList(&mut (*DeviceEntry).IrpPendingList);
+    while let Some(Entry) = ksp_unpend_irp(DeviceEntry) {
 
         Irp = (Entry as usize).wrapping_sub(
             core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry),
@@ -1575,10 +1601,7 @@ pub unsafe extern "system" fn KsServiceBusEnumCreateRequest(
         }
 
         IoMarkIrpPending(Irp);
-        InsertTailList(
-            &mut (*DeviceEntry).IrpPendingList,
-            &mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry,
-        );
+        ksp_pend_irp(DeviceEntry, Irp);
 
         Time.QuadPart = (1500i64) * (-10000i64);
         KeSetTimer(
@@ -1596,10 +1619,7 @@ pub unsafe extern "system" fn KsServiceBusEnumCreateRequest(
         }
 
         IoMarkIrpPending(Irp);
-        InsertTailList(
-            &mut (*DeviceEntry).IrpPendingList,
-            &mut (*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry,
-        );
+        ksp_pend_irp(DeviceEntry, Irp);
         IoInvalidateDeviceRelations((*BusDeviceExtension).PhysicalDeviceObject, BusRelations);
 
         return STATUS_PENDING;

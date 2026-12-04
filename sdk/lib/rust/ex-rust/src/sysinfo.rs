@@ -1145,7 +1145,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
                 RtlInitAnsiString(&mut AValue, AnsiValueBuffer);
                 RtlInitEmptyUnicodeString(&mut WValue, bounce.buffer() as PWSTR, ValueBufferLength as USHORT);
                 let mut status = RtlAnsiStringToUnicodeString(&mut WValue, &AValue, 0u8);
-                if let Err(s) = bounce.finish() {
+                if let Err(s) = bounce.finish(status) {
                     status = s;
                 } else if !ReturnLength.is_null() {
                     if let Err(s) = ntkrnl_sys::probe::write_user(ReturnLength, WValue.Length as ULONG, 0) {

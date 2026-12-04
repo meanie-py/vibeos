@@ -32,6 +32,7 @@ pub const NATIVE: &[&str] = &[
     "check-tooling",
     "flake-report",
     "farm",
+    "fex-cache",
     // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
     "gate",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
@@ -1635,6 +1636,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     match cmd {
         "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
         "flake-report" => flake_report(repo, &env, args),
+        "fex-cache" => crate::fex_cache::fex_cache(repo, &env, args),
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),

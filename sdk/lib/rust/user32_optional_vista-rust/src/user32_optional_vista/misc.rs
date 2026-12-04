@@ -338,6 +338,20 @@ pub unsafe extern "system" fn SetCoalescableTimer(
     NtUserSetTimer(hwnd, id_event, elapse, timer_func)
 }
 
+/// Windows 8+ (upstream 629981105ad). Mouse input is never promoted to WM_POINTER here, so
+/// the request is accepted and changes nothing; IsMouseInPointerEnabled below keeps
+/// answering FALSE, which is what sends Chromium down its WM_MOUSE* path.
+#[no_mangle]
+pub unsafe extern "system" fn EnableMouseInPointer(f_enable: BOOL) -> BOOL {
+    let _ = f_enable;
+    (TRUE) as BOOL
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn IsMouseInPointerEnabled() -> BOOL {
+    (FALSE) as BOOL
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn IsWindowArranged(hwnd: HWND) -> BOOL {
     // Wine's IsWindowArranged is FIXME + FALSE, and this tree has no window-arrangement

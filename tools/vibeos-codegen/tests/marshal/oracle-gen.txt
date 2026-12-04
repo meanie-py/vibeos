@@ -28,14 +28,25 @@ static void WowAmZero(unsigned char *d, unsigned n)
     while (n--) *d++ = 0;
 }
 
-/* 4 -> 8 sign-extend (covers pointers/handles: guest VAs < 2GB, and
- * pseudo-handles (-1, -2) which are only correct sign-extended) */
+/* 4 -> 8 sign-extend: handles and LONG_PTR-style fields (pseudo-handles (-1, -2) are
+ * only correct sign-extended) */
 static void WowAmSx(unsigned char *d, const unsigned char *s)
 {
     LONG v;
     LONGLONG w;
     WowAmCpy((unsigned char *)&v, s, 4);
     w = (LONGLONG)v;
+    WowAmCpy(d, (const unsigned char *)&w, 8);
+}
+
+/* 4 -> 8 zero-extend: pointers and ULONG_PTR-style fields (a large-address-aware guest's
+ * buffer at or above 2 GiB) */
+static void WowAmZx(unsigned char *d, const unsigned char *s)
+{
+    ULONG v;
+    ULONGLONG w;
+    WowAmCpy((unsigned char *)&v, s, 4);
+    w = (ULONGLONG)v;
     WowAmCpy(d, (const unsigned char *)&w, 8);
 }
 

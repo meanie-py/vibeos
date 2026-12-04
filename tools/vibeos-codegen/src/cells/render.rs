@@ -9,9 +9,14 @@ fn policy(map: &str, arch: &str) -> &'static str {
 fn triple(a: &str) -> &'static str {
     policy("TRIPLE", a)
 }
+/// A Rust string literal's body: lfbbvid's `MODULE_HEADER="framebuf/framebuf.h"` define
+/// carries quotes, and pasted raw it ended the literal early (build.rs failed to compile).
+fn esc(x: &str) -> String {
+    x.replace('\\', "\\\\").replace('"', "\\\"")
+}
 fn quoted(xs: &[String]) -> String {
     xs.iter()
-        .map(|x| format!("\"{x}\""))
+        .map(|x| format!("\"{}\"", esc(x)))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -24,7 +29,7 @@ pub fn rs_list(items: &[String], indent: usize) -> String {
         "&[\n{}{}]",
         items
             .iter()
-            .map(|x| format!("{}\"{}\",\n", " ".repeat(indent + 4), x))
+            .map(|x| format!("{}\"{}\",\n", " ".repeat(indent + 4), esc(x)))
             .collect::<String>(),
         " ".repeat(indent)
     )
@@ -663,4 +668,16 @@ pub fn validate_cell(cell: &Cell, build: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod esc_tests {
+    #[test]
+    fn a_quoted_define_stays_one_rust_literal() {
+        let xs = vec![r#"MODULE_HEADER="framebuf/framebuf.h""#.to_string(), "A=1".into()];
+        assert_eq!(
+            super::rs_list(&xs, 4),
+            r#"&["MODULE_HEADER=\"framebuf/framebuf.h\"", "A=1"]"#
+        );
+    }
 }

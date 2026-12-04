@@ -3750,6 +3750,21 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "vendor_patch_fresh": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/vendor_patch_fresh.rs: an edit inside a patched region "
+        "and a header naming a directory that moved must be flagged; a tree still carrying "
+        "its patch must not."
+    ),
+    "scan_interlocked_plain_store": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/interlocked_plain_store.rs: iomgr's plain-store "
+        "IoSetCancelRoutine, a += / indexed / ptr::write_volatile store must be flagged, also "
+        "under a comment saying atomic; an Atomic*/asm!/spin-locked body, a delegation and an "
+        "extern declaration must not."
+    ),
     "scan_guard_drop_late": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -3975,6 +3990,20 @@ UNCOVERED: dict[str, str] = {
         "string, driven directly in tools/vibeos-lint/src/rules/null_out_param.rs. Its fire "
         "case is the shape that shipped (NtFilterToken's HandleInfo); its must-not cases pin "
         "assignment, a &mut borrow, a macro cursor, an is_null-only use and function scope."
+    ),
+    "scan_cpp_vtbl_ahead_of_com": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "generated cpp_classes.rs, driven directly in "
+        "tools/vibeos-lint/src/rules/cpp_vtbl_ahead_of_com.rs. Its fire cases are the shape "
+        "that shipped (shlwapi's CBasePropertyBag) and the through-a-module-base case "
+        "(ntobjshex's folders); its must-not cases pin the fixed layout and a CWindow dialog."
+    ),
+    "scan_variant_scalar_as_ptr": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/variant_scalar_as_ptr.rs. Its "
+        "fire cases are the shape that shipped (CRegPropertyBag::Write's V_UI4) and V_BOOL; its "
+        "must-not cases pin addr_of!, &, a pointer accessor (V_BSTR), an integer cast, a "
+        "comment and a nolint."
     ),
     "scan_shallow_sid_array_copy": (
         "main() walks the real tree, but the decision is scan_code(), a pure function over a "

@@ -6,7 +6,7 @@
 #           "Mark Adler <madler@alumni.caltech.edu>", DSA key
 #           5ED46A6721D365587791E2AA783FCD8E58BCAFBA — upstream's own author.
 #           (No independent trust path to that key; corroboration, not a root of trust.)
-# Apply from sdk/lib/3rdparty/zlib/ with: patch -p1 < vendor-patches/zlib.patch
+# Apply from vendor/zlib/ with: patch -p1 < vendor-patches/zlib.patch
 # zlib.h and zconf.h live in sdk/include/reactos/libs/zlib/ and are PRISTINE, so they
 # are not in this patch.
 #

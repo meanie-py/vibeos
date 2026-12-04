@@ -509,10 +509,10 @@ static int tripwire_has(const char *tok)
  * them. The generator is native arm64 and lives next to the cache, outside system32, which an
  * x86-64 guest sees redirected. Its output comes back on the serial log, so a failure in it
  * is visible rather than a pass 2 that simply ran uncached. */
-static void run_cache_generator(const char *windir)
+static void run_cache_generator(const char *windir, const char *exe)
 {
     char cmd[MAX_PATH + 64], line[512];
-    snprintf(cmd, sizeof cmd, "\"%s\\fex-emu\\fexcachegen64.exe\" process-all", windir);
+    snprintf(cmd, sizeof cmd, "\"%s\\fex-emu\\%s\" process-all", windir, exe);
     SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
     HANDLE rd, wr;
     if (!CreatePipe(&rd, &wr, &sa, 0)) {
@@ -576,7 +576,86 @@ static void run_cache_generator(const char *windir)
     GetExitCodeProcess(pi.hProcess, &rc);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
-    SAY("code cache generator exit=0x%lx ms=%lu lines=%u\n", rc, GetTickCount() - t0, lines);
+    SAY("code cache generator %s exit=0x%lx ms=%lu lines=%u\n", exe, rc, GetTickCount() - t0, lines);
+}
+
+/* Caches built with the image (wow64-x64-guest-design.md, item 7): a training boot carries a
+ * VIBESTICK USB stick (VIBEOS_QEMU_USB_DISK=1), and the caches the generator just wrote go onto
+ * it, under FEXCACHE\, for the host to stage into the next image (`vibeos-cli fex-cache
+ * extract`). MANIFEST.TXT is written last, naming every file and its size, so the host can tell
+ * a finished export from one a full stick or a dead boot cut short. No stick, no export. */
+static void export_caches(const char *windir)
+{
+    char drives[128], root[8] = "", label[64];
+    DWORD n = GetLogicalDriveStringsA(sizeof drives, drives);
+    for (const char *d = drives; n && n < sizeof drives && *d; d += strlen(d) + 1) {
+        if (GetVolumeInformationA(d, label, sizeof label, NULL, NULL, NULL, NULL, 0) &&
+            !_stricmp(label, "VIBESTICK")) {
+            snprintf(root, sizeof root, "%c:\\", d[0]);
+            break;
+        }
+    }
+    if (!root[0]) {
+        SAY("code cache export: no VIBESTICK volume, skipped\n");
+        return;
+    }
+    char dir[MAX_PATH], pattern[MAX_PATH], src[MAX_PATH], dst[MAX_PATH], line[MAX_PATH + 32];
+    snprintf(dir, sizeof dir, "%sFEXCACHE", root);
+    CreateDirectoryA(dir, NULL);
+    snprintf(pattern, sizeof pattern, "%s\\fex-emu\\cache\\*", windir);
+    char manifest_path[MAX_PATH];
+    snprintf(manifest_path, sizeof manifest_path, "%s\\MANIFEST.TXT", dir);
+    DeleteFileA(manifest_path);
+    /* The list is built in memory and written last; a .new file is a cache mid-write. */
+    static char manifest[64 * 1024];
+    size_t used = 0;
+    unsigned files = 0, failed = 0;
+    unsigned long long bytes = 0;
+    DWORD t0 = GetTickCount();
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        SAY("code cache export FAIL: no %s gle=%lu\n", pattern, GetLastError());
+        return;
+    }
+    do {
+        size_t len = strlen(fd.cFileName);
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (len > 4 && !_stricmp(fd.cFileName + len - 4, ".new")))
+            continue;
+        snprintf(src, sizeof src, "%s\\fex-emu\\cache\\%s", windir, fd.cFileName);
+        snprintf(dst, sizeof dst, "%s\\%s", dir, fd.cFileName);
+        if (!CopyFileA(src, dst, FALSE)) {
+            SAY("code cache export FAIL copy %s gle=%lu\n", fd.cFileName, GetLastError());
+            failed++;
+            continue;
+        }
+        int w = snprintf(line, sizeof line, "%s %lu\r\n", fd.cFileName, fd.nFileSizeLow);
+        if (fd.nFileSizeHigh || w < 0 || used + (size_t)w >= sizeof manifest) {
+            SAY("code cache export FAIL: manifest full or file over 4G at %s\n", fd.cFileName);
+            failed++;
+            continue;
+        }
+        memcpy(manifest + used, line, (size_t)w);
+        used += (size_t)w;
+        files++;
+        bytes += fd.nFileSizeLow;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    if (failed) {
+        SAY("code cache export FAIL: %u of %u files not copied; no manifest written\n", failed, failed + files);
+        return;
+    }
+    HANDLE m = CreateFileA(manifest_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    DWORD wrote = 0;
+    if (m == INVALID_HANDLE_VALUE || !WriteFile(m, manifest, (DWORD)used, &wrote, NULL) || wrote != used ||
+        !FlushFileBuffers(m)) {
+        SAY("code cache export FAIL: manifest write gle=%lu\n", GetLastError());
+        if (m != INVALID_HANDLE_VALUE)
+            CloseHandle(m);
+        return;
+    }
+    CloseHandle(m);
+    SAY("code cache export OK %u files %llu bytes to %s ms=%lu\n", files, bytes, dir, GetTickCount() - t0);
 }
 
 /* APPSTORM_ONLY=a,b build.sh compiles in a subset of apps and scenarios, for iterating on one. */
@@ -910,7 +989,10 @@ int main(void)
         if (rep && rep % per_pass == 0) {
             char windir_a[MAX_PATH];
             GetWindowsDirectoryA(windir_a, MAX_PATH);
-            run_cache_generator(windir_a);
+            /* Each CPU layer's generator takes its own guest's maps: x86-64 and x86. */
+            run_cache_generator(windir_a, "fexcachegen64.exe");
+            run_cache_generator(windir_a, "fexcachegen32.exe");
+            export_caches(windir_a);
             SAY("code cache pass %u\n", rep / per_pass + 1);
         }
         const unsigned k = rep % (sizeof apps / sizeof apps[0]);

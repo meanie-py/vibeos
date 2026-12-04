@@ -53,6 +53,7 @@ build-i386/
 qemu/*.img
 # FEX media mastered by `qemu/mkramdisk.sh --fex-out-dir qemu/fex` (gate ladder:arm64-fex).
 qemu/fex/
+qemu/fex-cache/
 # mkramdisk.sh's in-progress images (renamed over qemu/*.img when done). Untracked, they
 # moved the build-source fingerprint, so a build of another arch running at the same time
 # in this worktree failed BUILD_INCOMPLETE on "source changed since build".

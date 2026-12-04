@@ -26,6 +26,11 @@ class VM:
         self.config = type("Config", (), {"payload_hostfwd_port": 0, "echo_hostfwd_port": 0})()
         self.net_host = "127.0.0.1"
 
+    def serial_output(self, timeout):
+        # A quiet guest after its marker: launch() now keeps reading for a post-marker
+        # BUGCHECK (payload-postmark), and this fake printed everything at boot.
+        return ""
+
     def screendump(self, path):
         Path(path).write_bytes(b"P6\n1 1\n255\n" + bytes([next(self.pixels)] * 3))
 

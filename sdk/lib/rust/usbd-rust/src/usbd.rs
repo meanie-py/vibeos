@@ -31,15 +31,8 @@ pub unsafe extern "system" fn DriverEntry(
     return STATUS_SUCCESS;
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn DllInitialize(_Unknown: ULONG) -> ULONG {
-    return 0 as ULONG;
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn DllUnload() -> u32 {
-    return 0;
-}
+// DllInitialize/DllUnload moved to hubsup.rs with upstream 065abb35f5e (they now set up the
+// hub-number bitmap and the serial-number list).
 
 #[no_mangle]
 pub unsafe extern "system" fn USBD_Debug_GetHeap(

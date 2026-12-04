@@ -4275,6 +4275,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installfreeldr-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "interlck"
 version = "0.1.0"
 
@@ -4669,6 +4677,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernel32_vista-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "kernelbase-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4816,6 +4832,14 @@ dependencies = [
  "panic-common",
  "strsafe-rust",
  "win32macros-rust",
+]
+
+[[package]]
+name = "lfbbvid-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
 ]
 
 [[package]]
@@ -9565,6 +9589,7 @@ dependencies = [
 name = "storport-rust"
 version = "0.1.0"
 dependencies = [
+ "ddk-macros-rust",
  "ntkrnl-sys",
  "panic-common",
  "strsafe-rust",

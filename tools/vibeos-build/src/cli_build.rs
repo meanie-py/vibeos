@@ -655,6 +655,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             json!([]),
         )?;
     }
+    // Trim reports its outcome as a stage of THIS run, so it must run before finish():
+    // a stage added after the run is finalized never reaches summary.json.
+    b.mechanism("trim", json!({}))?;
     let dedup = b.mechanism("dedup", json!({}))?;
     b.host.call("stage", dedup)?;
     if !cold {

@@ -1,0 +1,18 @@
+# msctf (base/ctf/msctf -> msctf-rust, `port cppapp`): the language-bar manager. Nothing at boot
+# creates one, so smoke reaches none of it.
+# probes/msctf.c, staged twice: as msctf_c.exe it loads the pre-flip C (msctf_c.dll, from
+# c_oracle.cmake) beside it, as msctf_probe.exe the system msctf.dll. Values only, so the
+# outputs must match byte for byte.
+module: msctf
+variants:
+  c: '%SystemRoot%\bin\modrun\msctf_c.exe'
+  rust: '%SystemRoot%\bin\modrun\msctf_probe.exe'
+ninja: [msctf_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/msctf-{arch}.exe', dest: bin/modrun/msctf_c.exe}
+  - {src: 'tools/payloads/modrun/probes/msctf-{arch}.exe', dest: bin/modrun/msctf_probe.exe}
+  - {src: 'build-{arch}/base/ctf/msctf/msctf_c.dll', dest: bin/modrun/msctf_c.dll}
+cases:
+  - id: langbarmgr
+    expect: ['create 00000000 obj', 'qi ITfLangBarMgr_P 00000000 same', 'probe done']
+    timeout: 120

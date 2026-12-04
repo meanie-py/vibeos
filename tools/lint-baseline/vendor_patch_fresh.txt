@@ -1,0 +1,1 @@
+vendor-patches/freetype.patch: no longer describes vendor/freetype/src/autofit/afmodule.c (patch does not apply) — the tree was edited without regenerating the patch (fix: regenerate it against the pristine upstream its header names)
