@@ -11,16 +11,22 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-11-29, evening)
+## RESUME HERE (2026-12-04, early morning)
 
-**State:** everything is landed or in this branch's last merge. Landed this weekend:
-`3a084207574` (PARENT_PROCESS, ppid probe, never-expiring winref password), `5f0d58e21d3`
-(`winref install` refuses a busy host), `1cb50e1c7e8` (cdfs/fastfat DBCS macros), and
-`edaf6eb1256` (PARENT_PROCESS combined with HANDLE_LIST, the three Windows columns; batch 242,
-cold 3-arch gate `20261129-203144-LKSi8X` green). Nothing unlanded.
+**State:** landed overnight: the artifact store's fixed costs (`bce54d038e8` batch 245,
+`6326616a9f7` batch 247: preflight 30-53 s -> 0.8 s, per-worktree discovery cache, six more
+store-eligible bodies). In this branch, submitted: named-pipe attributes, below.
 
-**winref is up again** (down 2026-11-22..29: the autologon password expired). The base was
-reinstalled on a quiet host; a reinstall at load ~25 came out broken. winref.md has the record.
+**Named-pipe attributes** (npfs-rust fsctrl.rs `NpGetPipeAttribute`, strucsup.rs `NpCreateCcb`;
+kernel32 win7_misc.rs): each pipe instance records its creating process id and session, and
+`FSCTL_PIPE_GET_PIPE_ATTRIBUTE` answers "ServerProcessId"/"ServerSessionId" in every state.
+`GetNamedPipeServerProcessId` (was ERROR_NOT_SUPPORTED), `GetNamedPipeServerSessionId` and
+`GetNamedPipeClientSessionId` (were `-version=0x600+` stubs, which our NT5.2 kernel32 never
+exports) are real. hostapps `pipeattr` is byte-identical to `pipeattr.win11.txt` (winref
+`20261204-013638-cEKh44`; guest `20261204-035441-xbxRJD`).
+
+**Store, still owed (mine):** the refs scan (1.7 s warm, up to 20 s cold: refs per lane) and
+registry crates (libm for cnt-rust, so rtl/blrtl), by Cargo.lock checksum.
 
 **HANDLE_LIST design** (kernel32 proc_create.rs, ps-rust query.rs, ob-rust inherit_list.rs):
 kernel32 checks bInheritHandles and stages `[parent, handles...]` on the creating thread
