@@ -11,6 +11,18 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
+## Picked up 2026-12-03: artifact store costs (from control-plane)
+
+**New this weekend (assigned 2026-12-03 by control-plane, user-approved): the artifact store's fixed costs.** Work it when the lane has space; it does not preempt the queue below.
+1. **Artifact store fixed costs** (`../immutable-build-artifacts.md`;
+   `control-plane-native.md`, "Store follow-ups"):
+   - the supervisor preflight re-hashes every blob the lane references on every build
+     (13-53 s; the store's largest fixed cost);
+   - discovery costs about 0.4 s per request;
+   - 16 bodies are store-ineligible (the list is in the same section).
+The lint-rs queue went to the revived lint-rs lane the same day (tooling-rust-plan.md). The
+`scan_self_recursive.txt` arch column was already done (ca224a9dee4, 2026-11-29).
+
 ## RESUME HERE (2026-11-29, evening)
 
 **State:** everything is landed or in this branch's last merge. Landed this weekend:

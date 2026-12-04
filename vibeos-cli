@@ -32,6 +32,12 @@ pick_python() {
     command -v python3
 }
 
+# Commands whose whole body is native run without Python at all (cli_front.rs NATIVE
+# lists the same names; a test holds the two lists equal).
+case "${1:-}" in
+    host-status) exec "$REPO/tools/test-infra" cli "$@" ;;
+esac
+
 PY="$(pick_python)"
 [ -n "$PY" ] || { echo "vibeos-cli: no python found (set VIBEOS_PYTHON)" >&2; exit 127; }
 

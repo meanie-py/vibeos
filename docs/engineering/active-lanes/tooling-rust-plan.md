@@ -4,6 +4,10 @@ Status checked against this checkout on 2026-11-07. This is the lane’s current
 work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
+> **Revived 2026-12-03 (user).** The lint-rs lane is running again, with its own session, and
+> owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
+> `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
+
 ## RESUME HERE (parked 2026-11-08, fleet wind-down)
 
 Where it stopped: item 4. `build`'s Python helpers are down from 27 to 11 (see "Progress"
@@ -285,6 +289,25 @@ Progress (2026-11-08), `build`'s 27 helpers down to 11:
   `binary_lints`, `source_lints`, `stamp` and `staleness` (provenance).
 - The facts behind the mechanisms are next: about 25 `build_fact` kinds, mostly `canon`,
   `provenance` and the payload compiler.
+
+Progress (2026-12-03): the front door exists, and its first command runs with no Python.
+`vibeos-cli` sends the commands listed in `vibeos-test/src/cli_front.rs` `NATIVE` to
+`tools/test-infra cli <argv>`. A unit test checks that the wrapper's `case` and `NATIVE`
+list the same commands. The native door does what the Python one does: the same grammar,
+seeding a missing build policy (`heal` plus the v1 `mirror`), usage/help exits, and the
+reserved `vibeos-cli: exit=N` last line.
+
+- `host-status` is the first native command. Its text output was byte-identical to
+  Python's on the live host. In `--json`, the only difference was one live memory reading.
+- How to pick the next command: it must be in `maintenance.UNLOCKED` (the native door
+  takes no maintenance lock yet) and its body must be native already. Candidates:
+  `disk-status`, `land-status`, `ps` and `kill`. Each needs its Python remainder
+  surveyed first.
+- Still on Python: the maintenance activity lock and disk admission. A locked command
+  can't move until the door takes those natively, along with the retention interlock
+  noted above.
+- The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
+  still parses to it. Delete it when that path is retired.
 
 Once the remaining workflows have native owners, move process entry and dispatch
 onto the shared native libraries. Argument grammar, execution, reports and
