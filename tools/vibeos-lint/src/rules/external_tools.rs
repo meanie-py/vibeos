@@ -7,6 +7,7 @@ use std::{
 
 pub struct Shellcheck;
 pub struct PythonSyntax;
+pub struct Ruff;
 
 fn checked_output(mut command: Command, label: &str) -> Result<Vec<String>, String> {
     let result = command.output().map_err(|e| format!("{label}: {e}"))?;
@@ -90,6 +91,64 @@ impl Rule for PythonSyntax {
             ));
         }
         Ok(vec![text])
+    }
+}
+
+/// ruff over OUR python: tools/vibeos-test's tooling_checks.json `_RUFF_ROOTS` (the roots
+/// check-tooling uses) plus every top-level tools/*.py, so a lint error is caught by the
+/// check every lane runs before a merge request, not first at the integrator's gate.
+fn ruff_roots(root: &Path) -> Result<Vec<String>, String> {
+    let plan = root.join("tools/vibeos-test/src/tooling_checks.json");
+    let text = std::fs::read_to_string(&plan).map_err(|e| format!("{}: {e}", plan.display()))?;
+    let plan: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", plan.display()))?;
+    let mut roots = plan["_RUFF_ROOTS"]
+        .as_array()
+        .ok_or("tooling_checks.json has no _RUFF_ROOTS list")?
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or("_RUFF_ROOTS holds a non-string")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut tools = std::fs::read_dir(root.join("tools"))
+        .map_err(|e| format!("tools: {e}"))?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "py"))
+        .filter_map(|p| p.strip_prefix(root).ok().map(|p| p.display().to_string()))
+        .collect::<Vec<_>>();
+    tools.sort();
+    roots.extend(tools);
+    Ok(roots)
+}
+impl Rule for Ruff {
+    fn needs_workspace_rust(&self) -> bool {
+        false
+    }
+    fn name(&self) -> &'static str {
+        "ruff"
+    }
+    fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
+        let roots = ruff_roots(&c.root)?;
+        let mut command =
+            Command::new(std::env::var_os("VIBEOS_LINT_RUFF").unwrap_or_else(|| "ruff".into()));
+        command
+            .current_dir(&c.root)
+            .args(["check", "--quiet", "--output-format=concise"])
+            .args(roots);
+        // ruff exits 1 for findings and 2 for its own failure; only the first is a verdict.
+        let result = command.output().map_err(|e| format!("ruff: {e}"))?;
+        let stdout = String::from_utf8_lossy(&result.stdout).into_owned();
+        match result.status.code() {
+            Some(0) | Some(1) => Ok(vec![stdout]),
+            _ => Err(format!(
+                "ruff exited {}: {stdout}{}",
+                result.status,
+                String::from_utf8_lossy(&result.stderr)
+            )),
+        }
     }
 }
 

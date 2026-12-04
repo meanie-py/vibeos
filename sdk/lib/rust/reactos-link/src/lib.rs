@@ -571,6 +571,8 @@ pub struct Linker {
     /// `cflags/c.<arch>.flags` and their own part (see `c_compiled`).
     c_compiled: Vec<CSpec>,
     spec: Option<(String, String)>,
+    /// See [`Linker::spec2def_no_dbg`].
+    spec_no_dbg: bool,
     link_stubs: bool,
     /// (spec, dll) whose spec2def stubs a linked static library carries: see
     /// `spec_stubs_from`.
@@ -621,6 +623,8 @@ pub struct Linker {
     extra_link_args: Vec<String>,
     /// See [`Linker::shell_less`].
     shell_less: bool,
+    /// See [`Linker::strict`].
+    strict: bool,
     /// The bin this link builds, when the package has several (see `for_bin`).
     bin: Option<String>,
 }
@@ -675,6 +679,7 @@ impl Linker {
             rc: Vec::new(),
             c_compiled: Vec::new(),
             spec: None,
+            spec_no_dbg: false,
             link_stubs: false,
             foreign_stub_specs: Vec::new(),
             static_libs: Vec::new(),
@@ -692,6 +697,7 @@ impl Linker {
             ks_includes: Default::default(),
             extra_link_args: Vec::new(),
             shell_less: false,
+            strict: false,
             bin: None,
         }
     }
@@ -726,6 +732,17 @@ impl Linker {
     /// fails the link if it finds none, so a change in rustc's link line is loud.
     pub fn shell_less(mut self) -> Self {
         self.shell_less = true;
+        self
+    }
+
+    /// cmake's `link_strict()` (gcc.cmake): link with no `--allow-multiple-definition`, so
+    /// lld rejects ANY duplicate symbol, toolchain runtime included, and without clang's
+    /// `libclang_rt.builtins` (the Rust graph's whole-archived compiler_builtins defines
+    /// those intrinsics too, and lld would fetch the clang copy whenever a member
+    /// referencing one is parsed before the member defining it). For a module that is one
+    /// Rust graph: the CRT DLLs (msvcrt, ucrtbase and the legacy three).
+    pub fn strict(mut self) -> Self {
+        self.strict = true;
         self
     }
 
@@ -1097,6 +1114,14 @@ impl Linker {
     /// `dll_name` is the `-n=` arg (e.g. `hal.dll`, `ntoskrnl.exe`).
     pub fn spec2def(mut self, spec_rel: &str, dll_name: &str) -> Self {
         self.spec = Some((spec_rel.to_string(), dll_name.to_string()));
+        self
+    }
+
+    /// cmake's `spec2def(... NO_DBG)`: the module's own .def (and stubs) leave out the
+    /// spec's `-dbg` entries, which spec2def otherwise exports on a DBG build (ucrtbase's
+    /// `_CrtDbgReport` family, which nothing in it defines).
+    pub fn spec2def_no_dbg(mut self) -> Self {
+        self.spec_no_dbg = true;
         self
     }
 
@@ -1769,7 +1794,9 @@ impl Linker {
             "lib/clang/19/lib/windows/libclang_rt.builtins-{}.a",
             self.arch.clang_rt
         ));
-        link_arg!(self, "{}", clang_rt.display());
+        if !self.strict {
+            link_arg!(self, "{}", clang_rt.display());
+        }
 
         // ---- BUILTIN-TARGET CRT NEUTRALISATION (stable-toolchain Axis B) ----
         // On a builtin triple the target spec carries the user-mode mingw CRT
@@ -1873,7 +1900,8 @@ impl Linker {
             "-Wl,--minor-image-version,01",
             "-Wl,--major-os-version,5",
             "-Wl,--minor-os-version,01",
-            "-Wl,--allow-multiple-definition",
+            // Absent from a strict link (Linker::strict): the empty arg is skipped below.
+            if self.strict { "" } else { "-Wl,--allow-multiple-definition" },
             // Reproducible builds (deterministic-builds-plan.md rung 2): the gnu
             // ld.lld driver defaults to --insert-timestamp, stamping the PE
             // header with wall-clock time → every rebuild diverges, defeating
@@ -1881,7 +1909,9 @@ impl Linker {
             // builds. Verify with `vibeos-cli repro report <pe>` (→ 0).
             "-Wl,--no-insert-timestamp",
         ] {
-            link_arg!(self, "{f}");
+            if !f.is_empty() {
+                link_arg!(self, "{f}");
+            }
         }
         // Ship/disk strip (release-strip opt-out for `[profile.release] debug=1`):
         // debug=1 (arm64 line-table symbolication) embeds DWARF in every linked PE
@@ -2914,7 +2944,7 @@ impl Linker {
             .arg(format!("-d={}", def.display()))
             .arg(format!("-s={}", stubs.display()))
             .arg("--version=0x502")
-            .arg("--dbg")
+            .args((!self.spec_no_dbg).then_some("--dbg"))
             .arg(&spec)
             .traced_status()
             .unwrap_or_else(|e| panic!("spec2def: {e}"));

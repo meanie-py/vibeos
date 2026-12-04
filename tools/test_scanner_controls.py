@@ -3829,6 +3829,12 @@ UNCOVERED: dict[str, str] = {
         "of libraries that became Rust crates (scrnsave, dmilib, udmihelp, blrtl, aux_klib, nt) "
         "are reported `no cell links this library` until the writer removes them."
     ),
+    "generated_manifests_fresh": (
+        "it compares the committed manifests with what the configured build-<arch> derives, "
+        "which a fixture directory does not have. Driven on a real tree when it landed: the "
+        "tree at 2a927d4d28f (cells converted, manifests not regenerated) reported all three "
+        "cell and media manifests stale, and 9b71f2c02ec reported none."
+    ),
     "cmake_linked_modules": (
         "it lists the link edges of the configured build-<arch>/build.ninja, which a fixture "
         "directory does not have. Driven on a real tree when it landed: the 168 i386 modules "
@@ -3917,6 +3923,7 @@ UNCOVERED: dict[str, str] = {
     # Need a real build tree / toolchain, not a fixture dir.
     "shellcheck": "third-party binary; upstream-tested",
     "py-syntax": "stdlib compileall; liveness is not in question",
+    "ruff": "third-party linter over our python; check-tooling runs the same roots",
     "scan_nightly_surface": "no positional path arg; scans a fixed workspace root",
     "verify_conv_macros": "needs a populated sdk/include header tree",
     "verify_lost_exports": "needs matching .spec + crate layout",
