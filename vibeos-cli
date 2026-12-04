@@ -36,6 +36,9 @@ pick_python() {
 # lists the same names; a test holds the two lists equal).
 case "${1:-}" in
     host-status|disk-status|land-status|ps|kill|farm-report|health|conformance|check-tooling|flake-report|farm) exec "$REPO/tools/test-infra" cli "$@" ;;
+    # `gate` is native; `land --direct` runs `vibeos-cli gate`, so this routes the landing
+    # gate too. VIBEOS_GATE_DOOR=python is the fallback to the Python gate, no revert needed.
+    gate) [ "${VIBEOS_GATE_DOOR:-native}" = python ] || exec "$REPO/tools/test-infra" cli "$@" ;;
     # Plain `land` (print the merge request) is native; `land --direct`, the integrator's
     # landing, falls through to the Python door.
     land) case " $* " in *" --direct "*) ;; *) exec "$REPO/tools/test-infra" cli "$@" ;; esac ;;
