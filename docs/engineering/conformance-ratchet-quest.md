@@ -116,10 +116,12 @@ BAD_POOL_HEADER is fex's (registry; 0/5 here at smp2).
 M5 next, in order:
 0. Bank NOSUBTESTS suites as one `<suite> -` row each (their summary line has the counts and
    their `Test failed` lines the identities), so the 24 single-run suites enter the ratchet.
-1. The other 23 quarantine entries, the same way: one suite at a time with
+1. The other quarantine entries, the same way: one suite at a time with
    `--only <suite> --ignore-quarantine`; a BUGCHECK is a kernel bug to fix (each so far was),
-   a wedge gets the serial's `spawned/closed/waiting` lines read. msvcrt, cmd and kernel32 were
-   ntdll's cluster-mates, so start there.
+   a wedge gets the serial's `spawned/closed/waiting` lines read. The 09-23 wedge cluster
+   (msvcrt x4, kernel32, cmd x3) is DONE: none reproduces, released in 4f949135af8 on a full
+   749-row sweep. 15 entries remain (opengl32, msgina, powrprof whole; advapi32, afd,
+   iphlpapi x3, user32 x7, umkm subtests). NOSUBTESTS rows land with 3e8a76270d2.
 2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
    `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
 3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,

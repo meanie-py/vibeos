@@ -3468,8 +3468,11 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   then NtQueryInformationProcess (OutputBounce passed a NULL user buffer straight through)
   and NtSystemInformation (SSI_* handlers loaded the caller's buffer outside any fault
   protection). All three fixed in dd01ab6eecb; ntdll now reaches `done` (140 subtests) and
-  is released from the quarantine on a full sweep (675 subtests). msvcrt, cmd and kernel32
-  remain quarantined and untested this way: that is the next step (conformance quest).
+  is released from the quarantine on a full sweep (675 subtests). **The rest of the cluster
+  (msvcrt x4, kernel32, cmd x3) does not reproduce either**: each suite alone with the
+  quarantine ignored reached `done` with 0 timeouts, and the full sweep with every entry back
+  in reached `done` (749 rows, 3 survived per-subtest timeouts), so all are released
+  (4f949135af8). Treat this entry as NOT REPRODUCING; re-open it only with a fresh serial.
 
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot
