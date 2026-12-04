@@ -797,6 +797,17 @@ unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
+    // the minidriver's internal-IOCTL dispatch; without one there is nowhere to send it
+    let WriteExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
+    let dispatch = (*(*WriteExtension).Common.DriverExtension).MajorFunction
+        [IRP_MJ_INTERNAL_DEVICE_CONTROL as usize];
+    if dispatch.is_none() {
+        ntkrnl_sys::driver_ddk::DbgPrint(b"[HIDCLASS] write: minidriver has no internal IOCTL dispatch\n\0".as_ptr() as *const i8);
+        (*Irp).IoStatus.__bindgen_anon_1.Status = ntkrnl_sys::constants::STATUS_INVALID_DEVICE_REQUEST;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        return ntkrnl_sys::constants::STATUS_INVALID_DEVICE_REQUEST;
+    }
+
     let XferPacket = ExAllocatePoolWithTag(NonPagedPool, size_of::<HID_XFER_PACKET>() as _, HIDCLASS_TAG)
         as *mut HID_XFER_PACKET;
     if XferPacket.is_null() {
@@ -836,9 +847,10 @@ unsafe extern "system" fn HidClass_Write(DeviceObject: PDEVICE_OBJECT, Irp: *mut
     let DeviceExtension = (*DeviceObject).DeviceExtension as PHIDCLASS_PDO_DEVICE_EXTENSION;
     ntkrnl_sys::ASSERT!((*DeviceExtension).Common.IsFDO == 0);
 
-    let dispatch = (*(*DeviceExtension).Common.DriverExtension).MajorFunction
-        [IRP_MJ_INTERNAL_DEVICE_CONTROL as usize];
-    (dispatch.unwrap())((*DeviceExtension).FDODeviceObject, Irp);
+    // Some: checked at entry, before the IRP was set up.
+    if let Some(dispatch) = dispatch {
+        dispatch((*DeviceExtension).FDODeviceObject, Irp);
+    }
 
     STATUS_PENDING
 }
