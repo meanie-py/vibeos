@@ -13821,8 +13821,9 @@ reading, and the P1/P4 decoding above is what a recurrence must be checked again
 `IrpPendingList` is inserted by Create on the opener's thread and drained by the bus worker and
 PnP START/REMOVE; the C's bus lock guards the device list and is dropped before the drain.
 wdmaud's per-client `MixerEventList` is inserted by whichever client changed a control and
-drained by the owner's IOCTL. Owed: mmixer's `EventList` (open/close vs notify), which needs a
-lock hook in `MIXER_CONTEXT`. The sweep method, which got 5/5 on the pre-fix plugplay.rs: for
+drained by the owner's IOCTL. mmixer's `EventList` (open/close vs notify) is fixed too.
+A library that owns no lock takes it from its consumer: `MIXER_CONTEXT.AcquireLock`/`ReleaseLock`,
+gated on `SizeOfStruct` so an older consumer keeps working. The sweep method, which got 5/5 on the pre-fix plugplay.rs: for
 each `static mut` LIST_ENTRY, flag functions that name it and mutate a list with no lock
 primitive, propagating "a lock is held" up the crate's call graph. Exempt init/teardown, IoCsq
 callbacks and `KeSynchronizeExecution` routines (they run under a lock the graph cannot see),

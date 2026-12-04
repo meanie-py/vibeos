@@ -77,6 +77,8 @@ typedef PVOID (*PMIXER_ALLOC_EVENT_DATA)(
 typedef VOID (*PMIXER_FREE_EVENT_DATA)(
     IN PVOID EventData);
 
+typedef VOID (*PMIXER_LOCK)(VOID);
+
 typedef MIXER_STATUS (*PIN_CREATE_CALLBACK)(
     IN PVOID Context,
     IN ULONG DeviceId,
@@ -102,6 +104,14 @@ typedef struct
      PMIXER_CLOSEKEY CloseKey;
      PMIXER_ALLOC_EVENT_DATA AllocEventData;
      PMIXER_FREE_EVENT_DATA FreeEventData;
+     /* Optional (SizeOfStruct says whether present; NULL means none). They guard each mixer's
+        EventList: MMixerOpen/MMixerClose link and free entries while another client's
+        control change walks the list in MMixerNotifyControlChange, calling every routine on
+        it. The lock is held across those callbacks, so it must allow them to allocate, free
+        and signal, and must tolerate recursion: wdmaud.sys passes a KMUTEX, wdmaud.drv a
+        CRITICAL_SECTION. Never a spinlock. */
+     PMIXER_LOCK AcquireLock;
+     PMIXER_LOCK ReleaseLock;
 }MIXER_CONTEXT, *PMIXER_CONTEXT;
 
 MIXER_STATUS

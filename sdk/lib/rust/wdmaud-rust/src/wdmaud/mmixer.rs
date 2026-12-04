@@ -37,8 +37,29 @@ pub static mut MixerContext: MIXER_CONTEXT = unsafe {
         CloseKey: Some(CloseKey as unsafe extern "C" fn(HANDLE) -> MIXER_STATUS),
         AllocEventData: Some(AllocEventData as unsafe extern "C" fn(ULONG) -> PVOID),
         FreeEventData: Some(FreeEventData as unsafe extern "C" fn(PVOID) -> ()),
+        AcquireLock: Some(MixerEventListAcquire as unsafe extern "C" fn()),
+        ReleaseLock: Some(MixerEventListRelease as unsafe extern "C" fn()),
     }
 };
+
+/// Guards every mixer's EventList (MIXER_CONTEXT.AcquireLock/ReleaseLock; the C had no lock).
+/// mmixer holds it across the notify callbacks, so it is a KMUTEX: recursive, and EventCallback
+/// may allocate and take WdmAudMixerEventLock under it. Every caller is an IOCTL at PASSIVE.
+static mut WdmAudMixerEventListMutex: ntkrnl_sys::ddk::KMUTEX = unsafe { core::mem::zeroed() };
+
+unsafe extern "C" fn MixerEventListAcquire() {
+    ntkrnl_sys::ddk::KeWaitForSingleObject(
+        core::ptr::addr_of_mut!(WdmAudMixerEventListMutex) as PVOID,
+        ntkrnl_sys::ddk::_KWAIT_REASON_Executive,
+        0i32 as ntkrnl_sys::ddk::KPROCESSOR_MODE, // KernelMode
+        0u8,
+        core::ptr::null_mut(),
+    );
+}
+
+unsafe extern "C" fn MixerEventListRelease() {
+    ntkrnl_sys::ddk::KeReleaseMutex(core::ptr::addr_of_mut!(WdmAudMixerEventListMutex), 0u8);
+}
 
 #[no_mangle]
 pub static mut CategoryGuid: GUID = _GUID {
@@ -420,6 +441,9 @@ pub unsafe extern "system" fn EventCallback(
 #[no_mangle]
 pub unsafe extern "C" fn WdmAudMixerInitialize(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
     let mut Status: MIXER_STATUS;
+
+    /* the EventList lock must exist before the library can touch a list */
+    ntkrnl_sys::ddk::KeInitializeMutex(core::ptr::addr_of_mut!(WdmAudMixerEventListMutex), 0);
 
     /* initialize the mixer library */
     Status = MMixerInitialize(

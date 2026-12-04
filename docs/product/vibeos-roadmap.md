@@ -665,13 +665,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   profile check-tooling's rust:vibeos-test stage uses (so whether the gate can hit it), and
   whether the shipped release binary takes the same path on its 8 MiB main thread. Test
   threads get 2 MiB, so it may be a test-thread-only overflow, but that is a hypothesis.
-- **mmixer: the mixer `EventList` is unlocked (OPEN, upstream, found by reading 2026-12-04,
-  smp-bringup's unlocked-list sweep; never observed).** `MMixerAddEvent`/`MMixerRemoveEvent`
-  (a client opening or closing a mixer) link and free entries while `MMixerNotifyControlChange`
-  walks the list on another client's thread. That is the same class as the PnP event queue's
-  0x19. Needs a lock hook in `MIXER_CONTEXT`, since mmixer is a library and owns no lock
-  primitive. Its siblings in ks swenum and wdmaud are fixed. Field manual: "A lock the C
-  declares and never takes", the sweep line.
+- **mmixer: the mixer `EventList` was unlocked (FIXED BY READING, 2026-12-04, smp-bringup;
+  upstream, found by the unlocked-list sweep, never observed).** `MMixerAddEvent`/`MMixerRemoveEvent`
+  (a client opening or closing a mixer) linked and freed entries while `MMixerNotifyControlChange`
+  walked the list on another client's thread. That is the class of the PnP event queue's 0x19.
+  mmixer is a library and owns no lock primitive, so `MIXER_CONTEXT` gained optional
+  `AcquireLock`/`ReleaseLock` hooks (gated on `SizeOfStruct`; NULL keeps the old behaviour), held
+  across the add, the remove and the whole notify walk including its callbacks. Both consumers
+  pass one: wdmaud.sys a KMUTEX (recursive, and the callback allocates and takes
+  `WdmAudMixerEventLock` under it), wdmaud.drv a critical section (a client may close its mixer
+  from inside its own callback). Unproven: no test opens and closes mixers against a control
+  change, and smoke plays no audio.
 - **arm64: BUGCHECK 0x19 BAD_POOL_HEADER during the kmtest sweep, --smp 2 (FIXED BY READING,
   UNPROVEN, 2026-12-04, smp-bringup; never reproduced before or since; seen once).** Root, read from batch 214's
   own kernel: b3a2a7dde72 (the tree that gate built, per the integrator) rebuilt, deterministic
