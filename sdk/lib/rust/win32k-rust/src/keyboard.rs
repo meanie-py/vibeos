@@ -21,6 +21,7 @@ const USERTAG_KBDTABLE: u32 = u32::from_le_bytes(*b"Uskt");
 pub const IOCTL_KEYBOARD_QUERY_ATTRIBUTES: u32 = 0x000B_0000; // fn 0x0000
 pub const IOCTL_KEYBOARD_SET_INDICATORS: u32 = 0x000B_0008; // fn 0x0002
 pub const IOCTL_KEYBOARD_QUERY_INDICATORS: u32 = 0x000B_0040; // fn 0x0010
+pub const IOCTL_KEYBOARD_SET_TYPEMATIC: u32 = 0x000B_0004; // fn 0x0001
 pub const IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION: u32 = 0x000B_0080; // fn 0x0020
 
 // ---- key-state bit-array macros (input.h) ----
@@ -168,6 +169,89 @@ static mut gafAsyncKeyStateRecentDown: [BYTE; 256 / 8] = [0; 256 / 8];
 static mut gpKeyboardIndicatorTrans: PKEYBOARD_INDICATOR_TRANSLATION = core::ptr::null_mut();
 static mut gIndicators: KEYBOARD_INDICATOR_PARAMETERS = KEYBOARD_INDICATOR_PARAMETERS { UnitId: 0, LedFlags: 0 };
 
+/// A keyboard IOCTL that has finished when it returns. The RIT opens the device handle
+/// asynchronously (OpenOptions 0), so an IOCTL with no event of its own that pends (kbdhid's
+/// SET_INDICATORS is a USB write now) would write its IO_STATUS_BLOCK into a stack frame that
+/// has returned, and on completion signal the FILE OBJECT's event, which is the one the RIT
+/// waits on for read completion: a phantom keystroke. A private event per call, and a wait,
+/// rule both out. Per call, not cached, because UserInitKeyboard runs outside the user lock
+/// and these are rare (lock-key presses, keyboard-speed changes).
+unsafe fn kbd_ioctl(
+    hDevice: HANDLE,
+    IoControlCode: ULONG,
+    InputBuffer: PVOID,
+    InputLength: ULONG,
+    OutputBuffer: PVOID,
+    OutputLength: ULONG,
+) -> NTSTATUS {
+    use ntkrnl_sys::ddk::{ZwClose, ZwCreateEvent, ZwWaitForSingleObject};
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut hEvent: HANDLE = core::ptr::null_mut();
+    let mut Oa: _OBJECT_ATTRIBUTES = core::mem::zeroed();
+    Oa.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as u32;
+    Oa.Attributes = OBJ_KERNEL_HANDLE as u32;
+    let mut Status = ZwCreateEvent(
+        &mut hEvent as *mut _ as _,
+        0x1F0003, // EVENT_ALL_ACCESS
+        &mut Oa as *mut _ as _,
+        _EVENT_TYPE_NotificationEvent,
+        0,
+    );
+    if !NT_SUCCESS(Status) {
+        return Status;
+    }
+    Status = ZwDeviceIoControlFile(
+        hDevice,
+        hEvent as _,
+        None,
+        core::ptr::null_mut(),
+        &mut Iosb as *mut _ as _,
+        IoControlCode,
+        InputBuffer as _,
+        InputLength,
+        OutputBuffer as _,
+        OutputLength,
+    );
+    if Status == ntkrnl_sys::constants::STATUS_PENDING {
+        ZwWaitForSingleObject(hEvent as _, 0, core::ptr::null_mut());
+        Status = Iosb.__bindgen_anon_1.Status;
+    }
+    ZwClose(hEvent as _);
+    Status
+}
+
+/// Upstream a5c7888770f: the keyboard repeat delay and rate go to the device, clamped to the
+/// range it reports. Unlike the C, which sends the SPI INDICES (speed 0-31, delay 0-3) as the
+/// IOCTL's characters-per-second and milliseconds, they are converted first; otherwise the
+/// clamp pins every delay to the device minimum. Sent on open and on SPI_SETKEYBOARDSPEED /
+/// SPI_SETKEYBOARDDELAY.
+pub unsafe fn UserSetKeyboardTypematic() {
+    if ghKeyboardDevice.is_null() {
+        return;
+    }
+    let mut Rate = 2 + (gspv.dwKbdSpeed.min(31) as u16) * 28 / 31;
+    let mut Delay = 250 * ((gspv.iKbdDelay.clamp(0, 3) as u16) + 1);
+    let Min = gKeyboardInfo.KeyRepeatMinimum;
+    let Max = gKeyboardInfo.KeyRepeatMaximum;
+    if Max.Rate != 0 {
+        Rate = Rate.clamp(Min.Rate.min(Max.Rate), Max.Rate);
+    }
+    if Max.Delay != 0 {
+        Delay = Delay.clamp(Min.Delay.min(Max.Delay), Max.Delay);
+    }
+    let mut Typematic: KEYBOARD_TYPEMATIC_PARAMETERS = core::mem::zeroed();
+    Typematic.Rate = Rate;
+    Typematic.Delay = Delay;
+    kbd_ioctl(
+        ghKeyboardDevice,
+        IOCTL_KEYBOARD_SET_TYPEMATIC,
+        &mut Typematic as *mut _ as PVOID,
+        core::mem::size_of::<KEYBOARD_TYPEMATIC_PARAMETERS>() as ULONG,
+        core::ptr::null_mut(),
+        0,
+    );
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
     RtlZeroMemory(
@@ -193,7 +277,6 @@ unsafe extern "system" fn IntKeyboardGetIndicatorTrans(
 ) -> NTSTATUS {
     let mut Status: NTSTATUS = 0;
     let mut dwSize: DWORD;
-    let mut Block: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut pRet: PKEYBOARD_INDICATOR_TRANSLATION;
 
     dwSize = core::mem::size_of::<KEYBOARD_INDICATOR_TRANSLATION>() as DWORD;
@@ -202,18 +285,7 @@ unsafe extern "system" fn IntKeyboardGetIndicatorTrans(
         as PKEYBOARD_INDICATOR_TRANSLATION;
 
     while !pRet.is_null() {
-        Status = ZwDeviceIoControlFile(
-            hKeyboardDevice,
-            core::ptr::null_mut(),
-            None,
-            core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(Block) as _,
-            IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION,
-            core::ptr::null_mut(),
-            0,
-            pRet as *mut core::ffi::c_void,
-            dwSize,
-        );
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATOR_TRANSLATION, core::ptr::null_mut(), 0, pRet as *mut core::ffi::c_void, dwSize);
 
         if Status != STATUS_BUFFER_TOO_SMALL {
             break;
@@ -248,7 +320,6 @@ unsafe extern "system" fn IntKeyboardUpdateLeds(
     let Status: NTSTATUS;
     let mut i: UINT;
     let mut LedFlag: USHORT = 0;
-    let mut Block: _IO_STATUS_BLOCK = core::mem::zeroed();
 
     if gpKeyboardIndicatorTrans.is_null() {
         return STATUS_NOT_SUPPORTED;
@@ -273,18 +344,7 @@ unsafe extern "system" fn IntKeyboardUpdateLeds(
     if LedFlag != 0 {
         gIndicators.LedFlags ^= LedFlag;
 
-        Status = ZwDeviceIoControlFile(
-            hKeyboardDevice,
-            core::ptr::null_mut(),
-            None,
-            core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(Block) as _,
-            IOCTL_KEYBOARD_SET_INDICATORS,
-            core::ptr::addr_of_mut!(gIndicators) as *mut _,
-            core::mem::size_of_val(&*(&raw const gIndicators)) as u32,
-            core::ptr::null_mut(),
-            0,
-        );
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32, core::ptr::null_mut(), 0);
 
         return Status;
     }
@@ -294,25 +354,13 @@ unsafe extern "system" fn IntKeyboardUpdateLeds(
 #[no_mangle]
 pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
     let mut Status: NTSTATUS;
-    let mut Block: _IO_STATUS_BLOCK = core::mem::zeroed();
 
     IntKeyboardGetIndicatorTrans(
         hKeyboardDevice,
         core::ptr::addr_of_mut!(gpKeyboardIndicatorTrans),
     );
 
-    Status = ZwDeviceIoControlFile(
-        hKeyboardDevice,
-        core::ptr::null_mut(),
-        None,
-        core::ptr::null_mut(),
-        core::ptr::addr_of_mut!(Block) as _,
-        IOCTL_KEYBOARD_QUERY_INDICATORS,
-        core::ptr::null_mut(),
-        0,
-        core::ptr::addr_of_mut!(gIndicators) as *mut _,
-        core::mem::size_of_val(&*(&raw const gIndicators)) as u32,
-    );
+    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32);
 
     if !NT_SUCCESS(Status) {
         gIndicators.LedFlags = 0;
@@ -335,20 +383,11 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         (gIndicators.LedFlags & KEYBOARD_SCROLL_LOCK_ON as u16) as i32,
     );
 
-    Status = ZwDeviceIoControlFile(
-        hKeyboardDevice,
-        core::ptr::null_mut(),
-        None,
-        core::ptr::null_mut(),
-        core::ptr::addr_of_mut!(Block) as _,
-        IOCTL_KEYBOARD_QUERY_ATTRIBUTES,
-        core::ptr::null_mut(),
-        0,
-        core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _,
-        core::mem::size_of_val(&*(&raw const gKeyboardInfo)) as u32,
-    );
+    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_ATTRIBUTES, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _, core::mem::size_of_val(&*(&raw const gKeyboardInfo)) as u32);
 
     if !NT_SUCCESS(Status) {}
+
+    UserSetKeyboardTypematic();
 }
 
 unsafe fn IntSimplifyVk(wVk: WORD) -> WORD {
