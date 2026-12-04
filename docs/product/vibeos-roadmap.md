@@ -635,15 +635,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
   `__REACTOS__` in xdk and ndk `pstypes.h`. ps-rust registers those as ValidAccessMask
-  (psmgr.rs `*_ALL_ACCESS_NT6`). The win32k-sys island predated that until its 2026-12-04 regen,
+  (psmgr.rs `*_ALL_ACCESS_NT6`). The win32k-sys island, the last one still saying NT5, predated that until its regen in 780414ff18b (2026-12-04),
   so it still agreed with 0x1F03FF/0x1F0FFF constants written into atapi, kd, netstack, po, sdhc,
   se, vioblk, rtl-strings, smss and taskmgr.
   - Harmless today: those callers request a subset of the rights the C requests.
   - Fix per site, from the header its C actually takes:
     - kernel-mode (xdk/ndk with `__REACTOS__`): NT6.
-    - user-mode psdk `winnt_old.h` at 0x502: stays NT5. taskmgr's value is right, so baseline it permanently with that reason.
+    - user-mode psdk `winnt_old.h` at 0x502: stays NT5. taskmgr's value is right: clang with `-D_WIN32_WINNT=0x502 -D__REACTOS__` gives 0x1F0FFF/0x1F03FF through `winnt_old.h`, which ignores `__REACTOS__`. Baseline it permanently with that reason.
     - ntoskrnl-rust `ke/census.rs`: Rust-original and deliberately NT5 (its comment says why).
   - Then drop each line from the baseline.
+  - Regenerate the driver `types_<arch>.rs` islands generated before the sync in the same change.
+    atapi, e1000, kmixer, mmixer, pciidex, sptilib, sysaudio, wdfldr and wdmaud still say NT5,
+    possibly more (CRT lane, 2026-12-04). Fixing the literals alone turns
+    `scan_const_vs_own_island` red.
 
 - **kbdal.dll (Albanian) is refused by the layout loader (OPEN, owner: upstream-sync; 2026-12-04,
   found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612), which
@@ -654,18 +658,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - Fix: author kbdal's dead-key table (as Windows' kbdal: caron, circumflex, breve, ring,
     ogonek, ...) in kbdlayouts-rust, and send it upstream. Do not drop the check.
 
-- **WOW64: `LoadKeyboardLayout` from a 32-bit process returns NULL (OPEN, owner: upstream-sync;
-  2026-12-04, found by inspection, not yet reproduced).** Since 1e54e0f3914 (upstream
-  3d4a8069433's loader), user32 opens the layout file and win32k reads it as data. A 32-bit guest
-  resolves `kbdus.dll` through `GetSystemDirectoryW`, i.e. SysWOW64, where the closure stages an
-  ordinary i386 build. Then `IntVerifyKeyboardFileHandle` refuses it ("Not in system32"), and
-  `KbdBuildImage` would also refuse the i386 machine type on a 64-bit kernel. The old kernel-side
-  loader ignored the caller's file and always loaded the native one, so this used to work. The
-  logon process, which preloads layouts, is native, so boot is unaffected.
-  - Fix, as Windows does it: build SysWOW64's kbd*.dll with `BUILD_WOW6432` (64-bit pointer
-    slots; `ndk/kbd.h` already supports it, aab6b59c01f), and have `KbdBuildImage` on a 64-bit
-    kernel also accept an I386/HDR32 image whose slots are 64-bit, with the SysWOW64 directory
-    allowed beside system32. Alternatively, the wow64 thunk could re-resolve the native file.
+- **WOW64: `LoadKeyboardLayout` from a 32-bit process returned NULL (FIXED 2026-12-04,
+  upstream-sync; proven by hostapps' `kbdload32`, whose output now equals the native probe's
+  and `kbdload.win11.txt` but for the two expected lines).** Three gaps, all exposed by upstream
+  3d4a8069433's loader, where user32 opens the layout file and win32k reads it as data:
+  - The SysWOW64 closure staged no layouts beyond those something happened to import, so
+    most loads failed with 126. `payload_closure.rs` now follows hivesys' `Layout File`
+    values from user32.dll, staging all 121 built layouts. kbdhu1, kbdmon and kbdbukx are
+    declared there but not built, so it reports them and stages nothing for them.
+  - win32k accepts only native images in system32, so the guest's SysWOW64 file was refused.
+    The thunk (`Wow64pKbdNativeFile`) swaps in `system32\<same name>`. It takes the native
+    `offTable` from that DLL's KbdLayerDescriptor, which this native layer can call. The
+    kernel's checks stay strict.
+  - `NtUserGetKeyboardLayoutList` went through flat, so win32k wrote 8-byte HKLs into the
+    guest's 4-byte array. user32's CliImmInitializeHotKeys heap-allocates that array on every
+    load and unload, so the second load overran a heap block. Now marshalled.
+
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
   link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
   `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after

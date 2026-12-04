@@ -58,6 +58,8 @@ int main(void)
 {
     static const wchar_t *klids[] = { L"00000409", L"00000411", L"00000412", L"0000041C", L"00000407" };
     unsigned i;
+    /* Unbuffered, so a crash part-way through still shows how far it got. */
+    setvbuf(stdout, NULL, _IONBF, 0);
     nbefore = GetKeyboardLayoutList(64, before);
     for (i = 0; i < sizeof(klids) / sizeof(klids[0]); i++)
         probe(klids[i]);

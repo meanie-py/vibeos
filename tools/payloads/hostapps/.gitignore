@@ -7,3 +7,5 @@ inhlist-*.exe
 ppid-*.exe
 uilang-*.exe
 pipeattr-*.exe
+kbdload-*.exe
+kbdload32-*.exe
