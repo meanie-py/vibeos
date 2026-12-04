@@ -143,6 +143,8 @@ if(ARCH STREQUAL "i386" OR ARCH STREQUAL "amd64")
     # Must be included together with disk/scsiport.c
     list(APPEND FREELDR_BASE_SOURCE
         ${CMAKE_CURRENT_BINARY_DIR}/freeldr.def)
+    include(pcat.cmake)
+    include(rosload.cmake)
 endif()
 
 # ============================================================================

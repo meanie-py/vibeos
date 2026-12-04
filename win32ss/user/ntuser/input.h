@@ -3,25 +3,15 @@
 #include <ndk/kbd.h>
 #include <hidclass.h>
 
-typedef struct tagKBDNLSLAYER
-{
-    USHORT OEMIdentifier;
-    USHORT LayoutInformation;
-    UINT NumOfVkToF;
-    struct _VK_TO_FUNCTION_TABLE *pVkToF;
-    INT NumOfMouseVKey;
-    PUSHORT pusMouseVKey;
-} KBDNLSLAYER, *PKBDNLSLAYER;
- 
 typedef struct tagKBDFILE
 {
     HEAD head;
     struct tagKBDFILE *pkfNext;
     WCHAR awchKF[20];
     HANDLE hBase;
-    struct _KBDTABLES *pKbdTbl;
+    PKBDTABLES pKbdTbl;
     ULONG Size;
-    PKBDNLSLAYER pKbdNlsTbl;
+    PKBDNLSTABLES pKbdNlsTbl;
 } KBDFILE, *PKBDFILE;
 
 typedef struct tagKL
@@ -146,7 +136,10 @@ VOID FASTCALL IntFreeImeHotKeys(VOID);
 
 extern DWORD gSystemFS;
 extern UINT gSystemCPCharSet; 
-extern HANDLE ghKeyboardDevice;
+#define KBD_UPDATE_LEDS      0x1
+#define KBD_UPDATE_TYPEMATIC 0x2
+extern LONG gKeyboardFlags;
+extern PKEVENT gKeyboardUpdatesEvent;
 extern PTHREADINFO ptiRawInput;
 extern BYTE gafAsyncKeyState[256 * 2 / 8]; // 2 bits per key
 extern PINPUT_DEVICE_INFO gpInputDeviceInfo;
@@ -181,4 +174,5 @@ ReleaseDeviceInfoListMutex(VOID)
                                                               ((ks)[GET_KS_BYTE(vk)] & ~GET_KS_LOCK_BIT(vk)))
 
 extern PKL gspklBaseLayout;
+extern KEYBOARD_INDICATOR_PARAMETERS gIndicators;
 extern KEYBOARD_ATTRIBUTES gKeyboardInfo;
