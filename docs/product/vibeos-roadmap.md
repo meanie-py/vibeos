@@ -655,7 +655,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 ## Known bugs & flakes (live registry)
 
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
-  link (OPEN, rare, owner: upstream-sync pending repro; first seen 2026-12-04, batch 251).**
+  link (OPEN, rare, owner: smp-bringup; first seen 2026-12-04, batch 251).**
   `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after
   the desktop marker while WOW64 DLLs were mapping. Gate `20261204-092925-JlgoQD`,
   `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. NOT a
@@ -665,15 +665,25 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     deterministic.
   - Measured: raised by `ex-rust/src/pool/expool.rs` `exp_check_pool_links` as
     `(list_head, decode(Flink->Blink), decode(Blink->Flink))`. The decode only clears bit 0.
-    P3 = `USBSTOR_Cancel+0`, a function address. P2 = ntoskrnl VA `0x6E0360`, `0x8d8` inside
-    `kdbg_rust::kdb::KdbBreakPoints`, NOT in `NonPagedPoolDescriptor` (`0x6d9e68`) or
-    `PoolVector` (`0x6daee8`). Unexplained.
+    P3 = `USBSTOR_Cancel+0`, a function address. P2 = `NonPagedPoolDescriptor+0x1f8` =
+    `ListHeads[27]`, an ordinary non-paged free list (smp-bringup, `vibeos-cli sym --serial`
+    against ntkrnlmp.exe rebuilt at the code-identical `686ce05be01`). An earlier reading here
+    put P2 "inside `KdbBreakPoints`": that read the UP `ntoskrnl.exe`, but the -smp 2 boot
+    loaded `ntkrnlmp.exe` (serial `[FLDR] load ...\system32\ntkrnlmp.exe`), whose `.data`
+    sits 0x6300 higher. The bugcheck printer labels the MP kernel "ntoskrnl.exe"; symbolicate
+    through `sym --serial`, never a hand `--module ntoskrnl.exe` or `llvm-nm`.
   - Not yet fitted: a CancelRoutine store into a freed IRP lands at IRP+0x68, not at the free
     block's back-link (IRP+8), so "IoSetCancelRoutine after free" is a hypothesis.
+  - Hypothesis (rpi-bringup, untested): iomgr's `IoSetCancelRoutine` was a plain store, so
+    `IoCancelIrp` and a driver's atomic clear could both own the routine and `USBSTOR_Cancel`
+    run on an IRP usbstor was completing. Made atomic in `c589a3fc64b` (batch 254, on master
+    `275740fb268`). Testing it needs ~40 clean `smoke --arch amd64-bios --smp 2` boots to beat
+    the 1-in-9 base rate; not run yet (needs the user's OK for a soak).
   - Suspects (the batch did not touch `usbstor-rust` or the pool): the upstream USB3 sync under
     usbstor, `065abb35f5e`, `2ea06c370f3` (usbd `hubsup.rs` now allocates in DllInitialize),
     `1d6743ccd19`, `ba678be3865` (HID LED output reports). Next tool: rpi-bringup's IRP
-    lookaside bypass into tagged pool + `--tripwire SPECIALPOOL=<IRP tag>`, under `farm`.
+    lookaside bypass into tagged pool + `--tripwire SPECIALPOOL=<IRP tag>`, under `farm` (which
+    boots BIOS for `--arches amd64-bios` only from fex's `82724942c79`, batch 255).
 
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch

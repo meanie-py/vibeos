@@ -571,6 +571,12 @@ pytest tests/qemu/test_smoke.py -v --arch i386 -k "sacred_primitives or no_unexp
 
 **IMPORTANT:** Cargo's incremental cache can mask regressions. Always run WITHOUT `--skip-clean-build` for final verification before committing. The clean build nukes `rust-kernel-target/` to ensure deterministic results.
 
+**Soaks and farms must be bounded and `--polite`** (user rule, 2026-12-04). Any repeated-boot
+run, whether `farm`, `smoke --repeat N` used as a soak, or a payload storm, needs a fixed boot count
+or `--minutes`, and runs with `--polite` so it gives way to gates and lane builds. An unbounded or
+non-polite soak needs the user's explicit OK. A soak starved by `--polite` is reported, not
+re-run without it.
+
 Smoke/CLI harness internals (`vm.py`/`conftest.py`/`serial_client.py`/`qmp_client.py`/`debugcon.py`, boot media, QEMU backends + acceleration (windows-host TCG default / native KVM / WHPX opt-in), resource caps, debugcon boot tracing, test lifecycle): `tests/qemu/cli/README.md`.
 
 ### Guest-side grading: modrun's devices and the guest GL
