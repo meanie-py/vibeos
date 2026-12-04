@@ -630,11 +630,11 @@ extends it from the boot spine to every fully-Rust module.
      - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
      - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
        (smp-bringup-quest.md).
-     - Undecided, owed to the user: setuplib, setuplib_probe, audio_test, fdebug,
-       skiplist_test. Nothing in this configuration builds them, so there is no cmake link
-       to prove against. Either drop them from the baseline or make them build first.
-     - The store follow-ups went to research (research-win11.md). The scan_self_recursive
-       arch column went to the revived lint-rs lane (tooling-rust-plan.md). The de-brand went to rpi-bringup
+     - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.
+       Nothing in this configuration builds them, so there is no cmake link to prove
+       against. User's decision, 2026-12-03: make them build first, then convert them.
+     - The store follow-ups went to research (research-win11.md). (The scan_self_recursive
+       arch column, listed as owed above, was already done: ca224a9dee4, 2026-11-29.) The de-brand went to rpi-bringup
        (graviton-spike-plan.md).
    - **RESUME HERE (2026-11-29, Sunday park; control plane).** No cell conversions this
      weekend. The ratchet is still **13** (list below). The weekend went on fleet operations:
@@ -705,8 +705,8 @@ extends it from the boot spine to every fully-Rust module.
          all three arches at master d35bb200823 (UB 115 -> 0 after warnings-burndown's
          batch 212). Negative control: a probe static_mut_refs in store-only classpnp-rust
          was reported NEW after a genuine store hit.
-       - scan_self_recursive.txt is still hand-edited. `lint --update-baseline` needs an
-         arch column in that file first, or a per-arch update drops other arches' entries.
+       - ~~scan_self_recursive.txt is still hand-edited.~~ Done 2026-11-29 (ca224a9dee4): a
+         per-arch baseline owned by `lint --arch X --rules scan_self_recursive --update-baseline`.
        - ~~Audit earlier waves for a cell proven against a stale baseline (11-08; low risk).~~
          Done 2026-11-29 (conformance lane): none was. Every pre-fix baseline is kept in
          `~/vibeos-cargo-baselines/` (36 dirs before 6718541de40), so the audit read the PEs

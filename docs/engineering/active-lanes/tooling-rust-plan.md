@@ -5,10 +5,8 @@ work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
 > **Revived 2026-12-03 (user).** The lint-rs lane is running again, with its own session, and
-> owns this queue: rewriting the Python and other tooling in Rust. It also took one item from
-> control-plane: `scan_self_recursive.txt` needs an arch column. It is still hand-edited, and
-> `lint --update-baseline` cannot own it until it has one: a per-arch update would drop the
-> other arches' entries.
+> owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
+> `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
 ## RESUME HERE (parked 2026-11-08, fleet wind-down)
 

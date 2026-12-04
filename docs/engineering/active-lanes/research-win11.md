@@ -20,8 +20,8 @@ from live in the docs below; this file holds only the lane's state.
      (13-53 s; the store's largest fixed cost);
    - discovery costs about 0.4 s per request;
    - 16 bodies are store-ineligible (the list is in the same section).
-The `scan_self_recursive.txt` arch column and the lint-rs queue went to the revived lint-rs
-lane the same day (tooling-rust-plan.md).
+The lint-rs queue went to the revived lint-rs lane the same day (tooling-rust-plan.md). The
+`scan_self_recursive.txt` arch column was already done (ca224a9dee4, 2026-11-29).
 
 ## RESUME HERE (2026-11-29, evening)
 

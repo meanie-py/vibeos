@@ -12,6 +12,11 @@
   `../cargo-drive-plan.md`, under "RESUME HERE (2026-11-22)".
 - Each convert must be `pe_equiv` EQUIVALENT against cmake's link on all three arches. Drop
   each converted module from the baseline as it lands.
+- **After those five, the never-built five** (user's decision, 2026-12-03: make them build
+  first, then convert them): setuplib and setuplib_probe (`base/setup/lib`), audio_test
+  (`drivers/wdm/audio/backpln/audio_test`), fdebug (`boot/freeldr/fdebug`) and
+  skiplist_test (`sdk/lib/skiplist`). Nothing in this configuration builds them, so first
+  get each building under cmake, which gives a baseline, then convert it the same way.
 
 ## RESUME HERE (parked 2026-11-29; the lane stays up for one more weekend, for the bench items)
 
