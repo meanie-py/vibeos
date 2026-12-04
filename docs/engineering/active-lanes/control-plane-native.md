@@ -57,14 +57,14 @@ under it; reported by the CRT lane). Still owed:
 - ~~The supervisor preflight re-hashes every blob the lane references on every build
   (13-53 s).~~ Done 2026-12-03 by research: blobs are hashed once per stat stamp, for
   at most 7 days (immutable-build-artifacts.md, "Verified blobs are not re-hashed").
-- Discovery itself, ~0.4 s per request.
+- ~~Discovery itself, ~0.4 s per request.~~ Cached per worktree 2026-12-04 by research.
+  Preflight is ~0.8 s warm since the pin batching and manifest summaries (2026-12-04); the
+  refs scan that remains is listed in immutable-build-artifacts.md.
 
-**Store-ineligible bodies (16).** Registry crates: atan2 (libm), cabinet (libz-rs-sys),
-netstack (smoltcp), vioblk (virtio-drivers). cnt-rust's target-specific dependency tables,
-which also make rtl-rust ineligible. icuuc, lsa, sam, svcctl and winreg stubs
-(`build-dependencies`: the reactos-link IDL generator). user32-wsprintf (build script, plus
-a `#[path]` into cnt-rust). menuband (`#[path]` into shell32-rust). wowx64 (build script
-generating `OUT_DIR` services.rs). i386 kernel cells on the json target are never offered.
+**Store-ineligible bodies.** kernel32, ntdll, ks, wer, virtdisk and icuuc became eligible
+2026-12-04 (research). The rest, with reasons: immutable-build-artifacts.md, the paragraph
+after the eligibility list. The largest left is libm (cnt-rust, so rtl and blrtl): registry
+crates need a projection keyed by Cargo.lock's checksum.
 
 **Cargo-drive.** Wave 13 and the first `--convert` batch on 2026-10-17; new modules
 convert by default (`cargo_cell_gen --convert`, enforced by `scan_cmake_linked_rust`).

@@ -490,10 +490,11 @@ fn newer(repo: &Path) -> Vec<String> {
     // A CMake input is consumed by RECONFIGURING, which rewrites build.ninja,
     // not by relinking: a comment-only CMakeLists.txt edit regenerates and
     // leaves the DLL alone, so judging it against the DLL fails forever.
-    let configured = repo
-        .join(CPU_DLL)
-        .parent()
-        .and_then(|d| fs::metadata(d.join("build.ninja")).and_then(|m| m.modified()).ok());
+    let configured = repo.join(CPU_DLL).parent().and_then(|d| {
+        fs::metadata(d.join("build.ninja"))
+            .and_then(|m| m.modified())
+            .ok()
+    });
     let mut newer = vec![];
     let mut stack = CPU_SOURCES.iter().map(|s| repo.join(s)).collect::<Vec<_>>();
     while let Some(p) = stack.pop() {
@@ -851,6 +852,19 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
     if c.env["VIBEOS_TRIM"] == "0" {
         return Ok(Value::Null);
     }
+    // The host kill switch stops every fleet deleter from one stamp outside all worktrees,
+    // the same one `prune --apply` honours.
+    let hostlock = c.env["VIBEOS_HOSTLOCK_DIR"]
+        .as_str()
+        .filter(|d| !d.is_empty())
+        .unwrap_or("/tmp/vibeos-qemu-locks/host");
+    if Path::new(hostlock).join("maintenance-disabled").exists() {
+        c.host.call(
+            "print",
+            json!({"text":"[trim] skipped: host maintenance-disabled kill switch is present"}),
+        )?;
+        return Ok(Value::Null);
+    }
     // A trim that cannot plan or delete never fails the build: everything it would remove
     // is unreachable by the current configuration, so skipping it only costs disk.
     let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), 24.0) {
@@ -873,10 +887,20 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
                 json!({"text":format!("[trim] skipped: {}", error.message)}),
             )?;
         }
-        Ok((freed, failures)) => {
+        Ok(crate::trim::Applied {
+            freed,
+            failures,
+            busy,
+        }) => {
             for line in &failures {
                 c.host
                     .call("print", json!({"text":format!("  FAILED {line}")}))?;
+            }
+            for prof in &busy {
+                c.host.call(
+                    "print",
+                    json!({"text":format!("[trim] left {prof} alone: a cargo build holds it")}),
+                )?;
             }
             c.host.call("print",json!({"text":format!("[trim] freed {:.1} G of superseded cargo output ({} units, {} idle ad-hoc dirs)",freed as f64/1024f64.powi(3),plan.superseded_units,plan.adhoc_dirs)}))?;
         }
