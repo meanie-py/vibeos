@@ -18,6 +18,11 @@ then `catfile` (Chrome's log) and `dumpinfo` (the Crashpad report). Read, in ord
    chrome.exe; disassemble the local copy around that address
    (`x86_64-w64-mingw32-objdump -d --start-address=...`) and read the strings the failing
    branch passes. Code `0x0517a7ed` is Crashpad's dump-without-crashing, not the crash.
+4. No dump at all, and children keep respawning: grep the serial log for `[PS] exit:` and
+   `[PS] kill:`. The kernel prints every process that exits with a failure status and every
+   cross-process kill, with the image and pid. A status in 7006-7014 is the sandbox
+   terminating ITSELF (`TerminationCodes` in `sandbox_types.h`); find the
+   `movl $0x1b.., %edx` before `TerminateProcess` in chrome.exe to see which check failed.
 
 Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
 
@@ -109,7 +114,7 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     so "create" opens it), which never happens on Windows, where the browser has its own
     logon session.
 12. **Sandboxed children CHECK `GlobalMemoryStatusEx`; the browser gives up on the GPU process**
-    (fixed 2026-12-04, pending its run). Run 20261203-235010-yXQTmr: the browser ended on
+    (fixed 2026-12-04, in two halves). Run 20261203-235010-yXQTmr: the browser ended on
     `FATAL: gpu_data_manager_impl_private.cc:385 GPU process isn't usable` after the GPU process
     exited 0x80000003 twice. The GPU CHECK (`chrome.dll+0x182879b`) and the renderer's
     (`+0x404cb3`) are both `CHECK(GlobalMemoryStatusEx(&ms))` (a 0x40-byte MEMORYSTATUSEX,
@@ -119,14 +124,34 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     failed (`Process->GrantedAccess = 0` in the C, a typo for `Thread->`), and a lockdown token
     (restricting SID = NULL) fails it by design, so a sandboxed child's first thread took away
     its own process access. Fixed; `deskprobe`'s restricted children now call
-    `GlobalMemoryStatusEx` too. Not yet read: the utility CHECK at `chrome.dll+0x9aef2c` and
-    the renderer's at `+0x1deaf17`; 190 child threads exit 0xFFFF7001.
+    `GlobalMemoryStatusEx` too.
+    That fixed children A and B, but not child C, which is Chrome's real shape: a lockdown
+    primary token started by `CreateProcessAsUser`, impersonating the initial token. It
+    bisected (run 20261204-015358-NhfGin) to the pseudo-handle alone: a duplicate of it and a
+    real `OpenProcess` handle both worked, with or without `RevertToSelf`. The
+    duplicate looked fine only because `ObpAddImpliedAccess` adds the limited rights back.
+    `PspSetPrimaryToken`'s fallback self-access (when the token is denied its own process)
+    predates NT6 and lacked `PROCESS_QUERY_LIMITED_INFORMATION`, which every limited
+    query class needs; `PspCreateProcess`'s copy had it. One shared
+    `PSP_PROCESS_SELF_ACCESS` now (ps-rust `security.rs`). The GPU process and renderers
+    then stopped crashing; the utility and renderer CHECKs above were the same failure.
     Open beside it: `deskprobe`'s `CreateDesktop` in the services' station is refused by the
     object manager (`ObOpenObjectByName` -> 0xC0000022, access 0xE0003, with no win32k parse or
     map failure; run 20261204-002110-C5IUgu), though Chrome's own `CreateAlternateDesktop`
     succeeds in the same boots. Once, in run 20261203-232830-MGcJrX, it did not: the browser
     died at start-up on `CHECK(CreateAlternateDesktop(kAlternateWinstation) == SBOX_ALL_OK)`
     (`chrome.dll+0x3759bbd`). Evidence: `~/vibeos-graviton-artifacts/20261204-chrome-sandbox-runs/`.
+13. **Renderers kill themselves with `SBOX_FATAL_CLOSEHANDLES`** (fixed 2026-12-04). With
+    step 12 fixed, Run S hung instead: a renderer started every ~8 s and vanished with no dump
+    and no log line. The new `[PS] exit:` trace (run 20261204-030027-bdC946) gave status
+    0x1b62 = 7010 for each, from no killer. In chrome.exe, `TargetServicesBase::LowerToken`
+    (`+0x2a215b`) sends it when `HandleCloserAgent::CloseHandles` returns false. That lists
+    the process's own handles with `NtQueryInformationProcess(ProcessHandleTable)` (class 58,
+    Windows 8.1), and ReactOS's info-class table ends before 58. Implemented in ps-rust
+    `handle_table.rs` (ob-rust exports `ObReferenceProcessHandleTable`, NTAPI in the C).
+    **Run S then passed** (run 20261204-040529-Vv1CeP): the sandboxed browser dumped
+    `hello.html`'s DOM with its script's output (`js ran: 42`) and exited 0. This is the first
+    sandboxed page render.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").
