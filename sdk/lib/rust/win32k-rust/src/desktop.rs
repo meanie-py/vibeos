@@ -1171,7 +1171,11 @@ unsafe fn IntResolveDesktop_impl(
             ex_windowstation_object_type() as _,
             1i32 as i8,
             core::ptr::null_mut(),
-            WINSTA_ACCESS_ALL,
+            // MAXIMUM_ALLOWED, as Windows' xxxResolveDesktop opens both objects: the C asks for
+            // every right, and Chrome's sandbox denies part of them to its children on purpose
+            // (a DENY ACE for the RESTRICTED SID on its alternate window station and desktop),
+            // so every sandboxed process failed its user32 connect with ACCESS_DENIED.
+            MAXIMUM_ALLOWED,
             core::ptr::null_mut(),
             &mut hTempWinSta as *mut HWINSTA as PHANDLE,
         );
@@ -1353,7 +1357,8 @@ unsafe fn IntResolveDesktop_impl(
                 ex_desktop_object_type() as _,
                 1i32 as i8,
                 core::ptr::null_mut(),
-                DESKTOP_ALL_ACCESS,
+                // MAXIMUM_ALLOWED: see the window station's open above.
+                MAXIMUM_ALLOWED,
                 core::ptr::null_mut(),
                 &mut hDesktop as *mut HDESK as PHANDLE,
             );

@@ -3,6 +3,19 @@
 **Status: QUEST (2026-07-10, lane `smp-bringup`, worktree
 `~/Projects/os-playground/vibeos-smp`). Handoff doc — read fully before starting.**
 
+## Picked up 2026-12-03: cargo supremacy, the boot-path three (this lane's last weekend)
+
+msxml3 landed (`5dda53cc632`). **New this weekend (assigned 2026-12-03 by control-plane, user-approved): convert kernel32_vista, installfreeldr and lfbbvid to cargo cells.** Work it when the lane has space; it does not preempt the queue below.
+- **kernel32_vista** links Rust archives built in its parent CMakeLists
+  (`KERNEL32_VISTA_RUST_LIB`, `KERNEL32_SHARED_RUST_LIB`), not through
+  `rust_staticlib_variant`. It is on the boot path, so smoke ×3 matters here.
+- **installfreeldr** builds `fat.c` from no source dir.
+- **lfbbvid** is a target made by a shared function inside a loop.
+- `tools/codegen cargo-cell <target>` prints the current refusal. The method is in
+  `../cargo-drive-plan.md`, under "RESUME HERE (2026-11-22)".
+- Whatever is unfinished at Sunday's park goes back into cargo-drive-plan's owed list with
+  its refusal, so it is not lost when the lane retires.
+
 ## RESUME HERE (2026-11-29, Sunday park) — and the SMP handoff to conformance
 
 **This lane retires once msxml3 lands** (user, 2026-11-29). Conformance takes over periodic

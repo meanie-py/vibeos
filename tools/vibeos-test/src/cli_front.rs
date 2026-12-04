@@ -1,0 +1,1648 @@
+//! The native front door: `vibeos-cli` commands that run with no Python at all.
+//!
+//! `vibeos-cli` routes exactly the commands in [`NATIVE`] here (`tools/test-infra cli
+//! <argv>`); every other command still enters `python -m tests.qemu.cli`. A command
+//! joins the list only when its whole body is native, so a run of one never imports
+//! the Python CLI. The contract a caller sees stays the Python front door's: the same
+//! grammar (`cli_arguments.json`), the same preamble (seed a missing host build
+//! policy), and the same reserved last line, `vibeos-cli: exit=N`.
+use crate::hostlock;
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+use vibeos_build::{
+    build_policy::{self, capacity, Environment},
+    Error, Result,
+};
+
+/// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
+pub const NATIVE: &[&str] = &[
+    "host-status",
+    "disk-status",
+    "land-status",
+    "ps",
+    "kill",
+    "farm-report",
+    "health",
+];
+
+/// Commands that run without the maintenance activity lock: `maintenance.UNLOCKED` (a test
+/// holds the two equal). Everything else holds it shared, so a fleet cleanup cannot start
+/// underneath a command that reads generated artifacts.
+const UNLOCKED: &[&str] = &[
+    "prune",
+    "host-status",
+    "disk-status",
+    "land-status",
+    "ps",
+    "kill",
+];
+
+const POLICY_NAME: &str = "build-policy.json";
+const EXAMPLE_NAME: &str = "build-policy.example.json";
+
+/// Where the host broker's flock state lives. EPHEMERAL by design: flock state dies with
+/// its holder, so /tmp losing it on reboot is correct (the policy is durable, elsewhere).
+pub(crate) fn hostlock_dir(env: &Environment) -> PathBuf {
+    env.get("VIBEOS_HOSTLOCK_DIR")
+        .map_or("/tmp/vibeos-qemu-locks/host".into(), PathBuf::from)
+}
+
+/// Seed a missing host build policy from the tracked, deliberately conservative example,
+/// so a fresh clone or a lost policy file builds CAPPED rather than silently uncapped. It
+/// seeds the example, never the trial: an unattended box that lost its policy should come
+/// back slow, not fast. Silent when it can do nothing — a missing or wrong-version example
+/// or an unwritable root leaves the pre-existing no-policy behaviour.
+fn heal(repo: &Path, policy_dir: &Path, hostlock_dir: &Path) {
+    let target = policy_dir.join(POLICY_NAME);
+    if target.exists() {
+        return;
+    }
+    let Ok(raw) = fs::read_to_string(repo.join(EXAMPLE_NAME)) else {
+        return;
+    };
+    let Ok(seed) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    if !seed.is_object() || seed["version"].as_u64() != Some(capacity::VERSION as u64) {
+        return;
+    }
+    let Ok(mut text) = serde_json::to_string_pretty(&seed) else {
+        return;
+    };
+    text.push('\n');
+    if replace(policy_dir, &target, &text, "tmp").is_ok() {
+        mirror(&text, policy_dir, hostlock_dir);
+    }
+}
+
+/// Copy the active policy into the OLD /tmp location for lanes still on v1 tooling, which
+/// read only the hostlock dir and would otherwise fall through to UNCAPPED. Old clients only
+/// ever read this path, so an extra writer cannot confuse them. Delete once `host-policy`
+/// reports no stale worktrees.
+fn mirror(text: &str, policy_dir: &Path, hostlock_dir: &Path) {
+    if policy_dir == hostlock_dir {
+        return;
+    }
+    let _ = replace(
+        hostlock_dir,
+        &hostlock_dir.join(POLICY_NAME),
+        text,
+        "mirror",
+    );
+}
+
+fn replace(dir: &Path, target: &Path, text: &str, suffix: &str) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let temp = dir.join(format!("{POLICY_NAME}.{}.{suffix}", std::process::id()));
+    fs::write(&temp, text)?;
+    fs::rename(&temp, target)
+}
+
+/// Python's `int()` on an environment knob: surrounding whitespace and a sign are fine.
+fn env_int(env: &Environment, key: &str, default: i64) -> Result<i64> {
+    env.get(key).map_or(Ok(default), |raw| {
+        raw.trim()
+            .parse::<i64>()
+            .map_err(|_| Error::new(format!("{key} must be an integer, got {raw:?}")))
+    })
+}
+
+/// The `bootcpu` pool's default size: cpu/3, floored at the historical 4 and ceilinged at
+/// 12 (24 vCPU → 8, which fits two concurrent full gates). Online CPUs, as `os.cpu_count()`.
+fn derived_boot_leases() -> i64 {
+    let cpus = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) }.max(0) as i64;
+    (cpus / 3).clamp(4, 12)
+}
+
+/// Whether the broker is on (`VIBEOS_HOST_BROKER=0` turns it off). Off is refused while a
+/// host build policy is active or paused: the policy is enforced BY the broker.
+fn broker_enabled(env: &Environment, policy_dir: &Path) -> Result<bool> {
+    let on = !matches!(
+        env.get("VIBEOS_HOST_BROKER")
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref(),
+        Some("0" | "false" | "no" | "")
+    );
+    if !on
+        && (build_policy::read(policy_dir)?.is_some()
+            || policy_dir.join("build-policy.paused").exists())
+    {
+        return Err(Error::new(
+            "active host build policy requires the CPU broker",
+        ));
+    }
+    Ok(on)
+}
+
+/// Python's `str()` of a JSON scalar, for the rows the job table prints verbatim.
+pub(crate) fn py_str(v: &Value) -> String {
+    match v {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn py_truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// The host-jobs broker's half of `host-status`.
+pub fn render_jobs(state: &Value) -> String {
+    if !py_truthy(&state["cpu_slots"]) {
+        return "host jobs: not provisioned in this worktree (run build)".into();
+    }
+    let empty = Vec::new();
+    let rows = state["jobs"].as_array().unwrap_or(&empty);
+    let count = |s: &str| rows.iter().filter(|r| r["state"] == s).count();
+    let (active, granted) = (count("active"), count("granted"));
+    let gib = |k: &str| state[k].as_f64().unwrap_or(0.0) / 1_048_576.0;
+    let mut lines = vec![format!(
+        "host jobs: {}/{} CPU slots ({active} running, {granted} granted), \
+         {} waiting; link cap {}; landing (integration) priority, half the slots reserved \
+         while a gate is present, every class ages in after 120s",
+        active + granted,
+        py_str(&state["cpu_slots"]),
+        rows.len() - active - granted,
+        py_str(&state["link_slots"]),
+    )];
+    if state["legacy_adjusted_cpu_slots"] != state["cpu_slots"] {
+        lines.push(format!(
+            "  old-lane reservations leave {} job slots",
+            py_str(&state["legacy_adjusted_cpu_slots"])
+        ));
+    }
+    if state.get("memory_budget_kib").is_some() {
+        lines.push(format!(
+            "  memory: {:.1}/{:.1} GiB reserved; {:.1} GiB available, {:.1} GiB headroom",
+            gib("memory_reserved_kib"),
+            gib("memory_budget_kib"),
+            gib("memory_available_kib"),
+            gib("memory_headroom_kib"),
+        ));
+        lines.push(format!(
+            "  job observations: {}",
+            py_str(&state["metrics_path"])
+        ));
+    }
+    for row in rows.iter().take(12) {
+        let place = if py_truthy(&row["repo"]) {
+            &row["repo"]
+        } else {
+            &row["cwd"]
+        };
+        lines.push(format!(
+            "  {} {} pid={} owner={} {} {}",
+            py_str(&row["state"]),
+            py_str(&row["kind"]),
+            py_str(&row["pid"]),
+            py_str(&row["owner_pid"]),
+            py_str(&row["job_class"]),
+            py_str(place),
+        ));
+    }
+    if rows.len() > 12 {
+        lines.push(format!(
+            "  +{} jobs; --json lists all owners and commands",
+            rows.len() - 12
+        ));
+    }
+    lines.join("\n")
+}
+
+/// `vibeos-cli host-status`: who holds the CPU lease and build-dir locks, fleet-wide, plus
+/// the host-jobs broker's queue. `--json` feeds wait-for-quiet poll guards.
+fn host_status(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) -> Result<u8> {
+    let dir = hostlock_dir(env);
+    let enabled = broker_enabled(env, policy_dir)?;
+    let policy = build_policy::read(policy_dir)?.unwrap_or(Value::Null);
+    let cpu_leases = env_int(env, "VIBEOS_HOST_CPU_LEASES", 4)?.max(1);
+    let boot_leases = boot_leases(env)?;
+    let mut st = hostlock::status(&hostlock::StatusFacts {
+        dir: &dir,
+        enabled,
+        policy: &policy,
+        cpu_leases,
+        boot_leases,
+        now: hostlock::Now::read(),
+    });
+    st["jobs"] = build_policy::host_jobs_status_at(repo, env, policy_dir)?;
+    let mut out = std::io::stdout().lock();
+    if args["json"] == true {
+        writeln!(out, "{}", serde_json::to_string_pretty(&st)?)?;
+    } else {
+        let total = st["boot_leases_total"].as_i64().unwrap_or(0);
+        let reserve = hostlock::land_boot_reserve(
+            total,
+            env.get("VIBEOS_LAND_BOOT_RESERVE").map(String::as_str),
+        )?;
+        writeln!(out, "{}", hostlock::render_status(&st, reserve))?;
+        writeln!(out, "{}", render_jobs(&st["jobs"]))?;
+    }
+    Ok(0)
+}
+
+/// Python's `tempfile.gettempdir()`: the first of TMPDIR, TEMP, TMP, /tmp, /var/tmp,
+/// /usr/tmp that is a writable directory, else the working directory.
+fn temp_dir(env: &Environment) -> PathBuf {
+    let named = ["TMPDIR", "TEMP", "TMP"]
+        .iter()
+        .filter_map(|k| env.get(*k).map(PathBuf::from));
+    let fixed = ["/tmp", "/var/tmp", "/usr/tmp"].iter().map(PathBuf::from);
+    named
+        .chain(fixed)
+        .find(|d| {
+            d.is_dir()
+                && std::ffi::CString::new(d.as_os_str().as_encoded_bytes())
+                    .is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0)
+        })
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()))
+}
+
+/// `vibeos-cli disk-status`: headroom per backing volume, live reservations, and with
+/// `--sizes` this lane's outputs and the shared caches. A refusal prints the same
+/// `DISK_ADMISSION_FAIL:` line the conductor classifies as infrastructure, never code.
+fn disk_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use vibeos_build::diskspace;
+    let report = || -> Result<Value> {
+        let hostlock = hostlock_dir(env);
+        let backing_file = Path::new(diskspace::BACKING_FILE);
+        let paths = diskspace::volume_paths(repo, env, &temp_dir(env), backing_file)?;
+        let footprints = if args["sizes"] == true {
+            let cache = build_policy::cache_make(repo, env)?;
+            let mut f = vec![
+                cache.ccache_dir,
+                cache.sccache_dir,
+                repo.join("sdk/lib/rust/target"),
+            ];
+            f.extend(["i386", "amd64", "arm64"].map(|a| repo.join(format!("build-{a}"))));
+            Some(f)
+        } else {
+            None
+        };
+        diskspace::status(
+            &hostlock.join("disk"),
+            &hostlock,
+            &diskspace::filesystems(&paths)?,
+            &diskspace::backing_mounts(backing_file, env)?,
+            backing_file,
+            footprints.as_deref(),
+        )
+    };
+    match report() {
+        Ok(st) => {
+            println!("{}", serde_json::to_string_pretty(&st)?);
+            Ok(0)
+        }
+        Err(e) => {
+            println!("DISK_ADMISSION_FAIL: {}", e.message);
+            Ok(2)
+        }
+    }
+}
+
+/// The shared branch the integrator merges a batch into before gating it.
+const INTEGRATION_BRANCH: &str = "integration";
+/// A network blip, not an answer from the remote: one unresolved github.com in a fetch
+/// killed a landing twice in one night (2026-10-15).
+const TRANSIENT_NETWORK: &str = "Could not resolve hostname|Temporary failure in name resolution|\
+Connection (timed out|reset|refused|closed)|Network is unreachable|Could not resolve host|\
+Operation timed out|early EOF|unexpected disconnect";
+const NETWORK_RETRY_DELAYS: [u64; 4] = [5, 15, 30, 60];
+
+struct Git {
+    ok: bool,
+    stdout: String,
+}
+
+/// `git <args>` in `repo`, bounded at 600s. A fetch that fails on a TRANSIENT network
+/// error is retried after each of NETWORK_RETRY_DELAYS; anything the remote actually said
+/// comes back at once.
+fn git(repo: &Path, args: &[&str]) -> Result<Git> {
+    let transient = regex::Regex::new(TRANSIENT_NETWORK).map_err(|e| Error::new(e.to_string()))?;
+    let mut delays = NETWORK_RETRY_DELAYS.iter();
+    loop {
+        let out = vibeos_build::artifact_executor::supervised_output(
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(repo),
+            Some(std::time::Duration::from_secs(600)),
+        )?;
+        let ok = out.code == 0;
+        if ok || args.first() != Some(&"fetch") || !transient.is_match(&out.stderr) {
+            return Ok(Git {
+                ok,
+                stdout: out.stdout.trim().to_owned(),
+            });
+        }
+        match delays.next() {
+            Some(d) => std::thread::sleep(std::time::Duration::from_secs(*d)),
+            None => {
+                return Ok(Git {
+                    ok,
+                    stdout: out.stdout.trim().to_owned(),
+                })
+            }
+        }
+    }
+}
+
+fn integration_batch(repo: &Path) -> Result<Option<String>> {
+    let g = git(repo, &["rev-parse", "--verify", "-q", INTEGRATION_BRANCH])?;
+    Ok((g.ok && !g.stdout.is_empty()).then_some(g.stdout))
+}
+
+/// `land-status --tip <sha>`: where did THIS commit get to? Answers about one commit,
+/// never "did this lane land anything recently": a lane that sent a newer sha has landed
+/// something without landing the one it is asking about.
+fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
+    let resolved = git(
+        repo,
+        &["rev-parse", "--verify", &format!("{tip}^{{commit}}")],
+    )?;
+    if !resolved.ok {
+        println!("  UNKNOWN COMMIT: {tip} does not resolve in this worktree.");
+        return Ok(2);
+    }
+    let tip = resolved.stdout;
+    let short = &tip[..tip.len().min(12)];
+    git(repo, &["fetch", "origin"])?;
+    if git(
+        repo,
+        &["merge-base", "--is-ancestor", &tip, "origin/master"],
+    )?
+    .ok
+    {
+        println!("  LANDED: {short} is an ancestor of origin/master. The work is on mainline.");
+        return Ok(0);
+    }
+    if let Some(batch) = integration_batch(repo)? {
+        if git(repo, &["merge-base", "--is-ancestor", &tip, &batch])?.ok {
+            println!(
+                "  IN BATCH: {short} is merged into the integrator's `{INTEGRATION_BRANCH}` @ \
+                 {}, which is not on origin/master yet: gating, or about to.",
+                &batch[..12.min(batch.len())]
+            );
+            return Ok(0);
+        }
+    }
+    println!(
+        "  NOT LANDED: {short} is not on origin/master and not in the integrator's current \
+         batch. If you sent it, the integrator has not merged it yet (or bounced it: read \
+         its reply); if you did not, `./vibeos-cli land` prints the message to send."
+    );
+    Ok(1)
+}
+
+/// Metadata of the current land-lock holder, `{}` when the lock is free.
+pub(crate) fn land_holder(hostlock: &Path) -> Value {
+    let lock = hostlock.join("land");
+    if !(lock.is_file() && hostlock::is_held(&lock)) {
+        return json!({});
+    }
+    fs::read_to_string(&lock)
+        .ok()
+        .map(|t| if t.is_empty() { "{}".into() } else { t })
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+/// The `bootcpu` pool size: VIBEOS_BOOT_CPU_LEASES, else derived from the CPU count.
+pub(crate) fn boot_leases(env: &Environment) -> Result<i64> {
+    Ok(env_int(env, "VIBEOS_BOOT_CPU_LEASES", derived_boot_leases())?.max(1))
+}
+
+/// `vibeos-cli land-status`: who holds the land lock, who waits on it, and the
+/// integrator's current batch. With `--tip <sha>`, answers about one commit instead.
+fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    if let Some(tip) = args["tip"].as_str() {
+        return explain_tip(repo, tip);
+    }
+    let dir = hostlock_dir(env);
+    let holder = land_holder(&dir);
+    let waiters = hostlock::queue_status(&dir, "land", hostlock::Now::read());
+    let batch = integration_batch(repo)?;
+    if args["json"] == true {
+        let report = json!({"lander": holder, "lock_queue": waiters, INTEGRATION_BRANCH: batch});
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(0);
+    }
+    let field = |v: &Value, k: &str, missing: &str| match v.get(k) {
+        Some(x) => py_str(x),
+        None => missing.to_owned(),
+    };
+    if py_truthy(&holder) {
+        println!(
+            "LANDING: pid={} {} in {}",
+            field(&holder, "pid", "None"),
+            field(&holder, "kind", "?"),
+            field(&holder, "cwd", "?")
+        );
+    } else {
+        println!("LANDING: none (the land lock is free)");
+    }
+    for (i, w) in waiters.iter().enumerate() {
+        println!(
+            "  waiting #{}: pid={} {}",
+            i + 1,
+            field(w, "pid", "None"),
+            field(w, "kind", "?")
+        );
+    }
+    if let Some(b) = batch {
+        println!(
+            "  {INTEGRATION_BRANCH}: {} (the integrator's current batch)",
+            &b[..12.min(b.len())]
+        );
+    }
+    Ok(0)
+}
+
+/// Whether `pid` is a process that is still RUNNING. A zombie is not: `kill(pid, 0)`
+/// succeeds on one, and `qemu/ps` used exactly that, so an exited QEMU was listed live
+/// with a growing AGE and an exited owner read as present (killvm's predicate had the
+/// zombie check; the listing never got it). EPERM means it exists under another uid.
+fn pid_running(pid: i64) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if pid <= 0 {
+        return false;
+    }
+    let zombie = fs::read_to_string(format!("/proc/{pid}/status")).is_ok_and(|s| {
+        s.lines()
+            .find_map(|l| l.strip_prefix("State:"))
+            .is_some_and(|st| st.split_whitespace().next() == Some("Z"))
+    });
+    if zombie {
+        return false;
+    }
+    let sent = unsafe { libc::kill(pid, 0) } == 0;
+    sent || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Seconds `pid` has been alive (`ps -o etimes`), from its start tick and the uptime.
+fn proc_age_s(pid: i64) -> Option<i64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // Field 22 (starttime), counted after the parenthesised comm, which may hold spaces.
+    let start: f64 = stat
+        .rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()?;
+    let uptime: f64 = fs::read_to_string("/proc/uptime")
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64;
+    (hz > 0.0).then(|| (uptime - start / hz) as i64)
+}
+
+fn human(s: i64) -> String {
+    let (neg, s) = if s < 0 { ("-", -s) } else { ("", s) };
+    if s >= 3600 {
+        format!("{neg}{}h{:02}m", s / 3600, (s % 3600) / 60)
+    } else if s >= 60 {
+        format!("{neg}{}m{:02}s", s / 60, s % 60)
+    } else {
+        format!("{neg}{s}s")
+    }
+}
+
+fn qemu_lock_dir(env: &Environment) -> PathBuf {
+    env.get("VIBEOS_QEMU_LOCK_DIR")
+        .map_or("/tmp/vibeos-qemu-locks".into(), PathBuf::from)
+}
+
+/// Slot files whose flock is held: the authoritative concurrency count.
+fn slots_in_use(lock_dir: &Path) -> usize {
+    use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
+    let Ok(rd) = fs::read_dir(lock_dir.join("slots")) else {
+        return 0;
+    };
+    rd.filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("slot-"))
+        .filter(|e| {
+            fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .mode(0o644)
+                .open(e.path())
+                .is_ok_and(|f| unsafe {
+                    libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0
+                })
+        })
+        .count()
+}
+
+fn lock_manifests(lock_dir: &Path) -> Vec<std::result::Result<Value, ()>> {
+    let mut paths: Vec<PathBuf> = fs::read_dir(lock_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    paths.sort();
+    paths
+        .iter()
+        .map(|p| {
+            fs::read_to_string(p)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .filter(Value::is_object)
+                .ok_or(())
+        })
+        .collect()
+}
+
+/// Running VMs from the lockfiles both launchers drop, across every worktree; a lockfile
+/// whose QEMU is gone is counted as stale (the reaper purges it), never listed.
+fn gather_vms(lock_dir: &Path) -> (Vec<Value>, usize) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let (mut vms, mut stale) = (Vec::new(), 0);
+    for info in lock_manifests(lock_dir) {
+        let Ok(info) = info else {
+            stale += 1;
+            continue;
+        };
+        let qpid = info["qemu_pid"].as_i64().unwrap_or(0);
+        let is_qemu =
+            fs::read_to_string(format!("/proc/{qpid}/comm")).is_ok_and(|c| c.contains("qemu"));
+        if qpid == 0 || !pid_running(qpid) || !is_qemu {
+            stale += 1;
+            continue;
+        }
+        let lpid = info["launcher_pid"].as_i64().unwrap_or(0);
+        let mut source = info["source"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("smoke");
+        if source == "qemu/start.sh" {
+            source = "start";
+        }
+        let watch = match info["live_log"].as_str().filter(|s| !s.is_empty()) {
+            Some(w) => w.to_owned(),
+            None if source == "smoke" => format!(
+                "qemu/{}_smoke_live.log",
+                info["arch"].as_str().unwrap_or("?")
+            ),
+            None => match info["run_id"].as_str().filter(|s| !s.is_empty()) {
+                Some(id) => format!("tail.sh {id}"),
+                None => "-".into(),
+            },
+        };
+        let deadline = &info["deadline"];
+        let ttl = deadline
+            .as_f64()
+            .filter(|d| *d != 0.0)
+            .map(|d| d as i64 - now);
+        vms.push(json!({
+            "qemu_pid": qpid,
+            "launcher_pid": info["launcher_pid"],
+            "owner_alive": lpid != 0 && pid_running(lpid),
+            "arch": info["arch"].as_str().filter(|s| !s.is_empty()).unwrap_or("?"),
+            "source": source,
+            "run_id": info["run_id"],
+            "deadline": deadline,
+            "ttl_s": ttl,
+            "slot": info["slot"],
+            "age_s": proc_age_s(qpid),
+            "watch": watch,
+        }));
+    }
+    (vms, stale)
+}
+
+/// The windows-host `-name <uid>` tag from a recorded argv (list or string), if any.
+fn win_uid_of(info: &Value) -> String {
+    let tokens: Vec<String> = match &info["cmd"] {
+        Value::String(s) => s.split_whitespace().map(str::to_owned).collect(),
+        Value::Array(a) => a.iter().map(py_str).collect(),
+        _ => Vec::new(),
+    };
+    for (i, tok) in tokens.iter().enumerate() {
+        if tok == "-name" && i + 1 < tokens.len() {
+            return tokens[i + 1].clone();
+        }
+        if let Some(uid) = tok.strip_prefix("-name=").filter(|u| !u.is_empty()) {
+            return uid.to_owned();
+        }
+    }
+    String::new()
+}
+
+/// Windows-side QEMUs no lockfile accounts for, whose launcher is gone: they exist because
+/// a stop() dropped the lock without confirming the kill, and burn a core each. Only the
+/// harness's own `vibeos-<launcher pid>-<port>` tag qualifies, and only when that launcher
+/// is dead and no lock with a live owner names the uid (a kept --attach-on-fail VM is
+/// re-locked under its debugging session). `(orphans, error)`: when PowerShell cannot
+/// answer, say so instead of reporting none.
+fn untracked_windows(lock_dir: &Path) -> (Vec<Value>, String) {
+    let on_path = std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("powershell.exe").is_file()));
+    if !on_path {
+        return (Vec::new(), String::new());
+    }
+    let procs = match crate::backend::windows_qemus() {
+        Ok(Value::Array(p)) => p,
+        Ok(_) => Vec::new(),
+        Err(e) => {
+            let first: String = e
+                .message
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect();
+            return (Vec::new(), format!("could not list Windows QEMUs: {first}"));
+        }
+    };
+    let owned: std::collections::BTreeSet<String> = lock_manifests(lock_dir)
+        .into_iter()
+        .flatten()
+        .filter(|i| i["qemu_pid"].is_i64() && i["launcher_pid"].as_i64().is_some_and(pid_running))
+        .map(|i| win_uid_of(&i))
+        .collect();
+    let tag = fancy_regex::Regex::new(r"(?:^|\s)-name\s+(vibeos-(\d+)-\d+)(?=\s|$)")
+        .expect("static regex");
+    let mut out = Vec::new();
+    for p in procs {
+        let cmd = py_str(&p["cmd"]);
+        let Ok(Some(m)) = tag.captures(&cmd) else {
+            continue;
+        };
+        let uid = m[1].to_owned();
+        let launcher: i64 = m[2].parse().unwrap_or(0);
+        if owned.contains(&uid) || pid_running(launcher) {
+            continue;
+        }
+        let image = py_str(&p["name"]);
+        let arch = image
+            .strip_prefix("qemu-system-")
+            .unwrap_or(&image)
+            .strip_suffix(".exe")
+            .unwrap_or(image.strip_prefix("qemu-system-").unwrap_or(&image));
+        out.push(json!({
+            "qemu_pid": null,
+            "win_pid": p["pid"],
+            "launcher_pid": launcher,
+            "owner_alive": false,
+            "arch": if arch.is_empty() { "?" } else { arch },
+            "created": p["created"],
+            "cmd": ["-name", uid],
+            "untracked": true,
+        }));
+    }
+    (out, String::new())
+}
+
+/// `vibeos-cli ps`: every tracked QEMU across all worktrees, the slot count, and the
+/// Windows-side QEMUs no lockfile accounts for.
+fn ps(env: &Environment, args: &Value) -> Result<u8> {
+    let lock_dir = qemu_lock_dir(env);
+    let (vms, stale) = gather_vms(&lock_dir);
+    let used = slots_in_use(&lock_dir);
+    let total = env_int(env, "VIBEOS_QEMU_MAX_CONCURRENT", 16)?;
+    let (orphans, err) = untracked_windows(&lock_dir);
+    if args["json"] == true {
+        let mut report = json!({
+            "running": vms.len(),
+            "stale_locks": stale,
+            "slots": {"used": used, "total": total},
+            "vms": vms,
+            "untracked_windows": orphans,
+        });
+        if !err.is_empty() {
+            report["untracked_windows_error"] = json!(err);
+        }
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(0);
+    }
+    if vms.is_empty() {
+        println!("no QEMUs running");
+    } else {
+        println!(
+            "{:<7} {:<6} {:<7} {:<12} {:<8} {:<9} {:<5} WATCH",
+            "ARCH", "SRC", "QPID", "OWNER", "AGE", "TTL", "SLOT"
+        );
+        for v in &vms {
+            let owner = format!(
+                "{}{}",
+                py_str(&v["launcher_pid"]),
+                if v["owner_alive"] == true { "" } else { "!" }
+            );
+            let age = v["age_s"].as_i64().map_or("?".into(), human);
+            let ttl = match v["ttl_s"].as_i64() {
+                Some(t) if t < 0 => "OVERDUE".into(),
+                Some(t) => human(t),
+                None => "-".into(),
+            };
+            let slot = if v["slot"].is_null() {
+                "-".into()
+            } else {
+                py_str(&v["slot"])
+            };
+            println!(
+                "{:<7} {:<6} {:<7} {owner:<12} {age:<8} {ttl:<9} {slot:<5} {}",
+                py_str(&v["arch"]),
+                py_str(&v["source"]),
+                py_str(&v["qemu_pid"]),
+                py_str(&v["watch"])
+            );
+        }
+    }
+    let mut line = format!("slots: {used}/{total} in use");
+    if stale > 0 {
+        line += &format!("   ({stale} stale lock(s) — run reap.sh)");
+    }
+    println!("{line}");
+    if !err.is_empty() {
+        println!("untracked Windows QEMUs: UNKNOWN ({err})");
+    } else if !orphans.is_empty() {
+        println!(
+            "untracked Windows QEMUs (no lockfile, launcher gone): {}",
+            orphans.len()
+        );
+        for o in &orphans {
+            println!(
+                "  win_pid={:<7} {:<8} since {}  {}",
+                py_str(&o["win_pid"]),
+                py_str(&o["arch"]),
+                py_str(&o["created"]),
+                win_uid_of(o)
+            );
+        }
+        println!("  stop them: vibeos-cli kill --stale");
+    }
+    Ok(0)
+}
+
+/// Every ancestor of this process, up to init. Killing one of these is the
+/// self-immolation the never-broad-kill rule exists to prevent.
+fn own_ancestors() -> std::collections::BTreeSet<i64> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut cur = std::process::id() as i64;
+    while cur > 1 && out.len() < 64 && out.insert(cur) {
+        cur = fs::read_to_string(format!("/proc/{cur}/stat"))
+            .ok()
+            .and_then(|s| {
+                s.rsplit_once(')')?
+                    .1
+                    .split_whitespace()
+                    .nth(1)?
+                    .parse()
+                    .ok()
+            })
+            .unwrap_or(0);
+    }
+    out
+}
+
+/// Live QEMU manifests: every lock with an integer qemu pid, marked alive/owner_alive.
+fn running_vms(lock_dir: &Path) -> Vec<Value> {
+    lock_manifests(lock_dir)
+        .into_iter()
+        .flatten()
+        .filter(|i| i["qemu_pid"].is_i64())
+        .map(|mut i| {
+            i["alive"] = json!(pid_running(i["qemu_pid"].as_i64().unwrap_or(0)));
+            let owner = i["launcher_pid"].as_i64().is_some_and(pid_running);
+            i["owner_alive"] = json!(owner);
+            i
+        })
+        .collect()
+}
+
+/// Resolve the selector to a concrete VM list, by pid or by STATE, never by pattern.
+fn select_vms(vms: &[Value], args: &Value) -> (Vec<Value>, String) {
+    let pick = |f: &dyn Fn(&Value) -> bool| vms.iter().filter(|v| f(v)).cloned().collect();
+    let mut pids: Vec<i64> = args["pids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+    if !pids.is_empty() {
+        pids.sort();
+        pids.dedup();
+        let shown = pids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        return (
+            pick(&|v| v["qemu_pid"].as_i64().is_some_and(|p| pids.contains(&p))),
+            format!("pid(s) [{shown}]"),
+        );
+    }
+    if args["stale"] == true {
+        return (
+            pick(&|v| v["owner_alive"] != true),
+            "orphans (owner process gone)".into(),
+        );
+    }
+    if args["overdue"] == true {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
+        return (
+            pick(&|v| v["deadline"].as_f64().is_some_and(|d| d != 0.0 && now > d)),
+            "past deadline".into(),
+        );
+    }
+    if let Some(a) = args["arch"].as_str() {
+        return (
+            pick(&|v| py_str(&v["arch"]).starts_with(a)),
+            format!("arch {a}"),
+        );
+    }
+    if args["all"] == true {
+        return (vms.to_vec(), "ALL running QEMUs".into());
+    }
+    (Vec::new(), String::new())
+}
+
+/// The process is gone from the table, or a zombie awaiting its parent's reap.
+enum Gone {
+    No,
+    Exited,
+    Zombie,
+}
+
+fn gone(pid: i32) -> Gone {
+    if unsafe { libc::kill(pid, 0) } != 0
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    {
+        return Gone::Exited;
+    }
+    if !pid_running(pid as i64) {
+        return Gone::Zombie;
+    }
+    Gone::No
+}
+
+/// Poll ~5s for `pid` to leave; `None` while it is still there.
+fn await_exit(pid: i32) -> Option<Gone> {
+    for _ in 0..25 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        match gone(pid) {
+            Gone::No => {}
+            g => return Some(g),
+        }
+    }
+    None
+}
+
+/// Stop one VM the precise way for its backend; a one-line outcome.
+fn kill_one(info: &Value, dry_run: bool) -> String {
+    let qpid = info["qemu_pid"].as_i64().unwrap_or(0) as i32;
+    let uid = win_uid_of(info);
+    let what = format!(
+        "qemu_pid={} arch={}",
+        py_str(&info["qemu_pid"]),
+        info.get("arch").map_or("?".into(), py_str)
+    );
+    if dry_run {
+        let how = if uid.is_empty() {
+            " via SIGTERM".into()
+        } else {
+            format!(" via uid {uid}")
+        };
+        return format!("would kill {what}{how}");
+    }
+    if !uid.is_empty() {
+        // windows-host: the uid tag is the only precise handle (the Linux-side pid is the
+        // interop shim, not qemu.exe). The reaper keeps a VM's lock when this says FAILED or
+        // STILL ALIVE, so it must never say "killed" without having looked.
+        return match crate::backend::kill_by_uid(&uid) {
+            Ok(Some(0)) => format!("killed {what} (uid {uid})"),
+            Ok(Some(left)) => {
+                format!("STILL ALIVE {what}: {left} process(es) with uid {uid} after Stop-Process")
+            }
+            _ => format!("FAILED {what}: PowerShell could not confirm uid {uid} is gone"),
+        };
+    }
+    // Local, not inherited from the selection path: kill(0, sig) signals our own process
+    // GROUP and kill(-1, sig) everything we may signal. Only a real pid is ever signalled.
+    if qpid <= 0 {
+        return format!("FAILED {what}: no Linux pid to signal");
+    }
+    let signal = |sig| {
+        if unsafe { libc::kill(qpid, sig) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    };
+    // SIGTERM is a REQUEST, and a QEMU can decline it: one under -icount with a wedged
+    // replay survived two kills 29 minutes apart, each reported as success. So confirm,
+    // and escalate to SIGKILL if it declines.
+    match signal(libc::SIGTERM) {
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return format!("already gone {what}"),
+        Err(e) => return format!("FAILED {what}: {e}"),
+        Ok(()) => {}
+    }
+    match await_exit(qpid) {
+        Some(Gone::Zombie) => {
+            return format!("SIGTERM {what} (exited; awaiting reap by its parent)")
+        }
+        Some(_) => return format!("SIGTERM {what}"),
+        None => {}
+    }
+    match signal(libc::SIGKILL) {
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return format!("SIGTERM {what}"),
+        Err(e) => return format!("SIGTERM ignored, SIGKILL FAILED {what}: {e}"),
+        Ok(()) => {}
+    }
+    match await_exit(qpid) {
+        Some(Gone::Zombie) => {
+            format!("SIGKILL {what} (declined SIGTERM; awaiting reap by its parent)")
+        }
+        Some(_) => format!("SIGKILL {what} (declined SIGTERM)"),
+        None if !pid_running(qpid as i64) => {
+            format!("SIGKILL {what} (exited; awaiting reap by its parent)")
+        }
+        None => format!("STILL ALIVE after SIGTERM+SIGKILL {what} — unkillable (D state?)"),
+    }
+}
+
+/// `vibeos-cli kill`: stop a QEMU SAFELY. Two invariants are enforced here, not asked for:
+/// selection is never by pattern (pid, arch or a state only), and a target that is one of
+/// OUR OWN ancestors is refused — killing the tree you run inside is the real failure.
+fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use crate::cli_run::{Run, Stage};
+    let arch = args["arch"]
+        .as_str()
+        .filter(|a| !a.is_empty())
+        .unwrap_or("vms");
+    let mut run = Run::new("kill", arch)?;
+    let lock_dir = qemu_lock_dir(env);
+    let mut vms: Vec<Value> = running_vms(&lock_dir)
+        .into_iter()
+        .filter(|v| v["alive"] == true)
+        .collect();
+    let pids: Vec<String> = args["pids"]
+        .as_array()
+        .map(|a| a.iter().map(py_str).collect())
+        .unwrap_or_default();
+    if args["stale"] == true {
+        // The lock registry cannot see a qemu.exe whose lock was dropped without a confirmed
+        // kill, so --stale also asks Windows. Not being able to ask is a failure: "no
+        // orphans" would be a claim about processes nobody looked at.
+        let (orphans, err) = untracked_windows(&lock_dir);
+        vms.extend(orphans);
+        if !err.is_empty() {
+            run.add(Stage::new("windows", "fail", err));
+        }
+    }
+    if vms.is_empty() {
+        // "No QEMUs running" answers a sweep, and is WRONG for "kill these pids".
+        if !pids.is_empty() {
+            run.add(
+                Stage::new(
+                    "select",
+                    "fail",
+                    format!(
+                        "no tracked QEMUs at all; pid(s) {} were NOT killed",
+                        pids.join(", ")
+                    ),
+                )
+                .salient(vec![
+                    "a QEMU started outside qemu/start.sh or tests/qemu/vm.py has no lockfile \
+                     and is invisible here"
+                        .into(),
+                    "confirm it is yours, then stop it by pid directly".into(),
+                ]),
+            );
+        } else {
+            run.add(Stage::new("select", "ok", "no QEMUs running"));
+        }
+        return run.finalize(repo);
+    }
+    let (chosen, how) = select_vms(&vms, args);
+    if how.is_empty() {
+        run.add(
+            Stage::new(
+                "select",
+                "fail",
+                "no selector — pass pids, --arch, --stale, --overdue, or --all",
+            )
+            .salient(vec![
+                "refusing to guess which VM you meant; `vibeos-cli ps` lists them".into(),
+            ]),
+        );
+        return run.finalize(repo);
+    }
+    if chosen.is_empty() {
+        // A SWEEP matching nothing is success; explicit PIDS matching nothing is not — an
+        // untracked QEMU reported OK twice, 29 minutes apart, while it held 94% of a core.
+        if !pids.is_empty() {
+            run.add(
+                Stage::new(
+                    "select",
+                    "fail",
+                    format!("no tracked VM for pid(s) {}", pids.join(", ")),
+                )
+                .salient(vec![
+                    "these pids are not in the QEMU lockfile registry, so nothing was \
+                     signalled — they were NOT killed"
+                        .into(),
+                    "a QEMU started outside qemu/start.sh or tests/qemu/vm.py is not \
+                     tracked; stop it by pid yourself after confirming it is yours"
+                        .into(),
+                    "`vibeos-cli ps` lists exactly what this command can see".into(),
+                ]),
+            );
+        } else {
+            run.add(Stage::new("select", "ok", format!("nothing matched {how}")));
+        }
+        return run.finalize(repo);
+    }
+    // THE guard: never kill a process we are running inside.
+    let mine = own_ancestors();
+    let ours = |v: &Value| {
+        [&v["qemu_pid"], &v["launcher_pid"]]
+            .iter()
+            .any(|p| p.as_i64().is_some_and(|p| mine.contains(&p)))
+    };
+    let suicidal: Vec<&Value> = chosen.iter().filter(|v| ours(v)).collect();
+    if !suicidal.is_empty() {
+        run.classification = "SELF_KILL_REFUSED".into();
+        let lines = suicidal
+            .iter()
+            .map(|v| {
+                format!(
+                    "qemu_pid={} launcher_pid={} is in this process's ancestry; killing it \
+                     would take out this agent",
+                    py_str(&v["qemu_pid"]),
+                    py_str(&v["launcher_pid"])
+                )
+            })
+            .collect();
+        run.add(
+            Stage::new(
+                "guard",
+                "fail",
+                format!(
+                    "{} target(s) are OUR OWN ancestors — refusing",
+                    suicidal.len()
+                ),
+            )
+            .salient(lines),
+        );
+        return run.finalize(repo);
+    }
+    let dry = args["dry_run"] == true;
+    let outcomes: Vec<String> = chosen.iter().map(|v| kill_one(v, dry)).collect();
+    for line in &outcomes {
+        println!("{line}");
+    }
+    let bad = |o: &String| {
+        o.starts_with("FAILED") || o.starts_with("STILL ALIVE") || o.contains("SIGKILL FAILED")
+    };
+    let mut salient: Vec<String> = outcomes.iter().filter(|o| bad(o)).cloned().collect();
+    let unconfirmed = !salient.is_empty();
+    salient.extend(outcomes.iter().filter(|o| !bad(o)).cloned());
+    salient.truncate(5);
+    run.add(
+        Stage::new(
+            "kill",
+            if unconfirmed { "fail" } else { "ok" },
+            format!(
+                "{} {} VM(s) — {how}",
+                if dry { "would stop" } else { "stopped" },
+                chosen.len()
+            ),
+        )
+        .salient(salient),
+    );
+    run.extra["killed"] = json!(chosen
+        .iter()
+        .map(|v| v["qemu_pid"].clone())
+        .collect::<Vec<_>>());
+    run.finalize(repo)
+}
+
+/// Take one flock without waiting; `busy` is the refusal when someone else holds it.
+fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
+    use std::os::unix::io::AsRawFd;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let f = fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(path)?;
+    if unsafe { libc::flock(f.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
+        return Err(Error::classified("maintenance", busy));
+    }
+    Ok(f)
+}
+
+/// This worktree's activity lock, named for the tree and keyed by its resolved path.
+fn worktree_lock(hostlock: &Path, repo: &Path) -> PathBuf {
+    use sha2::Digest;
+    let resolved = repo.canonicalize().unwrap_or_else(|_| repo.to_owned());
+    let key = format!(
+        "{:x}",
+        sha2::Sha256::digest(resolved.to_string_lossy().as_bytes())
+    );
+    let name = resolved
+        .file_name()
+        .map_or(String::new(), |n| n.to_string_lossy().into());
+    hostlock
+        .join("worktrees")
+        .join(format!("{name}-{}.lock", &key[..12]))
+}
+
+/// `maintenance.activity(REPO)` for an ordinary command: the host maintenance lock and this
+/// worktree's lock, both SHARED, held for the life of the command (interlock protocol 1 with
+/// WORKTREE_LOCKS). Cleanup takes them exclusively, and then this refuses at once.
+fn activity(hostlock: &Path, repo: &Path) -> Result<Vec<fs::File>> {
+    Ok(vec![
+        flock_nb(
+            &hostlock.join("maintenance.lock"),
+            libc::LOCK_SH,
+            "fleet activity/cleanup in progress; retry after it completes",
+        )?,
+        flock_nb(
+            &worktree_lock(hostlock, repo),
+            libc::LOCK_SH,
+            &format!(
+                "cleanup of {} in progress; retry after it completes",
+                repo.file_name()
+                    .map_or(String::new(), |n| n.to_string_lossy().into())
+            ),
+        )?,
+    ])
+}
+
+/// `vibeos-cli farm-report`: cluster the flake-farm corpus into failure families (the
+/// native farm controller, hosted natively).
+fn farm_report(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let farm =
+        PathBuf::from(env.get("HOME").cloned().unwrap_or_default()).join("vibeos-flake-farm");
+    crate::cli_controller::run_controller(
+        repo,
+        "farm_report",
+        args,
+        env,
+        "farm-report",
+        "all",
+        json!({"farm_dir": farm, "corpus": farm.join("corpus.jsonl"), "env": env}),
+    )
+}
+
+/// Python's `{x:g}` for the day counts `health` prints: no trailing `.0`.
+fn fmt_g(x: f64) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e16 {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
+}
+
+/// (passes, runs, rate) — an empty window reads as healthy, as in Python.
+fn pass_rate(rows: &[&Value]) -> (usize, usize, f64) {
+    let ok = rows
+        .iter()
+        .filter(|r| matches!(r["verdict"].as_str(), Some("OK" | "WARN")))
+        .count();
+    let n = rows.len();
+    (ok, n, if n > 0 { ok as f64 / n as f64 } else { 1.0 })
+}
+
+/// `vibeos-cli health`: trailing per-arch smoke pass rates from the durable outcome ledger.
+/// A gate is a point sample of a stochastic system; an arch at 20% still rolls a green gate
+/// one time in five, so the RATE over a window is the truth, not the last gate.
+fn health(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    const RECENT_N: usize = 10;
+    const ALERT_RATE: f64 = 0.8;
+    let days = args["days"].as_f64().filter(|d| *d != 0.0).unwrap_or(7.0);
+    let ledger = build_policy::fleet_root(repo, env)?.join("vibeos-ledger.jsonl");
+    let cutoff = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+        - days * 86400.0;
+    let rows: Vec<Value> = fs::read(&ledger)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok()) // torn/foreign lines skipped
+        .filter(|r| r["ts"].as_f64().unwrap_or(0.0) >= cutoff)
+        .collect();
+    if args["json"] == true {
+        println!("{}", serde_json::to_string(&rows)?);
+        return Ok(0);
+    }
+    if rows.is_empty() {
+        println!(
+            "health: no ledger rows in the last {}d ({})",
+            fmt_g(days),
+            ledger.display()
+        );
+        return Ok(0);
+    }
+    let of = |cmd: &str| -> Vec<&Value> { rows.iter().filter(|r| r["cmd"] == cmd).collect() };
+    let (smokes, builds, gates) = (of("smoke"), of("build"), of("gate"));
+    println!(
+        "health (trailing {}d, {} runs across all worktrees)",
+        fmt_g(days),
+        rows.len()
+    );
+    let arch_of = |r: &Value| r.get("arch").map_or("?".into(), py_str);
+    let arches: std::collections::BTreeSet<String> = smokes.iter().map(|r| arch_of(r)).collect();
+    let mut alerts = Vec::new();
+    for arch in arches {
+        let mut arows: Vec<&Value> = smokes
+            .iter()
+            .copied()
+            .filter(|r| arch_of(r) == arch)
+            .collect();
+        arows.sort_by(|a, b| {
+            let ts = |r: &Value| r["ts"].as_f64().unwrap_or(0.0);
+            ts(a).total_cmp(&ts(b))
+        });
+        let (ok, n, rate) = pass_rate(&arows);
+        let (rok, rn, rrate) = pass_rate(&arows[arows.len().saturating_sub(RECENT_N)..]);
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for r in arows
+            .iter()
+            .filter(|r| !matches!(r["verdict"].as_str(), Some("OK" | "WARN")))
+        {
+            let c = r["classification"]
+                .as_str()
+                .filter(|c| !c.is_empty())
+                .unwrap_or("FAIL");
+            *counts.entry(c.into()).or_default() += 1;
+        }
+        // Most frequent; a tie goes to the alphabetically first (Python's set order made
+        // the tie-break vary run to run).
+        let top = counts
+            .iter()
+            .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
+            .map_or(String::new(), |(k, _)| k.clone());
+        let mut flag = "";
+        if rn >= 3 && rrate < ALERT_RATE {
+            flag = "  ⚠ UNHEALTHY";
+            alerts.push(format!(
+                "{arch}: last-{rn} smoke rate {rok}/{rn} ({:.0}%) — dominant failure: {}",
+                rrate * 100.0,
+                if top.is_empty() { "n/a" } else { &top }
+            ));
+        }
+        let extra = if top.is_empty() {
+            String::new()
+        } else {
+            format!("  dominant-fail={top}")
+        };
+        println!(
+            "  smoke {arch:<14} {ok:>3}/{n:<3} ({:3.0}%)  last-{}: {rok}/{rn} ({:3.0}%){extra}{flag}",
+            rate * 100.0,
+            rn.min(RECENT_N),
+            rrate * 100.0
+        );
+    }
+    if !builds.is_empty() {
+        let (ok, n, rate) = pass_rate(&builds);
+        println!(
+            "  build (all arches)  {ok:>3}/{n:<3} ({:3.0}%)",
+            rate * 100.0
+        );
+    }
+    if !gates.is_empty() {
+        let (ok, n, rate) = pass_rate(&gates);
+        println!(
+            "  gate  (full)        {ok:>3}/{n:<3} ({:3.0}%)",
+            rate * 100.0
+        );
+    }
+    if !alerts.is_empty() {
+        println!("alerts:");
+        for a in &alerts {
+            println!("  ⚠ {a}");
+        }
+        println!(
+            "  (an arch can still roll a green gate at these rates — treat the RATE as the \
+             truth, not the last gate)"
+        );
+    }
+    Ok(0)
+}
+
+fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
+    let env: Environment = std::env::vars().collect();
+    let policy_dir = build_policy::policy_dir(repo)?;
+    heal(repo, &policy_dir, &hostlock_dir(&env));
+    let parsed = vibeos_build::cli_arguments::dispatch(&json!({
+        "op": "cli_arguments_parse",
+        "kwargs": {"argv": argv},
+    }));
+    let parsed = match parsed {
+        Ok(p) => p,
+        Err(e) if e.kind.as_deref() == Some("UsageError") => {
+            eprintln!("{}", e.message);
+            return Ok(2);
+        }
+        Err(e) => return Err(e),
+    };
+    if let Some(help) = parsed["help"].as_str() {
+        print!("{help}");
+        return Ok(0);
+    }
+    let args = &parsed["arguments"];
+    let cmd = args["cmd"].as_str().unwrap_or("");
+    let _activity = if UNLOCKED.contains(&cmd) {
+        Vec::new()
+    } else {
+        match activity(&hostlock_dir(&env), repo) {
+            Ok(locks) => locks,
+            Err(e) => {
+                // Infrastructure, never a code regression: the conductor's classifier keys
+                // on this exact line, as it does for the Python front door's.
+                println!("DISK_ADMISSION_FAIL: maintenance: {}", e.message);
+                return Ok(2);
+            }
+        }
+    };
+    match cmd {
+        "host-status" => host_status(repo, &env, &policy_dir, args),
+        "disk-status" => disk_status(repo, &env, args),
+        "land-status" => land_status(repo, &env, args),
+        "ps" => ps(&env, args),
+        "kill" => kill(repo, &env, args),
+        "farm-report" => farm_report(repo, &env, args),
+        "health" => health(repo, &env, args),
+        other => Err(Error::new(format!(
+            "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
+        ))),
+    }
+}
+
+/// Run one `vibeos-cli` command natively and return its exit status. Like the Python front
+/// door, the status is ALSO printed as the last line: a pipeline reports its last stage's
+/// status, so `vibeos-cli ... | tail` would otherwise read green off a red command.
+pub fn run(repo: &Path, argv: &[String]) -> u8 {
+    // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
+    // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    let rc = match dispatch(repo, argv) {
+        Ok(rc) => rc,
+        Err(e) => {
+            eprintln!("vibeos-cli: {}", e.message);
+            1
+        }
+    };
+    let _ = std::io::stdout().flush();
+    println!("vibeos-cli: exit={rc}");
+    rc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unprovisioned_job_broker_says_so() {
+        assert_eq!(
+            render_jobs(&json!({"available": false})),
+            "host jobs: not provisioned in this worktree (run build)"
+        );
+    }
+
+    #[test]
+    fn the_job_table_matches_the_python_renderer() {
+        let state = json!({
+            "cpu_slots": 8, "link_slots": 2, "legacy_adjusted_cpu_slots": 6,
+            "memory_budget_kib": 2_097_152, "memory_reserved_kib": 1_048_576,
+            "memory_available_kib": 3_145_728, "memory_headroom_kib": 524_288,
+            "metrics_path": "/x/metrics.jsonl",
+            "jobs": [
+                {"state":"active","kind":"build","pid":10,"owner_pid":9,
+                 "job_class":"lane","repo":"/r","cwd":"/c"},
+                {"state":"waiting","kind":"cargo","pid":11,"owner_pid":null,
+                 "job_class":"integration","repo":null,"cwd":"/c"},
+            ],
+        });
+        assert_eq!(
+            render_jobs(&state),
+            "host jobs: 1/8 CPU slots (1 running, 0 granted), 1 waiting; link cap 2; \
+             landing (integration) priority, half the slots reserved while a gate is \
+             present, every class ages in after 120s\n\
+             \x20 old-lane reservations leave 6 job slots\n\
+             \x20 memory: 1.0/2.0 GiB reserved; 3.0 GiB available, 0.5 GiB headroom\n\
+             \x20 job observations: /x/metrics.jsonl\n\
+             \x20 active build pid=10 owner=9 lane /r\n\
+             \x20 waiting cargo pid=11 owner=None integration /c"
+        );
+    }
+
+    #[test]
+    fn heal_seeds_the_example_once_and_mirrors_it() {
+        let repo = tempfile::tempdir().unwrap();
+        let policy = tempfile::tempdir().unwrap();
+        let locks = tempfile::tempdir().unwrap();
+        fs::write(
+            repo.path().join(EXAMPLE_NAME),
+            format!(r#"{{"version": {}, "leases": 2}}"#, capacity::VERSION),
+        )
+        .unwrap();
+        heal(repo.path(), policy.path(), locks.path());
+        let seeded = fs::read_to_string(policy.path().join(POLICY_NAME)).unwrap();
+        assert_eq!(
+            fs::read_to_string(locks.path().join(POLICY_NAME)).unwrap(),
+            seeded
+        );
+        // An existing policy is never overwritten, however it differs from the example.
+        fs::write(policy.path().join(POLICY_NAME), "custom").unwrap();
+        heal(repo.path(), policy.path(), locks.path());
+        assert_eq!(
+            fs::read_to_string(policy.path().join(POLICY_NAME)).unwrap(),
+            "custom"
+        );
+    }
+
+    #[test]
+    fn ages_and_ttls_render_as_the_old_table_did() {
+        assert_eq!(human(5), "5s");
+        assert_eq!(human(65), "1m05s");
+        assert_eq!(human(3_725), "1h02m");
+        assert_eq!(human(-90), "-1m30s");
+    }
+
+    #[test]
+    fn the_windows_uid_comes_from_either_argv_form() {
+        assert_eq!(
+            win_uid_of(&json!({"cmd": ["qemu", "-name", "vibeos-1-2"]})),
+            "vibeos-1-2"
+        );
+        assert_eq!(
+            win_uid_of(&json!({"cmd": "qemu -name=vibeos-3-4 -m 1G"})),
+            "vibeos-3-4"
+        );
+        assert_eq!(win_uid_of(&json!({"cmd": ["qemu", "-name"]})), "");
+    }
+
+    #[test]
+    fn a_zombie_is_not_running() {
+        let child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id() as i64;
+        // Exited but unreaped: still in the process table, `kill(pid, 0)` succeeds.
+        while !fs::read_to_string(format!("/proc/{pid}/status"))
+            .unwrap()
+            .contains("State:\tZ")
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(unsafe { libc::kill(pid as i32, 0) }, 0);
+        assert!(!pid_running(pid));
+        drop(child);
+        assert!(pid_running(std::process::id() as i64));
+    }
+
+    fn python_set(file: &str, name: &str) -> Vec<String> {
+        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+        let line = text
+            .lines()
+            .find(|l| l.starts_with(&format!("{name} = ")))
+            .unwrap_or_else(|| panic!("{name} not in {file}"));
+        let mut items: Vec<String> = line
+            .split(['{', '}', '(', ')', ','])
+            .filter_map(|t| {
+                t.trim()
+                    .strip_prefix('"')?
+                    .strip_suffix('"')
+                    .map(str::to_owned)
+            })
+            .collect();
+        items.sort();
+        items
+    }
+
+    #[test]
+    fn the_unlocked_set_matches_the_python_front_door() {
+        let mut native: Vec<String> = UNLOCKED.iter().map(|s| s.to_string()).collect();
+        native.sort();
+        assert_eq!(
+            native,
+            python_set("../../tests/qemu/cli/maintenance.py", "UNLOCKED")
+        );
+    }
+
+    /// The native door has no disk admission yet. A command that reserves disk
+    /// (diskspace REQUESTS, or the DEFERRED `build`) must not be routed here until it does.
+    #[test]
+    fn no_native_command_needs_disk_admission_yet() {
+        for cmd in NATIVE {
+            assert!(
+                !vibeos_build::diskspace::REQUESTS
+                    .iter()
+                    .any(|(k, _)| k == cmd)
+                    && *cmd != "build",
+                "{cmd} needs disk admission, which the native door does not take yet"
+            );
+        }
+    }
+
+    #[test]
+    fn the_worktree_lock_is_named_as_python_names_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = dir.path().join("lane-x");
+        fs::create_dir(&tree).unwrap();
+        let resolved = tree.canonicalize().unwrap();
+        let python = std::process::Command::new("python3")
+            .args([
+                "-c",
+                "import hashlib,sys;print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:12])",
+            ])
+            .arg(&resolved)
+            .output()
+            .unwrap();
+        let key = String::from_utf8(python.stdout).unwrap();
+        assert_eq!(
+            worktree_lock(Path::new("/h"), &tree),
+            Path::new("/h/worktrees").join(format!("lane-x-{}.lock", key.trim()))
+        );
+    }
+
+    #[test]
+    fn a_held_exclusive_lock_refuses_the_command_at_once() {
+        let host = tempfile::tempdir().unwrap();
+        let repo = tempfile::tempdir().unwrap();
+        let cleanup = flock_nb(&host.path().join("maintenance.lock"), libc::LOCK_EX, "x").unwrap();
+        let err = activity(host.path(), repo.path()).unwrap_err();
+        assert!(err.message.contains("fleet activity/cleanup in progress"));
+        drop(cleanup);
+        let held = activity(host.path(), repo.path()).unwrap();
+        // Shared: a second command runs beside the first.
+        assert!(activity(host.path(), repo.path()).is_ok());
+        drop(held);
+    }
+
+    #[test]
+    fn kill_one_never_signals_a_non_pid() {
+        for pid in [json!(0), json!(-1), json!(null)] {
+            let out = kill_one(&json!({"qemu_pid": pid, "arch": "amd64"}), false);
+            assert!(out.starts_with("FAILED"), "{out}");
+        }
+    }
+
+    #[test]
+    fn heal_refuses_a_wrong_version_example() {
+        let repo = tempfile::tempdir().unwrap();
+        let policy = tempfile::tempdir().unwrap();
+        fs::write(repo.path().join(EXAMPLE_NAME), r#"{"version": 999}"#).unwrap();
+        heal(repo.path(), policy.path(), policy.path());
+        assert!(!policy.path().join(POLICY_NAME).exists());
+    }
+
+    /// The wrapper's routing `case` and NATIVE must name the same commands: one routed
+    /// but not native fails at run time, and one native but not routed silently stays on
+    /// Python forever.
+    #[test]
+    fn the_wrapper_routes_exactly_the_native_commands() {
+        let wrapper =
+            fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vibeos-cli"))
+                .unwrap();
+        let routed: Vec<&str> = wrapper
+            .lines()
+            .filter(|l| l.contains("tools/test-infra\" cli"))
+            .flat_map(|l| l.trim().split(')').next().unwrap_or("").split('|'))
+            .map(str::trim)
+            .collect();
+        assert_eq!(routed, NATIVE);
+    }
+
+    #[test]
+    fn every_native_command_is_in_the_grammar() {
+        let schema =
+            vibeos_build::cli_arguments::dispatch(&json!({"op":"cli_arguments_schema"})).unwrap();
+        let choices = &schema["actions"][0]["choices"];
+        for cmd in NATIVE {
+            assert!(
+                choices.get(*cmd).is_some(),
+                "{cmd} missing from the grammar"
+            );
+        }
+    }
+}
