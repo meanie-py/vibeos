@@ -1,7 +1,7 @@
 //! Win7/Win8/Win10-era kernel32 exports that real apps import (Wine dlls/kernelbase and
 //! dlls/kernel32 semantics): cycle-time queries, dynamic time zone info, single-group
 //! processor affinity, the thread-pool long-run hint, WER flags and the named-pipe
-//! server pid. Each is a small, honest implementation; where we lack the backing
+//! server pid and sessions. Each is a small, honest implementation; where we lack the backing
 //! mechanism the function says so and fails with ERROR_NOT_SUPPORTED instead of faking it.
 use ntdll_sys::nt::*;
 use crate::prelude::*;
@@ -189,16 +189,44 @@ pub unsafe extern "system" fn WerSetFlags(_dwFlags: DWORD) -> HRESULT {
     S_OK_
 }
 
+// CTL_CODE(FILE_DEVICE_NAMED_PIPE, 10 / 12, METHOD_BUFFERED, FILE_ANY_ACCESS)
+const FSCTL_PIPE_GET_PIPE_ATTRIBUTE: ULONG = 0x0011_0028;
+const FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE: ULONG = 0x0011_0030;
+
+/// One ULONG named-pipe attribute (Wine kernelbase sync.c). `name` carries its NUL, which
+/// npfs requires, as Windows' does.
+unsafe fn pipe_attribute(pipe: HANDLE, fsctl: ULONG, name: &[u8], out: PULONG) -> BOOL {
+    let mut iosb: IO_STATUS_BLOCK = core::mem::zeroed();
+    let status = NtFsControlFile(
+        pipe,
+        core::ptr::null_mut(),
+        None,
+        core::ptr::null_mut(),
+        &mut iosb,
+        fsctl,
+        name.as_ptr() as PVOID,
+        name.len() as ULONG,
+        out as PVOID,
+        core::mem::size_of::<ULONG>() as ULONG,
+    );
+    if status < 0 {
+        BaseSetLastNTError(status);
+        return FALSE;
+    }
+    TRUE
+}
+
 #[no_mangle]
-pub unsafe extern "system" fn GetNamedPipeServerProcessId(
-    _hPipe: HANDLE,
-    ServerProcessId: PULONG,
-) -> BOOL {
-    // Wine asks npfs for FSCTL_PIPE_GET_PIPE_ATTRIBUTE("ServerProcessId"). Our npfs
-    // (drivers/filesystems/npfs/fsctrl.c) has no such FSCTL, only the connection-
-    // attribute one, so there is no real server pid to report. Fail honestly rather
-    // than invent one.
-    let _ = ServerProcessId;
-    SetLastError(ERROR_NOT_SUPPORTED);
-    FALSE
+pub unsafe extern "system" fn GetNamedPipeServerProcessId(hPipe: HANDLE, ServerProcessId: PULONG) -> BOOL {
+    pipe_attribute(hPipe, FSCTL_PIPE_GET_PIPE_ATTRIBUTE, b"ServerProcessId\0", ServerProcessId)
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn GetNamedPipeServerSessionId(hPipe: HANDLE, ServerSessionId: PULONG) -> BOOL {
+    pipe_attribute(hPipe, FSCTL_PIPE_GET_PIPE_ATTRIBUTE, b"ServerSessionId\0", ServerSessionId)
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn GetNamedPipeClientSessionId(hPipe: HANDLE, ClientSessionId: PULONG) -> BOOL {
+    pipe_attribute(hPipe, FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE, b"ClientSessionId\0", ClientSessionId)
 }

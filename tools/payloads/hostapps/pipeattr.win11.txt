@@ -1,0 +1,24 @@
+# pipeattr on Windows 11 (winref 20261204-013638-cEKh44-winref-run-x64).
+server, listening: ServerProcessId=P ClientProcessId=err=1168 ServerSessionId=same ClientSessionId=err=1168
+  raw pipe ServerProcessId\0         status=0x00000000 info=4
+  raw pipe ServerProcessId           status=0xc000000d info=0
+  raw pipe ServerSessionId\0         status=0x00000000 info=4
+  raw pipe Server                    status=0xc000000d info=0
+  raw pipe ClientProcessId\0         status=0xc0000225 info=0
+  raw pipe Bogus\0                   status=0xc0000225 info=0
+  raw pipe ServerProcessId\0 out=2   status=0xc0000023 info=0
+  raw pipe ServerProcessId\0 out=8   status=0x00000000 info=4
+  raw connection ServerProcessId\0   status=0xc0000225 info=0
+server, connected: ServerProcessId=P ClientProcessId=C ServerSessionId=same ClientSessionId=same
+  raw pipe ServerProcessId\0         status=0x00000000 info=4
+  raw pipe ServerProcessId           status=0xc000000d info=0
+  raw pipe ServerSessionId\0         status=0x00000000 info=4
+  raw pipe Server                    status=0xc000000d info=0
+  raw pipe ClientProcessId\0         status=0xc0000225 info=0
+  raw pipe Bogus\0                   status=0xc0000225 info=0
+  raw pipe ServerProcessId\0 out=2   status=0xc0000023 info=0
+  raw pipe ServerProcessId\0 out=8   status=0x00000000 info=4
+  raw connection ServerProcessId\0   status=0xc0000225 info=0
+client, connected: ServerProcessId=P ClientProcessId=C ServerSessionId=same ClientSessionId=same
+server, disconnected: ServerProcessId=P ClientProcessId=err=1168 ServerSessionId=same ClientSessionId=err=1168
+pipeattr done
