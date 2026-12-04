@@ -41,6 +41,12 @@ int adns_writev(int FileDescriptor, const struct iovec * iov, int iovCount)
 
 	p = buf = (char *)_alloca(total_len);
 
+#ifdef __REACTOS__
+	/* The copy loop used to continue from where the sizing loop stopped (i == iovCount),
+	   so it copied nothing and send() put total_len bytes of uninitialized stack on the
+	   wire: every DNS-over-TCP query, length prefix included. */
+	i = 0;
+#endif
 	for(; i < iovCount; i++)
 	{
 		memcpy(p, iov[i].iov_base, iov[i].iov_len);

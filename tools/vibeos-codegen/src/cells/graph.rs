@@ -1474,6 +1474,30 @@ pub fn arch_values(text: &str, var: &str) -> BTreeMap<String, String> {
     }
     out
 }
+/// `(crate, archive)` of every plain `cargo build -p <crate>` (no RUSTFLAGS, no features)
+/// in the CMakeLists of `dir`'s ancestors, up to `root`.
+fn ancestor_cargo_archives(root: &Path, dir: &Path) -> Vec<(String, String)> {
+    let archive = re(r"/release/(lib\w+\.a)\s");
+    let krate = re(r"\s-p\s+([\w-]+)");
+    let mut out = Vec::new();
+    let mut d = dir.parent();
+    while let Some(p) = d {
+        if !p.starts_with(root) || p == root {
+            break;
+        }
+        let text = std::fs::read_to_string(p.join("CMakeLists.txt")).unwrap_or_default();
+        for raw in cargo_commands(&text) {
+            if raw.contains("RUSTFLAGS=") || raw.contains("--features") || raw.contains("--no-default") {
+                continue;
+            }
+            if let (Some(k), Some(a)) = (krate.captures(&raw), archive.captures(&raw)) {
+                out.push((k[1].to_owned(), a[1].to_owned()));
+            }
+        }
+        d = p.parent();
+    }
+    out
+}
 fn cargo_commands(text: &str) -> Vec<String> {
     statements(text)
         .into_iter()
@@ -1777,6 +1801,17 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
     let cmtext = super::fncall::cmake_text(&cmake, target)?;
     let custom = &facts["custom_body"];
     let bodyless = facts["body"].is_null() && custom.is_null();
+    // Plain `cargo build -p <crate>` archives an ANCESTOR CMakeLists builds and this module
+    // links (kernel32_vista: kernel32's vista and shared archives). The engine builds each
+    // crate itself, exactly as a module's own extra commands (`custom_body_for`).
+    let ancestor = ancestor_cargo_archives(root, &cmake_dir);
+    let from_ancestor = |raw: &str| -> Option<String> {
+        let name = raw.rsplit('/').next()?;
+        ancestor
+            .iter()
+            .find(|(_, ar)| ar == name)
+            .map(|(k, _)| format!("engine:crate:{k}::TRUE"))
+    };
     if bodyless {
         if re(r"\bcargo build\b").is_match(&cmtext) {
             return Err(Error::new(format!("{target}: no rust_staticlib_variant names its body crate, and its custom `cargo build` command is not the one shape _custom_body reads")));
@@ -1788,7 +1823,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
         if links
             .values()
             .flat_map(|l| &l.libs)
-            .any(|l| own.is_match(l))
+            .any(|l| own.is_match(l) && from_ancestor(l).is_none())
         {
             return Err(Error::new(format!(
                 "{target}: links its own Rust archive, but no body is declared"
@@ -1922,6 +1957,13 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                     ))
                 })?;
                 let item = (spec.clone(), dll.clone(), base.clone());
+                // A delay lib linked AFTER the same DLL's regular import lib is dead: every
+                // symbol it defines was already resolved by the regular one, so lld pulls
+                // nothing from it and the PE has no delay-import directory (kernel32_vista's
+                // `add_delay_importlibs(ntdll_vista)` after its add_importlibs).
+                if is_delay && imports.contains(&item) {
+                    continue;
+                }
                 let list = if is_delay { &mut delayed } else { &mut imports };
                 if !list.contains(&item) {
                     list.push(item);
@@ -1952,6 +1994,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
                 })
             });
             let lib = extra_crate
+                .or_else(|| from_ancestor(raw))
                 .or_else(|| toolchain_item(root, raw))
                 .unwrap_or_else(|| {
                     engine_lib(raw, &index)
@@ -2078,6 +2121,14 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
         }
         if name.ends_with(".rc.res") {
             let rc = super::recipes::rc_command(primary, obj, root)?.0;
+            // A .rc that cmake GENERATES (configure_file into the build tree) would render
+            // as the reference arch's build-<a>/ path, so every arch compiled that one
+            // arch's file, and a build without cmake has none (lfbbvid's, 2026-12-04).
+            if rc.starts_with("build-") {
+                return Err(Error::new(format!(
+                    "{target}: its .rc is generated into the build tree ({rc}); commit the resolved .rc as a source"
+                )));
+            }
             if cell.rc.is_none() {
                 cell.rc = Some(rc);
                 rc_obj = obj.clone();
@@ -2109,7 +2160,13 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
             // when DLL_EXPORT_VERSION >= 0x600, else uxtheme.spec). The first in the text was
             // taken, so the cell exported a spec this configuration does not build. Keep the
             // one this build's spec2def command reads.
-            let cap = if caps.len() > 1 {
+            // A call naming this module's own output (`spec2def(lfbbvid.dll bootvid.spec)`)
+            // settles it even when another call reads the same .spec (bootvid's, in its
+            // `add_bootvid()` function, as `${_target}.dll`).
+            let named: Vec<_> = caps.iter().filter(|c| c[1] == cell.output_name).collect();
+            let cap = if caps.len() > 1 && named.len() == 1 {
+                named[0]
+            } else if caps.len() > 1 {
                 let ninja = read(&local(
                     root,
                     &root.join(format!("build-{primary}/build.ninja")),
@@ -2550,7 +2607,7 @@ pub fn expand(items: &[String], lists: &BTreeMap<String, Vec<String>>) -> Result
 mod multi_body_tests {
     use super::{custom_body_for, obj_key};
 
-    fn cmd(var: &str, krate: &str, lib: &str, more: &str) -> String {
+    pub(super) fn cmd(var: &str, krate: &str, lib: &str, more: &str) -> String {
         format!(
             "rust_storage_target({var}_DIR \"${{CMAKE_CURRENT_BINARY_DIR}}/t\" {krate})\n\
              set({var}_LIB \"${{CMAKE_CURRENT_BINARY_DIR}}/{lib}\")\n\
@@ -2797,6 +2854,27 @@ mod branch_condition_tests {
         assert_eq!(
             super::enclosing_ifs(text, "t").unwrap(),
             vec!["NOT (NOT CMAKE_CROSSCOMPILING) AND NOT (MSVC)".to_string()]
+        );
+    }
+
+    #[test]
+    fn an_ancestor_cmakelists_plain_cargo_archive_is_found() {
+        // kernel32_vista links the vista archive kernel32's CMakeLists builds.
+        let root = std::env::temp_dir().join(format!("anc-cargo-{}", std::process::id()));
+        let child = root.join("dll/k32/k32_vista");
+        std::fs::create_dir_all(&child).unwrap();
+        use super::multi_body_tests::cmd;
+        let plain = cmd("V", "k32-vista-rust", "libk32_vista_rust.a", "");
+        let flagged = cmd("F", "k32-feat-rust", "libk32_feat_rust.a", "")
+            .replace("-p k32-feat-rust", "-p k32-feat-rust --features x");
+        std::fs::write(root.join("dll/k32/CMakeLists.txt"), format!("{plain}{flagged}")).unwrap();
+        // The root's own CMakeLists is not an ancestor module's.
+        std::fs::write(root.join("CMakeLists.txt"), cmd("R", "r-rust", "libr_rust.a", "")).unwrap();
+        let got = super::ancestor_cargo_archives(&root, &child);
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(
+            got,
+            vec![("k32-vista-rust".to_string(), "libk32_vista_rust.a".to_string())]
         );
     }
 }

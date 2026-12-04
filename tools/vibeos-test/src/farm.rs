@@ -42,6 +42,34 @@ fn base_arch(arch: &str) -> String {
         .replace("-bios", "")
         .replace("-test", "")
 }
+/// The lane a farm worker boots. `amd64-bios` is a different boot of the amd64 build, and the
+/// one lane whose name changes what boots, so it survives (as `smoke --arch amd64-bios` does);
+/// every other spelling folds to its build arch. Folding it too made `--arches amd64-bios`
+/// soak the UEFI boot and bank those runs as clean BIOS samples.
+fn farm_lane(arch: &str) -> String {
+    if arch == "amd64-bios" {
+        arch.into()
+    } else {
+        base_arch(arch)
+    }
+}
+/// The per-boot request for a lane: the build arch (media, staleness), the boot config, and
+/// for amd64-bios smoke's NVMe default (`smoke_checks::nvme_default_on`), so a soak boots
+/// what the gate's `smoke:amd64-bios` boots.
+fn boot_request(lane: &str, env: &BTreeMap<String, String>) -> (String, Value, Value) {
+    let arch = base_arch(lane);
+    let boot_arch = match lane {
+        "amd64-bios" => "amd64-bios",
+        "i386" => "i386-uefi",
+        "amd64" => "amd64-uefi",
+        other => other,
+    };
+    let mut extra = json!({});
+    if lane == "amd64-bios" && env.get("VIBEOS_QEMU_NVME").map(|v| v.trim()) != Some("0") {
+        extra["VIBEOS_QEMU_NVME"] = json!("1");
+    }
+    (arch, json!(boot_arch), extra)
+}
 fn env_map(a: &Value) -> Result<BTreeMap<String, String>> {
     a.get("env")
         .map(|v| serde_json::from_value(v.clone()))
@@ -174,6 +202,20 @@ pub fn preserve_failure(farm: &Path, run_dir: &Path, record: &Value) -> Result<P
             let name = src.file_name().unwrap_or_default().to_string_lossy();
             if src.is_file() && name.contains("serial") && name.ends_with(".log") {
                 fs::copy(&src, dst.join(name.as_ref()))?;
+            }
+        }
+    }
+    // A hang's vCPU sample lives in the boot's own dir (`boot0/hang-cpustate.txt`), which
+    // the loop above never enters. Left behind in /tmp it died with the run dir at the next
+    // reboot, and a hang that recurs 1 in 19 is useless without it (the amd64-bios SMSS stall
+    // was kept with serial only, and could not be triaged).
+    if run_dir.is_dir() {
+        for entry in fs::read_dir(run_dir)? {
+            let boot = entry?.path();
+            let state = boot.join("hang-cpustate.txt");
+            if boot.is_dir() && state.is_file() {
+                let name = boot.file_name().unwrap_or_default().to_string_lossy();
+                fs::copy(&state, dst.join(format!("{name}-hang-cpustate.txt")))?;
             }
         }
     }
@@ -326,7 +368,7 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
                     if why != announced {
                         events
                             .send(Event::Notice(format!(
-                                "[farm {arch}] polite: waiting, {why}"
+                                "[farm {arch}] polite: {why}"
                             )))
                             .map_err(|_| Error::new("farm reporting owner closed"))?;
                         announced = why;
@@ -348,10 +390,14 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
             let log = cfg.work.join(format!("{stem}.worker.log"));
             fs::write(
                 &request,
-                serde_json::to_vec(&if cfg.payload.is_empty() {
-                    json!({"op":"smoke_one_boot","repo":cfg.repo,"command":"farm","arch":arch,"owner_pid":std::process::id(),"kwargs":{"until":"","fail_on":null,"idx":0,"total":1}})
-                } else {
-                    json!({"op":"smoke_payload_boot","repo":cfg.repo,"command":"farm","arch":arch,"owner_pid":std::process::id(),"kwargs":{"payload":cfg.payload}})
+                serde_json::to_vec(&{
+                    let (base, boot_arch, extra) = boot_request(&arch, &cfg.env);
+                    if cfg.payload.is_empty() {
+                        json!({"op":"smoke_one_boot","repo":cfg.repo,"command":"farm","arch":base,"env":extra,"owner_pid":std::process::id(),"kwargs":{"boot_arch":boot_arch,"until":"","fail_on":null,"idx":0,"total":1}})
+                    } else {
+                        // payload_boot resolves the lane itself (smoke_run::vm_arch keeps amd64-bios).
+                        json!({"op":"smoke_payload_boot","repo":cfg.repo,"command":"farm","arch":arch,"env":extra,"owner_pid":std::process::id(),"kwargs":{"payload":cfg.payload}})
+                    }
                 })?,
             )?;
             let mut command = cfg.worker_prefix.clone();
@@ -456,7 +502,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(base_arch)
+        .map(farm_lane)
         .collect();
     let arches = if arches.is_empty() {
         vec!["amd64".into()]
@@ -499,7 +545,8 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if flag(args, "ahci") {
         env.insert("VIBEOS_AHCI_CD".into(), "1".into());
     }
-    for arch in &arches {
+    for lane in &arches {
+        let arch = &base_arch(lane);
         let cfg = a
             .get("cfgs")
             .and_then(|m| m.get(arch))
@@ -530,7 +577,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             // Smoke's PAYLOAD_NOT_IN_MEDIA, asked once: media built without the payload
             // fails every boot identically, which a soak would bank for hours.
             let staged: Vec<String> =
-                serde_json::from_value(host.call("payload_stamp", json!({"arch":arch}))?)?;
+                serde_json::from_value(host.call("payload_stamp", json!({"arch":base_arch(arch)}))?)?;
             let absent: Vec<String> = payload
                 .split(',')
                 .map(str::trim)
@@ -562,7 +609,8 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .map(str::to_owned)
         .collect();
     if !require.is_empty() {
-        for arch in &arches {
+        for lane in &arches {
+            let arch = &base_arch(lane);
             let missing = provenance(
                 root,
                 "probes_missing_from_media",
@@ -661,6 +709,9 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     drop(tx);
     let (mut done, mut total, mut fails) = (0, 0u64, 0u64);
     let mut by: BTreeMap<String, u64> = BTreeMap::new();
+    // Every polite check that said "wait", by reason (the text before its detail). A soak
+    // that yields its whole budget must not finish reading like a clean empty run.
+    let mut yielded: BTreeMap<String, u64> = BTreeMap::new();
     let mut fatal = None;
     while done < workers.len() {
         let event = rx
@@ -693,6 +744,9 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                             std::process::id(),
                         ))
                     });
+                    if let Ok(Some(reason)) = &why {
+                        *yielded.entry(yield_kind(reason)).or_default() += 1;
+                    }
                     let _ = reply.send(why);
                 }
                 Event::Boot(boot) => {
@@ -760,11 +814,51 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             serde_json::to_string(&by)?
         ),
     )?;
+    let yields: u64 = yielded.values().sum();
+    if yields > 0 {
+        say(
+            host,
+            format!(
+                "[farm] polite: yielded {yields} checks (about {} min) — {}",
+                yields / 2,
+                serde_json::to_string(&yielded)?
+            ),
+        )?;
+    }
     say(host, "[farm] report: ./vibeos-cli farm-report")?;
     if let Some(error) = fatal {
         return Err(Error::new(error));
     }
+    if let Some(why) = starved(total, &yielded) {
+        say(host, &why)?;
+        return Ok(json!(1));
+    }
     Ok(json!(0))
+}
+
+/// A yield reason without its detail: "yielding: boot slots 9/16" -> "boot slots".
+fn yield_kind(reason: &str) -> String {
+    let r = reason.trim_start_matches("yielding: ");
+    r.split(|c: char| c == '(' || c.is_ascii_digit())
+        .next()
+        .unwrap_or(r)
+        .trim()
+        .to_owned()
+}
+
+/// A run that booted nothing because it yielded is a FAILED run, named as such: with a
+/// broker that errors forever, a polite soak used to end `done: 0 boots, 0 failures`.
+fn starved(boots: u64, yielded: &BTreeMap<String, u64>) -> Option<String> {
+    (boots == 0 && !yielded.is_empty()).then(|| {
+        format!(
+            "[farm] STARVED: 0 boots; every check yielded ({}). Nothing was soaked.",
+            yielded
+                .iter()
+                .map(|(k, n)| format!("{k} x{n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
 }
 pub fn report(a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a.get("args").unwrap_or(a);
@@ -955,6 +1049,7 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
     let a = request.get("kwargs").unwrap_or(request);
     match s(request, "op") {
         "farm_run" => run(root, a, host),
+        "farm_host_quiet" => host_quiet_facts(root, &env_map(a)?),
         "farm_report" => report(a, host),
         "farm_extract_evidence" => Ok(extract_evidence(
             Path::new(s(a, "run_dir")),
@@ -991,6 +1086,33 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_kept_hang_keeps_its_cpu_sample() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        fs::create_dir_all(run.join("boot0")).unwrap();
+        fs::write(run.join("full.log"), "log").unwrap();
+        fs::write(run.join("boot0").join("hang-cpustate.txt"), "CPU0 pc=smss").unwrap();
+        let rec = json!({"ts":"t","arch":"amd64-bios","classification":"HANG_TIMEOUT"});
+        let dst = super::preserve_failure(&tmp.path().join("farm"), &run, &rec).unwrap();
+        assert_eq!(fs::read_to_string(dst.join("boot0-hang-cpustate.txt")).unwrap(), "CPU0 pc=smss");
+    }
+
+    #[test]
+    fn bios_lane_survives_and_boots_bios_with_nvme() {
+        assert_eq!(super::farm_lane("amd64-bios"), "amd64-bios");
+        assert_eq!(super::farm_lane("amd64-uefi"), "amd64");
+        let env = BTreeMap::new();
+        let (arch, boot, extra) = super::boot_request("amd64-bios", &env);
+        assert_eq!((arch.as_str(), boot.as_str()), ("amd64", Some("amd64-bios")));
+        assert_eq!(extra["VIBEOS_QEMU_NVME"], "1");
+        let off = BTreeMap::from([("VIBEOS_QEMU_NVME".to_string(), "0".to_string())]);
+        assert!(super::boot_request("amd64-bios", &off).2.get("VIBEOS_QEMU_NVME").is_none());
+        let (arch, boot, extra) = super::boot_request("amd64", &env);
+        assert_eq!((arch.as_str(), boot.as_str()), ("amd64", Some("amd64-uefi")));
+        assert_eq!(extra, json!({}));
+    }
+
     use super::*;
     struct Output(Vec<String>);
     impl Host for Output {
@@ -1057,12 +1179,76 @@ mod tests {
     }
 }
 
-// Integrate helper into farm.rs. In Event::Quiet response closure, replace the
-// inline holder-policy block with:
-// Ok(quiet_reason(&v, &owner_pids.iter().copied().collect(), std::process::id()))
-// Policy is tested natively; Python only returns existing raw holder metadata.
+/// `--polite` yields boot slots to another agent's boots only past this share of the pool
+/// (percent). The intent is "give way to gates and builds", not "run only on an idle host":
+/// yielding to ANY other boot starved a 480-minute amd64-bios soak to 0 boots in 77 minutes
+/// on a day fleet that is never without one smoke (2026-12-04).
+pub const POLITE_BOOT_SHARE_PCT: u64 = 50;
+
+/// What a `farm --polite` worker reads before each boot, from one place for both hosts (the
+/// native controller's `host_quiet` and the Python runner's): the land lock, boot permits
+/// held by others and the pool size, and the host-jobs broker's queue (state and class of
+/// each job). An unreadable broker is reported, not skipped: `quiet_reason` then yields.
+pub fn host_quiet_facts(repo: &Path, env: &BTreeMap<String, String>) -> Result<Value> {
+    let dir = crate::cli_front::hostlock_dir(env);
+    let leases = crate::cli_front::boot_leases(env)?;
+    let jobs = vibeos_build::build_policy::policy_dir(repo)
+        .and_then(|policy| vibeos_build::build_policy::host_jobs_status_at(repo, env, &policy));
+    let (jobs, jobs_error) = match jobs {
+        Ok(state) => (
+            state["jobs"]
+                .as_array()
+                .map(|rows| {
+                    rows.iter()
+                        .map(|r| json!({"state": r["state"], "job_class": r["job_class"]}))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+            Value::Null,
+        ),
+        Err(e) => (Vec::new(), json!(e.message)),
+    };
+    Ok(json!({
+        "land_holder": crate::cli_front::land_holder(&dir),
+        "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
+        "boot_leases": leases,
+        "jobs": jobs,
+        "jobs_error": jobs_error,
+    }))
+}
+
+/// Why a polite worker must yield now, or None to boot. In order: a land holds the lock; a
+/// gate is present (an `integration` job at the broker, or a boot permit marked `landing`);
+/// the broker has waiters (someone's
+/// build is queued for CPU); other agents hold more than POLITE_BOOT_SHARE_PCT of the boot
+/// permits. One other smoke on the host is NOT a reason. Our own worker clients' permits
+/// (`owners`, `owner_pid`) never count against us.
 fn quiet_reason(response: &Value, owners: &BTreeSet<u32>, owner_pid: u32) -> Option<String> {
     let holder = &response["land_holder"];
+    if !holder.is_null() && holder.as_object().is_some_and(|m| !m.is_empty()) {
+        return Some(format!("yielding: a land is gating ({})", s(holder, "kind")));
+    }
+    if let Some(e) = response["jobs_error"].as_str() {
+        return Some(format!("yielding: cannot read the host-jobs broker ({e})"));
+    }
+    let empty = Vec::new();
+    let jobs = response["jobs"].as_array().unwrap_or(&empty);
+    let gate_jobs = jobs.iter().filter(|j| j["job_class"] == "integration").count();
+    let gate_boots = response["foreign_boot_holders"]
+        .as_array()
+        .map_or(0, |h| h.iter().filter(|m| m["landing"] == true).count());
+    if gate_jobs + gate_boots > 0 {
+        return Some(format!(
+            "yielding: gate present ({gate_jobs} integration jobs, {gate_boots} landing boots)"
+        ));
+    }
+    let waiting = jobs
+        .iter()
+        .filter(|j| !matches!(j["state"].as_str(), Some("active" | "granted")))
+        .count();
+    if waiting > 0 {
+        return Some(format!("yielding: host-jobs broker queue ({waiting} waiting)"));
+    }
     let other = response["foreign_boot_holders"]
         .as_array()
         .map(|holders| {
@@ -1076,40 +1262,61 @@ fn quiet_reason(response: &Value, owners: &BTreeSet<u32>, owner_pid: u32) -> Opt
                     pid != Some(owner_pid as u64)
                         && !pid.is_some_and(|p| owners.contains(&(p as u32)))
                 })
-                .count()
+                .count() as u64
         })
         .unwrap_or(0);
-    if !holder.is_null() && holder.as_object().is_some_and(|m| !m.is_empty()) {
-        Some(format!("a land is gating ({})", s(holder, "kind")))
-    } else if other > 0 {
-        Some(format!("{other} other boot(s) running"))
-    } else {
-        None
+    let total = response["boot_leases"].as_u64().unwrap_or(0);
+    if other * 100 > total * POLITE_BOOT_SHARE_PCT {
+        return Some(format!("yielding: boot slots {other}/{total}"));
     }
+    None
 }
 #[cfg(test)]
 mod quiet_controls {
     use super::*;
+    /// The facts host_quiet_facts reports, with a 16-permit pool and nothing else going on.
+    fn facts(extra: Value) -> Value {
+        let mut v = json!({"land_holder":{},"foreign_boot_holders":[],"boot_leases":16,"jobs":[],"jobs_error":null});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    }
+    fn boots(n: usize) -> Value {
+        json!((0..n).map(|i| json!({"pid": 1000 + i})).collect::<Vec<_>>())
+    }
     #[test]
-    fn land_then_foreign_boot_then_quiet_never_admits_early() {
+    fn a_land_a_gate_or_a_queued_build_makes_a_polite_farm_yield() {
         let own = BTreeSet::from([12, 13]);
-        assert!(quiet_reason(
-            &json!({"land_holder":{"kind":"land"},"foreign_boot_holders":[]}),
-            &own,
-            11
-        )
-        .unwrap()
-        .contains("land"));
-        assert!(quiet_reason(
-            &json!({"land_holder":{},"foreign_boot_holders":[{"pid":99}]}),
-            &own,
-            11
-        )
-        .unwrap()
-        .contains("1 other"));
+        let why = |extra| quiet_reason(&facts(extra), &own, 11);
+        assert!(why(json!({"land_holder":{"kind":"land"}})).unwrap().contains("a land is gating"));
+        assert_eq!(
+            why(json!({"jobs":[{"state":"active","job_class":"integration"}]})).unwrap(),
+            "yielding: gate present (1 integration jobs, 0 landing boots)"
+        );
+        assert_eq!(
+            why(json!({"foreign_boot_holders":[{"pid":5,"landing":true}]})).unwrap(),
+            "yielding: gate present (0 integration jobs, 1 landing boots)"
+        );
+        assert_eq!(
+            why(json!({"jobs":[{"state":"active","job_class":"interactive"},{"state":"queued","job_class":"interactive"}]}))
+                .unwrap(),
+            "yielding: host-jobs broker queue (1 waiting)"
+        );
+        assert!(why(json!({"jobs_error":"host-jobs status failed"})).unwrap().contains("cannot read"));
+    }
+    #[test]
+    fn other_boots_only_count_past_half_the_pool() {
+        let own = BTreeSet::from([12, 13]);
+        let why = |n| quiet_reason(&facts(json!({"foreign_boot_holders": boots(n)})), &own, 11);
+        // The 2026-12-04 starvation: one other smoke used to be enough to wait forever.
+        assert_eq!(why(1), None);
+        assert_eq!(why(8), None);
+        assert_eq!(why(9).unwrap(), "yielding: boot slots 9/16");
+        // Active builds that nobody is queued behind are not a reason either.
         assert_eq!(
             quiet_reason(
-                &json!({"land_holder":{},"foreign_boot_holders":[]}),
+                &facts(json!({"jobs":[{"state":"active","job_class":"interactive"},{"state":"granted","job_class":"background"}]})),
                 &own,
                 11
             ),
@@ -1117,39 +1324,27 @@ mod quiet_controls {
         );
     }
     #[test]
-    fn native_api_leases_are_attributed_to_their_own_worker_clients() {
-        assert_eq!(
-            quiet_reason(
-                &json!({"land_holder":{},"foreign_boot_holders":[{"pid":999,"client_pid":12}]}),
-                &BTreeSet::from([12]),
-                11
-            ),
-            None
-        );
-        assert!(quiet_reason(
-            &json!({"land_holder":{},"foreign_boot_holders":[{"pid":999,"client_pid":98}]}),
-            &BTreeSet::from([12]),
-            11
-        )
-        .is_some());
+    fn a_soak_that_only_yielded_is_starved_not_clean() {
+        assert_eq!(yield_kind("yielding: boot slots 9/16"), "boot slots");
+        assert_eq!(yield_kind("yielding: gate present (1 integration jobs, 0 landing boots)"), "gate present");
+        assert_eq!(yield_kind("yielding: host-jobs broker queue (2 waiting)"), "host-jobs broker queue");
+        let mut y = BTreeMap::new();
+        assert_eq!(starved(0, &y), None);
+        y.insert("cannot read the host-jobs broker".to_owned(), 960);
+        assert!(starved(0, &y).unwrap().contains("STARVED: 0 boots"));
+        assert_eq!(starved(3, &y), None);
     }
     #[test]
-    fn own_parallel_workers_are_not_foreign_and_unknown_owners_remain_busy() {
-        let own = BTreeSet::from([12, 13]);
-        assert_eq!(
-            quiet_reason(
-                &json!({"land_holder":{},"foreign_boot_holders":[{"pid":11},{"pid":12},{"pid":13}]}),
-                &own,
-                11
-            ),
-            None
-        );
-        assert!(quiet_reason(
-            &json!({"land_holder":{},"foreign_boot_holders":[{}]}),
-            &own,
-            11
-        )
-        .is_some());
+    fn our_own_worker_clients_never_count_against_us() {
+        let own = BTreeSet::from([12]);
+        // Nine permits, but one is our own worker's (client_pid 12): 8 of 16 foreign.
+        let mut held: Vec<Value> = (0..8).map(|i| json!({"pid": 2000 + i})).collect();
+        held.push(json!({"pid": 999, "client_pid": 12}));
+        assert_eq!(quiet_reason(&facts(json!({"foreign_boot_holders": held})), &own, 11), None);
+        // A permit with no owner metadata is someone else's.
+        let mut held: Vec<Value> = (0..8).map(|i| json!({"pid": 2000 + i})).collect();
+        held.push(json!({}));
+        assert!(quiet_reason(&facts(json!({"foreign_boot_holders": held})), &own, 11).is_some());
     }
     #[test]
     fn a_payload_farm_asks_its_worker_for_a_payload_boot() {

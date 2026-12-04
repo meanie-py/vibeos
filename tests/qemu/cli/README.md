@@ -231,6 +231,15 @@ all included), then auto-triage on failure.
 - **Hard-fails on stale or missing media** — it will *not* silently boot the
   wrong binary. If you're bisecting and *want* the current media regardless, pass
   `--allow-stale` (you'll get a loud WARN). Otherwise: `build` first.
+- `--like RUN_DIR` reproduces an earlier boot's conditions. Every smoke records its
+  guest-visible knobs (smp, devices, payload, tripwire, memory, net) and the identity of
+  the media it booted as `invocation` in summary.json; `--like` applies each knob the
+  command line leaves unset, prints every one it took and every one that differs (an
+  explicit flag wins), and refuses (`MEDIA_MISMATCH`) when the media was rebuilt since.
+  RUN_DIR may be a gate lane folder (`<gate>/smoke-amd64-bios-a1`). Use it to re-run a
+  gate failure: a plain `--repeat 6` of a gate's `--smp 2` 0x19 boots ONE vcpu and goes
+  green. A run older than the record is read from its QEMU argv (smp, nvme, `-m`), and
+  says its other knobs are unknown.
 - `--repeat N` runs N independent boots sequentially to characterize a flake; a partial pass
   (`0 < pass < N`) is reported `FLAKY` and counts as **FAIL** — a flake is a real
   signal, not green.

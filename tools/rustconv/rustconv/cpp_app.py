@@ -790,15 +790,25 @@ def _render_class(
         f"{derive}#[repr({repr_})]",
         f"pub {kw} {n} {{",
     ]
-    if h.has_own_vtbl(cls):
+    order = _base_layout_order(cls, h)
+    own_vtbl = h.has_own_vtbl(cls)
+    # C++ gives such a class no vptr of its own: its virtual destructor is a slot in the
+    # PRIMARY base's table, so the object still starts with that interface's vptr. Ours is a
+    # Rust-side table and must not take offset 0 from it: `CComPtr<CMemPropertyBag>`
+    # AddRefs and Releases through slots 1 and 2 of whatever pointer is at offset 0, and with
+    # `__vtbl` there it called `__drop` on a fresh bag and then read past the table.
+    com_first = _starts_with_com_vptr(cls, h, order)
+    if own_vtbl and not com_first:
         lines.append(f"    pub __vtbl: *const {n}__vtbl,")
-    for i in _base_layout_order(cls, h):
+    for i in order:
         b = cls.bases[i]
         bn = short(b.name)
         if bn in h.by_short:
             lines.append(f"    pub __base{i}: {bn},")
         else:
             lines.append(f"    pub __base{i}: {_external_base(b.name, model)},")
+    if own_vtbl and com_first:
+        lines.append(f"    pub __vtbl: *const {n}__vtbl,")
     if atl_template(cls) == "CPropertyPageImpl":
         # The base's `PROPSHEETPAGE m_psp`, kept where the derived class can write it (acppage
         # sets its title in its constructor); filled by `__psp_init` before the body runs.
@@ -1466,6 +1476,20 @@ def _render_msg_map(cls: ClassModel, h: Hierarchy) -> list[str]:
 
 def _template_name(name: str) -> str:
     return name.split("<")[0].split("::")[-1].strip()
+
+
+def _starts_with_com_vptr(cls: ClassModel, h: Hierarchy, order: list[int] | None = None) -> bool:
+    """The first base laid out is a COM interface, or a module class that itself starts with
+    one (ntobjshex's CNtObjectFolder : CCommonFolder<..> : IShellFolder2): offset 0 is then
+    an interface vptr, which `CComPtr<cls>` and every `(IFoo *)obj` cast rely on."""
+    order = _base_layout_order(cls, h) if order is None else order
+    if not order:
+        return False
+    first = order[0]
+    if first in {i for i, _ in h.com_bases(cls)}:
+        return True
+    base = h.by_short.get(short(cls.bases[first].name))
+    return base is not None and _starts_with_com_vptr(base, h)
 
 
 def _base_layout_order(cls: ClassModel, h: Hierarchy) -> list[int]:
@@ -3596,6 +3620,25 @@ def publish_header_statics(rust: str) -> str:
 _FROM_RAW_NEW = re.compile(
     r"\bCComPtr(\s*(?:::\s*<[^<>]*>)?\s*::\s*)from_raw(\s*\(\s*\w+__new_\d+\s*\()"
 )
+
+
+def c_linkage_statics(rust: str, model: ModuleModel) -> str:
+    """`#[no_mangle]` on each global the C++ defines inside `extern "C" { .. }`.
+
+    The worker translates a file-scope global as a plain `pub static mut`, which rustc
+    mangles: propbag.cpp's `extern "C" CRITICAL_SECTION g_csBagCacheLock;` is initialized
+    by shlwapi_main.c, and the flipped shlwapi.dll failed to link with it undefined. The
+    linkage is a fact of the AST, so it is restored here rather than asked of the model."""
+    for g in model.globals:
+        if not g.c_linkage:
+            continue
+        rust = re.sub(
+            rf"^(?<!#\[no_mangle\]\n)(?:pub\s+)?static\s+mut\s+{re.escape(g.name)}\b",
+            f"#[no_mangle]\npub static mut {g.name}",
+            rust,
+            flags=re.M,
+        )
+    return rust
 
 
 def ccomptr_new_addrefs(rust: str) -> str:

@@ -26,6 +26,11 @@ class VM:
         self.config = type("Config", (), {"payload_hostfwd_port": 0, "echo_hostfwd_port": 0})()
         self.net_host = "127.0.0.1"
 
+    def serial_output(self, timeout):
+        # A quiet guest after its marker: launch() now keeps reading for a post-marker
+        # BUGCHECK (payload-postmark), and this fake printed everything at boot.
+        return ""
+
     def screendump(self, path):
         Path(path).write_bytes(b"P6\n1 1\n255\n" + bytes([next(self.pixels)] * 3))
 
@@ -98,12 +103,15 @@ def test_unknown_drive_and_qmp_errors_are_loud(vm):
 
 
 def test_launch_honors_the_payload_own_verdict_and_rejects_unknown_graders(vm):
+    # post_marker_secs 0: the post-marker BUGCHECK watch runs on the wall clock, and this
+    # fake guest answers serial reads instantly, so it would spin out its idle window.
+    quiet = {"launch_marker": "done", "post_marker_secs": 0}
     payload.test_payload_launched(
-        vm, "amd64", "demo", {"test": {"launch_marker": "done", "pass_marker": "VERDICT=PASS"}}
+        vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "VERDICT=PASS"}}
     )
     with pytest.raises(AssertionError, match="lacks"):
         payload.test_payload_launched(
-            vm, "amd64", "demo", {"test": {"launch_marker": "done", "pass_marker": "other verdict"}}
+            vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "other verdict"}}
         )
     with pytest.raises(ValueError, match="unknown payload grader"):
         payload.test_payload_launched(

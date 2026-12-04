@@ -2,7 +2,7 @@
 //! `run_controller` and `Bindings` do in Python, so a controller-backed command can run
 //! from the native front door without a Python process.
 //!
-//! A callback that still needs Python (payload stamps, the gdb engine) is refused by name rather than approximated: route a command here
+//! A callback that still needs Python (the gdb engine) is refused by name rather than approximated: route a command here
 //! only once every callback its controller makes is listed in [`Bindings::call`].
 use crate::{
     callback::Host,
@@ -16,7 +16,7 @@ use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 
 /// `archcfg.arch_build(arch)` as JSON, the `cfgs` every controller request carries.
-fn arch_build(arch: &str) -> Result<Value> {
+pub(crate) fn arch_build(arch: &str) -> Result<Value> {
     let media = vibeos_build::arm64_media::dir().map_err(Error::new)?;
     Ok(match arch {
         "arm64" => json!({
@@ -171,15 +171,16 @@ impl Host for Bindings<'_> {
                 Ok(created["dir"].clone())
             }
             "host_quiet" => {
-                // What a `farm --polite` worker checks before each boot: a land in flight,
-                // or any boot permit held by someone else.
+                // What a `farm --polite` worker checks before each boot (farm::quiet_reason).
                 let env: Environment = std::env::vars().collect();
-                let dir = crate::cli_front::hostlock_dir(&env);
-                let leases = crate::cli_front::boot_leases(&env)?;
-                Ok(json!({
-                    "land_holder": crate::cli_front::land_holder(&dir),
-                    "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
-                }))
+                crate::farm::host_quiet_facts(self.repo, &env)
+            }
+            "payload_stamp" => {
+                // Which payloads this tree's build-<arch> media carries (Python's
+                // `payload_compile.read_stamp`, already a native operation).
+                let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
+                let dir = self.repo.join(format!("build-{arch}"));
+                Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
             }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
                 &a["record"]
@@ -330,4 +331,34 @@ pub fn run_controller(
     }
     run.finalize(repo)?;
     Ok(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_stamp_reads_the_arch_build_dirs_selection() {
+        let repo = tempfile::tempdir().unwrap();
+        let mut b = Bindings {
+            repo: repo.path(),
+            run: None,
+        };
+        // No build dir yet: no payloads, as Python's read_stamp says.
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!([])
+        );
+        std::fs::create_dir_all(repo.path().join("build-amd64")).unwrap();
+        std::fs::write(
+            repo.path().join("build-amd64/payload-selection.json"),
+            r#"{"payloads":["chrome","kmtest"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!(["chrome", "kmtest"])
+        );
+        assert!(b.call("payload_stamp", json!({})).is_err());
+    }
 }

@@ -981,7 +981,11 @@ trees:
       It is a third-party Windows port that arrived already applied — "the ADNS resolver
       library for Windows, ported by Jarle (jgaa) Aase" per adns_win32/README.TXT, built
       with -DADNS_JGAA_WIN32. Exactly ONE file in the tree carries a __REACTOS__ marker
-      (src/setup.c), so reading this diff as ReactOS's work would be wrong.
+      (src/setup.c), so reading this diff as ReactOS's work would be wrong. A second
+      marker was added 2026-12-04, outside the patch: adns_win32/adns_unix_calls.c's
+      adns_writev never reset its loop index before copying, so every DNS-over-TCP query
+      sent uninitialized stack. Fixed in place, since this 1.0 stays live until dnsapi's
+      Rust resolver replaces it (docs/engineering/dns-resolver-plan.md).
 
       Version 1.0 is certain: all twelve top-level files (COPYING, GPL-vs-LGPL, README,
       INSTALL, TODO, changelog, configure.in, acconfig.h, aclocal.m4, Makefile.in,

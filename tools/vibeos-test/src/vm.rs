@@ -1900,11 +1900,64 @@ impl Vm {
         }
         Ok(())
     }
+    /// `VIBEOS_QEMU_USB_STICK_KEEP=<dir>`: the stick the guest wrote (VIBEOS_QEMU_USB_DISK=1),
+    /// copied to `<dir>/usbdisk.qcow2` as the VM stops. The copy is a shared read of the live
+    /// image (`qemu-img -U`), after pausing the VM over QMP: `stop` drains and flushes every
+    /// block device, and before it QEMU still held the qcow2 tables naming the clusters the
+    /// guest wrote, so a read saw the stick as it was made (a training boot's 136 exported
+    /// caches came back as an empty stick). A confirmed Windows stop removes the staging copy,
+    /// so after the stop is too late.
+    /// How a training boot's FEX caches leave the guest (`vibeos-cli fex-cache extract`).
+    /// Asked for and not there is an error, not a silent skip: the caller reads the copy next.
+    fn keep_usb_stick(&mut self) -> Result<()> {
+        let Some(dir) = self.env("VIBEOS_QEMU_USB_STICK_KEEP").filter(|d| !d.is_empty()) else {
+            return Ok(());
+        };
+        let base = match &self.staging {
+            Some(staging) if self.config.backend == "windows-host" => staging.clone(),
+            _ => self.config.work_dir.clone(),
+        };
+        let src = base.join("usbdisk.qcow2");
+        if self.pid.is_none() {
+            // QEMU never started (a failed launch the caller retries): nothing was written.
+            return Ok(());
+        }
+        if !src.is_file() {
+            return Err(Error::new(format!(
+                "VIBEOS_QEMU_USB_STICK_KEEP: no stick at {} (set VIBEOS_QEMU_USB_DISK=1)",
+                src.display()
+            )));
+        }
+        let dir = dir.to_owned();
+        // A QMP stop drains the guest's in-flight writes and flushes the drive's qcow2
+        // tables, so the shared read below sees a settled image. (The writes survive to here
+        // only because conftest runs a kept-stick VM without per-test `loadvm ready`.)
+        self.qmp.execute("stop", json!({})).map_err(|e| {
+            Error::new(format!("VIBEOS_QEMU_USB_STICK_KEEP: QMP stop (to flush the stick) failed: {e}"))
+        })?;
+        fs::create_dir_all(&dir)?;
+        let out = Path::new(&dir).join("usbdisk.qcow2");
+        let status = std::process::Command::new("qemu-img")
+            .args(["convert", "-U", "-O", "qcow2"])
+            .arg(&src)
+            .arg(&out)
+            .status()?;
+        if !status.success() {
+            return Err(Error::new(format!(
+                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed: {status}",
+                src.display()
+            )));
+        }
+        Ok(())
+    }
     pub fn stop(&mut self) -> Result<()> {
         if self.detached {
             return Ok(());
         }
+        // Before the stop: a confirmed Windows stop removes the staging dir the stick lives in.
+        let kept = self.keep_usb_stick();
         let result = self.stop_attempt();
+        kept?;
         if result.is_ok() {
             if let Some(p) = self.staging.take() {
                 for _ in 0..5 {

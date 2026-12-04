@@ -1,0 +1,19 @@
+# cancelstorm — closesocket-with-a-pended-receive storm over loopback TCP: the netstack TDI
+# cancel race behind the BUGCHECK 0xA in tditrans.rs's receive bridge (see cancelstorm.c).
+#   tools/payloads/cancelstorm/build.sh <arch>
+#   VIBEOS_PAYLOAD=cancelstorm ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload cancelstorm
+name: cancelstorm
+description: loopback TCP connect/read/closesocket storm against the TDI cancel path
+
+build_hint: "tools/payloads/cancelstorm/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/cancelstorm/cancelstorm-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cancelstorm.exe
+
+test:
+  launch_marker: "[CANCELSTORM] done"
+  pass_marker: "[CANCELSTORM] done VERDICT=PASS"
+  launch_drain_secs: 600
