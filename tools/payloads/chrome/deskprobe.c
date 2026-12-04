@@ -354,6 +354,24 @@ int main(int argc, char **argv)
                                     | WRITE_OWNER,
                                 &dsa);
     report("CreateDesktop(alternate, DACL of current)", desk != NULL);
+    /* Control for the last-close check below: a desktop no child ever runs on. If THIS one
+     * survives its only close, desktop close itself leaks; if only the alternate does, the
+     * reference is one a child took when it connected to it. */
+    {
+        WCHAR cname[64];
+        _snwprintf(cname, 64, L"sbox_control_desktop_0x%08lX", GetCurrentProcessId());
+        HDESK ctl = CreateDesktopW(cname, NULL, NULL, 0, DESKTOP_READOBJECTS | READ_CONTROL, &dsa);
+        report("CreateDesktop(control, never used)", ctl != NULL);
+        if (ctl) {
+            CloseDesktop(ctl);
+            HDESK again = OpenDesktopW(cname, 0, FALSE, READ_CONTROL);
+            DWORD e = again ? 0 : GetLastError();
+            printf("[DESKPROBE] control after its only close: %s (err=%lu)\n", again ? "STILL THERE" : "gone", e);
+            report("control desktop freed on its only close", again == NULL && e == ERROR_FILE_NOT_FOUND);
+            if (again)
+                CloseDesktop(again);
+        }
+    }
     report("SetProcessWindowStation(back)", SetProcessWindowStation(cur_ws));
     if (!desk)
         goto tokens;

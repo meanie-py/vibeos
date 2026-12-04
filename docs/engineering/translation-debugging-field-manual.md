@@ -7378,6 +7378,24 @@ DACL. Chrome's `AddKnownSidToObject` (window.cc, one deny for RESTRICTED) is exa
 old explicit allows, inherited last. New entries honour `grfInheritance` (the `…AceEx` adds).
 A C function that budgets bytes for data it never writes is "demonstrably wrong" — exceed it.
 
+### A desktop outlives its last close: a handle closed while it is still the thread's desktop
+
+**Symptom.** Every visible handle to a desktop is closed, yet `OpenDesktop` by name still
+finds it; a second creator of that name meets the first one's DACL. deskprobe's
+"freed on its last close" check, which a desktop no child ever ran on passes.
+
+**Cause.** consrv's per-desktop input thread does `SetThreadDesktop(dup)` and, on exit,
+`CloseDesktop(dup)` while still attached. `NtUserCloseDesktop` refuses that with
+ERROR_BUSY (Windows documents the same rule), before the object manager is involved, so
+no OkayToClose fires and nothing is logged: one handle leaked per input-thread lifetime,
+i.e. per console child on that desktop. Found by counting: a temporary per-desktop trace of
+PointerCount/HandleCount at every open/close/map/unmap/thread switch showed csrss opening
+twice and closing once.
+
+**Fix.** Detach first (`NtUserSetInformationThread(UserThreadRestoreDesktop)`), then close
+(`guiterm.rs`, `GuiInputThreadReleaseDesktop`). When an object will not die, count its
+references per process before reading code: the faithful-looking path was the leak.
+
 ### An undeclared cfg is a branch that never compiles, and the warning is the only trace
 Symptom: the Rust always takes one side of a translated `#ifdef`, whatever the C build defines.
 rustc says so once, as `unexpected_cfgs`, and the census filed that lint under NOISE until
