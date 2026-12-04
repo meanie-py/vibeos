@@ -95,7 +95,21 @@ pub(crate) fn git_state(repo: &Path, env: &BTreeMap<String, String>) -> Result<(
 }
 
 pub fn extract_evidence(run_dir: &Path, salient: &[String]) -> Value {
-    let raw = text(&run_dir.join("full.log")).unwrap_or_default();
+    let mut raw = text(&run_dir.join("full.log")).unwrap_or_default();
+    // A payload boot's serial is under payload/, not in full.log; without it every payload
+    // bugcheck would share one family with no stop code or faulting symbol.
+    let mut serials: Vec<PathBuf> = fs::read_dir(run_dir.join("payload"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with("_serial.log"))
+        .collect();
+    serials.sort();
+    for serial in serials {
+        raw.push('\n');
+        raw.push_str(&text(&serial).unwrap_or_default());
+    }
     let hay = format!("{raw}\n{}", salient.join("\n"));
     let stop = Regex::new(r"BUGCHECK: 0x([0-9A-Fa-f]{8})")
         .expect("static stop regex")
@@ -287,6 +301,8 @@ struct FarmConfig {
     deadline: Instant,
     max_boots: u64,
     polite: bool,
+    /// `--payload`: every boot runs this payload suite instead of a bare desktop boot.
+    payload: String,
     cancel: Arc<AtomicBool>,
     owners: Arc<Mutex<BTreeSet<u32>>>,
 }
@@ -332,9 +348,11 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
             let log = cfg.work.join(format!("{stem}.worker.log"));
             fs::write(
                 &request,
-                serde_json::to_vec(
-                    &json!({"op":"smoke_one_boot","repo":cfg.repo,"command":"farm","arch":arch,"owner_pid":std::process::id(),"kwargs":{"until":"","fail_on":null,"idx":0,"total":1}}),
-                )?,
+                serde_json::to_vec(&if cfg.payload.is_empty() {
+                    json!({"op":"smoke_one_boot","repo":cfg.repo,"command":"farm","arch":arch,"owner_pid":std::process::id(),"kwargs":{"until":"","fail_on":null,"idx":0,"total":1}})
+                } else {
+                    json!({"op":"smoke_payload_boot","repo":cfg.repo,"command":"farm","arch":arch,"owner_pid":std::process::id(),"kwargs":{"payload":cfg.payload}})
+                })?,
             )?;
             let mut command = cfg.worker_prefix.clone();
             command.extend([
@@ -407,6 +425,9 @@ fn sample_record(boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, Str
             .unwrap_or_default()
     };
     let mut rec = json!({"ts":now_tag(),"arch":boot.arch,"sha":sha,"dirty":dirty,"tripwire":env.get("VIBEOS_TRIPWIRE").cloned().unwrap_or_default(),"smp":env.get("VIBEOS_QEMU_SMP").and_then(|s|s.parse::<u64>().ok()).unwrap_or(0),"ahci":env.get("VIBEOS_AHCI_CD").is_some_and(|s|s=="1"),"ok":flag(r,"ok"),"outcome":s(r,"outcome"),"classification":s(r,"classification"),"hang_kind":r.get("hang_kind"),"census_stuck":r.get("census_stuck"),"lockdep_hits":r.get("lockdep_hits"),"cswitch_hits":r.get("cswitch_hits"),"census_lines":limited("census_lines",6),"salient":limited("salient",8),"screenshot":r.get("screenshot"),"run_dir":boot.run_dir,"duration_s":(boot.duration*10.0).round()/10.0,"timings":r.get("timings").cloned().unwrap_or_else(||json!({})),"worker_log":boot.log});
+    if let Some(payload) = r.get("payload").filter(|p| p.is_string()) {
+        rec["payload"] = payload.clone(); // which suite this boot soaked
+    }
     let salient: Vec<String> = rec["salient"]
         .as_array()
         .unwrap()
@@ -494,6 +515,41 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 format!("[farm] {arch}: STALE media — build first (or --allow-stale)"),
             )?;
             return Ok(json!(1));
+        }
+    }
+    let payload = args["payload"].as_str().unwrap_or("").trim().to_owned();
+    if !payload.is_empty() {
+        for arch in &arches {
+            if let Some(why) = crate::smoke_run::payload_refusal(root, &payload, arch)? {
+                say(
+                    host,
+                    format!("[farm] {arch}: PAYLOAD {payload} cannot run here: {why}"),
+                )?;
+                return Ok(json!(1));
+            }
+            // Smoke's PAYLOAD_NOT_IN_MEDIA, asked once: media built without the payload
+            // fails every boot identically, which a soak would bank for hours.
+            let staged: Vec<String> =
+                serde_json::from_value(host.call("payload_stamp", json!({"arch":arch}))?)?;
+            let absent: Vec<String> = payload
+                .split(',')
+                .map(str::trim)
+                .filter(|p| !p.is_empty() && !staged.iter().any(|s| s == p))
+                .map(str::to_owned)
+                .collect();
+            if !absent.is_empty() {
+                let wanted: Vec<String> = payload.split(',').map(|p| p.trim().to_owned()).collect();
+                let flags = crate::smoke_run::payload_build_flags(root, &wanted)?;
+                say(
+                    host,
+                    format!(
+                        "[farm] {arch}: PAYLOAD NOT IN MEDIA — media carries {}, not {}; build with VIBEOS_PAYLOAD={payload} ./vibeos-cli build --arch {arch}{flags}",
+                        if staged.is_empty() { "<none>".to_owned() } else { staged.join(",") },
+                        absent.join(",")
+                    ),
+                )?;
+                return Ok(json!(1));
+            }
         }
     }
     let require: Vec<String> = args
@@ -592,6 +648,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         deadline,
         max_boots,
         polite: flag(args, "polite"),
+        payload: payload.clone(),
         cancel: cancel.clone(),
         owners: owners.clone(),
     });
@@ -946,6 +1003,24 @@ mod tests {
         }
     }
     #[test]
+    fn a_payload_serial_names_the_stop_code_and_fault_symbol() {
+        let t = tempfile::tempdir().unwrap();
+        fs::write(t.path().join("full.log"), "pytest ran\n").unwrap();
+        fs::create_dir_all(t.path().join("payload")).unwrap();
+        fs::write(
+            t.path().join("payload/amd64_serial.log"),
+            "x\nBUGCHECK: 0x0000000a\n*** TrapFrame.Rip = netstack!tcp_input+0x40\n",
+        )
+        .unwrap();
+        let ev = extract_evidence(t.path(), &[]);
+        assert_eq!(ev["stop_code"], "0x0000000A", "{ev}");
+        assert!(
+            ev["top_symbol"].as_str().unwrap_or("").contains("netstack"),
+            "{ev}"
+        );
+    }
+
+    #[test]
     fn evidence_prefers_faulting_instruction_and_is_durable() {
         let d = tempfile::tempdir().unwrap();
         let run = d.path().join("run");
@@ -1077,6 +1152,41 @@ mod quiet_controls {
         .is_some());
     }
     #[test]
+    fn a_payload_farm_asks_its_worker_for_a_payload_boot() {
+        let d = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::sync_channel(8);
+        // The "worker" keeps a copy of its request and publishes nothing.
+        let cfg = Arc::new(FarmConfig {
+            repo: d.path().into(),
+            env: BTreeMap::new(),
+            worker_prefix: vec![
+                "sh".into(),
+                "-c".into(),
+                "cp \"$2\" \"$2.seen\"".into(),
+                "sh".into(),
+            ],
+            work: d.path().into(),
+            deadline: Instant::now() + Duration::from_secs(60),
+            max_boots: 1,
+            polite: false,
+            payload: "chrome".into(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            owners: Arc::new(Mutex::new(BTreeSet::new())),
+        });
+        arch_worker(cfg, "amd64".into(), tx);
+        let seen: Value =
+            serde_json::from_slice(&fs::read(d.path().join("amd64-1.request.json.seen")).unwrap())
+                .unwrap();
+        assert_eq!(seen["op"], "smoke_payload_boot");
+        assert_eq!(seen["kwargs"]["payload"], "chrome");
+        // No published result: the boot is a FARM_ERROR, never a silent pass.
+        match rx.recv().unwrap() {
+            Event::Boot(b) => assert_eq!(b.result["classification"], "FARM_ERROR"),
+            _ => panic!("expected the boot's event first"),
+        }
+    }
+
+    #[test]
     fn expired_worker_never_requests_permission_or_launches_a_boot() {
         let d = tempfile::tempdir().unwrap();
         let (tx, rx) = mpsc::sync_channel(4);
@@ -1088,6 +1198,7 @@ mod quiet_controls {
             deadline: Instant::now() - Duration::from_secs(1),
             max_boots: 5,
             polite: true,
+            payload: String::new(),
             cancel: Arc::new(AtomicBool::new(false)),
             owners: Arc::new(Mutex::new(BTreeSet::new())),
         });
