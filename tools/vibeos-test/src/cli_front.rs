@@ -19,7 +19,7 @@ use vibeos_build::{
 };
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
-pub const NATIVE: &[&str] = &["host-status", "disk-status"];
+pub const NATIVE: &[&str] = &["host-status", "disk-status", "land-status"];
 
 const POLICY_NAME: &str = "build-policy.json";
 const EXAMPLE_NAME: &str = "build-policy.example.json";
@@ -294,6 +294,154 @@ fn disk_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     }
 }
 
+/// The shared branch the integrator merges a batch into before gating it.
+const INTEGRATION_BRANCH: &str = "integration";
+/// A network blip, not an answer from the remote: one unresolved github.com in a fetch
+/// killed a landing twice in one night (2026-10-15).
+const TRANSIENT_NETWORK: &str = "Could not resolve hostname|Temporary failure in name resolution|\
+Connection (timed out|reset|refused|closed)|Network is unreachable|Could not resolve host|\
+Operation timed out|early EOF|unexpected disconnect";
+const NETWORK_RETRY_DELAYS: [u64; 4] = [5, 15, 30, 60];
+
+struct Git {
+    ok: bool,
+    stdout: String,
+}
+
+/// `git <args>` in `repo`, bounded at 600s. A fetch that fails on a TRANSIENT network
+/// error is retried after each of NETWORK_RETRY_DELAYS; anything the remote actually said
+/// comes back at once.
+fn git(repo: &Path, args: &[&str]) -> Result<Git> {
+    let transient = regex::Regex::new(TRANSIENT_NETWORK).map_err(|e| Error::new(e.to_string()))?;
+    let mut delays = NETWORK_RETRY_DELAYS.iter();
+    loop {
+        let out = vibeos_build::artifact_executor::supervised_output(
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(repo),
+            Some(std::time::Duration::from_secs(600)),
+        )?;
+        let ok = out.code == 0;
+        if ok || args.first() != Some(&"fetch") || !transient.is_match(&out.stderr) {
+            return Ok(Git {
+                ok,
+                stdout: out.stdout.trim().to_owned(),
+            });
+        }
+        match delays.next() {
+            Some(d) => std::thread::sleep(std::time::Duration::from_secs(*d)),
+            None => {
+                return Ok(Git {
+                    ok,
+                    stdout: out.stdout.trim().to_owned(),
+                })
+            }
+        }
+    }
+}
+
+fn integration_batch(repo: &Path) -> Result<Option<String>> {
+    let g = git(repo, &["rev-parse", "--verify", "-q", INTEGRATION_BRANCH])?;
+    Ok((g.ok && !g.stdout.is_empty()).then_some(g.stdout))
+}
+
+/// `land-status --tip <sha>`: where did THIS commit get to? Answers about one commit,
+/// never "did this lane land anything recently": a lane that sent a newer sha has landed
+/// something without landing the one it is asking about.
+fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
+    let resolved = git(
+        repo,
+        &["rev-parse", "--verify", &format!("{tip}^{{commit}}")],
+    )?;
+    if !resolved.ok {
+        println!("  UNKNOWN COMMIT: {tip} does not resolve in this worktree.");
+        return Ok(2);
+    }
+    let tip = resolved.stdout;
+    let short = &tip[..tip.len().min(12)];
+    git(repo, &["fetch", "origin"])?;
+    if git(
+        repo,
+        &["merge-base", "--is-ancestor", &tip, "origin/master"],
+    )?
+    .ok
+    {
+        println!("  LANDED: {short} is an ancestor of origin/master. The work is on mainline.");
+        return Ok(0);
+    }
+    if let Some(batch) = integration_batch(repo)? {
+        if git(repo, &["merge-base", "--is-ancestor", &tip, &batch])?.ok {
+            println!(
+                "  IN BATCH: {short} is merged into the integrator's `{INTEGRATION_BRANCH}` @ \
+                 {}, which is not on origin/master yet: gating, or about to.",
+                &batch[..12.min(batch.len())]
+            );
+            return Ok(0);
+        }
+    }
+    println!(
+        "  NOT LANDED: {short} is not on origin/master and not in the integrator's current \
+         batch. If you sent it, the integrator has not merged it yet (or bounced it: read \
+         its reply); if you did not, `./vibeos-cli land` prints the message to send."
+    );
+    Ok(1)
+}
+
+/// `vibeos-cli land-status`: who holds the land lock, who waits on it, and the
+/// integrator's current batch. With `--tip <sha>`, answers about one commit instead.
+fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    if let Some(tip) = args["tip"].as_str() {
+        return explain_tip(repo, tip);
+    }
+    let dir = hostlock_dir(env);
+    let lock = dir.join("land");
+    let holder = if lock.is_file() && hostlock::is_held(&lock) {
+        fs::read_to_string(&lock)
+            .ok()
+            .map(|t| if t.is_empty() { "{}".into() } else { t })
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .unwrap_or_else(|| json!({}))
+    } else {
+        json!({})
+    };
+    let waiters = hostlock::queue_status(&dir, "land", hostlock::Now::read());
+    let batch = integration_batch(repo)?;
+    if args["json"] == true {
+        let report = json!({"lander": holder, "lock_queue": waiters, INTEGRATION_BRANCH: batch});
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(0);
+    }
+    let field = |v: &Value, k: &str, missing: &str| match v.get(k) {
+        Some(x) => py_str(x),
+        None => missing.to_owned(),
+    };
+    if py_truthy(&holder) {
+        println!(
+            "LANDING: pid={} {} in {}",
+            field(&holder, "pid", "None"),
+            field(&holder, "kind", "?"),
+            field(&holder, "cwd", "?")
+        );
+    } else {
+        println!("LANDING: none (the land lock is free)");
+    }
+    for (i, w) in waiters.iter().enumerate() {
+        println!(
+            "  waiting #{}: pid={} {}",
+            i + 1,
+            field(w, "pid", "None"),
+            field(w, "kind", "?")
+        );
+    }
+    if let Some(b) = batch {
+        println!(
+            "  {INTEGRATION_BRANCH}: {} (the integrator's current batch)",
+            &b[..12.min(b.len())]
+        );
+    }
+    Ok(0)
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -318,6 +466,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     match args["cmd"].as_str().unwrap_or("") {
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
+        "land-status" => land_status(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
         ))),
