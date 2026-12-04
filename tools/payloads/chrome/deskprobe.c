@@ -3,8 +3,8 @@
  * returned STATUS_ACCESS_DENIED opening `Service-0x0-3e7$\sbox_alternate_desktop_0x...`.
  *
  * The broker (sandbox/win/src/window.cc) creates an unnamed window station with the DACL of
- * its own, a desktop in it with the DACL of its own, and then adds a DENY ACE for the
- * RESTRICTED SID (S-1-5-12) to each. The target runs on a lockdown PRIMARY token and
+ * its own, and a desktop in it with the DACL of its own plus a DENY ACE for the RESTRICTED
+ * SID (S-1-5-12). The target runs on a lockdown PRIMARY token and
  * starts impersonating its INITIAL token (restricting SIDs = user + groups + RESTRICTED),
  * set by the broker on the suspended thread; user32 connects to the desktop under that.
  *
@@ -267,11 +267,6 @@ int main(int argc, char **argv)
     report("CreateWindowStation(NULL name, Chrome's masks, DACL of current)", ws != NULL);
     if (!ws)
         goto done;
-    report("winsta: deny RESTRICTED (window.cc mask)",
-           deny_restricted(ws, WINSTA_ACCESSCLIPBOARD | WINSTA_CREATEDESKTOP | WINSTA_ENUMDESKTOPS
-                                   | WINSTA_ENUMERATE | WINSTA_EXITWINDOWS | WINSTA_READATTRIBUTES
-                                   | WINSTA_READSCREEN | WINSTA_WRITEATTRIBUTES | DELETE | WRITE_DAC
-                                   | WRITE_OWNER));
     WCHAR wsname[128] = L"";
     DWORD got = 0;
     report("GetUserObjectInformation(winsta, UOI_NAME)",
