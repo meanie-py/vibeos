@@ -1,7 +1,8 @@
 use crate::winver::osinfo::Winver_GetOSInfo;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
-pub static RUSTCONV_WSTR_33FB62474A78: [u16; 8] = [0x0052u16, 0x0065, 0x0061, 0x0063, 0x0074, 0x004F, 0x0053, 0x0000];
+// "VibeOS": the name shown when the registry has no ProductName.
+pub static RUSTCONV_WSTR_33FB62474A78: [u16; 7] = [0x0056u16, 0x0069, 0x0062, 0x0065, 0x004F, 0x0053, 0x0000];
 
 use core::ffi::c_void;
 

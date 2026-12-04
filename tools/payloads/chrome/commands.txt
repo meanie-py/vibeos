@@ -78,6 +78,9 @@ tokprobe\tokprobe.exe
 # jobprobe.c: the broker's job-limit update on every renderer launch (ResultCode 60,
 # SBOX_ERROR_CANNOT_UPDATE_JOB_PROCESS_LIMIT, killed the target each time).
 jobprobe\jobprobe.exe
+# deskprobe.c: Chrome's alternate window station + desktop with its RESTRICTED deny ACEs, and
+# children started on it under the sandbox's tokens (renderers died in user32's desktop connect).
+deskprobe\deskprobe.exe
 # Run S: Run M with the sandbox on. Where it first breaks is the start of the sandbox quest.
 chrome\chrome.exe --headless --disable-gpu --no-first-run --disable-breakpad --enable-logging --ipc-connection-timeout=120 --log-file=C:\TEMP\chrome_s.log --v=1 --user-data-dir=C:\TEMP\chrome-s --dump-dom file:///X:/reactos/bin/chrome-pages/hello.html
 catfile\catfile.exe C:\TEMP\chrome_s.log

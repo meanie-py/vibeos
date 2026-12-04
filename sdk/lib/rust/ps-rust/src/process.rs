@@ -1015,19 +1015,7 @@ pub unsafe extern "system" fn PspCreateProcess(
             (*proc).GrantedAccess = 0;
         }
 
-        (*proc).GrantedAccess |= PROCESS_VM_OPERATION |
-                                  PROCESS_VM_READ |
-                                  PROCESS_VM_WRITE |
-                                  PROCESS_QUERY_INFORMATION |
-                                  PROCESS_TERMINATE |
-                                  PROCESS_CREATE_THREAD |
-                                  PROCESS_DUP_HANDLE |
-                                  PROCESS_CREATE_PROCESS |
-                                  PROCESS_SET_INFORMATION |
-                                  STANDARD_RIGHTS_ALL |
-                                  PROCESS_SET_QUOTA |
-                                  PROCESS_QUERY_LIMITED_INFORMATION |
-                                  PROCESS_SET_LIMITED_INFORMATION;
+        (*proc).GrantedAccess |= crate::security::PSP_PROCESS_SELF_ACCESS;
     } else {
         (*proc).GrantedAccess = PROCESS_ALL_ACCESS;
     }

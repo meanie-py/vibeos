@@ -19,6 +19,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 pub const SCHEMA: &str = "vibeos-artifact-store-v1";
+/// How long a blob's recorded hash is trusted before the blob is hashed again (verify_blob).
+const VERIFIED_TTL_SECONDS: f64 = 7.0 * 86400.0;
+/// A blob changed this recently is hashed but not recorded (verify_blob).
+const VERIFIED_RACY_SECONDS: f64 = 2.0;
 #[derive(Debug, Clone, Serialize)]
 pub struct StoreError {
     pub kind: String,
@@ -242,6 +246,8 @@ pub fn read_json(p: &Path) -> StoreResult<Value> {
     Ok(v)
 }
 #[cfg(test)]
+thread_local! {static VERIFIED_RACY_OVERRIDE:std::cell::Cell<Option<f64>>=const{std::cell::Cell::new(None)};}
+#[cfg(test)]
 thread_local! {static DIGEST_OVERRIDE:std::cell::RefCell<Option<(String,u64)>>=const{std::cell::RefCell::new(None)};static DIGEST_READS:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};static FAIL_ACTION_WRITE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};static CRASH_AFTER_BLOB:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 pub fn digest_file(p: &Path) -> StoreResult<(String, u64)> {
     #[cfg(test)]
@@ -271,6 +277,41 @@ pub fn digest_file(p: &Path) -> StoreResult<(String, u64)> {
         )));
     }
     Ok((format!("{:x}", digest.finalize()), size))
+}
+fn stamp_text(m: &fs::Metadata) -> String {
+    stamp(m)
+        .iter()
+        .map(i128::to_string)
+        .collect::<Vec<_>>()
+        .join(":")
+}
+/// Whether a stamp is old enough to record (verify_blob): its ctime is over
+/// VERIFIED_RACY_SECONDS old.
+fn settled(m: &fs::Metadata) -> bool {
+    #[cfg(test)]
+    let racy = VERIFIED_RACY_OVERRIDE
+        .with(|v| v.get())
+        .unwrap_or(VERIFIED_RACY_SECONDS);
+    #[cfg(not(test))]
+    let racy = VERIFIED_RACY_SECONDS;
+    now() - (m.ctime() as f64 + m.ctime_nsec() as f64 / 1_000_000_000.0) > racy
+}
+/// Write a verified record. A cache: a lost or torn record only costs the next reader a
+/// re-verification, so no fsync, and an unreadable one reads as absent.
+fn write_record(record: &Path, r: &Value) -> StoreResult<()> {
+    mkdir(record.parent().unwrap())?;
+    let name = record.file_name().unwrap().to_string_lossy();
+    let temporary = record.with_file_name(format!(".{name}.{}", random_hex(8)?));
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o444)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
+        .open(&temporary)?;
+    f.write_all(&canonical(r)?)?;
+    drop(f);
+    fs::rename(&temporary, record)?;
+    Ok(())
 }
 pub fn same_bytes(a: &Path, b: &Path) -> StoreResult<bool> {
     let mut a = open_regular(a)?;
@@ -636,6 +677,7 @@ impl Store {
             "leases",
             "refs",
             "quarantine",
+            "verified",
         ] {
             mkdir(&store.base.join(n))?;
         }
@@ -653,6 +695,59 @@ impl Store {
     pub fn blob(&self, k: &str) -> StoreResult<PathBuf> {
         key(k)?;
         Ok(self.base.join("blobs/sha256").join(&k[..2]).join(k))
+    }
+    fn verified_path(&self, k: &str) -> StoreResult<PathBuf> {
+        key(k)?;
+        Ok(self
+            .base
+            .join("verified")
+            .join(&k[..2])
+            .join(format!("{k}.json")))
+    }
+    /// Check a blob against its manifest digest. Every build's preflight verifies every blob
+    /// its lane references, and hashing them all (about 7 G and 1,300 blobs per lane) cost
+    /// 13-53 s a build, under the exclusive GC lock, so every other lane's store requests
+    /// queued behind it. A blob is immutable once published, so a hash is recorded with the
+    /// blob's stat stamp (dev, inode, size, mtime, ctime) and trusted while that stamp holds,
+    /// for at most VERIFIED_TTL_SECONDS; then it is hashed again. Any write, chmod, link or
+    /// replacement changes the ctime, which userspace cannot set. Records are shared by every
+    /// lane, like the blobs. A stamp is recorded only once its ctime is older than
+    /// VERIFIED_RACY_SECONDS: timestamps are coarse, and a same-size rewrite inside the tick
+    /// the stamp was taken in would otherwise keep the stamp (git's "racily clean" case).
+    fn verify_blob(&self, blob: &Path, d: &str, bytes: u64) -> StoreResult<()> {
+        let record = self.verified_path(d)?;
+        // A missing or irregular blob falls through to digest_file, whose CorruptStore
+        // the callers handle.
+        let Ok(before) = fs::symlink_metadata(blob) else {
+            digest_file(blob)?;
+            return Err(corrupt(format!("blob vanished: {}", blob.display())));
+        };
+        if before.is_file() {
+            if let Ok(r) = read_json(&record) {
+                if r["schema"] == SCHEMA
+                    && r["sha256"] == d
+                    && r["bytes"] == bytes
+                    && r["stamp"] == stamp_text(&before)
+                    && r["verified_s"]
+                        .as_f64()
+                        .is_some_and(|t| now() - t < VERIFIED_TTL_SECONDS && t <= now())
+                {
+                    return Ok(());
+                }
+            }
+        }
+        if digest_file(blob)? != (d.to_owned(), bytes) {
+            return Err(corrupt(format!(
+                "blob digest/size mismatch: {}",
+                blob.display()
+            )));
+        }
+        let after = fs::symlink_metadata(blob)?;
+        if stamp(&after) == stamp(&before) && settled(&after) {
+            let r = json!({"schema":SCHEMA,"sha256":d,"bytes":bytes,"stamp":stamp_text(&after),"verified_s":now()});
+            write_record(&record, &r)?;
+        }
+        Ok(())
     }
     pub fn lease_path(&self, id: &str) -> StoreResult<PathBuf> {
         if id.len() != 32
@@ -801,13 +896,24 @@ impl Store {
         Ok(record)
     }
     fn pin_locked(&self, s: &Session, k: &str) -> StoreResult<()> {
-        key(k)?;
+        self.pin_all_locked(s, [k])
+    }
+    /// Pin several actions in one lease rewrite. Each rewrite re-reads the whole pin list and
+    /// fsyncs the lease and its directory, so pinning a lane's ~1,330 restored actions one by
+    /// one was quadratic and cost ~30 s of every build's preflight.
+    fn pin_all_locked<'k>(
+        &self,
+        s: &Session,
+        keys: impl IntoIterator<Item = &'k str>,
+    ) -> StoreResult<()> {
         let mut record = self.session_record(s)?;
         let mut actions: BTreeSet<String> = array(&record["actions"], "pins")?
             .iter()
             .map(|v| text(v, "pin").map(str::to_owned))
             .collect::<StoreResult<_>>()?;
-        actions.insert(k.to_owned());
+        for k in keys {
+            actions.insert(key(k)?.to_owned());
+        }
         record["actions"] = json!(actions);
         replace_json(&self.lease_path(&s.identifier)?, &record)
     }
@@ -974,12 +1080,7 @@ impl Store {
             if !verify || (allow_missing && !exists(&blob)) {
                 continue;
             }
-            if digest_file(&blob)? != (d, bytes) {
-                return Err(corrupt(format!(
-                    "blob digest/size mismatch: {}",
-                    blob.display()
-                )));
-            }
+            self.verify_blob(&blob, &d, bytes)?;
         }
         if names
             != names
@@ -1048,6 +1149,73 @@ impl Store {
         visiting.remove(k);
         cache.insert(k.to_owned(), m.clone());
         Ok(m)
+    }
+    /// `verify_tree_locked` for `restore_refs`, which needs only each action's outputs and
+    /// dependencies: it returns `{action_key, outputs, dependency_actions}` summaries. A
+    /// manifest (~145 KB) that verified whole is recorded with its stat stamp, like a blob
+    /// (`verify_blob`), and while the stamp holds its summary stands in for re-reading and
+    /// re-validating it; the conflict marker and every output blob are still checked each
+    /// time. Parsing and cloning a lane's 1,334 whole manifests was ~7 s of every preflight.
+    fn verify_summary_tree_locked(
+        &self,
+        k: &str,
+        cache: &mut BTreeMap<String, Value>,
+        visiting: &mut BTreeSet<String>,
+    ) -> StoreResult<Value> {
+        if visiting.contains(k) {
+            return Err(corrupt(format!("cyclic dependency action references: {k}")));
+        }
+        if let Some(v) = cache.get(k) {
+            return Ok(v.clone());
+        }
+        visiting.insert(k.to_owned());
+        let summary = self.verified_summary_locked(k)?;
+        for d in array(&summary["dependency_actions"], "dependencies")? {
+            self.verify_summary_tree_locked(text(d, "dependency")?, cache, visiting)?;
+        }
+        visiting.remove(k);
+        cache.insert(k.to_owned(), summary.clone());
+        Ok(summary)
+    }
+    fn verified_summary_locked(&self, k: &str) -> StoreResult<Value> {
+        key(k)?;
+        let record = self
+            .base
+            .join("verified/actions")
+            .join(&k[..2])
+            .join(format!("{k}.json"));
+        let manifest = self.action_path(k)?;
+        let conflict = exists(&self.conflict_path(k)?);
+        let before = fs::symlink_metadata(&manifest).ok();
+        if let (Some(before), false) = (&before, conflict) {
+            if let Ok(r) = read_json(&record) {
+                if r["schema"] == SCHEMA
+                    && r["summary"]["action_key"] == k
+                    && r["stamp"] == stamp_text(before)
+                    && r["verified_s"]
+                        .as_f64()
+                        .is_some_and(|t| now() - t < VERIFIED_TTL_SECONDS && t <= now())
+                {
+                    let summary = r["summary"].clone();
+                    for o in array(&summary["outputs"], "outputs")? {
+                        let digest = text(&o["sha256"], "output digest")?;
+                        let bytes = o["bytes"]
+                            .as_u64()
+                            .ok_or_else(|| corrupt("invalid recorded output size"))?;
+                        self.verify_blob(&self.blob(digest)?, digest, bytes)?;
+                    }
+                    return Ok(summary);
+                }
+            }
+        }
+        let m = self.manifest_locked(k, false, false, true)?.unwrap();
+        let summary = json!({"action_key":k,"outputs":m["outputs"],"dependency_actions":m["dependency_actions"]});
+        let after = fs::symlink_metadata(&manifest)?;
+        if before.is_some_and(|b| stamp(&b) == stamp(&after)) && settled(&after) {
+            let r = json!({"schema":SCHEMA,"stamp":stamp_text(&after),"summary":summary,"verified_s":now()});
+            write_record(&record, &r)?;
+        }
+        Ok(summary)
     }
     fn verify_tree(&self, k: &str) -> StoreResult<Value> {
         self.verify_tree_locked(k, &mut BTreeMap::new(), &mut BTreeSet::new())
@@ -1572,11 +1740,14 @@ impl Store {
         }
         let mut cache = BTreeMap::new();
         let mut handles = vec![];
-        for k in keys {
-            let manifest = self.verify_tree_locked(&k, &mut cache, &mut BTreeSet::new())?;
-            self.pin_locked(s, &k)?;
-            handles.push(self.handle(manifest, true, false, false)?);
+        for k in &keys {
+            // Handles carry the manifest summary, not the whole manifest.
+            let summary = self.verify_summary_tree_locked(k, &mut cache, &mut BTreeSet::new())?;
+            handles.push(self.handle(summary, true, false, false)?);
         }
+        // One rewrite for all of them; the GC lock held since the start keeps them alive
+        // until it lands, as the per-key pins did.
+        self.pin_all_locked(s, keys.iter().map(String::as_str))?;
         Ok(handles)
     }
     pub fn status(&self) -> StoreResult<Value> {
@@ -1601,6 +1772,7 @@ impl Store {
             "refs",
             "quarantine",
             "locks",
+            "verified",
         ] {
             let root = self.base.join(role);
             let m = fs::symlink_metadata(&root)?;
@@ -1815,13 +1987,33 @@ impl Store {
                 fsync_dir(&self.base.join("refs"))?;
             }
             for p in array(&report["actions"], "actions")? {
-                fs::remove_file(text(p, "action")?)?;
+                let p = Path::new(text(p, "action")?);
+                fs::remove_file(p)?;
+                // And its summary record (verified_summary_locked).
+                if let Some(k) = p.file_stem().and_then(|n| n.to_str()) {
+                    unlink_missing(
+                        &self
+                            .base
+                            .join("verified/actions")
+                            .join(&key(k)?[..2])
+                            .join(format!("{k}.json")),
+                    )?;
+                }
             }
             fsync_dir(&self.base.join("actions"))?;
             for role in ["blobs", "stale_leases"] {
                 for p in array(&report[role], role)? {
                     fs::remove_file(text(p, role)?)?;
                 }
+            }
+            // A blob's verified record goes with it (verify_blob). One left behind would
+            // never match a re-published blob's inode and ctime, but it would accumulate.
+            for p in array(&report["blobs"], "blobs")? {
+                let digest = Path::new(text(p, "blob")?)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or_else(|| corrupt("invalid blob filename"))?;
+                unlink_missing(&self.verified_path(digest)?)?;
             }
             for p in array(&report["staging"], "staging")? {
                 remove_private_tree(Path::new(text(p, "stage")?))?;
@@ -2059,6 +2251,163 @@ mod tests {
         let report = store.gc(true, 0.0, Some(&mut dead)).unwrap();
         assert_eq!(report["dead_refs"].as_array().unwrap().len(), 2);
         assert_eq!(report["actions"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn verified_blobs_are_hashed_once_per_stamp_and_again_after_any_change() {
+        let (_root, store) = fixture();
+        let mut session = store.session().unwrap();
+        let h = store
+            .lookup_or_build(
+                &json!({"cached":true}),
+                |p| build(p, b"cached"),
+                &session,
+                &BuildOptions::default(),
+            )
+            .unwrap();
+        session.bind("lane", "one", &h.action_key).unwrap();
+        let reads = || {
+            DIGEST_READS.with(|n| n.set(0));
+            store.restore_refs("lane", &session).unwrap();
+            DIGEST_READS.with(|n| n.get())
+        };
+        // A blob changed within the racy window is hashed every time and never recorded.
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 1);
+        let record = store
+            .verified_path(h.manifest["outputs"][0]["sha256"].as_str().unwrap())
+            .unwrap();
+        assert!(!record.exists());
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(-1.0)));
+        assert_eq!(reads(), 1);
+        assert!(record.exists());
+        assert_eq!(reads(), 0);
+        // A chmod changes only the ctime: hashed again, still valid, recorded afresh.
+        let blob = h.blob_path().unwrap();
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 0);
+        // A same-size rewrite is caught. (The sleep leaves the coarse timestamp tick the
+        // record was stamped in, which is the production racy guard's job, overridden here.)
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::write(&blob, b"CACHED").unwrap();
+        DIGEST_READS.with(|n| n.set(0));
+        assert_eq!(
+            store.restore_refs("lane", &session).unwrap_err().kind,
+            "CorruptStore"
+        );
+        fs::write(&blob, b"cached").unwrap();
+        assert_eq!(reads(), 1);
+        // An expired record is hashed again.
+        let mut r = read_json(&record).unwrap();
+        r["verified_s"] = json!(now() - VERIFIED_TTL_SECONDS - 1.0);
+        replace_json(&record, &r).unwrap();
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 0);
+        // So is an unreadable one.
+        fs::remove_file(&record).unwrap();
+        fs::write(&record, b"{").unwrap();
+        assert_eq!(reads(), 1);
+        assert_eq!(reads(), 0);
+        // GC takes the record with the blob.
+        session.close().unwrap();
+        let mut dead = |_: &Value| Ok(false);
+        let report = store.gc(true, 0.0, Some(&mut dead)).unwrap();
+        assert_eq!(report["blobs"].as_array().unwrap().len(), 1);
+        assert!(!record.exists());
+    }
+    #[test]
+    fn restore_refs_summaries_stand_in_for_unchanged_manifests_only() {
+        let (_root, store) = fixture();
+        let mut session = store.session().unwrap();
+        let h = store
+            .lookup_or_build(
+                &json!({"summary":true}),
+                |p| build(p, b"summary"),
+                &session,
+                &BuildOptions::default(),
+            )
+            .unwrap();
+        session.bind("lane", "one", &h.action_key).unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(-1.0)));
+        let record = store
+            .base
+            .join("verified/actions")
+            .join(&h.action_key[..2])
+            .join(format!("{}.json", h.action_key));
+        let restored = store.restore_refs("lane", &session).unwrap();
+        assert!(record.exists());
+        let again = store.restore_refs("lane", &session).unwrap();
+        assert_eq!(again[0].action_key, restored[0].action_key);
+        assert_eq!(again[0].outputs, restored[0].outputs);
+        assert_eq!(again[0].manifest["outputs"], h.manifest["outputs"]);
+        // A rewritten manifest is validated whole again, and its tampering is caught.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let manifest = store.action_path(&h.action_key).unwrap();
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).unwrap();
+        let mut m = read_json(&manifest).unwrap();
+        m["descriptor"] = json!({"tampered":true});
+        fs::write(&manifest, canonical(&m).unwrap()).unwrap();
+        assert_eq!(
+            store.restore_refs("lane", &session).unwrap_err().kind,
+            "CorruptStore"
+        );
+    }
+    #[test]
+    fn restore_refs_summary_records_still_check_blobs_and_conflicts() {
+        let (_root, store) = fixture();
+        let mut session = store.session().unwrap();
+        let h = store
+            .lookup_or_build(
+                &json!({"summary-blob":true}),
+                |p| build(p, b"payload"),
+                &session,
+                &BuildOptions::default(),
+            )
+            .unwrap();
+        session.bind("lane", "one", &h.action_key).unwrap();
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(-1.0)));
+        store.restore_refs("lane", &session).unwrap();
+        store.restore_refs("lane", &session).unwrap();
+        // The summary record holds, but the blob's own stamp moved: hashed and caught.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let blob = h.blob_path().unwrap();
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(&blob, b"PAYLOAD").unwrap();
+        assert_eq!(
+            store.restore_refs("lane", &session).unwrap_err().kind,
+            "CorruptStore"
+        );
+        fs::write(&blob, b"payload").unwrap();
+        store.restore_refs("lane", &session).unwrap();
+        // A conflict marker refuses even with a current summary record.
+        let conflict = store.conflict_path(&h.action_key).unwrap();
+        fs::create_dir_all(conflict.parent().unwrap()).unwrap();
+        fs::write(&conflict, b"{}").unwrap();
+        assert_eq!(
+            store.restore_refs("lane", &session).unwrap_err().kind,
+            "ActionConflict"
+        );
     }
     #[test]
     fn repair_preserves_the_exact_index_and_conflict_is_persistent() {

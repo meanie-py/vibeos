@@ -36,7 +36,12 @@ The kernel + win32k + the core client-DLL/boot spine + the driver fleet are **~9
     code, and the version strings, which winver and shell32's About box also read.
   - Search for every user-visible "ReactOS" on the boot-to-desktop path first.
   - The smoke marker and screenshots must still pass on all 3 arches.
-  - Unowned; to be assigned at the restart.
+  - **Done 2026-12-04 (graviton-spike):** 💫 Start button (143.bmp) and Start menu banner
+    (158.bmp, Twemoji CC-BY 4.0), desktop text "VibeOS v0.0.1", ProductName VibeOS (winver,
+    About), About version 0.0.1, NtBuildLab `22631.vibeos.0.<arch>fre`, and VibeOS in the en-US
+    strings of shell32, msgina, winlogon, userinit and explorer. Kept: ReactOS copyright and
+    authorship lines, the `X:\reactos` system root. Not yet: other languages' .rc files, and the
+    boot-time art (freeldr menu, bootvid logo), which is outside boot-to-desktop's screenshots.
 
 - **`--allow-multiple-definition` elimination** — kill the load-bearing link flag categorically (spike proven; see the ratchet doc + `tools/scan_duplicate_symbols.py`). **2026-10-04: off for the five CRT DLLs** (`link_strict`, build-system.md) -- one Rust graph each, no C, no clang_rt; the pattern for the next modules (a module qualifies once its C is gone and its Rust archives are one graph).
 - **DUMMY_PSEH resolution** — decide + execute the path off the SEH-is-dead-code hack across
@@ -616,6 +621,26 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `ddk::KeGetPcr` copies are unsafe in switch context — dedup to the single TPIDR-backed path.
 
 ## Known bugs & flakes (live registry)
+
+- **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
+  and cargo then drops `release/<bin>.d` (OPEN, owner: lint-rs, priority; 2026-12-03, seen
+  twice).** The ninja `Cargo-linking <x>.sys` rule fails at `build-infra retarget-depfile`
+  with `.../cell-link-v1-i386-<N>/i686-pc-windows-gnu/release/<bin>.d: No such file or
+  directory`, right after cargo printed `Finished`. It hit integrator gate batch 245
+  (`20261203-233534-8nev5r`, swenum, shard 15) and CRT's tree (`20261203-232226-cEJuOn`,
+  ftp, shard 33).
+  - Cause (lint-rs, reproduced end to end with trim's real planner and apply): when one arch's
+    build finishes, `cli_build_helpers` trim() plans over the WHOLE worktree. It deletes
+    "superseded" cargo units (same package, different deps hash, idle >24h) that are still
+    live for a sibling arch's in-flight cargo. Cargo exits 0 but silently skips the uplifted
+    `.d` when a unit in the closure has lost its fingerprint dep-info. In 245 the amd64 build
+    finished about 2 min before i386. Its trim printed `[trim] freed 0.1 G of superseded
+    cargo output (40 units ...)` (the gate's full.log, line 8).
+  - Observed: rustc's own `deps/swenum-<hash>.d` existed, and only cargo's uplift was missing.
+    Rerunning the same ninja rule rebuilt swenum and wrote the `.d`. Ruled out: ninja
+    deps=gcc deletion (the edge's depfile is `CMakeFiles/d/<hash>.d`).
+  - Mitigation until the trim.rs reachability fix lands: gate and build with `VIBEOS_TRIM=0`
+    (skips only the post-build trim).
 
 - **arm64 -smp 2: BUGCHECK 0x0A at KiAcquirePrcbLock with a NULL PRCB (FIXED 2026-11-29,
   smp lane; found by the fex lane).** About 1 in 4 `VIBEOS_FEX=1 VIBEOS_PAYLOAD=kmtest`
@@ -4038,30 +4063,22 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failure that matters.
   ALSO SURFACED BY THIS: we now ship **two zlibs** — the vendored C one (1.3.2) and
   `zlib-rs` 0.6.3 via `libz-rs-sys`. Possibly deliberate, never recorded.
-- **Mbed TLS is five years past end-of-life, and three other vendored trees are stale.
-  UNOWNED** (2026-09-20). `tools/vendored.py --emit` prints the full BEHIND UPSTREAM
-  section; read that, not this line, because it is generated from `vendor.yaml` and this
-  is not. The headline: **ours is 2.16.11, and the 2.16 LTS branch stopped receiving
-  upstream security fixes at the end of 2021** — in the library behind `bcrypt` and
-  `schannel`. Sized so it is not a vague someday: two consumers, 77 distinct `mbedtls_*`
-  symbols, and a 2.x -> 3.x migration (the `*_ret` hash suffixes are gone, fields moved
-  behind `MBEDTLS_PRIVATE`, several `ssl_conf` entry points changed shape). ~~**The trap:
-  schannel LAZY-LOADS mbedtls, so a missed rename fails at RUNTIME, not at link time**~~
-  — DISPROVEN 2026-09-20. That lazy-load header is inside `#ifndef __REACTOS__`; our
-  CMakeLists does `add_importlibs(schannel mbedtls ...)` and `objdump -x` on the built
-  DLL shows `mbedtls.dll` in the import table, so every symbol break is a LINK error.
-  The real cost driver is different: the glue includes `mbedtls/md_internal.h` and
-  `mbedtls/ssl_internal.h` and reads ten struct fields that 3.x puts behind
-  `MBEDTLS_PRIVATE`. **"There is no TLS test in this tree" WAS true and is now fixed**
-  — `sdk/lib/rust/schannel-tls-difftest` drives a real TLS 1.2 handshake through the
-  genuine backend and runs in the `vibeos-cli difftest` gate.
-  Also open: **libtirpc 0.1.11 -> 1.3.8** (largest version gap in the registry) and
-  **FreeType 2.10.0 -> 2.14.3**. FreeType is NOT exposed to the famous one
-  (CVE-2020-15999, the sbix embedded-PNG overflow exploited in the wild) — checked in the
-  tree, not inferred: `FT_CONFIG_OPTION_USE_PNG` is undefined, so `pngshim.c` compiles to
-  `typedef int _pngshim_dummy;`. The remaining CVEs are in the sfnt/cff/type1 parsers we
-  DO build, so it is wanted but not urgent. libtiff (4.1.0 -> 4.7.0), libpng
-  (1.6.39 -> 1.6.58) and the zlib audit are DONE.
+- **Stale vendored trees: Mbed TLS DONE; FreeType, libtirpc and adns still behind.
+  UNOWNED** (2026-09-20, re-verified against the tree 2026-12-04). Read
+  `tools/vendored.py --emit`'s BEHIND UPSTREAM section, not this line: it is generated
+  from `vendor.yaml`, and this entry went stale the day it was written.
+  ~~Mbed TLS 2.16.11 (EOL 2021) behind bcrypt and schannel~~: BUMPED to **3.6.7 LTS on
+  2026-09-20**, a pure upstream drop (`modified: no`); `vendor.yaml`'s review has the
+  three phases. Re-checked 2026-12-04: `build_info.h` says 3.6.7, the schannel glue
+  uses no `*_ret` or `*_internal.h` API, and `schannel-tls-difftest` (a real TLS 1.2
+  handshake through the genuine backend) passes 5/5.
+  Still open, in order of exposure: **adns 1.0 -> 1.7.0** (DNS parser on untrusted input;
+  a re-port, the Windows port's upstream is gone), **libtirpc 0.2.1 -> 1.3.8** (RPC wire
+  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (boot
+  path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
+  undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
+  sfnt/cff/type1 parsers we build). libxml2 is one minor line behind by policy (needs
+  kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.
 
 - **A deterministic failure was classified `CONFORMANCE_FLAKE`, and the wrong LABEL cost
   more than the retries. LABEL FIXED 2026-09-26; the discriminator is still OPEN** (2026-09-19).

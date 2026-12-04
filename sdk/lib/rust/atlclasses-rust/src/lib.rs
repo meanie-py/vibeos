@@ -38,6 +38,10 @@ pub mod bstr;
 pub mod com;
 #[cfg(feature = "dll")]
 pub mod dll;
+#[cfg(feature = "variant")]
+pub mod variant;
+#[cfg(feature = "variant")]
+pub use variant::CComVariant;
 pub mod exe;
 pub mod registrar;
 pub mod shellutils;
@@ -926,8 +930,27 @@ impl<T> Drop for CAtlArray<T> {
 /// `TVal()`, which for the integer instantiations the tree uses is 0. That is
 /// indistinguishable from a stored zero BY DESIGN in ATL; check `FindKey` first when the
 /// difference matters.
-pub struct CSimpleMap<K, V> {
+pub struct CSimpleMap<K, V, E = CSimpleMapEqualHelper> {
     m_Pairs: CSimpleArray<CSimpleMapPair<K, V>>,
+    _equal: core::marker::PhantomData<E>,
+}
+
+/// ATL's `TEqual` parameter (atlsimpcoll.h): how `FindKey` compares keys. The default,
+/// `CSimpleMapEqualHelper`, is `operator==`. A module passes its own when equality is not
+/// identity: shlwapi's `CPropMapEqual` makes property-bag names case-insensitive, so with
+/// `==` a `Read("Mode")` after `Write("mode")` would miss. Only `IsEqualKey` is here because
+/// only `FindKey` is ported; `FindVal`'s `IsEqualValue` is added when a module calls it.
+pub trait CSimpleMapEqual<K> {
+    fn IsEqualKey(k1: &K, k2: &K) -> bool;
+}
+
+/// `CSimpleMapEqualHelper<TKey, TVal>`: `k1 == k2`.
+pub struct CSimpleMapEqualHelper;
+
+impl<K: PartialEq> CSimpleMapEqual<K> for CSimpleMapEqualHelper {
+    fn IsEqualKey(k1: &K, k2: &K) -> bool {
+        k1 == k2
+    }
 }
 
 /// One key/value cell. ATL keeps these in a `CSimpleArray<Pair>`; so do we, so that growth,
@@ -937,11 +960,23 @@ pub struct CSimpleMapPair<K, V> {
     pub val: V,
 }
 
-impl<K, V> CSimpleMap<K, V> {
+impl<K, V, E> CSimpleMap<K, V, E> {
     pub const fn new() -> Self {
         Self {
             m_Pairs: CSimpleArray::new(),
+            _equal: core::marker::PhantomData,
         }
+    }
+
+    /// `&GetValueAt(index)`: the stored value in place, or null when out of range. ATL's
+    /// `GetValueAt` returns a reference, and a caller that hands it to `VariantCopy` must not
+    /// go through a by-value copy first (that copy can fail and would be lost).
+    pub unsafe fn GetValuePtrAt(&self, index: i32) -> *mut V {
+        let pair = self.m_Pairs.GetAt(index);
+        if pair.is_null() {
+            return core::ptr::null_mut();
+        }
+        core::ptr::addr_of_mut!((*pair).val)
     }
 
     pub fn GetSize(&self) -> i32 {
@@ -958,14 +993,14 @@ impl<K, V> CSimpleMap<K, V> {
     }
 }
 
-impl<K: PartialEq, V> CSimpleMap<K, V> {
-    /// Index of the first pair with this key, or -1. ATL's `CSimpleMapEqualHelper` compares
-    /// with `operator==`, which for the tree's integer keys is ordinary equality.
+impl<K, V, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
+    /// Index of the first pair with this key, or -1, compared by `E::IsEqualKey(stored, key)`
+    /// in ATL's argument order.
     pub unsafe fn FindKey(&self, key: &K) -> i32 {
         let count = self.m_Pairs.GetSize();
         for index in 0..count {
             let pair = self.m_Pairs.GetAt(index);
-            if !pair.is_null() && (*pair).key == *key {
+            if !pair.is_null() && E::IsEqualKey(&(*pair).key, key) {
                 return index;
             }
         }
@@ -987,7 +1022,7 @@ impl<K: PartialEq, V> CSimpleMap<K, V> {
     }
 }
 
-impl<K: PartialEq, V: Copy + Default> CSimpleMap<K, V> {
+impl<K, V: Copy + Default, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// ATL's `Lookup`: the stored value, or a value-initialized one when the key is absent.
     pub unsafe fn Lookup(&self, key: K) -> V {
         let val = self.FindValue(&key);
@@ -1012,7 +1047,7 @@ impl<K: PartialEq, V: Copy + Default> CSimpleMap<K, V> {
 /// integer instantiations satisfy; `CSimpleMap<CStringW, CStringW>` (filetypes.cpp's verb →
 /// command-line map) does not, because CStringW owns a buffer and has a Drop. Splitting the
 /// impl rather than relaxing the original keeps the copy path allocation-free.
-impl<K: PartialEq, V: Clone + Default> CSimpleMap<K, V> {
+impl<K, V: Clone + Default, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// `SetAt` for an owning value: overwrite in place when present, append otherwise. The
     /// overwrite DROPS the old value, which is what `operator=` does in ATL.
     pub unsafe fn SetAtOwned(&mut self, key: K, val: V) -> BOOL {
@@ -1035,7 +1070,7 @@ impl<K: PartialEq, V: Clone + Default> CSimpleMap<K, V> {
     }
 }
 
-impl<K: Clone + Default + PartialEq, V> CSimpleMap<K, V> {
+impl<K: Clone + Default, V, E: CSimpleMapEqual<K>> CSimpleMap<K, V, E> {
     /// `GetKeyAt(index)` — ATL returns a value-initialized K when out of range.
     pub unsafe fn GetKeyAt(&self, index: i32) -> K {
         let pair = self.m_Pairs.GetAt(index);
@@ -1056,7 +1091,7 @@ impl<K: Clone + Default + PartialEq, V> CSimpleMap<K, V> {
     }
 }
 
-impl<K, V> Default for CSimpleMap<K, V> {
+impl<K, V, E> Default for CSimpleMap<K, V, E> {
     fn default() -> Self {
         Self::new()
     }
@@ -2898,6 +2933,31 @@ impl Drop for CStringW {
 #[cfg(test)]
 mod collection_tests {
     use super::*;
+
+    #[test]
+    fn simple_map_finds_keys_through_its_tequal() {
+        // shlwapi's CPropMapEqual: property names compare case-insensitively.
+        struct NoCase;
+        impl CSimpleMapEqual<u8> for NoCase {
+            fn IsEqualKey(k1: &u8, k2: &u8) -> bool {
+                k1.eq_ignore_ascii_case(k2)
+            }
+        }
+        unsafe {
+            let mut m: CSimpleMap<u8, i32, NoCase> = CSimpleMap::new();
+            assert_eq!(m.SetAt(b'm', 1), 1);
+            assert_eq!(m.SetAt(b'M', 2), 1);
+            assert_eq!(m.GetSize(), 1, "SetAt overwrote the case-insensitive match");
+            assert_eq!(m.Lookup(b'm'), 2);
+            assert_eq!(*m.GetValuePtrAt(0), 2);
+            assert!(m.GetValuePtrAt(1).is_null());
+
+            let mut d: CSimpleMap<u8, i32> = CSimpleMap::new();
+            d.SetAt(b'm', 1);
+            d.SetAt(b'M', 2);
+            assert_eq!(d.GetSize(), 2, "the default TEqual is operator==");
+        }
+    }
 
     #[test]
     fn simple_array_find_is_the_first_equal_index() {

@@ -90,20 +90,43 @@ Probes beside it pin each step down on its own: `acgprobe`, `tokprobe`.
     NtProtectVirtualMemory, was refused on the PEB's NoChange VAD. MM now applies the
     secured-VAD rules there, as Windows does. `jobprobe` repeats the broker's job and PEB
     steps. (Both diagnostics are on branch `graviton-diag-kill`.)
-11. **Sandboxed children cannot open their alternate desktop** (open, next). The browser
-    launches renderers and the storage service over and over (flags 0x8040c); each dies in
+11. **Sandboxed children cannot open their alternate desktop** (fixed 2026-12-04). The browser
+    launched renderers and the storage service over and over (flags 0x8040c); each died in
     user32 start-up. Pinned with temporary diagnostics (branch `graviton-diag-kill`, run
-    20261129-120903-Y8tAEw): user32's `NtUserProcessConnect` returns 0xC0000017 because
-    win32k's `IntResolveDesktop` fails with **STATUS_ACCESS_DENIED (0xC0000022)** on
-    `Service-0x0-3e7$\sbox_alternate_desktop_0xE40`; the `Cannot open winsta` clipboard line
-    is collateral. So: the access check of a sandboxed child opening Chrome's alternate
-    window station/desktop. On Windows the child does this while still impersonating its
-    INITIAL token (USER_RESTRICTED_SAME_ACCESS; the broker sets it on the suspended thread,
-    SetThreadToken), and Chrome's `window.cc` adds a DENY ACE for the RESTRICTED SID with a
-    specific mask on that desktop. Candidates, in order: win32k opening the objects with the
-    primary rather than the impersonation token; the cross-process impersonation the broker
-    set not being in effect; our restricted-token second pass or deny-ACE handling. A probe
-    that builds the same desktop + DACL + initial token and opens it is the next tool.
+    20261129-120903-Y8tAEw): user32's `NtUserProcessConnect` returned 0xC0000017 because
+    win32k's `IntResolveDesktop` failed with STATUS_ACCESS_DENIED on
+    `Service-0x0-3e7$\sbox_alternate_desktop_0xE40`. Chrome's `window.cc` puts a DENY ACE for
+    the RESTRICTED SID on that desktop (WRITE_DAC, WRITE_OWNER, DELETE, CREATEMENU,
+    CREATEWINDOW, HOOKCONTROL, JOURNAL*, SWITCHDESKTOP), and `IntResolveDesktop` opened the
+    window station and desktop asking for EVERY right, as the C does; Windows asks for
+    MAXIMUM_ALLOWED. Fixed there. That exposed a second bug: `SepAccessCheckWorker`'s
+    MAXIMUM_ALLOWED path for a restricted token accumulated the restricted pass into the
+    normal one (the UNION), so the denied rights would have been granted anyway; it now
+    intersects them, as Windows does. Run 20261203-235010-yXQTmr: renderers, utility and GPU
+    processes get past user32 and run into chrome.dll. `deskprobe` rebuilds Chrome's objects
+    and tokens in one exe. Note that everything here runs as SYSTEM, so
+    `CreateWindowStation(NULL)` names the SERVICES' station `Service-0x0-3e7$` (it exists,
+    so "create" opens it), which never happens on Windows, where the browser has its own
+    logon session.
+12. **Sandboxed children CHECK `GlobalMemoryStatusEx`; the browser gives up on the GPU process**
+    (fixed 2026-12-04, pending its run). Run 20261203-235010-yXQTmr: the browser ended on
+    `FATAL: gpu_data_manager_impl_private.cc:385 GPU process isn't usable` after the GPU process
+    exited 0x80000003 twice. The GPU CHECK (`chrome.dll+0x182879b`) and the renderer's
+    (`+0x404cb3`) are both `CHECK(GlobalMemoryStatusEx(&ms))` (a 0x40-byte MEMORYSTATUSEX,
+    `base::SysInfo::AmountOfPhysicalMemory`). Ours queries `NtCurrentProcess()`
+    (ProcessQuotaLimits, ProcessVmCounters), and the pseudo-handle grants
+    `EPROCESS.GrantedAccess`. `PspCreateThread` zeroed THAT when the new THREAD's access check
+    failed (`Process->GrantedAccess = 0` in the C, a typo for `Thread->`), and a lockdown token
+    (restricting SID = NULL) fails it by design, so a sandboxed child's first thread took away
+    its own process access. Fixed; `deskprobe`'s restricted children now call
+    `GlobalMemoryStatusEx` too. Not yet read: the utility CHECK at `chrome.dll+0x9aef2c` and
+    the renderer's at `+0x1deaf17`; 190 child threads exit 0xFFFF7001.
+    Open beside it: `deskprobe`'s `CreateDesktop` in the services' station is refused by the
+    object manager (`ObOpenObjectByName` -> 0xC0000022, access 0xE0003, with no win32k parse or
+    map failure; run 20261204-002110-C5IUgu), though Chrome's own `CreateAlternateDesktop`
+    succeeds in the same boots. Once, in run 20261203-232830-MGcJrX, it did not: the browser
+    died at start-up on `CHECK(CreateAlternateDesktop(kAlternateWinstation) == SBOX_ALL_OK)`
+    (`chrome.dll+0x3759bbd`). Evidence: `~/vibeos-graviton-artifacts/20261204-chrome-sandbox-runs/`.
 
 Running the payload: use the network (no `--no-net`). Without it the sweep can deadlock
 after a Chrome hang (registry: "dhcpcsvc ApiCriticalSection deadlock").

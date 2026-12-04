@@ -151,10 +151,17 @@ fn output_bounce_passes_kernel_callers_through() {
 #[test]
 fn output_bounce_reports_a_bad_page_instead_of_faulting() {
     unsafe {
-        assert!(matches!(
-            OutputBounce::new(0x1000usize as *mut c_void, 64, 1),
-            Err(STATUS_ACCESS_VIOLATION)
-        ));
+        // An unreadable (or NULL) user buffer gets a zeroed pool copy rather than an
+        // up-front fault; the fault is reported from finish(), and only if the query
+        // wrote to the copy (dd01ab6eecb: the C would not have touched the buffer).
+        for user in [0x1000usize as *mut c_void, core::ptr::null_mut()] {
+            let untouched = OutputBounce::new(user, 64, 1).unwrap();
+            assert_ne!(untouched.buffer(), user);
+            assert_eq!(untouched.finish(), Ok(()));
+            let written = OutputBounce::new(user, 64, 1).unwrap();
+            (written.buffer() as *mut u8).add(8).write(0x5A);
+            assert_eq!(written.finish(), Err(STATUS_ACCESS_VIOLATION));
+        }
         // PROT_READ: the copy in succeeds, the copy out is the fault.
         let page = mmap(core::ptr::null_mut(), 4096, 1, 2 | 0x20, -1, 0);
         assert_ne!(page as usize, usize::MAX);
