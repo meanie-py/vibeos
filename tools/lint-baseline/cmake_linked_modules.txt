@@ -1,8 +1,3 @@
-audio_test: linked by cmake, not a cargo cell
-fdebug: linked by cmake, not a cargo cell
 installfreeldr: linked by cmake, not a cargo cell
 kernel32_vista: linked by cmake, not a cargo cell
 lfbbvid: linked by cmake, not a cargo cell
-setuplib: linked by cmake, not a cargo cell
-setuplib_probe: linked by cmake, not a cargo cell
-skiplist_test: linked by cmake, not a cargo cell

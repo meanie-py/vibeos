@@ -11,11 +11,9 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
 - The tools that read the CRT links now read the cell's depfile (`<dll>.d`): verify_ucrtbase_cohab
   (Rust rule and Python twin), ucrt_burndown, export_census and msvcrt_export_coverage. That
   census still says msvcrt has 0 C and its one import is memmove, on every DLL and arch.
-- **After those five, the never-built five** (user's decision, 2026-12-03: make them build
-  first, then convert them): setuplib and setuplib_probe (`base/setup/lib`), audio_test
-  (`drivers/wdm/audio/backpln/audio_test`), fdebug (`boot/freeldr/fdebug`) and
-  skiplist_test (`sdk/lib/skiplist`). Nothing in this configuration builds them, so first
-  get each building under cmake, which gives a baseline, then convert it the same way.
+- **Done 2026-12-04, the never-built five** too: setuplib, setuplib_probe, audio_test,
+  fdebug and skiplist_test, EQUIVALENT ×3 (cargo-drive-plan.md, 2026-12-04). Both CRT
+  ratchet assignments are complete; the ratchet is 3, all smp-bringup's.
 
 ## RESUME HERE (parked 2026-11-29; the lane stays up for one more weekend, for the bench items)
 

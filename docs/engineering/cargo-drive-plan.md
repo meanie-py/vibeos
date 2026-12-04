@@ -642,12 +642,30 @@ extends it from the boot spine to every fully-Rust module.
        strict link. Any other unmodelled spec2def flag is refused.
      - Tools that read a CRT's cmake link (export_census, verify_ucrtbase_cohab,
        ucrt_burndown) read the cell's `<dll>.d` depfile and OUT_DIR instead.
+   - **2026-12-04: the never-built five converted** (msvcrt-homebrew): setuplib,
+     setuplib_probe, audio_test, fdebug and skiplist_test, all EQUIVALENT ×3 (audio_test
+     byte-identical). The ratchet is **3**: kernel32_vista, installfreeldr and lfbbvid,
+     smp-bringup's.
+     - "Never built" meant only that nothing in `livecd` asks for them (`FOR bootcd`,
+       `EXCLUDE_FROM_ALL`, no CD placement). An explicit `ninja <target>` built every one
+       on every arch, with no source change, and that was the baseline.
+     - `add_cargo_module(... EXCLUDE_FROM_ALL)` is new, and its shims OBJECT library takes
+       the flag too. The generator used to drop setuplib_probe's flag silently, which would
+       have put an on-request probe into every build. With a CD placement it is a
+       configure error.
+     - A cell whose own C is still compiled beside its body (the probe, skiplist_test) is
+       no longer described as "all Rust".
+     - rustconv c_oracle reads a `cargo-cell --interface` library: the orphaned flipped-TU
+       comments ahead of `add_library(x INTERFACE)` are its source list. Before, it
+       regenerated setuplib's oracle without setuplib_static_c or setuplib_probe_c, and
+       linked setuplib_c against the Rust. Now all 78 oracles pass `--check`.
    - **Reassigned 2026-12-03 (user-approved).** Control-plane no longer drives the ratchet.
      - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
        Done 2026-12-04 (above).
      - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
        (smp-bringup-quest.md).
      - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.
+       Done 2026-12-04 (above).
        Nothing in this configuration builds them, so there is no cmake link to prove
        against. User's decision, 2026-12-03: make them build first, then convert them.
      - The store follow-ups went to research (research-win11.md). (The scan_self_recursive

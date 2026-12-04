@@ -999,7 +999,7 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
                 && args(r).first().is_some_and(|x| x == target)
         })
         .map(|i| paths[i].clone());
-    let mut f = json!({"destinations":[],"name_on_cd":null,"body":null,"body_var":"","transfer":[],"reg_objects":[],"unknown":[],"unicode":false,"body_rustflags":{},"body_env_block":"","extra_cd":[],"no_cab":false});
+    let mut f = json!({"destinations":[],"name_on_cd":null,"body":null,"body_var":"","transfer":[],"reg_objects":[],"unknown":[],"unicode":false,"body_rustflags":{},"body_env_block":"","extra_cd":[],"no_cab":false,"exclude_from_all":false});
     let mut variants: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut defined = false;
     for (i, (_, _, cmd, raw)) in stmts.iter().enumerate() {
@@ -1011,6 +1011,10 @@ pub fn cmake_facts(cmake: &Path, target: &str, libs: &[String]) -> Result<serde_
             && a.first().is_some_and(|v| v == target)
         {
             defined = true;
+            // Built only on request (setuplib_probe): the cell must not join ALL.
+            if a.iter().any(|x| x == "EXCLUDE_FROM_ALL") {
+                f["exclude_from_all"] = json!(true);
+            }
         }
         // spec2def names the OUTPUT file (`msadp32.dll`), which for a dotted target
         // (`msadp32.acm`, `stdole2.tlb`) is the target's own name: it is the module's
@@ -2134,10 +2138,9 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
             // WITH_DBG and the default are the same on this DBG configuration.
             let flags: Vec<&str> = cap[3].split_whitespace().collect();
             cell.spec_no_dbg = flags.contains(&"NO_DBG");
-            if let Some(f) = flags
-                .iter()
-                .find(|f| !["ADD_IMPORTLIB", "NO_DBG", "WITH_DBG", "NO_PRIVATE_WARNINGS"].contains(f))
-            {
+            if let Some(f) = flags.iter().find(|f| {
+                !["ADD_IMPORTLIB", "NO_DBG", "WITH_DBG", "NO_PRIVATE_WARNINGS"].contains(f)
+            }) {
                 return Err(Error::new(format!(
                     "{target}: spec2def() flag {f} is not modelled"
                 )));
@@ -2384,6 +2387,7 @@ pub fn model(root: &Path, target: &str) -> Result<super::Cell> {
     cell.name_on_cd = facts["name_on_cd"].as_str().map(str::to_owned);
     cell.extra_cd = strings(&facts["extra_cd"]);
     cell.no_cab = facts["no_cab"] == true;
+    cell.exclude_from_all = facts["exclude_from_all"] == true;
     if facts["require_defined"] == true {
         cell.require_defined = links
             .iter()
@@ -2688,6 +2692,24 @@ mod multi_body_tests {
         assert_eq!(f["body"][0], "m-rust");
         assert_eq!(f["body_var"], "m_rust");
         assert_eq!(f["body_rustflags"]["i386"], "-C target-feature=+sse,+sse2");
+    }
+
+    #[test]
+    fn exclude_from_all_is_a_fact_of_the_targets_own_add() {
+        // setuplib_probe: built only on request; dropping it would put a probe in ALL.
+        let root = std::env::temp_dir().join(format!("efa-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cmake = root.join("CMakeLists.txt");
+        std::fs::write(
+            &cmake,
+            "add_executable(p EXCLUDE_FROM_ALL p.c)\nadd_executable(q q.c)\n",
+        )
+        .unwrap();
+        let p = super::cmake_facts(&cmake, "p", &[]).unwrap();
+        let q = super::cmake_facts(&cmake, "q", &[]).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(p["exclude_from_all"], true);
+        assert_eq!(q["exclude_from_all"], false);
     }
 
     #[test]

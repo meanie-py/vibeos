@@ -94,6 +94,9 @@ pub struct Cell {
     pub link_order: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub no_cab: bool,
+    /// cmake's `EXCLUDE_FROM_ALL`: the cell builds only on request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclude_from_all: bool,
     #[serde(default)]
     pub kernel_kind: String,
     #[serde(default = "default_empty_object")]
@@ -187,6 +190,7 @@ impl Default for Cell {
             arch_destinations: Default::default(),
             link_order: Default::default(),
             no_cab: Default::default(),
+            exclude_from_all: false,
             kernel_kind: Default::default(),
             custom_body: default_empty_object(),
             arch_shims: Default::default(),

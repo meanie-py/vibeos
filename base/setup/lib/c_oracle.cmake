@@ -2,7 +2,7 @@
 # CMakeLists changes. The module's pre-flip C as setuplib_c, setuplib_probe_c, setuplib_static_c:
 # the runtime oracle the Rust is diffed against (tools/payloads/modrun). Built only
 # on request (`ninja <target>_c`), never shipped.
-set(SOURCE_C_ORACLE
+set(setuplib_static_SOURCE_C_ORACLE
     spapisup/fileqsup.c
     spapisup/infsupp.c
     utils/arcname.c
@@ -27,7 +27,7 @@ set(SOURCE_C_ORACLE
     settings.c
     setuplib.c
 )
-add_library(setuplib_static_c STATIC EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE})
+add_library(setuplib_static_c STATIC EXCLUDE_FROM_ALL ${setuplib_static_SOURCE_C_ORACLE})
 add_dependencies(setuplib_static_c xdk)
 target_include_directories(setuplib_static_c INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(setuplib_c MODULE EXCLUDE_FROM_ALL main.c setuplib.rc ${CMAKE_CURRENT_BINARY_DIR}/setuplib.def)
