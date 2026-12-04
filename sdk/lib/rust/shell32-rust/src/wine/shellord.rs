@@ -1333,10 +1333,8 @@ pub unsafe extern "system" fn SHGetSetSettings(
                 SHELL32_GetDefaultShellState(gpss);
                 read = 0; // the advanced items we read are no longer valid in gpss
                 g_CachedSSF = SSF_STRUCTONLY;
-                // HACKFIX (upstream 39ad1b6824f, CORE-20585): persist the defaults
-                // when no ShellState value exists yet.
-                rss.ss = *gpss;
-                SHELL32_WriteRegShellState(&mut rss);
+                // No write-back here: upstream dd081a2df7c reverted 39ad1b6824f's HACKFIX
+                // (CORE-20585). The defaults apply until an option is actually set.
             }
         }
         // SHGSS_GetSetStruct(SHGSS_GetField): gpss -> lpss

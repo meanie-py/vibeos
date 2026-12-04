@@ -617,6 +617,7 @@ pub const MAXUCHAR: u32 = 255;
 pub const MAXUSHORT: u32 = 65535;
 pub const MAXULONG: u32 = 4294967295;
 pub const MAXLONGLONG: u64 = 9223372036854775807;
+pub const MINLONGLONG: i64 = -9223372036854775808;
 pub const VER_WORKSTATION_NT: u32 = 1073741824;
 pub const VER_SERVER_NT: u32 = 2147483648;
 pub const VER_SUITE_SMALLBUSINESS: u32 = 1;
@@ -1958,6 +1959,7 @@ pub const PNP_DEVICE_FAILED: u32 = 4;
 pub const PNP_DEVICE_REMOVED: u32 = 8;
 pub const PNP_DEVICE_RESOURCE_REQUIREMENTS_CHANGED: u32 = 16;
 pub const PNP_DEVICE_NOT_DISABLEABLE: u32 = 32;
+pub const PLUGPLAY_PROPERTY_PERSISTENT: u32 = 1;
 pub const PNP_REPLACE_NO_MAP: u64 = 9223372036854775807;
 pub const PNP_REPLACE_PARAMETERS_VERSION: u32 = 2;
 pub const PNP_REPLACE_DRIVER_INTERFACE_VERSION: u32 = 1;
@@ -2458,8 +2460,8 @@ pub const THREAD_SET_INFORMATION: u32 = 32;
 pub const THREAD_SET_LIMITED_INFORMATION: u32 = 1024;
 pub const THREAD_QUERY_LIMITED_INFORMATION: u32 = 2048;
 pub const PROCESS_DUP_HANDLE: u32 = 64;
-pub const PROCESS_ALL_ACCESS: u32 = 2035711;
-pub const THREAD_ALL_ACCESS: u32 = 2032639;
+pub const PROCESS_ALL_ACCESS: u32 = 2097151;
+pub const THREAD_ALL_ACCESS: u32 = 2097151;
 pub const LOW_PRIORITY: u32 = 0;
 pub const LOW_REALTIME_PRIORITY: u32 = 16;
 pub const HIGH_PRIORITY: u32 = 31;
@@ -5682,6 +5684,29 @@ unsafe extern "system" {
         InsertContext: PVOID,
     ) -> NTSTATUS;
 }
+unsafe extern "system" {
+    pub fn IoSetDevicePropertyData(
+        Pdo: PDEVICE_OBJECT,
+        PropertyKey: *const DEVPROPKEY,
+        Lcid: LCID,
+        Flags: ULONG,
+        Type: DEVPROPTYPE,
+        Size: ULONG,
+        Data: PVOID,
+    ) -> NTSTATUS;
+}
+unsafe extern "system" {
+    pub fn IoGetDevicePropertyData(
+        Pdo: PDEVICE_OBJECT,
+        PropertyKey: *const DEVPROPKEY,
+        Lcid: LCID,
+        Flags: ULONG,
+        Size: ULONG,
+        Data: PVOID,
+        RequiredSize: PULONG,
+        Type: PDEVPROPTYPE,
+    ) -> NTSTATUS;
+}
 unsafe extern "C" {
     pub fn IoWMIDeviceObjectToProviderId(DeviceObject: PDEVICE_OBJECT) -> ULONG;
 }
@@ -7921,6 +7946,8 @@ pub const _NDIS_PROCESSOR_TYPE_NdisProcessorAlpha: _NDIS_PROCESSOR_TYPE = 2;
 pub const _NDIS_PROCESSOR_TYPE_NdisProcessorPpc: _NDIS_PROCESSOR_TYPE = 3;
 pub const _NDIS_PROCESSOR_TYPE_NdisProcessorAmd64: _NDIS_PROCESSOR_TYPE = 4;
 pub const _NDIS_PROCESSOR_TYPE_NdisProcessorIA64: _NDIS_PROCESSOR_TYPE = 5;
+pub const _NDIS_PROCESSOR_TYPE_NdisProcessorArm: _NDIS_PROCESSOR_TYPE = 6;
+pub const _NDIS_PROCESSOR_TYPE_NdisProcessorArm64: _NDIS_PROCESSOR_TYPE = 7;
 pub type _NDIS_PROCESSOR_TYPE = ::core::ffi::c_uint;
 pub use self::_NDIS_PROCESSOR_TYPE as NDIS_PROCESSOR_TYPE;
 pub type PNDIS_PROCESSOR_TYPE = *mut _NDIS_PROCESSOR_TYPE;

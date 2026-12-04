@@ -1240,32 +1240,40 @@ pub unsafe extern "system" fn HidParser_TranslateUsagesToI8042ScanCodes(
 
 #[no_mangle]
 pub unsafe extern "system" fn HidParser_SetUsages(
-    _CollectionContext: PVOID,
-    _ReportType: HIDP_REPORT_TYPE,
-    _UsagePage: USAGE,
+    CollectionContext: PVOID,
+    ReportType: HIDP_REPORT_TYPE,
+    UsagePage: USAGE,
     _LinkCollection: USHORT,
-    _UsageList: PUSAGE,
-    _UsageLength: PULONG,
-    _Report: PCHAR,
-    _ReportLength: ULONG,
+    UsageList: PUSAGE,
+    UsageLength: PULONG,
+    Report: PCHAR,
+    ReportLength: ULONG,
 ) -> NTSTATUS {
-    DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
-        b"HidParser_SetUsages\0" as *const u8 as *const ::core::ffi::c_char,
-        b"sdk/lib/drivers/hidparser/hidparser.c\0"
-            as *const u8 as *const ::core::ffi::c_char,
-        1022 as ::core::ffi::c_int,
-    );
-    if 0 as ::core::ffi::c_int == 0 {
-        RtlAssert(
-            b"FALSE\0".as_ptr() as *mut core::ffi::c_void,
-            b"sdk/lib/drivers/hidparser/hidparser.c\0".as_ptr() as *mut core::ffi::c_void,
-            1023 as ULONG,
-            ::core::ptr::null_mut(),
-        );
+    extern "C" {
+        fn HidParser_SetUsagesWithReport(
+            CollectionContext: *mut ::core::ffi::c_void, ReportType: u8, UsagePage: u16,
+            UsageList: *mut u16, UsageLength: *mut u32, Report: *mut i8, ReportLength: u32,
+        ) -> i32;
+    }
+    // Like HidParser_GetUsages, the link collection is not searched (FIXME there too).
+    let Type = if ReportType as u32 == HidP_Input as u32 {
+        HID_REPORT_TYPE_INPUT
+    } else if ReportType as u32 == HidP_Output as u32 {
+        HID_REPORT_TYPE_OUTPUT
+    } else if ReportType as u32 == HidP_Feature as u32 {
+        HID_REPORT_TYPE_FEATURE
     } else {
+        return HIDP_STATUS_INVALID_REPORT_TYPE;
     };
-    return STATUS_NOT_IMPLEMENTED;
+    HidParser_SetUsagesWithReport(
+        CollectionContext as *mut ::core::ffi::c_void,
+        Type as u8,
+        UsagePage,
+        UsageList,
+        UsageLength,
+        Report as *mut i8,
+        ReportLength,
+    )
 }
 
 #[no_mangle]

@@ -152,6 +152,18 @@ pub unsafe extern "system" fn WSHGetSockaddrType(
 // intrin_x86.h on the amd64 target), so it is declared here rather than left as a
 // bare 2. Remove when types_*.rs are next regenerated.
 const TCP_SOCKET_KEEPALIVE: ULONG = 2;
+// tcpioctl.h: #define TCP_SOCKET_KEEPALIVEVALS 3 (upstream 248aa75023a, same reason).
+const TCP_SOCKET_KEEPALIVEVALS: ULONG = 3;
+// mstcpip.h: SIO_KEEPALIVE_VALS = _WSAIOW(IOC_VENDOR,4) = IOC_IN | IOC_VENDOR | 4.
+const SIO_KEEPALIVE_VALS: DWORD = 0x9800_0004;
+/// mstcpip.h `struct tcp_keepalive`: three u_long, which is 32-bit on every Windows target.
+#[repr(C)]
+#[allow(non_camel_case_types)]
+struct tcp_keepalive {
+    onoff: u32,
+    keepalivetime: u32,
+    keepaliveinterval: u32,
+}
 
 unsafe extern "C" fn GetTdiTypeId(
     Level: INT,
@@ -358,7 +370,39 @@ pub unsafe extern "system" fn WSHIoctl(
             NeedsCompletion,
         );
         return res;
+    } else if IoControlCode == SIO_KEEPALIVE_VALS {
+        // Upstream 248aa75023a: the per-socket keepalive time and interval, as a
+        // connection-level TDI set-information (TCP_SOCKET_KEEPALIVEVALS).
+        if InputBuffer.is_null() || InputBufferLength as usize != core::mem::size_of::<tcp_keepalive>() {
+            return WSAEINVAL as INT;
+        }
+
+        let Context = HelperDllSocketContext as PSOCKET_CONTEXT;
+        let Info = HeapAlloc(
+            GetProcessHeap(),
+            0,
+            core::mem::size_of::<_TCP_REQUEST_SET_INFORMATION_EX>().wrapping_add(InputBufferLength as usize),
+        ) as PTCP_REQUEST_SET_INFORMATION_EX;
+        if Info.is_null() {
+            return WSAENOBUFS as INT;
+        }
+
+        (*Info).ID.toi_entity.tei_entity = (*Context).AddrFileEntityType as ULONG;
+        (*Info).ID.toi_entity.tei_instance = (*Context).AddrFileInstance as ULONG;
+        (*Info).ID.toi_class = INFO_CLASS_PROTOCOL as ULONG;
+        (*Info).ID.toi_type = INFO_TYPE_CONNECTION as ULONG;
+        (*Info).ID.toi_id = TCP_SOCKET_KEEPALIVEVALS;
+        (*Info).BufferSize = InputBufferLength;
+        memcpy(
+            core::ptr::addr_of_mut!((*Info).Buffer) as *mut core::ffi::c_void,
+            InputBuffer as *const core::ffi::c_void,
+            InputBufferLength as usize,
+        );
+
+        return queue_or_send(Context, Info);
     }
+
+    DbgPrint(b"Ioctl: Unknown IOCTL code: %x\n\0".as_ptr() as PCSTR, IoControlCode);
 
     WSAEINVAL as INT
 }
@@ -642,10 +686,7 @@ pub unsafe extern "system" fn WSHSetSocketInformation(
     let Context: PSOCKET_CONTEXT = HelperDllSocketContext as PSOCKET_CONTEXT;
     let mut TdiType: ULONG = 0;
     let mut TdiId: ULONG = 0;
-    let Status: INT;
     let Info: PTCP_REQUEST_SET_INFORMATION_EX;
-    let mut Queued: PQUEUED_REQUEST;
-    let mut NextQueued: PQUEUED_REQUEST;
 
     match Level as u32 {
         SOL_SOCKET => match OptionName as u32 {
@@ -712,7 +753,24 @@ pub unsafe extern "system" fn WSHSetSocketInformation(
         OptionLength as usize,
     );
 
-    if (*Context).SocketState as u32 == SocketStateCreated as u32 {
+    queue_or_send(Context, Info)
+}
+
+/// The shared tail of WSHSetSocketInformation and WSHIoctl(SIO_KEEPALIVE_VALS): a
+/// connection-level option set before the socket is connected has no connection object to
+/// go to yet, so it is queued for WSHNotify to replay at connect time; otherwise it is sent
+/// now. Takes ownership of `Info`.
+///
+/// Upstream 303d27d62f8: a BOUND socket queues too. Before it, setsockopt(SO_KEEPALIVE)
+/// between bind() and connect() was sent at once to the address object, which has no
+/// connection to apply it to.
+unsafe fn queue_or_send(Context: PSOCKET_CONTEXT, Info: PTCP_REQUEST_SET_INFORMATION_EX) -> INT {
+    let mut Queued: PQUEUED_REQUEST;
+    let mut NextQueued: PQUEUED_REQUEST;
+
+    if (*Context).SocketState as u32 == SocketStateCreated as u32
+        || (*Context).SocketState as u32 == SocketStateBound as u32
+    {
         if !(*Context).RequestQueue.is_null() {
             Queued = (*Context).RequestQueue;
             loop {
@@ -754,7 +812,7 @@ pub unsafe extern "system" fn WSHSetSocketInformation(
         return 0;
     }
 
-    Status = SendRequest(
+    let Status = SendRequest(
         Info as PVOID,
         (core::mem::size_of::<_TCP_REQUEST_SET_INFORMATION_EX>()).wrapping_add((*Info).BufferSize as usize) as DWORD,
         IOCTL_TCP_SET_INFORMATION_EX as DWORD,
@@ -762,7 +820,7 @@ pub unsafe extern "system" fn WSHSetSocketInformation(
 
     HeapFree(GetProcessHeap(), 0, Info as PVOID);
 
-    return Status;
+    Status
 }
 #[no_mangle]
 pub unsafe extern "system" fn WSHStringToAddress(

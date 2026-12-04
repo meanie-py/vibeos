@@ -590,7 +590,8 @@ const MUI_RESET_FILTERS: DWORD = 0x001;
 const LOCALE_SISO639LANGNAME: LCTYPE = 0x59;
 const LOCALE_SISO3166CTRYNAME: LCTYPE = 0x5a;
 
-/// `lang` as its list entry (no terminator) into `out`; the length in WCHARs.
+/// `lang` as its list entry (no terminator) into `out`; the length in WCHARs. A neutral
+/// language (SUBLANG_NEUTRAL) is its ISO 639 name alone ("en"), as Windows lists it.
 unsafe fn ui_language_entry(lang: LANGID, by_name: bool, out: &mut [WCHAR; 32]) -> usize {
     if !by_name {
         let hex = b"0123456789ABCDEF";
@@ -605,6 +606,9 @@ unsafe fn ui_language_entry(lang: LANGID, by_name: bool, out: &mut [WCHAR; 32]) 
         return 0;
     }
     let mut len = (n - 1) as usize;
+    if lang >> 10 == 0 {
+        return len;
+    }
     let mut ctry = [0 as WCHAR; 16];
     let m = GetLocaleInfoW(lcid, LOCALE_SISO3166CTRYNAME, ctry.as_mut_ptr(), 16);
     if m > 1 {
@@ -618,10 +622,18 @@ unsafe fn ui_language_entry(lang: LANGID, by_name: bool, out: &mut [WCHAR; 32]) 
     len
 }
 
-/// The shared tail: validate the output pair, then write one language (or none) as a list.
+/// The shared tail: validate the output pair, then write the list: the user's UI language, or
+/// none, and with `with_parent` its neutral parent after it.
+///
+/// Windows 11 (tools/payloads/hostapps/uilang.win11.txt, winref 20261129-192654-onGnqL)
+/// gives the THREAD list the language and its neutral parent, `en-US|en||` (10 units) or
+/// `0409|0009||` (11), for every flag set that brings languages in; the USER list is the
+/// language alone, `en-US||` / `0409||`. Kernel32's locale.c:7064 checks the thread list's
+/// flags-0 size against it.
 unsafe fn write_ui_language_list(
     flags: DWORD,
     include: bool,
+    with_parent: bool,
     count: PULONG,
     buffer: PWSTR,
     size: PULONG,
@@ -634,12 +646,17 @@ unsafe fn write_ui_language_list(
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
+    let by_name = flags & MUI_LANGUAGE_ID == 0;
+    let lang = GetUserDefaultUILanguage();
     let mut entry = [0 as WCHAR; 32];
-    let len = if include { ui_language_entry(GetUserDefaultUILanguage(), flags & MUI_LANGUAGE_ID == 0, &mut entry) } else { 0 };
-    // "en-US\0\0" with one entry; an empty list is just "\0\0" (Windows' answer for a thread
-    // with no languages of its own).
-    let need = if len == 0 { 2 } else { len + 2 } as ULONG;
-    *count = if len == 0 { 0 } else { 1 };
+    let len = if include { ui_language_entry(lang, by_name, &mut entry) } else { 0 };
+    let parent = lang & 0x3ff; // MAKELANGID(PRIMARYLANGID(lang), SUBLANG_NEUTRAL)
+    let mut pentry = [0 as WCHAR; 32];
+    let plen = if len != 0 && with_parent && parent != lang { ui_language_entry(parent, by_name, &mut pentry) } else { 0 };
+    // "en-US\0en\0\0" with two entries, "en-US\0\0" with one; an empty list is just "\0\0"
+    // (Windows' answer for a thread with no languages of its own).
+    let need = if len == 0 { 2 } else if plen == 0 { len + 2 } else { len + plen + 3 } as ULONG;
+    *count = if len == 0 { 0 } else if plen == 0 { 1 } else { 2 };
     // Only a NULL buffer is a size query. A real buffer with *size == 0 is too small like any
     // other and fails with ERROR_INSUFFICIENT_BUFFER, as on Windows (Wine's test checks it).
     if buffer.is_null() {
@@ -653,6 +670,10 @@ unsafe fn write_ui_language_list(
     }
     core::ptr::copy_nonoverlapping(entry.as_ptr(), buffer, len);
     *buffer.add(len) = 0;
+    if plen != 0 {
+        core::ptr::copy_nonoverlapping(pentry.as_ptr(), buffer.add(len + 1), plen);
+        *buffer.add(len + 1 + plen) = 0;
+    }
     *buffer.add(need as usize - 1) = 0;
     *size = need;
     1
@@ -669,7 +690,7 @@ pub unsafe extern "system" fn GetSystemPreferredUILanguages(
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
-    write_ui_language_list(dwFlags, true, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer)
+    write_ui_language_list(dwFlags, true, false, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer)
 }
 #[no_mangle]
 pub unsafe extern "system" fn GetThreadPreferredUILanguages(
@@ -688,7 +709,7 @@ pub unsafe extern "system" fn GetThreadPreferredUILanguages(
     // languages alone are empty; any fallback merge, or no selector at all, brings in the user's.
     let only_thread = dwFlags & MUI_THREAD_LANGUAGES != 0
         && dwFlags & (MUI_MERGE_SYSTEM_FALLBACK | MUI_MERGE_USER_FALLBACK) == 0;
-    write_ui_language_list(dwFlags, !only_thread, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer)
+    write_ui_language_list(dwFlags, !only_thread, true, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer)
 }
 // GetThreadUILanguage lives in kernel32-rust (client/thread.rs) beside SetThreadUILanguage,
 // which owns the per-thread slot; kernel32_vista.spec forwards this DLL's export there.
@@ -714,7 +735,7 @@ pub unsafe extern "system" fn GetUserPreferredUILanguages(
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
-    write_ui_language_list(dwFlags, true, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer)
+    write_ui_language_list(dwFlags, true, false, pulNumLanguages, pwszLanguagesBuffer, pcchLanguagesBuffer)
 }
 #[no_mangle]
 pub unsafe extern "system" fn SetThreadPreferredUILanguages(

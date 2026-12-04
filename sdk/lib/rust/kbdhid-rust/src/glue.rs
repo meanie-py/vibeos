@@ -44,6 +44,14 @@ pub const STATUS_MORE_PROCESSING_REQUIRED: NTSTATUS = 0xC0000016_u32 as i32;
 pub const KEYBOARD_CAPS_LOCK_ON: u16   = 4;
 pub const KEYBOARD_NUM_LOCK_ON: u16    = 2;
 pub const KEYBOARD_SCROLL_LOCK_ON: u16 = 1;
+pub const KEYBOARD_KANA_LOCK_ON: u16   = 8;
+
+// hidusage.h: the LED page and the four lock LEDs.
+pub const HID_USAGE_PAGE_LED: USAGE = 0x08;
+pub const HID_USAGE_LED_NUM_LOCK: USAGE = 0x01;
+pub const HID_USAGE_LED_CAPS_LOCK: USAGE = 0x02;
+pub const HID_USAGE_LED_SCROLL_LOCK: USAGE = 0x03;
+pub const HID_USAGE_LED_KANA: USAGE = 0x05;
 
 // ============================================================================
 // KEYBOARD_INPUT_DATA.Flags constants (ntddkbd.h)
@@ -189,6 +197,17 @@ extern "system" {
 
     // Listed in CONTRACT for completeness; not called by kbdhid.c directly
     // but declared per contract requirement.
+    pub fn HidP_SetUsages(
+        ReportType: HIDP_REPORT_TYPE,
+        UsagePage: USAGE,
+        LinkCollection: u16,
+        UsageList: PUSAGE,
+        UsageLength: *mut ULONG,
+        PreparsedData: PHIDP_PREPARSED_DATA,
+        Report: *mut i8,
+        ReportLength: ULONG,
+    ) -> NTSTATUS;
+
     pub fn HidP_GetUsages(
         ReportType: HIDP_REPORT_TYPE,
         UsagePage: USAGE,

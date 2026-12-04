@@ -206,6 +206,7 @@
 @ stdcall EditWndProc(long long long long) EditWndProcA
 @ stdcall EmptyClipboard() NtUserEmptyClipboard
 @ stdcall EnableMenuItem(long long long)
+@ stdcall EnableMouseInPointer(long)
 @ stdcall EnableNonClientDpiScaling(ptr)
 @ stdcall EnableScrollBar(long long long)
 @ stdcall EnableWindow(long long)
@@ -256,6 +257,7 @@
 @ stdcall GetAppCompatFlags(long)
 @ stdcall GetAppCompatFlags2(long)
 @ stdcall GetAsyncKeyState(long)
+@ stdcall GetAutoRotationState(ptr)
 @ stdcall GetCapture()
 @ stdcall GetCaretBlinkTime() NtUserGetCaretBlinkTime
 @ stdcall GetCaretPos(ptr) NtUserGetCaretPos
@@ -469,6 +471,7 @@
 @ stdcall IsHungAppWindow(long)
 @ stdcall IsIconic(long)
 @ stdcall IsMenu(long)
+@ stdcall IsMouseInPointerEnabled()
 @ stdcall -stub IsProcess16Bit()
 @ stdcall IsProcessDPIAware()
 @ stdcall IsRectEmpty(ptr)
@@ -864,7 +867,6 @@
 @ stub -version=0xA00+ DwmLockScreenUpdates
 @ stub -version=0xA00+ DwmValidateWindow
 @ stub -version=0xA00+ DwmWindowNotificationsEnabled
-@ stub -version=0xA00+ EnableMouseInPointer
 @ stub -version=0xA00+ EnableOneCoreTransformMode
 @ stub -version=0xA00+ EnableSessionForMMCSS
 @ stub -version=0xA00+ EnableSynchronizedLayout
@@ -873,7 +875,6 @@
 @ stub -version=0xA00+ EnterMoveSizeLoop
 @ stub -version=0xA00+ EvaluateProximityToPolygon
 @ stub -version=0xA00+ FrostCrashedWindow
-@ stub -version=0xA00+ GetAutoRotationState
 @ stub -version=0xA00+ GetCIMSSM
 @ stub -version=0xA00+ GetClipboardAccessToken
 @ stub -version=0xA00+ GetClipboardMetadata
@@ -950,7 +951,6 @@
 @ stub -version=0xA00+ IsImmersiveProcess
 @ stub -version=0xA00+ IsInDesktopWindowBand
 @ stub -version=0xA00+ IsInterceptWindow
-@ stub -version=0xA00+ IsMouseInPointerEnabled
 @ stub -version=0xA00+ IsOneCoreTransformMode
 @ stub -version=0xA00+ IsThreadDesktopComposited
 @ stub -version=0xA00+ IsThreadMessageQueueAttached
