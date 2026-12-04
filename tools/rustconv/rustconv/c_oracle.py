@@ -164,6 +164,17 @@ def inline_sources(text: str) -> dict[str, list[str]]:
 _REG_SUFFIX = {"registry": "_r", "regtypelib": "_t", "winrt": "_w"}
 
 
+_GENEX_TARGET = re.compile(r"(\$<TARGET_(?:OBJECTS|PROPERTY|FILE):)(\w+)")
+
+
+def _defined_targets(text: str) -> set[str]:
+    return {
+        w[0]
+        for cmd in commands(text)
+        if cmd.name in ("add_executable", "add_library") and (w := _words(cmd.args))
+    }
+
+
 def interface_sources(text: str) -> dict[str, list[str]]:
     """`add_library(x INTERFACE)` targets over a Rust archive -> the TUs they were built from.
 
@@ -184,8 +195,18 @@ def interface_sources(text: str) -> dict[str, list[str]]:
     return out
 
 
-def generate(cml: str) -> str:
-    """The `c_oracle.cmake` text for a module's CMakeLists (refuses an unflipped one)."""
+def generate(cml: str, current: str | None = None, foreign: frozenset[str] = frozenset()) -> str:
+    """The `c_oracle.cmake` text for a module's CMakeLists (refuses an unflipped one).
+
+    `current`: the module's CMakeLists as it stands, when `cml` is an older text (a cargo
+    module's pre-cargo CMakeLists). An OBJECT library the oracle links through
+    `$<TARGET_OBJECTS:x>` that `current` no longer defines -- the flip removed it, as
+    shlwapi's C++ flip removed `shlwapi_autocomp` -- is oracled too, from `cml`'s definition;
+    otherwise the oracle names a target that no longer exists and the whole configure fails.
+
+    `foreign`: static libraries OTHER modules oracle (`cicero` has `cicero_c`). An oracled
+    target linking one links its C copy: msctf_c linked `cicero`, whose TUs are all Rust now
+    and export no C++ symbols, and failed on `operator new(.., CicNoThrow const&)`."""
     lists = source_lists(cml)
     inline = inline_sources(cml)
     interface = interface_sources(cml)
@@ -204,16 +225,22 @@ def generate(cml: str) -> str:
                 oracle[words[0]] = f"{words[0]}_c"
     if not oracle:
         raise OracleError(f"no add_executable/add_library uses the flipped list(s) {sorted(lists)}")
+    gone = _defined_targets(cml) - _defined_targets(current) if current is not None else set()
     grew = True
     while grew:  # ... and targets linking one of them
         grew = False
         for cmd in cmds:
-            if cmd.name != "target_link_libraries":
-                continue
             words = _words(cmd.args)
-            if words and words[0] not in oracle and any(w in oracle for w in words[1:]):
-                oracle[words[0]] = f"{words[0]}_c"
-                grew = True
+            if cmd.name == "target_link_libraries":
+                if words and words[0] not in oracle and any(w in oracle for w in words[1:]):
+                    oracle[words[0]] = f"{words[0]}_c"
+                    grew = True
+            elif _target_of(cmd) in oracle:
+                # ... and the removed OBJECT libraries they consume.
+                for m in re.finditer(r"\$<TARGET_OBJECTS:(\w+)>", cmd.args):
+                    if m.group(1) in gone and m.group(1) not in oracle:
+                        oracle[m.group(1)] = f"{m.group(1)}_c"
+                        grew = True
 
     # A list the oracle names that the flip did NOT touch is copied too: the cargo flip
     # deletes `list(APPEND PCH_SKIP_SOURCE .._stubs.c)` along with the sources, so imagehlp_c
@@ -228,11 +255,17 @@ def generate(cml: str) -> str:
     }
     lists = {**lists, **{v: every[v] for v in used}}
 
+    defined = _defined_targets(cml)
+
     def rewrite(word: str) -> str | None:
         if _RUST_WORD.search(word):
             return None
         for v in lists:
             word = word.replace(f"${{{v}}}", f"${{{v}_C_ORACLE}}")
+        # `$<TARGET_OBJECTS:x>` / `$<TARGET_PROPERTY:x,..>` of an oracled target name its _c.
+        word = _GENEX_TARGET.sub(lambda m: m.group(1) + oracle.get(m.group(2), m.group(2)), word)
+        if word in foreign and word not in defined:
+            return f"{word}_c"
         return oracle.get(word, word)
 
     body: list[str] = []
@@ -383,6 +416,35 @@ def all_flipped(cml: str) -> str:
     return reflip(cml, marks)
 
 
+_STATIC_ORACLE = re.compile(r"^add_library\((\w+)_c\s+(?:STATIC|OBJECT)\b", re.M)
+
+
+def foreign_oracles(module_dir: Path) -> frozenset[str]:
+    """Static/OBJECT libraries some module's c_oracle.cmake oracles, by their shipped name
+    (tracked or not yet committed: a new oracle is untracked until its commit)."""
+    probe = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=module_dir, capture_output=True, text=True
+    )
+    if probe.returncode != 0 and "not a git repository" in probe.stderr:
+        return frozenset()  # a module outside any checkout (a test's tmp dir): no siblings
+    files = _git(
+        module_dir,
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--full-name",
+        ":/*c_oracle.cmake",
+    ).split()
+    root = Path(_git(module_dir, "rev-parse", "--show-toplevel").strip())
+    return frozenset(
+        m.group(1)
+        for f in files
+        if (root / f).is_file()
+        for m in _STATIC_ORACLE.finditer((root / f).read_text())
+    )
+
+
 def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> bool:
     """Write (or with check, compare) the module's oracle. True when already current.
 
@@ -395,7 +457,7 @@ def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> b
     unflipped = not source_lists(text) and not inline_sources(text)
     if unflipped and (pre_flip or f"include({ORACLE_FILE})" in cml):
         text = all_flipped(text)
-    want = generate(text)
+    want = generate(text, cml, foreign_oracles(module_dir))
     path = module_dir / ORACLE_FILE
     current = path.is_file() and path.read_text() == want and f"include({ORACLE_FILE})" in cml
     if check or current:

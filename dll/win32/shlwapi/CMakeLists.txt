@@ -23,11 +23,7 @@ list(APPEND SOURCE
     # url.c  # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/url.rs)
     )
 
-add_library(shlwapi_autocomp OBJECT autocomp.cpp)
-target_link_libraries(shlwapi_autocomp PRIVATE atl_classes)
-target_compile_definitions(shlwapi_autocomp PRIVATE $<TARGET_PROPERTY:shlwapi_shims,COMPILE_DEFINITIONS>)
-target_compile_options(shlwapi_autocomp PRIVATE $<TARGET_PROPERTY:shlwapi_shims,COMPILE_OPTIONS>)
-add_dependencies(shlwapi_autocomp psdk)
+# autocomp.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_autocomp-rust/src/shlwapi_autocomp/autocomp_cpp_h.rs)
 
 include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
 
@@ -45,11 +41,14 @@ include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_or
 # assoc.c  # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/assoc.rs)
 # wsprintf.c  # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/wsprintf.rs)
 # shlwapi-rust passes floats by value: i386 user code needs SSE (see oleaut32).
-# Every translation unit is Rust now (shlwapi-rust, `rustconv port`) except policy.cpp, propbag.cpp, querysrc.cpp, utils.cpp,
-# kept C by `port derive --keep-c`; the C stays on disk. The target keeps a stub TU and links the Rust archive.
-# The C still compiled, in an OBJECT library whose compile the cargo link replays.
-# How cmake compiled the target's sources, now on the OBJECT libraries.
-add_library(shlwapi_shims OBJECT policy.cpp querysrc.cpp propbag.cpp utils.cpp rust_cohab_stub.c rust_varargs_shim.c)
+# Every translation unit is Rust now: the .c in shlwapi-rust, the C++ tail (`port cppapp`) in
+# shlwapi_shims-rust and shlwapi_autocomp-rust. The C++ stays on disk, uncompiled:
+# policy.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/policy_cpp_h.rs)
+# querysrc.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/querysrc_cpp_h.rs)
+# propbag.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/propbag_cpp_h.rs)
+# utils.cpp  # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/utils_cpp_h.rs)
+# Only the generated C shims still compile, in an OBJECT library whose compile the cargo link replays.
+add_library(shlwapi_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)
 target_link_libraries(shlwapi_shims PRIVATE uuid wine cpprt libuser32 libgdi32 libadvapi32 libwininet libmsvcrt libkernel32 libntdll)
 target_compile_definitions(shlwapi_shims PRIVATE UNICODE _UNICODE)
 target_include_directories(shlwapi_shims BEFORE PRIVATE
@@ -57,7 +56,7 @@ target_include_directories(shlwapi_shims BEFORE PRIVATE
     ${REACTOS_SOURCE_DIR}/sdk/lib/atl)
 add_cargo_module(shlwapi shlwapi-cargo shlwapi.dll
     KIND win32dll
-    BODY_CRATE shlwapi-rust
+    BODY_CRATES shlwapi-rust shlwapi_shims-rust shlwapi_autocomp-rust
     DESTINATION reactos/system32
     DELAY_IMPORTS
-    EXTRA_DEPENDS shlwapi_shims psdk uuid_sources xdk shlwapi_autocomp)
+    EXTRA_DEPENDS shlwapi_shims psdk uuid_sources xdk)

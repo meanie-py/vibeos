@@ -59,6 +59,8 @@ pub mod ptr_highword_mask;
 pub mod queued_lock_plain_acquire;
 pub mod null_out_param;
 pub mod shallow_sid_array_copy;
+pub mod cpp_vtbl_ahead_of_com;
+pub mod variant_scalar_as_ptr;
 pub mod raw_bitfield;
 pub mod raw_uart_writes;
 pub mod typed_byte_copy;
@@ -307,6 +309,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(queued_lock_plain_acquire::QueuedLockPlainAcquire),
         Box::new(null_out_param::NullOutParam),
         Box::new(shallow_sid_array_copy::ShallowSidArrayCopy),
+        Box::new(cpp_vtbl_ahead_of_com::CppVtblAheadOfCom),
+        Box::new(variant_scalar_as_ptr::VariantScalarAsPtr),
         Box::new(bindgen_padding_index::BindgenPaddingIndex),
         Box::new(raw_uart_writes::RawUartWrites),
         Box::new(fourcc_literals::FourccLiterals),
