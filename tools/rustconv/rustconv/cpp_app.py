@@ -666,6 +666,8 @@ _ATL_RUST_PROVIDED = frozenset(
         "CStringW",
         "CStringA",
         "CString",
+        "CAtlStringW",
+        "CAtlString",
         "CSimpleString",
         "CComPtr",
         "CHeapPtr",

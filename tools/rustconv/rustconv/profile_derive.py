@@ -5160,6 +5160,11 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CSimpleString;\n"
             # atlstr.h's TCHAR `CString` is CStringW in a UNICODE module (acppage's fields).
             "pub use atl_rust::CStringW as CString;\n"
+            # ...and `CAtlStringW` is `CStringT<wchar_t, ..>` -- the same class. cppapp once
+            # aliased it to bindgen's opaque ATL_CStringT (devmgr: 12 E0308/E0599), and
+            # certmgr and mmc_new had hand-patched the same alias in.
+            "pub use atl_rust::CStringW as CAtlStringW;\n"
+            "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
