@@ -780,19 +780,16 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
   link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
-- **The system RNG is not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
-  (OPEN, found 2026-12-04 by research while scoping adns; routed by control-plane).**
-  advapi32-rust `SystemFunction036` (`RtlGenRandom`, `misc/sysfunc.rs`) is the inherited
-  ReactOS body: it seeds `RtlRandom` (a Lehmer LCG) from `QueryPerformanceCounter` XOR a call
-  counter, then emits three bytes per LCG step. bcrypt's `BCryptGenRandom`
-  (`dll/win32/bcrypt/bcrypt_main.c`, the system-preferred-RNG path) just calls
-  `RtlGenRandom`. So every consumer that Windows promises a CSPRNG (CNG, CryptGenRandom,
-  schannel's TLS randoms, and dnsapi's DNS query IDs and source ports from the adns
-  replacement) gets output that is predictable given a coarse timestamp.
-  - Not a regression: it is upstream ReactOS behaviour. Nothing fails, so no test catches it.
-  - Owed: a real CSPRNG behind `RtlGenRandom` and `BCryptGenRandom`, the way Windows does it
-    (ksecdd's `SystemPrng`, seeded from the kernel's entropy pool and RDRAND/RNDR where the
-    CPU has them). dnsapi already asks bcrypt, so it improves with no change on its side.
+- **The system RNG was not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
+  (FIXED 2026-12-04 by conformance, 0cf7675ff68, landed in batch 262 / master
+  b120b850ab8; found the same day by research while scoping adns).** `RtlGenRandom`
+  (advapi32 `SystemFunction036`) was an `RtlRandom` LCG reseeded from QPC, and ksecdd's was a
+  31-bit LCG, so CNG, CryptGenRandom, rand_s, schannel and dnsapi's query IDs and source
+  ports were predictable from one 32-bit seed. Now ksecdd runs a ChaCha20 DRBG with fast key
+  erasure, seeded from RDSEED/RDRAND or arm64 RNDR plus timer jitter, and `RtlGenRandom` asks
+  KsecDD by `IOCTL_KSEC_RANDOM_FILL_BUFFER`, as Windows does, failing rather than falling back.
+  Graded by RFC 8439 known answers on the host (`tools/test_ksec_drbg.py`). Batch 262's gate
+  (`20261204-222234-iUWEw3`) ran smoke:net with dnsapi's resolver drawing from it.
 
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
