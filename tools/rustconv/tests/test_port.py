@@ -2629,3 +2629,30 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert not port._unit_stale(state, tu)
     (tmp_path / tu).write_text("int f(void) { return 2; }\n")
     assert port._unit_stale(state, tu)
+
+
+def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):
+    # wbemprox: `&raw const transmute::<[u8; N], [u16; M]>(*b"..")` in a static initializer
+    # is the address of a temporary (E0745 x53).
+    from rustconv.port import _raw_wide_literal_consts
+
+    f = tmp_path / "b.rs"
+    f.write_text(
+        "static mut T: [t; 1] = [t { name: &raw const ::core::mem::transmute::<\n"
+        "    [u8; 6],\n    [::core::ffi::c_ushort; 3],\n>(\n    *b\"A\\0\\\"\\0\\0\\0\",\n)"
+        " as *const WCHAR }];\n"
+    )
+    assert _raw_wide_literal_consts(f) == 1
+    out = f.read_text()
+    assert "&raw const" not in out
+    assert out.count("const { &unsafe { ::core::mem::transmute::<") == 1
+    assert "} } as *const WCHAR" in out
+
+
+def test_array_size_of_a_sealed_literal_counts_the_array_not_its_pointer(tmp_path):
+    from rustconv.port import _array_size_of_sealed_literal
+
+    f = tmp_path / "c.rs"
+    f.write_text("let n = ARRAY_SIZE!(RUSTCONV_WSTR_9CF50532822D.as_ptr()) as usize;\n")
+    assert _array_size_of_sealed_literal(f) == 1
+    assert f.read_text() == "let n = ARRAY_SIZE!(RUSTCONV_WSTR_9CF50532822D) as usize;\n"

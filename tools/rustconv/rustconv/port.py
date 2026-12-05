@@ -5303,6 +5303,44 @@ def _con_stream_values(path: Path) -> int:
     return n
 
 
+_RAW_WIDE_LITERAL = re.compile(
+    r"&raw\s+const\s+(?P<e>::core::mem::transmute::<\s*\[u8;\s*\d+\],\s*"
+    r'\[[\w:]+;\s*\d+\],?\s*>\(\s*\*b"(?:[^"\\]|\\.)*",?\s*\))'
+)
+
+
+def _raw_wide_literal_consts(path: Path) -> int:
+    """`&raw const transmute::<[u8; N], [u16; M]>(*b"..")` -> `const { &unsafe { transmute::<..>(..) } }`.
+
+    c2rust spells a wide string literal as the transmute of a byte string, and takes its
+    address with `&raw const`. That address is of a TEMPORARY (E0745): wbemprox's 53 class
+    names in its `static mut` table initializers. A reference in a const block's final value
+    is promoted to 'static, the transmute of a literal is const, and `&[u16; M]` casts to
+    `*const u16` as before. Only the literal shape is matched, so nothing non-const moves."""
+    text = path.read_text()
+    new, n = _RAW_WIDE_LITERAL.subn(lambda m: f"const {{ &unsafe {{ {m['e']} }} }}", text)
+    if n:
+        path.write_text(new)
+    return n
+
+
+_ARRAY_SIZE_OF_SEALED_PTR = re.compile(r"ARRAY_SIZE!\((RUSTCONV_(?:C2R_)?WSTR_[0-9A-F]+)\.as_ptr\(\)\)")
+
+
+def _array_size_of_sealed_literal(path: Path) -> int:
+    """`ARRAY_SIZE!(RUSTCONV_WSTR_X.as_ptr())` -> `ARRAY_SIZE!(RUSTCONV_WSTR_X)`.
+
+    C's `ARRAY_SIZE(L"__CLASS")` counts the literal's elements, NUL included. The sealed
+    literal is a `[u16; N]` static and every other use of it is a pointer, so the `.as_ptr()`
+    the integrator adds landed inside the macro too, which has no `.len()` on a raw pointer
+    (wbemprox's build_signature_table_name, E0599 x5). The array itself is the C's operand."""
+    text = path.read_text()
+    new, n = _ARRAY_SIZE_OF_SEALED_PTR.subn(r"ARRAY_SIZE!(\1)", text)
+    if n:
+        path.write_text(new)
+    return n
+
+
 def _c2rust_prelude_fields(path: Path) -> int:
     """`.Option_0` -> `.Option`: c2rust renames a C member that collides with a Rust prelude
     name, bindgen keeps it. regedit's IO_RESOURCE_DESCRIPTOR reads came back as
@@ -5789,6 +5827,14 @@ def stage_integrate(stem: str) -> None:
         if cs:
             changed += 1
             print(f"integrate: {path.stem}: {cs} conutils stream address-of(s) -> the stream")
+        az = _array_size_of_sealed_literal(path)
+        if az:
+            changed += 1
+            print(f"integrate: {path.stem}: {az} ARRAY_SIZE of a sealed wide literal's pointer")
+        wl = _raw_wide_literal_consts(path)
+        if wl:
+            changed += 1
+            print(f"integrate: {path.stem}: {wl} c2rust wide literal address(es) -> const block")
         pf = _c2rust_prelude_fields(path)
         if pf:
             changed += 1
