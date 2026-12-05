@@ -2217,6 +2217,10 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
     (tmp_path / "drivers/h").mkdir(parents=True)
+    # a.cpp IS translated (a flip runs only after stage_flip proved its .rs exists); without
+    # the file a C port's .cpp reads as the C++ lane's and stays compiled (_cxx_lane_tus).
+    (tmp_path / "r").mkdir()
+    (tmp_path / "r/a.rs").write_text("")
     state = {
         "stem": "h",
         "crate": "h-rust",
