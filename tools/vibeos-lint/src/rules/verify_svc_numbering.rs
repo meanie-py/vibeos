@@ -55,6 +55,19 @@ impl Rule for VerifySvcNumbering {
         if !generated.exists() || dlls.iter().any(|p| !p.exists()) {
             return Ok(Vec::new()); // original prints its SKIP only to stderr
         }
+        // The DLLs' syscall stubs are generated from this list. A DLL built before the list
+        // last changed numbers its stubs for another tree: refuse to judge it, loudly.
+        let inputs = ["win32ss/w32ksvc32.h".to_owned()];
+        if let Some(dll) = dlls
+            .iter()
+            .find(|d| crate::freshness::newer_than(root, &inputs, d).is_some())
+        {
+            let what = crate::freshness::newer_than(root, &inputs, dll).unwrap_or_default();
+            return Ok(vec![format!(
+                "build-i386: cannot judge: {} is older than {what} (win32ss/w32ksvc32.h), so its syscall numbers come from a different tree. fix: ./vibeos-cli build --arch i386",
+                dll.strip_prefix(root).unwrap_or(dll).display()
+            )]);
+        }
         let objdump = root.join(".build-tools/llvm-mingw/bin/llvm-objdump");
         if !objdump.exists() {
             return Ok(Vec::new());

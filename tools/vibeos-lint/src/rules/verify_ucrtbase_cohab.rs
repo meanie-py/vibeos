@@ -384,8 +384,8 @@ fn cell_own_objects(root: &Path, build: &Path) -> Vec<PathBuf> {
             if !is_native_d {
                 continue;
             }
-            let names_stubs = std::fs::read_to_string(&dep)
-                .is_ok_and(|t| t.contains("/spec-gen/module_stubs.c"));
+            let names_stubs =
+                std::fs::read_to_string(&dep).is_ok_and(|t| t.contains("/spec-gen/module_stubs.c"));
             let obj = dep.with_extension("o");
             if names_stubs && obj.is_file() {
                 found.push(obj);
@@ -406,55 +406,11 @@ fn archive_crates(files: &BTreeMap<PathBuf, &SourceFile>) -> Vec<String> {
     dep_closure(ROOT_CRATE, &manifests)
 }
 fn source_changed_at(root: &Path, files: &BTreeMap<PathBuf, &SourceFile>) -> Option<(f64, String)> {
-    let crates = archive_crates(files);
-    let mut args = vec!["log", "-1", "--format=%ct", "--"];
-    let owned = crates
+    let owned = archive_crates(files)
         .iter()
         .map(|c| format!("sdk/lib/rust/{c}"))
         .collect::<Vec<_>>();
-    args.extend(owned.iter().map(String::as_str));
-    let committed = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(args)
-        .output()
-        .ok()?;
-    let mut status = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .arg("status")
-        .arg("--porcelain")
-        .arg("--")
-        .args(&owned)
-        .output()
-        .ok()?;
-    if !committed.status.success() || !status.status.success() {
-        return None;
-    }
-    let mut best = String::from_utf8_lossy(&committed.stdout)
-        .trim()
-        .parse::<f64>()
-        .unwrap_or(0.0);
-    let mut what = if best > 0.0 {
-        "the last commit touching them".to_owned()
-    } else {
-        String::new()
-    };
-    for line in String::from_utf8_lossy(&status.stdout).lines() {
-        let rel = line.get(3..).unwrap_or("").trim().trim_matches('"');
-        if let Ok(meta) = std::fs::metadata(root.join(rel)) {
-            if let Ok(modified) = meta.modified() {
-                if let Ok(t) = modified.duration_since(std::time::UNIX_EPOCH) {
-                    let t = t.as_secs_f64();
-                    if t > best {
-                        best = t;
-                        what = rel.to_owned();
-                    }
-                }
-            }
-        }
-    }
-    (best > 0.0).then_some((best, what))
+    crate::freshness::content_changed_at(root, &owned)
 }
 fn stale_against(
     root: &Path,
@@ -648,7 +604,11 @@ fn check_archive(
         let Some(archive) = archive_path(root, &build) else {
             continue;
         };
-        if stale_against(root, files, &archive).is_some() {
+        if let Some(what) = stale_against(root, files, &archive) {
+            // A verdict about an archive older than its sources is a verdict about another
+            // tree: refuse it loudly instead of skipping (a silent skip is a green nobody
+            // earned) or judging (a false finding that sends someone hunting a phantom).
+            findings.push(format!("build-{arch}: cannot judge: libcrt_shared_cargo.a is older than {what}, so it was built from a different tree. fix: ./vibeos-cli build --arch {arch}"));
             continue;
         }
         let live = graph_objects(&build);
@@ -977,6 +937,97 @@ mod tests {
             .iter()
             .map(|(p, f)| (p.clone(), f))
             .collect()
+    }
+
+    #[test]
+    fn a_merge_that_brings_an_older_commit_still_makes_the_archive_stale() {
+        // Batch 270: the archive was built at 05:23, a merge at 05:48 brought c99math.rs from
+        // a commit dated 00:08, and the plain `log -1` time (00:08) passed the archive as fresh.
+        let t = std::env::temp_dir().join(format!("ucrt-cohab-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        let root = t.as_path();
+        let git = |args: &[&str], date: &str| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .env("GIT_AUTHOR_DATE", date)
+                .env("GIT_COMMITTER_DATE", date)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let src = root.join("sdk/lib/rust/crt-shared-cargo/src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("../Cargo.toml"),
+            "[package]\nname=\"crt-shared-cargo\"\n",
+        )
+        .unwrap();
+        std::fs::write(src.join("lib.rs"), "// v1\n").unwrap();
+        git(&["init", "-q", "-b", "main"], "2026-12-05T00:00:00");
+        git(&["add", "."], "2026-12-05T00:00:00");
+        git(&["commit", "-qm", "base"], "2026-12-05T00:00:00");
+        git(&["switch", "-qc", "lane"], "2026-12-05T00:00:00");
+        std::fs::write(src.join("lib.rs"), "// v2: _scalbf on arm64\n").unwrap();
+        git(&["commit", "-qam", "lane change"], "2026-12-05T00:08:00");
+        git(&["switch", "-q", "main"], "2026-12-05T00:08:00");
+        let other = root.join("other.txt");
+        std::fs::write(&other, "x").unwrap();
+        git(&["add", "other.txt"], "2026-12-05T01:00:00");
+        git(&["commit", "-qm", "unrelated"], "2026-12-05T01:00:00");
+        // The archive is built here (05:23), BEFORE the lane is merged in.
+        let archive = root.join("libcrt_shared_cargo.a");
+        let f = std::fs::File::create(&archive).unwrap();
+        let built = chrono_like("2026-12-05T05:23:00");
+        f.set_modified(built).unwrap();
+        git(
+            &["merge", "-q", "--no-ff", "-m", "merge lane", "lane"],
+            "2026-12-05T05:48:00",
+        );
+        let fs = files(&[
+            (
+                "sdk/lib/rust/crt-shared-cargo/Cargo.toml",
+                "[package]\nname=\"crt-shared-cargo\"\n",
+            ),
+            (
+                "sdk/lib/rust/crt-shared-cargo/src/lib.rs",
+                "// v2: _scalbf on arm64\n",
+            ),
+        ]);
+        assert!(
+            stale_against(root, &fs, &archive).is_some(),
+            "the merge postdates the archive"
+        );
+        // Built after the merge, the same archive is current.
+        let f = std::fs::File::options().write(true).open(&archive).unwrap();
+        f.set_modified(chrono_like("2026-12-05T06:00:00")).unwrap();
+        assert_eq!(stale_against(root, &fs, &archive), None);
+        let _ = std::fs::remove_dir_all(&t);
+    }
+
+    /// A local-time ISO stamp as a SystemTime, the way git reads GIT_COMMITTER_DATE.
+    fn chrono_like(iso: &str) -> std::time::SystemTime {
+        let out = Command::new("date")
+            .args(["-d", iso, "+%s"])
+            .output()
+            .unwrap();
+        let secs: u64 = String::from_utf8(out.stdout)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs)
     }
 
     #[test]
