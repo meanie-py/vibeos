@@ -2528,6 +2528,34 @@ def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(t
     assert "pub struct VowelComponents" not in text and "pub type Keep = u32;" in text
 
 
+def test_flip_leaves_an_untranslated_cpp_tu_of_a_c_port_compiled(tmp_path, monkeypatch):
+    # comdlg32: nine .c TUs are Rust, autocomp.cpp is the C++ lane's and stays in the shims.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    mod = tmp_path / "dll" / "comdlg32"
+    mod.mkdir(parents=True)
+    state = {
+        "stem": "comdlg32",
+        "target": "comdlg32",
+        "crate": "comdlg32-rust",
+        "module_dir": "dll/comdlg32",
+        "tus": ["dll/comdlg32/autocomp.cpp", "dll/comdlg32/cdlg32.c"],
+    }
+    monkeypatch.setattr(
+        port, "_flip_output", lambda st, tu: tmp_path / "rs" / (Path(tu).stem + ".rs")
+    )
+    (tmp_path / "rs").mkdir()
+    (tmp_path / "rs" / "cdlg32.rs").write_text("")
+    assert port._cxx_lane_tus(state) == ["dll/comdlg32/autocomp.cpp"]
+    out = port._comment_out_tus(
+        "add_library(comdlg32_shims OBJECT autocomp.cpp cdlg32.c)\n", state, "comdlg32_shims"
+    )
+    assert "    autocomp.cpp" in out and "# cdlg32.c  # replaced by Rust" in out
+    # A C TU with no Rust is never kept, and a cppapp port owns its .cpp TUs.
+    assert port._cxx_lane_tus({**state, "cppapp": True}) == []
+    (tmp_path / "rs" / "cdlg32.rs").unlink()
+    assert port._cxx_lane_tus(state) == ["dll/comdlg32/autocomp.cpp"]
+
+
 def test_dprint1_goes_back_to_the_c_macro(tmp_path, monkeypatch):
     """crypt32's CertOpenStore TRACE came back as DPRINT1!, which always prints."""
     c = tmp_path / "store.c"

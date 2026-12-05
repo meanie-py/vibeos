@@ -1,0 +1,29 @@
+# Wine's comdlg32 (common dialogs) conformance suite, run by the apitest sweep runner.
+#
+# comdlg32's 9 C TUs are Rust (comdlg32-rust, 2026-12-04; autocomp.cpp stays C++); smoke never
+# opens a file, font, colour, print or find dialog. Wine's own suite is the oracle.
+# Before/after: payload `comdlg32winetestc` runs this same list against the pre-flip C; diff
+# the [APITEST:...] lines of the two runs. The list is olewinetest's gen_suites.py pointed at
+# comdlg32 (build.sh); see olewinetest/payload.yaml for why children start on C:.
+name: comdlg32winetest
+description: Wine comdlg32 conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests comdlg32 && bash tools/payloads/comdlg32winetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/comdlg32winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/comdlg32winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/comdlg32winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/comdlg32/comdlg32_winetest.exe
+    dest: bin/comdlg32_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

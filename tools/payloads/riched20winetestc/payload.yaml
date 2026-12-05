@@ -1,0 +1,28 @@
+# riched20's runtime oracle: Wine's riched20 suite (riched20winetest's list) against the
+# pre-flip C. build.sh builds riched20_c.dll (`python -m rustconv.c_oracle dll/win32/riched20`)
+# and a copy of the test exe whose "riched20" strings read "riched2c" (same length; see
+# rename_module_refs.py). Diff the [APITEST:...] lines of the two runs.
+name: riched20winetestc
+description: Wine riched20 conformance suite against riched20's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate riched20winetest's list first (its build.sh); bash tools/payloads/riched20winetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/riched20winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/riched20winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/riched20winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/riched20winetestc/riched20_winetest_c-{arch}.exe
+    dest: bin/riched20_winetest.exe
+  - src: tools/payloads/riched20winetestc/riched20_c-{arch}.dll
+    dest: bin/riched2c.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
