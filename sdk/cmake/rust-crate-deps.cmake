@@ -178,7 +178,8 @@ function(guid_data_library name)
 endfunction()
 
 # guid_c_reference(<target>): build the EXCLUDE_FROM_ALL C reference <target> in every build
-# (it stays undeclared as shipping C), for the guid_libs_fresh lint.
+# (it stays undeclared as shipping C), for the guid_libs_fresh lint. `livecd` depends on
+# guid_c_references (boot/boot_images.cmake): vibeos-cli builds livecd, not ALL.
 function(guid_c_reference target)
     if(NOT TARGET guid_c_references)
         add_custom_target(guid_c_references ALL)
