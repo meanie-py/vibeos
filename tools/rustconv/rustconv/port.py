@@ -1561,7 +1561,7 @@ def _cppapp_assemble_all(state: dict) -> list[str]:
         if not out.is_file():
             continue
         text = out.read_text()
-        new = cpp_app.assemble(text, app)
+        new = cpp_app.system_statics(cpp_app.assemble(text, app), app)
         new = cpp_app.unthis_globals(cpp_app.drop_generated_statics(new, generated), app)
         new = cpp_app.static_paths(cpp_app.qualify_static_calls(new, app), app)
         new = cpp_app.drop_global_qualifier(new)

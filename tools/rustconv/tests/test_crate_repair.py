@@ -4081,3 +4081,102 @@ def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
     ]
     # Not an lpVtbl store: a mutable borrow of an immutable static stays a loud E0596.
     assert _const_vtbl_addr_rule(diag(other), lambda f: other, ctx) == ([], [], False)
+
+
+def test_a_cfg_gated_copy_is_vouched_for_only_by_the_targets_that_compile_it():
+    """abi_enforce's x86 stdcall / non-x86 C twin: each copy errors on its own arches only,
+    and the other arches' silence is absence, not "already compiles" (ucx01000's rhub.cpp)."""
+    from rustconv.crate_repair import compiled_on
+
+    src = (
+        b'#[cfg(target_arch = "x86")]\n'
+        b'unsafe extern "stdcall" fn F(s: *mut S) {\n'
+        b"    match (*s).b {\n"
+        b"        X => {}\n"
+        b"    }\n"
+        b"}\n"
+        b'#[cfg(not(target_arch = "x86"))]\n'
+        b'unsafe extern "C" fn F(s: *mut S) {\n'
+        b"    match (*s).b {\n"
+        b"        X => {}\n"
+        b"    }\n"
+        b"}\n"
+        b"fn G() { let y = 1; }\n"
+    )
+    all3 = ("amd64", "arm64", "i386")
+    first = src.index(b"(*s).b")
+    second = src.index(b"(*s).b", first + 1)
+    assert compiled_on(src, first, all3) == {"i386"}
+    assert compiled_on(src, second, all3) == {"amd64", "arm64"}
+    assert compiled_on(src, src.index(b"let y"), all3) == set(all3)
+
+
+def test_a_const_guid_passed_by_address_borrows_it_shared():
+    """ucx01000: `WDF_QUERY_INTERFACE_CONFIG_INIT(.., core::ptr::addr_of_mut!(GUID_X), ..)`."""
+    from rustconv.crate_repair import _const_vtbl_addr_rule, _Ctx
+
+    def site(name: str) -> tuple[bytes, dict]:
+        text = f"    f(a, core::ptr::addr_of_mut!({name}), b);\n".encode()
+        lo = text.index(b"core::ptr")
+        hi = text.index(b"), b") + 1
+        return text, {
+            "code": {"code": "E0596"},
+            "message": f"cannot borrow immutable static item `{name}` as mutable",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": hi,
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+
+    ctx = _Ctx(target="i386", width=32)
+    for name in ("GUID_UCXHUB_PARENT_INTERFACE", "USB_BUS_INTERFACE_USBDI_GUID"):
+        src, d = site(name)
+        edits, _, handled = _const_vtbl_addr_rule(d, lambda f, src=src: src, ctx)
+        assert handled and [e.replacement for e in edits] == [f"core::ptr::addr_of!({name}) as _"]
+    # Any other immutable static stays a loud E0596.
+    src, d = site("g_Table")
+    assert _const_vtbl_addr_rule(d, lambda f: src, ctx) == ([], [], False)
+
+
+def test_a_function_cast_to_an_option_slot_is_wrapped_in_some():
+    """ucx01000: `Attrs.EvtDestroyCallback = UcxController::EvtDestroy as Option<..>;`."""
+    from rustconv.crate_repair import _some_fn_item_rule, _Ctx
+
+    src = (
+        b"    a.EvtDestroyCallback = UcxController::EvtDestroy as "
+        b'Option<unsafe extern "system" fn(*mut c_void)>;\n'
+    )
+    lo = src.index(b"UcxController")
+    hi = src.index(b";")
+    d = {
+        "code": {"code": "E0605"},
+        "message": "non-primitive cast: `unsafe fn(*mut c_void) {hostctl_cpp_h::<impl "
+        'cpp_classes::UcxController>::EvtDestroy}` as `Option<unsafe extern "system" '
+        "fn(*mut c_void)>`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": hi,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    ctx = _Ctx(target="i386", width=32)
+    edits, _, handled = _some_fn_item_rule(d, lambda f: src, ctx)
+    assert handled and [e.replacement for e in edits] == ["Some(UcxController::EvtDestroy)"]
+    inferred = b"    a.EvtDestroyCallback = UcxController::EvtDestroy as _;\n"
+    d["spans"][0]["byte_end"] = inferred.index(b";")
+    edits, _, handled = _some_fn_item_rule(d, lambda f: inferred, ctx)
+    assert handled and [e.replacement for e in edits] == ["Some(UcxController::EvtDestroy)"]
+    # A pointer cast to an Option<fn> is not a fn item: left to a human.
+    d["message"] = 'non-primitive cast: `*mut c_void` as `Option<unsafe extern "system" fn()>`'
+    assert _some_fn_item_rule(d, lambda f: src, ctx) == ([], [], False)

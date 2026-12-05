@@ -4702,7 +4702,12 @@ def _const_vtbl_addr_rule(
         rf"(?:(?:core::)?ptr::)?addr_of_mut!\(\s*{name}\s*\)|&raw\s+mut\s+{name}", text.strip()
     )
     before = data[max(0, lo - 200) : lo].decode("utf-8", "replace")
-    if form is None or not re.search(r"\blpVtbl\s*(?:=|:)\s*$", before):
+    # Also a GUID by its SDK name: C's `const GUID` passed by address to an API that only
+    # reads it -- `WDF_QUERY_INTERFACE_CONFIG_INIT(&Config, NULL, &GUID_X, ..)`,
+    # `WdfDeviceCreateDeviceInterface(Device, &GUID_DEVINTERFACE_USB_HUB, NULL)`; ucx01000 had
+    # nine. No C writes through a GUID constant.
+    guid = re.fullmatch(r"(?:GUID|IID|CLSID|FMTID|DEVPROPGUID)_\w+|\w+_GUID", m.group(1))
+    if form is None or not (re.search(r"\blpVtbl\s*(?:=|:)\s*$", before) or guid):
         return [], [], False
     if _in_macro_definition(_mask_lexical(data), lo):
         return [], [], False
@@ -4713,7 +4718,9 @@ def _const_vtbl_addr_rule(
         lo,
         hi,
         f"core::ptr::addr_of!({m.group(1)}) as _",
-        "a C `static const` vtable stored into lpVtbl; nothing writes through it",
+        "a C `const GUID` passed by address; nothing writes through it"
+        if guid
+        else "a C `static const` vtable stored into lpVtbl; nothing writes through it",
         site,
         ctx,
     )
@@ -6419,6 +6426,8 @@ def _some_fn_item_rule(
     """A function passed where bindgen types the slot `Option<fn>`: C's implicit conversion of
     a function to its pointer, which is `Some(f)`. rustc's own two-part suggestion, taken only
     when the found side is a fn ITEM (setuplib: nine EnumerateBootStoreEntries callbacks)."""
+    if (diagnostic.get("code") or {}).get("code") == "E0605":
+        return _some_fn_item_cast(diagnostic, load, ctx)
     if (diagnostic.get("code") or {}).get("code") != "E0308":
         return [], [], False
     if "found fn item" not in json.dumps(diagnostic):
@@ -6459,6 +6468,43 @@ def _some_fn_item_rule(
             )
         )
     return edits, [], bool(edits)
+
+
+def _some_fn_item_cast(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """The same conversion written as a CAST: `UcxController::EvtDestroy as Option<unsafe
+    extern "system" fn(..)>` (E0605, non-primitive cast) is `Some(UcxController::EvtDestroy)`.
+    Only a bare path cast straight to `Option<..fn..>`; if the ABIs still differ, the E0308 that
+    follows is fn_definition_abi's (ucx01000: four WDF/KSTART callbacks)."""
+    msg = str(diagnostic.get("message") or "")
+    if not re.search(r"non-primitive cast: `[^`]*\bfn\([^`]*\{[^`]+\}` as `Option<", msg):
+        return [], [], False
+    span = next((x for x in diagnostic.get("spans") or [] if x.get("is_primary")), None)
+    if span is None or span.get("expansion"):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    lo, hi = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    text = data[lo:hi].decode("utf-8", "replace")
+    # `as _` too: the message has already proven the inferred target is the Option.
+    m = re.fullmatch(r"\s*([A-Za-z_][\w:]*)\s+as\s+(?:Option<.*>|_)\s*", text, re.S)
+    if m is None or _in_macro_definition(_mask_lexical(data), lo):
+        return [], [], False
+    edit = _simple_edit(
+        RULE_SOME_FN_ITEM,
+        file_name,
+        data,
+        lo,
+        hi,
+        f"Some({m.group(1)})",
+        "rustc E0605: a function cast to an Option<fn> slot; C's implicit &f is Some(f)",
+        span,
+        ctx,
+    )
+    return [edit], [], True
 
 
 _C_LITERAL_PTR = re.compile(r"(?:RUSTCONV_WSTR_\w+|b\"(?:[^\"\\]|\\.)*\")\.as_ptr\(\)")
@@ -7164,10 +7210,44 @@ def propose_flex_array_edits(
 # --- cross-target agreement -------------------------------------------------------------------
 
 
+_ARCH_OF_TARGET = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+_RE_ITEM_CFG_ARCH = re.compile(r'^#\[cfg\(\s*(not\(\s*)?target_arch\s*=\s*"(\w+)"\s*\)?\s*\)\]\s*$')
+
+
+def compiled_on(data: bytes, offset: int, analysed: Sequence[str]) -> set[str]:
+    """The analysed targets that compile the top-level item holding `offset`.
+
+    abi_enforce renders an internal `NTAPI` helper as a `#[cfg(target_arch = "x86")]` stdcall
+    copy and a `#[cfg(not(..))]` C copy of the same body. A target that compiles the OTHER copy
+    reports nothing at this one -- not because the site compiles there, but because it does not
+    exist there -- and counting that silence as a veto withheld every width-sensitive edit in
+    both copies (ucx01000: 90 such pairs, every `match (*Setup).bRequest` arm red forever).
+    Only a whole-item `cfg(target_arch)` / `cfg(not(target_arch))` is read; anything else
+    means every analysed target compiles it."""
+    text = data[:offset].decode("utf-8", "replace")
+    lines = text.split("\n")
+    i = len(lines) - 1
+    while i >= 0 and not (lines[i][:1].strip() and not lines[i].startswith(("}", "#", "//"))):
+        i -= 1
+    every = set(analysed)
+    if i < 0:
+        return every
+    j = i - 1
+    while j >= 0 and lines[j].startswith("#["):
+        m = _RE_ITEM_CFG_ARCH.match(lines[j].strip())
+        if m:
+            arch = m.group(2)
+            hit = {t for t in analysed if _ARCH_OF_TARGET.get(t) == arch}
+            return (every - hit) if m.group(1) else hit
+        j -= 1
+    return every
+
+
 def merge_plans(
     plans: Mapping[str, RepairPlan],
     *,
     allow_single_target_width: bool = False,
+    load: FileReader | None = None,
 ) -> MergedPlan:
     """Keep only edits every proposing target agrees on; withhold width-unproven ones.
 
@@ -7217,7 +7297,16 @@ def merge_plans(
         # Sensitivity is a property of the SITE, not of whichever plan happened to be first:
         # `as u32` is pointer-width on i386 and fixed on amd64, so one flag is enough to gate.
         sensitive = any(edit.requires_target_agreement for edit in group)
-        if sensitive and (len(targets) < 2 or set(targets) != set(analysed)):
+        # Only the targets that COMPILE the site can vouch for it or veto it.
+        site_targets = set(analysed)
+        if sensitive and load is not None:
+            data = load(proto.file_name)
+            if data is not None:
+                site_targets = compiled_on(data, proto.byte_start, analysed) or site_targets
+        # Two agreeing targets prove a width; a site that only ONE target compiles at all
+        # (an x86-only copy) is proven by that one.
+        need = 2 if site_targets == set(analysed) else min(2, len(site_targets))
+        if sensitive and (len(targets) < need or set(targets) != site_targets):
             if not allow_single_target_width:
                 withheld.append(
                     Withheld(
@@ -7228,10 +7317,10 @@ def merge_plans(
                         f"`{proto.replacement}` bakes a pointer-width type proven only on "
                         f"{','.join(targets) or 'no target'} (analysed: {','.join(analysed)}). "
                         + (
-                            f"{','.join(sorted(set(analysed) - set(targets)))} reported nothing "
+                            f"{','.join(sorted(site_targets - set(targets)))} reported nothing "
                             "here, which means the site already compiles there — applying this "
                             "would BREAK it. Hand-write the callee's declared type name."
-                            if set(targets) < set(analysed)
+                            if set(targets) < site_targets
                             else "Re-run with the other targets, or hand-write the semantic alias."
                         ),
                     )
@@ -8420,7 +8509,9 @@ def repair_crate(
             )
             for target, run in runs.items()
         }
-        merged = merge_plans(plans, allow_single_target_width=allow_single_target_width)
+        merged = merge_plans(
+            plans, allow_single_target_width=allow_single_target_width, load=reader
+        )
         candidates = list(merged.edits)
         current.withheld.extend(merged.withheld)
         current.skipped.extend(merged.skipped)
