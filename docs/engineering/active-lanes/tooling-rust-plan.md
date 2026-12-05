@@ -415,7 +415,19 @@ reserved `vibeos-cli: exit=N` last line.
     `--payload nosuchpayload` PAYLOAD_NOT_IN_MEDIA (`195717-vOnMGO` / `195721-O2KLef`);
   - `--fail-on EXPLORER` passed on both: the success marker is itself an `[EXPLORER]` line
     and wins the race. Not a red; kept as one more green.
-  `boot` shares the controller and is hosted, but not routed until it has its own run.
+- `boot` is routed with it (2026-12-04, same `VIBEOS_SMOKE_DOOR` fallback). Its own parity,
+  same tree and media, same comparison (summary.json minus timings/paths/run ids):
+  - green to `--until '[SMSS] _main entered'` (a literal, not a regex): amd64
+    `20261204-214626-i5DFvJ` / `214715-9RJZPg`, arm64 `214915-DDiQ8F` / `215013-ibOL4H`,
+    IDENTICAL; `--json` arm64 `215107-5anQP4` / `215140-APlht1`, stdout byte-identical too;
+  - red, `--fail-on 'SMSS\] _main entered'` before the explorer marker: amd64
+    `213148-y9L7w9` / `213228-Bghlct`, arm64 `213245-V5LwKQ` / `213312-BmGLNJ`, FAIL
+    FAIL_MARKER, IDENTICAL;
+  - HANG_TIMEOUT (an `--until` that never matches, the regex-escaped needle by mistake):
+    amd64 `211217-ZRYDzR` / `211842-lEcmRA` and `213337-N97i2N` / `213948-AMRocw`, arm64
+    `212512-GS9p63` / `212839-IZmfT6`. Same rc, verdict, classification and stages; the
+    salient differs only in what was live at the deadline (serial tail's hdc handles,
+    the sampled hang PC, seconds silent), which no two runs of one door share either.
 - Next: `build`, which claims its budget inside the command (deferred admission).
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact

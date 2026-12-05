@@ -42,9 +42,9 @@ pub const NATIVE: &[&str] = &[
     "fex-cache",
     // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
     "gate",
-    // VIBEOS_SMOKE_DOOR=python sends it back to the Python door. `boot` shares the
-    // controller but has not had its parity run, so it is not routed yet.
+    // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
     "smoke",
+    "boot",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",
