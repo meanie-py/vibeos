@@ -1,0 +1,3 @@
+# crtgrade: the CRT conformance suites (see payload.yaml).
+msvcrt_apitest.exe
+ucrtbase_apitest.exe

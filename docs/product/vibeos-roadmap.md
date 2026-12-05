@@ -667,32 +667,44 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   rtl-difftest grades the converters and size walks on real 932 tables; `dbcs932` PASSes
   (amd64 `20261204-170837-dPW8ME`: `表.TXT`, `テスト~1.TXT`, both open by short name).
 
-- **gdi32 winetest `font`, wine_vdmx: `tmHeight` is 0 where 39 is expected, every run, and
-  not FreeType's doing (OPEN, CRT lane; re-graded 2026-12-04).** `font.c:3917` loads the test's
-  own VDMX font and checks `NEWTEXTMETRIC.tmHeight` (`:3920`, `tmAveCharWidth`, fails with it).
-  - **Deterministic, not an uninitialized read.** That was the first reading and it was wrong. On
-    one unchanged tree the value is 0 in all six runs (`~/vibeos-rust-staging/ft-baseline/before2/run-<arch>-{A,B}`,
-    i386/amd64/arm64, 7c5f8889098). The 116 seen in earlier runs (`before.try1`, `before.try2`) came from
-    PRIOR FONT STATE: in those runs five gdi32_apitest subtests, AddFontResourceEx among them,
-    crashed before gdi32_winetest ran, so the font table it saw was different. 116 is as wrong
-    as 0.
-  - **Not FreeType's input either.** Still 0 on all six runs after the 2.14.3 bump
-    (`ft-baseline/after/run-<arch>-{A,B}`, d82b724a354), whose shipped ftfd.dll was checked to
-    carry 2.14.3 code. A value the library bump cannot move is computed on our side.
-  - **Next:** find what fills `tmHeight` on the EnumFonts -> NEWTEXTMETRIC path in win32k-rust
-    `freetype.rs` (the VDMX/yMax ascent+descent path), and diff it against the C it came from.
+- **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
+  lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
+  `RemoveFontResourceEx` could not remove any file-backed font, so wine_vdmx (added `FR_PRIVATE`
+  by `test_vdmx`) was still enumerated in `test_GetTextMetrics` with no size ever set on its
+  face. Four defects on the removal path, all in the C too, each hiding the next: wrong list
+  for `FR_PRIVATE`, full path compared against a bare title, a self-deadlock on the
+  non-recursive FreeType lock once a match happened, and a use-after-free in
+  `FontLookUp_Cleanup`. Graded by fontgrade amd64 (`ft-baseline/vdmxfix3-amd64`): every
+  `RemoveFontResourceEx() failed` assertion gone, plus wine_vdmx and EnglishFamilyName
+  3917/3920. The earlier 116-vs-0 readings were prior font state from those leaked fonts.
+- **gdi32 winetest `font`, VDMX table not honoured (OPEN, unowned; 2026-12-05).** With
+  wine_vdmx now loading cleanly, `font.c:1934-1937` still fail ~20 times per run
+  (`wine_vdmx(15): tm.tmHeight 15 != 13`, ascent/descent/internal leading): heights for
+  positive `lfHeight` are computed from the OS/2 metrics, never from the font's VDMX table.
+  Pre-existing on 2.10.4 and 2.14.3 alike, so it is ours (win32k-rust `freetype.rs`,
+  `IntRequestFontSize`), not FreeType's.
+- **arm64 CRT: the apitests run there now; open items (OPEN, CRT lane; 2026-12-05).** crtgrade
+  arm64 vs amd64 on one tree (`~/vibeos-rust-staging/crt-arm64-grade/`):
+  - **Default-NaN sign, ~30 assertions:** an invalid operation (`acos(inf)`, `sqrt(-inf)`,
+    `_y0(-1)`, ...) gives arm64's default NaN `0x7FF8...` where the tests expect x86's
+    indefinite `0xFFF8...`. Not changed on either side: it needs a Windows-on-arm64 reference
+    for what the real CRT returns. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
+    rows only).
+  - **CommandLine:** `C:\cmdline.dat` not found on arm64 (8 failures); test data staging.
+  - **ucrtbase setjmp.c:97:** an exception escapes the longjmp-through-`__finally` test.
+  - **acosf(0):** 1 ulp low (`0x3fc90fda` for `0x3fc90fdb`).
+  - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
+    `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
 - **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
   by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
   (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on
   both and nobody saw it. i386's `rtl_unittest` failed to link (a stub missing for the Rust
   dispatcher), and arm64's `kernel32_apitest` failed to compile (the SSE test). Both are fixed.
-  On arm64, `ninja -k 0` over the corpus then found 11 more failures in four suites that have
-  never built there. Those suites are now left out on arm64 in
+  On arm64, `ninja -k 0` over the corpus then found 11 more failures in four suites that had
+  never built there. The two still failing are left out on arm64 in
   `modules/rostests/apitests/CMakeLists.txt` (each is owed):
-  - **msvcrt, ucrtbase (CRT lane):** `_isnanf`, `_nextafterf` and `_scalbf` are declared
-    (`crt/math.h`) and exported (both specs) for x86_64 only, where Windows and Wine have them
-    on every non-x86 target. The bodies already compile for arm64. `rand_s.c` uses `__rdtsc`,
-    `fpcontrol.c` includes `xmmintrin.h`, and `setjmp.c` needs an arm64 `setjmp_helper.s`.
+  - ~~msvcrt, ucrtbase~~: build and run on arm64 since 64ac7e4f3bf (CRT lane); results in the
+    "arm64 CRT" entry.
   - **ntdll:** `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
     (`FlsBadCallback` is defined under an x86 guard but used outside it), `RtlInitializeContext`
     (its non-x86 branch calls `_WARN`, a `debug.h` pragma macro the test never includes),

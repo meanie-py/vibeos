@@ -75,7 +75,7 @@ void Test___badioinfo(void)
     ok(__badioinfo[0] != NULL, "__badioinfo is NULL\n");
 }
 
-#ifndef _M_ARM
+#if defined(_M_IX86) || defined(_M_AMD64) // msvcrt.spec exports these -arch=i386,x86_64
 void Test___initenv(void)
 {
     _CRTIMP extern char** __initenv;
@@ -160,7 +160,7 @@ void Test___pioinfo(void)
 
 }
 
-#ifndef _M_ARM
+#if defined(_M_IX86) || defined(_M_AMD64) // msvcrt.spec exports these -arch=i386,x86_64
 void Test___setlc_active(void)
 {
     _CRTIMP extern unsigned int __setlc_active;
@@ -358,6 +358,7 @@ void Test__environ(void)
     }
 }
 
+#if defined(_M_IX86) || defined(_M_AMD64) // msvcrt.spec exports these -arch=i386,x86_64
 void Test__fileinfo(void)
 {
     _CRTIMP extern int _fileinfo;
@@ -368,6 +369,7 @@ void Test__fileinfo(void)
     ok_ptr(__p__fileinfo(), &_fileinfo);
 #endif
 }
+#endif // _M_IX86 || _M_AMD64
 #endif // !_M_ARM
 
 void Test__fmode(void)
@@ -684,7 +686,7 @@ START_TEST(crtdata)
     Test___argc();
     Test___argv();
     Test___badioinfo();
-#ifndef _M_ARM
+#if defined(_M_IX86) || defined(_M_AMD64) // msvcrt.spec exports these -arch=i386,x86_64
     Test___initenv();
     Test___lc_codepage();
     Test___lc_collate_cp();
@@ -692,7 +694,7 @@ START_TEST(crtdata)
     Test___lc_handle();
     Test___mb_cur_max();
     Test___pioinfo();
-#ifndef _M_ARM
+#if defined(_M_IX86) || defined(_M_AMD64) // msvcrt.spec exports these -arch=i386,x86_64
     Test___setlc_active();
     Test___unguarded_readlc_active();
 #endif
@@ -711,7 +713,9 @@ START_TEST(crtdata)
 #ifndef _M_ARM
     Test__dstbias();
     Test__environ();
+#if defined(_M_IX86) || defined(_M_AMD64)
     Test__fileinfo();
+#endif
 #endif
     Test__fmode();
     Test__iob();

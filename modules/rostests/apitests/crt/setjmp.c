@@ -204,6 +204,14 @@ static void TEST_setjmp_zero_longjmp_check(void)
     }
 }
 
+/* The register-image test needs a per-arch assembly helper (crt/<arch>/setjmp_helper.s) that
+ * loads known patterns into the callee-saved registers before calling setjmp. x86 and x64 have
+ * one; arm64 does not yet, so on arm64 only the portable setjmp/longjmp tests above run. */
+#if defined(_M_IX86) || defined(_M_AMD64)
+#define HAVE_SETJMP_HELPER
+#endif
+
+#ifdef HAVE_SETJMP_HELPER
 void call_setjmp(_JUMP_BUFFER *Buf);
 ULONG_PTR get_sp(void);
 extern char setjmp_return_address;
@@ -335,6 +343,7 @@ static void TEST_buffer_contents(void)
     ok_eq_hex(buf.UnwindFunc, 0xCCCCCCCC);
 #endif
 }
+#endif /* HAVE_SETJMP_HELPER */
 
 #ifdef _M_IX86
 
@@ -569,7 +578,9 @@ START_TEST(setjmp)
     TEST_setjmp_return_check();
     TEST_setjmp_longjmp_integration();
     TEST_setjmp_zero_longjmp_check();
+#ifdef HAVE_SETJMP_HELPER
     TEST_buffer_contents();
+#endif
 #ifdef _M_IX86
     Test_setjmp1_longjmp_inside_SEH();
     Test_setjmp1_external_inside_SEH();

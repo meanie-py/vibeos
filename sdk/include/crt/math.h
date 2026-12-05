@@ -159,9 +159,6 @@ _Check_return_ _CRTIMP int __cdecl _set_SSE2_enable(_In_ int flag);
 #endif
 
 #if defined(__x86_64) || defined(_M_AMD64)
-_Check_return_ _CRTIMP float __cdecl _nextafterf(_In_ float x, _In_ float y);
-_Check_return_ _CRTIMP int __cdecl _isnanf(_In_ float x);
-_Check_return_ _CRTIMP int __cdecl _fpclassf(_In_ float x);
 #if defined(_MSC_VER) && !defined(__clang__)
 /* Prevent the compiler from generating calls to __vdecl_floor2 */
 #pragma function(floor)
@@ -173,6 +170,12 @@ _Check_return_ _CRTIMP int __cdecl _fpclassf(_In_ float x);
     defined(__arm64__) || defined(_M_ARM64)
 _Check_return_ _CRTIMP int __cdecl _finitef(_In_ float x);
 _Check_return_ _CRTIMP float __cdecl _logbf(_In_ float x);
+/* Exported on every non-x86 target, as by Windows and Wine (`-arch=!i386`); declared for
+ * x86_64 alone, they were missing on arm64, where msvcrt/ucrtbase apitests use them. */
+_Check_return_ _CRTIMP float __cdecl _nextafterf(_In_ float x, _In_ float y);
+_Check_return_ _CRTIMP int __cdecl _isnanf(_In_ float x);
+_Check_return_ _CRTIMP int __cdecl _fpclassf(_In_ float x);
+_Check_return_ _CRTIMP float __cdecl _scalbf(_In_ float x, _In_ long exp);
 #endif /* _M_AMD64 || _M_ARM || _M_ARM64 */
 
 #if defined(__ia64__) || defined (_M_IA64)

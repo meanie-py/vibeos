@@ -913,8 +913,9 @@ pub extern "C" fn _chgsign(x: f64) -> f64 {
     f64::from_bits(x.to_bits() ^ (1u64 << 63))
 }
 
-/// `_scalbf`: `_scalb` in `float`.
-#[cfg(target_arch = "x86_64")]
+/// `_scalbf`: `_scalb` in `float`. Exported on every non-x86 target (`-arch=!i386` in
+/// ucrtbase.spec, as in Wine); x86 has none, its float math being the x87 `double` path.
+#[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn _scalbf(x: f32, n: c_long) -> f32 {
