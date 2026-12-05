@@ -1906,6 +1906,21 @@ fn py_repr(s: &str) -> String {
     }
 }
 
+/// The parser tags an argparse `type=Path` value `{"path": s}`, which the Python door's
+/// `__main__` decodes (recursively) back into a `Path`. Every native door reads it with `.as_str()`, so it
+/// arrives here as its plain string: tagged, `gate --artifact-store X` passed gate's null
+/// check and then dropped the store, and `build --artifact-store-verify --artifact-store X`
+/// refused for want of one.
+fn untag_paths(args: &Value) -> Value {
+    match args {
+        Value::Object(map) if map.len() == 1 && map.get("path").is_some_and(Value::is_string) => map["path"].clone(),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), untag_paths(v))).collect()),
+        // `action="append"` of Paths (`plan --worktree`, `inventory --build-root`).
+        Value::Array(items) => Value::Array(items.iter().map(untag_paths).collect()),
+        other => other.clone(),
+    }
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1926,7 +1941,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         print!("{help}");
         return Ok(0);
     }
-    let args = &parsed["arguments"];
+    let args = &untag_paths(&parsed["arguments"]);
     let cmd = args["cmd"].as_str().unwrap_or("");
     // `retention` takes the host lock EXCLUSIVE itself (`--run`), as `__main__` exempts it.
     let _activity = if UNLOCKED.contains(&cmd) || cmd == "retention" {
@@ -2030,6 +2045,19 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn path_typed_arguments_reach_the_doors_as_strings() {
+        let args = json!({"cmd": "gate", "artifact_store": {"path": "/s"}, "fn": {"callable": "x:y"},
+                          "arches": ["i386"], "kept": {"path": "/a", "other": 1}});
+        let out = untag_paths(&args);
+        assert_eq!(out["artifact_store"], json!("/s"));
+        assert_eq!(out["fn"], json!({"callable": "x:y"}));
+        assert_eq!(out["kept"], json!({"path": "/a", "other": 1}));
+        assert_eq!(out["arches"], json!(["i386"]));
+        let listed = untag_paths(&json!({"worktree": [{"path": "/a"}, {"path": "/b"}]}));
+        assert_eq!(listed["worktree"], json!(["/a", "/b"]));
+    }
 
     #[test]
     fn an_unprovisioned_job_broker_says_so() {
