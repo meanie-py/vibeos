@@ -252,6 +252,19 @@ def source_lint_specs(repo: Path) -> list[tuple]:
             "stderr",
         )
     )
+    # The generated GUID data crates (vibeos_codegen::guidlib::CRATES) against the C `<lib>_c`
+    # reference archives each build makes. Hand-kept GUID tables drifted three ways before this
+    # (two values for one IID, a GUID upstream added that the port lacked). Deferred: reads
+    # build-<arch>. Baseline EMPTY.
+    specs.append(
+        (
+            "guid_libs_fresh",
+            ["bash", str(cgn), "guid-lib", "--all", "--check"]
+            if cgn.is_file()
+            else ["MISSING"],  # replaced by the native vibeos-lint rule (rustlints.PORTED)
+            "stderr",
+        )
+    )
     # Cargo supremacy: each PE module cmake still links. The baseline is the remainder, so
     # a NEW line is a module added outside a cargo cell; new ports aim for cargo from the
     # start (`tools/codegen cargo-cell --convert <target>`). Deferred: reads build-<arch>.

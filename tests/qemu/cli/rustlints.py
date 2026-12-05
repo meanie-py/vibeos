@@ -24,6 +24,7 @@ PORTED = frozenset(
         "scan_cmake_linked_rust",
         "clib_recipes_fresh",
         "generated_manifests_fresh",
+        "guid_libs_fresh",
         "cmake_linked_modules",
         "scan_atl_slot_cast",
         "scan_fnclass_cc",

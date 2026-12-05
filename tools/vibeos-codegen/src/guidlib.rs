@@ -181,7 +181,12 @@ pub fn object_guids(member: &str, obj: &[u8]) -> Result<Vec<(String, [u8; 16])>,
             let is_data = sect.chars & IMAGE_SCN_CNT_INITIALIZED_DATA != 0
                 && sect.chars & IMAGE_SCN_CNT_CODE == 0;
             // A section symbol (value 0, aux record) names its section, not a datum.
-            let datum = class == IMAGE_SYM_CLASS_EXTERNAL && is_data && name != sect.name;
+            // `__imp_<NAME>` is the dllimport pointer rustc adds beside each static of a windows-gnu
+            // rlib: a pointer to the GUID, not a GUID (read-back of the Rust archives meets it).
+            let datum = class == IMAGE_SYM_CLASS_EXTERNAL
+                && is_data
+                && name != sect.name
+                && !name.starts_with("__imp_");
             by_sect
                 .entry(secno as usize - 1)
                 .or_default()
@@ -719,14 +724,19 @@ mod tests {
     #[test]
     fn specs_name_build_relative_archives() {
         let r = Path::new("/r");
-        assert_eq!(archive_path(r, "i386", "uuid"), Path::new("/r/build-i386/sdk/lib/uuid/libuuid.a"));
+        assert_eq!(
+            archive_path(r, "i386", "uuid"),
+            Path::new("/r/build-i386/sdk/lib/uuid/libuuid.a")
+        );
         assert_eq!(
             archive_path(r, "arm64", "sdk/include/psdk/wuguid_c"),
             Path::new("/r/build-arm64/sdk/include/psdk/libwuguid_c.a")
         );
         // Every crate in the table reads at least one archive, and no crate is listed twice.
         let mut seen = std::collections::BTreeSet::new();
-        assert!(CRATES.iter().all(|c| !c.libs.is_empty() && seen.insert(c.krate)));
+        assert!(CRATES
+            .iter()
+            .all(|c| !c.libs.is_empty() && seen.insert(c.krate)));
     }
 
     #[test]

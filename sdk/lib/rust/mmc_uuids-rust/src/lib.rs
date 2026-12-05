@@ -1,11 +1,12 @@
 //! The GUID data library `mmc_uuids`: one `#[no_mangle]` 16-byte static per GUID, each in its own
-//! archive member. The data is generated (defs.rs); this file supplies the type and the panic
-//! handler a no_std staticlib must have.
+//! archive member. The data is generated (defs.rs); this file only supplies the type.
 //!
-//! Nothing else may be exported here. The archive is linked into user and kernel modules alike,
-//! and a linker searching it for ANY undefined symbol pulls in the member that defines it: an
-//! exported `rust_eh_personality` once resolved a kernel driver's (cmipci.sys) reference, pulled
-//! in a user-mode panic runtime with it, and failed the link on `NtTerminateProcess`.
+//! Linked as the rlib itself (an ar archive), into user and kernel modules alike. A linker pulls
+//! in any member that defines a symbol it still needs, so the archive must define GUIDs and
+//! nothing else. As a staticlib it did not, twice: an exported `rust_eh_personality` dragged a
+//! user-mode panic runtime into a kernel driver (cmipci.sys, unresolved NtTerminateProcess), and
+//! its panic handler became rshell.dll's `rust_begin_unwind`, an infinite loop. An rlib needs
+//! neither, and carries no core.
 #![no_std]
 #![allow(non_snake_case, non_upper_case_globals)]
 
@@ -20,10 +21,3 @@ pub struct Guid {
 }
 
 mod defs;
-
-/// Required by no_std, unreachable (this crate has no code), and deliberately self-contained: no
-/// panic runtime, so even a member pulled by accident references nothing.
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
-    loop {}
-}

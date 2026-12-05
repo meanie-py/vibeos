@@ -2161,8 +2161,20 @@ impl Linker {
         rustflags: Option<&str>,
         staticlib: bool,
     ) -> PathBuf {
-        let lib_file = format!("lib{}.a", crate_name.replace('-', "_"));
         let workspace = self.repo_root.join("sdk/lib/rust");
+        // The artifact is what the crate's manifest declares: a crate that is ONLY an rlib (the
+        // GUID data libraries: data with no code, so no panic handler, no core, nothing but
+        // its own objects in the archive) is linked as that rlib, which is an ordinary ar
+        // archive. A staticlib would carry a panic handler that wins some other module's
+        // `rust_begin_unwind` (it did: rshell.dll's became an infinite loop).
+        let rlib_only = !staticlib
+            && std::fs::read_to_string(workspace.join(crate_name).join("Cargo.toml"))
+                .is_ok_and(|m| m.lines().any(|l| l.trim() == r#"crate-type = ["rlib"]"#));
+        let lib_file = format!(
+            "lib{}.{}",
+            crate_name.replace('-', "_"),
+            if rlib_only { "rlib" } else { "a" }
+        );
         // Track the crate's own sources so an edit re-runs THIS build.rs, which
         // re-invokes the inner `cargo build -p <crate>` below. Without it cargo
         // may skip build.rs after a body-crate edit and relink a STALE .a (the
