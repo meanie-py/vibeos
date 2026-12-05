@@ -1,0 +1,10 @@
+# Host stand-in for win32k_sys, as kbdimage.rs sees it: build.rs copies the kbd and PE items
+# VERBATIM (with their dependencies) out of the shipping bindgen island for the target's
+# pointer width (amd64 for 64-bit, i386 for 32-bit), restating only the LLP64 base widths,
+# because the host's c_ulong is 64-bit. Depended on as `win32k_sys`.
+[package]
+name = "kbdimage-difftest-w32k"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "build.rs"

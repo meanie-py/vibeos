@@ -49,11 +49,16 @@ carries the neutral parent). VERIFIED 2026-12-04: the hostapps payload on amd64
 (`/tmp/vibeos-cli/20261204-025121-r29OVp-smoke-amd64`) prints uilang's 40 lines identical to
 tools/payloads/hostapps/uilang.win11.txt.
 
+**Evening 2026-12-04:** the keyboard row below is DONE (batches 257 and 261). The lane moves
+to the DirectX translation push from upstream Wine (`wine-upstream-intake-plan.md`): dinput,
+then quartz + strmbase, then d3dx9_36. Still owed here: the usbdex rework, the NTUSER keyboard
+series, the ARM64 header candidates, and the 18 NT5 `*_ALL_ACCESS` sites (roadmap).
+
 **Owed from this sync** (all on disk as oracle C unless noted):
 
 | item | upstream | what it needs |
 |---|---|---|
-| jpnkor.c, plus 3d4a8069433's new kbdlayout LOADER (file mapping + KbdRebaseSlot/KbdMeasureTable validation, replacing EngLoadImage; win32k-rust still has the old loader) and 539b424a612's KbdCheckKeyNames fix to it (KbdLayerRealDllFile/NT4, KbdLayerMultiDescriptor, KbdNlsLayerDescriptor) and kbdjpn/kbdkor's new tables | 3d4a8069433, 4f43d356c42 | c_data_port blocker GONE (`9f640d377d4` takes array-element addresses). kbdjpn/kbdkor tables are regenerated and PARKED: stash `614fbbad3b6` + `~/vibeos-rust-staging/kbdjpn-kbdkor-regen-20261204/`. Do not land them alone: the new kbdjpn is a 101 stub that relies on the new loader's KbdLayerMultiDescriptor redirect to kbd106/kbdnec, so without it Japanese users regress. One unit: jpnkor.c hand port (322 lines, ntdll import + .idata lds change), the win32k loader (+1290) and the user32 loader (+662) |
+| ~~jpnkor.c + the new kbdlayout loader~~ DONE 2026-12-04: win32k `kbdimage.rs` + kbdlayout.rs (`1e54e0f3914`), user32 loader, wow64 thunk, jpnkor.rs + regenerated kbdjpn/kbdkor at ordinals 1/2/3/5/6 (`2c821a1b53c`); landed in batch 257. Graded by `kbdimage-difftest` / `kbdimage32-difftest` (genuine C vs Rust under `vibeos-cli difftest`). Guest-checked by hostapps `kbdload` / `kbdload32`, which match Windows 11 except JPN's LayerDriver line. That check found and fixed the VkKeyScanEx shift-bit / dead-key-row C bug (`9e1f12542e3`, batch 257), then WOW64 LoadKeyboardLayout (`e7809115acc`) and kbdal's missing dead-key table (`43c8cfe745e`), both in batch 261 | 3d4a8069433, 4f43d356c42 | done |
 | usbdex rework (941 lines: UCX-mode handles, capabilities, composite registration) | 065abb35f5e | usbdex-rust still has the pre-USB3 bodies (now stdcall). usbhub3 links against them; nothing loads usbhub3 at runtime yet |
 | USB3 stack as a runtime path (usbxhci KMDF/UCX, ucx01000, usbhub3, ~96K lines C++) | 065abb35f5e | ucx01000/usbhub3 build as C cargo cells over upstream's full lists; usbxhci stays the Rust USBPORT miniport. Declined in hivesys: USB#ROOT_HUB30/USB20_HUB/USB30_HUB -> usbhub3 (would take USB 2 hubs from usbhub) and the CC_0C0330 MSISupported row |
 | ARM64 header bring-up (~20 [NDK:ARM64]/[XDK:ARM64]/[NTOS:KE] commits) | 3eb825b9d6f, 951201ee843, 09e85ef9b68, 6ac6b2b3153, f724f45f3ea, ... | Declined wholesale (ours boots; theirs duplicates KSWITCH_FRAME/KSTART_FRAME, moves KINTERRUPT to the 64-bit layout and aligns CONTEXT to 16). Compare each against ours: CONTEXT DECLSPEC_ALIGN(16) and KNONVOLATILE_CONTEXT_POINTERS_ARM64 match real Windows and are candidates to take with an ntkrnl-sys regen + verify_sizes |
@@ -66,6 +71,10 @@ tools/payloads/hostapps/uilang.win11.txt.
 regedit REG_MULTI_SZ NUL overrun (regedit-rust, f7dca66c307); usbd hubsup.c (usbd-rust
 hubsup.rs). Already ours before upstream: LsapDeregisterLogonProcess RemoveHeadList
 (26db3e7f740; lsasrv-rust since the arm64 modrun crash).
+
+**libtirpc 0.2.1 -> 1.3.8 (queued) is PARKED on a question to control-plane (2026-12-04).** It has had no
+in-tree consumer since `be5f5abf300` deleted the ms-nfs41-client stack (nfsd, nfs41_np, the nfs minirdr),
+and libtirpc was that stack's RPC library. The options are retire / re-port / leave; I recommended retiring it.
 
 **Then:** Phase 4 review of the refreshed dead C (upstream-sync-phase4-review-queue.md; add
 per-file progress marks).

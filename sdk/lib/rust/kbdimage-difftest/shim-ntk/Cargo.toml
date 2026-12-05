@@ -1,0 +1,10 @@
+# Host stand-in for the ntkrnl_sys items win32k-rust's kbdimage.rs names (pool = libc).
+# Depended on as `ntkrnl_sys` by kbdimage-difftest / kbdimage32-difftest.
+[package]
+name = "kbdimage-difftest-ntk"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"

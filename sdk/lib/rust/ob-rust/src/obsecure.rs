@@ -439,6 +439,104 @@ pub unsafe extern "system" fn ObpCheckObjectReference(
 }
 
 #[no_mangle]
+// OBDENY (tripwire): explain an object-open access denial instead of leaving a bare
+// STATUS_ACCESS_DENIED. Prints the object type, what was asked and already granted, the
+// subject's token (user SID, restricted-SID count, impersonating or not), and the object's
+// owner and DACL, one ACE per line. Read only while armed.
+extern "C" {
+    static VibeObDenyArmed: u8;
+    fn DbgPrint(format: *const u8, ...) -> ULONG;
+}
+
+unsafe fn ob_sid_string(sid: ntkrnl_sys::ddk::PSID, buf: &mut [u16; 96]) -> *const u16 {
+    if sid.is_null() {
+        buf[..5].copy_from_slice(&[b'N' as u16, b'U' as u16, b'L' as u16, b'L' as u16, 0]);
+        return buf.as_ptr();
+    }
+    let mut us: ntkrnl_sys::ddk::UNICODE_STRING = core::mem::zeroed();
+    us.Buffer = buf.as_mut_ptr();
+    us.MaximumLength = ((buf.len() - 1) * 2) as u16;
+    if ntkrnl_sys::ddk::RtlConvertSidToUnicodeString(&mut us, sid as _, 0) < 0 {
+        buf[..2].copy_from_slice(&[b'?' as u16, 0]);
+    } else {
+        buf[(us.Length / 2) as usize] = 0;
+    }
+    buf.as_ptr()
+}
+
+#[cold]
+unsafe fn ob_explain_denial(
+    Object: PVOID,
+    ObjectType: POBJECT_TYPE,
+    AccessState: PACCESS_STATE,
+    Sd: PSECURITY_DESCRIPTOR,
+    AccessMode: KPROCESSOR_MODE,
+    Status: NTSTATUS,
+) {
+    let mut b = [0u16; 96];
+    let ctx = core::ptr::addr_of_mut!((*AccessState).SubjectSecurityContext);
+    let impersonating = !(*ctx).ClientToken.is_null();
+    let token = if impersonating { (*ctx).ClientToken } else { (*ctx).PrimaryToken } as *mut ntkrnl_sys::ddk::_TOKEN;
+    let name_info = ntkrnl_sys::macros::OBJECT_HEADER_TO_NAME_INFO(OBJECT_TO_OBJECT_HEADER(Object) as _);
+    let mut no_name: ntkrnl_sys::ddk::UNICODE_STRING = core::mem::zeroed();
+    let name = if name_info.is_null() {
+        &mut no_name as *mut _ as *mut core::ffi::c_void
+    } else {
+        core::ptr::addr_of_mut!((*name_info).Name) as *mut core::ffi::c_void
+    };
+    DbgPrint(
+        b"[OBDENY] %wZ '%wZ' (%p): want 0x%x (granted before 0x%x) mode %u -> 0x%x\n\0".as_ptr(),
+        core::ptr::addr_of_mut!((*ObjectType).Name),
+        name,
+        Object,
+        (*AccessState).RemainingDesiredAccess,
+        (*AccessState).PreviouslyGrantedAccess,
+        AccessMode as u32,
+        Status,
+    );
+    if !token.is_null() && !(*token).UserAndGroups.is_null() {
+        DbgPrint(
+            b"[OBDENY]   token %p (%s) user %S groups %u restricted-sids %u\n\0".as_ptr(),
+            token,
+            if impersonating { b"impersonating\0".as_ptr() } else { b"primary\0".as_ptr() },
+            ob_sid_string((*(*token).UserAndGroups).Sid as ntkrnl_sys::ddk::PSID, &mut b),
+            (*token).UserAndGroupCount,
+            (*token).RestrictedSidCount,
+        );
+    }
+    let mut owner: ntkrnl_sys::ddk::PSID = core::ptr::null_mut();
+    let mut defaulted: BOOLEAN = 0;
+    let _ = ntkrnl_sys::ddk::RtlGetOwnerSecurityDescriptor(Sd as _, &mut owner as *mut ntkrnl_sys::ddk::PSID as _, &mut defaulted);
+    let mut present: BOOLEAN = 0;
+    let mut dacl: ntkrnl_sys::ddk::PACL = core::ptr::null_mut();
+    let _ = ntkrnl_sys::ddk::RtlGetDaclSecurityDescriptor(Sd as _, &mut present, &mut dacl, &mut defaulted);
+    let count = if present != 0 && !dacl.is_null() { (*dacl).AceCount as u32 } else { u32::MAX };
+    DbgPrint(
+        b"[OBDENY]   owner %S, DACL %s, %u ACE(s)\n\0".as_ptr(),
+        ob_sid_string(owner, &mut b),
+        if present == 0 { b"absent\0".as_ptr() } else if dacl.is_null() { b"NULL (grants all)\0".as_ptr() } else { b"present\0".as_ptr() },
+        if count == u32::MAX { 0 } else { count },
+    );
+    if count != u32::MAX {
+        for i in 0..count {
+            let mut ace: PVOID = core::ptr::null_mut();
+            if ntkrnl_sys::ddk::RtlGetAce(dacl, i, &mut ace) < 0 || ace.is_null() {
+                break;
+            }
+            let a = ace as *mut ntkrnl_sys::ddk::_ACCESS_ALLOWED_ACE;
+            DbgPrint(
+                b"[OBDENY]     ace %u type %u flags 0x%x mask 0x%x %S\n\0".as_ptr(),
+                i,
+                (*a).Header.AceType as u32,
+                (*a).Header.AceFlags as u32,
+                (*a).Mask,
+                ob_sid_string(core::ptr::addr_of_mut!((*a).SidStart) as ntkrnl_sys::ddk::PSID, &mut b),
+            );
+        }
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "system" fn ObCheckObjectAccess(
     Object: PVOID,
     AccessState: PACCESS_STATE,
@@ -495,6 +593,8 @@ pub unsafe extern "system" fn ObCheckObjectAccess(
     if Result != 0 {
         (*AccessState).RemainingDesiredAccess &= !(GrantedAccess | MAXIMUM_ALLOWED);
         (*AccessState).PreviouslyGrantedAccess |= GrantedAccess;
+    } else if core::ptr::read_volatile(core::ptr::addr_of!(VibeObDenyArmed)) != 0 {
+        ob_explain_denial(Object, ObjectType, AccessState, SecurityDescriptor, AccessMode, *ReturnedStatus);
     }
 
     SeOpenObjectAuditAlarm(

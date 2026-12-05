@@ -997,11 +997,19 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         .as_str()
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join(format!("build-{arch}")));
+    let env = a.get("env").cloned().unwrap_or(json!({}));
+    let mut facts = crate::cli_build::NativeFacts {
+        inner: host,
+        repo,
+        build: build.clone(),
+        arch: arch.clone(),
+        env: env.clone(),
+    };
     let mut c = Context {
-        host,
+        host: &mut facts,
         repo,
         build,
-        env: a.get("env").cloned().unwrap_or(json!({})),
+        env,
     };
     let result = match r["op"]
         .as_str()

@@ -397,6 +397,7 @@ pub const MAXUCHAR: u32 = 255;
 pub const MAXUSHORT: u32 = 65535;
 pub const MAXULONG: u32 = 4294967295;
 pub const MAXLONGLONG: u64 = 9223372036854775807;
+pub const MINLONGLONG: i64 = -9223372036854775808;
 pub const VER_WORKSTATION_NT: u32 = 1073741824;
 pub const VER_SERVER_NT: u32 = 2147483648;
 pub const VER_SUITE_SMALLBUSINESS: u32 = 1;
@@ -2603,6 +2604,42 @@ pub const PNP_DEVICE_FAILED: u32 = 4;
 pub const PNP_DEVICE_REMOVED: u32 = 8;
 pub const PNP_DEVICE_RESOURCE_REQUIREMENTS_CHANGED: u32 = 16;
 pub const PNP_DEVICE_NOT_DISABLEABLE: u32 = 32;
+pub const DEVPROP_TYPEMOD_ARRAY: u32 = 4096;
+pub const DEVPROP_TYPEMOD_LIST: u32 = 8192;
+pub const DEVPROP_TYPE_EMPTY: u32 = 0;
+pub const DEVPROP_TYPE_NULL: u32 = 1;
+pub const DEVPROP_TYPE_SBYTE: u32 = 2;
+pub const DEVPROP_TYPE_BYTE: u32 = 3;
+pub const DEVPROP_TYPE_INT16: u32 = 4;
+pub const DEVPROP_TYPE_UINT16: u32 = 5;
+pub const DEVPROP_TYPE_INT32: u32 = 6;
+pub const DEVPROP_TYPE_UINT32: u32 = 7;
+pub const DEVPROP_TYPE_INT64: u32 = 8;
+pub const DEVPROP_TYPE_UINT64: u32 = 9;
+pub const DEVPROP_TYPE_FLOAT: u32 = 10;
+pub const DEVPROP_TYPE_DOUBLE: u32 = 11;
+pub const DEVPROP_TYPE_DECIMAL: u32 = 12;
+pub const DEVPROP_TYPE_GUID: u32 = 13;
+pub const DEVPROP_TYPE_CURRENCY: u32 = 14;
+pub const DEVPROP_TYPE_DATE: u32 = 15;
+pub const DEVPROP_TYPE_FILETIME: u32 = 16;
+pub const DEVPROP_TYPE_BOOLEAN: u32 = 17;
+pub const DEVPROP_TYPE_STRING: u32 = 18;
+pub const DEVPROP_TYPE_STRING_LIST: u32 = 8210;
+pub const DEVPROP_TYPE_SECURITY_DESCRIPTOR: u32 = 19;
+pub const DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING: u32 = 20;
+pub const DEVPROP_TYPE_DEVPROPKEY: u32 = 21;
+pub const DEVPROP_TYPE_DEVPROPTYPE: u32 = 22;
+pub const DEVPROP_TYPE_BINARY: u32 = 4099;
+pub const DEVPROP_TYPE_ERROR: u32 = 23;
+pub const DEVPROP_TYPE_NTSTATUS: u32 = 24;
+pub const DEVPROP_TYPE_STRING_INDIRECT: u32 = 25;
+pub const MAX_DEVPROP_TYPE: u32 = 25;
+pub const MAX_DEVPROP_TYPEMOD: u32 = 8192;
+pub const DEVPROP_MASK_TYPE: u32 = 4095;
+pub const DEVPROP_MASK_TYPEMOD: u32 = 61440;
+pub const DEVPROPID_FIRST_USABLE: u32 = 2;
+pub const PLUGPLAY_PROPERTY_PERSISTENT: u32 = 1;
 pub const PNP_REPLACE_NO_MAP: u64 = 9223372036854775807;
 pub const PNP_REPLACE_PARAMETERS_VERSION: u32 = 2;
 pub const PNP_REPLACE_DRIVER_INTERFACE_VERSION: u32 = 1;
@@ -3103,8 +3140,8 @@ pub const THREAD_SET_INFORMATION: u32 = 32;
 pub const THREAD_SET_LIMITED_INFORMATION: u32 = 1024;
 pub const THREAD_QUERY_LIMITED_INFORMATION: u32 = 2048;
 pub const PROCESS_DUP_HANDLE: u32 = 64;
-pub const PROCESS_ALL_ACCESS: u32 = 2035711;
-pub const THREAD_ALL_ACCESS: u32 = 2032639;
+pub const PROCESS_ALL_ACCESS: u32 = 2097151;
+pub const THREAD_ALL_ACCESS: u32 = 2097151;
 pub const LOW_PRIORITY: u32 = 0;
 pub const LOW_REALTIME_PRIORITY: u32 = 16;
 pub const HIGH_PRIORITY: u32 = 31;
@@ -13539,6 +13576,7 @@ pub const IMAGE_FILE_MACHINE_AM33: u32 = 467;
 pub const IMAGE_FILE_MACHINE_AMD64: u32 = 34404;
 pub const IMAGE_FILE_MACHINE_ARM: u32 = 448;
 pub const IMAGE_FILE_MACHINE_ARMV7: u32 = 452;
+pub const IMAGE_FILE_MACHINE_ARM64: u32 = 43620;
 pub const IMAGE_FILE_MACHINE_EBC: u32 = 3772;
 pub const IMAGE_FILE_MACHINE_I386: u32 = 332;
 pub const IMAGE_FILE_MACHINE_IA64: u32 = 512;
@@ -13760,6 +13798,13 @@ pub const CM_BOOT_FLAG_SMSS: u32 = 0;
 pub const CM_BOOT_FLAG_SETUP: u32 = 1;
 pub const CM_BOOT_FLAG_ACCEPTED: u32 = 2;
 pub const CM_BOOT_FLAG_MAX: u32 = 1001;
+pub const PNP_QUERY_AND_REMOVE_NO_RESTART: u32 = 1;
+pub const PNP_QUERY_AND_REMOVE_DISABLE: u32 = 2;
+pub const PNP_QUERY_AND_REMOVE_UNINSTALL: u32 = 4;
+pub const PNP_QUERY_AND_REMOVE_EJECT_DEVICE: u32 = 8;
+pub const HAL_TARGET_MSI_CAPABLE: u32 = 1;
+pub const HAL_TARGET_LOGICAL_DESTINATION_VALID: u32 = 2;
+pub const HAL_TARGET_FIXED_DESTINATIONS: u32 = 16;
 pub const HAL_PRIVATE_DISPATCH_VERSION: u32 = 2;
 pub const HAL_SUPPORTED_RANGE_VERSION: u32 = 1;
 pub const HAL_BUS_HANDLER_VERSION: u32 = 1;
@@ -15108,6 +15153,7 @@ pub const BREAKPOINT_PROMPT: u32 = 2;
 pub const BREAKPOINT_LOAD_SYMBOLS: u32 = 3;
 pub const BREAKPOINT_UNLOAD_SYMBOLS: u32 = 4;
 pub const BREAKPOINT_COMMAND_STRING: u32 = 5;
+pub const PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS: u32 = 1;
 pub const RTL_SKIP_BUFFER_COPY: u32 = 1;
 pub const RTL_UNCHANGED_UNK_PATH: u32 = 1;
 pub const RTL_CONVERTED_UNC_PATH: u32 = 2;
@@ -15288,11 +15334,75 @@ pub const ATTR_CANT_SELECT: u32 = 8;
 pub const ATTR_RGN_VALID: u32 = 16;
 pub const ATTR_RGN_DIRTY: u32 = 32;
 pub const SC_BB_STOCKOBJ: u32 = 1;
+pub const KBDEXT: u32 = 256;
+pub const KBDMULTIVK: u32 = 512;
+pub const KBDSPECIAL: u32 = 1024;
+pub const KBDNUMPAD: u32 = 2048;
+pub const KBDSHIFT: u32 = 1;
+pub const KBDCTRL: u32 = 2;
+pub const KBDALT: u32 = 4;
+pub const SHFT_INVALID: u32 = 15;
+pub const DKF_DEAD: u32 = 1;
+pub const KBD_VERSION: u32 = 1;
+pub const KLLF_ALTGR: u32 = 1;
+pub const KLLF_SHIFTLOCK: u32 = 2;
+pub const KLLF_LRM_RLM: u32 = 4;
+pub const WCH_NONE: u32 = 61440;
+pub const WCH_DEAD: u32 = 61441;
+pub const WCH_LGTR: u32 = 61442;
+pub const CAPLOK: u32 = 1;
+pub const SGCAPS: u32 = 2;
+pub const CAPLOKALTGR: u32 = 4;
+pub const KANALOK: u32 = 8;
+pub const GRPSELTAP: u32 = 128;
+pub const VK_ABNT_C1: u32 = 193;
+pub const VK_ABNT_C2: u32 = 194;
+pub const SCANCODE_LSHIFT: u32 = 42;
+pub const SCANCODE_RSHIFT: u32 = 54;
+pub const SCANCODE_CTRL: u32 = 29;
+pub const SCANCODE_ALT: u32 = 56;
+pub const KBDTABLE_MULTI_MAX: u32 = 8;
+pub const KBDNLS_TYPE_NULL: u32 = 0;
+pub const KBDNLS_TYPE_NORMAL: u32 = 1;
+pub const KBDNLS_TYPE_TOGGLE: u32 = 2;
+pub const KBDNLS_INDEX_NORMAL: u32 = 1;
+pub const KBDNLS_INDEX_ALT: u32 = 2;
+pub const KBDNLS_NULL: u32 = 0;
+pub const KBDNLS_NOEVENT: u32 = 1;
+pub const KBDNLS_SEND_BASE_VK: u32 = 2;
+pub const KBDNLS_SEND_PARAM_VK: u32 = 3;
+pub const KBDNLS_KANALOCK: u32 = 4;
+pub const KBDNLS_ALPHANUM: u32 = 5;
+pub const KBDNLS_HIRAGANA: u32 = 6;
+pub const KBDNLS_KATAKANA: u32 = 7;
+pub const KBDNLS_SBCSDBCS: u32 = 8;
+pub const KBDNLS_ROMAN: u32 = 9;
+pub const KBDNLS_CODEINPUT: u32 = 10;
+pub const KBDNLS_HELP_OR_END: u32 = 11;
+pub const KBDNLS_HOME_OR_CLEAR: u32 = 12;
+pub const KBDNLS_NUMPAD: u32 = 13;
+pub const KBDNLS_KANAEVENT: u32 = 14;
+pub const KBDNLS_CONV_OR_NONCONV: u32 = 15;
+pub const VK_DBE_ALPHANUMERIC: u32 = 240;
+pub const VK_DBE_KATAKANA: u32 = 241;
+pub const VK_DBE_HIRAGANA: u32 = 242;
+pub const VK_DBE_SBCSCHAR: u32 = 243;
+pub const VK_DBE_DBCSCHAR: u32 = 244;
+pub const VK_DBE_ROMAN: u32 = 245;
+pub const VK_DBE_NOROMAN: u32 = 246;
+pub const VK_DBE_ENTERWORDREGISTERMODE: u32 = 247;
+pub const VK_DBE_ENTERIMECONFIGMODE: u32 = 248;
+pub const VK_DBE_FLUSHSTRING: u32 = 249;
+pub const VK_DBE_CODEINPUT: u32 = 250;
+pub const VK_DBE_NOCODEINPUT: u32 = 251;
+pub const VK_DBE_DETERMINESTRING: u32 = 252;
+pub const VK_DBE_ENTERDLGCONVERSIONMODE: u32 = 253;
 pub const FIRST_USER_HANDLE: u32 = 32;
 pub const LAST_USER_HANDLE: u32 = 65519;
 pub const HANDLEENTRY_DESTROY: u32 = 1;
 pub const HANDLEENTRY_INDESTROY: u32 = 2;
 pub const HANDLEENTRY_GRANTED: u32 = 4;
+pub const MAX_LAYOUT_FILENAME: u32 = 32;
 pub const NB_HOOKS: u32 = 16;
 pub const CTI_THREADSYSLOCK: u32 = 1;
 pub const CTI_INSENDMESSAGE: u32 = 2;
@@ -15665,7 +15775,6 @@ pub const UKL_NOACTIVATENEXT: u32 = 2147483648;
 pub const UAHOWP_MAX_SIZE: u32 = 128;
 pub const FT_RENDER_POOL_SIZE: u32 = 16384;
 pub const FT_MAX_MODULES: u32 = 32;
-pub const TT_CONFIG_OPTION_SUBPIXEL_HINTING: u32 = 2;
 pub const TT_CONFIG_OPTION_MAX_RUNNABLE_OPCODES: u32 = 1000000;
 pub const T1_MAX_DICT_DEPTH: u32 = 5;
 pub const T1_MAX_SUBRS_CALLS: u32 = 16;
@@ -15708,6 +15817,9 @@ pub const FT_UINT_MAX: u32 = 4294967295;
 pub const FT_LONG_MIN: i32 = -2147483648;
 pub const FT_LONG_MAX: u32 = 2147483647;
 pub const FT_ULONG_MAX: u32 = 4294967295;
+pub const FT_LLONG_MAX: u64 = 9223372036854775807;
+pub const FT_LLONG_MIN: i64 = -9223372036854775808;
+pub const FT_ULLONG_MAX: i32 = -1;
 pub const EXIT_SUCCESS: u32 = 0;
 pub const EXIT_FAILURE: u32 = 1;
 pub const RAND_MAX: u32 = 32767;
@@ -15726,8 +15838,10 @@ pub const _MAX_ENV: u32 = 32767;
 pub const _CVTBUFSIZE: u32 = 349;
 pub const FT_SIZEOF_INT: u32 = 4;
 pub const FT_SIZEOF_LONG: u32 = 4;
-pub const FT_OUTLINE_CONTOURS_MAX: u32 = 32767;
-pub const FT_OUTLINE_POINTS_MAX: u32 = 32767;
+pub const FT_SIZEOF_LONG_LONG: u32 = 8;
+pub const FT_INT64_ZERO: u32 = 0;
+pub const FT_OUTLINE_CONTOURS_MAX: u32 = 65535;
+pub const FT_OUTLINE_POINTS_MAX: u32 = 65535;
 pub const FT_OUTLINE_NONE: u32 = 0;
 pub const FT_OUTLINE_OWNER: u32 = 1;
 pub const FT_OUTLINE_EVEN_ODD_FILL: u32 = 2;
@@ -15761,6 +15875,7 @@ pub const FT_RASTER_FLAG_DEFAULT: u32 = 0;
 pub const FT_RASTER_FLAG_AA: u32 = 1;
 pub const FT_RASTER_FLAG_DIRECT: u32 = 2;
 pub const FT_RASTER_FLAG_CLIP: u32 = 4;
+pub const FT_RASTER_FLAG_SDF: u32 = 8;
 pub const ft_raster_flag_default: u32 = 0;
 pub const ft_raster_flag_aa: u32 = 1;
 pub const ft_raster_flag_direct: u32 = 2;
@@ -15782,6 +15897,9 @@ pub const FT_FACE_FLAG_CID_KEYED: u32 = 4096;
 pub const FT_FACE_FLAG_TRICKY: u32 = 8192;
 pub const FT_FACE_FLAG_COLOR: u32 = 16384;
 pub const FT_FACE_FLAG_VARIATION: u32 = 32768;
+pub const FT_FACE_FLAG_SVG: u32 = 65536;
+pub const FT_FACE_FLAG_SBIX: u32 = 131072;
+pub const FT_FACE_FLAG_SBIX_OVERLAY: u32 = 262144;
 pub const FT_STYLE_FLAG_ITALIC: u32 = 1;
 pub const FT_STYLE_FLAG_BOLD: u32 = 2;
 pub const FT_OPEN_MEMORY: u32 = 1;
@@ -15808,12 +15926,14 @@ pub const FT_LOAD_NO_RECURSE: u32 = 1024;
 pub const FT_LOAD_IGNORE_TRANSFORM: u32 = 2048;
 pub const FT_LOAD_MONOCHROME: u32 = 4096;
 pub const FT_LOAD_LINEAR_DESIGN: u32 = 8192;
+pub const FT_LOAD_SBITS_ONLY: u32 = 16384;
 pub const FT_LOAD_NO_AUTOHINT: u32 = 32768;
 pub const FT_LOAD_COLOR: u32 = 1048576;
 pub const FT_LOAD_COMPUTE_METRICS: u32 = 2097152;
 pub const FT_LOAD_BITMAP_METRICS_ONLY: u32 = 4194304;
+pub const FT_LOAD_NO_SVG: u32 = 16777216;
 pub const FT_LOAD_ADVANCE_ONLY: u32 = 256;
-pub const FT_LOAD_SBITS_ONLY: u32 = 16384;
+pub const FT_LOAD_SVG_ONLY: u32 = 8388608;
 pub const FT_SUBGLYPH_FLAG_ARGS_ARE_WORDS: u32 = 1;
 pub const FT_SUBGLYPH_FLAG_ARGS_ARE_XY_VALUES: u32 = 2;
 pub const FT_SUBGLYPH_FLAG_ROUND_XY_TO_GRID: u32 = 4;
@@ -15828,8 +15948,8 @@ pub const FT_FSTYPE_EDITABLE_EMBEDDING: u32 = 8;
 pub const FT_FSTYPE_NO_SUBSETTING: u32 = 256;
 pub const FT_FSTYPE_BITMAP_EMBEDDING_ONLY: u32 = 512;
 pub const FREETYPE_MAJOR: u32 = 2;
-pub const FREETYPE_MINOR: u32 = 10;
-pub const FREETYPE_PATCH: u32 = 4;
+pub const FREETYPE_MINOR: u32 = 14;
+pub const FREETYPE_PATCH: u32 = 3;
 pub const GDI_DEBUG: u32 = 0;
 pub const DBG_ENABLE_GDIOBJ_BACKTRACES: u32 = 0;
 pub const DBG_ENABLE_EVENT_LOGGING: u32 = 0;
@@ -16184,75 +16304,14 @@ pub const IDHK_SNAP_LEFT: i32 = -10;
 pub const IDHK_SNAP_RIGHT: i32 = -11;
 pub const IDHK_SNAP_UP: i32 = -12;
 pub const IDHK_SNAP_DOWN: i32 = -13;
-pub const KBDEXT: u32 = 256;
-pub const KBDMULTIVK: u32 = 512;
-pub const KBDSPECIAL: u32 = 1024;
-pub const KBDNUMPAD: u32 = 2048;
-pub const KBDSHIFT: u32 = 1;
-pub const KBDCTRL: u32 = 2;
-pub const KBDALT: u32 = 4;
-pub const SHFT_INVALID: u32 = 15;
-pub const DKF_DEAD: u32 = 1;
-pub const KBD_VERSION: u32 = 1;
-pub const KLLF_ALTGR: u32 = 1;
-pub const KLLF_SHIFTLOCK: u32 = 2;
-pub const KLLF_LRM_RLM: u32 = 4;
-pub const WCH_NONE: u32 = 61440;
-pub const WCH_DEAD: u32 = 61441;
-pub const WCH_LGTR: u32 = 61442;
-pub const CAPLOK: u32 = 1;
-pub const SGCAPS: u32 = 2;
-pub const CAPLOKALTGR: u32 = 4;
-pub const KANALOK: u32 = 8;
-pub const GRPSELTAP: u32 = 128;
-pub const VK_ABNT_C1: u32 = 193;
-pub const VK_ABNT_C2: u32 = 194;
-pub const SCANCODE_LSHIFT: u32 = 42;
-pub const SCANCODE_RSHIFT: u32 = 54;
-pub const SCANCODE_CTRL: u32 = 29;
-pub const SCANCODE_ALT: u32 = 56;
-pub const KBDTABLE_MULTI_MAX: u32 = 8;
-pub const KBDNLS_TYPE_NULL: u32 = 0;
-pub const KBDNLS_TYPE_NORMAL: u32 = 1;
-pub const KBDNLS_TYPE_TOGGLE: u32 = 2;
-pub const KBDNLS_INDEX_NORMAL: u32 = 1;
-pub const KBDNLS_INDEX_ALT: u32 = 2;
-pub const KBDNLS_NULL: u32 = 0;
-pub const KBDNLS_NOEVENT: u32 = 1;
-pub const KBDNLS_SEND_BASE_VK: u32 = 2;
-pub const KBDNLS_SEND_PARAM_VK: u32 = 3;
-pub const KBDNLS_KANALOCK: u32 = 4;
-pub const KBDNLS_ALPHANUM: u32 = 5;
-pub const KBDNLS_HIRAGANA: u32 = 6;
-pub const KBDNLS_KATAKANA: u32 = 7;
-pub const KBDNLS_SBCSDBCS: u32 = 8;
-pub const KBDNLS_ROMAN: u32 = 9;
-pub const KBDNLS_CODEINPUT: u32 = 10;
-pub const KBDNLS_HELP_OR_END: u32 = 11;
-pub const KBDNLS_HOME_OR_CLEAR: u32 = 12;
-pub const KBDNLS_NUMPAD: u32 = 13;
-pub const KBDNLS_KANAEVENT: u32 = 14;
-pub const KBDNLS_CONV_OR_NONCONV: u32 = 15;
-pub const VK_DBE_ALPHANUMERIC: u32 = 240;
-pub const VK_DBE_KATAKANA: u32 = 241;
-pub const VK_DBE_HIRAGANA: u32 = 242;
-pub const VK_DBE_SBCSCHAR: u32 = 243;
-pub const VK_DBE_DBCSCHAR: u32 = 244;
-pub const VK_DBE_ROMAN: u32 = 245;
-pub const VK_DBE_NOROMAN: u32 = 246;
-pub const VK_DBE_ENTERWORDREGISTERMODE: u32 = 247;
-pub const VK_DBE_ENTERIMECONFIGMODE: u32 = 248;
-pub const VK_DBE_FLUSHSTRING: u32 = 249;
-pub const VK_DBE_CODEINPUT: u32 = 250;
-pub const VK_DBE_NOCODEINPUT: u32 = 251;
-pub const VK_DBE_DETERMINESTRING: u32 = 252;
-pub const VK_DBE_ENTERDLGCONVERSIONMODE: u32 = 253;
 pub const HID_REVISION: u32 = 1;
 pub const GUID_CLASS_INPUT_STR: &[u8; 37] = b"4D1E55B2-F16F-11CF-88CB-001111000030\0";
 pub const KS_DOWN_BIT: u32 = 128;
 pub const KS_LOCK_BIT: u32 = 1;
 pub const SC_KEY_UP: u32 = 32768;
 pub const LP_DO_NOT_CARE_BIT: u32 = 33554432;
+pub const KBD_UPDATE_LEDS: u32 = 1;
+pub const KBD_UPDATE_TYPEMATIC: u32 = 2;
 pub const TMRF_READY: u32 = 1;
 pub const TMRF_SYSTEM: u32 = 2;
 pub const TMRF_RIT: u32 = 4;
@@ -16304,9 +16363,6 @@ pub const ST_GHOST_THREAD: u32 = 4;
 pub const GDI_DBG_MAX_BTS: u32 = 10;
 pub const FT_PALETTE_FOR_LIGHT_BACKGROUND: u32 = 1;
 pub const FT_PALETTE_FOR_DARK_BACKGROUND: u32 = 2;
-pub const T1_MAX_MM_DESIGNS: u32 = 16;
-pub const T1_MAX_MM_AXIS: u32 = 4;
-pub const T1_MAX_MM_MAP_POINTS: u32 = 20;
 pub const TT_PLATFORM_APPLE_UNICODE: u32 = 0;
 pub const TT_PLATFORM_MACINTOSH: u32 = 1;
 pub const TT_PLATFORM_ISO: u32 = 2;
@@ -16860,8 +16916,9 @@ pub const TT_UCR_HIRAGANA: u32 = 131072;
 pub const TT_UCR_KATAKANA: u32 = 262144;
 pub const TT_UCR_BOPOMOFO: u32 = 524288;
 pub const TT_UCR_HANGUL_COMPATIBILITY_JAMO: u32 = 1048576;
-pub const TT_UCR_CJK_MISC: u32 = 2097152;
+pub const TT_UCR_PHAGSPA: u32 = 2097152;
 pub const TT_UCR_KANBUN: u32 = 2097152;
+pub const TT_UCR_CJK_MISC: u32 = 2097152;
 pub const TT_UCR_ENCLOSED_CJK_LETTERS_MONTHS: u32 = 4194304;
 pub const TT_UCR_CJK_COMPATIBILITY: u32 = 8388608;
 pub const TT_UCR_HANGUL: u32 = 16777216;
@@ -25828,6 +25885,22 @@ pub struct _TARGET_DEVICE_REMOVAL_NOTIFICATION {
 }
 pub type TARGET_DEVICE_REMOVAL_NOTIFICATION = _TARGET_DEVICE_REMOVAL_NOTIFICATION;
 pub type PTARGET_DEVICE_REMOVAL_NOTIFICATION = *mut _TARGET_DEVICE_REMOVAL_NOTIFICATION;
+pub type DEVPROPTYPE = ULONG;
+pub type PDEVPROPTYPE = *mut ULONG;
+pub type DEVPROP_BOOLEAN = CHAR;
+pub type PDEVPROP_BOOLEAN = *mut CHAR;
+pub type DEVPROPGUID = GUID;
+pub type PDEVPROPGUID = *mut GUID;
+pub type DEVPROPID = ULONG;
+pub type PDEVPROPID = *mut ULONG;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _DEVPROPKEY {
+    pub fmtid: DEVPROPGUID,
+    pub pid: DEVPROPID,
+}
+pub type DEVPROPKEY = _DEVPROPKEY;
+pub type PDEVPROPKEY = *mut _DEVPROPKEY;
 pub type PREPLACE_MAP_MEMORY = ::core::option::Option<
     unsafe extern "system" fn(
         TargetPhysicalAddress: PHYSICAL_ADDRESS,
@@ -26710,6 +26783,19 @@ pub struct _DEVOBJ_EXTENSION {
     pub Type: CSHORT,
     pub Size: USHORT,
     pub DeviceObject: PDEVICE_OBJECT,
+    pub PowerFlags: ULONG,
+    pub Dope: *mut _DEVICE_OBJECT_POWER_EXTENSION,
+    pub ExtensionFlags: ULONG,
+    pub DeviceNode: PVOID,
+    pub AttachedTo: PDEVICE_OBJECT,
+    pub StartIoCount: LONG,
+    pub StartIoKey: LONG,
+    pub StartIoFlags: ULONG,
+    pub Vpb: PVPB,
+    pub DependencyNode: PVOID,
+    pub InterruptContext: PVOID,
+    pub InterruptCount: LONG,
+    pub VerifierContext: PVOID,
 }
 pub type DEVOBJ_EXTENSION = _DEVOBJ_EXTENSION;
 pub type PDEVOBJ_EXTENSION = *mut _DEVOBJ_EXTENSION;
@@ -91081,6 +91167,10 @@ pub struct _EXTENDED_DEVOBJ_EXTENSION {
     pub StartIoKey: LONG,
     pub StartIoFlags: ULONG,
     pub Vpb: *mut _VPB,
+    pub DependencyNode: PVOID,
+    pub InterruptContext: PVOID,
+    pub InterruptCount: LONG,
+    pub VerifierContext: PVOID,
 }
 pub type EXTENDED_DEVOBJ_EXTENSION = _EXTENDED_DEVOBJ_EXTENSION;
 pub type PEXTENDED_DEVOBJ_EXTENSION = *mut _EXTENDED_DEVOBJ_EXTENSION;
@@ -91093,6 +91183,9 @@ pub struct _EXTENDED_DRIVER_EXTENSION {
     pub ServiceKeyName: UNICODE_STRING,
     pub ClientDriverExtension: PIO_CLIENT_EXTENSION,
     pub FsFilterCallbacks: PFS_FILTER_CALLBACKS,
+    pub KseCallbacks: PVOID,
+    pub DvCallbacks: PVOID,
+    pub VerifierContext: PVOID,
 }
 pub type EXTENDED_DRIVER_EXTENSION = _EXTENDED_DRIVER_EXTENSION;
 pub type PEXTENDED_DRIVER_EXTENSION = *mut _EXTENDED_DRIVER_EXTENSION;
@@ -91190,10 +91283,12 @@ pub const _PLUGPLAY_EVENT_CATEGORY_DeviceClassChangeEvent: _PLUGPLAY_EVENT_CATEG
 pub const _PLUGPLAY_EVENT_CATEGORY_CustomDeviceEvent: _PLUGPLAY_EVENT_CATEGORY = 3;
 pub const _PLUGPLAY_EVENT_CATEGORY_DeviceInstallEvent: _PLUGPLAY_EVENT_CATEGORY = 4;
 pub const _PLUGPLAY_EVENT_CATEGORY_DeviceArrivalEvent: _PLUGPLAY_EVENT_CATEGORY = 5;
-pub const _PLUGPLAY_EVENT_CATEGORY_PowerEvent: _PLUGPLAY_EVENT_CATEGORY = 6;
-pub const _PLUGPLAY_EVENT_CATEGORY_VetoEvent: _PLUGPLAY_EVENT_CATEGORY = 7;
-pub const _PLUGPLAY_EVENT_CATEGORY_BlockedDriverEvent: _PLUGPLAY_EVENT_CATEGORY = 8;
-pub const _PLUGPLAY_EVENT_CATEGORY_MaxPlugEventCategory: _PLUGPLAY_EVENT_CATEGORY = 9;
+pub const _PLUGPLAY_EVENT_CATEGORY_VetoEvent: _PLUGPLAY_EVENT_CATEGORY = 6;
+pub const _PLUGPLAY_EVENT_CATEGORY_BlockedDriverEvent: _PLUGPLAY_EVENT_CATEGORY = 7;
+pub const _PLUGPLAY_EVENT_CATEGORY_InvalidIDEvent: _PLUGPLAY_EVENT_CATEGORY = 8;
+pub const _PLUGPLAY_EVENT_CATEGORY_DevicePropertyChangeEvent: _PLUGPLAY_EVENT_CATEGORY = 9;
+pub const _PLUGPLAY_EVENT_CATEGORY_DeviceInstanceRemovalEvent: _PLUGPLAY_EVENT_CATEGORY = 10;
+pub const _PLUGPLAY_EVENT_CATEGORY_MaxPlugEventCategory: _PLUGPLAY_EVENT_CATEGORY = 11;
 pub type _PLUGPLAY_EVENT_CATEGORY = ::core::ffi::c_uint;
 pub use self::_PLUGPLAY_EVENT_CATEGORY as PLUGPLAY_EVENT_CATEGORY;
 #[repr(C)]
@@ -92401,6 +92496,41 @@ pub struct _INTERRUPT_CONNECTION_DATA {
 }
 pub type INTERRUPT_CONNECTION_DATA = _INTERRUPT_CONNECTION_DATA;
 pub type PINTERRUPT_CONNECTION_DATA = *mut _INTERRUPT_CONNECTION_DATA;
+pub const _INTERRUPT_TARGET_TYPE_TargetApic: _INTERRUPT_TARGET_TYPE = 0;
+pub const _INTERRUPT_TARGET_TYPE_TargetApicRequest: _INTERRUPT_TARGET_TYPE = 1;
+pub type _INTERRUPT_TARGET_TYPE = ::core::ffi::c_uint;
+pub use self::_INTERRUPT_TARGET_TYPE as INTERRUPT_TARGET_TYPE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_MESSAGE_SIGNAL_TARGET_REQUEST {
+    pub InterruptTargetType: INTERRUPT_TARGET_TYPE,
+    pub ApicTarget: _HAL_MESSAGE_SIGNAL_TARGET_REQUEST__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_MESSAGE_SIGNAL_TARGET_REQUEST__bindgen_ty_1 {
+    pub InterruptVector: ULONG,
+    pub TargetProcessors: KAFFINITY,
+    pub ApicDestinationMode: HAL_APIC_DESTINATION_MODE,
+}
+pub type HAL_MESSAGE_SIGNAL_TARGET_REQUEST = _HAL_MESSAGE_SIGNAL_TARGET_REQUEST;
+pub type PHAL_MESSAGE_SIGNAL_TARGET_REQUEST = *mut _HAL_MESSAGE_SIGNAL_TARGET_REQUEST;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_INTERRUPT_TARGET_DESCRIPTOR {
+    pub TargetType: INTERRUPT_TARGET_TYPE,
+    pub ProcessorIndex: ULONG,
+    pub Capabilities: ULONG,
+    pub ApicRouting: _HAL_INTERRUPT_TARGET_DESCRIPTOR__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _HAL_INTERRUPT_TARGET_DESCRIPTOR__bindgen_ty_1 {
+    pub LogicalDestination: ULONG,
+    pub DestinationFormat: HAL_APIC_DESTINATION_MODE,
+}
+pub type HAL_INTERRUPT_TARGET_DESCRIPTOR = _HAL_INTERRUPT_TARGET_DESCRIPTOR;
+pub type PHAL_INTERRUPT_TARGET_DESCRIPTOR = *mut _HAL_INTERRUPT_TARGET_DESCRIPTOR;
 pub const _FIRMWARE_REENTRY_HalHaltRoutine: _FIRMWARE_REENTRY = 0;
 pub const _FIRMWARE_REENTRY_HalPowerDownRoutine: _FIRMWARE_REENTRY = 1;
 pub const _FIRMWARE_REENTRY_HalRestartRoutine: _FIRMWARE_REENTRY = 2;
@@ -93735,6 +93865,22 @@ pub struct _HAL_PRIVATE_DISPATCH {
     pub HalVectorToIDTEntry: pHalVectorToIDTEntry,
     pub KdMapPhysicalMemory64: pKdMapPhysicalMemory64,
     pub KdUnmapVirtualAddress: pKdUnmapVirtualAddress,
+    pub KdGetPciDataByOffset: pKdGetPciDataByOffset,
+    pub KdSetPciDataByOffset: pKdSetPciDataByOffset,
+    pub HalGetInterruptVectorOverride: pHalGetInterruptVector,
+    pub HalGetVectorInputOverride: pHalGetVectorInput,
+    pub HalLoadMicrocode: pHalLoadMicrocode,
+    pub HalUnloadMicrocode: pHalUnloadMicrocode,
+    pub HalPostMicrocodeUpdate: pHalPostMicrocodeUpdate,
+    pub HalAllocateMessageTargetOverride: pHalAllocateMessageTarget,
+    pub HalFreeMessageTargetOverride: pHalFreeMessageTarget,
+    pub HalDpReplaceBegin: pHalDpReplaceBegin,
+    pub HalDpReplaceTarget: pHalDpReplaceTarget,
+    pub HalDpReplaceControl: pHalDpReplaceControl,
+    pub HalDpReplaceEnd: pHalDpReplaceEnd,
+    pub HalPrepareForBugcheck: pHalPrepareForBugcheck,
+    pub HalReadWheaPhysicalMemory: pHalReadWheaPhysicalMemory,
+    pub HalWriteWheaPhysicalMemory: pHalWriteWheaPhysicalMemory,
 }
 pub type HAL_PRIVATE_DISPATCH = _HAL_PRIVATE_DISPATCH;
 pub type PHAL_PRIVATE_DISPATCH = *mut _HAL_PRIVATE_DISPATCH;
@@ -97205,6 +97351,9 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub static mut NtBuildNumber: ULONG;
+}
+unsafe extern "C" {
+    pub static mut InitSafeBootMode: ULONG;
 }
 pub const _SHUTDOWN_ACTION_ShutdownNoReboot: _SHUTDOWN_ACTION = 0;
 pub const _SHUTDOWN_ACTION_ShutdownReboot: _SHUTDOWN_ACTION = 1;
@@ -111243,6 +111392,210 @@ pub type THREAD_NAME_INFORMATION = _THREAD_NAME_INFORMATION;
 pub type PTHREAD_NAME_INFORMATION = *mut _THREAD_NAME_INFORMATION;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct _THREAD_LAST_SYSCALL_INFORMATION {
+    pub FirstArgument: PVOID,
+    pub SystemCallNumber: USHORT,
+    pub WaitTime: ULONG64,
+}
+pub type THREAD_LAST_SYSCALL_INFORMATION = _THREAD_LAST_SYSCALL_INFORMATION;
+pub type PTHREAD_LAST_SYSCALL_INFORMATION = *mut _THREAD_LAST_SYSCALL_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_CYCLE_TIME_INFORMATION {
+    pub AccumulatedCycles: ULONG64,
+    pub CurrentCycleCount: ULONG64,
+}
+pub type THREAD_CYCLE_TIME_INFORMATION = _THREAD_CYCLE_TIME_INFORMATION;
+pub type PTHREAD_CYCLE_TIME_INFORMATION = *mut _THREAD_CYCLE_TIME_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_TEB_INFORMATION {
+    pub TebInformation: PVOID,
+    pub TebOffset: ULONG,
+    pub BytesToRead: ULONG,
+}
+pub type THREAD_TEB_INFORMATION = _THREAD_TEB_INFORMATION;
+pub type PTHREAD_TEB_INFORMATION = *mut _THREAD_TEB_INFORMATION;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandInvalid:
+    _THREAD_UMS_INFORMATION_COMMAND = 0;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandAttach:
+    _THREAD_UMS_INFORMATION_COMMAND = 1;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandDetach:
+    _THREAD_UMS_INFORMATION_COMMAND = 2;
+pub const _THREAD_UMS_INFORMATION_COMMAND_UmsInformationCommandQuery:
+    _THREAD_UMS_INFORMATION_COMMAND = 3;
+pub type _THREAD_UMS_INFORMATION_COMMAND = ::core::ffi::c_uint;
+pub use self::_THREAD_UMS_INFORMATION_COMMAND as THREAD_UMS_INFORMATION_COMMAND;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct _THREAD_UMS_INFORMATION {
+    pub Command: THREAD_UMS_INFORMATION_COMMAND,
+    pub CompletionList: *mut _RTL_UMS_COMPLETION_LIST,
+    pub UmsContext: *mut _RTL_UMS_CONTEXT,
+    pub __bindgen_anon_1: _THREAD_UMS_INFORMATION__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union _THREAD_UMS_INFORMATION__bindgen_ty_1 {
+    pub Flags: ULONG,
+    pub __bindgen_anon_1: _THREAD_UMS_INFORMATION__bindgen_ty_1__bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_UMS_INFORMATION__bindgen_ty_1__bindgen_ty_1 {
+    pub _bindgen_align: [u32; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl _THREAD_UMS_INFORMATION__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IsUmsSchedulerThread(&self) -> ULONG {
+        unsafe { (self._bitfield_1.get_const::<0usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IsUmsSchedulerThread(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            self._bitfield_1.set_const::<0usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IsUmsSchedulerThread_raw(this: *const Self) -> ULONG {
+        unsafe {
+            (
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<0usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IsUmsSchedulerThread_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn IsUmsWorkerThread(&self) -> ULONG {
+        unsafe { (self._bitfield_1.get_const::<1usize, 1u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_IsUmsWorkerThread(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            self._bitfield_1.set_const::<1usize, 1u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn IsUmsWorkerThread_raw(this: *const Self) -> ULONG {
+        unsafe {
+            (
+                <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<1usize, 1u8>(
+                    ::core::ptr::addr_of!((*this)._bitfield_1),
+                ) as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_IsUmsWorkerThread_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<1usize, 1u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn SpareBits(&self) -> ULONG {
+        unsafe { (self._bitfield_1.get_const::<2usize, 30u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_SpareBits(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            self._bitfield_1.set_const::<2usize, 30u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn SpareBits_raw(this: *const Self) -> ULONG {
+        unsafe {
+            (<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                2usize,
+                30u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_SpareBits_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = val as u32;
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<2usize, 30u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(
+        IsUmsSchedulerThread: ULONG,
+        IsUmsWorkerThread: ULONG,
+        SpareBits: ULONG,
+    ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 1u8>({
+            let IsUmsSchedulerThread: u32 = IsUmsSchedulerThread as u32;
+            IsUmsSchedulerThread as u64
+        });
+        __bindgen_bitfield_unit.set_const::<1usize, 1u8>({
+            let IsUmsWorkerThread: u32 = IsUmsWorkerThread as u32;
+            IsUmsWorkerThread as u64
+        });
+        __bindgen_bitfield_unit.set_const::<2usize, 30u8>({
+            let SpareBits: u32 = SpareBits as u32;
+            SpareBits as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+pub type THREAD_UMS_INFORMATION = _THREAD_UMS_INFORMATION;
+pub type PTHREAD_UMS_INFORMATION = *mut _THREAD_UMS_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_PROFILING_INFORMATION {
+    pub HardwareCounters: ULONG64,
+    pub Flags: ULONG,
+    pub Enable: ULONG,
+    pub PerformanceData: *mut _THREAD_PERFORMANCE_DATA,
+}
+pub type THREAD_PROFILING_INFORMATION = _THREAD_PROFILING_INFORMATION;
+pub type PTHREAD_PROFILING_INFORMATION = *mut _THREAD_PROFILING_INFORMATION;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _POWER_THROTTLING_THREAD_STATE {
+    pub Version: ULONG,
+    pub ControlMask: ULONG,
+    pub StateMask: ULONG,
+}
+pub type POWER_THROTTLING_THREAD_STATE = _POWER_THROTTLING_THREAD_STATE;
+pub type PPOWER_THROTTLING_THREAD_STATE = *mut _POWER_THROTTLING_THREAD_STATE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct _JOB_SET_ARRAY {
     pub JobHandle: HANDLE,
     pub MemberLevel: ULONG,
@@ -118160,6 +118513,271 @@ pub struct _THRDCARETINFO {
 pub type THRDCARETINFO = _THRDCARETINFO;
 pub type PTHRDCARETINFO = *mut _THRDCARETINFO;
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_BIT {
+    pub Vk: BYTE,
+    pub ModBits: BYTE,
+}
+pub type VK_TO_BIT = _VK_TO_BIT;
+pub type PVK_TO_BIT = *mut _VK_TO_BIT;
+#[repr(C)]
+#[derive(Debug)]
+pub struct _MODIFIERS {
+    pub pVkToBit: PVK_TO_BIT,
+    pub wMaxModBits: WORD,
+    pub ModNumber: __IncompleteArrayField<BYTE>,
+}
+pub type MODIFIERS = _MODIFIERS;
+pub type PMODIFIERS = *mut _MODIFIERS;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS1 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 1usize],
+}
+pub type VK_TO_WCHARS1 = _VK_TO_WCHARS1;
+pub type PVK_TO_WCHARS1 = *mut _VK_TO_WCHARS1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS2 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 2usize],
+}
+pub type VK_TO_WCHARS2 = _VK_TO_WCHARS2;
+pub type PVK_TO_WCHARS2 = *mut _VK_TO_WCHARS2;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS3 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 3usize],
+}
+pub type VK_TO_WCHARS3 = _VK_TO_WCHARS3;
+pub type PVK_TO_WCHARS3 = *mut _VK_TO_WCHARS3;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS4 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 4usize],
+}
+pub type VK_TO_WCHARS4 = _VK_TO_WCHARS4;
+pub type PVK_TO_WCHARS4 = *mut _VK_TO_WCHARS4;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS5 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 5usize],
+}
+pub type VK_TO_WCHARS5 = _VK_TO_WCHARS5;
+pub type PVK_TO_WCHARS5 = *mut _VK_TO_WCHARS5;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS6 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 6usize],
+}
+pub type VK_TO_WCHARS6 = _VK_TO_WCHARS6;
+pub type PVK_TO_WCHARS6 = *mut _VK_TO_WCHARS6;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS7 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 7usize],
+}
+pub type VK_TO_WCHARS7 = _VK_TO_WCHARS7;
+pub type PVK_TO_WCHARS7 = *mut _VK_TO_WCHARS7;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS8 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 8usize],
+}
+pub type VK_TO_WCHARS8 = _VK_TO_WCHARS8;
+pub type PVK_TO_WCHARS8 = *mut _VK_TO_WCHARS8;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS9 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 9usize],
+}
+pub type VK_TO_WCHARS9 = _VK_TO_WCHARS9;
+pub type PVK_TO_WCHARS9 = *mut _VK_TO_WCHARS9;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHARS10 {
+    pub VirtualKey: BYTE,
+    pub Attributes: BYTE,
+    pub wch: [WCHAR; 10usize],
+}
+pub type VK_TO_WCHARS10 = _VK_TO_WCHARS10;
+pub type PVK_TO_WCHARS10 = *mut _VK_TO_WCHARS10;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_WCHAR_TABLE {
+    pub pVkToWchars: PVK_TO_WCHARS1,
+    pub nModifications: BYTE,
+    pub cbSize: BYTE,
+}
+pub type VK_TO_WCHAR_TABLE = _VK_TO_WCHAR_TABLE;
+pub type PVK_TO_WCHAR_TABLE = *mut _VK_TO_WCHAR_TABLE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _DEADKEY {
+    pub dwBoth: DWORD,
+    pub wchComposed: WCHAR,
+    pub uFlags: USHORT,
+}
+pub type DEADKEY = _DEADKEY;
+pub type PDEADKEY = *mut _DEADKEY;
+pub type DEADKEY_LPWSTR = LPWSTR;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VSC_LPWSTR {
+    pub vsc: BYTE,
+    pub pwsz: LPWSTR,
+}
+pub type VSC_LPWSTR = _VSC_LPWSTR;
+pub type PVSC_LPWSTR = *mut _VSC_LPWSTR;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VSC_VK {
+    pub Vsc: BYTE,
+    pub Vk: USHORT,
+}
+pub type VSC_VK = _VSC_VK;
+pub type PVSC_VK = *mut _VSC_VK;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE1 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 1usize],
+}
+pub type LIGATURE1 = _LIGATURE1;
+pub type PLIGATURE1 = *mut _LIGATURE1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE2 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 2usize],
+}
+pub type LIGATURE2 = _LIGATURE2;
+pub type PLIGATURE2 = *mut _LIGATURE2;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE3 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 3usize],
+}
+pub type LIGATURE3 = _LIGATURE3;
+pub type PLIGATURE3 = *mut _LIGATURE3;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE4 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 4usize],
+}
+pub type LIGATURE4 = _LIGATURE4;
+pub type PLIGATURE4 = *mut _LIGATURE4;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LIGATURE5 {
+    pub VirtualKey: BYTE,
+    pub ModificationNumber: WORD,
+    pub wch: [WCHAR; 5usize],
+}
+pub type LIGATURE5 = _LIGATURE5;
+pub type PLIGATURE5 = *mut _LIGATURE5;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _KBDTABLES {
+    pub pCharModifiers: PMODIFIERS,
+    pub pVkToWcharTable: PVK_TO_WCHAR_TABLE,
+    pub pDeadKey: PDEADKEY,
+    pub pKeyNames: *mut VSC_LPWSTR,
+    pub pKeyNamesExt: *mut VSC_LPWSTR,
+    pub pKeyNamesDead: *mut DEADKEY_LPWSTR,
+    pub pusVSCtoVK: *mut USHORT,
+    pub bMaxVSCtoVK: BYTE,
+    pub pVSCtoVK_E0: PVSC_VK,
+    pub pVSCtoVK_E1: PVSC_VK,
+    pub fLocaleFlags: DWORD,
+    pub nLgMaxd: BYTE,
+    pub cbLgEntry: BYTE,
+    pub pLigature: PLIGATURE1,
+}
+pub type KBDTABLES = _KBDTABLES;
+pub type PKBDTABLES = *mut _KBDTABLES;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_DESC {
+    pub wszDllName: [WCHAR; 32usize],
+    pub dwType: DWORD,
+    pub dwSubType: DWORD,
+}
+pub type KBDTABLE_DESC = tagKBDTABLE_DESC;
+pub type PKBDTABLE_DESC = *mut tagKBDTABLE_DESC;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_MULTI {
+    pub nTables: UINT,
+    pub aKbdTables: [KBDTABLE_DESC; 8usize],
+}
+pub type KBDTABLE_MULTI = tagKBDTABLE_MULTI;
+pub type PKBDTABLE_MULTI = *mut tagKBDTABLE_MULTI;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_FUNCTION_PARAM {
+    pub NLSFEProcIndex: BYTE,
+    pub NLSFEProcParam: ULONG,
+}
+pub type VK_FPARAM = _VK_FUNCTION_PARAM;
+pub type PVK_FPARAM = *mut _VK_FUNCTION_PARAM;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _VK_TO_FUNCTION_TABLE {
+    pub Vk: BYTE,
+    pub NLSFEProcType: BYTE,
+    pub NLSFEProcCurrent: BYTE,
+    pub NLSFEProcSwitch: BYTE,
+    pub NLSFEProc: [VK_FPARAM; 8usize],
+    pub NLSFEProcAlt: [VK_FPARAM; 8usize],
+}
+pub type VK_F = _VK_TO_FUNCTION_TABLE;
+pub type PVK_F = *mut _VK_TO_FUNCTION_TABLE;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKbdNlsLayer {
+    pub OEMIdentifier: USHORT,
+    pub LayoutInformation: USHORT,
+    pub NumOfVkToF: ULONG,
+    pub pVkToF: PVK_F,
+    pub NumOfMouseVKey: INT,
+    pub pusMouseVKey: PUSHORT,
+}
+pub type KBDNLSTABLES = tagKbdNlsLayer;
+pub type PKBDNLSTABLES = *mut tagKbdNlsLayer;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLES_FE {
+    pub Base: KBDTABLES,
+    pub dwType: DWORD,
+    pub dwSubType: DWORD,
+}
+pub type KBDTABLES_FE = tagKBDTABLES_FE;
+pub type PKBDTABLES_FE = *mut tagKBDTABLES_FE;
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _USER_HANDLE_ENTRY {
     pub ptr: *mut ::core::ffi::c_void,
@@ -118521,6 +119139,32 @@ impl _LARGE_ANSI_STRING {
 }
 pub type LARGE_ANSI_STRING = _LARGE_ANSI_STRING;
 pub type PLARGE_ANSI_STRING = *mut _LARGE_ANSI_STRING;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_MULTI_AUX_ENTRY {
+    pub hFile: HANDLE,
+    pub offTable: ULONG,
+}
+pub type KBDTABLE_MULTI_AUX_ENTRY = tagKBDTABLE_MULTI_AUX_ENTRY;
+pub type PKBDTABLE_MULTI_AUX_ENTRY = *mut tagKBDTABLE_MULTI_AUX_ENTRY;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagKBDTABLE_MULTI_EX {
+    pub Multi: KBDTABLE_MULTI,
+    pub szRealDllName: [WCHAR; 32usize],
+    pub AuxEntries: [KBDTABLE_MULTI_AUX_ENTRY; 8usize],
+}
+pub type KBDTABLE_MULTI_EX = tagKBDTABLE_MULTI_EX;
+pub type PKBDTABLE_MULTI_EX = *mut tagKBDTABLE_MULTI_EX;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tagCLIENTKEYBOARDTYPE {
+    pub Type: ULONG,
+    pub SubType: ULONG,
+    pub FunctionKey: ULONG,
+}
+pub type CLIENTKEYBOARDTYPE = tagCLIENTKEYBOARDTYPE;
+pub type PCLIENTKEYBOARDTYPE = *mut tagCLIENTKEYBOARDTYPE;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct _DESKTOPINFO {
@@ -121952,11 +122596,11 @@ unsafe extern "system" {
 unsafe extern "system" {
     pub fn NtUserLoadKeyboardLayoutEx(
         hFile: HANDLE,
-        offTable: DWORD,
-        pTables: PVOID,
+        offTable: ULONG,
+        pMulti: PKBDTABLE_MULTI_EX,
         hOldKL: HKL,
         puszKLID: PUNICODE_STRING,
-        dwNewKL: DWORD,
+        dwNewKL: ULONG,
         Flags: UINT,
     ) -> HKL;
 }
@@ -123235,6 +123879,8 @@ pub type FT_Int32 = ::core::ffi::c_int;
 pub type FT_UInt32 = ::core::ffi::c_uint;
 pub type FT_Fast = ::core::ffi::c_int;
 pub type FT_UFast = ::core::ffi::c_uint;
+pub type FT_Int64 = ::core::ffi::c_longlong;
+pub type FT_UInt64 = ::core::ffi::c_ulonglong;
 pub type FT_Memory = *mut FT_MemoryRec_;
 pub type FT_Alloc_Func = ::core::option::Option<
     unsafe extern "C" fn(memory: FT_Memory, size: ::core::ffi::c_long) -> *mut ::core::ffi::c_void,
@@ -123334,11 +123980,11 @@ pub type FT_Bitmap = FT_Bitmap_;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Outline_ {
-    pub n_contours: ::core::ffi::c_short,
-    pub n_points: ::core::ffi::c_short,
+    pub n_contours: ::core::ffi::c_ushort,
+    pub n_points: ::core::ffi::c_ushort,
     pub points: *mut FT_Vector,
-    pub tags: *mut ::core::ffi::c_char,
-    pub contours: *mut ::core::ffi::c_short,
+    pub tags: *mut ::core::ffi::c_uchar,
+    pub contours: *mut ::core::ffi::c_ushort,
     pub flags: ::core::ffi::c_int,
 }
 pub type FT_Outline = FT_Outline_;
@@ -123385,18 +124031,13 @@ pub const FT_Glyph_Format__FT_GLYPH_FORMAT_COMPOSITE: FT_Glyph_Format_ = 1668246
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_BITMAP: FT_Glyph_Format_ = 1651078259;
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_OUTLINE: FT_Glyph_Format_ = 1869968492;
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_PLOTTER: FT_Glyph_Format_ = 1886154612;
+pub const FT_Glyph_Format__FT_GLYPH_FORMAT_SVG: FT_Glyph_Format_ = 1398163232;
 pub type FT_Glyph_Format_ = ::core::ffi::c_uint;
 pub use self::FT_Glyph_Format_ as FT_Glyph_Format;
 #[repr(C)]
-#[derive(Debug)]
-pub struct FT_RasterRec_ {
-    _unused: [u8; 0],
-}
-pub type FT_Raster = *mut FT_RasterRec_;
-#[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Span_ {
-    pub x: ::core::ffi::c_short,
+    pub x: ::core::ffi::c_ushort,
     pub len: ::core::ffi::c_ushort,
     pub coverage: ::core::ffi::c_uchar,
 }
@@ -123437,6 +124078,12 @@ pub struct FT_Raster_Params_ {
     pub clip_box: FT_BBox,
 }
 pub type FT_Raster_Params = FT_Raster_Params_;
+#[repr(C)]
+#[derive(Debug)]
+pub struct FT_RasterRec_ {
+    _unused: [u8; 0],
+}
+pub type FT_Raster = *mut FT_RasterRec_;
 pub type FT_Raster_NewFunc = ::core::option::Option<
     unsafe extern "C" fn(
         memory: *mut ::core::ffi::c_void,
@@ -123513,7 +124160,7 @@ pub type FT_Matrix = FT_Matrix_;
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Data_ {
     pub pointer: *const FT_Byte,
-    pub length: FT_Int,
+    pub length: FT_UInt,
 }
 pub type FT_Data = FT_Data_;
 pub type FT_Generic_Finalizer =
@@ -123565,6 +124212,7 @@ pub const FT_Mod_Err_Type1: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_Type42: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_Winfonts: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_GXvalid: _bindgen_ty_3 = 0;
+pub const FT_Mod_Err_Sdf: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_Max: _bindgen_ty_3 = 1;
 pub type _bindgen_ty_3 = ::core::ffi::c_uint;
 pub const FT_Err_Ok: _bindgen_ty_4 = 0;
@@ -123588,6 +124236,7 @@ pub const FT_Err_Invalid_Outline: _bindgen_ty_4 = 20;
 pub const FT_Err_Invalid_Composite: _bindgen_ty_4 = 21;
 pub const FT_Err_Too_Many_Hints: _bindgen_ty_4 = 22;
 pub const FT_Err_Invalid_Pixel_Size: _bindgen_ty_4 = 23;
+pub const FT_Err_Invalid_SVG_Document: _bindgen_ty_4 = 24;
 pub const FT_Err_Invalid_Handle: _bindgen_ty_4 = 32;
 pub const FT_Err_Invalid_Library_Handle: _bindgen_ty_4 = 33;
 pub const FT_Err_Invalid_Driver_Handle: _bindgen_ty_4 = 34;
@@ -123644,6 +124293,7 @@ pub const FT_Err_Invalid_Post_Table_Format: _bindgen_ty_4 = 154;
 pub const FT_Err_Invalid_Post_Table: _bindgen_ty_4 = 155;
 pub const FT_Err_DEF_In_Glyf_Bytecode: _bindgen_ty_4 = 156;
 pub const FT_Err_Missing_Bitmap: _bindgen_ty_4 = 157;
+pub const FT_Err_Missing_SVG_Hooks: _bindgen_ty_4 = 158;
 pub const FT_Err_Syntax_Error: _bindgen_ty_4 = 160;
 pub const FT_Err_Stack_Underflow: _bindgen_ty_4 = 161;
 pub const FT_Err_Ignore: _bindgen_ty_4 = 162;
@@ -123911,7 +124561,7 @@ unsafe extern "C" {
     pub fn FT_Attach_File(face: FT_Face, filepathname: *const ::core::ffi::c_char) -> FT_Error;
 }
 unsafe extern "C" {
-    pub fn FT_Attach_Stream(face: FT_Face, parameters: *mut FT_Open_Args) -> FT_Error;
+    pub fn FT_Attach_Stream(face: FT_Face, parameters: *const FT_Open_Args) -> FT_Error;
 }
 unsafe extern "C" {
     pub fn FT_Reference_Face(face: FT_Face) -> FT_Error;
@@ -123969,12 +124619,16 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn FT_Set_Transform(face: FT_Face, matrix: *mut FT_Matrix, delta: *mut FT_Vector);
 }
+unsafe extern "C" {
+    pub fn FT_Get_Transform(face: FT_Face, matrix: *mut FT_Matrix, delta: *mut FT_Vector);
+}
 pub const FT_Render_Mode__FT_RENDER_MODE_NORMAL: FT_Render_Mode_ = 0;
 pub const FT_Render_Mode__FT_RENDER_MODE_LIGHT: FT_Render_Mode_ = 1;
 pub const FT_Render_Mode__FT_RENDER_MODE_MONO: FT_Render_Mode_ = 2;
 pub const FT_Render_Mode__FT_RENDER_MODE_LCD: FT_Render_Mode_ = 3;
 pub const FT_Render_Mode__FT_RENDER_MODE_LCD_V: FT_Render_Mode_ = 4;
-pub const FT_Render_Mode__FT_RENDER_MODE_MAX: FT_Render_Mode_ = 5;
+pub const FT_Render_Mode__FT_RENDER_MODE_SDF: FT_Render_Mode_ = 5;
+pub const FT_Render_Mode__FT_RENDER_MODE_MAX: FT_Render_Mode_ = 6;
 pub type FT_Render_Mode_ = ::core::ffi::c_uint;
 pub use self::FT_Render_Mode_ as FT_Render_Mode;
 unsafe extern "C" {
@@ -124001,17 +124655,6 @@ unsafe extern "C" {
         degree: FT_Int,
         akerning: *mut FT_Fixed,
     ) -> FT_Error;
-}
-unsafe extern "C" {
-    pub fn FT_Get_Glyph_Name(
-        face: FT_Face,
-        glyph_index: FT_UInt,
-        buffer: FT_Pointer,
-        buffer_max: FT_UInt,
-    ) -> FT_Error;
-}
-unsafe extern "C" {
-    pub fn FT_Get_Postscript_Name(face: FT_Face) -> *const ::core::ffi::c_char;
 }
 unsafe extern "C" {
     pub fn FT_Select_Charmap(face: FT_Face, encoding: FT_Encoding) -> FT_Error;
@@ -124042,6 +124685,17 @@ unsafe extern "C" {
     pub fn FT_Get_Name_Index(face: FT_Face, glyph_name: *const FT_String) -> FT_UInt;
 }
 unsafe extern "C" {
+    pub fn FT_Get_Glyph_Name(
+        face: FT_Face,
+        glyph_index: FT_UInt,
+        buffer: FT_Pointer,
+        buffer_max: FT_UInt,
+    ) -> FT_Error;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Postscript_Name(face: FT_Face) -> *const ::core::ffi::c_char;
+}
+unsafe extern "C" {
     pub fn FT_Get_SubGlyph_Info(
         glyph: FT_GlyphSlot,
         sub_index: FT_UInt,
@@ -124051,23 +124705,6 @@ unsafe extern "C" {
         p_arg2: *mut FT_Int,
         p_transform: *mut FT_Matrix,
     ) -> FT_Error;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct FT_LayerIterator_ {
-    pub num_layers: FT_UInt,
-    pub layer: FT_UInt,
-    pub p: *mut FT_Byte,
-}
-pub type FT_LayerIterator = FT_LayerIterator_;
-unsafe extern "C" {
-    pub fn FT_Get_Color_Glyph_Layer(
-        face: FT_Face,
-        base_glyph: FT_UInt,
-        aglyph_index: *mut FT_UInt,
-        acolor_index: *mut FT_UInt,
-        iterator: *mut FT_LayerIterator,
-    ) -> FT_Bool;
 }
 unsafe extern "C" {
     pub fn FT_Get_FSType_Flags(face: FT_Face) -> FT_UShort;
@@ -128384,271 +129021,6 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn UserUnregisterHotKey(pWnd: PWND, id: ::core::ffi::c_int) -> BOOL;
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_BIT {
-    pub Vk: BYTE,
-    pub ModBits: BYTE,
-}
-pub type VK_TO_BIT = _VK_TO_BIT;
-pub type PVK_TO_BIT = *mut _VK_TO_BIT;
-#[repr(C)]
-#[derive(Debug)]
-pub struct _MODIFIERS {
-    pub pVkToBit: PVK_TO_BIT,
-    pub wMaxModBits: WORD,
-    pub ModNumber: __IncompleteArrayField<BYTE>,
-}
-pub type MODIFIERS = _MODIFIERS;
-pub type PMODIFIERS = *mut _MODIFIERS;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS1 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 1usize],
-}
-pub type VK_TO_WCHARS1 = _VK_TO_WCHARS1;
-pub type PVK_TO_WCHARS1 = *mut _VK_TO_WCHARS1;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS2 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 2usize],
-}
-pub type VK_TO_WCHARS2 = _VK_TO_WCHARS2;
-pub type PVK_TO_WCHARS2 = *mut _VK_TO_WCHARS2;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS3 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 3usize],
-}
-pub type VK_TO_WCHARS3 = _VK_TO_WCHARS3;
-pub type PVK_TO_WCHARS3 = *mut _VK_TO_WCHARS3;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS4 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 4usize],
-}
-pub type VK_TO_WCHARS4 = _VK_TO_WCHARS4;
-pub type PVK_TO_WCHARS4 = *mut _VK_TO_WCHARS4;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS5 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 5usize],
-}
-pub type VK_TO_WCHARS5 = _VK_TO_WCHARS5;
-pub type PVK_TO_WCHARS5 = *mut _VK_TO_WCHARS5;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS6 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 6usize],
-}
-pub type VK_TO_WCHARS6 = _VK_TO_WCHARS6;
-pub type PVK_TO_WCHARS6 = *mut _VK_TO_WCHARS6;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS7 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 7usize],
-}
-pub type VK_TO_WCHARS7 = _VK_TO_WCHARS7;
-pub type PVK_TO_WCHARS7 = *mut _VK_TO_WCHARS7;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS8 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 8usize],
-}
-pub type VK_TO_WCHARS8 = _VK_TO_WCHARS8;
-pub type PVK_TO_WCHARS8 = *mut _VK_TO_WCHARS8;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS9 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 9usize],
-}
-pub type VK_TO_WCHARS9 = _VK_TO_WCHARS9;
-pub type PVK_TO_WCHARS9 = *mut _VK_TO_WCHARS9;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHARS10 {
-    pub VirtualKey: BYTE,
-    pub Attributes: BYTE,
-    pub wch: [WCHAR; 10usize],
-}
-pub type VK_TO_WCHARS10 = _VK_TO_WCHARS10;
-pub type PVK_TO_WCHARS10 = *mut _VK_TO_WCHARS10;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_WCHAR_TABLE {
-    pub pVkToWchars: PVK_TO_WCHARS1,
-    pub nModifications: BYTE,
-    pub cbSize: BYTE,
-}
-pub type VK_TO_WCHAR_TABLE = _VK_TO_WCHAR_TABLE;
-pub type PVK_TO_WCHAR_TABLE = *mut _VK_TO_WCHAR_TABLE;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _DEADKEY {
-    pub dwBoth: DWORD,
-    pub wchComposed: WCHAR,
-    pub uFlags: USHORT,
-}
-pub type DEADKEY = _DEADKEY;
-pub type PDEADKEY = *mut _DEADKEY;
-pub type DEADKEY_LPWSTR = *mut WCHAR;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VSC_LPWSTR {
-    pub vsc: BYTE,
-    pub pwsz: LPWSTR,
-}
-pub type VSC_LPWSTR = _VSC_LPWSTR;
-pub type PVSC_LPWSTR = *mut _VSC_LPWSTR;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VSC_VK {
-    pub Vsc: BYTE,
-    pub Vk: USHORT,
-}
-pub type VSC_VK = _VSC_VK;
-pub type PVSC_VK = *mut _VSC_VK;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE1 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 1usize],
-}
-pub type LIGATURE1 = _LIGATURE1;
-pub type PLIGATURE1 = *mut _LIGATURE1;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE2 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 2usize],
-}
-pub type LIGATURE2 = _LIGATURE2;
-pub type PLIGATURE2 = *mut _LIGATURE2;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE3 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 3usize],
-}
-pub type LIGATURE3 = _LIGATURE3;
-pub type PLIGATURE3 = *mut _LIGATURE3;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE4 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 4usize],
-}
-pub type LIGATURE4 = _LIGATURE4;
-pub type PLIGATURE4 = *mut _LIGATURE4;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _LIGATURE5 {
-    pub VirtualKey: BYTE,
-    pub ModificationNumber: WORD,
-    pub wch: [WCHAR; 5usize],
-}
-pub type LIGATURE5 = _LIGATURE5;
-pub type PLIGATURE5 = *mut _LIGATURE5;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _KBDTABLES {
-    pub pCharModifiers: PMODIFIERS,
-    pub pVkToWcharTable: PVK_TO_WCHAR_TABLE,
-    pub pDeadKey: PDEADKEY,
-    pub pKeyNames: *mut VSC_LPWSTR,
-    pub pKeyNamesExt: *mut VSC_LPWSTR,
-    pub pKeyNamesDead: *mut LPWSTR,
-    pub pusVSCtoVK: *mut USHORT,
-    pub bMaxVSCtoVK: BYTE,
-    pub pVSCtoVK_E0: PVSC_VK,
-    pub pVSCtoVK_E1: PVSC_VK,
-    pub fLocaleFlags: DWORD,
-    pub nLgMaxd: BYTE,
-    pub cbLgEntry: BYTE,
-    pub pLigature: PLIGATURE1,
-}
-pub type KBDTABLES = _KBDTABLES;
-pub type PKBDTABLES = *mut _KBDTABLES;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKBDTABLE_DESC {
-    pub wszDllName: [WCHAR; 32usize],
-    pub dwType: DWORD,
-    pub dwSubType: DWORD,
-}
-pub type KBDTABLE_DESC = tagKBDTABLE_DESC;
-pub type PKBDTABLE_DESC = *mut tagKBDTABLE_DESC;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKBDTABLE_MULTI {
-    pub nTables: UINT,
-    pub aKbdTables: [KBDTABLE_DESC; 8usize],
-}
-pub type KBDTABLE_MULTI = tagKBDTABLE_MULTI;
-pub type PKBDTABLE_MULTI = *mut tagKBDTABLE_MULTI;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_FUNCTION_PARAM {
-    pub NLSFEProcIndex: BYTE,
-    pub NLSFEProcParam: ULONG,
-}
-pub type VK_FPARAM = _VK_FUNCTION_PARAM;
-pub type PVK_FPARAM = *mut _VK_FUNCTION_PARAM;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _VK_TO_FUNCTION_TABLE {
-    pub Vk: BYTE,
-    pub NLSFEProcType: BYTE,
-    pub NLSFEProcCurrent: BYTE,
-    pub NLSFEProcSwitch: BYTE,
-    pub NLSFEProc: [VK_FPARAM; 8usize],
-    pub NLSFEProcAlt: [VK_FPARAM; 8usize],
-}
-pub type VK_F = _VK_TO_FUNCTION_TABLE;
-pub type PVK_F = *mut _VK_TO_FUNCTION_TABLE;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKbdNlsLayer {
-    pub OEMIdentifier: USHORT,
-    pub LayoutInformation: USHORT,
-    pub NumOfVkToF: ULONG,
-    pub pVkToF: PVK_F,
-    pub NumOfMouseVKey: INT,
-    pub pusMouseVKey: PUSHORT,
-}
-pub type KBDNLSTABLES = tagKbdNlsLayer;
-pub type PKBDNLSTABLES = *mut tagKbdNlsLayer;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct tagKBDTABLES_FE {
-    pub Base: KBDTABLES,
-    pub dwType: DWORD,
-    pub dwSubType: DWORD,
-}
-pub type KBDTABLES_FE = tagKBDTABLES_FE;
-pub type PKBDTABLES_FE = *mut tagKBDTABLES_FE;
 pub type USAGE = USHORT;
 pub type PUSAGE = *mut USHORT;
 pub type PHIDP_REPORT_DESCRIPTOR = PUCHAR;
@@ -129581,26 +129953,14 @@ pub type HID_XFER_PACKET = _HID_XFER_PACKET;
 pub type PHID_XFER_PACKET = *mut _HID_XFER_PACKET;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct tagKBDNLSLAYER {
-    pub OEMIdentifier: USHORT,
-    pub LayoutInformation: USHORT,
-    pub NumOfVkToF: UINT,
-    pub pVkToF: *mut _VK_TO_FUNCTION_TABLE,
-    pub NumOfMouseVKey: INT,
-    pub pusMouseVKey: PUSHORT,
-}
-pub type KBDNLSLAYER = tagKBDNLSLAYER;
-pub type PKBDNLSLAYER = *mut tagKBDNLSLAYER;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct tagKBDFILE {
     pub head: HEAD,
     pub pkfNext: *mut tagKBDFILE,
     pub awchKF: [WCHAR; 20usize],
     pub hBase: HANDLE,
-    pub pKbdTbl: *mut _KBDTABLES,
+    pub pKbdTbl: PKBDTABLES,
     pub Size: ULONG,
-    pub pKbdNlsTbl: PKBDNLSLAYER,
+    pub pKbdNlsTbl: PKBDNLSTABLES,
 }
 pub type KBDFILE = tagKBDFILE;
 pub type PKBDFILE = *mut tagKBDFILE;
@@ -129772,7 +130132,10 @@ unsafe extern "C" {
     pub static mut gSystemCPCharSet: UINT;
 }
 unsafe extern "C" {
-    pub static mut ghKeyboardDevice: HANDLE;
+    pub static mut gKeyboardFlags: LONG;
+}
+unsafe extern "C" {
+    pub static mut gKeyboardUpdatesEvent: PKEVENT;
 }
 unsafe extern "C" {
     pub static mut ptiRawInput: PTHREADINFO;
@@ -129788,6 +130151,9 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub static mut gspklBaseLayout: PKL;
+}
+unsafe extern "C" {
+    pub static mut gIndicators: KEYBOARD_INDICATOR_PARAMETERS;
 }
 unsafe extern "C" {
     pub static mut gKeyboardInfo: KEYBOARD_ATTRIBUTES;
@@ -132533,6 +132899,22 @@ pub struct FT_OutlineGlyphRec_ {
     pub outline: FT_Outline,
 }
 pub type FT_OutlineGlyphRec = FT_OutlineGlyphRec_;
+pub type FT_SvgGlyph = *mut FT_SvgGlyphRec_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_SvgGlyphRec_ {
+    pub root: FT_GlyphRec,
+    pub svg_document: *mut FT_Byte,
+    pub svg_document_length: FT_ULong,
+    pub glyph_index: FT_UInt,
+    pub metrics: FT_Size_Metrics,
+    pub units_per_EM: FT_UShort,
+    pub start_glyph_id: FT_UShort,
+    pub end_glyph_id: FT_UShort,
+    pub transform: FT_Matrix,
+    pub delta: FT_Vector,
+}
+pub type FT_SvgGlyphRec = FT_SvgGlyphRec_;
 unsafe extern "C" {
     pub fn FT_New_Glyph(
         library: FT_Library,
@@ -132549,8 +132931,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn FT_Glyph_Transform(
         glyph: FT_Glyph,
-        matrix: *mut FT_Matrix,
-        delta: *mut FT_Vector,
+        matrix: *const FT_Matrix,
+        delta: *const FT_Vector,
     ) -> FT_Error;
 }
 pub const FT_Glyph_BBox_Mode__FT_GLYPH_BBOX_UNSCALED: FT_Glyph_BBox_Mode_ = 0;
@@ -132567,7 +132949,7 @@ unsafe extern "C" {
     pub fn FT_Glyph_To_Bitmap(
         the_glyph: *mut FT_Glyph,
         render_mode: FT_Render_Mode,
-        origin: *mut FT_Vector,
+        origin: *const FT_Vector,
         destroy: FT_Bool,
     ) -> FT_Error;
 }
@@ -132611,6 +132993,303 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn FT_Palette_Set_Foreground_Color(face: FT_Face, foreground_color: FT_Color) -> FT_Error;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_LayerIterator_ {
+    pub num_layers: FT_UInt,
+    pub layer: FT_UInt,
+    pub p: *mut FT_Byte,
+}
+pub type FT_LayerIterator = FT_LayerIterator_;
+unsafe extern "C" {
+    pub fn FT_Get_Color_Glyph_Layer(
+        face: FT_Face,
+        base_glyph: FT_UInt,
+        aglyph_index: *mut FT_UInt,
+        acolor_index: *mut FT_UInt,
+        iterator: *mut FT_LayerIterator,
+    ) -> FT_Bool;
+}
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_COLR_LAYERS: FT_PaintFormat_ = 1;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SOLID: FT_PaintFormat_ = 2;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_LINEAR_GRADIENT: FT_PaintFormat_ = 4;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_RADIAL_GRADIENT: FT_PaintFormat_ = 6;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SWEEP_GRADIENT: FT_PaintFormat_ = 8;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_GLYPH: FT_PaintFormat_ = 10;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_COLR_GLYPH: FT_PaintFormat_ = 11;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_TRANSFORM: FT_PaintFormat_ = 12;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_TRANSLATE: FT_PaintFormat_ = 14;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SCALE: FT_PaintFormat_ = 16;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_ROTATE: FT_PaintFormat_ = 24;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SKEW: FT_PaintFormat_ = 28;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_COMPOSITE: FT_PaintFormat_ = 32;
+pub const FT_PaintFormat__FT_COLR_PAINT_FORMAT_MAX: FT_PaintFormat_ = 33;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_UNSUPPORTED: FT_PaintFormat_ = 255;
+pub type FT_PaintFormat_ = ::core::ffi::c_uint;
+pub use self::FT_PaintFormat_ as FT_PaintFormat;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorStopIterator_ {
+    pub num_color_stops: FT_UInt,
+    pub current_color_stop: FT_UInt,
+    pub p: *mut FT_Byte,
+    pub read_variable: FT_Bool,
+}
+pub type FT_ColorStopIterator = FT_ColorStopIterator_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorIndex_ {
+    pub palette_index: FT_UInt16,
+    pub alpha: FT_F2Dot14,
+}
+pub type FT_ColorIndex = FT_ColorIndex_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorStop_ {
+    pub stop_offset: FT_Fixed,
+    pub color: FT_ColorIndex,
+}
+pub type FT_ColorStop = FT_ColorStop_;
+pub const FT_PaintExtend__FT_COLR_PAINT_EXTEND_PAD: FT_PaintExtend_ = 0;
+pub const FT_PaintExtend__FT_COLR_PAINT_EXTEND_REPEAT: FT_PaintExtend_ = 1;
+pub const FT_PaintExtend__FT_COLR_PAINT_EXTEND_REFLECT: FT_PaintExtend_ = 2;
+pub type FT_PaintExtend_ = ::core::ffi::c_uint;
+pub use self::FT_PaintExtend_ as FT_PaintExtend;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorLine_ {
+    pub extend: FT_PaintExtend,
+    pub color_stop_iterator: FT_ColorStopIterator,
+}
+pub type FT_ColorLine = FT_ColorLine_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_Affine_23_ {
+    pub xx: FT_Fixed,
+    pub xy: FT_Fixed,
+    pub dx: FT_Fixed,
+    pub yx: FT_Fixed,
+    pub yy: FT_Fixed,
+    pub dy: FT_Fixed,
+}
+pub type FT_Affine23 = FT_Affine_23_;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_CLEAR: FT_Composite_Mode_ = 0;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC: FT_Composite_Mode_ = 1;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST: FT_Composite_Mode_ = 2;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_OVER: FT_Composite_Mode_ = 3;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_OVER: FT_Composite_Mode_ = 4;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_IN: FT_Composite_Mode_ = 5;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_IN: FT_Composite_Mode_ = 6;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_OUT: FT_Composite_Mode_ = 7;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_OUT: FT_Composite_Mode_ = 8;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_ATOP: FT_Composite_Mode_ = 9;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_ATOP: FT_Composite_Mode_ = 10;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_XOR: FT_Composite_Mode_ = 11;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_PLUS: FT_Composite_Mode_ = 12;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SCREEN: FT_Composite_Mode_ = 13;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_OVERLAY: FT_Composite_Mode_ = 14;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DARKEN: FT_Composite_Mode_ = 15;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_LIGHTEN: FT_Composite_Mode_ = 16;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_COLOR_DODGE: FT_Composite_Mode_ = 17;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_COLOR_BURN: FT_Composite_Mode_ = 18;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HARD_LIGHT: FT_Composite_Mode_ = 19;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SOFT_LIGHT: FT_Composite_Mode_ = 20;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DIFFERENCE: FT_Composite_Mode_ = 21;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_EXCLUSION: FT_Composite_Mode_ = 22;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_MULTIPLY: FT_Composite_Mode_ = 23;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_HUE: FT_Composite_Mode_ = 24;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_SATURATION: FT_Composite_Mode_ = 25;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_COLOR: FT_Composite_Mode_ = 26;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_LUMINOSITY: FT_Composite_Mode_ = 27;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_MAX: FT_Composite_Mode_ = 28;
+pub type FT_Composite_Mode_ = ::core::ffi::c_uint;
+pub use self::FT_Composite_Mode_ as FT_Composite_Mode;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_Opaque_Paint_ {
+    pub p: *mut FT_Byte,
+    pub insert_root_transform: FT_Bool,
+}
+pub type FT_OpaquePaint = FT_Opaque_Paint_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintColrLayers_ {
+    pub layer_iterator: FT_LayerIterator,
+}
+pub type FT_PaintColrLayers = FT_PaintColrLayers_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintSolid_ {
+    pub color: FT_ColorIndex,
+}
+pub type FT_PaintSolid = FT_PaintSolid_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintLinearGradient_ {
+    pub colorline: FT_ColorLine,
+    pub p0: FT_Vector,
+    pub p1: FT_Vector,
+    pub p2: FT_Vector,
+}
+pub type FT_PaintLinearGradient = FT_PaintLinearGradient_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintRadialGradient_ {
+    pub colorline: FT_ColorLine,
+    pub c0: FT_Vector,
+    pub r0: FT_Pos,
+    pub c1: FT_Vector,
+    pub r1: FT_Pos,
+}
+pub type FT_PaintRadialGradient = FT_PaintRadialGradient_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintSweepGradient_ {
+    pub colorline: FT_ColorLine,
+    pub center: FT_Vector,
+    pub start_angle: FT_Fixed,
+    pub end_angle: FT_Fixed,
+}
+pub type FT_PaintSweepGradient = FT_PaintSweepGradient_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintGlyph_ {
+    pub paint: FT_OpaquePaint,
+    pub glyphID: FT_UInt,
+}
+pub type FT_PaintGlyph = FT_PaintGlyph_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintColrGlyph_ {
+    pub glyphID: FT_UInt,
+}
+pub type FT_PaintColrGlyph = FT_PaintColrGlyph_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintTransform_ {
+    pub paint: FT_OpaquePaint,
+    pub affine: FT_Affine23,
+}
+pub type FT_PaintTransform = FT_PaintTransform_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintTranslate_ {
+    pub paint: FT_OpaquePaint,
+    pub dx: FT_Fixed,
+    pub dy: FT_Fixed,
+}
+pub type FT_PaintTranslate = FT_PaintTranslate_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintScale_ {
+    pub paint: FT_OpaquePaint,
+    pub scale_x: FT_Fixed,
+    pub scale_y: FT_Fixed,
+    pub center_x: FT_Fixed,
+    pub center_y: FT_Fixed,
+}
+pub type FT_PaintScale = FT_PaintScale_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintRotate_ {
+    pub paint: FT_OpaquePaint,
+    pub angle: FT_Fixed,
+    pub center_x: FT_Fixed,
+    pub center_y: FT_Fixed,
+}
+pub type FT_PaintRotate = FT_PaintRotate_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintSkew_ {
+    pub paint: FT_OpaquePaint,
+    pub x_skew_angle: FT_Fixed,
+    pub y_skew_angle: FT_Fixed,
+    pub center_x: FT_Fixed,
+    pub center_y: FT_Fixed,
+}
+pub type FT_PaintSkew = FT_PaintSkew_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintComposite_ {
+    pub source_paint: FT_OpaquePaint,
+    pub composite_mode: FT_Composite_Mode,
+    pub backdrop_paint: FT_OpaquePaint,
+}
+pub type FT_PaintComposite = FT_PaintComposite_;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct FT_COLR_Paint_ {
+    pub format: FT_PaintFormat,
+    pub u: FT_COLR_Paint___bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union FT_COLR_Paint___bindgen_ty_1 {
+    pub colr_layers: FT_PaintColrLayers,
+    pub glyph: FT_PaintGlyph,
+    pub solid: FT_PaintSolid,
+    pub linear_gradient: FT_PaintLinearGradient,
+    pub radial_gradient: FT_PaintRadialGradient,
+    pub sweep_gradient: FT_PaintSweepGradient,
+    pub transform: FT_PaintTransform,
+    pub translate: FT_PaintTranslate,
+    pub scale: FT_PaintScale,
+    pub rotate: FT_PaintRotate,
+    pub skew: FT_PaintSkew,
+    pub composite: FT_PaintComposite,
+    pub colr_glyph: FT_PaintColrGlyph,
+}
+pub type FT_COLR_Paint = FT_COLR_Paint_;
+pub const FT_Color_Root_Transform__FT_COLOR_INCLUDE_ROOT_TRANSFORM: FT_Color_Root_Transform_ = 0;
+pub const FT_Color_Root_Transform__FT_COLOR_NO_ROOT_TRANSFORM: FT_Color_Root_Transform_ = 1;
+pub const FT_Color_Root_Transform__FT_COLOR_ROOT_TRANSFORM_MAX: FT_Color_Root_Transform_ = 2;
+pub type FT_Color_Root_Transform_ = ::core::ffi::c_uint;
+pub use self::FT_Color_Root_Transform_ as FT_Color_Root_Transform;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ClipBox_ {
+    pub bottom_left: FT_Vector,
+    pub top_left: FT_Vector,
+    pub top_right: FT_Vector,
+    pub bottom_right: FT_Vector,
+}
+pub type FT_ClipBox = FT_ClipBox_;
+unsafe extern "C" {
+    pub fn FT_Get_Color_Glyph_Paint(
+        face: FT_Face,
+        base_glyph: FT_UInt,
+        root_transform: FT_Color_Root_Transform,
+        paint: *mut FT_OpaquePaint,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Color_Glyph_ClipBox(
+        face: FT_Face,
+        base_glyph: FT_UInt,
+        clip_box: *mut FT_ClipBox,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Paint_Layers(
+        face: FT_Face,
+        iterator: *mut FT_LayerIterator,
+        paint: *mut FT_OpaquePaint,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Colorline_Stops(
+        face: FT_Face,
+        color_stop: *mut FT_ColorStop,
+        iterator: *mut FT_ColorStopIterator,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Paint(
+        face: FT_Face,
+        opaque_paint: FT_OpaquePaint,
+        paint: *mut FT_COLR_Paint,
+    ) -> FT_Bool;
 }
 unsafe extern "C" {
     pub fn FT_Bitmap_Init(abitmap: *mut FT_Bitmap);
@@ -132744,7 +133423,7 @@ pub struct PS_FontInfoRec_ {
     pub full_name: *mut FT_String,
     pub family_name: *mut FT_String,
     pub weight: *mut FT_String,
-    pub italic_angle: FT_Long,
+    pub italic_angle: FT_Fixed,
     pub is_fixed_pitch: FT_Bool,
     pub underline_position: FT_Short,
     pub underline_thickness: FT_UShort,
@@ -132803,36 +133482,6 @@ pub type T1_Blend_Flags_ = ::core::ffi::c_uint;
 pub use self::T1_Blend_Flags_ as T1_Blend_Flags;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct PS_DesignMap_ {
-    pub num_points: FT_Byte,
-    pub design_points: *mut FT_Long,
-    pub blend_points: *mut FT_Fixed,
-}
-pub type PS_DesignMapRec = PS_DesignMap_;
-pub type PS_DesignMap = *mut PS_DesignMap_;
-pub type T1_DesignMap = PS_DesignMapRec;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct PS_BlendRec_ {
-    pub num_designs: FT_UInt,
-    pub num_axis: FT_UInt,
-    pub axis_names: [*mut FT_String; 4usize],
-    pub design_pos: [*mut FT_Fixed; 16usize],
-    pub design_map: [PS_DesignMapRec; 4usize],
-    pub weight_vector: *mut FT_Fixed,
-    pub default_weight_vector: *mut FT_Fixed,
-    pub font_infos: [PS_FontInfo; 17usize],
-    pub privates: [PS_Private; 17usize],
-    pub blend_bitflags: FT_ULong,
-    pub bboxes: [*mut FT_BBox; 17usize],
-    pub default_design_vector: [FT_UInt; 16usize],
-    pub num_default_design_vector: FT_UInt,
-}
-pub type PS_BlendRec = PS_BlendRec_;
-pub type PS_Blend = *mut PS_BlendRec_;
-pub type T1_Blend = PS_BlendRec;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct CID_FaceDictRec_ {
     pub private_dict: PS_PrivateRec,
     pub len_buildchar: FT_UInt,
@@ -132845,7 +133494,7 @@ pub struct CID_FaceDictRec_ {
     pub font_offset: FT_Vector,
     pub num_subrs: FT_UInt,
     pub subrmap_offset: FT_ULong,
-    pub sd_bytes: FT_Int,
+    pub sd_bytes: FT_UInt,
 }
 pub type CID_FaceDictRec = CID_FaceDictRec_;
 pub type CID_FaceDict = *mut CID_FaceDictRec_;
@@ -132865,10 +133514,10 @@ pub struct CID_FaceInfoRec_ {
     pub num_xuid: FT_Int,
     pub xuid: [FT_ULong; 16usize],
     pub cidmap_offset: FT_ULong,
-    pub fd_bytes: FT_Int,
-    pub gd_bytes: FT_Int,
+    pub fd_bytes: FT_UInt,
+    pub gd_bytes: FT_UInt,
     pub cid_count: FT_ULong,
-    pub num_dicts: FT_Int,
+    pub num_dicts: FT_UInt,
     pub font_dicts: CID_FaceDict,
     pub data_offset: FT_ULong,
 }
@@ -133258,7 +133907,13 @@ unsafe extern "C" {
     pub fn FT_GlyphSlot_Embolden(slot: FT_GlyphSlot);
 }
 unsafe extern "C" {
+    pub fn FT_GlyphSlot_AdjustWeight(slot: FT_GlyphSlot, xdelta: FT_Fixed, ydelta: FT_Fixed);
+}
+unsafe extern "C" {
     pub fn FT_GlyphSlot_Oblique(slot: FT_GlyphSlot);
+}
+unsafe extern "C" {
+    pub fn FT_GlyphSlot_Slant(slot: FT_GlyphSlot, xslant: FT_Fixed, yslant: FT_Fixed);
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -133364,17 +134019,17 @@ pub struct lconv {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct _DEVICE_OBJECT_POWER_EXTENSION {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct _SCSI_REQUEST_BLOCK {
     pub _address: u8,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _ECP_LIST {
-    pub _address: u8,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _DEVICE_OBJECT_POWER_EXTENSION {
     pub _address: u8,
 }
 #[repr(C)]
@@ -133395,6 +134050,21 @@ pub struct _ACTIVATION_CONTEXT_DATA {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _ASSEMBLY_STORAGE_MAP {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _RTL_UMS_COMPLETION_LIST {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _RTL_UMS_CONTEXT {
+    pub _address: u8,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _THREAD_PERFORMANCE_DATA {
     pub _address: u8,
 }
 #[repr(C)]

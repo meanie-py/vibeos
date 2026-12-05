@@ -35,6 +35,10 @@ binaries:
     dest: bin/w32sock/w32sock.exe
   - src: tools/payloads/hostapps/inhlist-{arch}.exe
     dest: bin/inhlist/inhlist.exe
+  - src: tools/payloads/hostapps/kbdload-{arch}.exe
+    dest: bin/kbdload/kbdload.exe
+  - src: tools/payloads/hostapps/kbdload32-{arch}.exe
+    dest: bin/kbdload32/kbdload.exe
   - src: tools/payloads/hostapps/ppid-{arch}.exe
     dest: bin/ppid/ppid.exe
   - src: tools/payloads/hostapps/pipeattr-{arch}.exe

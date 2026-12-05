@@ -5704,6 +5704,33 @@ validates a closed SET of constants, so it is clean on all three of wkssvc/brows
 says nothing about any of the above. "The free checks are green" is not evidence a re-roll
 would be safe, and it is not evidence one is needed either.
 
+### A hand bank older than `c_sha` puts back the OLD C's semantics, by name
+
+**Symptom.** After an upstream sync re-buys a function for its changed C, the next `port
+replay` or `integrate` ships the previous body anyway. It compiles and boots; it simply
+implements the old C. storport's `PortSendReportLuns` came back with its pre-0375a3de742
+signature over the body bought for the new four-argument one. diskpart's `SelectVolume` went a
+month without upstream's `select volume <letter>` because its October bank kept being reapplied.
+
+**Cause.** `apply_hand` matches banks to functions by `file:name`. A bank captured before
+banks recorded `c_sha` (the hash of the C definition the hand port was written against) has
+nothing to compare against, so it was applied blind. A purchase newer than the bank looks like
+evidence but is not proof: all 25 such pairs in the first fleet scan (cicero, mspaint) were
+cppapp re-render re-buys with byte-identical C++.
+
+**Fix.** Settle it from git, not from purchases. `_legacy_verdict` hashes the definition in OUR
+mainline tree at the bank's capture time (its mtime) and compares that with now. Use
+`rev-list -1 --first-parent --before=T HEAD` with NO path filter, then `git show rev:path`:
+path-limited `--before` returns a merged upstream commit's own copy, and history simplification
+drops the merge that brought the change in. For a cppapp synthetic unit, the check is that no
+mainline commit since capture touched the module's sources. `apply_hand` pins what it proves,
+refuses what it proves changed, and only falls back to the newer-purchase evidence when it
+cannot decide. `port hand --pin <stem>` pins a module on its own and keeps each bank's mtime. A
+refused bank needs the C change ported by hand, then `port hand <stem> <file>:<fn>` to
+re-capture it. The fleet pin on 2026-12-04 left 10 changed and about 540 unprovable (no C
+definition, sources changed since capture, or banked on a lane before the C reached mainline).
+The latter are still guarded only by the purchase check.
+
 ### A "stuck sampler" is almost always a harness bug wearing the model's clothes
 
 **Symptom.** A TU will not assemble. One or two functions in it fail the deterministic audit
@@ -7370,6 +7397,42 @@ SMSS's process creation once (`ps_globals.rs`).
 implied LIMITED grants a full right carries), and grade with a test that runs on Windows
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
+
+### A merged ACL that keeps only the new entries: the object locks out its own creator
+
+**Symptom.** A creation that names an existing object fails `ERROR_ACCESS_DENIED` for SYSTEM,
+and the object's DACL is a single DENY ACE with no allow at all. Chrome's sandbox probe:
+`CreateDesktop(sbox_alternate_desktop_...)` in the services' station, refused because an
+earlier pass's desktop of that name carried only `(D;;…;;;RC)`. Arm `--tripwire OBDENY=1`
+to see any object-open denial explained: type, name, wanted access, token, owner, every ACE.
+
+**Cause.** `SetEntriesInAcl` with an OldAcl (ntmarta's `AccRewriteSetEntriesInAcl`) sized the
+kept old ACEs into the new ACL and never copied them: steps 1b/2b/3b of the C are bare
+`/* FIXME */`, and the translation carried the gap over faithfully. Every
+`GetSecurityInfo` → `SetEntriesInAcl(1 entry, old)` → `SetSecurityInfo` therefore REPLACED the
+DACL. Chrome's `AddKnownSidToObject` (window.cc, one deny for RESTRICTED) is exactly that.
+
+**Fix.** Copy the kept ACEs, in canonical order: new denies, old explicit denies, new allows,
+old explicit allows, inherited last. New entries honour `grfInheritance` (the `…AceEx` adds).
+A C function that budgets bytes for data it never writes is "demonstrably wrong" — exceed it.
+
+### A desktop outlives its last close: a handle closed while it is still the thread's desktop
+
+**Symptom.** Every visible handle to a desktop is closed, yet `OpenDesktop` by name still
+finds it; a second creator of that name meets the first one's DACL. deskprobe's
+"freed on its last close" check, which a desktop no child ever ran on passes.
+
+**Cause.** consrv's per-desktop input thread does `SetThreadDesktop(dup)` and, on exit,
+`CloseDesktop(dup)` while still attached. `NtUserCloseDesktop` refuses that with
+ERROR_BUSY (Windows documents the same rule), before the object manager is involved, so
+no OkayToClose fires and nothing is logged: one handle leaked per input-thread lifetime,
+i.e. per console child on that desktop. Found by counting: a temporary per-desktop trace of
+PointerCount/HandleCount at every open/close/map/unmap/thread switch showed csrss opening
+twice and closing once.
+
+**Fix.** Detach first (`NtUserSetInformationThread(UserThreadRestoreDesktop)`), then close
+(`guiterm.rs`, `GuiInputThreadReleaseDesktop`). When an object will not die, count its
+references per process before reading code: the faithful-looking path was the leak.
 
 ### An undeclared cfg is a branch that never compiles, and the warning is the only trace
 Symptom: the Rust always takes one side of a translated `#ifdef`, whatever the C build defines.
@@ -9397,6 +9460,21 @@ because the invocation log is append-only, so it holds whether the edge is missi
 merely rebuilt too much. The missing edge is pinned by the value assertions (`warm == initial`,
 `warm != cold`), which is also why removing the counts cannot mask the directory-watch bug
 below — that one is caught by a value, which no count could have caught anyway.
+
+### A vendor drop copied with `rsync -a` / `cp -a` is not rebuilt: the sources are OLDER than the objects
+**Symptom:** after replacing a vendored library's source tree, a warm build finishes in minutes
+and every boot passes, but the "after" grade is identical to "before" in ways the change should
+have moved. The library archive has a new mtime, while its objects predate the swap
+(FreeType 2.14.3, 2026-12-04: `raster.c.obj` at 11:38, `libfreetype.a` relinked at 14:17,
+the swap committed at 14:16). **Cause:** `rsync -a`, `cp -a` and `tar x` preserve the source
+files' mtimes: the upstream tarball's dates, or whenever a staged copy was last edited. Those
+are older than objects built earlier that day, so ninja (mtime-based) judges every object up to
+date, and the archive is relinked from the OLD objects. The result is the old library behind
+the new headers, and that boots. A fresh checkout is immune, because git writes checkout-time
+mtimes. So the integrator's tree builds correctly and only the lane that did the drop grades
+the wrong code. **Fix:** after copying a tree in, `find <dirs> -type f -exec touch {} +` (or
+copy without `-a`/`-t`), then check that one object's mtime is newer than the swap before
+reading any grade. Or `--clean` the arch.
 
 ### Cargo depfiles leave directory contents or lockfile changes stale
 
@@ -13923,6 +14001,16 @@ vCPU stalls for two ticks, one pass drives the zeroed countdown negative and the
 VM: walk the list and look for an entry whose fields are all still zero except the ones the
 walker writes. When a C "create" helper links the object it returns, check whether anything
 walks that list on another thread.
+Second instance (2026-12-04), an IRP: usbstor's `USBSTOR_QueueAddIrp` linked the IRP onto
+`IrpListHead`, dropped `IrpListLock`, then set `USBSTOR_Cancel`. The other CPU could pop, run,
+complete and free the IRP inside that gap, so the cancel-routine swap wrote into freed pool.
+Seen as amd64-bios `-smp 2` 0x19/3 on a NonPagedPool free list whose first entry's Blink was
+`USBSTOR_Cancel`: the freed IRP had been re-split, which put a free LIST_ENTRY's Blink exactly at
+the old IRP+0x68. A function address in a pool link means a late store through a stale pointer;
+find whose field sits at that offset once the block is re-split. And symbolicate the kernel that
+BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the UP image for
+it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
+--serial` picks the image from the boot's `[FLDR]` line.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a

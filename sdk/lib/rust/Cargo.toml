@@ -23,7 +23,6 @@ members = [
     "ufat-cargo",
     "glu32-cargo",
     "libtiff-cargo",
-    "libtirpc-cargo",
     "dbghelp-cargo",
     "rapps_com-cargo",
     "filebrowser-cargo",
@@ -859,6 +858,10 @@ members = [
     "msvcrt-difftest",
     "msvcrt-scanf-difftest",
     "msvcrt-seh-difftest",
+    # win32k's keyboard layout loader (kbdimage.rs) vs the genuine upstream C, on layout DLLs
+    # linked from dll/keyboard; the 32 twin runs the same harness in an i686 process.
+    "kbdimage-difftest",
+    "kbdimage32-difftest",
     "compress",
     "crc32",
     "encode",
@@ -1422,6 +1425,8 @@ members = [
     "msxml3-rust",
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
+    "devmgr-rust",
+    "hdaudbus-rust",
 ]
 resolver = "2"
 

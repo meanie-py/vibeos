@@ -135,14 +135,34 @@ M5 next, in order:
    0x0FFF jumped through a NULL slot (e7c372a69cc; the limit now comes from the codegen).
    Owed from it: SystemCall.c:231/:240 (VEH count 0). KeUserModeCallback's DUMMY_PSEH guard
    returns STATUS_UNSUCCESSFUL in kernel mode when user32 is absent, where Windows lets
-   KiUserCallbackDispatcher fault in user mode for the VEH to catch. MEASURED the same night:
-   the guard fired 0 times across 3 amd64 smokes, so no boot path needs it; but REMOVING it
-   did not fix :231/:240 (a full 753-row sweep, no bugcheck, ntdll holds) and added a new
-   :255 failure (`PostContext.Rax = 2, expected 0` for syscall 0x3000+noop), so the guard is
-   not what keeps the exception from reaching the VEH, and it went back unchanged. Next:
-   find whether 0x1000 reaches a user-mode callback at all (KiConvertToGuiThread ->
-   PsConvertToGuiThread -> win32k thread init), then why :255 depends on it. Serial:
-   `~/vibeos-rust-staging/conformance-m5/serials/full_noguard.serial.log`.
+   KiUserCallbackDispatcher fault in user mode for the VEH to catch. **ROOT-CAUSED the same
+   night: no callback is ever made.** A `[UMCB-NULLTABLE]` log in KeUserModeCallback (in the
+   booted kernel) fired 0 times during umkm, because win32k-rust `main.rs`'s GUI-thread init
+   SKIPS `co_IntClientThreadSetup` on x86_64/aarch64 (`// skip_client_thread_setup`, from
+   e164dd6a90a's `_USE_DUMMY_PSEH` workaround: "a user-mode exception in the callback is
+   unrecoverable without SEH"). Upstream calls it on every arch, and kernel SEH is real now.
+   So neither the kernel guard nor ntdll's asm NULL-table guard (dispatch.S, added in the March
+   bring-up 5802b15ed60) is ever reached here: removing both changed nothing (patch kept at
+   `~/vibeos-rust-staging/conformance-m5/umcb_guards_removed.patch`; both are back). :255
+   (`PostContext.Rax = 2`) was sweep-context flakiness, absent when umkm runs alone.
+   **FIXED on amd64 (2026-12-04):** win32k calls co_IntClientThreadSetup there and both
+   guards are gone, so :231/:240 pass (the VEH runs, twice). **:227/:237 FIXED the same day,
+   by measuring Windows, not guessing.** tools/winref-probes/w32map.c on real Windows 11
+   (26300): a failed GUI conversion never sticks (every win32k call retries it, the VEH runs
+   each time) and the call returns a PER-SERVICE value regardless of the callback's status:
+   0 for 785 services, STATUS_INVALID_SYSTEM_SERVICE for 677, -1 for 39 (output in
+   tools/winref-probes/). That is NT's signed-byte table after win32k's service table. ReactOS
+   returned STATUS_NO_MEMORY for all. Now: win32ss/w32ksvcfail.h (616 names measured, 127
+   ReactOS-era names take their family's dominant value), laid out after Win32kSSDT by napi.h,
+   read by traphandler.rs KiGuiConversionFailureStatus from trap.S's callout-failed path.
+   umkm SystemCall 452/452 (one run; it joins the baseline with item 2's 3-sweep widening).
+   **arm64 still skips the call (owed).** Two arm64 bugs on the way are fixed: the syscall
+   path never published Thread->TrapFrame before GUI conversion, so KiUserModeCallout
+   copied from NULL (BUGCHECK 0xE0525354); and KeUserModeCallback's argument copy needs a
+   length-0 guard (C's RtlCopyMemory takes NULL,0). With the call enabled, user32's DllMain
+   then returns FALSE (STATUS_DLL_INIT_FAILED) in the first GUI process, and win32k's
+   IntGetDesktopObjectHandle passes ObOpenObjectByPointer a NULL object: 0x1E, FAR -0x20,
+   3/3 boots. Serial: `~/vibeos-rust-staging/conformance-m5/serials/arm64_clientthreadsetup_dllinitfail.serial.log`.
 2. Widen the baseline family by family from the full sweep; the 4 GUI rows need
    `count-varies:`/`assert?` from the 3-sweep profile, never one sample.
 3. ntdll's 26 NO-END rows are user-mode process deaths (0xC0000005 in sprintf, _vsnprintf,
@@ -153,6 +173,13 @@ M5 next, in order:
    StatusWord 0x20 / ST=1.0 left by something that runs in the thread before its first capture
    (the zeroed save area IS fxrstor'd). Marked `count-varies:` + `assert?` :216/:230 meanwhile.
 5. i386/arm64, then decide gate stage vs nightly (a full amd64 sweep is ~28 min incl. ntdll).
+- Owed (control-plane, 2026-12-04): **regression coverage for the hardware-RNG seed path.**
+  The default smoke CPUs have no hardware RNG (x86 passes no `-cpu`, so qemu64/qemu32; arm64 is
+  cortex-a72), so every gate boot seeds ksecdd's DRBG (0cf7675ff68) from jitter alone
+  (`[KSEC-RNG] seeded: hw=0`). RDSEED/RDRAND and RNDR were proven once by hand
+  (`VIBEOS_QEMU_EXTRA_ARGS="-cpu max"`, `--cpu neoverse-v1`: hw=64). Give one smoke lane per arch
+  (or the net lane) an RNG-capable CPU, and fail it on `hw=0`, or attach virtio-rng once
+  ksecdd reads it.
 - Owed lint: `raw_user_access` follows raw copy primitives in Nt* syscalls, but not a plain
   `*(Buffer as ..)` in a handler reached through a table (sysinfo's CALL_QS), which is how the
   SSI_ faults hid.

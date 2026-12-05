@@ -48,6 +48,24 @@ pub unsafe extern "C" fn IsHexString(pszHexString: PWSTR) -> BOOL {
     return TRUE;
 }
 #[no_mangle]
+pub unsafe extern "C" fn IsDriveLetter(pszString: PWSTR) -> WCHAR {
+    let nLength = wcslen(pszString);
+    if nLength == 0 || nLength > 2 {
+        return UNICODE_NULL;
+    }
+
+    if iswalpha(*pszString) == 0 {
+        return UNICODE_NULL;
+    }
+
+    if nLength > 1 && *pszString.add(1) != 0x003Au16 {
+        return UNICODE_NULL;
+    }
+
+    *pszString
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn HasPrefix(
     pszString: PWSTR,
     pszPrefix: PWSTR,
