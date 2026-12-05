@@ -996,7 +996,7 @@ fn committed_drift(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str)
 }
 
 /// `run_binary_lints`: post-link plugins in one invocation, judged by their exit codes.
-fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool, python: &str) -> Result<()> {
+pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool, python: &str) -> Result<()> {
     if !repo
         .join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe"))
         .is_file()
