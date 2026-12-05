@@ -92,24 +92,10 @@ fn lint_binary(repo: &Path) -> Result<(String, &'static str)> {
     if let Some(bin) = std::env::var_os("VIBEOS_LINT_BIN") {
         return Ok((bin.to_string_lossy().into_owned(), "VIBEOS_LINT_BIN"));
     }
-    let env: vibeos_build::build_policy::Environment = std::env::vars().collect();
-    let python = crate::cli_controller::python(repo, &env);
-    let out = Command::new(&python)
-        .args(["-c", "import sys\nfrom pathlib import Path\nfrom tests.qemu.cli.rustlints import ensure\nprint(ensure(Path(sys.argv[1])))\n"])
-        .arg(repo)
-        .current_dir(repo)
-        .env("PYTHONPATH", repo)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Error::new(format!("vibeos-lint provisioning: {e}")))?;
-    if !out.status.success() {
-        return Err(Error::new(format!(
-            "vibeos-lint provisioning failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    let runner = String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or("").to_owned();
-    Ok((runner, "provisioned"))
+    // The same build, under the same key, as rustlints.ensure (cli_check::lint_binary).
+    let runner = crate::cli_check::lint_binary(repo)
+        .map_err(|e| Error::new(format!("vibeos-lint provisioning failed: {}", e.message)))?;
+    Ok((runner.display().to_string(), "provisioned"))
 }
 fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
     let out = Command::new(runner)
