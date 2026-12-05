@@ -2200,3 +2200,11 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
     assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
+
+
+def test_a_self_referencing_list_variable_expands_without_recursing_forever():
+    # msi: set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_) stores its own reference in a list.
+    from rustconv.profile_derive import _expand
+
+    out = _expand("${IDL_FLAGS}", {"IDL_FLAGS": ["${IDL_FLAGS}", "--prefix-server=s_"]})
+    assert "--prefix-server=s_" in out

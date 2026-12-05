@@ -869,9 +869,16 @@ def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
 
-def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
-    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal."""
-    for _ in range(8):
+def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
+    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
+
+    The cap is carried through the list recursion too: msi's
+    ``set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_)`` makes a list containing its own
+    reference, which recursed until RecursionError while the cap only counted the
+    single-value substitutions.
+    """
+    while budget > 0:
+        budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
             return [value.strip('"')] if value.strip('"') else []
@@ -883,7 +890,7 @@ def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
-        return [x for r in repl for x in _expand(head + r + tail, vars_)]
+        return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
     return [value.strip('"')]
 
 
