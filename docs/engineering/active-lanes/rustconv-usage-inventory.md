@@ -240,3 +240,27 @@ not "a live path calls it". Each entry falls in one of four groups:
    - The alternative is to move them into an `archive/` subpackage that is still
      importable, which keeps replay and shrinks the live surface. That needs the owner's
      OK.
+
+## Redesign evidence map: where the fixes land (first pass, 2026-12-05)
+
+The 80 non-merge commits touching `tools/rustconv/rustconv` since 2026-11-01, bucketed by
+subject keyword. A commit can fall in several buckets. Subjects only: reading the commit
+bodies is the next step.
+
+| bucket | commits | representative |
+|---|---|---|
+| C++ (cppapp) | 18 | 978df86de0b COM base vptr at offset 0; 4607b924bc2 replay keeps added methods |
+| flip / integration writes | 17 | 89a0938df49 re-port into a flipped TU; d0759b5649a oracle vs uncommitted flip |
+| islands / ABI / layout | 15 | 8b3daeffe79 stop resolve's re-island loop; b0809088753 C++-declared vtables |
+| profile_derive / cmake / live macros | 12 | 6e393ce8cf4 the host arm of CMAKE_CROSSCOMPILING is dead |
+| replay / banks / staleness | 12 | 13a40a91e0c a hand bank judged by git history; 9f640d377d4 changed-C staleness |
+| crate-repair / casts | 8 | 1c4b2871112 casts route to a local's alias |
+| oracle / difftest | 5 | f1bf35be5f5 an oracle links another module's oracle |
+| sealing | 4 | e381c6a1a3f the call seal sees file-scope #defines (false reject) |
+
+What the map says so far: the weak joints are not the LLM call. They are the deterministic
+STATE around it: which island owns a type, which TU is live, whether a bank is stale against
+the C, and whether a flip is half-written. 49 of the 80 subjects match one of those four buckets
+(keyword matches on subjects only, not yet checked against the bodies). A
+redesign should give each of them a single owner that the rest of the code queries, instead
+of each stage re-deriving it.
