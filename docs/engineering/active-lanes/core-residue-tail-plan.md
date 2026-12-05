@@ -61,9 +61,15 @@ starting a piece: never price from this list.
   hand-written `sdk/lib/uuid/ctffunc_g.c:28` copied `IID_ITfFnAdviseText`'s bytes
   (`3527268B-7D53-...`), while `ctffunc.idl:443` and the WIDL object both say
   `d4236675-a5bf-4570-9d42-5d6d7b02d59b`. Which one a consumer gets depends on archive member
-  order. The IDL value is right; fix the `_g.c` line when the generator lands.
+  order. The IDL value is right, and Microsoft's metadata agrees (windows-rs: ITfLMLattice
+  `0xd4236675_...`, ITfFnAdviseText `0x3527268b_...`). The `_g.c` line is fixed (72e176949ce);
+  the generator must still refuse any name with two values.
+- **cmlib: NOTHING TO TRANSLATE, retired the dead target (2026-12-05, b9a8fedb59e).** cmlib-rust
+  has covered the kernel for a while, and every loader links it with `--features bldr`. The
+  8.8K "live" lines were the cmake `blcmlib` target, which nothing linked and which compiled
+  only because its directory's `all` listed it. Support libraries 81% -> 87%. $0.
 
 ## Status
 
-2026-12-05: the two classification decisions above are made. Next: the GUID generator, then
-the per-piece queue. Spend so far: $0.
+2026-12-05: ndk/tests excluded, GUID decision made, cmlib retired, ITfLMLattice fixed. Next:
+the GUID generator, then the per-piece queue. Spend so far: $0.
