@@ -1349,6 +1349,56 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli install-smoke` (`tests/qemu/cli/installsmoke.py`): install from the bootcd
+/// onto a blank disk, then boot the disk, by driving tests/qemu/test_install.py (two VMs
+/// over one disk image). Setup itself runs in no other gate. Under TCG the install runs
+/// 10-60 minutes, so it is its own verb, not a gate stage.
+fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use crate::cli_run::{Run, Stage};
+    // Two stages of up to an hour each (test_install.py's budgets) plus the ISO build.
+    const TIMEOUT: u64 = 2 * 3600 + 900;
+    let arch = crate::smoke_run::vm_arch(args["arch"].as_str().unwrap_or(""))?;
+    let mut run = Run::new("install-smoke", &arch)?;
+    if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi" | "i386-uefi") {
+        run.add(Stage::new(
+            "install",
+            "fail",
+            "amd64-bios, amd64-uefi or i386-uefi (arm64 has no IDE bus for the disks)",
+        ));
+        return run.finalize(repo);
+    }
+    let argv = json!([crate::cli_controller::python(repo, env), "-m", "pytest",
+        "tests/qemu/test_install.py", "--arch", arch, "-x", "-s", "-p", "no:cacheprovider",
+        "--skip-clean-build", format!("--basetemp={}", run.dir.join("pytest").display())]);
+    let cp = run.command(
+        repo,
+        &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT}),
+    )?;
+    let rc = cp["returncode"].as_i64().unwrap_or(1);
+    let ok = rc == 0;
+    // The assertion lines and the live-serial pointers: what says where it stopped.
+    let keep: Vec<String> = cp["stdout"]
+        .as_str()
+        .unwrap_or("")
+        .lines()
+        .filter(|l| l.starts_with("E  ") || l.contains("live serial"))
+        .map(|l| l.trim().to_owned())
+        .collect();
+    let mut stage = Stage::new(
+        "install",
+        if ok { "ok" } else { "fail" },
+        if ok {
+            "installed, rebooted, desktop reached"
+        } else {
+            "install or first boot failed"
+        },
+    )
+    .salient(keep[keep.len().saturating_sub(8)..].to_vec());
+    stage.exit = rc;
+    run.add(stage);
+    run.finalize(repo)
+}
+
 /// `vibeos-cli pi4` / `pi5` (`tests/qemu/cli/pi4.py`, `pi5.py`): every subcommand is a native
 /// `bench_` operation, routed here as the Python door's sessions route it.
 fn pi(repo: &Path, env: &Environment, args: &Value, board: &str) -> Result<u8> {
@@ -1777,6 +1827,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
         "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
         "difftest" => crate::cli_difftest::difftest(repo, &env, args),
+        "install-smoke" => install_smoke(repo, &env, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
