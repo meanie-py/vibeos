@@ -1981,6 +1981,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "repro" => crate::cli_misc::repro(repo, args),
         "host-policy" => host_policy(repo, &env, &policy_dir, args),
         "host-clock" => crate::cli_misc::host_clock(repo, args),
+        "cargo-swap" => crate::cli_misc::cargo_swap(repo, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
