@@ -1442,6 +1442,13 @@ members = [
     "riched20-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "cryptext-rust",
+    "printui-rust",
+    "ntprint-rust",
+    "fdebug-rust",
+    "wine2ros-rust",
+    "tftpd-rust",
+    "getopt-rust",
 ]
 resolver = "2"
 

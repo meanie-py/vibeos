@@ -101,6 +101,21 @@ def _module_sources(module_dir: Path) -> list[Path]:
     return sorted([*_module_headers(module_dir), *tus])
 
 
+def _target_sources(state: dict, module_dir: Path) -> list[Path]:
+    """`_module_sources`, its TUs narrowed to the target's own (`state["tus"]`) plus the
+    shims port generated. A directory can hold many targets: sdk/lib/crt compiles getopt,
+    crtmath and libcntpr, and asking the compile db about crtmath's `__math_invalid.c` while
+    porting getopt is a hard MacroAuthorityError. Headers all stay: any TU may include them."""
+    tus = {(REPO / t).resolve() for t in state.get("tus", [])}
+    if not tus:
+        return _module_sources(module_dir)
+    return [
+        f
+        for f in _module_sources(module_dir)
+        if f.suffix.lower() not in (".c", *CPP_SUFFIXES) or f.resolve() in tus or pd.is_shim_tu(f)
+    ]
+
+
 def load_state(stem: str) -> dict:
     p = _state_path(stem)
     state = json.loads(p.read_text()) if p.is_file() else {"stem": stem, "stages": []}
@@ -1125,21 +1140,39 @@ GENERATED_MODULES = frozenset({"cpp_classes.rs"})
 _TCHAR_ENTRY = {"_tWinMain": ("wWinMain", "WinMain"), "_tmain": ("wmain", "main")}
 
 
-def _tchar_entry_point(path: Path, unicode: bool) -> str:
+def _tchar_entry_point(path: Path, unicode: bool, c_defines: frozenset[str] = frozenset()) -> str:
     """`_tWinMain` / `_tmain` are tchar.h MACROS for the real entry point: `wWinMain`/`wmain`
     in a UNICODE build, `WinMain`/`main` otherwise. The CRT startup calls the real name, so
-    a Rust `#[no_mangle] fn _tWinMain` (sol, spider) is an undefined `wWinMain` at link."""
+    a Rust `#[no_mangle] fn _tWinMain` (sol, spider) is an undefined `wWinMain` at link.
+
+    `c_defines` names the macros the module's C actually defines. For those, a body the
+    model already expanded to the OTHER flavour is respelled too: fdebug.c defines
+    `_tWinMain` in a UNICODE build, the model wrote `fn WinMain`, and the link failed on an
+    undefined `wWinMain`. Without that evidence a narrow name is left alone, since a C that
+    defines `WinMain` itself means it."""
     text = path.read_text()
     done = []
     for macro, (wide, narrow) in _TCHAR_ENTRY.items():
         real = wide if unicode else narrow
-        new = re.sub(rf"(\bfn\s+){macro}\b", rf"\g<1>{real}", text)
-        if new != text:
-            done.append(f"{macro} -> {real}")
-            text = new
+        wrong = narrow if unicode else wide
+        names = [macro, wrong] if macro in c_defines else [macro]
+        for name in names:
+            new = re.sub(rf"(\bfn\s+){name}\b", rf"\g<1>{real}", text)
+            if new != text:
+                done.append(f"{name} -> {real}")
+                text = new
     if done:
         path.write_text(text)
     return ", ".join(done)
+
+
+def _c_tchar_entries(module_dir: Path) -> frozenset[str]:
+    """The tchar.h entry macros (`_tWinMain`, `_tmain`) some TU of the module defines."""
+    found: set[str] = set()
+    for tu in _module_sources(module_dir):
+        text = tu.read_text(errors="replace")
+        found |= {m for m in _TCHAR_ENTRY if re.search(rf"\b{m}\s*\(", text)}
+    return frozenset(found)
 
 
 def _island_extern_statics(src: Path) -> set[str]:
@@ -2527,7 +2560,9 @@ def stage_translate(
         if Path(tu).name in state.get("no_c2rust", []):
             cmd.append("--no-c2rust")
         env = dict(
-            os.environ, RUSTCONV_DEEPSEEK_THINKING="enabled" if thinking == "on" else "disabled"
+            os.environ,
+            RUSTCONV_DEEPSEEK_THINKING="enabled" if thinking == "on" else "disabled",
+            RUSTCONV_CLAUDE_THINKING="adaptive" if thinking == "on" else "disabled",
         )
         if escalate:
             cmd += ["--rebuy-rejected", "--reassemble"]
@@ -3283,6 +3318,26 @@ def _refuse_while_this_tree_builds(stage: str) -> None:
         )
 
 
+def _target_cmake_file(module: Path, target: str) -> Path:
+    """The cmake file whose `add_library`/`add_executable`/`add_cargo_module` defines `target`:
+    the module's CMakeLists.txt, else a `.cmake` it includes. sdk/lib/crt defines getopt in
+    misc/misc.cmake, and a flip that read only CMakeLists.txt refused it as "not in the source
+    lists". Its source paths are relative to the including directory, so the TU match is
+    unchanged. No definition anywhere is CMakeLists.txt, whose refusal then names the TU."""
+    cml = module / "CMakeLists.txt"
+    head = re.compile(
+        rf"\b(?:add_library|add_executable|add_cargo_module)\(\s*{re.escape(target)}\b"
+    )
+    if head.search(cml.read_text()):
+        return cml
+    hits = [
+        f for f in sorted(module.rglob("*.cmake")) if head.search(f.read_text(errors="replace"))
+    ]
+    if len(hits) > 1:
+        raise PortError(f"flip: {target} is defined in several files: {', '.join(map(str, hits))}")
+    return hits[0] if hits else cml
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -3308,7 +3363,7 @@ def stage_flip(stem: str) -> None:
             f"flip: {stem}: no Rust for {', '.join(missing)} -- translate it (or `port data`) first"
         )
     module = REPO / state["module_dir"]
-    cml = module / "CMakeLists.txt"
+    cml = _target_cmake_file(module, state.get("target") or state["stem"])
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
@@ -5838,6 +5893,7 @@ def stage_integrate(stem: str) -> None:
     )
     island_consts = _island_consts(crate / "src")
     unicode = _TCHAR_BEGIN in (crate / "src" / "prelude.rs").read_text(errors="replace")
+    c_tchar = _c_tchar_entries(REPO / state["module_dir"])
     island_statics = _island_extern_statics(crate / "src") - _header_internal_statics(state)
     rendered_globals = _rendered_globals(crate / "src", stem)
     module_globals = _module_globals(state)
@@ -5861,7 +5917,7 @@ def stage_integrate(stem: str) -> None:
                 f"integrate: {path.stem}: C function-pointer typedef(s) as Option<fn>: "
                 + ", ".join(wrapped)
             )
-        renamed = _tchar_entry_point(path, unicode)
+        renamed = _tchar_entry_point(path, unicode, c_tchar)
         if renamed:
             print(f"integrate: {path.stem}: entry point {renamed}")
         dup = _drop_rendered_duplicates(path, rendered_globals)
@@ -8610,7 +8666,7 @@ def stage_macros(
     crate = _crate_dir(state)
     prelude = crate / "src" / "prelude.rs"
     module_dir = REPO / state["module_dir"]
-    files = _module_sources(module_dir)
+    files = _target_sources(state, module_dir)
     # A UNICODE module never compiles a `#ifndef UNICODE` arm: calc.h's
     # `#define calc_HtmlHelp calc_HtmlHelpA` / `...W` pair is one macro here, not two.
     live_if = {"UNICODE": 1, "_UNICODE": 1} if _module_is_unicode(state) else None

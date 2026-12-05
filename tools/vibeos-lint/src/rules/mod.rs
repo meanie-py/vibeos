@@ -104,6 +104,7 @@ pub mod dropped_prints;
 pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
+pub mod crt_time_width;
 pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
@@ -1095,6 +1096,11 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // the next datum, every rename buffer pointer went non-canonical, and every rename
         // bugchecked 0x23 while amd64 read a zero and passed. Baseline EMPTY.
         Box::new(extern_static_width::ExternStaticWidth),
+        // A declaration of msvcrt's per-arch time family (`time` is _time32 on win32, _time64 on
+        // win64) that pins one width, or a `time_t`/`_finddata_t` alias picked for one arch.
+        // finger/syssetup/winmine/services read EDX garbage from `time() -> i64` on i386, and
+        // msvcrt's own `_findfirst` wrote 32-bit-time find data on amd64/arm64. Baseline EMPTY.
+        Box::new(crt_time_width::CrtTimeWidth),
         // Two definitions of one exported symbol, live on the same arch in the same
         // binary. Every PE links with --allow-multiple-definition (load-bearing: each
         // Rust staticlib graph carries its own panic runtime), so a duplicate resolves
