@@ -166,6 +166,31 @@ fn f(dst: *mut X, s: &[u8]) -> i32 {
     1
 }
 """
+# scan_place_over_nullable. Seeded from riched20 2026-12-05: row_from_cursor returned
+# `addr_of_mut!((*item).member.row)` straight from ME_FindItemBack. On NULL that place is UB,
+# LLVM deleted the finder's NULL exit, and every i386 test process read address 0 in
+# WM_SETTEXT. GOOD: the guarded form, and an allocator (the C writes through it unchecked).
+_PLACE_NULL_BAD = """
+pub unsafe fn row_from_cursor(c: *mut C) -> *mut R {
+    let mut item: *mut D = core::ptr::null_mut();
+    item = ME_FindItemBack(run_get_di((*c).run), diStartRow);
+    return core::ptr::addr_of_mut!((*item).member.row);
+}
+"""
+_PLACE_NULL_GOOD = """
+pub unsafe fn row_from_cursor(c: *mut C) -> *mut R {
+    let mut item: *mut D = core::ptr::null_mut();
+    item = ME_FindItemBack(run_get_di((*c).run), diStartRow);
+    if item.is_null() {
+        return core::ptr::null_mut();
+    }
+    return core::ptr::addr_of_mut!((*item).member.row);
+}
+pub unsafe fn make() -> *mut B {
+    let p = FreeSelTool__new_0();
+    return core::ptr::addr_of_mut!((*p).__base0);
+}
+"""
 _UNDECLARED_CFG_MANIFEST = """[package]
 name = "x-rust"
 version = "0.1.0"
@@ -3672,6 +3697,12 @@ CONTROLS: list[Control] = [
         script="tools/vibeos-lint/src/rules/duplicate_conditions.rs",
         bad={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_BAD},
         good={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_GOOD},
+    ),
+    Control(
+        name="scan_place_over_nullable",
+        script="tools/vibeos-lint/src/rules/place_over_nullable.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_BAD},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_GOOD},
     ),
     Control(
         name="scan_entry_point_cc",

@@ -134,6 +134,7 @@ pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
+pub mod place_over_nullable;
 pub mod mask_drift;
 pub mod override_self_dispatch;
 pub mod ptr_typedef_indirection;
@@ -480,6 +481,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(cfg_vs_c::CfgVsC),
         Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(duplicate_conditions::DuplicateConditions),
+        Box::new(place_over_nullable::PlaceOverNullable),
         Box::new(version_vs_c::VersionVsC),
         Box::new(fnclass_cc::FnclassCc),
         Box::new(null_offset_to_offset_of::NullOffsetToOffsetOf),
