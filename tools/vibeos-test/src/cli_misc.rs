@@ -303,3 +303,161 @@ mod tests {
         assert_eq!(parse_hex("1__0"), None);
     }
 }
+
+fn repro_call(repo: &Path, op: &str, kwargs: Value) -> Result<Value> {
+    vibeos_build::ops::api(repo, &json!({"op": format!("repro_{op}"), "kwargs": kwargs}))
+}
+
+fn print_lines(rep: &Value) {
+    for line in rep["lines"].as_array().into_iter().flatten() {
+        println!("{}", line.as_str().unwrap_or(""));
+    }
+}
+
+fn which(exe: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join(exe)).find(|p| p.is_file())
+}
+
+/// The optional byte-level localizer; its absence degrades to one line.
+fn diffoscope(a: &Path, b: &Path) {
+    let Some(tool) = which("diffoscope") else {
+        println!("  (diffoscope not installed — `pip install diffoscope` for byte-level localization)");
+        return;
+    };
+    println!("\n  diffoscope {} {}:", a.display(), b.display());
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let out = vibeos_build::cli_artifacts::command(&json!({"dir": null, "repo": cwd, "cwd": cwd,
+        "argv": [tool, "--max-report-size", "40000", a, b], "env": null, "timeout": 300}));
+    match out {
+        Ok(r) if r["launch_error"].is_string() => {
+            println!("    diffoscope failed: {}", r["launch_error"].as_str().unwrap_or(""));
+        }
+        Ok(r) if r["timed_out"] == true => {
+            println!("    diffoscope failed: timed out after 300 seconds");
+        }
+        Ok(r) => {
+            let lines: Vec<String> = r["stdout"].as_str().unwrap_or("").lines().take(200)
+                .map(|l| format!("    {l}")).collect();
+            println!("{}", lines.join("\n"));
+        }
+        Err(e) => println!("    diffoscope failed: {}", e.message),
+    }
+}
+
+/// `vibeos-cli build --arch A --clean`, streaming to the terminal; true on success.
+fn build_clean(repo: &Path, arch: &str, label: &str) -> bool {
+    println!("\n[repro verify] {label}: build --arch {arch} --clean ...");
+    Command::new(repo.join("vibeos-cli"))
+        .args(["build", "--arch", arch, "--clean"])
+        .current_dir(repo)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// `vibeos-cli repro compare|report|diff-dirs|verify` (repro.py): the determinism gauge.
+/// The PE parser, comparison and report text are native (vibeos-build repro.rs).
+pub fn repro(repo: &Path, args: &Value) -> Result<u8> {
+    let diff = args["diffoscope"] == true;
+    match args["repro_cmd"].as_str().unwrap_or("") {
+        "compare" => {
+            let (a, b) = (PathBuf::from(text(args, "file_a").unwrap_or("")), PathBuf::from(text(args, "file_b").unwrap_or("")));
+            let name = a.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let rep = repro_call(repo, "compare", json!({"a": a, "b": b, "name": name}))?;
+            print_lines(&rep);
+            if rep["ok"] == true && rep["identical"] != true && diff {
+                diffoscope(&a, &b);
+            }
+            Ok(u8::from(rep["identical"] != true))
+        }
+        "report" => {
+            let rep = repro_call(repo, "report", json!({"files": args["files"]}))?;
+            print_lines(&rep);
+            Ok(rep["rc"].as_i64().unwrap_or(1).clamp(0, 255) as u8)
+        }
+        "diff-dirs" => {
+            let rep = repro_call(repo, "diff_dirs", json!({"dir_a": args["dir_a"], "dir_b": args["dir_b"],
+                                                           "artifacts": args["artifacts"]}))?;
+            print_lines(&rep);
+            if diff {
+                for pair in rep["differing"].as_array().into_iter().flatten() {
+                    diffoscope(Path::new(pair[0].as_str().unwrap_or("")), Path::new(pair[1].as_str().unwrap_or("")));
+                }
+            }
+            Ok(rep["rc"].as_i64().unwrap_or(1).clamp(0, 255) as u8)
+        }
+        "verify" => repro_verify(repo, args, diff),
+        _ => {
+            println!("repro: specify a subcommand (compare | report | diff-dirs | verify)");
+            Ok(2)
+        }
+    }
+}
+
+/// Two cold builds of this commit at the same path must be byte-identical. The artifacts are
+/// DELETED between them: `build --clean` does not remove the copied-out cargo module exes,
+/// so without that ninja would skip the relink and report a false "identical".
+fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
+    let base = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
+    let build_dir = repo.join(format!("build-{base}"));
+    let mut artifacts = strings(&args["artifacts"]);
+    if artifacts.is_empty() {
+        artifacts = strings(&repro_call(repo, "default_artifacts", json!({}))?);
+    }
+    if !build_clean(repo, &base, "build #1 (cold)") {
+        println!("[repro verify] build #1 FAILED");
+        return Ok(1);
+    }
+    let snap = tempfile::Builder::new().prefix("repro-verify-").tempdir()?;
+    let mut snapped = Vec::new();
+    for rel in &artifacts {
+        let src = build_dir.join(rel);
+        if src.is_file() {
+            let dst = snap.path().join(rel.replace('/', "__"));
+            std::fs::copy(&src, &dst)?;
+            if let Ok(m) = std::fs::metadata(&src).and_then(|m| m.modified()) {
+                let _ = std::fs::File::options().write(true).open(&dst).and_then(|f| f.set_modified(m));
+            }
+            snapped.push((rel.clone(), dst));
+        }
+    }
+    if snapped.is_empty() {
+        println!("[repro verify] no artifacts found under {} after build #1", build_dir.display());
+        return Ok(1);
+    }
+    for (rel, _) in &snapped {
+        let _ = std::fs::remove_file(build_dir.join(rel));
+    }
+    if !build_clean(repo, &base, "build #2 (cold, forced relink)") {
+        println!("[repro verify] build #2 FAILED");
+        return Ok(1);
+    }
+    println!("\n[repro verify] byte-identity {base}: build #1 vs build #2");
+    let mut any_diff = false;
+    for (rel, snap_path) in &snapped {
+        let b = build_dir.join(rel);
+        if !b.is_file() {
+            println!("  ! {rel}: missing after build #2");
+            any_diff = true;
+            continue;
+        }
+        let rep = repro_call(repo, "compare", json!({"a": snap_path, "b": b, "name": rel}))?;
+        print_lines(&rep);
+        if rep["identical"] != true {
+            any_diff = true;
+            if diff {
+                diffoscope(snap_path, &b);
+            }
+        }
+    }
+    println!();
+    println!(
+        "{}",
+        if any_diff {
+            "  → NOT reproducible (cold build-twice differs)"
+        } else {
+            "  → cold build-twice BYTE-IDENTICAL ✓"
+        }
+    );
+    Ok(u8::from(any_diff))
+}
