@@ -258,9 +258,47 @@ bodies is the next step.
 | oracle / difftest | 5 | f1bf35be5f5 an oracle links another module's oracle |
 | sealing | 4 | e381c6a1a3f the call seal sees file-scope #defines (false reject) |
 
-What the map says so far: the weak joints are not the LLM call. They are the deterministic
-STATE around it: which island owns a type, which TU is live, whether a bank is stale against
-the C, and whether a flip is half-written. 49 of the 80 subjects match one of those four buckets
-(keyword matches on subjects only, not yet checked against the bodies). A
-redesign should give each of them a single owner that the rest of the code queries, instead
-of each stage re-deriving it.
+What the map said from subjects alone: the weak joints are the deterministic STATE around the
+LLM call, with 49 of 80 subjects keyword-matching four state buckets. That was a hypothesis.
+
+### Second pass: commit bodies (2026-12-05)
+
+Every body was read, and classified with categories derived from the bodies, not from the four
+buckets above. Per-commit table and method: `rustconv-fix-root-causes.md`.
+- 88 commits (one a duplicate patch of `d3df2505ec3`). Most bodies fix several unrelated things,
+  so the unit is the DEFECT: **176 defects in 78 commits**.
+- **Origin: 125 deterministic, 33 LLM, 13 LLM-from-bad-input** (an unlowered construct the model
+  then papered over), 4 unclear, 1 the C itself. Deterministic outnumbers model-caused about
+  2.7 to 1.
+- The two fail differently. LLM defects are runtime logic errors, found by grading against the C
+  (difftest, Wine suites). Deterministic defects are mostly refusals, link/configure breaks,
+  error floods and silent reverts. The few that shipped crashes did so in bulk: a repair
+  overwrote a correct sizeof (`680b8c05a67`), a postprocess dropped an SEH marker so the handler
+  always ran (`c9d955c4b81`, 11 crypt32 encoders), wrong vptr layout (`978df86de0b`), stale
+  hand banks resurrected (`c68995d2668`), a regex deleted 30 paid bodies per run (`d3df2505ec3`).
+- **66 of 176 (a floor: counted only when the body names both sides) are one fact computed in two
+  places that disagreed.** The facts re-derived inconsistently by 3+ commits, each a candidate
+  for a single owner the rest of the pipeline queries:
+
+  | fact | commits | re-derived by |
+  |---|---|---|
+  | module source list / target / flip state | 14 | profile_derive, c_oracle, port flip, `__main__.resolve_target`, macro_authority, c2rust_anchor, module_is_unicode, vs CMake + cargo_cell_gen |
+  | type / constant definitions | 12 | bindgen island, c2rust output, model re-declarations, cppapp `cpp_classes.rs`, prelude_resolve consensus, atl_rust |
+  | authoritative body copy | 10 | apply_hand (by name), translate bank (by text), replay (`Class__m` vs `Class::m`), C vs C++ staleness, prelude_resolve overwriting hand edits |
+  | live `#if` arm | 10 | dead_regions, call_seal, live_arm_audit, two profile_derive audits, port macros, verify_c_signatures, vtbl_gen; the model too, as cppapp leaves `#if` unresolved |
+  | calling convention | 8 | the model, i386 island copies in all-arch preludes, normalize_island_abi, several repair rules, integrate |
+  | island header/define set | 6 | profile_derive vs `gen_driver_types.sh` arms, a copied `VENDOR_INCLUDE_ROOTS`, prelude aliases, resolve's re-island guard |
+  | macro ownership | 5 | sdk_macros, fact_seal/clang facts, prelude_resolve, win32macros-rust, the kernel prelude |
+  | sizeof pointer vs pointee | 3 | the model, pointer_depth / sizeof_restore |
+
+- Sealing: one permuted sealed constant got through (`c9d955c4b81`); the seal falsely rejected
+  correct output twice (`580a92d3c97`, `4d58390ea1f`, 9 bodies).
+
+What this changes from the first pass: the hypothesis holds on DIRECTION and widens on scope.
+Liveness (`#if` arms) and island ownership are confirmed; bank staleness generalizes to "which
+copy is authoritative"; flip half-writes are one part of a larger "build graph view" problem
+(22 defects). Calling convention and macro ownership are additional single-owner candidates.
+The LLM's own error rate is real (33 + 13) but is already caught by the graders; the
+deterministic state is where defects ship silently and in bulk. Redesign order follows the
+table: a build-graph oracle (from CMake/cargo, not re-parsed) first, then one liveness
+evaluator, then one body-authority store keyed by content.
