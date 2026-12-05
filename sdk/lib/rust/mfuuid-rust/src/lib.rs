@@ -1,6 +1,11 @@
-//! The GUID data library `mfuuid`: one `#[no_mangle]` 16-byte static per GUID, in its own archive
-//! member. Generated data in defs.rs; this file only supplies the type and the panic runtime a
-//! no_std staticlib needs.
+//! The GUID data library `mfuuid`: one `#[no_mangle]` 16-byte static per GUID, each in its own
+//! archive member. The data is generated (defs.rs); this file supplies the type and the panic
+//! handler a no_std staticlib must have.
+//!
+//! Nothing else may be exported here. The archive is linked into user and kernel modules alike,
+//! and a linker searching it for ANY undefined symbol pulls in the member that defines it: an
+//! exported `rust_eh_personality` once resolved a kernel driver's (cmipci.sys) reference, pulled
+//! in a user-mode panic runtime with it, and failed the link on `NtTerminateProcess`.
 #![no_std]
 #![allow(non_snake_case, non_upper_case_globals)]
 
@@ -16,12 +21,9 @@ pub struct Guid {
 
 mod defs;
 
+/// Required by no_std, unreachable (this crate has no code), and deliberately self-contained: no
+/// panic runtime, so even a member pulled by accident references nothing.
 #[panic_handler]
-fn panic(info: &core::panic::PanicInfo) -> ! {
-    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    loop {}
 }
-
-/// core's i386 `.eh_frame` names a personality routine; nothing here unwinds, so it is never
-/// called.
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

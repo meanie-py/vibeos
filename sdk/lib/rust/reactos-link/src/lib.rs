@@ -2714,9 +2714,8 @@ impl Linker {
     ///   globals `pseh2.h` reads), plus the i386 SEH runtime asm.
     /// - `wine`, `conutils`: those cmake targets' C (`replay_target`). They read headers
     ///   cmake generates (psdk/xdk).
-    /// - `uuid`, `dxguid`, `strmiids`, `mfuuid`, `dmoguids`: the GUID data libraries, Rust
-    ///   crates generated from the C by `tools/codegen guid-lib` (one archive member per
-    ///   GUID, as the C archives had).
+    /// - `uuid`, `dxguid`, `wdmguid`, ...: the GUID data libraries, Rust crates generated from
+    ///   the C by `tools/codegen guid-lib` (one archive member per GUID, as the C archives had).
     /// - `c:<target>`: any other cmake C target, the same way.
     /// - `conutils_rust`, `delayimp_rust`, ...: the crate cmake's custom command built
     ///   into that archive, built as a sibling (`rust_lib`) with the same flags.
@@ -2724,11 +2723,12 @@ impl Linker {
         let i386 = self.arch.name == "i386";
         match name {
             "wine" | "conutils" => self.replay_target(name, ar),
-            "uuid" => self.engine_crate("uuid-rust", &[], true),
-            "dxguid" => self.engine_crate("dxguid-rust", &[], true),
-            "strmiids" => self.engine_crate("strmiids-rust", &[], true),
-            "mfuuid" => self.engine_crate("mfuuid-rust", &[], true),
-            "dmoguids" => self.engine_crate("dmoguids-rust", &[], true),
+            // The GUID data libraries: each is the crate `<name>-rust` (sdk/cmake's
+            // guid_data_library; vibeos_codegen::guidlib::CRATES generates them).
+            "uuid" | "dxguid" | "dx10guid" | "strmiids" | "mfuuid" | "dmoguids" | "wdmguid"
+            | "ioevent" | "wuguid" | "adsiid" | "mmc_uuids" => {
+                self.engine_crate(&format!("{name}-rust"), &[], true)
+            }
             // The `rust_staticlib_variant` crates (and the hand-rolled custom commands
             // that do the same): `cargo build -p <crate>` with these features and the
             // user-mode flags, which on i386 are the `-sse,-sse2` .cargo/config.toml

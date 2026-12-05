@@ -133,3 +133,19 @@ function(rust_staticlib_variant name crate features defaults)
     set(${name}_LIB ${_lib} PARENT_SCOPE)
 endfunction()
 
+# guid_data_library(<name>)
+#
+# A GUID data library (uuid, dxguid, ...) whose code is the generated crate sdk/lib/rust/<name>-rust
+# (`tools/codegen guid-lib`, vibeos_codegen::guidlib::CRATES). The caller declares the C as
+# `<name>_c` EXCLUDE_FROM_ALL: the generator's input only, never linked, so port_audit does not
+# count it as shipped C. `<name>` is an IMPORTED target at the Rust archive, lib<name>.a in the
+# current binary dir (where the C archive used to be), so consumers link and depend on it as
+# before. It depends on `<name>_c` too: any build that links a consumer then has the archive the
+# guid_libs_fresh lint regenerates the crate from.
+function(guid_data_library name)
+    rust_staticlib_variant(${name} ${name}-rust "" TRUE)
+    add_library(${name} STATIC IMPORTED GLOBAL)
+    set_target_properties(${name} PROPERTIES IMPORTED_LOCATION ${${name}_LIB})
+    add_dependencies(${name} rust_${name} ${name}_c)
+endfunction()
+

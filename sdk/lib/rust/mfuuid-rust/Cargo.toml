@@ -1,8 +1,8 @@
-# mfuuid-rust: sdk/lib/mfuuid (a GUID data library) as Rust. src/defs.rs is generated from the built C
-# archive by `tools/codegen guid-lib mfuuid/mfuuid_c --per-object`; never edit it by hand. Linked
-# wherever the C libuuid-style archive was: reactos-link's `engine:mfuuid` and cmake's `mfuuid` target.
-# The workspace profile gives this package codegen-units above its GUID count, so the archive
-# has one member per GUID like the C one (see guidlib::Layout::PerObject).
+# mfuuid-rust: the GUID data library `mfuuid` as Rust. src/defs.rs is generated from the C reference
+# archive `mfuuid_c` by `tools/codegen guid-lib --all --write` (vibeos_codegen::guidlib::CRATES);
+# never edit it by hand, the guid_libs_fresh lint compares it. Linked as reactos-link's
+# `engine:mfuuid` and cmake's `mfuuid` (sdk/cmake's guid_data_library). The workspace profile gives
+# this package codegen-units above its GUID count: one archive member per GUID, as in the C.
 [package]
 name = "mfuuid-rust"
 version = "0.1.0"
@@ -10,6 +10,3 @@ edition = "2021"
 
 [lib]
 crate-type = ["staticlib"]
-
-[dependencies]
-panic-common = { path = "../panic-common", features = ["user"] }

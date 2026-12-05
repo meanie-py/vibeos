@@ -182,6 +182,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "adsiid-rust"
+version = "0.1.0"
+
+[[package]]
 name = "advapi32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2664,9 +2668,6 @@ dependencies = [
 [[package]]
 name = "dmoguids-rust"
 version = "0.1.0"
-dependencies = [
- "panic-common",
-]
 
 [[package]]
 name = "dmscript-cargo"
@@ -2914,6 +2915,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx10guid-rust"
+version = "0.1.0"
+
+[[package]]
 name = "dxapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2994,9 +2999,6 @@ dependencies = [
 [[package]]
 name = "dxguid-rust"
 version = "0.1.0"
-dependencies = [
- "panic-common",
-]
 
 [[package]]
 name = "dxtn-cargo"
@@ -4331,6 +4333,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ioevent-rust"
+version = "0.1.0"
+
+[[package]]
 name = "iologmsg-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5384,9 +5390,6 @@ dependencies = [
 [[package]]
 name = "mfuuid-rust"
 version = "0.1.0"
-dependencies = [
- "panic-common",
-]
 
 [[package]]
 name = "mgmtapi-cargo"
@@ -5489,6 +5492,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "mmc_uuids-rust"
+version = "0.1.0"
 
 [[package]]
 name = "mmcshext-cargo"
@@ -9710,9 +9717,6 @@ dependencies = [
 [[package]]
 name = "strmiids-rust"
 version = "0.1.0"
-dependencies = [
- "panic-common",
-]
 
 [[package]]
 name = "strsafe-difftest"
@@ -10886,9 +10890,6 @@ dependencies = [
 [[package]]
 name = "uuid-rust"
 version = "0.1.0"
-dependencies = [
- "panic-common",
-]
 
 [[package]]
 name = "uxtheme-cargo"
@@ -11166,6 +11167,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "wdmguid-rust"
+version = "0.1.0"
 
 [[package]]
 name = "welcome-cargo"
@@ -12141,6 +12146,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "wuguid-rust"
+version = "0.1.0"
 
 [[package]]
 name = "wusa-cargo"

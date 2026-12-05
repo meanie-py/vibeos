@@ -921,6 +921,12 @@ members = [
     "strmiids-rust",
     "mfuuid-rust",
     "dmoguids-rust",
+    "dx10guid-rust",
+    "wdmguid-rust",
+    "ioevent-rust",
+    "wuguid-rust",
+    "adsiid-rust",
+    "mmc_uuids-rust",
     "setjmp-rust",
     "setjmp-rt",
     "pseh-rust",
@@ -1539,6 +1545,24 @@ debug = 0
 codegen-units = 4096
 debug = 0
 [profile.release.package.dmoguids-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.dx10guid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.wdmguid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.ioevent-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.wuguid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.adsiid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.mmc_uuids-rust]
 codegen-units = 4096
 debug = 0
 [profile.release.package.cmboot-rust]

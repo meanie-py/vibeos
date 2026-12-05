@@ -29,9 +29,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:wdmguid", "engine:c:ioevent", "engine:c:memcmp", "import:ntoskrnl", "import:hal"],
-        "x86_64" => &["body", "engine:c:wdmguid", "engine:c:ioevent", "engine:c:memcmp", "import:ntoskrnl", "import:hal"],
-        "aarch64" => &["body", "engine:c:wdmguid", "engine:c:ioevent", "engine:c:memcmp", "import:ntoskrnl", "import:hal"],
+        "x86" => &["body", "engine:wdmguid", "engine:ioevent", "engine:c:memcmp", "import:ntoskrnl", "import:hal"],
+        "x86_64" => &["body", "engine:wdmguid", "engine:ioevent", "engine:c:memcmp", "import:ntoskrnl", "import:hal"],
+        "aarch64" => &["body", "engine:wdmguid", "engine:ioevent", "engine:c:memcmp", "import:ntoskrnl", "import:hal"],
         _ => unreachable!(),
     };
 

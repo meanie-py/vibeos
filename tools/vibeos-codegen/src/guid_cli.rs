@@ -1,50 +1,25 @@
-//! `tools/codegen guid-lib LIB|DIR/TARGET... (--out FILE | --check FILE | --dump) [--per-object]
-//! [--members SUBSTR] [--root DIR] [--arches A,B,C]`:
-//! Rust statics for GUID data libraries, read from their built archives
-//! (`build-<arch>/sdk/lib/<LIB>/lib<LIB>.a`; see vibeos_codegen::guidlib).
+//! `tools/codegen guid-lib --all (--write | --check) [--root DIR] [--arches A,B,C]`: every
+//! generated GUID crate in vibeos_codegen::guidlib::CRATES, from its C `_c` reference archives.
+//! `--check` is what the `guid_libs_fresh` lint runs; exit 1 on any finding.
 //!
-//! Several LIBs are merged into one output (a name in two libs must have one value). Every
-//! arch named in --arches (default all three) must have the archive and must agree byte for
-//! byte with the others: GUID data has no reason to differ by arch, so a difference is a bug
-//! in a source, never something to choose between. `--check FILE` exits 1 when FILE is not
-//! what would be generated, and 2 (never a pass) when an archive is missing.
+//! `tools/codegen guid-lib SPEC... (--out FILE | --check FILE | --dump) [--per-object]
+//! [--members SUBSTR] [--root DIR] [--arches A,B,C]`: one ad-hoc output. A SPEC is a bare LIB
+//! (build-<arch>/sdk/lib/LIB/libLIB.a) or a build-relative DIR/TARGET (libTARGET.a in DIR).
+//! Several SPECs merge into one output. Every arch must have the archive and agree byte for byte
+//! with the others: GUID data has no reason to differ by arch, so a difference is a bug in a
+//! source, never something to choose between.
 use std::path::PathBuf;
-use vibeos_codegen::guidlib::{archive_guids, format_guid, render, GuidMap, Layout};
+use vibeos_codegen::guidlib::{
+    defs_path, drift, format_guid, generate, read, render, Layout, CRATES,
+};
 
 pub const NAMES: &[&str] = &["guid-lib"];
-
-fn union(into: &mut GuidMap, lib: &str, from: GuidMap) -> Result<(), String> {
-    for (name, mut g) in from {
-        g.sources = g.sources.iter().map(|s| format!("{lib}/{s}")).collect();
-        match into.get_mut(&name) {
-            Some(have) if have.bytes != g.bytes => {
-                return Err(format!(
-                    "{name} has two values across the libraries: {} ({}) and {} in {lib} ({})",
-                    format_guid(&have.bytes),
-                    have.sources.join(", "),
-                    format_guid(&g.bytes),
-                    g.sources.join(", ")
-                ))
-            }
-            Some(have) => {
-                for s in g.sources {
-                    if !have.sources.contains(&s) {
-                        have.sources.push(s);
-                    }
-                }
-            }
-            None => {
-                into.insert(name, g);
-            }
-        }
-    }
-    Ok(())
-}
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
-    let (mut libs, mut out, mut check, mut dump) = (Vec::new(), None, None, false);
+    let (mut specs, mut out, mut check, mut dump) = (Vec::new(), None, None, false);
+    let (mut all, mut write, mut check_all) = (false, false, false);
     let mut layout = Layout::Flat;
     let mut members: Option<String> = None;
     let mut it = args.into_iter();
@@ -60,77 +35,68 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
                     .map(String::from)
                     .collect()
             }
+            "--all" => all = true,
+            "--write" => write = true,
             "--out" => out = Some(PathBuf::from(it.next().ok_or("--out requires FILE")?)),
-            "--check" => check = Some(PathBuf::from(it.next().ok_or("--check requires FILE")?)),
+            "--check" if all => check_all = true,
+            "--check" => match it.next() {
+                Some(f) => check = Some(PathBuf::from(f)),
+                None => check_all = true,
+            },
             "--dump" => dump = true,
             "--per-object" => layout = Layout::PerObject,
             "--members" => members = Some(it.next().ok_or("--members requires SUBSTR")?),
             s if s.starts_with('-') => return Err(format!("unexpected guid-lib argument: {s}")),
-            lib => libs.push(lib.to_string()),
+            spec => specs.push(spec.to_string()),
         }
     }
-    if libs.is_empty() || (out.is_some() as u8 + check.is_some() as u8 + dump as u8) != 1 {
-        return Err("usage: guid-lib LIB... (--out FILE | --check FILE | --dump) [--root DIR] [--arches A,B]".into());
-    }
-    let mut per_arch: Vec<(String, GuidMap)> = Vec::new();
-    for arch in &arches {
-        let mut merged = GuidMap::new();
-        for lib in &libs {
-            // `DIR/TARGET` reads the C reference target TARGET in sdk/lib/DIR (uuid/uuid_c, once
-            // the `uuid` target is the Rust archive); a bare LIB is sdk/lib/LIB/libLIB.a.
-            let (dir, target) = lib.split_once('/').unwrap_or((lib, lib));
-            let a = root.join(format!("build-{arch}/sdk/lib/{dir}/lib{target}.a"));
-            if !a.is_file() {
-                return Err(format!(
-                    "{} is missing, so {arch} cannot be judged: fix: (cd build-{arch} && bash \
-                     ../tools/canon-run.sh ninja {target})",
-                    a.display()
-                ));
-            }
-            union(
-                &mut merged,
-                lib,
-                archive_guids(&a, members.as_deref()).map_err(|e| format!("{arch}: {e}"))?,
-            )?;
-        }
-        per_arch.push((arch.clone(), merged));
-    }
-    let (first_arch, first) = &per_arch[0];
-    for (arch, map) in &per_arch[1..] {
-        for name in first.keys().chain(map.keys()) {
-            let (a, b) = (
-                first.get(name).map(|g| g.bytes),
-                map.get(name).map(|g| g.bytes),
+    let arches: Vec<&str> = arches.iter().map(String::as_str).collect();
+    if all {
+        if !specs.is_empty() || write == check_all {
+            return Err(
+                "usage: guid-lib --all (--write | --check) [--root DIR] [--arches A,B]".into(),
             );
-            if a != b {
-                let show =
-                    |v: Option<[u8; 16]>| v.map_or("absent".to_string(), |b| format_guid(&b));
-                return Err(format!(
-                    "{name}: {first_arch} {} but {arch} {}",
-                    show(a),
-                    show(b)
-                ));
-            }
         }
+        if check_all {
+            let findings = drift(&root, &arches);
+            for f in &findings {
+                eprintln!("guid-lib: {f}");
+            }
+            if findings.is_empty() {
+                println!("guid-lib: all {} GUID crates are current", CRATES.len());
+            }
+            return Ok(u8::from(!findings.is_empty()));
+        }
+        for c in CRATES {
+            let text = generate(&root, &arches, c)?;
+            let path = defs_path(&root, c);
+            std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+            println!("guid-lib: wrote {}", path.display());
+        }
+        return Ok(0);
     }
-    let lib_list = libs.join(", ");
-    let text = render(
-        &lib_list,
-        first,
-        &format!("agree on {}", arches.join("/")),
-        layout,
-    );
+    if specs.is_empty() || (out.is_some() as u8 + check.is_some() as u8 + dump as u8) != 1 {
+        return Err(
+            "usage: guid-lib SPEC... (--out FILE | --check FILE | --dump) [--per-object] \
+                    [--members SUBSTR] [--root DIR] [--arches A,B]"
+                .into(),
+        );
+    }
+    let specs: Vec<&str> = specs.iter().map(String::as_str).collect();
+    let map = read(&root, &arches, &specs, members.as_deref())?;
+    let label = specs.join(", ");
     if dump {
-        for (name, g) in first {
+        for (name, g) in &map {
             println!("{name} {}", format_guid(&g.bytes));
         }
         eprintln!(
-            "{} GUIDs in {lib_list}, identical on {}",
-            first.len(),
+            "{} GUIDs in {label}, identical on {}",
+            map.len(),
             arches.join("/")
         );
         return Ok(0);
     }
+    let text = render(&label, &map, layout);
     if let Some(path) = check {
         let have =
             std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -138,7 +104,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             println!(
                 "guid-lib: {} is current ({} GUIDs)",
                 path.display(),
-                first.len()
+                map.len()
             );
             return Ok(0);
         }
@@ -150,6 +116,6 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     let path = out.expect("one mode is set");
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!("guid-lib: wrote {} ({} GUIDs)", path.display(), first.len());
+    println!("guid-lib: wrote {} ({} GUIDs)", path.display(), map.len());
     Ok(0)
 }
