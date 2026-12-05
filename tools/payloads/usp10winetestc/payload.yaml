@@ -1,0 +1,29 @@
+# usp10's runtime oracle: Wine's usp10 suite (usp10winetest's list) against the pre-flip
+# C. build.sh builds usp10_c.dll (`python -m rustconv.c_oracle dll/win32/usp10`) and a copy
+# of the test exe whose "usp10" strings read "usp1c" (same length; see shlwapiwinetestc).
+# DLLs the suite loads that import usp10 themselves (lpk, riched20) still bind the shipping
+# usp10: only the exe's own calls reach the C. Diff the [APITEST:...] lines of the two runs.
+name: usp10winetestc
+description: Wine usp10 conformance suite against usp10's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate usp10winetest's list first (its build.sh); bash tools/payloads/usp10winetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/usp10winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/usp10winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/usp10winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/usp10winetestc/usp10_winetest_c-{arch}.exe
+    dest: bin/usp10_winetest.exe
+  - src: tools/payloads/usp10winetestc/usp10_c-{arch}.dll
+    dest: bin/usp1c.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
