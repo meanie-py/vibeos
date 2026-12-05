@@ -1020,6 +1020,10 @@ bash reads a script AS IT RUNS, and parallel `port derive`/`resolve` of other mo
 appending arms to it, so the run resumed mid-line after i386 and never reached amd64/arm64 or
 the normalization. `port island` now runs a snapshot copy. Never cast the callback to paper over
 it -- re-island, and `normalize_island_abi.py --stem types <crate>` dry-runs the count.
+That snapshot came too late for six islands already committed: mshta, msconfig, label,
+acgenral, more and ping had 13,790 slots literal, found 2026-12-05. `check` now runs
+`scan_island_abi_normalized`, which reproduces the fixer's dry run file for file (baseline
+EMPTY), so a skipped normalization fails at submit and cannot ship. Its fix line is the `--apply`.
 
 Census of the remaining exposure, so it is not re-derived: ~500 transmute-shaped callback
 installs survive, led by dxg-rust (92), win32k-rust `ntddraw_dxeng` (42), cdfs `cdinit` (33),
@@ -6224,6 +6228,15 @@ it rescues was being dropped: a body that already extracts is already banked und
 text, and rewriting its signature re-bills it. `STDAPI_(t)` / `STDMETHODIMP_(t)` are still
 open for that reason — they extract today with an EMPTY return type, and all 51 uses are C++
 COM methods whose signatures come from the interface anyway.
+
+The guard only works when the target has a `.spec`. `--target winspool` named no directory
+under `dll/win32`, `dll` or `sdk/lib`, so it resolved to a module that does not exist, with no
+spec. AddPrinterW and OpenPrinterW, both exported, were then dropped with only the "legacy
+behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, as
+`rustconv port` does. The gate also reports WHERE each dropped body sits
+(`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
+path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
+lost function, and a header with C++ content that drops one hard-fails.
 
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
@@ -14042,6 +14055,22 @@ BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the
 it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
 --serial` picks the image from the boot's `[FLDR]` line.
 
+### A callee that completes what its caller is cancelling
+**Symptom:** amd64-bios `-smp 2`, 1 boot in ~99: HANG_TIMEOUT after the desktop. A DPC (usbport
+`USBPORT_DmaEndpointActive`) spins forever walking a list whose Flinks never return to its head,
+and serial logs hundreds of "DPC routine > 1 sec".
+**Cause:** usbport's abort path calls the miniport's `AbortTransfer` and then moves the transfer
+from `TransferList` to `CancelList` itself. UHCI's abort processes the transfer's already-done
+TDs, and when that drives `PendingTds` to 0 it calls `UsbPortCompleteTransfer`, which moves the
+same transfer to `DoneTransferList` first. The caller's `RemoveEntryList` then unlinks it from
+the wrong list without that list's lock, it completes twice, and two lists end up cross-linked.
+On one CPU the done-in-hardware-before-abort window almost never opens. Upstream has the
+identical code.
+**Fix:** one owner per transition. The miniport contract says usbport completes aborted
+transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
+check: when a caller does X to an object right after a callback, read the callback for any path
+that does X itself, or moves the object somewhere X does not expect.
+
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
 different place each time (services START, `CreateProcessW`, csrss `LoadServerDll`), both CPUs
@@ -17618,7 +17647,7 @@ authoritative registry.
 
 | Bug | State |
 |---|---|
-| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `active-lanes/smp-bringup-quest.md`. |
+| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `archive/smp-bringup-quest.md`. |
 | **arm64 physical-page reuse** — a frame backing a still-mapped user page is freed and re-handed-out `[§9.98]` | **FIXED** (`MiPurgeStaleUserPtes`, 2026-08-01): recycled FreeLDR identity PTEs in user page tables. Absent in 639 rounds + a probe-verified sweep (2026-10-03). |
 | **arm64 user-mode SEH first-chance** — `RtlRaiseException` resumed a continue inside itself | **FIXED** 2026-11-08: SEH-annotated `global_asm!` stub; vehprobe raise graded on arm64. |
 | **`ExHardError`** pool illegal-instruction; **`MmSection`** in-kernel wedge `[§9.92]` | Distinct from the arm64 kernel-SEH cluster; both open. |

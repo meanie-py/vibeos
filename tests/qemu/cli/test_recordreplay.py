@@ -10,6 +10,7 @@ job is to REFUSE, and these tests hold it to that.
 from __future__ import annotations
 
 import json
+import re
 import struct
 import subprocess
 import time
@@ -554,9 +555,15 @@ def _real_arch_args(name: str, work: Path) -> list[str] | None:
     cfg = getattr(vm_mod, name)()
     work.mkdir(parents=True, exist_ok=True)  # qemu_args writes its firmware copies here
     try:
-        return cfg.qemu_args(work)
+        args = cfg.qemu_args(work)
     except (FileNotFoundError, OSError, subprocess.CalledProcessError):
         return None
+    # qemu_args only NAMES the boot media (arm64's qemu/boot.img): a fresh worktree
+    # got an argv back and then failed inside the transform with a bare ENOENT.
+    named = [Path(m) for a in args for m in re.findall(r"(?:^|,)(?:file|filename)=([^,]+)", a)]
+    if any(not p.exists() for p in named):
+        return None
+    return args
 
 
 def _demoted(name: str, args: list[str] | None) -> list[str] | None:

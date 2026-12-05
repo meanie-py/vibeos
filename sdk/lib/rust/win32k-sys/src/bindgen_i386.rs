@@ -102694,7 +102694,7 @@ pub type PRTL_FLS_DATA = *mut _RTL_FLS_DATA;
 #[derive(Debug, Copy, Clone)]
 pub struct _RTL_UNLOAD_EVENT_TRACE {
     pub BaseAddress: PVOID,
-    pub SizeOfImage: ULONG,
+    pub SizeOfImage: SIZE_T,
     pub Sequence: ULONG,
     pub TimeDateStamp: ULONG,
     pub CheckSum: ULONG,

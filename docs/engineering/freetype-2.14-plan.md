@@ -102,7 +102,8 @@ amd64 and arm64, with `VIBEOS_TRIM=0`, BEFORE and AFTER the bump:
 
 ## Port status (2026-12-04)
 
-**RESUME HERE.** The source port is DONE, in its own git repo at
+**DONE: LANDED 2026-12-04 in batch 263 (master 94e6b5661b6), gate all OK on all three arches,
+screenshots eye-checked against 262 by the integrator.** The source port is DONE, in its own git repo at
 `~/vibeos-rust-staging/freetype-2.14.3/`. Its first commit is pristine 2.14.3 (the
 vendored file set), and there is one commit per re-derived file. The tarballs are beside
 it, along with `ft-perfile/` (the 2.10.4 patch split per file) and `ft-tools/`:
