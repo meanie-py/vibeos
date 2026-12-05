@@ -5996,6 +5996,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mshtml-rust"
+version = "0.1.0"
+dependencies = [
+ "com-sys",
+ "panic-common",
+]
+
+[[package]]
 name = "mshtml_tlb-cargo"
 version = "0.1.0"
 dependencies = [

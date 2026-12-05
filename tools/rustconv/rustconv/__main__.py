@@ -3213,6 +3213,7 @@ def cmd_translate(args):
                 preferred_target=rustconv_target.name,
                 usermode=rustconv_target.sys_crate != "ntkrnl_sys",
                 focus=True,
+                sys_crate=rustconv_target.sys_crate.replace("_", "-"),
             )
             # Scope the gate to the file actually being translated. `derive_source`
             # is MODULE-scoped, so an ERROR about a different TU used to block this

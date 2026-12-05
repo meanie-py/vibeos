@@ -2279,3 +2279,26 @@ def test_sys_crate_comes_from_the_output_crates_declared_dependency(tmp_path):
     )
     assert resolve_sys_crate(tmp_path, "jscript", True) == "com-sys"
     assert resolve_sys_crate(tmp_path, "nosuch", True) == "ntdll-sys"
+
+
+def test_translate_sys_crate_outranks_the_on_disk_guess():
+    """`translate --sys-crate X` must audit against X. It used to fall back to
+    resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
+    translating against com-sys and 15 VT_* labels com-sys carries blocked payment. Here the
+    converse: jscript-rust declares com-sys, an explicit ntdll-sys must still win."""
+    from rustconv.profile_derive import derive_source
+
+    root = Path(__file__).resolve().parents[3]
+    src = root / "dll/win32/jscript/jscript_main.c"
+    dp = derive_source(
+        src,
+        root,
+        arch="i386",
+        preferred_target="jscript",
+        usermode=True,
+        focus=True,
+        sys_crate="ntdll-sys",
+    )
+    assert dp.module.sys_crate == "ntdll-sys"
+    hits = [f.detail for f in dp.findings if f.code == "SWITCH_CONST_IN_BASE_HEADER"]
+    assert any("`VT_" in d and "(ntdll-sys)" in d for d in hits), hits

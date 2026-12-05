@@ -303,6 +303,11 @@ class CMakeModule:
     # (msvcrt_static, feeding msvcrt.dll/msvcrt20.dll/msvcrt40.dll) never calls it,
     # and it is exactly such a target that owns the C in a cohab module.
     usermode_override: bool | None = None
+    # The -sys crate the translation is proven against (`translate`'s target resolution),
+    # hyphenated. Set, it outranks resolve_sys_crate's on-disk guess: mshtml has no crate
+    # yet, so the guess was ntdll-sys while `--sys-crate com-sys` translated against com-sys,
+    # and the pre-payment audit blocked 15 VT_* labels com-sys carries.
+    sys_crate: str | None = None
     # What the Rust side is NAMED after, when that is not the CMake target: a static library
     # with exactly one consumer (setuplib_static -> setuplib) belongs to that module, so its
     # crate is setuplib-rust and its gen_driver_types.sh arm is `setuplib)`. The compile-db
@@ -3575,6 +3580,7 @@ def derive_source(
     preferred_target: str | None = None,
     usermode: bool | None = None,
     focus: bool = False,
+    sys_crate: str | None = None,
 ) -> DerivedProfile:
     """Audit the CMake source owner, including retained sources after a Rust flip.
 
@@ -3633,6 +3639,7 @@ def derive_source(
                 flipped_sources=flipped,
                 sources=scoped,
                 focus=source if focus else None,
+                sys_crate=sys_crate,
             )
         if directory == repo_root.resolve():
             break
@@ -3654,6 +3661,7 @@ def derive(
     sources: tuple[Path, ...] = (),
     stem: str | None = None,
     focus: Path | None = None,
+    sys_crate: str | None = None,
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
 
@@ -3678,6 +3686,7 @@ def derive(
         flipped_sources=flipped_sources,
     )
     module.usermode_override = usermode
+    module.sys_crate = sys_crate
     if stem:
         # Set before anything reads crate_stem: the prelude probe below would otherwise read
         # the colliding crate's prelude (cmdutils' dbgprint vs the kernel's dbgprint-rust).
