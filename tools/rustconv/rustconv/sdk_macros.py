@@ -705,6 +705,18 @@ def _emit(node: Node) -> tuple[str, str | None]:
             # literal infer. A typed-vs-untyped mix that disagrees fails in rustc, loudly.
             ta = _cast_to(ta, ya, pa) if pa else ta
             tb = _cast_to(tb, yb, pb) if pb else tb
+            if known == "SIZE_T":
+                # Against a `sizeof`, C converts the other operand to size_t: usbdi's
+                # GET_SELECT_INTERFACE_REQUEST_SIZE is `sizeof(..) + ((n - 1) * sizeof(..))`
+                # with a ULONG n, and ucx's `FIELD_OFFSET(..) + sizeof(..)` adds a LONG. Left
+                # bare, every use was `usize * u32` (E0277). Literals still infer; only a
+                # 64-bit operand on i386 would be wider than size_t, and macros pass counts.
+                # `usize`, the type size_of RETURNS: bindgen's SIZE_T is `c_ulonglong` on
+                # amd64, a different Rust type, and casting to it was `usize * u64`.
+                if pa is None and not _is_integer_literal(a):
+                    ta = _cast_to(ta, None, "usize")
+                if pb is None and not _is_integer_literal(b):
+                    tb = _cast_to(tb, None, "usize")
             return f"({ta} {op} {tb})", known
         return f"({ta} {op} {tb})", None
     if k == "ternary":
