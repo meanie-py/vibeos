@@ -72,9 +72,25 @@ fn head_lines(text: &str, n: usize) -> Vec<String> {
 /// The content check, by the vibeos-lint binary built from this checkout.
 /// VIBEOS_LINT_BIN names a binary instead (a check from a tree whose own vibeos-lint
 /// predates `--diff-check`, or a pinned copy).
+/// The content check, with how its binary was obtained: provisioning REBUILDS vibeos-lint
+/// when a merged tip changed its sources, which took 6 of 261's 7.4-minute --continue and
+/// was invisible (every stage said 0.0 s). The gate's own check then reuses that build.
 fn content_check(repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
+    let started = std::time::Instant::now();
+    let wall = std::time::SystemTime::now();
+    let (runner, how) = lint_binary(repo)?;
+    let provision = started.elapsed().as_secs_f64();
+    let rebuilt = how == "provisioned"
+        && fs::metadata(&runner).and_then(|m| m.modified()).is_ok_and(|t| t >= wall);
+    let checked = std::time::Instant::now();
+    let mut v = run_check(&runner, repo, range, patch_tree)?;
+    v["_lint"] = json!({"binary": runner, "how": how, "rebuilt": rebuilt,
+                        "provision_seconds": provision, "check_seconds": checked.elapsed().as_secs_f64()});
+    Ok(v)
+}
+fn lint_binary(repo: &Path) -> Result<(String, &'static str)> {
     if let Some(bin) = std::env::var_os("VIBEOS_LINT_BIN") {
-        return run_check(&bin.to_string_lossy(), repo, range, patch_tree);
+        return Ok((bin.to_string_lossy().into_owned(), "VIBEOS_LINT_BIN"));
     }
     let env: vibeos_build::build_policy::Environment = std::env::vars().collect();
     let python = crate::cli_controller::python(repo, &env);
@@ -93,7 +109,7 @@ fn content_check(repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<V
         )));
     }
     let runner = String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or("").to_owned();
-    run_check(&runner, repo, range, patch_tree)
+    Ok((runner, "provisioned"))
 }
 fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
     let out = Command::new(runner)
@@ -116,6 +132,19 @@ fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -
 /// Content-check findings as stages: anything that must not merge fails; what a human
 /// should look at (from_raw_parts, vendored paths) warns.
 fn content_stages(run: &mut Run, c: &Value) {
+    let lint = &c["_lint"];
+    let provision = lint["provision_seconds"].as_f64().unwrap_or(0.0);
+    let mut stage = Stage::new(
+        "lint-binary",
+        "ok",
+        if lint["rebuilt"] == true {
+            format!("REBUILT vibeos-lint ({provision:.0}s): a merged tip changed its sources; the gate's check reuses it")
+        } else {
+            format!("{} ({provision:.1}s)", lint["how"].as_str().unwrap_or("?"))
+        },
+    );
+    stage.seconds = provision;
+    run.add(stage);
     let mut bad: Vec<String> = c["findings"]
         .as_array()
         .into_iter()
@@ -124,11 +153,13 @@ fn content_stages(run: &mut Run, c: &Value) {
         .collect();
     bad.extend(strs(&c["deleted_rs"]).into_iter().map(|p| format!("deleted .rs (paid translation): {p}")));
     bad.extend(strs(&c["stale_patches"]));
-    if bad.is_empty() {
-        run.add(Stage::new("content", "ok", "no nightly, markers, mem bodies, deleted .rs or stale patches"));
+    let mut stage = if bad.is_empty() {
+        Stage::new("content", "ok", "no nightly, markers, mem bodies, deleted .rs or stale patches")
     } else {
-        run.add(Stage::new("content", "fail", format!("{} finding(s)", bad.len())).salient(head_lines(&bad.join("\n"), 12)));
-    }
+        Stage::new("content", "fail", format!("{} finding(s)", bad.len())).salient(head_lines(&bad.join("\n"), 12))
+    };
+    stage.seconds = lint["check_seconds"].as_f64().unwrap_or(0.0);
+    run.add(stage);
     let raw = c["from_raw_parts_added"].as_u64().unwrap_or(0);
     let vendored = strs(&c["vendored"]);
     if raw > 0 || !vendored.is_empty() {
@@ -372,7 +403,9 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
         let tip = &tips[next];
         let short = &tip[..tip.len().min(12)];
         state["outcomes"][next]["ours"] = json!(git_ok(repo, &["rev-parse", "HEAD"])?.trim());
+        let merge_started = std::time::Instant::now();
         let (rc, out, err) = git(repo, &["merge", "--no-edit", tip])?;
+        let merge_seconds = merge_started.elapsed().as_secs_f64();
         let text = format!("{out}{err}");
         run.log(&text, Some(&format!("git merge {short}")))?;
         let replayed = rerere_lines(&text);
@@ -382,7 +415,9 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
         state["outcomes"][next]["conflicts"] = json!(unmerged);
         if rc == 0 && replayed.is_empty() {
             state["outcomes"][next]["outcome"] = json!("clean");
-            run.add(Stage::new(&format!("merge:{short}"), "ok", "clean"));
+            let mut stage = Stage::new(&format!("merge:{short}"), "ok", "clean");
+            stage.seconds = merge_seconds;
+            run.add(stage);
             next += 1;
             state["next"] = json!(next);
             continue;
