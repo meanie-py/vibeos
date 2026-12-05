@@ -1718,12 +1718,17 @@ pub unsafe extern "system" fn USBPORT_DmaEndpointPaused(
                     &mut OldIrql,
                 );
 
+                // Tripwire for the miniport contract: an abort must not complete the transfer
+                // (usbport moves it to CancelList below). UHCI's did, which cross-linked
+                // TransferList into DoneTransferList; QueueDoneTransfer bugchecks on this flag.
+                (*Transfer).Flags |= TRANSFER_FLAG_IN_MINIPORT_ABORT;
                 ((*Packet).AbortTransfer.expect("non-null function pointer"))(
                     (*FdoExtension).MiniPortExt,
                     Endpoint.offset(1) as PVOID,
                     (*Transfer).MiniportTransfer,
                     &mut CompletedLen,
                 );
+                (*Transfer).Flags &= !TRANSFER_FLAG_IN_MINIPORT_ABORT;
 
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*FdoExtension).MiniportSpinLock) as *mut usize, OldIrql);
 

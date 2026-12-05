@@ -229,7 +229,10 @@ def alias_fields(text: str) -> dict[str, str]:
 
 
 # `pub type PKIPI_BROADCAST_WORKER = KIPI_BROADCAST_WORKER;` — one alias naming another.
-_ALIAS_CHAIN = re.compile(r"^pub type (?P<src>\w+) = (?P<dst>\w+);$", re.M)
+# Whitespace-tolerant: rustfmt wraps a long one after the `=` (kmdf-sys's
+# `PFN_WDF_DEVICE_PROCESS_QUERY_INTERFACE_REQUEST =\n    EVT_..;`), and a one-line pattern left
+# every such EVT_* callback `extern "C"` on amd64/arm64 while i386 said `system`.
+_ALIAS_CHAIN = re.compile(r"^pub type (?P<src>\w+)\s*=\s*(?P<dst>\w+);$", re.M)
 
 
 def alias_chains(text: str) -> dict[str, str]:

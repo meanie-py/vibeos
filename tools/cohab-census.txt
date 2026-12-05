@@ -1278,12 +1278,26 @@ dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/li
 dll/win32/dbghelp/CMakeLists.txt	1	# elf_module.c
 dll/win32/dbghelp/CMakeLists.txt	1	# macho_module.c
 dll/win32/dcomp/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/dcomp-rust/src/dcomp/device.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# api.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/api_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ClassNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ClassNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceView.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceView_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/MainWindow.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/MainWindow_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/Node.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/Node_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceTypeNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceTypeNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/RootNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/RootNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/advprop.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/advprop_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/devprblm.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/devprblm_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwpage.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwpage_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwresource.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwresource_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/misc.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/misc_cpp_h.rs)
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c context.c memory.c names.c query.c record.c rpc.c stubs.c → dnsapi-rust
 dll/win32/dnsapi/CMakeLists.txt	1	# context.c
+dll/win32/dnsapi/CMakeLists.txt	1	# dns-wire-difftest oracle. dnsrslvr_c.c (the single MIDL client stub, R_Resolver*) stays C
 dll/win32/dnsapi/CMakeLists.txt	1	# dnsrslvr_c.c (the MIDL client stub) stays C.
-dll/win32/dnsapi/CMakeLists.txt	1	# etc.; dnsrslvr_c.c (the single MIDL client stub, R_Resolver*) also stays C and provides the
-dll/win32/dnsapi/CMakeLists.txt	1	# libdnsapi_rust.a FIRST so its #[no_mangle] symbols win; adns provides the resolver, dnsrslvr_c.c
+dll/win32/dnsapi/CMakeLists.txt	1	# libdnsapi_rust.a FIRST so its #[no_mangle] symbols win; dnsrslvr_c.c provides the MIDL client
 dll/win32/dnsapi/CMakeLists.txt	1	# memory.c
 dll/win32/dnsapi/CMakeLists.txt	1	# names.c
 dll/win32/dnsapi/CMakeLists.txt	1	# query.c
@@ -1991,10 +2005,36 @@ dll/win32/userenv/CMakeLists.txt	1	# userenv.c — replaced by Rust (userenv-rus
 dll/win32/userenv/CMakeLists.txt	1	# userenv.c)
 dll/win32/userenv/CMakeLists.txt	1	# userenv_rust_shims.c is no longer built (retired 2026-09-25; the file stays on disk,
 dll/win32/userenv/CMakeLists.txt	1	# userenv_stubs.c is PCH_SKIP_SOURCE and never used it).
+dll/win32/usp10/CMakeLists.txt	1	# bidi.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/bidi.rs)
+dll/win32/usp10/CMakeLists.txt	1	# bracket.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/bracket.rs)
+dll/win32/usp10/CMakeLists.txt	1	# breaking.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/breaking.rs)
+dll/win32/usp10/CMakeLists.txt	1	# direction.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/direction.rs)
+dll/win32/usp10/CMakeLists.txt	1	# indic.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/indic.rs)
+dll/win32/usp10/CMakeLists.txt	1	# indicsyllable.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/indicsyllable.rs)
+dll/win32/usp10/CMakeLists.txt	1	# linebreak.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/linebreak.rs)
+dll/win32/usp10/CMakeLists.txt	1	# mirror.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/mirror.rs)
+dll/win32/usp10/CMakeLists.txt	1	# opentype.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/opentype.rs)
+dll/win32/usp10/CMakeLists.txt	1	# shape.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/shape.rs)
+dll/win32/usp10/CMakeLists.txt	1	# shaping.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/shaping.rs)
+dll/win32/usp10/CMakeLists.txt	1	# usp10.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/usp10.rs)
 dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers of version.c's functions now that the
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/
 dll/win32/version/CMakeLists.txt	1	# version.c — replaced by Rust (sdk/lib/rust/version-rust); cohab-linked
+dll/win32/wbemprox/CMakeLists.txt	1	# builtin.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/builtin.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# class.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/class.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/guid.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/main.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# process.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/process.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# qualifier.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/qualifier.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# query.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/query.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# reg.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/reg.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# security.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/security.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/service.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# services.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/services.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# sysrestore.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/sysrestore.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# table.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/table.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# wbemlocator.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/wbemlocator.rs)
 dll/win32/wdmaud.drv/CMakeLists.txt	1	# legacy.c # replaced by Rust (sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/legacy.rs)
 dll/win32/wdmaud.drv/CMakeLists.txt	1	# mixer.c # replaced by Rust (sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/mixer.rs)
 dll/win32/wdmaud.drv/CMakeLists.txt	1	# mmixer.c # replaced by Rust (sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/mmixer.rs)
@@ -2402,6 +2442,10 @@ drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# resource.cpp # replaced by 
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/filter.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# kmixer.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/kmixer.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/pin.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# businterface.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/businterface_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# fdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/fdo_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# hdaudbus.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/hdaudbus_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# pdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/pdo_cpp_h.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# control.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/control.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# deviface.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/deviface.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# entry.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/entry.rs)

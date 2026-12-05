@@ -1,0 +1,14 @@
+[package]
+name = "dns-wire"
+version = "0.1.0"
+edition = "2021"
+description = "DNS message encoding and bounds-checked reply parsing (RFC 1035), no FFI, no unsafe"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[features]
+# The reply builder, seed corpus and mutator, for dns-wire-difftest.
+testkit = []

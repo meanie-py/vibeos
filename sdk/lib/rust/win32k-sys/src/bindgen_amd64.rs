@@ -15775,7 +15775,6 @@ pub const UKL_NOACTIVATENEXT: u32 = 2147483648;
 pub const UAHOWP_MAX_SIZE: u32 = 128;
 pub const FT_RENDER_POOL_SIZE: u32 = 16384;
 pub const FT_MAX_MODULES: u32 = 32;
-pub const TT_CONFIG_OPTION_SUBPIXEL_HINTING: u32 = 2;
 pub const TT_CONFIG_OPTION_MAX_RUNNABLE_OPCODES: u32 = 1000000;
 pub const T1_MAX_DICT_DEPTH: u32 = 5;
 pub const T1_MAX_SUBRS_CALLS: u32 = 16;
@@ -15818,6 +15817,9 @@ pub const FT_UINT_MAX: u32 = 4294967295;
 pub const FT_LONG_MIN: i32 = -2147483648;
 pub const FT_LONG_MAX: u32 = 2147483647;
 pub const FT_ULONG_MAX: u32 = 4294967295;
+pub const FT_LLONG_MAX: u64 = 9223372036854775807;
+pub const FT_LLONG_MIN: i64 = -9223372036854775808;
+pub const FT_ULLONG_MAX: i32 = -1;
 pub const EXIT_SUCCESS: u32 = 0;
 pub const EXIT_FAILURE: u32 = 1;
 pub const RAND_MAX: u32 = 32767;
@@ -15836,8 +15838,10 @@ pub const _MAX_ENV: u32 = 32767;
 pub const _CVTBUFSIZE: u32 = 349;
 pub const FT_SIZEOF_INT: u32 = 4;
 pub const FT_SIZEOF_LONG: u32 = 4;
-pub const FT_OUTLINE_CONTOURS_MAX: u32 = 32767;
-pub const FT_OUTLINE_POINTS_MAX: u32 = 32767;
+pub const FT_SIZEOF_LONG_LONG: u32 = 8;
+pub const FT_INT64_ZERO: u32 = 0;
+pub const FT_OUTLINE_CONTOURS_MAX: u32 = 65535;
+pub const FT_OUTLINE_POINTS_MAX: u32 = 65535;
 pub const FT_OUTLINE_NONE: u32 = 0;
 pub const FT_OUTLINE_OWNER: u32 = 1;
 pub const FT_OUTLINE_EVEN_ODD_FILL: u32 = 2;
@@ -15871,6 +15875,7 @@ pub const FT_RASTER_FLAG_DEFAULT: u32 = 0;
 pub const FT_RASTER_FLAG_AA: u32 = 1;
 pub const FT_RASTER_FLAG_DIRECT: u32 = 2;
 pub const FT_RASTER_FLAG_CLIP: u32 = 4;
+pub const FT_RASTER_FLAG_SDF: u32 = 8;
 pub const ft_raster_flag_default: u32 = 0;
 pub const ft_raster_flag_aa: u32 = 1;
 pub const ft_raster_flag_direct: u32 = 2;
@@ -15892,6 +15897,9 @@ pub const FT_FACE_FLAG_CID_KEYED: u32 = 4096;
 pub const FT_FACE_FLAG_TRICKY: u32 = 8192;
 pub const FT_FACE_FLAG_COLOR: u32 = 16384;
 pub const FT_FACE_FLAG_VARIATION: u32 = 32768;
+pub const FT_FACE_FLAG_SVG: u32 = 65536;
+pub const FT_FACE_FLAG_SBIX: u32 = 131072;
+pub const FT_FACE_FLAG_SBIX_OVERLAY: u32 = 262144;
 pub const FT_STYLE_FLAG_ITALIC: u32 = 1;
 pub const FT_STYLE_FLAG_BOLD: u32 = 2;
 pub const FT_OPEN_MEMORY: u32 = 1;
@@ -15918,12 +15926,14 @@ pub const FT_LOAD_NO_RECURSE: u32 = 1024;
 pub const FT_LOAD_IGNORE_TRANSFORM: u32 = 2048;
 pub const FT_LOAD_MONOCHROME: u32 = 4096;
 pub const FT_LOAD_LINEAR_DESIGN: u32 = 8192;
+pub const FT_LOAD_SBITS_ONLY: u32 = 16384;
 pub const FT_LOAD_NO_AUTOHINT: u32 = 32768;
 pub const FT_LOAD_COLOR: u32 = 1048576;
 pub const FT_LOAD_COMPUTE_METRICS: u32 = 2097152;
 pub const FT_LOAD_BITMAP_METRICS_ONLY: u32 = 4194304;
+pub const FT_LOAD_NO_SVG: u32 = 16777216;
 pub const FT_LOAD_ADVANCE_ONLY: u32 = 256;
-pub const FT_LOAD_SBITS_ONLY: u32 = 16384;
+pub const FT_LOAD_SVG_ONLY: u32 = 8388608;
 pub const FT_SUBGLYPH_FLAG_ARGS_ARE_WORDS: u32 = 1;
 pub const FT_SUBGLYPH_FLAG_ARGS_ARE_XY_VALUES: u32 = 2;
 pub const FT_SUBGLYPH_FLAG_ROUND_XY_TO_GRID: u32 = 4;
@@ -15938,8 +15948,8 @@ pub const FT_FSTYPE_EDITABLE_EMBEDDING: u32 = 8;
 pub const FT_FSTYPE_NO_SUBSETTING: u32 = 256;
 pub const FT_FSTYPE_BITMAP_EMBEDDING_ONLY: u32 = 512;
 pub const FREETYPE_MAJOR: u32 = 2;
-pub const FREETYPE_MINOR: u32 = 10;
-pub const FREETYPE_PATCH: u32 = 4;
+pub const FREETYPE_MINOR: u32 = 14;
+pub const FREETYPE_PATCH: u32 = 3;
 pub const GDI_DEBUG: u32 = 0;
 pub const DBG_ENABLE_GDIOBJ_BACKTRACES: u32 = 0;
 pub const DBG_ENABLE_EVENT_LOGGING: u32 = 0;
@@ -16353,9 +16363,6 @@ pub const ST_GHOST_THREAD: u32 = 4;
 pub const GDI_DBG_MAX_BTS: u32 = 10;
 pub const FT_PALETTE_FOR_LIGHT_BACKGROUND: u32 = 1;
 pub const FT_PALETTE_FOR_DARK_BACKGROUND: u32 = 2;
-pub const T1_MAX_MM_DESIGNS: u32 = 16;
-pub const T1_MAX_MM_AXIS: u32 = 4;
-pub const T1_MAX_MM_MAP_POINTS: u32 = 20;
 pub const TT_PLATFORM_APPLE_UNICODE: u32 = 0;
 pub const TT_PLATFORM_MACINTOSH: u32 = 1;
 pub const TT_PLATFORM_ISO: u32 = 2;
@@ -16909,8 +16916,9 @@ pub const TT_UCR_HIRAGANA: u32 = 131072;
 pub const TT_UCR_KATAKANA: u32 = 262144;
 pub const TT_UCR_BOPOMOFO: u32 = 524288;
 pub const TT_UCR_HANGUL_COMPATIBILITY_JAMO: u32 = 1048576;
-pub const TT_UCR_CJK_MISC: u32 = 2097152;
+pub const TT_UCR_PHAGSPA: u32 = 2097152;
 pub const TT_UCR_KANBUN: u32 = 2097152;
+pub const TT_UCR_CJK_MISC: u32 = 2097152;
 pub const TT_UCR_ENCLOSED_CJK_LETTERS_MONTHS: u32 = 4194304;
 pub const TT_UCR_CJK_COMPATIBILITY: u32 = 8388608;
 pub const TT_UCR_HANGUL: u32 = 16777216;
@@ -104863,7 +104871,7 @@ pub type PRTL_FLS_DATA = *mut _RTL_FLS_DATA;
 #[derive(Debug, Copy, Clone)]
 pub struct _RTL_UNLOAD_EVENT_TRACE {
     pub BaseAddress: PVOID,
-    pub SizeOfImage: ULONG,
+    pub SizeOfImage: SIZE_T,
     pub Sequence: ULONG,
     pub TimeDateStamp: ULONG,
     pub CheckSum: ULONG,
@@ -123871,6 +123879,8 @@ pub type FT_Int32 = ::core::ffi::c_int;
 pub type FT_UInt32 = ::core::ffi::c_uint;
 pub type FT_Fast = ::core::ffi::c_int;
 pub type FT_UFast = ::core::ffi::c_uint;
+pub type FT_Int64 = ::core::ffi::c_longlong;
+pub type FT_UInt64 = ::core::ffi::c_ulonglong;
 pub type FT_Memory = *mut FT_MemoryRec_;
 pub type FT_Alloc_Func = ::core::option::Option<
     unsafe extern "C" fn(memory: FT_Memory, size: ::core::ffi::c_long) -> *mut ::core::ffi::c_void,
@@ -123970,11 +123980,11 @@ pub type FT_Bitmap = FT_Bitmap_;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Outline_ {
-    pub n_contours: ::core::ffi::c_short,
-    pub n_points: ::core::ffi::c_short,
+    pub n_contours: ::core::ffi::c_ushort,
+    pub n_points: ::core::ffi::c_ushort,
     pub points: *mut FT_Vector,
-    pub tags: *mut ::core::ffi::c_char,
-    pub contours: *mut ::core::ffi::c_short,
+    pub tags: *mut ::core::ffi::c_uchar,
+    pub contours: *mut ::core::ffi::c_ushort,
     pub flags: ::core::ffi::c_int,
 }
 pub type FT_Outline = FT_Outline_;
@@ -124021,18 +124031,13 @@ pub const FT_Glyph_Format__FT_GLYPH_FORMAT_COMPOSITE: FT_Glyph_Format_ = 1668246
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_BITMAP: FT_Glyph_Format_ = 1651078259;
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_OUTLINE: FT_Glyph_Format_ = 1869968492;
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_PLOTTER: FT_Glyph_Format_ = 1886154612;
+pub const FT_Glyph_Format__FT_GLYPH_FORMAT_SVG: FT_Glyph_Format_ = 1398163232;
 pub type FT_Glyph_Format_ = ::core::ffi::c_uint;
 pub use self::FT_Glyph_Format_ as FT_Glyph_Format;
 #[repr(C)]
-#[derive(Debug)]
-pub struct FT_RasterRec_ {
-    _unused: [u8; 0],
-}
-pub type FT_Raster = *mut FT_RasterRec_;
-#[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Span_ {
-    pub x: ::core::ffi::c_short,
+    pub x: ::core::ffi::c_ushort,
     pub len: ::core::ffi::c_ushort,
     pub coverage: ::core::ffi::c_uchar,
 }
@@ -124073,6 +124078,12 @@ pub struct FT_Raster_Params_ {
     pub clip_box: FT_BBox,
 }
 pub type FT_Raster_Params = FT_Raster_Params_;
+#[repr(C)]
+#[derive(Debug)]
+pub struct FT_RasterRec_ {
+    _unused: [u8; 0],
+}
+pub type FT_Raster = *mut FT_RasterRec_;
 pub type FT_Raster_NewFunc = ::core::option::Option<
     unsafe extern "C" fn(
         memory: *mut ::core::ffi::c_void,
@@ -124149,7 +124160,7 @@ pub type FT_Matrix = FT_Matrix_;
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Data_ {
     pub pointer: *const FT_Byte,
-    pub length: FT_Int,
+    pub length: FT_UInt,
 }
 pub type FT_Data = FT_Data_;
 pub type FT_Generic_Finalizer =
@@ -124201,6 +124212,7 @@ pub const FT_Mod_Err_Type1: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_Type42: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_Winfonts: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_GXvalid: _bindgen_ty_3 = 0;
+pub const FT_Mod_Err_Sdf: _bindgen_ty_3 = 0;
 pub const FT_Mod_Err_Max: _bindgen_ty_3 = 1;
 pub type _bindgen_ty_3 = ::core::ffi::c_uint;
 pub const FT_Err_Ok: _bindgen_ty_4 = 0;
@@ -124224,6 +124236,7 @@ pub const FT_Err_Invalid_Outline: _bindgen_ty_4 = 20;
 pub const FT_Err_Invalid_Composite: _bindgen_ty_4 = 21;
 pub const FT_Err_Too_Many_Hints: _bindgen_ty_4 = 22;
 pub const FT_Err_Invalid_Pixel_Size: _bindgen_ty_4 = 23;
+pub const FT_Err_Invalid_SVG_Document: _bindgen_ty_4 = 24;
 pub const FT_Err_Invalid_Handle: _bindgen_ty_4 = 32;
 pub const FT_Err_Invalid_Library_Handle: _bindgen_ty_4 = 33;
 pub const FT_Err_Invalid_Driver_Handle: _bindgen_ty_4 = 34;
@@ -124280,6 +124293,7 @@ pub const FT_Err_Invalid_Post_Table_Format: _bindgen_ty_4 = 154;
 pub const FT_Err_Invalid_Post_Table: _bindgen_ty_4 = 155;
 pub const FT_Err_DEF_In_Glyf_Bytecode: _bindgen_ty_4 = 156;
 pub const FT_Err_Missing_Bitmap: _bindgen_ty_4 = 157;
+pub const FT_Err_Missing_SVG_Hooks: _bindgen_ty_4 = 158;
 pub const FT_Err_Syntax_Error: _bindgen_ty_4 = 160;
 pub const FT_Err_Stack_Underflow: _bindgen_ty_4 = 161;
 pub const FT_Err_Ignore: _bindgen_ty_4 = 162;
@@ -124547,7 +124561,7 @@ unsafe extern "C" {
     pub fn FT_Attach_File(face: FT_Face, filepathname: *const ::core::ffi::c_char) -> FT_Error;
 }
 unsafe extern "C" {
-    pub fn FT_Attach_Stream(face: FT_Face, parameters: *mut FT_Open_Args) -> FT_Error;
+    pub fn FT_Attach_Stream(face: FT_Face, parameters: *const FT_Open_Args) -> FT_Error;
 }
 unsafe extern "C" {
     pub fn FT_Reference_Face(face: FT_Face) -> FT_Error;
@@ -124605,12 +124619,16 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn FT_Set_Transform(face: FT_Face, matrix: *mut FT_Matrix, delta: *mut FT_Vector);
 }
+unsafe extern "C" {
+    pub fn FT_Get_Transform(face: FT_Face, matrix: *mut FT_Matrix, delta: *mut FT_Vector);
+}
 pub const FT_Render_Mode__FT_RENDER_MODE_NORMAL: FT_Render_Mode_ = 0;
 pub const FT_Render_Mode__FT_RENDER_MODE_LIGHT: FT_Render_Mode_ = 1;
 pub const FT_Render_Mode__FT_RENDER_MODE_MONO: FT_Render_Mode_ = 2;
 pub const FT_Render_Mode__FT_RENDER_MODE_LCD: FT_Render_Mode_ = 3;
 pub const FT_Render_Mode__FT_RENDER_MODE_LCD_V: FT_Render_Mode_ = 4;
-pub const FT_Render_Mode__FT_RENDER_MODE_MAX: FT_Render_Mode_ = 5;
+pub const FT_Render_Mode__FT_RENDER_MODE_SDF: FT_Render_Mode_ = 5;
+pub const FT_Render_Mode__FT_RENDER_MODE_MAX: FT_Render_Mode_ = 6;
 pub type FT_Render_Mode_ = ::core::ffi::c_uint;
 pub use self::FT_Render_Mode_ as FT_Render_Mode;
 unsafe extern "C" {
@@ -124637,17 +124655,6 @@ unsafe extern "C" {
         degree: FT_Int,
         akerning: *mut FT_Fixed,
     ) -> FT_Error;
-}
-unsafe extern "C" {
-    pub fn FT_Get_Glyph_Name(
-        face: FT_Face,
-        glyph_index: FT_UInt,
-        buffer: FT_Pointer,
-        buffer_max: FT_UInt,
-    ) -> FT_Error;
-}
-unsafe extern "C" {
-    pub fn FT_Get_Postscript_Name(face: FT_Face) -> *const ::core::ffi::c_char;
 }
 unsafe extern "C" {
     pub fn FT_Select_Charmap(face: FT_Face, encoding: FT_Encoding) -> FT_Error;
@@ -124678,6 +124685,17 @@ unsafe extern "C" {
     pub fn FT_Get_Name_Index(face: FT_Face, glyph_name: *const FT_String) -> FT_UInt;
 }
 unsafe extern "C" {
+    pub fn FT_Get_Glyph_Name(
+        face: FT_Face,
+        glyph_index: FT_UInt,
+        buffer: FT_Pointer,
+        buffer_max: FT_UInt,
+    ) -> FT_Error;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Postscript_Name(face: FT_Face) -> *const ::core::ffi::c_char;
+}
+unsafe extern "C" {
     pub fn FT_Get_SubGlyph_Info(
         glyph: FT_GlyphSlot,
         sub_index: FT_UInt,
@@ -124687,23 +124705,6 @@ unsafe extern "C" {
         p_arg2: *mut FT_Int,
         p_transform: *mut FT_Matrix,
     ) -> FT_Error;
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct FT_LayerIterator_ {
-    pub num_layers: FT_UInt,
-    pub layer: FT_UInt,
-    pub p: *mut FT_Byte,
-}
-pub type FT_LayerIterator = FT_LayerIterator_;
-unsafe extern "C" {
-    pub fn FT_Get_Color_Glyph_Layer(
-        face: FT_Face,
-        base_glyph: FT_UInt,
-        aglyph_index: *mut FT_UInt,
-        acolor_index: *mut FT_UInt,
-        iterator: *mut FT_LayerIterator,
-    ) -> FT_Bool;
 }
 unsafe extern "C" {
     pub fn FT_Get_FSType_Flags(face: FT_Face) -> FT_UShort;
@@ -132898,6 +132899,22 @@ pub struct FT_OutlineGlyphRec_ {
     pub outline: FT_Outline,
 }
 pub type FT_OutlineGlyphRec = FT_OutlineGlyphRec_;
+pub type FT_SvgGlyph = *mut FT_SvgGlyphRec_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_SvgGlyphRec_ {
+    pub root: FT_GlyphRec,
+    pub svg_document: *mut FT_Byte,
+    pub svg_document_length: FT_ULong,
+    pub glyph_index: FT_UInt,
+    pub metrics: FT_Size_Metrics,
+    pub units_per_EM: FT_UShort,
+    pub start_glyph_id: FT_UShort,
+    pub end_glyph_id: FT_UShort,
+    pub transform: FT_Matrix,
+    pub delta: FT_Vector,
+}
+pub type FT_SvgGlyphRec = FT_SvgGlyphRec_;
 unsafe extern "C" {
     pub fn FT_New_Glyph(
         library: FT_Library,
@@ -132914,8 +132931,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn FT_Glyph_Transform(
         glyph: FT_Glyph,
-        matrix: *mut FT_Matrix,
-        delta: *mut FT_Vector,
+        matrix: *const FT_Matrix,
+        delta: *const FT_Vector,
     ) -> FT_Error;
 }
 pub const FT_Glyph_BBox_Mode__FT_GLYPH_BBOX_UNSCALED: FT_Glyph_BBox_Mode_ = 0;
@@ -132932,7 +132949,7 @@ unsafe extern "C" {
     pub fn FT_Glyph_To_Bitmap(
         the_glyph: *mut FT_Glyph,
         render_mode: FT_Render_Mode,
-        origin: *mut FT_Vector,
+        origin: *const FT_Vector,
         destroy: FT_Bool,
     ) -> FT_Error;
 }
@@ -132976,6 +132993,303 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn FT_Palette_Set_Foreground_Color(face: FT_Face, foreground_color: FT_Color) -> FT_Error;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_LayerIterator_ {
+    pub num_layers: FT_UInt,
+    pub layer: FT_UInt,
+    pub p: *mut FT_Byte,
+}
+pub type FT_LayerIterator = FT_LayerIterator_;
+unsafe extern "C" {
+    pub fn FT_Get_Color_Glyph_Layer(
+        face: FT_Face,
+        base_glyph: FT_UInt,
+        aglyph_index: *mut FT_UInt,
+        acolor_index: *mut FT_UInt,
+        iterator: *mut FT_LayerIterator,
+    ) -> FT_Bool;
+}
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_COLR_LAYERS: FT_PaintFormat_ = 1;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SOLID: FT_PaintFormat_ = 2;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_LINEAR_GRADIENT: FT_PaintFormat_ = 4;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_RADIAL_GRADIENT: FT_PaintFormat_ = 6;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SWEEP_GRADIENT: FT_PaintFormat_ = 8;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_GLYPH: FT_PaintFormat_ = 10;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_COLR_GLYPH: FT_PaintFormat_ = 11;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_TRANSFORM: FT_PaintFormat_ = 12;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_TRANSLATE: FT_PaintFormat_ = 14;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SCALE: FT_PaintFormat_ = 16;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_ROTATE: FT_PaintFormat_ = 24;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_SKEW: FT_PaintFormat_ = 28;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_COMPOSITE: FT_PaintFormat_ = 32;
+pub const FT_PaintFormat__FT_COLR_PAINT_FORMAT_MAX: FT_PaintFormat_ = 33;
+pub const FT_PaintFormat__FT_COLR_PAINTFORMAT_UNSUPPORTED: FT_PaintFormat_ = 255;
+pub type FT_PaintFormat_ = ::core::ffi::c_uint;
+pub use self::FT_PaintFormat_ as FT_PaintFormat;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorStopIterator_ {
+    pub num_color_stops: FT_UInt,
+    pub current_color_stop: FT_UInt,
+    pub p: *mut FT_Byte,
+    pub read_variable: FT_Bool,
+}
+pub type FT_ColorStopIterator = FT_ColorStopIterator_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorIndex_ {
+    pub palette_index: FT_UInt16,
+    pub alpha: FT_F2Dot14,
+}
+pub type FT_ColorIndex = FT_ColorIndex_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorStop_ {
+    pub stop_offset: FT_Fixed,
+    pub color: FT_ColorIndex,
+}
+pub type FT_ColorStop = FT_ColorStop_;
+pub const FT_PaintExtend__FT_COLR_PAINT_EXTEND_PAD: FT_PaintExtend_ = 0;
+pub const FT_PaintExtend__FT_COLR_PAINT_EXTEND_REPEAT: FT_PaintExtend_ = 1;
+pub const FT_PaintExtend__FT_COLR_PAINT_EXTEND_REFLECT: FT_PaintExtend_ = 2;
+pub type FT_PaintExtend_ = ::core::ffi::c_uint;
+pub use self::FT_PaintExtend_ as FT_PaintExtend;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ColorLine_ {
+    pub extend: FT_PaintExtend,
+    pub color_stop_iterator: FT_ColorStopIterator,
+}
+pub type FT_ColorLine = FT_ColorLine_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_Affine_23_ {
+    pub xx: FT_Fixed,
+    pub xy: FT_Fixed,
+    pub dx: FT_Fixed,
+    pub yx: FT_Fixed,
+    pub yy: FT_Fixed,
+    pub dy: FT_Fixed,
+}
+pub type FT_Affine23 = FT_Affine_23_;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_CLEAR: FT_Composite_Mode_ = 0;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC: FT_Composite_Mode_ = 1;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST: FT_Composite_Mode_ = 2;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_OVER: FT_Composite_Mode_ = 3;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_OVER: FT_Composite_Mode_ = 4;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_IN: FT_Composite_Mode_ = 5;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_IN: FT_Composite_Mode_ = 6;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_OUT: FT_Composite_Mode_ = 7;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_OUT: FT_Composite_Mode_ = 8;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SRC_ATOP: FT_Composite_Mode_ = 9;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DEST_ATOP: FT_Composite_Mode_ = 10;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_XOR: FT_Composite_Mode_ = 11;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_PLUS: FT_Composite_Mode_ = 12;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SCREEN: FT_Composite_Mode_ = 13;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_OVERLAY: FT_Composite_Mode_ = 14;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DARKEN: FT_Composite_Mode_ = 15;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_LIGHTEN: FT_Composite_Mode_ = 16;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_COLOR_DODGE: FT_Composite_Mode_ = 17;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_COLOR_BURN: FT_Composite_Mode_ = 18;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HARD_LIGHT: FT_Composite_Mode_ = 19;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_SOFT_LIGHT: FT_Composite_Mode_ = 20;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_DIFFERENCE: FT_Composite_Mode_ = 21;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_EXCLUSION: FT_Composite_Mode_ = 22;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_MULTIPLY: FT_Composite_Mode_ = 23;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_HUE: FT_Composite_Mode_ = 24;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_SATURATION: FT_Composite_Mode_ = 25;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_COLOR: FT_Composite_Mode_ = 26;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_HSL_LUMINOSITY: FT_Composite_Mode_ = 27;
+pub const FT_Composite_Mode__FT_COLR_COMPOSITE_MAX: FT_Composite_Mode_ = 28;
+pub type FT_Composite_Mode_ = ::core::ffi::c_uint;
+pub use self::FT_Composite_Mode_ as FT_Composite_Mode;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_Opaque_Paint_ {
+    pub p: *mut FT_Byte,
+    pub insert_root_transform: FT_Bool,
+}
+pub type FT_OpaquePaint = FT_Opaque_Paint_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintColrLayers_ {
+    pub layer_iterator: FT_LayerIterator,
+}
+pub type FT_PaintColrLayers = FT_PaintColrLayers_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintSolid_ {
+    pub color: FT_ColorIndex,
+}
+pub type FT_PaintSolid = FT_PaintSolid_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintLinearGradient_ {
+    pub colorline: FT_ColorLine,
+    pub p0: FT_Vector,
+    pub p1: FT_Vector,
+    pub p2: FT_Vector,
+}
+pub type FT_PaintLinearGradient = FT_PaintLinearGradient_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintRadialGradient_ {
+    pub colorline: FT_ColorLine,
+    pub c0: FT_Vector,
+    pub r0: FT_Pos,
+    pub c1: FT_Vector,
+    pub r1: FT_Pos,
+}
+pub type FT_PaintRadialGradient = FT_PaintRadialGradient_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintSweepGradient_ {
+    pub colorline: FT_ColorLine,
+    pub center: FT_Vector,
+    pub start_angle: FT_Fixed,
+    pub end_angle: FT_Fixed,
+}
+pub type FT_PaintSweepGradient = FT_PaintSweepGradient_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintGlyph_ {
+    pub paint: FT_OpaquePaint,
+    pub glyphID: FT_UInt,
+}
+pub type FT_PaintGlyph = FT_PaintGlyph_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintColrGlyph_ {
+    pub glyphID: FT_UInt,
+}
+pub type FT_PaintColrGlyph = FT_PaintColrGlyph_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintTransform_ {
+    pub paint: FT_OpaquePaint,
+    pub affine: FT_Affine23,
+}
+pub type FT_PaintTransform = FT_PaintTransform_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintTranslate_ {
+    pub paint: FT_OpaquePaint,
+    pub dx: FT_Fixed,
+    pub dy: FT_Fixed,
+}
+pub type FT_PaintTranslate = FT_PaintTranslate_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintScale_ {
+    pub paint: FT_OpaquePaint,
+    pub scale_x: FT_Fixed,
+    pub scale_y: FT_Fixed,
+    pub center_x: FT_Fixed,
+    pub center_y: FT_Fixed,
+}
+pub type FT_PaintScale = FT_PaintScale_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintRotate_ {
+    pub paint: FT_OpaquePaint,
+    pub angle: FT_Fixed,
+    pub center_x: FT_Fixed,
+    pub center_y: FT_Fixed,
+}
+pub type FT_PaintRotate = FT_PaintRotate_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintSkew_ {
+    pub paint: FT_OpaquePaint,
+    pub x_skew_angle: FT_Fixed,
+    pub y_skew_angle: FT_Fixed,
+    pub center_x: FT_Fixed,
+    pub center_y: FT_Fixed,
+}
+pub type FT_PaintSkew = FT_PaintSkew_;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_PaintComposite_ {
+    pub source_paint: FT_OpaquePaint,
+    pub composite_mode: FT_Composite_Mode,
+    pub backdrop_paint: FT_OpaquePaint,
+}
+pub type FT_PaintComposite = FT_PaintComposite_;
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct FT_COLR_Paint_ {
+    pub format: FT_PaintFormat,
+    pub u: FT_COLR_Paint___bindgen_ty_1,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union FT_COLR_Paint___bindgen_ty_1 {
+    pub colr_layers: FT_PaintColrLayers,
+    pub glyph: FT_PaintGlyph,
+    pub solid: FT_PaintSolid,
+    pub linear_gradient: FT_PaintLinearGradient,
+    pub radial_gradient: FT_PaintRadialGradient,
+    pub sweep_gradient: FT_PaintSweepGradient,
+    pub transform: FT_PaintTransform,
+    pub translate: FT_PaintTranslate,
+    pub scale: FT_PaintScale,
+    pub rotate: FT_PaintRotate,
+    pub skew: FT_PaintSkew,
+    pub composite: FT_PaintComposite,
+    pub colr_glyph: FT_PaintColrGlyph,
+}
+pub type FT_COLR_Paint = FT_COLR_Paint_;
+pub const FT_Color_Root_Transform__FT_COLOR_INCLUDE_ROOT_TRANSFORM: FT_Color_Root_Transform_ = 0;
+pub const FT_Color_Root_Transform__FT_COLOR_NO_ROOT_TRANSFORM: FT_Color_Root_Transform_ = 1;
+pub const FT_Color_Root_Transform__FT_COLOR_ROOT_TRANSFORM_MAX: FT_Color_Root_Transform_ = 2;
+pub type FT_Color_Root_Transform_ = ::core::ffi::c_uint;
+pub use self::FT_Color_Root_Transform_ as FT_Color_Root_Transform;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FT_ClipBox_ {
+    pub bottom_left: FT_Vector,
+    pub top_left: FT_Vector,
+    pub top_right: FT_Vector,
+    pub bottom_right: FT_Vector,
+}
+pub type FT_ClipBox = FT_ClipBox_;
+unsafe extern "C" {
+    pub fn FT_Get_Color_Glyph_Paint(
+        face: FT_Face,
+        base_glyph: FT_UInt,
+        root_transform: FT_Color_Root_Transform,
+        paint: *mut FT_OpaquePaint,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Color_Glyph_ClipBox(
+        face: FT_Face,
+        base_glyph: FT_UInt,
+        clip_box: *mut FT_ClipBox,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Paint_Layers(
+        face: FT_Face,
+        iterator: *mut FT_LayerIterator,
+        paint: *mut FT_OpaquePaint,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Colorline_Stops(
+        face: FT_Face,
+        color_stop: *mut FT_ColorStop,
+        iterator: *mut FT_ColorStopIterator,
+    ) -> FT_Bool;
+}
+unsafe extern "C" {
+    pub fn FT_Get_Paint(
+        face: FT_Face,
+        opaque_paint: FT_OpaquePaint,
+        paint: *mut FT_COLR_Paint,
+    ) -> FT_Bool;
 }
 unsafe extern "C" {
     pub fn FT_Bitmap_Init(abitmap: *mut FT_Bitmap);
@@ -133109,7 +133423,7 @@ pub struct PS_FontInfoRec_ {
     pub full_name: *mut FT_String,
     pub family_name: *mut FT_String,
     pub weight: *mut FT_String,
-    pub italic_angle: FT_Long,
+    pub italic_angle: FT_Fixed,
     pub is_fixed_pitch: FT_Bool,
     pub underline_position: FT_Short,
     pub underline_thickness: FT_UShort,
@@ -133168,36 +133482,6 @@ pub type T1_Blend_Flags_ = ::core::ffi::c_uint;
 pub use self::T1_Blend_Flags_ as T1_Blend_Flags;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct PS_DesignMap_ {
-    pub num_points: FT_Byte,
-    pub design_points: *mut FT_Long,
-    pub blend_points: *mut FT_Fixed,
-}
-pub type PS_DesignMapRec = PS_DesignMap_;
-pub type PS_DesignMap = *mut PS_DesignMap_;
-pub type T1_DesignMap = PS_DesignMapRec;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct PS_BlendRec_ {
-    pub num_designs: FT_UInt,
-    pub num_axis: FT_UInt,
-    pub axis_names: [*mut FT_String; 4usize],
-    pub design_pos: [*mut FT_Fixed; 16usize],
-    pub design_map: [PS_DesignMapRec; 4usize],
-    pub weight_vector: *mut FT_Fixed,
-    pub default_weight_vector: *mut FT_Fixed,
-    pub font_infos: [PS_FontInfo; 17usize],
-    pub privates: [PS_Private; 17usize],
-    pub blend_bitflags: FT_ULong,
-    pub bboxes: [*mut FT_BBox; 17usize],
-    pub default_design_vector: [FT_UInt; 16usize],
-    pub num_default_design_vector: FT_UInt,
-}
-pub type PS_BlendRec = PS_BlendRec_;
-pub type PS_Blend = *mut PS_BlendRec_;
-pub type T1_Blend = PS_BlendRec;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 pub struct CID_FaceDictRec_ {
     pub private_dict: PS_PrivateRec,
     pub len_buildchar: FT_UInt,
@@ -133210,7 +133494,7 @@ pub struct CID_FaceDictRec_ {
     pub font_offset: FT_Vector,
     pub num_subrs: FT_UInt,
     pub subrmap_offset: FT_ULong,
-    pub sd_bytes: FT_Int,
+    pub sd_bytes: FT_UInt,
 }
 pub type CID_FaceDictRec = CID_FaceDictRec_;
 pub type CID_FaceDict = *mut CID_FaceDictRec_;
@@ -133230,10 +133514,10 @@ pub struct CID_FaceInfoRec_ {
     pub num_xuid: FT_Int,
     pub xuid: [FT_ULong; 16usize],
     pub cidmap_offset: FT_ULong,
-    pub fd_bytes: FT_Int,
-    pub gd_bytes: FT_Int,
+    pub fd_bytes: FT_UInt,
+    pub gd_bytes: FT_UInt,
     pub cid_count: FT_ULong,
-    pub num_dicts: FT_Int,
+    pub num_dicts: FT_UInt,
     pub font_dicts: CID_FaceDict,
     pub data_offset: FT_ULong,
 }
@@ -133623,7 +133907,13 @@ unsafe extern "C" {
     pub fn FT_GlyphSlot_Embolden(slot: FT_GlyphSlot);
 }
 unsafe extern "C" {
+    pub fn FT_GlyphSlot_AdjustWeight(slot: FT_GlyphSlot, xdelta: FT_Fixed, ydelta: FT_Fixed);
+}
+unsafe extern "C" {
     pub fn FT_GlyphSlot_Oblique(slot: FT_GlyphSlot);
+}
+unsafe extern "C" {
+    pub fn FT_GlyphSlot_Slant(slot: FT_GlyphSlot, xslant: FT_Fixed, yslant: FT_Fixed);
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

@@ -970,7 +970,7 @@ case "$DRIVER" in
     ;;
   dnsapi)
     # USERMODE DNS client API DLL (dll/win32/dnsapi) — DnsQuery/DnsRecordList*/DnsNameCompare/
-    # DnsExtractRecords + the adns-backed resolver. USERMODE=1: blocklist ntdll-sys, re-export
+    # DnsExtractRecords + the stub resolver (dns-wire, which replaced adns 2026-12). USERMODE=1: blocklist ntdll-sys, re-export
     # the NT base types so they keep ONE identity with the modules.
     #
     # Type surface: windns.h (DNS_RECORD/DNS_STATUS/DNS_RRSET/IP4_ARRAY/DNS_HEADER/DNS_WIRE_*),
@@ -984,14 +984,14 @@ case "$DRIVER" in
     USERMODE=1
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/dnsapi"
-    WRAPPER_INC=$'#include <windef.h>\n#include <winbase.h>\n#include <winnls.h>\n#include <windns.h>\n#include <reactos/windns_undoc.h>\n#define NTOS_MODE_USER\n#include <ndk/rtlfuncs.h>\n#include <adns.h>\n#include <dnsrslvr_c.h>\n#include <wine/debug.h>'
+    WRAPPER_INC=$'#include <windef.h>\n#include <winbase.h>\n#include <winnls.h>\n#include <windns.h>\n#include <reactos/windns_undoc.h>\n#define NTOS_MODE_USER\n#include <ndk/rtlfuncs.h>\n#include <winsock2.h>\n#include <dnsrslvr_c.h>\n#include <wine/debug.h>'
     ALLOW_FILES=( --allowlist-file '.*[/\\]windns\.h' --allowlist-file '.*[/\\]windns_undoc\.h'
-                  --allowlist-file '.*[/\\]adns\.h' --allowlist-file '.*[/\\]dnsrslvr_c\.h'
+                  --allowlist-file '.*[/\\]winsock2\.h' --allowlist-file '.*[/\\]ws2def\.h'
+                  --allowlist-file '.*[/\\]dnsrslvr_c\.h'
                   --allowlist-file '.*dnsapi[/\\].*\.h' )
-    EXTRA_INC=( -I"${SRC}/dll/win32/dnsapi" -I"${SRC}/build-i386/dll/win32/dnsapi"
-                -I"${SRC}/vendor/adns/src" -I"${SRC}/vendor/adns/adns_win32" )
+    EXTRA_INC=( -I"${SRC}/dll/win32/dnsapi" -I"${SRC}/build-i386/dll/win32/dnsapi" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400
-               -DUNICODE -D_UNICODE -DNTOS_MODE_USER -DADNS_JGAA_WIN32 -D_CRT_NO_POSIX_ERROR_CODES )
+               -DUNICODE -D_UNICODE -DNTOS_MODE_USER -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   dhcpcsvc)
     # USERMODE DHCP client service DLL (base/services/dhcpcsvc — loaded by services.exe). The
@@ -11075,6 +11075,421 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x600 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D__ROS_LONG64__ -DENTRY_PREFIX=QUARTZ_ -DPROXY_DELEGATION -DWINE_REGISTER_DLL -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  usp10)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from dll/win32/usp10/CMakeLists.txt
+    # (12 compiled TU(s), 154 headers in the include closure, 132 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 34 external prototype(s) declared by the include closure, 18 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/win32/usp10"
+    WRAPPER_INC=$'#include <stdarg.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <math.h>\n#include <wchar.h>\n#include "windef.h"\n#include "winbase.h"\n#include "winuser.h"\n#include "wingdi.h"\n#include "wine-compat.h"\n#include "winerror.h"\n#include "winnls.h"\n#include "winreg.h"\n#include "usp10.h"\n#include "winternl.h"\n#include "wine/debug.h"\n#include "wine/list.h"\n#include "usp10_internal.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]usp10\.h' --allowlist-file '.*[/\\]winerror\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]winternl\.h'
+                  --allowlist-file '.*usp10[/\\].*\.h'
+                  --allowlist-file '.*[/\\]psdk[/\\]winnt\.h' )
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
+    EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
+    EXTRA_INC=( -I"${SRC}/dll/win32/usp10" -I"${SRC}/build-i386/dll/win32/usp10" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  msi|msi-types_1|msi-types_2)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/win32/msi/CMakeLists.txt
+    # (39 compiled TU(s), 225 headers in the include closure, 232 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 325 external prototype(s) declared by the include closure, 46 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/win32/msi"
+    case "$DRIVER" in
+      # island types — 36 TU(s):
+      # action.c alter.c appsearch.c assembly.c classes.c create.c database.c delete.c
+      # dialog.c distinct.c drop.c files.c font.c format.c handle.c insert.c install.c
+      # media.c msi.c msi_main.c msiquery.c patch.c record.c registry.c script.c select.c
+      # source.c storages.c streams.c string.c suminfo.c table.c tokenize.c update.c
+      # upgrade.c where.c
+      msi)
+        WRAPPER_INC=$'#include <ctype.h>\n#include <fcntl.h>\n#include <stdarg.h>\n#include <stdlib.h>\n#include <stdio.h>\n#define COBJMACROS\n#include <assert.h>\n#include "windef.h"\n#include "winbase.h"\n#include "wingdi.h"\n#include "winerror.h"\n#include "fdi.h"\n#include "winreg.h"\n#include "winsvc.h"\n#include "odbcinst.h"\n#include "wine/debug.h"\n#include "msi.h"\n#include "msiquery.h"\n#include "msidefs.h"\n#include "winuser.h"\n#include "shlobj.h"\n#include "objbase.h"\n#include "objidl.h"\n#include "mscoree.h"\n#include "shlwapi.h"\n#include "imagehlp.h"\n#include "winver.h"\n#include "msipriv.h"\n#include "activscp.h"\n#include "patchapi.h"\n#include "winnls.h"\n#include "ole2.h"\n#include "wincrypt.h"\n#include "sddl.h"\n#include "shobjidl.h"\n#include "wintrust.h"\n#include "softpub.h"\n#include "oleauto.h"\n#include "rpcproxy.h"\n#include "winemsi.h"\n#include "wine/exception.h"\n#include "propvarutil.h"\n#include "ocidl.h"\n#include "olectl.h"\n#include "richedit.h"\n#include "commctrl.h"\n#include "shellapi.h"\n#include "msiserver.h"\n#include "query.h"\n#include "sql.tab.h"\n#include "initguid.h"\n#include "msxml2.h"\n#include "resource.h"'
+        ALLOW_FILES=( --allowlist-file '.*[/\\]activscp\.h' --allowlist-file '.*[/\\]commctrl\.h'
+                      --allowlist-file '.*[/\\]fdi\.h'
+                      --allowlist-file '.*[/\\]fusion\.h'
+                      --allowlist-file '.*[/\\]imagehlp\.h'
+                      --allowlist-file '.*[/\\]initguid\.h'
+                      --allowlist-file '.*[/\\]mscoree\.h'
+                      --allowlist-file '.*[/\\]msi\.h'
+                      --allowlist-file '.*[/\\]msidefs\.h'
+                      --allowlist-file '.*[/\\]msiquery\.h'
+                      --allowlist-file '.*[/\\]msiserver\.h'
+                      --allowlist-file '.*[/\\]msxml2\.h'
+                      --allowlist-file '.*[/\\]oaidl\.h'
+                      --allowlist-file '.*[/\\]objbase\.h'
+                      --allowlist-file '.*[/\\]objidl\.h'
+                      --allowlist-file '.*[/\\]ocidl\.h'
+                      --allowlist-file '.*[/\\]odbcinst\.h'
+                      --allowlist-file '.*[/\\]ole2\.h'
+                      --allowlist-file '.*[/\\]oleauto\.h'
+                      --allowlist-file '.*[/\\]olectl\.h'
+                      --allowlist-file '.*[/\\]patchapi\.h'
+                      --allowlist-file '.*[/\\]propvarutil\.h'
+                      --allowlist-file '.*[/\\]richedit\.h'
+                      --allowlist-file '.*[/\\]rpc\.h'
+                      --allowlist-file '.*[/\\]rpcndr\.h'
+                      --allowlist-file '.*[/\\]rpcproxy\.h'
+                      --allowlist-file '.*[/\\]sddl\.h'
+                      --allowlist-file '.*[/\\]shellapi\.h'
+                      --allowlist-file '.*[/\\]shlobj\.h'
+                      --allowlist-file '.*[/\\]shlwapi\.h'
+                      --allowlist-file '.*[/\\]shobjidl\.h'
+                      --allowlist-file '.*[/\\]softpub\.h'
+                      --allowlist-file '.*[/\\]sql\.tab\.h'
+                      --allowlist-file '.*[/\\]unknwn\.h'
+                      --allowlist-file '.*[/\\]urlmon\.h'
+                      --allowlist-file '.*[/\\]wincrypt\.h'
+                      --allowlist-file '.*[/\\]winemsi\.h'
+                      --allowlist-file '.*[/\\]winemsi_guard\.h'
+                      --allowlist-file '.*[/\\]winerror\.h'
+                      --allowlist-file '.*[/\\]wingdi\.h'
+                      --allowlist-file '.*[/\\]winnls\.h'
+                      --allowlist-file '.*[/\\]winreg\.h'
+                      --allowlist-file '.*[/\\]winsvc\.h'
+                      --allowlist-file '.*[/\\]wintrust\.h'
+                      --allowlist-file '.*[/\\]winver\.h'
+                      --allowlist-file '.*msi[/\\].*\.h' )
+        ;;
+      # island types_1 — 2 TU(s):
+      # automation.c custom.c
+      msi-types_1)
+        WRAPPER_INC=$'#define COBJMACROS\n#include <stdarg.h>\n#include <stdio.h>\n#include "ntstatus.h"\n#define WIN32_NO_STATUS\n#include "windef.h"\n#include "winbase.h"\n#include "winerror.h"\n#include "winuser.h"\n#include "winreg.h"\n#include "msidefs.h"\n#include "objbase.h"\n#include "msipriv.h"\n#include "activscp.h"\n#include "oleauto.h"\n#include "winemsi.h"\n#include "wine/asm.h"\n#include "wine/shlwapi.h"\n#include "wine/debug.h"\n#include "wine/exception.h"\n#undef WIN32_NO_STATUS\n#include <psdk/ntstatus.h>\n#include <ndk/mmfuncs.h>\n#include "msiserver.h"\n#include "msiserver_dispids.h"'
+        ALLOW_FILES=( --allowlist-file '.*[/\\]activscp\.h' --allowlist-file '.*[/\\]commctrl\.h'
+                      --allowlist-file '.*[/\\]fdi\.h'
+                      --allowlist-file '.*[/\\]fusion\.h'
+                      --allowlist-file '.*[/\\]msi\.h'
+                      --allowlist-file '.*[/\\]msidefs\.h'
+                      --allowlist-file '.*[/\\]msiquery\.h'
+                      --allowlist-file '.*[/\\]msiserver\.h'
+                      --allowlist-file '.*[/\\]oaidl\.h'
+                      --allowlist-file '.*[/\\]objbase\.h'
+                      --allowlist-file '.*[/\\]objidl\.h'
+                      --allowlist-file '.*[/\\]ocidl\.h'
+                      --allowlist-file '.*[/\\]ole2\.h'
+                      --allowlist-file '.*[/\\]oleauto\.h'
+                      --allowlist-file '.*[/\\]rpc\.h'
+                      --allowlist-file '.*[/\\]rpcndr\.h'
+                      --allowlist-file '.*[/\\]shellapi\.h'
+                      --allowlist-file '.*[/\\]unknwn\.h'
+                      --allowlist-file '.*[/\\]urlmon\.h'
+                      --allowlist-file '.*[/\\]wincrypt\.h'
+                      --allowlist-file '.*[/\\]winemsi\.h'
+                      --allowlist-file '.*[/\\]winemsi_guard\.h'
+                      --allowlist-file '.*[/\\]winerror\.h'
+                      --allowlist-file '.*[/\\]wingdi\.h'
+                      --allowlist-file '.*[/\\]winnls\.h'
+                      --allowlist-file '.*[/\\]winreg\.h'
+                      --allowlist-file '.*[/\\]winsvc\.h'
+                      --allowlist-file '.*[/\\]winver\.h'
+                      --allowlist-file '.*msi[/\\].*\.h' )
+        ;;
+      # island types_2 — 1 TU(s):
+      # package.c
+      msi-types_2)
+        WRAPPER_INC=$'#define COBJMACROS\n#define WIN32_NO_STATUS\n#include <stdarg.h>\n#include "windef.h"\n#include "winbase.h"\n#include "winreg.h"\n#include "winnls.h"\n#include <ndk/rtlfuncs.h>\n#include "shlwapi.h"\n#include "wingdi.h"\n#include "msi.h"\n#include "msiquery.h"\n#include "objidl.h"\n#include "wincrypt.h"\n#include "winuser.h"\n#include "wininet.h"\n#include "winver.h"\n#include "urlmon.h"\n#include "shlobj.h"\n#include "objbase.h"\n#include "msidefs.h"\n#include "sddl.h"\n#include "wine/debug.h"\n#include "wine/exception.h"\n#include "msipriv.h"\n#include "winemsi.h"\n#include "resource.h"'
+        ALLOW_FILES=( --allowlist-file '.*[/\\]commctrl\.h' --allowlist-file '.*[/\\]fdi\.h'
+                      --allowlist-file '.*[/\\]fusion\.h'
+                      --allowlist-file '.*[/\\]msi\.h'
+                      --allowlist-file '.*[/\\]msidefs\.h'
+                      --allowlist-file '.*[/\\]msiquery\.h'
+                      --allowlist-file '.*[/\\]msiserver\.h'
+                      --allowlist-file '.*[/\\]oaidl\.h'
+                      --allowlist-file '.*[/\\]objbase\.h'
+                      --allowlist-file '.*[/\\]objidl\.h'
+                      --allowlist-file '.*[/\\]ocidl\.h'
+                      --allowlist-file '.*[/\\]ole2\.h'
+                      --allowlist-file '.*[/\\]oleauto\.h'
+                      --allowlist-file '.*[/\\]rpc\.h'
+                      --allowlist-file '.*[/\\]rpcndr\.h'
+                      --allowlist-file '.*[/\\]sddl\.h'
+                      --allowlist-file '.*[/\\]shellapi\.h'
+                      --allowlist-file '.*[/\\]shlobj\.h'
+                      --allowlist-file '.*[/\\]shlwapi\.h'
+                      --allowlist-file '.*[/\\]shobjidl\.h'
+                      --allowlist-file '.*[/\\]unknwn\.h'
+                      --allowlist-file '.*[/\\]urlmon\.h'
+                      --allowlist-file '.*[/\\]wincrypt\.h'
+                      --allowlist-file '.*[/\\]winemsi\.h'
+                      --allowlist-file '.*[/\\]winemsi_guard\.h'
+                      --allowlist-file '.*[/\\]winerror\.h'
+                      --allowlist-file '.*[/\\]wingdi\.h'
+                      --allowlist-file '.*[/\\]wininet\.h'
+                      --allowlist-file '.*[/\\]winnls\.h'
+                      --allowlist-file '.*[/\\]winreg\.h'
+                      --allowlist-file '.*[/\\]winsvc\.h'
+                      --allowlist-file '.*[/\\]winver\.h'
+                      --allowlist-file '.*msi[/\\].*\.h' )
+        ;;
+    esac
+    # OPAQUE in the -sys crate but defined by an allowlisted header and named by
+    # this module's C, so the island emits the real layout (fields reachable).
+    UNBLOCK="IStream PIStream IStreamVtbl tagSTATSTG STATSTG PSTATSTG"
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    EXTRA_BL_ITEMS=( list )
+    EXTRA_INC=( -I"${SRC}/dll/win32/msi" -I"${SRC}/build-i386/dll/win32/msi" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -DMSIRUNMODE=MSIRUNMODE_T -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES -DNTOS_MODE_USER )
+    OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/msi-rust/src}"
+    ;;
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh msi
+  #   TYPES_STEM=types_1 gen_driver_types.sh msi-types_1
+  #   TYPES_STEM=types_2 gen_driver_types.sh msi-types_2
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
+  rpcrt4)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/win32/rpcrt4/CMakeLists.txt
+    # (23 compiled TU(s), 191 headers in the include closure, 329 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 150 external prototype(s) declared by the include closure, 48 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/win32/rpcrt4"
+    WRAPPER_INC=$'#include <assert.h>\n#include <stdlib.h>\n#include <stdarg.h>\n#include <stdio.h>\n#include <string.h>\n#include "ntstatus.h"\n#include <limits.h>\n#define COBJMACROS\n#define WIN32_NO_STATUS\n#include "ws2tcpip.h"\n#define _INC_WINDOWS\n#include "windef.h"\n#include <winsock2.h>\n#include "winbase.h"\n#include "winnls.h"\n#include "winerror.h"\n#include "winsvc.h"\n#include "excpt.h"\n#include "wininet.h"\n#include "winuser.h"\n#include "winnt.h"\n#include "wine/winternl.h"\n#include "ntsecapi.h"\n#include "iptypes.h"\n#include "iphlpapi.h"\n#include "winternl.h"\n#include "winioctl.h"\n#include "rpc.h"\n#include "ole2.h"\n#include "midles.h"\n#define USE_STUBLESS_PROXY\n#include "ndrtypes.h"\n#include "winreg.h"\n#include "objbase.h"\n#include "oaidl.h"\n#include "rpcproxy.h"\n#include "cpsf.h"\n#include "ndr_misc.h"\n#include "rpc_assoc.h"\n#include "ndr_stubless.h"\n#include "wine/asm.h"\n#include "wine/debug.h"\n#include "initguid.h"\n#include "ndr_types.h"\n#include "wine/exception.h"\n#include "rpcndr.h"\n#include "rpcdcep.h"\n#include "rpcasync.h"\n#include "rpc_binding.h"\n#include "epm.h"\n#include "epm_guard.h"\n#include "rpc_server.h"\n#include "rpc_defs.h"\n#include "rpc_message.h"\n#include "epm_towers.h"\n#include "ncastatus.h"\n#include "secext.h"\n#include "cguid.h"\n#include "wine/list.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]cguid\.h' --allowlist-file '.*[/\\]epm_c\.h'
+                  --allowlist-file '.*[/\\]epm_guard\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]iphlpapi\.h'
+                  --allowlist-file '.*[/\\]iptypes\.h'
+                  --allowlist-file '.*[/\\]midles\.h'
+                  --allowlist-file '.*[/\\]minwinbase\.h'
+                  --allowlist-file '.*[/\\]ndr_types\.h'
+                  --allowlist-file '.*[/\\]ndrtypes\.h'
+                  --allowlist-file '.*[/\\]ntsecapi\.h'
+                  --allowlist-file '.*[/\\]oaidl\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]ole2\.h'
+                  --allowlist-file '.*[/\\]rpc\.h'
+                  --allowlist-file '.*[/\\]rpcasync\.h'
+                  --allowlist-file '.*[/\\]rpcdce\.h'
+                  --allowlist-file '.*[/\\]rpcdcep\.h'
+                  --allowlist-file '.*[/\\]rpcndr\.h'
+                  --allowlist-file '.*[/\\]rpcproxy\.h'
+                  --allowlist-file '.*[/\\]secext\.h'
+                  --allowlist-file '.*[/\\]security\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]winerror\.h'
+                  --allowlist-file '.*[/\\]wininet\.h'
+                  --allowlist-file '.*[/\\]winioctl\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]winsock2\.h'
+                  --allowlist-file '.*[/\\]winsvc\.h'
+                  --allowlist-file '.*[/\\]winternl\.h'
+                  --allowlist-file '.*[/\\]ws2tcpip\.h'
+                  --allowlist-file '.*rpcrt4[/\\].*\.h' )
+    # OPAQUE in the -sys crate but defined by an allowlisted header and named by
+    # this module's C, so the island emits the real layout (fields reachable).
+    UNBLOCK="IStream PIStream IStreamVtbl IStreamVtbl PIStreamVtbl tagSTATSTG STATSTG PSTATSTG"
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
+    EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
+    EXTRA_INC=( -I"${SRC}/dll/win32/rpcrt4" -I"${SRC}/build-i386/dll/win32/rpcrt4" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_RPCRT4_ -DCOM_NO_WINDOWS_H -D_CRT_NON_CONFORMING_SWPRINTFS -DMSWMSG -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  wbemprox)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/win32/wbemprox/CMakeLists.txt
+    # (14 compiled TU(s), 182 headers in the include closure, 75 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 136 external prototype(s) declared by the include closure, 9 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/win32/wbemprox"
+    WRAPPER_INC=$'#define COBJMACROS\n#include <assert.h>\n#include <stdarg.h>\n#include "ntstatus.h"\n#include "windef.h"\n#include "winbase.h"\n#include "objbase.h"\n#include "winsock2.h"\n#include "ws2tcpip.h"\n#include "initguid.h"\n#include "wbemcli.h"\n#include "iads.h"\n#include "wbemprov.h"\n#include "rpcproxy.h"\n#include "iphlpapi.h"\n#include "netioapi.h"\n#include "tlhelp32.h"\n#include "winternl.h"\n#include "winioctl.h"\n#include "winsvc.h"\n#include "winver.h"\n#include "sddl.h"\n#include "ntsecapi.h"\n#include "winspool.h"\n#include "ntddstor.h"\n#include "setupapi.h"\n#include "devguid.h"\n#include "devpkey.h" /* Wine\'s setupapi.h pulls it in */\n#include "wine/debug.h"\n#include "wbemprox_private.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]devguid\.h' --allowlist-file '.*[/\\]devpkey\.h'
+                  --allowlist-file '.*[/\\]iads\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]iphlpapi\.h'
+                  --allowlist-file '.*[/\\]ipifcons\.h'
+                  --allowlist-file '.*[/\\]netioapi\.h'
+                  --allowlist-file '.*[/\\]ntddstor\.h'
+                  --allowlist-file '.*[/\\]ntsecapi\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]rpcproxy\.h'
+                  --allowlist-file '.*[/\\]sddl\.h'
+                  --allowlist-file '.*[/\\]setupapi\.h'
+                  --allowlist-file '.*[/\\]tlhelp32\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]wbemcli\.h'
+                  --allowlist-file '.*[/\\]wbemprov\.h'
+                  --allowlist-file '.*[/\\]winioctl\.h'
+                  --allowlist-file '.*[/\\]winsock2\.h'
+                  --allowlist-file '.*[/\\]winspool\.h'
+                  --allowlist-file '.*[/\\]winsvc\.h'
+                  --allowlist-file '.*[/\\]winternl\.h'
+                  --allowlist-file '.*[/\\]winver\.h'
+                  --allowlist-file '.*[/\\]ws2tcpip\.h'
+                  --allowlist-file '.*wbemprox[/\\].*\.h'
+                  --allowlist-file '.*[/\\]iptypes\.h'
+                  --allowlist-file '.*[/\\]verrsrc\.h'
+                  --allowlist-file '.*[/\\]winnls\.h' )
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
+    EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
+    EXTRA_INC=( -I"${SRC}/dll/win32/wbemprox" -I"${SRC}/build-i386/dll/win32/wbemprox" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D__ROS_LONG64__ -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  devmgr)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from dll/win32/devmgr/CMakeLists.txt
+    # (14 compiled TU(s), 205 headers in the include closure, 110 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 155 external prototype(s) declared by the include closure, 29 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=0
+    BLOCKLIST_FUNCS_FROM_CRATE=1
+    DRIVER_DIR="${SRC}/dll/win32/devmgr"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "precomp.h"\n#include "devmgmt.h"\n#include "RootNode.h"\n#include "ResourceTypeNode.h"\n#include "Node.h"\n#include "MainWindow.h"\n#include "DeviceNode.h"\n#include "ClassNode.h"\n#include "restypes.h"\n#include "ResourceNode.h"\n#include "DeviceView.h"\n#include "properties.h"\n#include "resource.h"\n#include <winver.h>\n#include "devmgmt/MainWindow.h"\n#include "properties/properties.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]cfgmgr32\.h' --allowlist-file '.*[/\\]commctrl\.h'
+                  --allowlist-file '.*[/\\]dbt\.h'
+                  --allowlist-file '.*[/\\]devguid\.h'
+                  --allowlist-file '.*[/\\]devmgr[/\\]devmgr\.h'
+                  --allowlist-file '.*[/\\]newdevp\.h'
+                  --allowlist-file '.*[/\\]prsht\.h'
+                  --allowlist-file '.*[/\\]regstr\.h'
+                  --allowlist-file '.*[/\\]setupapi\.h'
+                  --allowlist-file '.*[/\\]shellapi\.h'
+                  --allowlist-file '.*[/\\]shlobj\.h'
+                  --allowlist-file '.*[/\\]shlwapi\.h'
+                  --allowlist-file '.*[/\\]strsafe\.h'
+                  --allowlist-file '.*[/\\]uxtheme\.h'
+                  --allowlist-file '.*[/\\]windowsx\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]winver\.h'
+                  --allowlist-file '.*devmgr[/\\].*\.h'
+                  --allowlist-file '.*[/\\]winnt\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+    EXTRA_INC=( -I"${SRC}/dll/win32/devmgr" -I"${SRC}/build-i386/dll/win32/devmgr" -I"${SRC}/dll/win32/devmgr/properties" -I"${SRC}/dll/win32/devmgr/devmgmt" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/reactos/dll" -I"${SRC}/dll/win32/devmgr/includes" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/lib/atl" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_UNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  hdaudbus)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from drivers/wdm/audio/hdaudbus/CMakeLists.txt
+    # (4 compiled TU(s), 77 headers in the include closure, 14 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
+    DRIVER_DIR="${SRC}/drivers/wdm/audio/hdaudbus"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "hdaudbus.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]hdaudio\.h' --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]ntstrsafe\.h'
+                  --allowlist-file '.*hdaudbus[/\\].*\.h'
+                  --allowlist-file '.*[/\\]wdm\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/wdm/audio/hdaudbus" -I"${SRC}/build-i386/drivers/wdm/audio/hdaudbus" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  ucx01000)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from drivers/usb/ucx01000/CMakeLists.txt
+    # (22 compiled TU(s), 155 headers in the include closure, 76 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
+    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )
+    DRIVER_DIR="${SRC}/drivers/usb/ucx01000"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "ucx01000.h"\n#include <usbuser.h>\n#include <pseh/pseh2.h>\n#define NDEBUG\n#include <debug.h>'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]hubucx\.h' --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]smengine\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]usbdclient\.h'
+                  --allowlist-file '.*[/\\]fxldr\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]ntstrsafe\.h'
+                  --allowlist-file '.*[/\\]pseh[/\\]pseh2\.h'
+                  --allowlist-file '.*[/\\]ucxclass\.h'
+                  --allowlist-file '.*[/\\]ucxcontroller\.h'
+                  --allowlist-file '.*[/\\]ucxfuncenum\.h'
+                  --allowlist-file '.*[/\\]wdfldr\.h'
+                  --allowlist-file '.*[/\\]usb100\.h'
+                  --allowlist-file '.*[/\\]usb\.h'
+                  --allowlist-file '.*[/\\]usbbusif\.h'
+                  --allowlist-file '.*[/\\]usbdlib\.h'
+                  --allowlist-file '.*[/\\]usbiodef\.h'
+                  --allowlist-file '.*[/\\]usbuser\.h'
+                  --allowlist-file '.*[/\\]wdf\.h'
+                  --allowlist-file '.*[/\\]wdmguid\.h'
+                  --allowlist-file '.*[/\\]wmistr\.h'
+                  --allowlist-file '.*ucx01000[/\\].*\.h'
+                  --allowlist-file '.*[/\\]devpropdef\.h'
+                  --allowlist-file '.*[/\\]epsm\.h'
+                  --allowlist-file '.*[/\\]ntdef\.h'
+                  --allowlist-file '.*[/\\]ucxendpoint\.h'
+                  --allowlist-file '.*[/\\]ucxglobals\.h'
+                  --allowlist-file '.*[/\\]ucxsstreams\.h'
+                  --allowlist-file '.*[/\\]ucxusbdevice\.h'
+                  --allowlist-file '.*[/\\]usb200\.h'
+                  --allowlist-file '.*[/\\]usbioctl\.h'
+                  --allowlist-file '.*[/\\]wdfdevice\.h'
+                  --allowlist-file '.*[/\\]wdfdriver\.h'
+                  --allowlist-file '.*[/\\]wdfio\.h'
+                  --allowlist-file '.*[/\\]wdfobject\.h'
+                  --allowlist-file '.*[/\\]wdfpdo\.h'
+                  --allowlist-file '.*[/\\]wdfqueryinterface\.h'
+                  --allowlist-file '.*[/\\]wdfrequest\.h'
+                  --allowlist-file '.*[/\\]wdftypes\.h'
+                  --allowlist-file '.*[/\\]wdfwmi\.h'
+                  --allowlist-file '.*[/\\]wdm\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/usb/ucx01000" -I"${SRC}/build-i386/drivers/usb/ucx01000" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/vendor/wdf/include/kmdf/1.17" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/include/ucx/1.6" -I"${SRC}/vendor/wdf/shared/inc/private/common" -I"${SRC}/vendor/wdf/kmdf/inc/private" -I"${SRC}/sdk/lib/drivers/wdf_reactos/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x603 -DNTDDI_VERSION=0x06030000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DWDF_DEVICE_NO_WDMSEC_H -DNTKRNLVISTA -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac
 
@@ -11157,7 +11572,12 @@ run_arch() {
     stem="${stem:-bindgen}"
     local SYSBG="${SRC}/sdk/lib/rust/${subdir}/${stem}_${ARCH}.rs"
     local SYSNAMES="/tmp/${DRIVER}_${crate}_names_${ARCH}.txt"
-    grep -oE "pub (struct|enum|type|union) [A-Za-z0-9_]+" "$SYSBG" | awk '{print $3}' | sort -u > "$SYSNAMES"
+    # bindgen's own helpers (__BindgenBitfieldUnit, __BindgenUnionField, ...) are NOT the sys
+    # crate's types: each island's accessors call the helper API of the bindgen that emitted
+    # THEM. Taking kmdf-sys's older __BindgenBitfieldUnit (no get_const/set_const) cost
+    # ucx01000's island 565 errors in its own output. Every island keeps its own copy.
+    grep -oE "pub (struct|enum|type|union) [A-Za-z0-9_]+" "$SYSBG" | awk '{print $3}' \
+      | grep -v '^__Bindgen' | sort -u > "$SYSNAMES"
     # Unique = in sys crate but NOT already an ntkrnl-sys type (TYPELIST still ntkrnl-only here).
     local UNIQUE; UNIQUE="$(comm -23 "$SYSNAMES" "$TYPELIST" | paste -sd, -)"
     SYS_USE+=( --raw-line "pub use ${crate//-/_}::{${UNIQUE}};" )

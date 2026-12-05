@@ -193,3 +193,22 @@ def test_large_integer_u_member_is_not_rerouted():
 
     assert fix_bindgen_anon_field_access("a.u.HighPart != 0") == "a.u.HighPart != 0"
     assert fix_bindgen_anon_field_access("a.HighPart") == "a.__bindgen_anon_1.HighPart"
+
+
+def test_enum_variant_prefix_skips_a_function_that_binds_the_name():
+    # hdaudbus: `HDA_RegisterNotificationEvent(.., PKEVENT NotificationEvent)`. In C the
+    # parameter shadows the EVENT_TYPE enumerator; prefixing it made the parameter a constant
+    # pattern (E0308). Functions that do not bind it still get the bindgen spelling.
+    from rustconv.postprocess import fix_enum_variants
+
+    code = (
+        "#[no_mangle]\n"
+        'pub unsafe extern "system" fn A(h: HANDLE, NotificationEvent: PKEVENT) -> NTSTATUS {\n'
+        "    KeSetEvent(NotificationEvent, 0, 0);\n"
+        "}\n"
+        "pub fn B() { KeInitializeEvent(e, NotificationEvent, 0); }\n"
+    )
+    out = fix_enum_variants(code)
+    assert "NotificationEvent: PKEVENT" in out
+    assert "KeSetEvent(NotificationEvent, 0, 0)" in out
+    assert "KeInitializeEvent(e, _EVENT_TYPE_NotificationEvent, 0)" in out

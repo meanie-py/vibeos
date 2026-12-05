@@ -1,0 +1,165 @@
+//! The stub resolver's policy, with the I/O behind a trait so it is graded on the host:
+//! search-list order, rounds over the servers, failover, TCP when a UDP reply is truncated,
+//! and asking again for a CNAME target the server did not chase.
+//!
+//! Search order is adns 1.0's (the behaviour dnsapi shipped with): a name with a trailing
+//! dot is absolute. A name with fewer dots than `ndots` (1) tries name+domain first, then
+//! the bare name; otherwise it tries the bare name first. Only "does not exist" and "no
+//! data" move on to the next candidate. A server failure or a timeout is an answer about
+//! the network, not about the name, and ends the lookup.
+
+use crate::*;
+
+/// What one exchange with one server produced.
+pub enum Exchange {
+    /// A reply that `accept_reply` accepted for this query, interpreted.
+    Answer(Answer),
+    /// Nothing acceptable arrived before this try's deadline.
+    Timeout,
+    /// The socket could not be used at all (no route, refused, ...).
+    NetError,
+}
+
+/// The I/O the policy needs. The Winsock implementation lives in dnsapi-rust (resolver.rs).
+pub trait Transport {
+    /// Send `query` to server `server` over UDP and wait for the first datagram from that
+    /// server's address and port 53 that `accept_reply(.., id, qname, TYPE_A)` accepts.
+    /// Datagrams it rejects are dropped and the wait goes on: RFC 5452 §9.1. A forged
+    /// datagram must not end the wait, or forging one would be a cheap way to suppress the
+    /// real answer.
+    fn udp(&mut self, server: usize, query: &[u8], id: u16, qname: &Name) -> Exchange;
+    /// The same over TCP (RFC 1035 §4.2.2), for a truncated UDP reply.
+    fn tcp(&mut self, server: usize, query: &[u8], id: u16, qname: &Name) -> Exchange;
+    /// 16 bits from the system CSPRNG, or None if it failed. A failure is fatal for the
+    /// lookup: falling back to a guessable ID would quietly reopen the spoofing hole this
+    /// resolver exists to close.
+    fn random_id(&mut self) -> Option<u16>;
+}
+
+pub struct Config<'a> {
+    /// How many servers the transport knows, tried in order. 0 means none.
+    pub servers: usize,
+    /// The search domain (dnsapi's adapter domain), if any.
+    pub search: Option<&'a Name>,
+    /// Set RD (dnsapi clears it for DNS_QUERY_NO_RECURSION).
+    pub recursion: bool,
+    /// Rounds over the server list. Each try's timeout is the transport's.
+    pub rounds: usize,
+}
+
+/// adns 1.0's default (`ndots:1`).
+pub const NDOTS: usize = 1;
+/// The most CNAME targets one lookup will ask about. dnsapi's own loop allowed 16.
+pub const MAX_REQUERY: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// The name is not valid presentation text.
+    BadName,
+    /// No servers are configured.
+    NoServers,
+    /// The system RNG failed. See `Transport::random_id`.
+    Random,
+    /// NXDOMAIN for every candidate.
+    NxDomain,
+    /// The name exists but has no A records (RFC 2308 NODATA).
+    NoData,
+    /// Every server that answered said SERVFAIL, REFUSED or similar, and none timed out.
+    ServerFailure,
+    /// No acceptable reply from any server.
+    Timeout,
+    /// The aliases did not end within MAX_REQUERY lookups.
+    AliasLoop,
+}
+
+pub struct Found {
+    pub addrs: [[u8; 4]; MAX_ADDRS],
+    pub count: usize,
+    pub canonical: Name,
+    pub ttl: u32,
+}
+
+/// Resolve `name` (presentation text) to IPv4 addresses.
+pub fn resolve_a<T: Transport>(t: &mut T, cfg: &Config, name: &[u8]) -> Result<Found, Error> {
+    if cfg.servers == 0 {
+        return Err(Error::NoServers);
+    }
+    let (base, absolute) = Name::from_text(name).map_err(|_| Error::BadName)?;
+    let joined = match (absolute, cfg.search) {
+        (false, Some(dom)) => base.join(dom).ok(),
+        _ => None,
+    };
+    // The candidates in order; at most two.
+    let dots = base.label_count().saturating_sub(1);
+    let (first, second) = match joined {
+        None => (base, None),
+        Some(j) if dots < NDOTS => (j, Some(base)),
+        Some(j) => (base, Some(j)),
+    };
+    let mut last = Error::NxDomain;
+    for cand in [Some(first), second].into_iter().flatten() {
+        match chase(t, cfg, cand) {
+            Ok(f) => return Ok(f),
+            Err(e @ (Error::NxDomain | Error::NoData)) => last = e,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last)
+}
+
+/// Look `name` up, asking again for each CNAME target the server did not chase.
+fn chase<T: Transport>(t: &mut T, cfg: &Config, mut name: Name) -> Result<Found, Error> {
+    for _ in 0..MAX_REQUERY {
+        match query(t, cfg, &name)? {
+            Answer::Addrs { addrs, count, canonical, ttl } => return Ok(Found { addrs, count, canonical, ttl }),
+            Answer::Alias { target } => name = target,
+            Answer::NxDomain => return Err(Error::NxDomain),
+            Answer::NoData => return Err(Error::NoData),
+            // `query` resolves these itself, never returning them.
+            Answer::Truncated | Answer::ServerError { .. } => return Err(Error::ServerFailure),
+        }
+    }
+    Err(Error::AliasLoop)
+}
+
+/// One question to the servers: `rounds` passes over them in order, a fresh ID per send.
+/// A truncated UDP reply is retried over TCP to the same server. A server that answers with
+/// a server-error RCODE (or a truncated TCP reply) is not asked again for this question.
+fn query<T: Transport>(t: &mut T, cfg: &Config, name: &Name) -> Result<Answer, Error> {
+    let mut buf = [0u8; MAX_UDP];
+    // Bit i set: server i has failed this question for good. At most 64 servers matter.
+    let mut dead: u64 = 0;
+    let mut any_timeout = false;
+    for _ in 0..cfg.rounds.max(1) {
+        for s in 0..cfg.servers.min(64) {
+            if dead & (1 << s) != 0 {
+                continue;
+            }
+            let id = t.random_id().ok_or(Error::Random)?;
+            // A valid Name is at most 255 octets, so the query always fits 512.
+            let len = build_query(id, name, TYPE_A, cfg.recursion, &mut buf).ok_or(Error::BadName)?;
+            let got = match t.udp(s, &buf[..len], id, name) {
+                Exchange::Answer(Answer::Truncated) => match t.tcp(s, &buf[..len], id, name) {
+                    // A truncated TCP reply cannot be improved on; give up on this server.
+                    Exchange::Answer(Answer::Truncated) => Exchange::Answer(Answer::ServerError { rcode: RCODE_SERVFAIL }),
+                    other => other,
+                },
+                other => other,
+            };
+            match got {
+                Exchange::Answer(Answer::ServerError { .. }) => dead |= 1 << s,
+                Exchange::Answer(a) => return Ok(a),
+                Exchange::Timeout => any_timeout = true,
+                // An unusable socket got no answer, so it reports like a timeout.
+                Exchange::NetError => {
+                    dead |= 1 << s;
+                    any_timeout = true;
+                }
+            }
+        }
+        if dead.count_ones() as usize >= cfg.servers.min(64) {
+            break;
+        }
+    }
+    Err(if any_timeout { Error::Timeout } else { Error::ServerFailure })
+}

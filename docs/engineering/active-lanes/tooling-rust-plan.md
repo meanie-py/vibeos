@@ -289,6 +289,14 @@ Progress (2026-11-08), `build`'s 27 helpers down to 11:
   `binary_lints`, `source_lints`, `stamp` and `staleness` (provenance).
 - The facts behind the mechanisms are next: about 25 `build_fact` kinds, mostly `canon`,
   `provenance` and the payload compiler.
+  - 2026-12-04: seven pure facades are answered in-session (`cli_build::NativeFacts`):
+    cache_value, source_epoch, canon_path, configure_cmd, rust_targets, rust_archives,
+    workspace_targets. Kinds Python tests monkeypatch stay with the host.
+  - Deferred, with the reason: the ladder facts need `ladder._config()`, which is the
+    LADDER/STAGED_LADDER/GUEST_SOURCE tables. Moving them to a shared data file would
+    drop their design-history comments and collide with the fex lane, which edits them
+    weekly; the native gate already fetches them once per run. Revisit when `build` is
+    otherwise free of Python, and keep the comments (a `why` per entry) when it moves.
 
 Progress (2026-12-03): the front door exists, and its first command runs with no Python.
 `vibeos-cli` sends the commands listed in `vibeos-test/src/cli_front.rs` `NATIVE` to
@@ -311,9 +319,14 @@ reserved `vibeos-cli: exit=N` last line.
 - The door now takes the maintenance activity lock (shared `maintenance.lock` plus this
   worktree's lock, the same files and modes as `maintenance.activity`). On contention it
   refuses with the same `DISK_ADMISSION_FAIL: maintenance:` line and exit 2. A test pins
-  its UNLOCKED set to `maintenance.py`'s. Retention's interlock check is still satisfied,
-  because the protocol is unchanged and the Python `__main__` still declares it. Before
-  the Python door is retired, retention must learn to read the native declaration.
+  its UNLOCKED set to `maintenance.py`'s. Retention now reads BOTH doors
+  (`retention::doors_take_lock`, 2026-12-04): a lane takes the lock when every door it has
+  declares it — `with maintenance.activity(REPO):` in `__main__.py`, and
+  `pub const ACTIVITY_INTERLOCK: u32 = 1;` (or, before that line existed, the door's own
+  `fn activity(hostlock, repo)`) in `cli_front.rs`. That closed a gap as well: a lane whose
+  native door predated the lock passed on its Python door alone while running the routed
+  commands unlocked. Surveyed on the live fleet that day: no lane refused. Retiring the
+  Python door no longer needs a retention change.
 - The door now takes disk admission, as `__main__._dispatch` does. `build` (DEFERRED)
   only gets the fail-fast `refuse_if_hopeless`. A `REQUESTS` kind holds a lease for the
   whole command (`diskspace.rs` `reserve`/`claim_lease`), and the file protocol is the
@@ -386,7 +399,94 @@ reserved `vibeos-cli: exit=N` last line.
     environment (the key includes PYTHONPATH). Verdict-neutral.
   Routing it is the wrapper's case line plus `cli_front.rs` NATIVE, on the integrator's
   word.
+- `smoke` is routed (2026-12-04), with `VIBEOS_SMOKE_DOOR=python` as the fallback; the
+  gate's per-arch smokes go through it too. Unlike farm it boots VMs in-process and calls
+  vm_/serial_/verdict_/smoke_ ops back through its host, so the server's routing table
+  became the library's `router::Router` (server: stdio callbacks; door: `Bindings`), one
+  table for both. `debug_owner` (smoke --attach) is hosted natively. Parity, both doors on
+  one tree (21558071f54) and its fresh media, summary.json compared field by field with
+  only timings, durations and run paths normalized (0 other differences in every case):
+  - green amd64 `20261204-194558-x1QhZE` / `194747-Uewnxu` (net suite 16 passed);
+    green arm64 `194926-QmXgHZ` / `195132-xGYxHX`;
+  - red, a real mid-boot abort (`--fail-on 'SMSS\] _main entered'`): amd64
+    `195744-jvujHr` / `195802-QdsYzu`, arm64 `195825-FCnM0N` / `200135-UGXyTb`, FAIL
+    FAIL_MARKER, the same boots[] outcome and salient;
+  - refusals: `--require-probe` PROBE_NOT_IN_MEDIA (`195558-mivC99` / `195707-tEaxUV`),
+    `--payload nosuchpayload` PAYLOAD_NOT_IN_MEDIA (`195717-vOnMGO` / `195721-O2KLef`);
+  - `--fail-on EXPLORER` passed on both: the success marker is itself an `[EXPLORER]` line
+    and wins the race. Not a red; kept as one more green.
+- `boot` is routed with it (2026-12-04, same `VIBEOS_SMOKE_DOOR` fallback). Its own parity,
+  same tree and media, same comparison (summary.json minus timings/paths/run ids):
+  - green to `--until '[SMSS] _main entered'` (a literal, not a regex): amd64
+    `20261204-214626-i5DFvJ` / `214715-9RJZPg`, arm64 `214915-DDiQ8F` / `215013-ibOL4H`,
+    IDENTICAL; `--json` arm64 `215107-5anQP4` / `215140-APlht1`, stdout byte-identical too;
+  - red, `--fail-on 'SMSS\] _main entered'` before the explorer marker: amd64
+    `213148-y9L7w9` / `213228-Bghlct`, arm64 `213245-V5LwKQ` / `213312-BmGLNJ`, FAIL
+    FAIL_MARKER, IDENTICAL;
+  - HANG_TIMEOUT (an `--until` that never matches, the regex-escaped needle by mistake):
+    amd64 `211217-ZRYDzR` / `211842-lEcmRA` and `213337-N97i2N` / `213948-AMRocw`, arm64
+    `212512-GS9p63` / `212839-IZmfT6`. Same rc, verdict, classification and stages; the
+    salient differs only in what was live at the deadline (serial tail's hdc handles,
+    the sampled hang PC, seconds silent), which no two runs of one door share either.
+- `check` (in progress, next by usage after smoke). Step 1 (2026-12-04): every source rule
+  was already native, so the 1,750-line Python spec table in `lints.py` only fixed stage
+  ORDER and carried comments. `rules::registry()` now holds both (the 812 comment lines
+  moved onto the registrations, the order verified equal), and `source_lint_specs` reads
+  `--list-rules`: one list for both doors. Step 2 is the native door itself: the planner
+  (`check_plan`) and verdicts are native already; still Python were the concurrent runner,
+  `refresh_stale_configures`, the binary/drift guards and `write_baselines`.
+  Step 2 (2026-12-05): all of that is `vibeos-test/src/cli_check.rs`, and `check` is routed
+  with `VIBEOS_CHECK_DOOR=python` as the fallback (the gate's `check --strict --scope`
+  partitions go through it too). The lint binary's provisioning key is byte-identical to
+  `rustlints.ensure`'s: across 16 alternating runs neither door rebuilt the other's
+  `.cache/vibeos-lint` binary. Parity, both doors on one tree (61edaf4ff73), summary.json
+  compared field by field minus timings/run paths, stdout minus the duration: IDENTICAL
+  in every case -
+  - plain, `--strict --arch amd64`
+    (172 stages), `--strict --scope source-early` (8), `source-deferred` (156),
+    `--scope arch --arch amd64` (11), `--only` three rules;
+  - red: a planted `#![feature]` (scan_nightly_surface 1 new), as `--only` and as a full
+    check; the refusals `--only nosuchrule` and `--scope arch` without `--arch` (rc 2,
+    same lines);
+  - `--update-baseline scan_nightly_surface` on that red tree: same stdout, the written
+    baseline byte-identical;
+  - stale configures (root CMakeLists.txt touched before each door): both refreshed
+    build-amd64/arm64/i386 under the build-dir lock, same stages
+    (`20261205-004130-n4CpIl` / `004227-kMQdNh`).
 - Next: `build`, which claims its budget inside the command (deferred admission).
+  Survey (2026-12-05): going native WHOLE needs no test-seam rewrite. A door in
+  vibeos-test drives the vibeos-build controller with its own Host (as smoke's `Bindings`
+  does) and answers every fact natively; the Python door and the tests that monkeypatch
+  its facts stay as the fallback. All 21 `build_fact` kinds in `build_mechanisms.py` are
+  1-15 line wrappers over an existing native op (canon `is_canonical/available/toolchain/
+  carried/configure/path/wrap`, ladder `guests_to_refresh/refresh_blocker/
+  x64_refresh_deferred` with ladder.rs's default tables, which test_ladder now holds
+  equal to Python's, `build_policy_*`, `cache_make/enabled`, provenance `discover_*`/
+  `workspace_cargo_targets`), as are the helpers classify, cohab_rels, stamp, staleness
+  and prune. source_lints/binary_lints are `cli_check`. Real work left: the payload facts
+  (payload_build.rs), store_gc and retire_build_refs (tools/artifact_runtime), the
+  failure hook, and the entry phase (`build_entry_bindings.py`).
+  The door's whole Host interface (grep of `cli_build*.rs`): run ops (print/stage/log/
+  get_run/set_run/finalize/command/env, as smoke's Bindings), `build_arguments`,
+  `build_entry_fact` (canon_available, fex_prerequisites, toolchain, broker, store_gc),
+  `build_resources_open/close` (hostlock.build_lock = buildpolicy.session + the BLOCKING
+  build-dir lock, whose WAIT/ACQUIRED lines reach stdout + require_admission + host-jobs
+  ensure), `build_source_acquire` (the i386 dir read lock for amd64 SysWOW64 staging),
+  `build_reservation_open/close` (diskspace.reserve over the native disk_* ops),
+  `build_locked` (in the Python door a SECOND native session; natively a direct call),
+  `build_supervised` + `build_supervisor_open/close/record` (tools/artifact_runtime, itself
+  a native session), `build_fact`, `build_helper`, `build_external`. Steps: (1) the door
+  with the run ops + facts + helpers, Python-free; (2) the lock/admission/reservation
+  trio; (3) the supervisor; (4) parity on warm, --clean, --headers-only, a red build
+  (CARGO_CHECK_FAIL), arm64's restage and amd64's SysWOW64 hold, plus the gate's builds.
+  Steps 1-3 are DONE, unrouted (76bc5cfd2db, `tools/test-infra cli build`): the door is
+  `vibeos-test/src/cli_build_door.rs`, answering every callback in-process. Facts and
+  helpers go through the SAME native op the Python facade calls (build-infra's router is now
+  `vibeos_build::ops::api`), with the facade's argument defaults. A nested supervised build
+  gets its own locks, reservation and supervisor, as Python's fresh `EntryBindings` does.
+  The gate's builds run `./vibeos-cli build` (gate_child.rs:486), so routing `build` flips
+  them too. Parity must therefore also cover their flags: --no-check, --artifact-store
+  [-verify], --no-wow64-stage, --reconcile-sticky, --keep-going and --kmtests.
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
@@ -422,6 +522,21 @@ have an explicit external-API reason.
 chosen ordering. Inventory its boundaries before defining batches. Preserve paid
 responses, replay/recovery, seals, audits and spend controls. Offline fixtures and
 existing artifacts are the initial oracles; paid retranslations are not tests.
+
+**A re-architecture, not a port (user, 2026-12-04).** rustconv is in scope, but it comes
+after every other item here, and it is NOT a line-for-line port: design the pipeline
+fresh and cut most of it. It has grown since the Opus 4.5 era (~116K lines of Python in
+`tools/rustconv/rustconv/`, 142 modules, plus ~45K lines of tests), and the user doubts
+most of it is still live. Static import reachability does not settle that: `__main__`
+imports almost everything for some subcommand (93% of lines are reachable, and only 22
+modules, 7.4K lines, are not), and some "unreachable" modules are run as
+`python -m rustconv.<x>` by docs and tools. So the first step is a USAGE inventory:
+which subcommands and flags the lanes have actually run since the cutover to
+deterministic-first stages (shell history in lane plans, `.responses/` manifests, the cost
+ledger, docs and tools that invoke it). Then keep only the live paths plus what the
+protocol requires: seals, the resume cache, audits, spend controls, `profile_derive`,
+`crate-repair`, `port`. Paid artifacts in `.responses/` must stay replayable through
+whatever replaces it.
 
 ## Delivery discipline
 

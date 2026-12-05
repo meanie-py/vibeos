@@ -29,6 +29,9 @@ from . import c_data_port as cdp
 from . import cpp_lower, cpp_templates
 from .cpp_templates import instance_key, instance_name
 
+#: clang's spelling of a NAMED field's unnamed record type: `union (unnamed union at f.h:12:3)`.
+_UNNAMED_TYPE = re.compile(r"\((?:unnamed|anonymous) (?:struct|union|class) at ")
+
 
 def _anon_field(anon: ClassModel) -> str:
     """`CTextEventSink__anon0` -> its member name in the class, `__anon0`."""
@@ -164,6 +167,13 @@ class ClassModel:
     # `#pragma pack` in force at the definition (pshpack1.h -> 1), or None for natural
     # alignment. cabview's CABITEM (a PIDL item, read at 2-byte-aligned addresses) is packed.
     pack: int | None = None
+    # The compiler-generated copy constructor is USED (`new CRootNode(*This->m_RootNode)`):
+    # cpp_lower spells the call `X__new_copy`, cpp_app renders it.
+    implicit_copy: bool = False
+    # Class-scope typedefs, name -> the type as clang spells it in this class
+    # (smengine.h's `typedef SmState<Machine, Event> State;` inside SmMachine). Resolved
+    # through the base chain into every signature and field (resolve_member_typedefs).
+    typedefs: dict[str, str] = field(default_factory=dict)
 
     def method(self, name: str) -> list[Method]:
         return [m for m in self.methods if m.name == name]
@@ -738,6 +748,53 @@ def _const_value(node: dict) -> int | None:
     return None
 
 
+#: Rust keywords no `r#` can escape (`r#Self` is an error, not an identifier). C++ has none
+#: of them, so in a module's C++ each is an ordinary name: ucx01000's `UcxPipe* Self;` and
+#: smengine.h's `Machine* Self()`.
+RUST_UNRAWABLE = ("Self", "self", "super", "crate")
+
+
+def rename_rust_reserved(model: ModuleModel) -> list[str]:
+    """Every member, parameter and use named by RUST_UNRAWABLE gets a trailing `_`, in the
+    model and in every lowered body, so the struct, the signatures and the text a worker
+    translates agree. Lowering emits no Rust of its own (`this_->Self()`), so `Self`/`super`/
+    `crate` are renamed as whole words; `self`, which a body may plausibly mention in a
+    comment, only as a member access or call. Returns what it renamed, for the log."""
+    done: list[str] = []
+    whole = re.compile(r"(?<![\w$])(Self|super|crate)(?![\w$])")
+    member = re.compile(r"((?:->|\.|::)\s*)self(?![\w$])|(?<![\w$])self(?=\s*\()")
+
+    def text(t: str | None) -> str | None:
+        if not t:
+            return t
+        t = whole.sub(lambda m: m.group(1) + "_", t)
+        return member.sub(lambda m: (m.group(1) or "") + "self_", t)
+
+    def name(n: str, where: str) -> str:
+        if n in RUST_UNRAWABLE:
+            done.append(f"{where}{n}")
+            return n + "_"
+        return n
+
+    for cls in model.classes.values():
+        for f in cls.fields:
+            f.name = name(f.name, f"{cls.qualified}::")
+            f.default_init = text(f.default_init)
+        for m in cls.methods:
+            m.name = name(m.name, f"{cls.qualified}::")
+            if m.rust_name in RUST_UNRAWABLE:
+                m.rust_name += "_"
+            for prm in m.params:
+                prm.name = name(prm.name, f"{cls.qualified}::{m.name}(") if prm.name else prm.name
+            m.lowered = text(m.lowered)
+            m.lowered_inits = [(text(a) or a, text(b) or b) for a, b in m.lowered_inits]
+    for fn in model.functions:
+        fn.lowered = text(fn.lowered) or fn.lowered
+    for g in model.globals:
+        g.init = text(g.init)
+    return done
+
+
 def _assign_names(cls: ClassModel) -> None:
     """Rust has no overloading: the Nth overload of a name is `name__N` (declaration order),
     constructors are `__ctor_N`, the destructor `__dtor`. Unique names stay as written."""
@@ -833,9 +890,14 @@ _METHOD_KINDS = ("CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CX
 
 
 class _Extractor:
-    def __init__(self, repo: Path, module_dir: Path) -> None:
+    def __init__(self, repo: Path, module_dir: Path, own: tuple[Path, ...] = ()) -> None:
         self.repo = repo
         self.module_dir = str(module_dir.resolve())
+        # Headers outside the module dir whose C++ the module OWNS: its classes, templates
+        # and inline bodies are modelled, instantiated and lowered as the module's own.
+        # ucx01000/usbhub3 derive their state machines from sdk/include/reactos/drivers/
+        # usb3/smengine.h's SmMachine<Machine, Event>, a CRTP engine no Rust layout exists for.
+        self.own = frozenset(str(p.resolve()) for p in own)
         self.src = _Sources()
         self.model = ModuleModel()
         self.unicode = False  # the TU compiles with -DUNICODE: TEXT("x") is L"x"
@@ -881,7 +943,10 @@ class _Extractor:
                 self.record(n, scope, None)
 
     def mine(self, f: str | None) -> bool:
-        return bool(f) and str(Path(f).resolve()).startswith(self.module_dir + "/")
+        if not f:
+            return False
+        path = str(Path(f).resolve())
+        return path.startswith(self.module_dir + "/") or path in self.own
 
     def external_class(self, n: dict) -> bool:
         """ATL's `CWindow` (atlwin.h), which every CWindowImpl/CDialogImpl subclass is."""
@@ -979,6 +1044,11 @@ class _Extractor:
                 )
                 if field is not None and n.get("init") and n.get("inner"):
                     field.default_init = self.src.node_text(n["inner"][0])
+                # `static const SM_EVENT_INFO EventInfo[];` is declared without a bound; the
+                # definition's type has it (`const SM_EVENT_INFO[8]`), and a Rust array needs it.
+                done = " ".join(n.get("type", {}).get("qualType", "").split())
+                if field is not None and field.c_type.endswith("[]") and done.endswith("]"):
+                    field.c_type = done
             elif kind == "VarDecl" and record is None and self.mine(_file_of(n)):
                 self.global_var(n)
 
@@ -1102,10 +1172,51 @@ class _Extractor:
             args = re.sub(r"\b[A-Za-z_]\w*\b", resolve, args)
         return instance_key(f"{head}<{args}")
 
+    def resolve_member_typedefs(self) -> None:
+        """A class-scope typedef, spelled bare in its class or any class deriving from it, is
+        replaced by what it names: ucx01000's `static const State RootHubOn;` (State inherited
+        from SmMachine<ControllerResetMachine, CrEvent>) became a static of an unknown type.
+        Types and signatures everywhere; in a lowered body only in a pointer/reference
+        declarator (`const State* current`), where the name cannot be a value."""
+        by_name: dict[str, ClassModel] = {}
+        for c in self.model.classes.values():
+            by_name.setdefault(c.name, c)
+            by_name.setdefault(c.qualified, c)
+
+        def chain(c: ClassModel, seen: frozenset[str] = frozenset()) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for b in c.bases:
+                key = self.rewrite(b.name) if self.model.instances else b.name
+                base = by_name.get(key) or by_name.get(key.split("::")[-1])
+                if base is not None and base.qualified not in seen:
+                    out.update(chain(base, seen | {c.qualified}))
+            out.update(c.typedefs)
+            return out
+
+        for cls in self.model.classes.values():
+            names = chain(cls)
+            if not names:
+                continue
+            word = re.compile(rf"(?<![\w:.])({'|'.join(map(re.escape, names))})(?![\w])")
+            decl = re.compile(rf"(?<![\w:.>])({'|'.join(map(re.escape, names))})(?=\s*[*&])")
+
+            def ty(t: str, names: dict[str, str] = names, word: re.Pattern = word) -> str:
+                return word.sub(lambda x, names=names: names[x.group(1)], t) if t else t
+
+            for f in cls.fields:
+                f.c_type = ty(f.c_type)
+            for m in cls.methods:
+                m.return_type = ty(m.return_type)
+                for p in m.params:
+                    p.c_type = ty(p.c_type)
+                if m.lowered:
+                    m.lowered = decl.sub(lambda x, names=names: names[x.group(1)], m.lowered)
+
     def apply_instances(self) -> None:
         """Every spelled instantiation in the model -> its concrete class name. Run before a
         TU's bodies are lowered (base paths are found by class name) and after (the lowered
         text still spells `CUiWindow<CTreeView> *`)."""
+        self.resolve_member_typedefs()
         if not self.model.instances:
             return
         rw = self.rewrite
@@ -1213,11 +1324,16 @@ class _Extractor:
                 anon = self._anon_record(n, c, cls)
                 if anon is not None:
                     cls.fields.append(Field(_anon_field(anon), anon.name, access, False, None))
+            elif k == "FieldDecl" and _UNNAMED_TYPE.search(c["type"]["qualType"]):
+                named = self._unnamed_typed(n, c, cls)
+                cls.fields.append(Field(c["name"], named.name, access, False, None))
             elif k == "FieldDecl":
                 init = None
                 if c.get("hasInClassInitializer") and c.get("inner"):
                     init = self.src.node_text(c["inner"][-1])
                 cls.fields.append(Field(c["name"], c["type"]["qualType"], access, False, init))
+            elif k in ("TypedefDecl", "TypeAliasDecl") and c.get("name"):
+                cls.typedefs[c["name"]] = " ".join(c["type"]["qualType"].split())
             elif k == "EnumDecl" and not c.get("name"):
                 for e in c.get("inner", []):
                     v = _const_value(e) if e.get("kind") == "EnumConstantDecl" else None
@@ -1282,9 +1398,60 @@ class _Extractor:
                     assert inner is not None
                     anon.fields.append(Field(_anon_field(inner), inner.name))
                     continue
+                if _UNNAMED_TYPE.search(f["type"]["qualType"]):
+                    named = self._unnamed_typed(rec, f, anon)
+                    anon.fields.append(Field(f["name"], named.name))
+                    continue
                 anon.fields.append(Field(f["name"], f["type"]["qualType"]))
         self.model.classes[anon.qualified] = anon
         return anon
+
+    def _unnamed_typed(self, n: dict, fdecl: dict, cls: ClassModel) -> ClassModel:
+        """A NAMED field of an UNNAMED record type -- `union { .. } u;` -- as a generated
+        `{Class}__{field}` record. clang spells the field's type `union (unnamed union at
+        restypes.h:12:3)`, which cpp_app wrote verbatim into the struct (devmgr's copy of
+        CM_PARTIAL_RESOURCE_DESCRIPTOR: a parse error). Unlike `_anon_record`, the members
+        stay behind the field's name; their own unnamed-typed fields (`.u.Port`) recurse."""
+        recs = [
+            r
+            for r in n.get("inner", [])
+            if r.get("kind") == "CXXRecordDecl"
+            and not r.get("name")
+            and r.get("completeDefinition")
+            and r["id"] not in self._anon_seen
+        ]
+        # The record is declared just before its field: `union {..} u;` is RecordDecl, FieldDecl.
+        inner = n.get("inner", [])
+        at = next((i for i, c in enumerate(inner) if c is fdecl), len(inner))
+        rec = next((r for r in reversed(inner[:at]) if r in recs), None)
+        if rec is None:
+            raise CppModelError(
+                f"{cls.qualified}.{fdecl['name']}: an unnamed-type field whose record cannot be "
+                f"found ({fdecl['type']['qualType']}); its layout cannot be skipped"
+            )
+        self._anon_seen.add(rec["id"])
+        out = ClassModel(
+            name=f"{cls.name}__{fdecl['name']}",
+            qualified=f"{cls.qualified}__{fdecl['name']}",
+            tag=rec.get("tagUsed", "struct"),
+            file=cls.file,
+        )
+        if any(c.get("kind") == "MaxFieldAlignmentAttr" for c in rec.get("inner", [])):
+            out.pack = cls.pack  # the same `#pragma pack` region as its parent
+        for f in rec.get("inner", []):
+            if f.get("kind") != "FieldDecl":
+                continue
+            if not f.get("name"):
+                anon = self._anon_record(rec, f, out)
+                assert anon is not None
+                out.fields.append(Field(_anon_field(anon), anon.name))
+            elif _UNNAMED_TYPE.search(f["type"]["qualType"]):
+                named = self._unnamed_typed(rec, f, out)
+                out.fields.append(Field(f["name"], named.name))
+            else:
+                out.fields.append(Field(f["name"], f["type"]["qualType"]))
+        self.model.classes[out.qualified] = out
+        return out
 
     def _register(self, n: dict, cls: ClassModel, scope: str, first: bool = False) -> None:
         """Map this AST's member decl ids to the class model, and queue inline bodies."""
@@ -1771,10 +1938,16 @@ def _cache_key(argv: list[str], tu: Path) -> str:
 
 
 def extract(
-    repo: Path, module_dir: Path, tus: list[Path], arch: str = "i386", cache_dir: Path | None = None
+    repo: Path,
+    module_dir: Path,
+    tus: list[Path],
+    arch: str = "i386",
+    cache_dir: Path | None = None,
+    own: tuple[Path, ...] = (),
 ) -> ModuleModel:
-    """The module's class model, merged across its TUs (headers are seen once per TU)."""
-    ex = _Extractor(repo, module_dir)
+    """The module's class model, merged across its TUs (headers are seen once per TU).
+    `own`: headers outside `module_dir` whose C++ is the module's (see _Extractor)."""
+    ex = _Extractor(repo, module_dir, own)
     for tu in tus:
         argv = cdp.ma.compile_argv(repo, arch, tu)
         if argv is None:
@@ -1799,6 +1972,7 @@ def extract(
         ex.lower_pending()
         ex.apply_instances()
         del ast
+    rename_rust_reserved(ex.model)
     if cache_dir is not None:
         cache_dir.mkdir(parents=True, exist_ok=True)
         (cache_dir / "cpp_model.json").write_text(ex.model.to_json())

@@ -1020,6 +1020,10 @@ bash reads a script AS IT RUNS, and parallel `port derive`/`resolve` of other mo
 appending arms to it, so the run resumed mid-line after i386 and never reached amd64/arm64 or
 the normalization. `port island` now runs a snapshot copy. Never cast the callback to paper over
 it -- re-island, and `normalize_island_abi.py --stem types <crate>` dry-runs the count.
+That snapshot came too late for six islands already committed: mshta, msconfig, label,
+acgenral, more and ping had 13,790 slots literal, found 2026-12-05. `check` now runs
+`scan_island_abi_normalized`, which reproduces the fixer's dry run file for file (baseline
+EMPTY), so a skipped normalization fails at submit and cannot ship. Its fix line is the `--apply`.
 
 Census of the remaining exposure, so it is not re-derived: ~500 transmute-shaped callback
 installs survive, led by dxg-rust (92), win32k-rust `ntddraw_dxeng` (42), cdfs `cdinit` (33),
@@ -6195,6 +6199,15 @@ text, and rewriting its signature re-bills it. `STDAPI_(t)` / `STDMETHODIMP_(t)`
 open for that reason — they extract today with an EMPTY return type, and all 51 uses are C++
 COM methods whose signatures come from the interface anyway.
 
+The guard only works when the target has a `.spec`. `--target winspool` named no directory
+under `dll/win32`, `dll` or `sdk/lib`, so it resolved to a module that does not exist, with no
+spec. AddPrinterW and OpenPrinterW, both exported, were then dropped with only the "legacy
+behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, as
+`rustconv port` does. The gate also reports WHERE each dropped body sits
+(`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
+path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
+lost function, and a header with C++ content that drops one hard-fails.
+
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
 **Symptom.** A paid body is rejected with `model damaged deterministic call envelope (not
@@ -7397,6 +7410,42 @@ SMSS's process creation once (`ps_globals.rs`).
 implied LIMITED grants a full right carries), and grade with a test that runs on Windows
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
+
+### A merged ACL that keeps only the new entries: the object locks out its own creator
+
+**Symptom.** A creation that names an existing object fails `ERROR_ACCESS_DENIED` for SYSTEM,
+and the object's DACL is a single DENY ACE with no allow at all. Chrome's sandbox probe:
+`CreateDesktop(sbox_alternate_desktop_...)` in the services' station, refused because an
+earlier pass's desktop of that name carried only `(D;;…;;;RC)`. Arm `--tripwire OBDENY=1`
+to see any object-open denial explained: type, name, wanted access, token, owner, every ACE.
+
+**Cause.** `SetEntriesInAcl` with an OldAcl (ntmarta's `AccRewriteSetEntriesInAcl`) sized the
+kept old ACEs into the new ACL and never copied them: steps 1b/2b/3b of the C are bare
+`/* FIXME */`, and the translation carried the gap over faithfully. Every
+`GetSecurityInfo` → `SetEntriesInAcl(1 entry, old)` → `SetSecurityInfo` therefore REPLACED the
+DACL. Chrome's `AddKnownSidToObject` (window.cc, one deny for RESTRICTED) is exactly that.
+
+**Fix.** Copy the kept ACEs, in canonical order: new denies, old explicit denies, new allows,
+old explicit allows, inherited last. New entries honour `grfInheritance` (the `…AceEx` adds).
+A C function that budgets bytes for data it never writes is "demonstrably wrong" — exceed it.
+
+### A desktop outlives its last close: a handle closed while it is still the thread's desktop
+
+**Symptom.** Every visible handle to a desktop is closed, yet `OpenDesktop` by name still
+finds it; a second creator of that name meets the first one's DACL. deskprobe's
+"freed on its last close" check, which a desktop no child ever ran on passes.
+
+**Cause.** consrv's per-desktop input thread does `SetThreadDesktop(dup)` and, on exit,
+`CloseDesktop(dup)` while still attached. `NtUserCloseDesktop` refuses that with
+ERROR_BUSY (Windows documents the same rule), before the object manager is involved, so
+no OkayToClose fires and nothing is logged: one handle leaked per input-thread lifetime,
+i.e. per console child on that desktop. Found by counting: a temporary per-desktop trace of
+PointerCount/HandleCount at every open/close/map/unmap/thread switch showed csrss opening
+twice and closing once.
+
+**Fix.** Detach first (`NtUserSetInformationThread(UserThreadRestoreDesktop)`), then close
+(`guiterm.rs`, `GuiInputThreadReleaseDesktop`). When an object will not die, count its
+references per process before reading code: the faithful-looking path was the leak.
 
 ### An undeclared cfg is a branch that never compiles, and the warning is the only trace
 Symptom: the Rust always takes one side of a translated `#ifdef`, whatever the C build defines.
@@ -9424,6 +9473,21 @@ because the invocation log is append-only, so it holds whether the edge is missi
 merely rebuilt too much. The missing edge is pinned by the value assertions (`warm == initial`,
 `warm != cold`), which is also why removing the counts cannot mask the directory-watch bug
 below — that one is caught by a value, which no count could have caught anyway.
+
+### A vendor drop copied with `rsync -a` / `cp -a` is not rebuilt: the sources are OLDER than the objects
+**Symptom:** after replacing a vendored library's source tree, a warm build finishes in minutes
+and every boot passes, but the "after" grade is identical to "before" in ways the change should
+have moved. The library archive has a new mtime, while its objects predate the swap
+(FreeType 2.14.3, 2026-12-04: `raster.c.obj` at 11:38, `libfreetype.a` relinked at 14:17,
+the swap committed at 14:16). **Cause:** `rsync -a`, `cp -a` and `tar x` preserve the source
+files' mtimes: the upstream tarball's dates, or whenever a staged copy was last edited. Those
+are older than objects built earlier that day, so ninja (mtime-based) judges every object up to
+date, and the archive is relinked from the OLD objects. The result is the old library behind
+the new headers, and that boots. A fresh checkout is immune, because git writes checkout-time
+mtimes. So the integrator's tree builds correctly and only the lane that did the drop grades
+the wrong code. **Fix:** after copying a tree in, `find <dirs> -type f -exec touch {} +` (or
+copy without `-a`/`-t`), then check that one object's mtime is newer than the swap before
+reading any grade. Or `--clean` the arch.
 
 ### Cargo depfiles leave directory contents or lockfile changes stale
 
@@ -13965,6 +14029,32 @@ vCPU stalls for two ticks, one pass drives the zeroed countdown negative and the
 VM: walk the list and look for an entry whose fields are all still zero except the ones the
 walker writes. When a C "create" helper links the object it returns, check whether anything
 walks that list on another thread.
+Second instance (2026-12-04), an IRP: usbstor's `USBSTOR_QueueAddIrp` linked the IRP onto
+`IrpListHead`, dropped `IrpListLock`, then set `USBSTOR_Cancel`. The other CPU could pop, run,
+complete and free the IRP inside that gap, so the cancel-routine swap wrote into freed pool.
+Seen as amd64-bios `-smp 2` 0x19/3 on a NonPagedPool free list whose first entry's Blink was
+`USBSTOR_Cancel`: the freed IRP had been re-split, which put a free LIST_ENTRY's Blink exactly at
+the old IRP+0x68. A function address in a pool link means a late store through a stale pointer;
+find whose field sits at that offset once the block is re-split. And symbolicate the kernel that
+BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the UP image for
+it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
+--serial` picks the image from the boot's `[FLDR]` line.
+
+### A callee that completes what its caller is cancelling
+**Symptom:** amd64-bios `-smp 2`, 1 boot in ~99: HANG_TIMEOUT after the desktop. A DPC (usbport
+`USBPORT_DmaEndpointActive`) spins forever walking a list whose Flinks never return to its head,
+and serial logs hundreds of "DPC routine > 1 sec".
+**Cause:** usbport's abort path calls the miniport's `AbortTransfer` and then moves the transfer
+from `TransferList` to `CancelList` itself. UHCI's abort processes the transfer's already-done
+TDs, and when that drives `PendingTds` to 0 it calls `UsbPortCompleteTransfer`, which moves the
+same transfer to `DoneTransferList` first. The caller's `RemoveEntryList` then unlinks it from
+the wrong list without that list's lock, it completes twice, and two lists end up cross-linked.
+On one CPU the done-in-hardware-before-abort window almost never opens. Upstream has the
+identical code.
+**Fix:** one owner per transition. The miniport contract says usbport completes aborted
+transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
+check: when a caller does X to an object right after a callback, read the callback for any path
+that does X itself, or moves the object somewhere X does not expect.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
@@ -17542,7 +17632,7 @@ authoritative registry.
 
 | Bug | State |
 |---|---|
-| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `active-lanes/smp-bringup-quest.md`. |
+| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `archive/smp-bringup-quest.md`. |
 | **arm64 physical-page reuse** — a frame backing a still-mapped user page is freed and re-handed-out `[§9.98]` | **FIXED** (`MiPurgeStaleUserPtes`, 2026-08-01): recycled FreeLDR identity PTEs in user page tables. Absent in 639 rounds + a probe-verified sweep (2026-10-03). |
 | **arm64 user-mode SEH first-chance** — `RtlRaiseException` resumed a continue inside itself | **FIXED** 2026-11-08: SEH-annotated `global_asm!` stub; vehprobe raise graded on arm64. |
 | **`ExHardError`** pool illegal-instruction; **`MmSection`** in-kernel wedge `[§9.92]` | Distinct from the arm64 kernel-SEH cluster; both open. |

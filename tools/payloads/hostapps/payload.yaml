@@ -47,6 +47,8 @@ binaries:
     dest: bin/w11mach/w11mach.exe
   - src: tools/payloads/hostapps/w11mach32-{arch}.exe
     dest: bin/w11mach/w11mach32.exe
+  - src: tools/payloads/hostapps/dnsq-{arch}.exe
+    dest: bin/dnsq/dnsq.exe
   - src: tools/payloads/hostapps/uilang-{arch}.exe
     dest: bin/uilang/uilang.exe
 binaries_from: tools/payloads/hostapps/stage.py

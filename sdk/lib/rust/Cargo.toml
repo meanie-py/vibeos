@@ -673,6 +673,8 @@ members = [
     "conime-cargo",
     "bootok-cargo",
     "schannel-tls-difftest",
+    "dns-wire",
+    "dns-wire-difftest",
     "portcls-rust",
     "sysaudio-rust",
     "sysaudio-difftest",
@@ -1424,6 +1426,10 @@ members = [
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
     "quartz-rust",
+    "usp10-rust",
+    "wbemprox-rust",
+    "devmgr-rust",
+    "hdaudbus-rust",
 ]
 resolver = "2"
 

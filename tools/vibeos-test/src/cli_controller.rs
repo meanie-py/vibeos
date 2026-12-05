@@ -9,7 +9,7 @@ use crate::{
     cli_run::{Run, Stage},
 };
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
 
 /// The architectures a controller request carries build configs for.
@@ -87,13 +87,13 @@ pub fn request_options(repo: &Path, args: &Value, env: &Environment, run: &Run) 
     )
 }
 
-struct Bindings<'a> {
-    repo: &'a Path,
-    run: Option<Run>,
+pub(crate) struct Bindings<'a> {
+    pub(crate) repo: &'a Path,
+    pub(crate) run: Option<Run>,
 }
 
 impl Bindings<'_> {
-    fn run(&mut self) -> Result<&mut Run> {
+    pub(crate) fn run(&mut self) -> Result<&mut Run> {
         self.run
             .as_mut()
             .ok_or_else(|| Error::new("native operation after its run was finalized"))
@@ -195,10 +195,37 @@ impl Host for Bindings<'_> {
                 let _ = cli_artifacts::ledger(Some(self.repo), &env, &row);
                 Ok(Value::Null)
             }
+            // `smoke --attach`: the session that should own a kept-alive failed boot, and the
+            // kernel image its gdb loads (runner.Bindings.debug_owner).
+            "debug_owner" => {
+                let declared = std::env::var("VIBEOS_QEMU_OWNER_PID").unwrap_or_default();
+                let owner = match declared.parse::<i64>() {
+                    Ok(pid) if declared.bytes().all(|b| b.is_ascii_digit()) => pid,
+                    // SAFETY: getppid cannot fail.
+                    _ => crate::debugcmd::session_owner(Path::new("/proc"), unsafe {
+                        libc::getppid()
+                    } as i64),
+                };
+                Ok(json!({"owner_pid": owner, "kernel_image": kernel_image(self.repo, a["arch"].as_str().unwrap_or(""))}))
+            }
             other => Err(Error::new(format!(
                 "native controller callback `{other}` still needs the Python front door"
             ))),
         }
+    }
+}
+
+/// The kernel a gdb session loads for `arch` (gdbengine._kernel_image): the MP image every
+/// media boots by default, else the UP one.
+fn kernel_image(repo: &Path, arch: &str) -> PathBuf {
+    let dir = repo
+        .join(format!("build-{}", crate::smoke_run::base_arch(arch)))
+        .join("ntoskrnl");
+    let mp = dir.join("ntkrnlmp").join("ntkrnlmp.exe");
+    if mp.is_file() {
+        mp
+    } else {
+        dir.join("ntoskrnl.exe")
     }
 }
 
@@ -281,6 +308,18 @@ pub fn run_controller(
     let result = match op.split('_').next().unwrap_or("") {
         "farm" => crate::farm::dispatch(repo, &request, &mut bindings)?,
         "conformance" => crate::conformance_run::dispatch(repo, &request, &mut bindings)?,
+        // smoke and boot run VMs in-process: the same Router the server answers Python with,
+        // over this command's own VM manager, with these Bindings answering its callbacks.
+        "smoke" => {
+            let mut vms = crate::vm::VmManager::default();
+            let mut router = crate::router::Router {
+                root: repo,
+                vms: &mut vms,
+                owner: std::process::id(),
+                callbacks: &mut bindings,
+            };
+            crate::smoke_run::dispatch(repo, &request, &mut router)?
+        }
         other => return Err(Error::new(format!("no native controller family `{other}`"))),
     };
     let code = match &result {
@@ -360,5 +399,21 @@ mod tests {
             json!(["chrome", "kmtest"])
         );
         assert!(b.call("payload_stamp", json!({})).is_err());
+    }
+}
+
+#[cfg(test)]
+mod debug_owner_tests {
+    use super::kernel_image;
+
+    #[test]
+    fn the_mp_kernel_is_preferred_and_the_variant_suffix_names_the_base_build() {
+        let t = tempfile::tempdir().unwrap();
+        let up = t.path().join("build-amd64/ntoskrnl/ntoskrnl.exe");
+        assert_eq!(kernel_image(t.path(), "amd64-bios"), up, "no MP image: the UP path");
+        let mp = t.path().join("build-amd64/ntoskrnl/ntkrnlmp/ntkrnlmp.exe");
+        std::fs::create_dir_all(mp.parent().unwrap()).unwrap();
+        std::fs::write(&mp, "").unwrap();
+        assert_eq!(kernel_image(t.path(), "amd64-uefi-net"), mp);
     }
 }

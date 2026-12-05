@@ -238,7 +238,21 @@ unsafe fn KiSvcDispatch(TrapFrame: PKTRAP_FRAME) {
         if TableIndex == 1 &&
            (*Thread).ServiceTable as PVOID == core::ptr::addr_of_mut!(KeServiceDescriptorTable) as PVOID
         {
+            // Conversion makes a user-mode callback (win32k's co_IntClientThreadSetup ->
+            // KeUserModeCallback), and KiUserModeCallout snapshots Thread->TrapFrame to build
+            // the callback's return frame. That is published only below, just before the
+            // service call; amd64's KiSystemCall64 publishes it before anything else. Without
+            // this the first GUI thread on arm64 copied from a NULL trap frame: BUGCHECK
+            // 0xE0525354 on a copy_nonoverlapping precondition (2026-12-04, measured).
+            let ConvertOldTrapFrame = (*Thread).TrapFrame;
+            let ConvertOldMode = (*Thread).__bindgen_anon_5.__bindgen_anon_2.PreviousMode;
+            (*TrapFrame).__bindgen_anon_2.__bindgen_anon_1.TrapFrame = ConvertOldTrapFrame as u64;
+            (*Thread).TrapFrame = TrapFrame;
+            (*Thread).__bindgen_anon_5.__bindgen_anon_2.PreviousMode =
+                if ((*TrapFrame).Spsr & 0xF) == 0 { 1i8 } else { 0i8 };
             GuiConvertStatus = PsConvertToGuiThread();
+            (*Thread).TrapFrame = ConvertOldTrapFrame;
+            (*Thread).__bindgen_anon_5.__bindgen_anon_2.PreviousMode = ConvertOldMode;
             if GuiConvertStatus >= 0 {
                 Table = (*Thread).ServiceTable as PKSERVICE_TABLE_DESCRIPTOR;
                 Table = Table.add(TableIndex);

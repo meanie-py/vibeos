@@ -596,6 +596,17 @@ TRACE to the serial (libwine reads `DEBUGCHANNEL` from the process environment).
 cost about two minutes per process under TCG, so the payload's `launch_drain_secs` is 3000.
 `MODRUN_SUITES` is read at BUILD time (it writes the case list), not at smoke time.
 
+### Payload registry settings: `hive_inf`
+
+A payload can boot on different registry values without touching the stock image:
+`hive_inf: tools/payloads/<name>/<file>.inf` in its payload.yaml (an `[AddReg]` INF in
+mkhive's format). At media staging, `payload_build.rs` (`payload_hives`) replays the build's
+own livecd `mkhive` command from `build.ninja` into `build-<arch>/payload-hives/<name>/`,
+with the payload INF applied last, and the five hives replace the stock ones in that image
+only. The base INF list is read from the build, never restated, and the hives are rebuilt
+on every staging, so nothing carries into a later non-payload build (unlike a CMake cache
+option). First user: `dbcs932` (ACP/OEMCP 932).
+
 ## Kernel/HAL bindgen staging
 
 `bash sdk/lib/rust/ntkrnl-sys/generate_bindings.sh` stages all three kernel
@@ -636,7 +647,7 @@ sdk/lib/rust/
 │                           #   boots to desktop, both CPUs schedule, TLB shootdown + generic-call
 │                           #   IPI live; all opt-in via `build --smp-kernel` + `smoke --smp N`,
 │                           #   defaults stay UP). Quest log + remaining M4/M5 work:
-│                           #   docs/engineering/active-lanes/smp-bringup-quest.md
+│                           #   docs/engineering/archive/smp-bringup-quest.md
 ├── kernel-rust/            # staticlib umbrella that pulls in all sibling rlibs via extern crate
 ├── ntkrnl-sys/             # Two-layer FFI crate: hand-written + bindgen (see below)
 ├── hal-rust/               # HAL Rust translation — x86 flavors (i386 + amd64, minihal feature

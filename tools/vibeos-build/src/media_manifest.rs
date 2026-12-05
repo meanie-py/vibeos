@@ -176,16 +176,14 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
 /// - repo files under a gitignored `build-*` directory other than build-<arch> (wow64cpu's
 ///   `if(EXISTS ${REACTOS_SOURCE_DIR}/build-fex-hello/<guest>.exe)` stages whatever FEX
 ///   guests that checkout happens to have built: 14 such entries were committed in amd64.json);
-/// - wow64cpu's on-demand extras (`_wow64_extras`): doom and its WAD under `tools/doom/`,
-///   sqlite32 and lua32 under `tools/stress/`. They are gitignored outputs of their own build
-///   scripts, staged only if present, so a tree that had built one failed
-///   `generated_manifests_fresh` for state no commit carries.
+/// wow64cpu's on-demand extras (doom, sqlite32, lua32: gitignored outputs staged only if
+/// present) are `without_ignored_repo_files`' business, which asks git rather than naming
+/// directories, so the next on-demand extra is covered too.
 /// Excluded entries are counted on stderr, never dropped silently.
 pub fn without_local_stages(m: &Value) -> Value {
     let rostest = Regex::new(r"(?:^|[:/])modules/rostests/(?:kmtests|testdata)/").unwrap();
     let local = Regex::new(r"^repo:build-[^/]+/").unwrap();
     let arch_build = Regex::new(r"^repo:build-(?:i386|amd64|arm64)/").unwrap();
-    let on_demand = Regex::new(r"^repo:tools/(?:doom|stress)/").unwrap();
     let mut out = m.clone();
     let mut dropped = 0usize;
     if let Some(cds) = out["cds"].as_object_mut() {
@@ -194,7 +192,6 @@ pub fn without_local_stages(m: &Value) -> Value {
                 entries.retain(|e| {
                     let src = e.get(1).and_then(Value::as_str).unwrap_or("");
                     let keep = !(rostest.is_match(src)
-                        || on_demand.is_match(src)
                         || (local.is_match(src) && !arch_build.is_match(src)));
                     if !keep {
                         dropped += 1;
@@ -215,7 +212,6 @@ pub fn without_local_stages(m: &Value) -> Value {
         files.retain(|e| {
             let src = e.get(0).and_then(Value::as_str).unwrap_or("");
             let keep = !(rostest.is_match(src)
-                || on_demand.is_match(src)
                 || (local.is_match(src) && !arch_build.is_match(src)));
             if !keep {
                 dropped += 1;
@@ -224,7 +220,7 @@ pub fn without_local_stages(m: &Value) -> Value {
         });
     }
     if dropped > 0 {
-        eprintln!("media-manifest: left {dropped} locally-staged entries (kmtests/testdata, build-fex-hello, on-demand tools/doom+stress guests) out of the committed lists");
+        eprintln!("media-manifest: left {dropped} locally-staged entries (kmtests/testdata, build-fex-hello and similar) out of the committed lists");
     }
     out
 }
@@ -772,6 +768,59 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
         .collect())
 }
 
+/// The build dirs a manifest stages binaries from (`repo:build-<x>/...` sources), sorted.
+fn source_builds(m: &Value) -> Result<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
+    for spec in cds_values(m)? {
+        for entry in array(&spec["entries"], "entries")? {
+            let s = string(&entry[1], "source")?;
+            if let Some(rel) = s.strip_prefix("repo:") {
+                if let Some(first) = rel.split('/').next().filter(|f| f.starts_with("build-")) {
+                    out.insert(first.to_owned());
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// What this arch's derived list cannot see: another build dir's files, staged here, that are
+/// newer than `build-<a>/build.ninja`. A cross-build list (amd64's syswow64 is build-i386's
+/// import closure) is computed at CONFIGURE time and baked into build.ninja, so after the
+/// other arch rebuilds, build.ninja still answers from the old binaries. On 257 a rebuilt
+/// build-i386 (kbdjpn.dll gained the literals naming five kbd DLLs) left build-amd64,
+/// configured 12 minutes earlier, deriving the old list.
+fn snapshot_older_than(root: &Path, a: &str, m: &Value) -> Result<Vec<String>> {
+    let own = format!("build-{a}");
+    let Ok(configured) = std::fs::metadata(root.join(&own).join("build.ninja")).and_then(|m| m.modified())
+    else {
+        return Ok(vec![]);
+    };
+    let mut newer: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    for spec in cds_values(m)? {
+        for entry in array(&spec["entries"], "entries")? {
+            let s = string(&entry[1], "source")?;
+            let Some(rel) = s.strip_prefix("repo:") else { continue };
+            let Some(build) = rel.split('/').next().filter(|b| b.starts_with("build-") && *b != own) else {
+                continue;
+            };
+            let fresher = std::fs::metadata(root.join(rel))
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t > configured);
+            if fresher {
+                let e = newer.entry(build.to_owned()).or_insert((0, rel.to_owned()));
+                e.0 += 1;
+            }
+        }
+    }
+    Ok(newer
+        .into_iter()
+        .map(|(b, (n, first))| {
+            format!("{own} was configured before {b} rebuilt {n} file(s) it stages (e.g. {first}); the list is a configure-time snapshot, so reconfigure {own} (./vibeos-cli build --arch {a})")
+        })
+        .collect())
+}
+
 /// Why a manifest cannot be judged against this build dir, as a `--check` line.
 pub type Unjudged = String;
 
@@ -800,6 +849,31 @@ fn plan(
         }
         let want = without_ignored_repo_files(&committed(&derived, a)?, root)?;
         if let Some(list) = unjudged.as_deref_mut() {
+            // --check, and the derived list differs: if a build dir it stages binaries FROM
+            // predates this tree, the difference may be that build's, not the manifest's, and
+            // `--write` would commit the older list. amd64's syswow64 reads build-i386; batch
+            // 257 added five kbd DLLs to it while build-i386 was still 256's, and the
+            // suggested --write would have deleted the correct lines.
+            if path.exists() && std::fs::read(&path).ok() != Some(render(&want)?.into_bytes()) {
+                let behind = source_builds(&want)?
+                    .into_iter()
+                    .filter_map(|b| {
+                        crate::provenance::sources_moved_since(root, &root.join(&b))
+                            .map(|why| why.map(|why| format!("{b} {why}")))
+                            .transpose()
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let mut behind = behind;
+                behind.extend(snapshot_older_than(root, a, &want)?);
+                if !behind.is_empty() {
+                    list.push(format!(
+                        "{}: cannot judge: it differs from what this build derives, but {}; the difference may be the build's, not the manifest's (fix that build first, then re-check; do NOT --write first)",
+                        path.strip_prefix(root).unwrap_or(&path).display(),
+                        behind.join("; ")
+                    ));
+                    continue;
+                }
+            }
             // --check: a build without a stage the committed manifest fills says nothing
             // about the manifest, so comparing would print "stale" plus a --write fix that
             // the guard below refuses. Say what is really wrong.
@@ -867,6 +941,10 @@ mod ignored_repo_file_tests {
         std::fs::write(dir.join("tools/doom/.gitignore"), "doom-*.exe\n").unwrap();
         std::fs::write(dir.join("tools/doom/doom-i386.exe"), "x").unwrap();
         std::fs::write(dir.join("tools/doom/README"), "x").unwrap();
+        // fex's two pinned cases (wow64cpu's on-demand extras): doom and sqlite32.
+        std::fs::create_dir_all(dir.join("tools/stress/sqlite")).unwrap();
+        std::fs::write(dir.join("tools/stress/sqlite/.gitignore"), "sqlite32.exe\n").unwrap();
+        std::fs::write(dir.join("tools/stress/sqlite/sqlite32.exe"), "x").unwrap();
         let ok = Command::new("git")
             .arg("init")
             .arg("-q")
@@ -876,6 +954,7 @@ mod ignored_repo_file_tests {
         assert!(ok.success());
         let m = json!({"cds": {"livecd": {"entries": [
             ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
+            ["reactos/syswow64/sqlite32.exe", "repo:tools/stress/sqlite/sqlite32.exe"],
             ["reactos/syswow64/calc.exe", "repo:build-i386/base/applications/calc/calc.exe"],
             ["reactos/readme", "repo:tools/doom/README"],
             ["reactos/system32/kernel32.dll", "cell:dll/win32/kernel32/kernel32.dll"]
@@ -919,9 +998,7 @@ mod local_stage_tests {
             ["reactos/system32/hello64.exe", "repo:build-fex-hello/hello64.exe"],
             ["reactos/bin/kmtest_drv.sys", "build:modules/rostests/kmtests/kmtest_drv/kmtest_drv.sys"],
             ["reactos/bin/testdata/x", "build:modules/rostests/testdata/x"],
-            ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"],
-            ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
-            ["reactos/syswow64/sqlite32.exe", "repo:tools/stress/sqlite/sqlite32.exe"]
+            ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"]
         ]}}});
         let mut m = m;
         m["cab"] = json!({"files": [
@@ -953,5 +1030,59 @@ mod local_stage_tests {
                 "repo:boot/bootdata/hosts"
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod cross_build_tests {
+    use super::{snapshot_older_than, source_builds};
+    use serde_json::json;
+
+    #[test]
+    fn a_foreign_file_rebuilt_after_configure_makes_the_snapshot_unjudgeable() {
+        let t = tempfile::tempdir().unwrap();
+        let r = t.path();
+        for d in ["build-amd64", "build-i386/dll"] {
+            std::fs::create_dir_all(r.join(d)).unwrap();
+        }
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+        let ninja = std::fs::File::create(r.join("build-amd64/build.ninja")).unwrap();
+        ninja.set_modified(old).unwrap();
+        std::fs::write(r.join("build-amd64/a.dll"), "").unwrap(); // own build: never counted
+        std::fs::write(r.join("build-i386/dll/k.dll"), "").unwrap();
+        let m = json!({"cds": {"livecd": {"entries": [
+            ["reactos/system32/a.dll", "repo:build-amd64/a.dll"],
+            ["reactos/syswow64/k.dll", "repo:build-i386/dll/k.dll"],
+        ]}}});
+        let why = snapshot_older_than(r, "amd64", &m).unwrap();
+        assert_eq!(why.len(), 1, "{why:?}");
+        assert!(why[0].contains("build-amd64 was configured before build-i386 rebuilt 1 file(s)"), "{}", why[0]);
+        // Configured after the rebuild: the snapshot saw it.
+        std::fs::File::options().write(true).open(r.join("build-amd64/build.ninja")).unwrap()
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        assert!(snapshot_older_than(r, "amd64", &m).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_manifest_names_every_build_dir_it_stages_from() {
+        let m = json!({"cds": {"livecd": {"entries": [
+            ["reactos/system32/a.dll", "repo:build-amd64/dll/a.dll"],
+            ["reactos/syswow64/b.dll", "repo:build-i386/dll/b.dll"],
+            ["reactos/syswow64/doom.exe", "repo:tools/doom/doom-i386.exe"],
+            ["reactos/reactos.cab", "build:reactos.cab"],
+        ]}}});
+        assert_eq!(
+            source_builds(&m).unwrap().into_iter().collect::<Vec<_>>(),
+            ["build-amd64", "build-i386"]
+        );
+    }
+
+    #[test]
+    fn a_build_dir_without_a_stamp_cannot_vouch_for_its_binaries() {
+        let t = tempfile::tempdir().unwrap();
+        let why = crate::provenance::sources_moved_since(t.path(), t.path())
+            .unwrap()
+            .unwrap();
+        assert!(why.contains("no build stamp"), "{why}");
     }
 }

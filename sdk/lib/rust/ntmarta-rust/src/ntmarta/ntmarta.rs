@@ -1462,9 +1462,10 @@ pub unsafe extern "system" fn AccRewriteSetEntriesInAcl(
             );
 
             if ObjectsPresent == 0 {
-                bRet = AddAccessDeniedAce(
+                bRet = AddAccessDeniedAceEx(
                     pNew,
                     ACL_REVISION,
+                    (*pListOfExplicitEntries.offset(i as isize)).grfInheritance & VALID_INHERIT_FLAGS,
                     (*pListOfExplicitEntries.offset(i as isize)).grfAccessPermissions,
                     pSid1,
                 );
@@ -1499,6 +1500,32 @@ pub unsafe extern "system" fn AccRewriteSetEntriesInAcl(
             }
         }
         i += 1;
+    }
+
+    // 2b) Existing explicit denied entries. The C leaves 1b/2b/3b as FIXMEs: it SIZES the
+    // kept ACEs of OldAcl into the new ACL and then never copies them, so every merge returned
+    // only the new entries. Chrome's AddKnownSidToObject (one DENY for the RESTRICTED SID on its
+    // alternate desktop) thereby replaced the whole DACL with that deny, locking out its own
+    // creator. Here the kept ACEs go in canonical order around the new ones.
+    Ret = AccpCopyKeptAces(OldAcl, SizeInformation.AceCount, pKeepAce, pNew, KeptAceClass::ExplicitDeny);
+    if Ret != ERROR_SUCCESS {
+        loop {
+            if !pKeepAce.is_null() && pKeepAce != KeepAceBuf.as_mut_ptr() {
+                LocalFree(pKeepAce as HLOCAL);
+            }
+
+            if !pNew.is_null() && Ret != ERROR_SUCCESS {
+                LocalFree(pNew as HLOCAL);
+            }
+
+            if !PolicyHandle.is_null() {
+                LsaClose(PolicyHandle);
+            }
+
+            SetLastError(LastErr);
+
+            return Ret;
+        }
     }
 
     i = 0;
@@ -1539,9 +1566,10 @@ pub unsafe extern "system" fn AccRewriteSetEntriesInAcl(
             );
 
             if ObjectsPresent == 0 {
-                bRet = AddAccessAllowedAce(
+                bRet = AddAccessAllowedAceEx(
                     pNew,
                     ACL_REVISION,
+                    (*pListOfExplicitEntries.offset(i as isize)).grfInheritance & VALID_INHERIT_FLAGS,
                     (*pListOfExplicitEntries.offset(i as isize)).grfAccessPermissions,
                     pSid1,
                 );
@@ -1578,6 +1606,32 @@ pub unsafe extern "system" fn AccRewriteSetEntriesInAcl(
         i += 1;
     }
 
+    // 3b) Existing explicit allow (and other explicit) entries, then every inherited ACE, in
+    // its original order, last.
+    Ret = AccpCopyKeptAces(OldAcl, SizeInformation.AceCount, pKeepAce, pNew, KeptAceClass::ExplicitOther);
+    if Ret == ERROR_SUCCESS {
+        Ret = AccpCopyKeptAces(OldAcl, SizeInformation.AceCount, pKeepAce, pNew, KeptAceClass::Inherited);
+    }
+    if Ret != ERROR_SUCCESS {
+        loop {
+            if !pKeepAce.is_null() && pKeepAce != KeepAceBuf.as_mut_ptr() {
+                LocalFree(pKeepAce as HLOCAL);
+            }
+
+            if !pNew.is_null() && Ret != ERROR_SUCCESS {
+                LocalFree(pNew as HLOCAL);
+            }
+
+            if !PolicyHandle.is_null() {
+                LsaClose(PolicyHandle);
+            }
+
+            SetLastError(LastErr);
+
+            return Ret;
+        }
+    }
+
     *NewAcl = pNew;
 
     if !pKeepAce.is_null() && pKeepAce != KeepAceBuf.as_mut_ptr() {
@@ -1595,6 +1649,54 @@ pub unsafe extern "system" fn AccRewriteSetEntriesInAcl(
     SetLastError(LastErr);
 
     Ret
+}
+
+
+#[derive(Clone, Copy, PartialEq)]
+enum KeptAceClass {
+    ExplicitDeny,
+    ExplicitOther,
+    Inherited,
+}
+
+/// Append to `pNew` every ACE of `OldAcl` still marked kept in `pKeepAce` that falls in `class`,
+/// preserving their relative order. ERROR_SUCCESS, or the AddAce failure.
+unsafe fn AccpCopyKeptAces(
+    OldAcl: PACL,
+    AceCount: DWORD,
+    pKeepAce: *mut BOOLEAN,
+    pNew: PACL,
+    class: KeptAceClass,
+) -> DWORD {
+    if OldAcl.is_null() || pKeepAce.is_null() {
+        return ERROR_SUCCESS;
+    }
+    let mut j: DWORD = 0;
+    while j < AceCount {
+        let mut pAce: PACE_HEADER = core::ptr::null_mut();
+        if *pKeepAce.offset(j as isize) != 0 && GetAce(OldAcl, j, &mut pAce as *mut _ as *mut LPVOID) != 0 {
+            let this = if (*pAce).AceFlags as u32 & INHERITED_ACE != 0 {
+                KeptAceClass::Inherited
+            } else if matches!(
+                (*pAce).AceType as u32,
+                ACCESS_DENIED_ACE_TYPE
+                    | ACCESS_DENIED_OBJECT_ACE_TYPE
+                    | ACCESS_DENIED_CALLBACK_ACE_TYPE
+                    | ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE
+            ) {
+                KeptAceClass::ExplicitDeny
+            } else {
+                KeptAceClass::ExplicitOther
+            };
+            if this == class
+                && AddAce(pNew, (*OldAcl).AclRevision as DWORD, MAXDWORD, pAce as PVOID, (*pAce).AceSize as DWORD) == 0
+            {
+                return GetLastError();
+            }
+        }
+        j += 1;
+    }
+    ERROR_SUCCESS
 }
 
 #[no_mangle]

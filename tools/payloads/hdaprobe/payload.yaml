@@ -1,0 +1,26 @@
+# hdaprobe — hdaudbus.sys (the HD Audio bus driver, all Rust) end to end: PnP starts it on
+# QEMU's ICH6 HDA controller, it resets the link, reads the codec over CORB/RIRB, and
+# enumerates the codec's function group as an HDAUDIO\ child whose IDs it formats.
+#   tools/payloads/hdaprobe/build.sh <arch>
+#   VIBEOS_PAYLOAD=hdaprobe ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload hdaprobe
+name: hdaprobe
+description: hdaudbus starts on an Intel HDA controller and enumerates the codec
+
+build_hint: "tools/payloads/hdaprobe/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/hdaprobe/hdaprobe-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/hdaprobe.exe
+
+test:
+  launch_marker: "[HDAPROBE] done"
+  pass_marker: "[HDAPROBE] done VERDICT=PASS"
+  launch_drain_secs: 300
+  # QEMU's ICH6 HD Audio controller (PCI 8086:2668, in hdaudbus.inf) with a duplex codec.
+  # No host audio: the `none` backend still models the codec the driver talks to.
+  # addr= is load-bearing on arm64: unpinned, intel-hda takes virt's slot 2 and pushes the boot
+  # disk to slot 3, and the NVRAM boot entry (PciRoot(0x0)/Pci(0x2,0x0)) then finds nothing --
+  # UEFI falls through to PXE and the guest never starts. Slot 0x10 is free on virt, q35 and pc.
+  qemu_extra_args: "-audiodev none,id=snd0 -device intel-hda,addr=0x10 -device hda-duplex,audiodev=snd0"

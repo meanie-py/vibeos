@@ -142,6 +142,8 @@ PORTED = frozenset(
         "scan_null_out_param",
         "scan_shallow_sid_array_copy",
         "scan_cpp_vtbl_ahead_of_com",
+        "scan_cpp_unchecked_downcast",
+        "scan_island_abi_normalized",
         "scan_variant_scalar_as_ptr",
         "scan_raw_bitfield",
         "scan_raw_uart_writes",

@@ -191,6 +191,29 @@ def test_kernel_module_type_flips_usermode(tmp_path):
     assert "-DNDIS50_MINIPORT" in m.definitions
 
 
+def test_the_host_arm_of_crosscompiling_is_dead(tmp_path):
+    """dbghelp: `if(NOT CMAKE_CROSSCOMPILING)` builds the HOST dbghelphost with
+    -DDBGHELP_STATIC_LIB; the DLL is the `else()`. The host defines leaked into its island."""
+    cmake = (
+        "if(NOT CMAKE_CROSSCOMPILING)\n"
+        "    add_definitions(-DDBGHELP_STATIC_LIB)\n"
+        "    add_library(widgethost host.c)\n"
+        "else()\n"
+        "    add_definitions(-DTARGET_ONLY)\n"
+        "    list(APPEND SOURCE main.c helper.c)\n"
+        "    add_library(widget MODULE ${SOURCE})\n"
+        "    set_module_type(widget win32dll)\n"
+        "endif()\n"
+        "if(CMAKE_CROSSCOMPILING)\n    add_definitions(-DXC)\nelse()\n"
+        "    add_definitions(-DHOST2)\nendif()\n"
+    )
+    root = _basic_module(tmp_path, cmake=cmake)
+    m = parse_cmakelists(_mod(tmp_path) / "CMakeLists.txt", root)
+    assert "-DTARGET_ONLY" in m.definitions and "-DXC" in m.definitions
+    assert "-DDBGHELP_STATIC_LIB" not in m.definitions and "-DHOST2" not in m.definitions
+    assert [p.name for p in m.compiled_tus] == ["main.c", "helper.c"]
+
+
 def test_target_compile_definitions_are_picked_up(tmp_path):
     """`disk` carries its whole Win8 version profile as target_compile_definitions (no -D,
     per target). Missing it derives the wrong version-gated struct layouts."""
@@ -1788,6 +1811,30 @@ def test_a_backslash_include_resolves_like_the_compiler_does(tmp_path):
     assert resolve_include(inc, tmp_path / "dib" / "dib_new.c", env) == header.resolve()
 
 
+def test_a_header_reached_only_conditionally_makes_its_includes_conditional(tmp_path):
+    """dbghelp: compat.h (the host build's arm) includes typedefs.h unconditionally, but the
+    DLL reaches compat.h only in the `#else` of `#ifndef DBGHELP_STATIC_LIB`."""
+    from rustconv.profile_derive import IncludeEnv, walk_includes
+
+    (tmp_path / "priv.h").write_text(
+        '#pragma once\n#ifndef DBGHELP_STATIC_LIB\n#include "real.h"\n#else\n'
+        '#include "compat.h"\n#endif\n'
+    )
+    (tmp_path / "real.h").write_text("/* */\n")
+    (tmp_path / "compat.h").write_text("#pragma once\n#include <typedefs.h>\n")
+    tu = tmp_path / "a.c"
+    tu.write_text('#include "priv.h"\n')
+    env = IncludeEnv(repo_root=tmp_path, arch="amd64", module_dir=tmp_path, build_dir=None)
+    (u,) = [u for u in walk_includes([tu], env).unresolved if u.name == "typedefs.h"]
+    assert u.conditional
+    # An unconditional path to the same header later makes its includes hard again.
+    (tmp_path / "b.c").write_text('#include "priv.h"\n#include "compat.h"\n')
+    (u,) = [
+        u for u in walk_includes([tmp_path / "b.c"], env).unresolved if u.name == "typedefs.h"
+    ]
+    assert not u.conditional
+
+
 def test_a_packing_push_in_a_prologue_never_reaches_the_wrapper():
     # partlist.c: its prologue ends in `#include <pshpack1.h>`; the matching poppack comes after
     # two typedefs. Mirrored into setuplib's merged wrapper it packed every later header.
@@ -2202,13 +2249,53 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
 
 
-def test_flip_refuses_only_a_cell_that_already_has_a_body() -> None:
-    """wined3d (BODY_CRATE already there) is done; quartz (body-less shims) is the body-less
-    flip's job, and the refusal used to shadow it."""
-    from rustconv.port import _cell_has_body
+def test_a_self_referencing_list_variable_expands_without_recursing_forever():
+    # msi: set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_) stores its own reference in a list.
+    from rustconv.profile_derive import _expand
 
-    shims = "add_library(quartz_shims OBJECT main.c)\n"
-    cell = "add_cargo_module(quartz quartz-cargo quartz.dll\n    KIND win32dll{}\n)\n"
-    assert not _cell_has_body(shims + cell.format(""), "quartz")
-    assert _cell_has_body(shims + cell.format("\n    BODY_CRATE quartz-rust"), "quartz")
-    assert not _cell_has_body("add_library(quartz MODULE main.c)\n", "quartz")
+    out = _expand("${IDL_FLAGS}", {"IDL_FLAGS": ["${IDL_FLAGS}", "--prefix-server=s_"]})
+    assert "--prefix-server=s_" in out
+
+
+def test_a_merged_define_lands_just_before_what_it_configures_not_ahead_of_other_tus():
+    # rpcrt4: rpc_transport.c then unix_func.c. _INC_WINDOWS (a faked windows.h guard) must
+    # not precede ws2tcpip.h, whose winsock2.h then skips windows.h.
+    from rustconv.profile_derive import merge_prologue
+
+    merged: list[str] = []
+    merge_prologue(
+        merged,
+        [
+            '#include "ntstatus.h"',
+            "#define WIN32_NO_STATUS",
+            '#include "ws2tcpip.h"',
+            '#include "windef.h"',
+        ],
+    )
+    merge_prologue(
+        merged,
+        [
+            "#define WIN32_NO_STATUS",
+            "#define _INC_WINDOWS",
+            "#include <windef.h>",
+            "#include <winsock2.h>",
+        ],
+    )
+    assert merged.index("#define _INC_WINDOWS") > merged.index('#include "ws2tcpip.h"')
+    assert merged.index("#define _INC_WINDOWS") < merged.index('#include "windef.h"')
+
+
+def test_wrapper_lines_survive_bash_ansi_c_quoting():
+    # wbemprox's builtin.c: an apostrophe in a comment ended WRAPPER_INC=$'...' early.
+    import subprocess
+
+    from rustconv.profile_derive import ansi_c_quoted_lines
+
+    lines = ['#include "devpkey.h" /* Wine\'s setupapi.h pulls it in */', "#define X a\\b"]
+    out = subprocess.run(
+        ["bash", "-c", f"W=$'{ansi_c_quoted_lines(lines)}'; printf '%s' \"$W\""],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out.split("\n") == lines

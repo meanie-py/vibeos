@@ -541,6 +541,35 @@ def _guid_declarations(text: str) -> set[str]:
     return {m.group(1) for m in _GUID_DECL_RE.finditer(_COMMENT_RE.sub(" ", text))}
 
 
+_ENUM_BODY_RE = re.compile(
+    r"\benum\b(?:\s+(?:class\s+)?\w+)?(?:\s*:\s*\w+(?:\s+\w+)*)?\s*\{([^{}]*)\}", re.S
+)
+_ENUMERATOR_RE = re.compile(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?==|,|$)")
+
+
+_PROTOTYPE_RE = re.compile(
+    r"(?m)^[ \t]*(?:NTAPI|WINAPI|NTSYSAPI|NTKERNELAPI|FASTCALL|__stdcall|__cdecl)[ \t]*\n"
+    r"[ \t]*([A-Za-z_]\w*)\s*\([^;{]*\)\s*;"
+)
+
+
+def _prototype_declarations(text: str) -> set[str]:
+    """The functions a header DECLARES (not defines), in the house style that puts the
+    convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
+    which ucx01000 calls and which reached the island only as its argument TYPE."""
+    return set(_PROTOTYPE_RE.findall(_COMMENT_RE.sub(" ", text)))
+
+
+def _enumerator_declarations(text: str) -> set[str]:
+    """The enumerators a header declares: `typedef enum _UCXFUNCENUM { UcxIoDeviceControlTableIndex
+    = 0, .. }`. Preprocessor lines inside the body are dropped first."""
+    out: set[str] = set()
+    for m in _ENUM_BODY_RE.finditer(_COMMENT_RE.sub(" ", text)):
+        body = re.sub(r"(?m)^[ \t]*#.*$", "", m.group(1))
+        out |= set(_ENUMERATOR_RE.findall(body.strip()))
+    return out
+
+
 def _module_identifiers(files: list[Path]) -> set[str]:
     out: set[str] = set()
     for f in files:
@@ -869,9 +898,16 @@ def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
 
-def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
-    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal."""
-    for _ in range(8):
+def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
+    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
+
+    The cap is carried through the list recursion too: msi's
+    ``set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_)`` makes a list containing its own
+    reference, which recursed until RecursionError while the cap only counted the
+    single-value substitutions.
+    """
+    while budget > 0:
+        budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
             return [value.strip('"')] if value.strip('"') else []
@@ -883,7 +919,7 @@ def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
-        return [x for r in repl for x in _expand(head + r + tail, vars_)]
+        return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
     return [value.strip('"')]
 
 
@@ -962,8 +998,10 @@ _CARGO_KERNEL_RE = re.compile(r"\badd_cargo_module\s*\(\s*(\w+)[^)]*\bKIND\s+ker
 #: only as the comment block below, and the flags its sources were compiled with moved onto the
 #: `<name>_shims` OBJECT library.
 _CARGO_USER_RE = re.compile(
-    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll|kernelmodedriver)\b"
+    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+"
+    r"(win32exe|win32dll|kernelmodedriver|kmdfdriver|wdmdriver|kerneldll)\b"
 )
+_CARGO_KERNEL_KINDS = ("kernelmodedriver", "kmdfdriver", "wdmdriver", "kerneldll")
 _KEPT_ON_DISK = "# The translated C, kept on disk:"
 
 
@@ -1038,6 +1076,9 @@ def _target_names(cmake: Path) -> set[str]:
     return names
 
 
+_CROSSCOMPILING_IF = re.compile(r"(NOT\s+)?CMAKE_CROSSCOMPILING")
+
+
 def parse_cmakelists(
     cmake: Path,
     repo_root: Path,
@@ -1086,6 +1127,12 @@ def parse_cmakelists(
     link_deps: dict[str, list[str]] = {}
     cargo_user: list[str] = []
 
+    # Per open `if`: its statically known truth, when CMAKE_CROSSCOMPILING decides it. Every
+    # target build cross-compiles, so `if(NOT CMAKE_CROSSCOMPILING)` is the HOST tool's arm:
+    # dbghelp's `add_definitions(-DDBGHELP_STATIC_LIB ..)` there put the host arm's defines
+    # in the DLL's island profile.
+    fixed_stack: list[bool | None] = []
+
     def cond() -> str | None:
         live = [c for c in cond_stack if c]
         return " && ".join(live) if live else None
@@ -1094,18 +1141,27 @@ def parse_cmakelists(
         args_raw = _split_args(raw)
         if name == "if":
             arches = _arch_or_chain(raw)
+            xc = _CROSSCOMPILING_IF.fullmatch(raw.strip())
+            fixed_stack.append(None if xc is None else not xc.group(1))
             if arches is not None:
                 cond_stack.append(None if arch in arches else "__dead__")
+            elif xc is not None:
+                cond_stack.append(None if fixed_stack[-1] else "__dead__")
             else:
                 cond_stack.append(raw.strip())
             continue
         if name in ("elseif", "else"):
             if cond_stack:
-                cond_stack[-1] = raw.strip() or "else"
+                if name == "else" and fixed_stack and fixed_stack[-1] is not None:
+                    cond_stack[-1] = "__dead__" if fixed_stack[-1] else None
+                else:
+                    cond_stack[-1] = raw.strip() or "else"
             continue
         if name == "endif":
             if cond_stack:
                 cond_stack.pop()
+            if fixed_stack:
+                fixed_stack.pop()
             continue
         if cond_stack and "__dead__" in cond_stack:
             continue  # a resolved-false ARCH branch: those sources are not compiled here
@@ -1156,10 +1212,12 @@ def parse_cmakelists(
             restored_sources.extend(k for k in kept if k not in restored_sources)
             exe = "win32exe" in args_raw
             targets[args[0]] = ("executable" if exe else "library", kept)
-            if "kernelmodedriver" in args_raw:
+            kind = next((k for k in _CARGO_KERNEL_KINDS if k in args_raw), None)
+            if kind is not None:
                 # Re-deriving a cargo-linked driver for an upstream re-port (storport,
-                # 0375a3de742) refused with "no add_library()/add_executable() found".
-                module_types[args[0]] = ("kernelmodedriver", False)
+                # 0375a3de742) refused with "no add_library()/add_executable() found";
+                # a KMDF one (ucx01000, usbhub3: `KIND kmdfdriver`) with "no set_module_type()".
+                module_types[args[0]] = (kind, False)
             else:
                 module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
             cargo_user.append(args[0])
@@ -1898,6 +1956,17 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+def ansi_c_quoted_lines(lines: list[str]) -> str:
+    """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
+
+    A prologue line is C, and C comments carry apostrophes: wbemprox's builtin.c has
+    ``#include "devpkey.h" /* Wine's setupapi.h pulls it in */``, which ended the
+    WRAPPER_INC string early and ran ``setupapi.h`` as a shell command. Backslashes first,
+    then quotes.
+    """
+    return "\\n".join(ln.replace("\\", "\\\\").replace("'", "\\'") for ln in lines)
+
+
 def merge_prologue(merged: list[str], lines: list[str]) -> None:
     """Fold one TU's prologue into the module wrapper, keeping THAT TU's order.
 
@@ -1914,6 +1983,13 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
     line and inserted at the top, ahead of the define. The island's CRYPT_OID_INFO then had no
     CNG fields, which cost 18 errors. For the same reason a new ``#define``/``#undef`` lands
     before every line that follows it in its own TU and is already merged: it configures them.
+
+    And it lands as LATE as that allows, just before the first of those lines, rather than
+    right after its own predecessor: a define configures every line after it, other TUs'
+    included. rpcrt4's unix_func.c opens ``#define WIN32_NO_STATUS`` / ``#define
+    _INC_WINDOWS`` / ``<windef.h>``; anchored after the merged WIN32_NO_STATUS, the fake
+    windows.h guard landed ahead of rpc_transport.c's ``"ws2tcpip.h"``, so winsock2.h skipped
+    windows.h and the island failed on undeclared ULONG/DWORD.
     """
     anchor = -1
     for i, line in enumerate(lines):
@@ -1925,7 +2001,7 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         if _CONFIG_DIRECTIVE_RE.match(line):
             later = [keys.index(k) for ln in lines[i + 1 :] if (k := _include_key(ln)) in keys]
             if later:
-                at = min(at, min(later))
+                at = min(later)
         merged.insert(at, line)
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
@@ -2185,10 +2261,15 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
     for tu in tus:
         tu_key = _rel(tu, env.repo_root)
         reached: set[Path] = set()
-        queue: list[tuple[Path, int]] = [(tu, 0)]
-        seen_files = {tu.resolve()}
+        # Each entry carries whether the file was reached only through a conditional include:
+        # compat.h's own includes are unconditional in compat.h, but dbghelp reaches compat.h
+        # only in the `#else` of `#ifndef DBGHELP_STATIC_LIB` (the host build's arm), and the
+        # derive hard-failed on its typedefs.h/pecoff.h. A file first met conditionally is
+        # walked again if an unconditional path reaches it later.
+        queue: list[tuple[Path, int, bool]] = [(tu, 0, False)]
+        seen_files: dict[Path, bool] = {tu.resolve(): False}
         while queue:
-            cur, depth = queue.pop(0)
+            cur, depth, cur_cond = queue.pop(0)
             try:
                 text = _read(cur)
             except OSError as exc:  # pragma: no cover - unreadable file
@@ -2196,6 +2277,7 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                 unresolved[key] = Unresolved(cur.name, tu_key, 0, f"unreadable: {exc}")
                 continue
             for inc in scan_includes(text):
+                cond = inc.conditional or cur_cond
                 target = resolve_include(inc, cur, env)
                 if target is None:
                     reason = (
@@ -2203,7 +2285,7 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                         if inc.name in CRT_HEADERS
                         else "NOT FOUND on the include path"
                     )
-                    if inc.conditional:
+                    if cond:
                         reason += " [inside #if — probably a dead platform arm]"
                     key = (inc.name, _rel(cur, env.repo_root), inc.line)
                     unresolved[key] = Unresolved(
@@ -2211,7 +2293,7 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                         _rel(cur, env.repo_root),
                         inc.line,
                         reason,
-                        conditional=inc.conditional,
+                        conditional=cond,
                     )
                     continue
                 ref = closure.headers.get(target)
@@ -2234,9 +2316,13 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                 # their internals select platform arms by `#if` the lexical walker cannot
                 # evaluate -- drwtsn32's <map> reached libc++'s android.h and pthread.h and
                 # failed the derive on headers no ReactOS compile ever opens.
-                if target not in seen_files and ref.kind != "toolchain":
-                    seen_files.add(target)
-                    queue.append((target, depth + 1))
+                if (
+                    ref.kind != "toolchain"
+                    and seen_files.get(target, True)
+                    and (target not in seen_files or not cond)
+                ):
+                    seen_files[target] = cond
+                    queue.append((target, depth + 1, cond))
             # macro-spelled includes (`#include SOME_MACRO`) cannot be walked lexically
             for line_no, line in enumerate(text.splitlines(), 1):
                 if _INCLUDE_RE.match(line) or not line.lstrip().startswith("#"):
@@ -3091,6 +3177,13 @@ def sys_crate_consts(
     return out
 
 
+def _own_island_aliases(prelude: Path) -> set[str]:
+    """Prelude consts resolve generated from the crate's OWN island (`// island enum`)."""
+    if not prelude.is_file():
+        return set()
+    return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
+
+
 def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
@@ -3796,12 +3889,30 @@ def derive(
         [*tus, *(p for p, r in closure.headers.items() if r.kind == "module")]
     )
     module_idents -= sys_crate_items(repo_root, module.is_usermode, arch, sys_crate)
-    module_idents -= set(sys_consts)
+    # ...but not a name the prelude provides only by aliasing THIS crate's own island
+    # (resolve's `pub const X = _ENUM_X; // island enum`): the island is what this derive
+    # decides, so counting it made every re-derive drop the header that put X there
+    # (ucx01000's ucxfuncenum.h went in, then out again, after one island regen).
+    own_island = _own_island_aliases(
+        repo_root / "sdk/lib/rust" / f"{module.crate_stem}-rust" / "src" / "prelude.rs"
+    )
+    module_idents -= {
+        n for n, src in sys_consts.items() if not (src == "prelude" and n in own_island)
+    }
     declared_by: dict[str, list[Path]] = {}
     for path, ref in closure.headers.items():
         if ref.kind in ("crt", "toolchain", "module"):
             continue
-        for name in _guid_declarations(_read(path)) & module_idents:
+        text = _read(path)
+        # ...and an ENUMERATOR: ucx01000's exports.cpp indexes its class function table by
+        # ucxfuncenum.h's `UcxControllerCreateTableIndex`, reached only through ucxclass.h,
+        # so the island lacked all of them (E0425 at every table slot).
+        declared = (
+            _guid_declarations(text)
+            | _enumerator_declarations(text)
+            | _prototype_declarations(text)
+        )
+        for name in declared & module_idents:
             declared_by.setdefault(name, []).append(path)
     for name, paths in sorted(declared_by.items()):
         refs = [closure.headers[p] for p in paths]
@@ -4447,7 +4558,7 @@ def emit_profile(dp: DerivedProfile) -> str:
     m = dp.module
     rel = m.module_dir.relative_to(dp.env.repo_root)
     multi = len(dp.islands) > 1
-    wrapper = "\\n".join(dp.wrapper_inc)
+    wrapper = ansi_c_quoted_lines(dp.wrapper_inc)
     out: list[str] = []
     # Multi-island profiles use the netapi32 shape: ONE case arm matching every island label,
     # branching WRAPPER_INC/ALLOW_FILES on $DRIVER, with OUT_CRATE_DIR pinned so all islands
@@ -4475,6 +4586,12 @@ def emit_profile(dp: DerivedProfile) -> str:
         # Kernel only, and only because no derived kernel arm predates it: flipping it for a
         # usermode arm someone already compiles against would rewrite that crate's island.
         out.append("    REAL_UNIONS=1")
+    if is_kmdf(m):
+        # A KMDF client: every Wdf* call is a FORCEINLINE dispatch through WdfFunctions[],
+        # which kmdf-sys ports once (dispatch.rs). Its WDF types must be the SAME types the
+        # island's structs hold (a WDFREQUEST field, a WDF_OBJECT_ATTRIBUTES argument), so
+        # they are blocklisted here and re-exported from kmdf-sys -- cdrom's arrangement.
+        out.append('    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )')
     if m.is_usermode:
         # Emitted as 1 always, and the measurement goes NEXT TO IT rather than into it. A
         # count that nearly separates twelve samples is a count that will pick wrong on the
@@ -4527,7 +4644,7 @@ def emit_profile(dp: DerivedProfile) -> str:
                 line += f" {leaf}"
             out.append(line)
             out.append(f"      {isl.label})")
-            out.append("        WRAPPER_INC=$'" + "\\n".join(isl.wrapper_inc) + "'")
+            out.append("        WRAPPER_INC=$'" + ansi_c_quoted_lines(isl.wrapper_inc) + "'")
             out.extend("    " + line for line in _allow_files_lines(isl.allow_files, com_bases))
             out.append("        ;;")
         out.append("    esac")
@@ -5037,6 +5154,17 @@ pub fn max<T: PartialOrd>(a: T, b: T) -> T {
 """
 
 
+def is_kmdf(m) -> bool:
+    """A KMDF client driver (`set_module_type(.. kmdfdriver)` or cargo `KIND kmdfdriver`)."""
+    return getattr(m, "module_type", None) == "kmdfdriver"
+
+
+def kernel_prelude_macros() -> frozenset[str]:
+    """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
+    of them from win32macros as well."""
+    return frozenset(re.findall(r"macro_rules!\s+(\w+)", KERNEL_PRELUDE_EXTRAS))
+
+
 def _kernel_panic(m: CMakeModule) -> str:
     """panic-common's flavour for a kernel module: "kernel" reports through DbgPrint and halts
     with KeBugCheckEx, both ntoskrnl imports. A GDI font/display driver imports win32k ONLY
@@ -5158,6 +5286,8 @@ def scaffold_crate(
         # Kernel crates too: DPRINT1 is win32macros' (DbgPrint is cdecl in ntoskrnl exactly
         # as in ntdll), and the rest are header macros kernel C uses as much as user C.
     ) + 'win32macros-rust = { path = "../win32macros-rust" }\n'
+    if is_kmdf(m):
+        deps += 'kmdf-sys = { path = "../kmdf-sys" }\n'
     is_cpp = any(str(tu).lower().endswith(CPP_SUFFIXES) for tu in m.compiled_tus)
     atl_block = ""
     if is_cpp:
@@ -5181,7 +5311,10 @@ def scaffold_crate(
         )
         # An in-process COM server (BEGIN_OBJECT_MAP): atl_rust::dll's CComModule and the
         # .rgs registrar, which import advapi32.
-        dll = any(re.search(r"\bBEGIN_OBJECT_MAP\b", t) for t in texts)
+        # ...and any module that declares a CComModule: cpp_app renders that global as
+        # `atl_rust::dll::CComModule` with or without an object map (devmgr's
+        # `CDevMgrUIModule : CComModule` has none, and its crate failed E0433 on the path).
+        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule)\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
         # CComVariant (atl_rust::variant): oleaut32's Variant* calls.
@@ -5218,6 +5351,11 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CSimpleString;\n"
             # atlstr.h's TCHAR `CString` is CStringW in a UNICODE module (acppage's fields).
             "pub use atl_rust::CStringW as CString;\n"
+            # ...and `CAtlStringW` is `CStringT<wchar_t, ..>` -- the same class. cppapp once
+            # aliased it to bindgen's opaque ATL_CStringT (devmgr: 12 E0308/E0599), and
+            # certmgr and mmc_new had hand-patched the same alias in.
+            "pub use atl_rust::CStringW as CAtlStringW;\n"
+            "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
@@ -5245,6 +5383,10 @@ def scaffold_crate(
     names = exported_macro_names(
         dp.env.repo_root / "sdk" / "lib" / "rust" / "win32macros-rust" / "src"
     )
+    if not m.is_usermode:
+        # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
+        # gained) imported a second time is E0252 in every new kernel crate.
+        names = [n for n in names if n not in kernel_prelude_macros()]
     if names:
         win32_reexport = (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
@@ -5324,6 +5466,12 @@ pub extern "C" fn rust_eh_personality() {{}}
         else "// A kernel island's `use ntkrnl_sys::ddk::*;` is private: glob it here.\n"
         "pub use ntkrnl_sys::ddk::*;"
     )
+    if is_kmdf(m):
+        kernel_glob += (
+            "\n// KMDF: the Wdf* calls (FORCEINLINE dispatch through WdfFunctions[]) and the WDF"
+            "\n// types the island re-exports from kmdf-sys rather than defining a second copy."
+            "\npub use kmdf_sys::*;"
+        )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
     reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py

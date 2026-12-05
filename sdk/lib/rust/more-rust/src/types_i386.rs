@@ -3514,23 +3514,23 @@ pub type GEOID = DWORD;
 pub type GEOTYPE = DWORD;
 pub type GEOCLASS = DWORD;
 pub type CALINFO_ENUMPROCEXEX = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: CALID, arg3: LPWSTR, arg4: LPARAM) -> BOOL,
+    unsafe extern "system" fn(arg1: LPWSTR, arg2: CALID, arg3: LPWSTR, arg4: LPARAM) -> BOOL,
 >;
 pub type DATEFMT_ENUMPROCEXEX = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: CALID, arg3: LPARAM) -> BOOL,
+    unsafe extern "system" fn(arg1: LPWSTR, arg2: CALID, arg3: LPARAM) -> BOOL,
 >;
 pub type TIMEFMT_ENUMPROCEX =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: LPARAM) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR, arg2: LPARAM) -> BOOL>;
 pub type CALINFO_ENUMPROCA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR) -> BOOL>;
 pub type CALINFO_ENUMPROCW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR) -> BOOL>;
 pub type CALINFO_ENUMPROCEXA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR, arg2: CALID) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR, arg2: CALID) -> BOOL>;
 pub type CALINFO_ENUMPROCEXW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: CALID) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR, arg2: CALID) -> BOOL>;
 pub type LANGUAGEGROUP_ENUMPROCA = ::core::option::Option<
-    unsafe extern "stdcall" fn(
+    unsafe extern "system" fn(
         arg1: LGRPID,
         arg2: LPSTR,
         arg3: LPSTR,
@@ -3539,7 +3539,7 @@ pub type LANGUAGEGROUP_ENUMPROCA = ::core::option::Option<
     ) -> BOOL,
 >;
 pub type LANGUAGEGROUP_ENUMPROCW = ::core::option::Option<
-    unsafe extern "stdcall" fn(
+    unsafe extern "system" fn(
         arg1: LGRPID,
         arg2: LPWSTR,
         arg3: LPWSTR,
@@ -3548,38 +3548,38 @@ pub type LANGUAGEGROUP_ENUMPROCW = ::core::option::Option<
     ) -> BOOL,
 >;
 pub type LANGGROUPLOCALE_ENUMPROCA = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: LGRPID, arg2: LCID, arg3: LPSTR, arg4: LONG_PTR) -> BOOL,
+    unsafe extern "system" fn(arg1: LGRPID, arg2: LCID, arg3: LPSTR, arg4: LONG_PTR) -> BOOL,
 >;
 pub type LANGGROUPLOCALE_ENUMPROCW = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: LGRPID, arg2: LCID, arg3: LPWSTR, arg4: LONG_PTR) -> BOOL,
+    unsafe extern "system" fn(arg1: LGRPID, arg2: LCID, arg3: LPWSTR, arg4: LONG_PTR) -> BOOL,
 >;
 pub type UILANGUAGE_ENUMPROCW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: LONG_PTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR, arg2: LONG_PTR) -> BOOL>;
 pub type UILANGUAGE_ENUMPROCA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR, arg2: LONG_PTR) -> BOOL>;
-pub type LOCALE_ENUMPROCA = ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR, arg2: LONG_PTR) -> BOOL>;
+pub type LOCALE_ENUMPROCA = ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR) -> BOOL>;
 pub type LOCALE_ENUMPROCW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR) -> BOOL>;
 pub type LOCALE_ENUMPROCEX = ::core::option::Option<
-    unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: DWORD, arg3: LPARAM) -> BOOL,
+    unsafe extern "system" fn(arg1: LPWSTR, arg2: DWORD, arg3: LPARAM) -> BOOL,
 >;
 pub type CODEPAGE_ENUMPROCA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR) -> BOOL>;
 pub type CODEPAGE_ENUMPROCW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR) -> BOOL>;
 pub type DATEFMT_ENUMPROCA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR) -> BOOL>;
 pub type DATEFMT_ENUMPROCW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR) -> BOOL>;
 pub type DATEFMT_ENUMPROCEXA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR, arg2: CALID) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR, arg2: CALID) -> BOOL>;
 pub type DATEFMT_ENUMPROCEXW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR, arg2: CALID) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR, arg2: CALID) -> BOOL>;
 pub type TIMEFMT_ENUMPROCA =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPSTR) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR) -> BOOL>;
 pub type TIMEFMT_ENUMPROCW =
-    ::core::option::Option<unsafe extern "stdcall" fn(arg1: LPWSTR) -> BOOL>;
-pub type GEO_ENUMPROC = ::core::option::Option<unsafe extern "stdcall" fn(arg1: GEOID) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR) -> BOOL>;
+pub type GEO_ENUMPROC = ::core::option::Option<unsafe extern "system" fn(arg1: GEOID) -> BOOL>;
 pub const NLS_FUNCTION_COMPARE_STRING: NLS_FUNCTION = 1;
 pub type NLS_FUNCTION = ::core::ffi::c_uint;
 pub const SYSGEOCLASS_GEOCLASS_ALL: SYSGEOCLASS = 0;
@@ -3825,7 +3825,7 @@ pub struct _CONSOLE_SCREEN_BUFFER_INFO {
 pub type CONSOLE_SCREEN_BUFFER_INFO = _CONSOLE_SCREEN_BUFFER_INFO;
 pub type PCONSOLE_SCREEN_BUFFER_INFO = *mut _CONSOLE_SCREEN_BUFFER_INFO;
 pub type PHANDLER_ROUTINE =
-    ::core::option::Option<unsafe extern "stdcall" fn(CtrlType: DWORD) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(CtrlType: DWORD) -> BOOL>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _KEY_EVENT_RECORD {
@@ -3902,7 +3902,7 @@ pub struct _CON_SCREEN {
 pub type CON_SCREEN = _CON_SCREEN;
 pub type PCON_SCREEN = *mut _CON_SCREEN;
 pub type CON_PAGER_LINE_FN = ::core::option::Option<
-    unsafe extern "stdcall" fn(Pager: *mut _CON_PAGER, line: PCTCH, cch: SIZE_T) -> BOOL,
+    unsafe extern "system" fn(Pager: *mut _CON_PAGER, line: PCTCH, cch: SIZE_T) -> BOOL,
 >;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -3928,5 +3928,5 @@ pub struct _CON_PAGER {
 pub type CON_PAGER = _CON_PAGER;
 pub type PCON_PAGER = *mut _CON_PAGER;
 pub type PAGE_PROMPT = ::core::option::Option<
-    unsafe extern "stdcall" fn(Pager: PCON_PAGER, Done: DWORD, Total: DWORD) -> BOOL,
+    unsafe extern "system" fn(Pager: PCON_PAGER, Done: DWORD, Total: DWORD) -> BOOL,
 >;
