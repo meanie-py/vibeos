@@ -554,17 +554,9 @@ def _real_arch_args(name: str, work: Path) -> list[str] | None:
     cfg = getattr(vm_mod, name)()
     work.mkdir(parents=True, exist_ok=True)  # qemu_args writes its firmware copies here
     try:
-        args = cfg.qemu_args(work)
+        return cfg.qemu_args(work)
     except (FileNotFoundError, OSError, subprocess.CalledProcessError):
         return None
-    # arm64's qemu_args builds its argv without touching the disk image, so a worktree that
-    # never built arm64 got this far and failed inside rr on a bare ENOENT for qemu/boot.img
-    # (a fresh tooling worktree, 2026-12-05). An absent drive is absent media, like OVMF.
-    for a in args:
-        for part in a.split(","):
-            if part.startswith("file=") and not Path(part[5:]).exists():
-                return None
-    return args
 
 
 def _demoted(name: str, args: list[str] | None) -> list[str] | None:
