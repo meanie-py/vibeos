@@ -89,13 +89,29 @@ pub fn scan_diff(diff: &str) -> (Vec<Value>, usize) {
         if !prose && MARKER.is_match(added) {
             hit("conflict-marker");
         }
-        if rs && MEM_BODY.is_match(added) {
-            // A declaration ends in `;` on its own line or the next; a body opens `{`.
-            let decl = added.trim_end().ends_with(';')
-                || lines
-                    .peek()
-                    .and_then(|n| n.strip_prefix('+'))
-                    .is_some_and(|n| n.trim_end().ends_with(';') && !n.contains('{'));
+        // Shipped code only (a body there self-recurses through LLVM's idiom folding); the
+        // lint's own comments and test fixtures name these signatures on purpose.
+        let code = is_paid_rs(&file) && !added.trim_start().starts_with("//");
+        if let Some(m) = MEM_BODY.find(added).filter(|_| code) {
+            // A declaration's signature reaches `;` before any `{`; a body opens `{` first.
+            // Bindgen splits a long one over several lines (tftpd's island: `pub fn memcmp(`,
+            // one parameter per line, `) -> c_int;`), so read on through the added lines,
+            // not just the next one. A non-added line ends the hunk: undecided is a body.
+            // From the `fn` on: an `extern "C" { fn memset(..); }` one-liner opens its block
+            // brace BEFORE the signature.
+            let decl = std::iter::once(&added[m.start()..])
+                .chain(lines.clone().map_while(|n| n.strip_prefix('+')))
+                .take(24)
+                .find_map(|n| {
+                    if n.contains('{') {
+                        Some(false)
+                    } else if n.trim_end().ends_with(';') {
+                        Some(true)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(false);
             if !decl {
                 hit("mem-body");
             }
@@ -255,6 +271,17 @@ mod tests {
     }
     fn kinds(diff: &str) -> Vec<String> {
         scan_diff(diff).0.iter().map(|f| f["kind"].as_str().unwrap().to_owned()).collect()
+    }
+    #[test]
+    fn a_signature_bindgen_split_over_lines_is_a_declaration_and_a_split_body_is_not() {
+        // tftpd's island (batch 276): `pub fn memcmp(` then one parameter per line.
+        let d = "+++ b/sdk/lib/rust/t/src/types_amd64.rs\n@@ -0,0 +1,12 @@\n\
+                 +unsafe extern \"C\" {\n+    pub fn memcmp(\n+        _Buf1: *const c_void,\n\
+                 +        _Size: usize,\n+    ) -> c_int;\n+}\n\
+                 +pub unsafe extern \"C\" fn memset(\n+    d: *mut u8,\n+    n: usize,\n\
+                 +) -> *mut u8 {\n+    d\n+}\n";
+        assert_eq!(kinds(d), ["mem-body"]);
+        assert_eq!(scan_diff(d).0[0]["line"].as_u64(), Some(7));
     }
     #[test]
     fn added_lines_are_scanned_and_context_is_not() {
