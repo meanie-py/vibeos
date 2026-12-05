@@ -479,6 +479,14 @@ reserved `vibeos-cli: exit=N` last line.
   with the run ops + facts + helpers, Python-free; (2) the lock/admission/reservation
   trio; (3) the supervisor; (4) parity on warm, --clean, --headers-only, a red build
   (CARGO_CHECK_FAIL), arm64's restage and amd64's SysWOW64 hold, plus the gate's builds.
+  Steps 1-3 are DONE, unrouted (76bc5cfd2db, `tools/test-infra cli build`): the door is
+  `vibeos-test/src/cli_build_door.rs`, answering every callback in-process. Facts and
+  helpers go through the SAME native op the Python facade calls (build-infra's router is now
+  `vibeos_build::ops::api`), with the facade's argument defaults. A nested supervised build
+  gets its own locks, reservation and supervisor, as Python's fresh `EntryBindings` does.
+  The gate's builds run `./vibeos-cli build` (gate_child.rs:486), so routing `build` flips
+  them too. Parity must therefore also cover their flags: --no-check, --artifact-store
+  [-verify], --no-wow64-stage, --reconcile-sticky, --keep-going and --kmtests.
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
