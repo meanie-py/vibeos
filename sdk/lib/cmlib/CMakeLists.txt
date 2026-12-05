@@ -41,12 +41,17 @@ set(CMLIB_RUST_FLIPPED
     hivewrt.c)
 
 if(CMAKE_CROSSCOMPILING)
-    # CMLIB for NT bootloader (still 100% C)
-    add_library(blcmlib STATIC ${SOURCE})
-    add_pch(blcmlib cmlib.h SOURCE)
-    target_compile_definitions(blcmlib PRIVATE _BLDR_)
-    target_include_directories(blcmlib INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
-    add_dependencies(blcmlib bugcodes xdk)
+    # CMLIB for NT bootloader: RETIRED (2026-12-05). Every loader (freeldr, rosload, uefildr)
+    # links cmlib-rust with its `bldr` feature, which mirrors -D_BLDR_ (freeldr-cargo and
+    # rosload-cargo build.rs: `.rust_lib("cmlib-rust", &["bldr"], ..)`). Nothing linked
+    # libblcmlib.a any more -- it was built only because this directory's `all` listed it --
+    # so the 13 C files compiled on every build for no consumer. The C stays on disk for
+    # cmlibhost below.
+    # add_library(blcmlib STATIC ${SOURCE})
+    # add_pch(blcmlib cmlib.h SOURCE)
+    # target_compile_definitions(blcmlib PRIVATE _BLDR_)
+    # target_include_directories(blcmlib INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+    # add_dependencies(blcmlib bugcodes xdk)
 
     # CMLIB for NT kernel — drop the Rust-flipped .c, link libcmlib_rust.a.
     set(CMLIB_KERNEL_SOURCE ${SOURCE})
