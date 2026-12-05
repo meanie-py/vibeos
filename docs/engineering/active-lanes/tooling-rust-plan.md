@@ -517,6 +517,45 @@ reserved `vibeos-cli: exit=N` last line.
     record, but in Python that is a PROPERTY (`not fresh or media_missing`). So the stale
     tree booted 15 times and preserved 13 bogus LAUNCH_FAIL dirs into the flake farm
     (removed). Check a Python dataclass for @property before porting a field read.
+  - `winref`: door DONE, unrouted (b566564a26f, `cli_winref.rs`), a real port: the console
+    socket, QMP through the native `QmpClient`, the boot/power-off watch, install, overlay
+    runs, kmtest/apitest staging and grading, logs, maint, snapshot/restore. The kmtest
+    lists still come from `tools/payloads/kmtest/test_kmtest_lists.py`, so the testlist
+    parser keeps one copy. Parity, all IDENTICAL: status, every refusal, `--regrade` of a
+    kmtest and an apitest run (table and column files too), and kmtest staging against a
+    real build-amd64 stopped at a missing base (`VIBEOS_WINREF_DIR` → an empty dir). Owed:
+    a real boot (`winref run` with a tiny payload).
+  - Small doors, all unrouted, in `cli_misc.rs` unless noted. Each was checked against the
+    Python door for stdout, exit code and summary.json:
+    - `lint`, `reap`, `windows-cleanup` (271fd297cac): IDENTICAL on `--list-rules`, a green
+      and a red `--rules` run, `reap --dry-run` and `windows-cleanup --dry-run`.
+    - `build-bench`: usage error IDENTICAL; a real benchmark owed.
+    - `sym` (b9a677665a7): IDENTICAL on the failed-index path; resolution against a real
+      index owed.
+    - `repro` (6b9e5bc81aa): compare/report/diff-dirs IDENTICAL. `verify` now builds through
+      `./vibeos-cli`, so it follows the routed build door; its two cold builds are owed.
+    - `host-policy` (506b521dfc7, `cli_front.rs`): the preview is IDENTICAL; the mutating
+      flags change live fleet policy and were not run. Bug fixed in BOTH doors: the blocker
+      scan matched front-door processes by the argv element `tests.qemu.cli`, so a
+      native-door smoke was invisible to the cutover refusal.
+    - `host-clock` (480fc4e3138): IDENTICAL on the refusal and on a real 3s measurement;
+      `--fix-wsl` (it disables a system service) was not run.
+    - `cargo-swap` (d21026a8a50): IDENTICAL on an arch skip and a failing swap; a green
+      boot-swap owed.
+    - `rr` (278ce38e957): IDENTICAL on list, prune, info, breaks, wedge and the refusals;
+      record/replay owed.
+    - `debug` (0ca596b9e6f): IDENTICAL on `diff`, an unknown verb and `status`; `debug start`
+      owed.
+  - Left on Python, with why:
+    - `land --direct`: the integrator's push path, its call.
+    - `checkpoint`: needs the low-level VM ops (capture/restore through the Router), not
+      `smoke_one_boot`. 27 runs ever, 0 in 14 days.
+    - `prune` / `retention`: a delete tool under the maintenance interlock. Its `--trim`
+      plan is `trim.py`.
+    - `artifact-store`: its handlers sit on ~1600 lines of `tools/artifact_*.py` and
+      `rust_storage_report.py` (600 lines, pure Python), so it needs those libraries ported
+      first.
+    - `gdb`: `gdbengine.py`, 747 lines.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
   The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
