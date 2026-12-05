@@ -4384,3 +4384,66 @@ def test_a_bindgen_union_member_goes_through_its_accessor():
         }
         (e,), _, _ = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
         assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want
+
+
+def test_a_signed_right_operand_of_an_unsigned_one_converts_like_c():
+    """ucx01000: `UCX_USER_HEADER_SIZE + FIELD_OFFSET!(T, F) + Length`."""
+    from rustconv.crate_repair import _Ctx, _mixed_sign_arith_rule
+
+    src = b"    if H + FIELD_OFFSET!(T, F) + Length > x {}\n"
+    lo = src.index(b"+ F")
+    d = {
+        "code": {"code": "E0277"},
+        "message": "cannot add `i32` to `u32`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 1,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    (e,), _, _ = _mixed_sign_arith_rule(d, lambda f: src, _Ctx(target="amd64", width=64))
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"    if H + (FIELD_OFFSET!(T, F) as u32) + Length > x {}\n"
+    )
+    d["message"] = "cannot add `i64` to `u32`"  # different rank: C's result type differs
+    assert _mixed_sign_arith_rule(d, lambda f: src, _Ctx(target="amd64", width=64))[2] is False
+
+
+def test_an_uninferable_as_underscore_takes_the_c_conversion():
+    """ucx01000's six E0282 `as _` sites, by shape."""
+    from rustconv.crate_repair import _Ctx, _uninferred_as_rule
+
+    ctx = _Ctx(target="amd64", width=64)
+    for src, want in (
+        (b"f(core::ptr::addr_of!(G) as _ as PGUID);", b"f(core::ptr::addr_of!(G) as PGUID);"),
+        (b"t[((*d).b as usize) & (MASK as _)];", b"t[((*d).b as usize) & (MASK as usize)];"),
+        (b"RtlZeroMemory!(Name as _, Space as _);", b"RtlZeroMemory!(Name as _, Space);"),
+        (b"n = SIZE!((k) as _) as u32;", b"n = SIZE!((k)) as u32;"),
+    ):
+        lo = src.rindex(b"_")
+        d = {
+            "code": {"code": "E0282"},
+            "message": "type annotations needed",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + 1,
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+        (e,), _, _ = _uninferred_as_rule(d, lambda f, s=src: s, ctx)
+        assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want
+    # Not a macro argument: left red.
+    src = b"let x = f(k as _);"
+    lo = src.rindex(b"_")
+    d["spans"][0].update(byte_start=lo, byte_end=lo + 1)
+    assert _uninferred_as_rule(d, lambda f: src, ctx)[2] is False

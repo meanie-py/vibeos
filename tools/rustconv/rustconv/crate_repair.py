@@ -3037,6 +3037,146 @@ def _bindgen_union_field_rule(
     return [edit], [], True
 
 
+_MIXED_SIGN_RE = re.compile(
+    r"cannot (?:add|subtract|multiply) `(?P<r>i32|i64|isize)` (?:to|from|by) "
+    r"`(?P<l>u32|u64|usize)`"
+)
+_SAME_RANK = {"i32": "u32", "i64": "u64", "isize": "usize"}
+# One primary operand: a path, optionally a macro or fn call, then fields/indexes/calls.
+_OPERAND_RE = re.compile(rb"\s*(?:[A-Za-z_][\w:]*!?|\()")
+
+
+def _operand_end(masked: bytes, i: int) -> int | None:
+    m = _OPERAND_RE.match(masked, i)
+    if m is None:
+        return None
+    j = m.end()
+    if masked[j - 1 : j] == b"(":
+        j = _paren_end(masked, j - 1)
+        if j < 0:
+            return None
+        j += 1
+    while True:
+        k = j
+        while masked[k : k + 1].isspace():
+            k += 1
+        nxt = masked[k : k + 1]
+        if nxt == b"(":
+            close = _paren_end(masked, k)
+            if close < 0:
+                return None
+            j = close + 1
+        elif nxt == b"." and re.match(rb"\.\s*[A-Za-z_]\w*", masked[k:]):
+            j = k + re.match(rb"\.\s*[A-Za-z_]\w*", masked[k:]).end()
+        else:
+            return j
+
+
+def _mixed_sign_arith_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0277 `u32 + i32`: C's usual arithmetic conversions at EQUAL rank make the signed
+    operand unsigned, so `(rhs) as u32` is the C conversion exactly (two's complement).
+    ucx01000: `UCX_USER_HEADER_SIZE + FIELD_OFFSET!(T, F) + Length`, FIELD_OFFSET being
+    LONG. Only a signed RIGHT operand of an unsigned left one, at the same width: anything
+    else changes the result type C computes."""
+    if (diagnostic.get("code") or {}).get("code") != "E0277":
+        return [], [], False
+    m = _MIXED_SIGN_RE.search(str(diagnostic.get("message") or ""))
+    if m is None or _SAME_RANK[m.group("r")] != m.group("l"):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if data[start:end] not in (b"+", b"-", b"*"):
+        return [], [], False
+    stop = _operand_end(masked, end)
+    if stop is None:
+        return [], [], False
+    lo = end + len(data[end:stop]) - len(data[end:stop].lstrip())
+    text = data[lo:stop].decode("utf-8", "replace")
+    note = "C usual arithmetic conversions: at equal rank the signed operand becomes unsigned"
+    edit = _simple_edit(
+        RULE_OBJECT_DEREF, file_name, data, lo, stop, f"({text} as {m.group('l')})", note, span, ctx
+    )
+    return [edit], [], True
+
+
+def _uninferred_as_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0282 on the `_` of `x as _`: nothing names the target. Three shapes where the C
+    meaning is unambiguous (ucx01000, 6 sites):
+      * `x as _ as T` -- the second cast says it; the first is dropped.
+      * `(y as T) & (x as _)` -- a binary operator's other operand is cast to T, and Rust
+        integer operators take one type; `_` is that T.
+      * `M!(.., x as _, ..)` -- a whole macro argument: the macro converts its own operands
+        (`RtlZeroMemory!`'s `$len as usize`, port macros' size_t operands), so the cast is
+        dropped and the macro's conversion is the C one."""
+    if (diagnostic.get("code") or {}).get("code") != "E0282":
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if data[start:end] != b"_":
+        return [], [], False
+    head = re.search(rb"\s+as\s*$", masked[:start])
+    if head is None:
+        return [], [], False
+    cut = head.start()
+    note = "rustc E0282: `as _` had no inference target; the C conversion is named instead"
+    if re.match(rb"\s*as\s+[A-Za-z_(*]", masked[end:]):
+        return (
+            [_simple_edit(RULE_OBJECT_DEREF, file_name, data, cut, end, "", note, span, ctx)],
+            [],
+            True,
+        )
+    # The innermost unclosed `(` around the cast.
+    depth, i = 0, cut - 1
+    while i >= 0:
+        c = masked[i : i + 1]
+        if c in (b")", b"]"):
+            depth += 1
+        elif c in (b"(", b"["):
+            if depth == 0:
+                break
+            depth -= 1
+        i -= 1
+    if i < 0:
+        return [], [], False
+    before = masked[:i]
+    other = re.search(rb"\bas\s+([A-Za-z_]\w*)\s*\)\s*(?:[&|^+*/%-]|<<|>>)\s*$", before)
+    if other is not None and re.match(rb"\s*\)", masked[end:]):
+        ty = other.group(1).decode()
+        return (
+            [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, ty, note, span, ctx)],
+            [],
+            True,
+        )
+    # A macro argument: walk out to the call's `(`, through sibling arguments.
+    depth, j, c = 0, cut - 1, b""
+    while j >= 0:
+        c = masked[j : j + 1]
+        if c in (b")", b"]", b"}"):
+            depth += 1
+        elif c in (b"(", b"[", b"{"):
+            if depth == 0:
+                break
+            depth -= 1
+        j -= 1
+    if j < 0 or c != b"(" or not re.search(rb"[A-Za-z_]\w*!\s*$", masked[:j]):
+        return [], [], False
+    if not re.match(rb"\s*[,)]", masked[end:]):
+        return [], [], False  # not the whole argument
+    return (
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, cut, end, "", note, span, ctx)],
+        [],
+        True,
+    )
+
+
 def _heap_ptr_conversion_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -7072,6 +7212,8 @@ _RULE_TABLE: dict[
         _ptr_int_arith_rule,
         _flag_ptr_cast_rule,
         _bindgen_union_field_rule,
+        _mixed_sign_arith_rule,
+        _uninferred_as_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,
