@@ -1833,6 +1833,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "reap" => crate::cli_misc::reap(repo, &env, args),
         "windows-cleanup" => crate::cli_misc::windows_cleanup(repo, &env, args),
         "build-bench" => crate::cli_misc::build_bench(repo, args),
+        "sym" => crate::cli_misc::sym(repo, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),

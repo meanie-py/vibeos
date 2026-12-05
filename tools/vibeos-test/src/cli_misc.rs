@@ -203,3 +203,103 @@ pub fn build_bench(repo: &Path, args: &Value) -> Result<u8> {
         .map_err(|e| Error::new(format!("build-bench: {e}")))?;
     Ok(status(s).clamp(0, 255) as u8)
 }
+
+/// Python's `int(raw, 16)` for an address: surrounding whitespace, an optional 0x prefix,
+/// and underscores between digits.
+fn parse_hex(raw: &str) -> Option<u64> {
+    let t = raw.trim();
+    let digits = t
+        .strip_prefix("0x")
+        .or_else(|| t.strip_prefix("0X"))
+        .unwrap_or(t);
+    if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
+        return None;
+    }
+    u64::from_str_radix(&digits.replace('_', ""), 16).ok()
+}
+
+/// `Path(p).resolve()`: absolute, with symlinks resolved where the path exists.
+fn resolved(p: &str) -> String {
+    let path = Path::new(p);
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| std::env::current_dir().map(|d| d.join(path)).unwrap_or_else(|_| path.to_path_buf()))
+        .display()
+        .to_string()
+}
+
+/// `vibeos-cli sym --arch A ADDR... [--module M] [--rebuild] [--serial F --kernel-base B
+/// --image K]`: resolve addresses to module!symbol+off (symbolize.py).
+pub fn sym(repo: &Path, args: &Value) -> Result<u8> {
+    let arch = args["arch"].as_str().unwrap_or("");
+    let mut bindings = crate::cli_controller::Bindings { repo, run: None };
+    let mut call = |op: &str, kwargs: Value| {
+        crate::cli_controller::routed(repo, &json!({"op": op, "kwargs": kwargs}), &mut bindings)
+    };
+    if call("verdict_symbol_index_stale", json!({"arch": arch}))? == true || args["rebuild"] == true {
+        println!("[sym] building the {arch} user-mode index (media is newer)...");
+        let out = Command::new("bash")
+            .arg(repo.join("qemu/build-user-index.sh"))
+            .arg(arch)
+            .current_dir(repo)
+            .stdin(Stdio::null())
+            .output()?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            println!("{}", err.trim().chars().take(2000).collect::<String>());
+            println!("[sym] index build FAILED for {arch}");
+            return Ok(1);
+        }
+    }
+    let mut rc = 0;
+    for raw in strings(&args["addr"]) {
+        let mut module = args["module"].clone();
+        let offset = raw.contains('+');
+        let mut raw = raw.clone();
+        if offset {
+            // `ndis.sys+0x12D10`, as a bugcheck prints a relocated module's PC.
+            let (m, r) = raw.rsplit_once('+').unwrap();
+            module = json!(m);
+            raw = r.to_owned();
+        }
+        let Some(addr) = parse_hex(&raw) else {
+            println!("{raw} -> (not a hex address)");
+            rc = 1;
+            continue;
+        };
+        let named = module.as_str().filter(|m| !m.is_empty());
+        let kernel = match named {
+            Some(m) => matches!(m.to_lowercase().as_str(), "ntoskrnl.exe" | "ntkrnlmp.exe"),
+            None => call("verdict_symbol_is_kernel_va", json!({"arch": arch, "addr": addr}))? == true,
+        };
+        let line = if kernel {
+            call(
+                "verdict_symbol_kernel_resolve",
+                json!({"arch": arch, "addr": addr, "module": module, "offset": offset,
+                       "serial": text(args, "serial").map(resolved),
+                       "kernel_base": args["kernel_base"],
+                       "image": text(args, "image").map(resolved)}),
+            )?
+        } else {
+            call(
+                "verdict_symbol_resolve",
+                json!({"arch": arch, "addr": addr, "want_module": module, "offset": offset}),
+            )?
+        };
+        println!("{}", line.as_str().unwrap_or(""));
+    }
+    Ok(rc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn hex_addresses_parse_as_python_int_base_16_does() {
+        assert_eq!(parse_hex("0x12D10"), Some(0x12d10));
+        assert_eq!(parse_hex(" ffff_8000 "), Some(0xffff8000));
+        assert_eq!(parse_hex("0X1"), Some(1));
+        assert_eq!(parse_hex("zz"), None);
+        assert_eq!(parse_hex("0x"), None);
+        assert_eq!(parse_hex("1__0"), None);
+    }
+}
