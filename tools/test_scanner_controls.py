@@ -138,6 +138,34 @@ class Control:
 # calls on `feature = "directory_stack"` / `"history"`, which the crate never declares, so both
 # were always false and the cleanup silently never ran (windowscodecs wrote `#ifdef __REACTOS__`
 # five ways the same week). GOOD: a declared feature, a build.rs cfg, and builtin target cfgs.
+# scan_duplicate_conditions. Seeded from riched20 2026-12-05: EM_GETCHARFORMAT's four C size
+# checks (CHARFORMATA/W, CHARFORMAT2A/W) came back as four CHARFORMAT2W, so every A or v1
+# request returned 0 (1544 editor failures vs the C's 83); cryptnet's revocation check had
+# the same collapse. GOOD: distinct operands, a mixed chain, a repeated side-effecting call
+# (cmd's strtoclr.c), and string literals that differ only in content.
+_DUPCOND_BAD = """
+fn f(dst: *mut X) -> i32 {
+    if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
+        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
+    {
+        return 0;
+    }
+    1
+}
+"""
+_DUPCOND_GOOD = """
+fn f(dst: *mut X, s: &[u8]) -> i32 {
+    if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMATA>()
+        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
+    {
+        return 0;
+    }
+    if a == 1 && b || a == 1 && c {}
+    if chop_blank(&mut s) != 0 || chop_blank(&mut s) != 0 {}
+    if s == b"on" || s == b"off" {}
+    1
+}
+"""
 _UNDECLARED_CFG_MANIFEST = """[package]
 name = "x-rust"
 version = "0.1.0"
@@ -3638,6 +3666,12 @@ CONTROLS: list[Control] = [
             "sdk/lib/rust/x-rust/build.rs": _UNDECLARED_CFG_BUILD_RS,
             "sdk/lib/rust/x-rust/src/lib.rs": _UNDECLARED_CFG_GOOD,
         },
+    ),
+    Control(
+        name="scan_duplicate_conditions",
+        script="tools/vibeos-lint/src/rules/duplicate_conditions.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_BAD},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_GOOD},
     ),
     Control(
         name="scan_entry_point_cc",

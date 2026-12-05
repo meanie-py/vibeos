@@ -4098,8 +4098,10 @@ pub unsafe extern "system" fn CertDllVerifyRevocation(
         );
     }
 
-    if (*pRevStatus).cbSize as usize != core::mem::size_of::<CERT_REVOCATION_STATUS>() as usize
-        && (*pRevStatus).cbSize as usize != core::mem::size_of::<CERT_REVOCATION_STATUS>() as usize
+    // cryptnet_main.c:2337 accepts BOTH sizes; the translation collapsed the first into a
+    // second CERT_REVOCATION_STATUS, rejecting every caller still on the old struct.
+    if (*pRevStatus).cbSize as usize != core::mem::size_of::<_OLD_CERT_REVOCATION_STATUS>()
+        && (*pRevStatus).cbSize as usize != core::mem::size_of::<CERT_REVOCATION_STATUS>()
     {
         SetLastError(E_INVALIDARG as DWORD);
         return (FALSE) as BOOL;
