@@ -134,6 +134,40 @@ class Control:
 
 # ── fixtures, each seeded from a real incident ───────────────────────────────
 
+# scan_undeclared_cfg. Seeded from cmd-rust 2026-12-05: cmd.rs's debug_mem cleanup gated its
+# calls on `feature = "directory_stack"` / `"history"`, which the crate never declares, so both
+# were always false and the cleanup silently never ran (windowscodecs wrote `#ifdef __REACTOS__`
+# five ways the same week). GOOD: a declared feature, a build.rs cfg, and builtin target cfgs.
+_UNDECLARED_CFG_MANIFEST = """[package]
+name = "x-rust"
+version = "0.1.0"
+
+[features]
+debug_mem = []
+"""
+_UNDECLARED_CFG_BAD = """
+#[cfg(feature = "directory_stack")]
+fn a() {}
+fn b() { if cfg!(feature = "history") {} }
+#[cfg(__REACTOS__)]
+fn c() {}
+"""
+_UNDECLARED_CFG_GOOD = """
+#[cfg(feature = "debug_mem")]
+fn a() {}
+#[cfg(all(target_arch = "x86", not(target_pointer_width = "64")))]
+fn b() {}
+#[cfg(any())]
+fn c() {}
+#[cfg(has_widl)]
+fn d() {}
+"""
+_UNDECLARED_CFG_BUILD_RS = """fn main() {
+    println!("cargo::rustc-check-cfg=cfg(has_widl)");
+    println!("cargo:rustc-cfg=has_widl");
+}
+"""
+
 # scan_hkey_zero_extend. Seeded from the ~14 preludes found 2026-10-10 (winlogon's preamble,
 # iphlpapi's prelude): a predefined key cast through usize/u32 is 0x0000000080000002 on
 # 64-bit where winreg.h's `(LONG)` makes it 0xFFFFFFFF80000002. GOOD: the sign-extending
@@ -3591,6 +3625,19 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"bad.rs": _FNABI_BAD, "bad_typed.rs": _FNABI_BAD_TYPED},
         good={"good.rs": _FNABI_GOOD},
+    ),
+    Control(
+        name="scan_undeclared_cfg",
+        script="tools/vibeos-lint/src/rules/undeclared_cfg.rs",
+        bad={
+            "sdk/lib/rust/x-rust/Cargo.toml": _UNDECLARED_CFG_MANIFEST,
+            "sdk/lib/rust/x-rust/src/lib.rs": _UNDECLARED_CFG_BAD,
+        },
+        good={
+            "sdk/lib/rust/x-rust/Cargo.toml": _UNDECLARED_CFG_MANIFEST,
+            "sdk/lib/rust/x-rust/build.rs": _UNDECLARED_CFG_BUILD_RS,
+            "sdk/lib/rust/x-rust/src/lib.rs": _UNDECLARED_CFG_GOOD,
+        },
     ),
     Control(
         name="scan_entry_point_cc",
