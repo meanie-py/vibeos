@@ -1345,6 +1345,21 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
+  the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
+  `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
+  (`scan_self_recursive`: rshell.dll's `rust_begin_unwind` an infinite self-jump). Cause: the
+  GUID data crates were staticlibs, so their archives also defined `rust_eh_personality`, a
+  `#[panic_handler]` and core; the first such archive on the line resolved those for whatever
+  module still lacked them. Fix: a crate that provides only data is `crate-type = ["rlib"]`
+  (no panic handler or core needed, only its own objects), linked as the .rlib itself
+  (reactos-link reads the manifest; guid_data_library copies it to lib<name>.a). Pass it under
+  an `.a` name, never as `*.rlib`: link_guard's shell-less filter drops every `*.rlib` argument
+  as rustc's own input, and the archive silently vanished from rshell.dll's link (every IID
+  undefined; a bare clang+lld repro links fine, because it never goes through the guard). The other
+  half of the shape: rustc puts every static in ONE object unless each sits in its own module
+  and `codegen-units` exceeds their count, and a one-object archive drags the whole table in
+  on any reference (vibeos_codegen::guidlib::Layout::PerObject).
 - **A kernel DLL that imports only win32k cannot link `panic-common`'s `kernel` flavour.**
   GDI font and display drivers (bmfd, ftfd: `add_importlibs(ftfd win32k)`) have no ntoskrnl
   import library, so the panic path's `DbgPrint`, `KeBugCheckEx` and `RtlWalkFrameChain` are

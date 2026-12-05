@@ -163,6 +163,7 @@ pub mod verify_lost_exports;
 pub mod atl_slot_cast;
 pub mod clib_recipes_fresh;
 pub mod generated_manifests_fresh;
+pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
 pub mod fnclass_cc;
@@ -240,6 +241,12 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // build never reads them, so a conversion committed without them gates green (the CRT
         // five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
         Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
+        // The GUID data crates are generated from the C `<lib>_c` reference archives
+        // (`tools/codegen guid-lib`); hand-kept tables had drifted three ways. A finding is a
+        // crate whose defs.rs is not what build-<arch> generates, or a missing archive (cannot
+        // judge). Fix: `tools/codegen guid-lib --all --write`. Deferred: reads build-<arch>.
+        // Baseline EMPTY.
+        Box::new(guid_libs_fresh::GuidLibsFresh),
         // Cargo supremacy: each PE module cmake still links. The baseline is the remainder, so
         // a NEW line is a module added outside a cargo cell; new ports aim for cargo from the
         // start (`tools/codegen cargo-cell --convert <target>`). Deferred: reads build-<arch>.

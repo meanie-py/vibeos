@@ -2,9 +2,10 @@ mod binding_cli;
 mod build_cli;
 mod cell_cli;
 mod compiler_cli;
+mod guid_cli;
 mod marshal_cli;
-mod nls_cli;
 mod module_cli;
+mod nls_cli;
 mod payload_cli;
 mod wow64_cli;
 use std::path::{Path, PathBuf};
@@ -412,13 +413,16 @@ fn main() -> std::process::ExitCode {
             .chain(marshal_cli::NAMES)
             .chain(cell_cli::NAMES)
             .chain(nls_cli::NAMES)
+            .chain(guid_cli::NAMES)
         {
             println!("{name}");
         }
         return 0.into();
     }
     let name = command_name(&args);
-    match if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {
+    match if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
+        guid_cli::run(args)
+    } else if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {
         nls_cli::run(args)
     } else if name.is_some_and(|n| cell_cli::NAMES.contains(&n)) {
         cell_cli::run(args)

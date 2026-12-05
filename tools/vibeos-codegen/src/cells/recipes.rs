@@ -900,18 +900,46 @@ pub fn clib_recipe(arch: &str, target: &str, root: &Path) -> Result<String> {
 pub fn engine_c_targets(root: &Path) -> Result<Vec<String>> {
     let dir = root.join("sdk/lib/rust");
     let mut text = String::new();
+    let eng = Regex::new(r#""engine:c:([\w.+-]+)""#)?;
+    // A GUID data library is generated Rust (crate::guidlib), linked as `engine:<lib>`; its
+    // C is only the `<lib>_c` reference, so `engine:c:<lib>` has no cmake sources to replay.
+    // A cell written before the switch (dinput8 was) gets the fix named, not "no sources".
+    let rust_guid: BTreeSet<&str> = crate::guidlib::CRATES
+        .iter()
+        .filter_map(|c| c.krate.strip_suffix("-rust"))
+        .collect();
+    let mut stale = Vec::new();
     for e in fs::read_dir(&dir).map_err(|e| fail(format!("{}: {e}", dir.display())))? {
         let e = e?;
         if e.file_name().to_string_lossy().ends_with("-cargo") {
             let path = e.path().join("build.rs");
             if path.is_file() {
-                text.push_str(&read(&path)?);
+                let body = read(&path)?;
+                for c in eng.captures_iter(&body) {
+                    if rust_guid.contains(&c[1]) {
+                        stale.push(format!(
+                            "{}: \"engine:c:{}\" -> \"engine:{}\"",
+                            path.strip_prefix(root).unwrap_or(&path).display(),
+                            &c[1],
+                            &c[1]
+                        ));
+                    }
+                }
+                text.push_str(&body);
             }
         }
     }
-    let eng = Regex::new(r#""engine:c:([\w.+-]+)""#)?;
+    if !stale.is_empty() {
+        stale.sort();
+        stale.dedup();
+        return Err(fail(format!(
+            "GUID libraries are generated Rust, linked as engine:<lib>; these cells still replay \
+             their C: {}",
+            stale.join("; ")
+        )));
+    }
     let call = Regex::new(r#"\.c_from_compile_db\(\s*"(\w+)""#)?;
-    let mut names: BTreeSet<_> = ["wine", "uuid", "conutils"]
+    let mut names: BTreeSet<_> = ["wine", "conutils"]
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -934,4 +962,27 @@ pub fn rc_commands(root: &Path, arch: &str) -> Result<Vec<serde_json::Value>> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod engine_c_guid_tests {
+    use super::*;
+    #[test]
+    fn a_cell_replaying_a_rust_guid_library_is_named_with_its_fix() {
+        let root = std::env::temp_dir().join(format!("engine-c-guid-{}", std::process::id()));
+        let cell = root.join("sdk/lib/rust/dinput8-cargo");
+        fs::create_dir_all(&cell).unwrap();
+        fs::write(
+            cell.join("build.rs"),
+            r#"&["body", "engine:c:dxguid", "engine:uuid", "engine:c:somelib"]"#,
+        )
+        .unwrap();
+        let e = engine_c_targets(&root).unwrap_err().to_string();
+        assert!(e.contains(r#"dinput8-cargo/build.rs: "engine:c:dxguid" -> "engine:dxguid""#), "{e}");
+        assert!(!e.contains("somelib"), "{e}");
+        fs::write(cell.join("build.rs"), r#"&["engine:dxguid", "engine:c:somelib"]"#).unwrap();
+        let names = engine_c_targets(&root).unwrap();
+        assert!(names.contains(&"somelib".to_string()) && !names.contains(&"dxguid".to_string()));
+        fs::remove_dir_all(&root).unwrap();
+    }
 }

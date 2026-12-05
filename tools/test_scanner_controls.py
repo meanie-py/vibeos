@@ -3867,6 +3867,15 @@ UNCOVERED: dict[str, str] = {
         "tree at 2a927d4d28f (cells converted, manifests not regenerated) reported all three "
         "cell and media manifests stale, and 9b71f2c02ec reported none."
     ),
+    "guid_libs_fresh": (
+        "it regenerates the GUID data crates from the C `<lib>_c` archives of the configured "
+        "build-<arch>, which a fixture directory does not have. Driven on a real tree when it "
+        "landed: one byte of a dmoguids GUID changed in its defs.rs is reported `stale, not what "
+        "the C reference archives generate`, `tools/codegen guid-lib --all --write` restores "
+        "it, and a build whose `_c` archives were never made is reported `cannot judge`. Its "
+        "reader's refusals (a non-16-byte symbol, relocations, two values for one name) are "
+        "unit tests in tools/vibeos-codegen/src/guidlib.rs."
+    ),
     "cmake_linked_modules": (
         "it lists the link edges of the configured build-<arch>/build.ninja, which a fixture "
         "directory does not have. Driven on a real tree when it landed: the 168 i386 modules "

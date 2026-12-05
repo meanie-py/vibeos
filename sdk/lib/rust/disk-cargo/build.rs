@@ -82,9 +82,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:libcntpr", "engine:c:wdmguid", "import:classpnp", "import:ntoskrnl", "import:hal", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:pseh", "engine:chkstk", "engine:cntpr_rust", "engine:c:memcmp"],
-        "x86_64" => &["body", "engine:c:libcntpr", "engine:c:wdmguid", "import:classpnp", "import:ntoskrnl", "import:hal", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:pseh", "engine:cntpr_rust", "engine:c:memcmp"],
-        "aarch64" => &["body", "engine:c:libcntpr", "engine:c:wdmguid", "import:classpnp", "import:ntoskrnl", "import:hal", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:pseh", "engine:chkstk", "engine:cntpr_rust", "engine:c:memcmp"],
+        "x86" => &["body", "engine:c:libcntpr", "engine:wdmguid", "import:classpnp", "import:ntoskrnl", "import:hal", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:pseh", "engine:chkstk", "engine:cntpr_rust", "engine:c:memcmp"],
+        "x86_64" => &["body", "engine:c:libcntpr", "engine:wdmguid", "import:classpnp", "import:ntoskrnl", "import:hal", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:pseh", "engine:cntpr_rust", "engine:c:memcmp"],
+        "aarch64" => &["body", "engine:c:libcntpr", "engine:wdmguid", "import:classpnp", "import:ntoskrnl", "import:hal", "engine:ntoskrnl_vista_rust", "engine:ntoskrnl_vista_utf8", "engine:pseh", "engine:chkstk", "engine:cntpr_rust", "engine:c:memcmp"],
         _ => unreachable!(),
     };
 
