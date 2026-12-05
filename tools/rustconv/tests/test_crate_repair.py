@@ -4447,3 +4447,46 @@ def test_an_uninferable_as_underscore_takes_the_c_conversion():
     lo = src.rindex(b"_")
     d["spans"][0].update(byte_start=lo, byte_end=lo + 1)
     assert _uninferred_as_rule(d, lambda f: src, ctx)[2] is False
+
+
+def test_a_static_objects_address_is_taken_and_typed_by_the_slot():
+    """ucx01000 smengine: `SmInitialize(RootHubOff as *const ())` for C++'s `&RootHubOff`."""
+    from rustconv.crate_repair import _Ctx, _static_address_cast_rule
+
+    ctx = _Ctx(target="amd64", width=64)
+
+    def run(src: bytes, needle: bytes, code: str, message: str, label: str = "") -> bytes:
+        lo = src.index(needle)
+        d = {
+            "code": {"code": code},
+            "message": message,
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + len(needle),
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                    "label": label,
+                }
+            ],
+        }
+        (e,), _, _ = _static_address_cast_rule(d, lambda f: src, ctx)
+        return src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :]
+
+    src = b"    m.SmInitialize(C__RootHubOff as *const ());\n"
+    assert run(
+        src,
+        b"C__RootHubOff as *const ()",
+        "E0605",
+        "non-primitive cast: `cpp_classes::S` as `*const ()`",
+    ) == (b"    m.SmInitialize(core::ptr::addr_of!(C__RootHubOff) as _);\n")
+    src = b"    S::SmTransition(core::ptr::addr_of!(C__Off) as *const ());\n"
+    assert run(
+        src,
+        b"core::ptr::addr_of!(C__Off) as *const ()",
+        "E0308",
+        "mismatched types",
+        "expected `*const S`, found `*const ()`",
+    ) == (b"    S::SmTransition(core::ptr::addr_of!(C__Off) as _);\n")

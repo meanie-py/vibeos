@@ -3177,6 +3177,49 @@ def _uninferred_as_rule(
     )
 
 
+def _static_address_cast_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """Two spellings of C++'s `&State` (a static object's address) that the translation got
+    wrong, both from smengine.h's state tables in ucx01000:
+      * E0605 `RootHubOff as *const ()`: a cast of the OBJECT to a pointer -- the `&` was
+        dropped. `addr_of!(RootHubOff) as _` takes the address and lets the parameter type
+        it (`addr_of_mut!` for a `*mut`).
+      * E0308 `.. as *const ()` where a typed pointer is expected: `()` is no C type; the
+        cast is to whatever the slot wants, `as _`."""
+    code = (diagnostic.get("code") or {}).get("code")
+    msg = str(diagnostic.get("message") or "")
+    got = _primary_bytes(diagnostic, load) if code in ("E0605", "E0308") else None
+    if got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    text = data[start:end].decode("utf-8", "replace")
+    note = "C++ `&static`: the object's address, typed by the slot it is passed to"
+    if code == "E0605":
+        m = re.fullmatch(r"\s*([A-Za-z_][\w:]*)\s+as\s+\*(const|mut)\s+[^;]+", text)
+        if m is None or not re.match(r"non-primitive cast: `[\w:]+` as `\*(?:const|mut) ", msg):
+            return [], [], False
+        mac = "addr_of_mut" if m.group(2) == "mut" else "addr_of"
+        repl = f"core::ptr::{mac}!({m.group(1)}) as _"
+        return (
+            [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, repl, note, span, ctx)],
+            [],
+            True,
+        )
+    label = str(span.get("label") or "")
+    if not re.search(r"found `\*(?:const|mut) \(\)`", label + msg):
+        return [], [], False
+    m = re.search(r"\s+as\s+\*(?:const|mut)\s+\(\)\s*$", text)
+    if m is None:
+        return [], [], False
+    lo = start + len(text[: m.start()].encode())
+    return (
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, lo, end, " as _", note, span, ctx)],
+        [],
+        True,
+    )
+
+
 def _heap_ptr_conversion_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -7214,6 +7257,7 @@ _RULE_TABLE: dict[
         _bindgen_union_field_rule,
         _mixed_sign_arith_rule,
         _uninferred_as_rule,
+        _static_address_cast_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,
