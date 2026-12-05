@@ -63,10 +63,20 @@ from . import (
     variadic_shim,
 )
 from . import profile_derive as pd
+from .c_defs import c_functions
 from .config import REACTOS_ROOT
 from .profile_derive import CPP_SUFFIXES
 
 REPO = REACTOS_ROOT  # the invoked tree, not this file's checkout
+
+
+def skips_for_tu(names: list[str], c_text: str) -> list[str]:
+    """The remembered `--skip-fn` names this TU DEFINES, by the same inventory the
+    translate's coverage check uses (`c_functions`). Matching `name(` missed a definition
+    headed by a macro -- dplayx's `DPQ_DECL_DELETECB( cbDeleteElemFromHeap, LPVOID ) {` --
+    so the skip never arrived and the run refused that TU; it also matched call sites."""
+    defined_here = c_functions(c_text)
+    return [n for n in names if n in defined_here]
 GEN = REPO / "tools" / "rustconv" / "gen_driver_types.sh"
 STATE_ROOT = Path(
     os.environ.get("RUSTCONV_PORT_STATE", Path.home() / "vibeos-rust-staging" / "port")
@@ -2499,9 +2509,7 @@ def stage_translate(
             if n == "__preamble__"
             or re.search(rf"^[\w\s\*&:<>,]*?\b{re.escape(n)}\s*\(", c_text, re.M)
         ]
-        skipped = [
-            n for n in state.get("skip_fn", []) if re.search(rf"\b{re.escape(n)}\s*\(", c_text)
-        ]
+        skipped = skips_for_tu(state.get("skip_fn", []), c_text)
         if skipped:
             cmd += ["--skip-fn", *skipped]
         if mine:

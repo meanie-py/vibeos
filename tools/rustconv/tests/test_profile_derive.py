@@ -2247,3 +2247,50 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
     assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
+
+
+# ---------------------------------------------------------------------------
+# DirectMusic shapes (2026-12-05)
+# ---------------------------------------------------------------------------
+
+
+def test_literal_source_entry_expands_variables(tmp_path):
+    """dmime compiles dmusic's shared TUs as `${REACTOS_SOURCE_DIR}/.../dmobject.c` straight
+    from its add_library list. Classified unexpanded, that was a path under the module dir
+    that does not exist, and derive crashed reading it."""
+    root = tmp_path
+    (root / "dll/a").mkdir(parents=True)
+    (root / "dll/b").mkdir(parents=True)
+    (root / "dll/a/own.c").write_text("int own(void) { return 0; }\n")
+    (root / "dll/b/shared.c").write_text("int shared(void) { return 1; }\n")
+    (root / "dll/a/CMakeLists.txt").write_text(
+        "add_library(a_shims OBJECT own.c ${REACTOS_SOURCE_DIR}/dll/b/shared.c)\n"
+        "set_module_type(a_shims win32dll)\n"
+    )
+    m = parse_cmakelists(root / "dll/a/CMakeLists.txt", root, target="a_shims")
+    assert sorted(p.relative_to(root).as_posix() for p in m.compiled_tus) == [
+        "dll/a/own.c",
+        "dll/b/shared.c",
+    ]
+
+
+def test_unguarded_header_reached_through_another_is_included_once(tmp_path):
+    """The wrapper is a union of TU prologues: dmobject.c includes "dmobject.h" directly,
+    the other TUs reach it through "dmusic_private.h", and dmobject.h has no guard."""
+    from rustconv.profile_derive import _is_include_guarded, drop_unguarded_reincludes
+
+    (tmp_path / "dmobject.h").write_text("struct chunk_entry { int x; };\n")
+    (tmp_path / "dmusic_private.h").write_text(
+        "#ifndef DMP\n#define DMP\n#include \"dmobject.h\"\n#endif\n"
+    )
+    (tmp_path / "guarded.h").write_text("/* c */\n#pragma once\nstruct g { int y; };\n")
+    assert not _is_include_guarded((tmp_path / "dmobject.h").read_text())
+    assert _is_include_guarded((tmp_path / "dmusic_private.h").read_text())
+    assert _is_include_guarded((tmp_path / "guarded.h").read_text())
+    wrapper = ['#include "dmobject.h"', "#include <windows.h>", '#include "dmusic_private.h"']
+    assert drop_unguarded_reincludes(wrapper, [tmp_path]) == ["dmobject.h"]
+    assert wrapper == ["#include <windows.h>", '#include "dmusic_private.h"']
+    # Alone, or reached by nothing else, it stays.
+    alone = ['#include "dmobject.h"', "#include <windows.h>"]
+    assert drop_unguarded_reincludes(alone, [tmp_path]) == []
+    assert len(alone) == 2
