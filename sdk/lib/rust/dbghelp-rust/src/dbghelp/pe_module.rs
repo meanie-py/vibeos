@@ -287,13 +287,20 @@ pub unsafe extern "C" fn pe_map_file(
                 section = ((&raw mut (*nthdr).OptionalHeader) as *mut ::core::ffi::c_char)
                     .offset((*nthdr).FileHeader.SizeOfOptionalHeader as isize)
                     as *mut IMAGE_SECTION_HEADER;
+                // pe_module.c:279 sizes this by `sizeof(fmap->u.pe.sect[0])`: the element is
+                // `{ IMAGE_SECTION_HEADER shdr; const char* mapped; }`, not a bare header.
+                // Sizing by IMAGE_SECTION_HEADER (40) under-allocates every element by the
+                // `mapped` pointer, so the copy loop below wrote 4*N (8*N on 64-bit) bytes past
+                // the block -- the last section's Characteristics (.reloc's 0x42000040) landed
+                // on the next heap block's free-list links.
                 (*fmap).u.pe.sect = HeapAlloc(
                     GetProcessHeap(),
                     0,
                     ((*nthdr).FileHeader.NumberOfSections as SIZE_T).wrapping_mul(
-                        core::mem::size_of::<IMAGE_SECTION_HEADER>() as SIZE_T,
+                        core::mem::size_of::<image_file_map__bindgen_ty_1_pe_file_map__bindgen_ty_1>()
+                            as SIZE_T,
                     ),
-                ) as _;
+                ) as *mut image_file_map__bindgen_ty_1_pe_file_map__bindgen_ty_1;
                 if (*fmap).u.pe.sect.is_null() {
                     break 'error;
                 }

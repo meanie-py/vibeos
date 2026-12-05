@@ -328,7 +328,7 @@ static mut mac_langid_table: [LANGID; 151] = [
         | 0x2c as ::core::ffi::c_int as USHORT as ::core::ffi::c_int) as LANGID,
 ];
 
-#[repr(C)]
+#[repr(C, packed(2))]
 pub struct TT_OS2_V2 {
     pub version: u16,
     pub xAvgCharWidth: i16,
@@ -372,7 +372,7 @@ pub struct TT_OS2_V2 {
     pub usMaxContext: u16,
 }
 
-#[repr(C)]
+#[repr(C, packed(2))]
 pub struct TT_HHEA {
     pub Version: u32,
     pub Ascender: i16,
@@ -2141,3 +2141,8 @@ pub unsafe extern "system" fn GdipNewInstalledFontCollection(
 
     return Ok_0;
 }
+
+// font.c declares these TrueType table images inside #include "pshpack2.h" and reads them
+// from the font file by sizeof; sizes are the C's, measured with clang under pack(2).
+const _: () = assert!(core::mem::size_of::<TT_HHEA>() == 36);
+const _: () = assert!(core::mem::size_of::<TT_OS2_V2>() == 96);

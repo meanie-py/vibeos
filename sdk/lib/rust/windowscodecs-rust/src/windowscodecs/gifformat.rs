@@ -72,7 +72,10 @@ use core::ffi::c_void;
 // #define COBJMACROS: flag-only macro, no Rust declaration needed.
 // WINE_DEFAULT_DEBUG_CHANNEL(wincodecs): debug channel registration, handled by the DPRINT macros.
 
-#[repr(C)]
+// C wraps both on-disk GIF headers in pshpack1.h. Plain repr(C) pads them to 14/10 bytes, and
+// the encoder writes size_of::<T>() bytes, so every encoded GIF got a stray byte after the
+// screen descriptor that DGifGetRecordType rejected (Initialize -> E_FAIL).
+#[repr(C, packed)]
 pub struct logical_screen_descriptor {
     pub signature: [i8; 6],
     pub width: USHORT,
@@ -86,7 +89,7 @@ pub struct logical_screen_descriptor {
     pub pixel_aspect_ratio: BYTE,
 }
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct image_descriptor {
     pub left: USHORT,
     pub top: USHORT,
@@ -99,6 +102,9 @@ pub struct image_descriptor {
     // reserved : 2;
     // local_color_table_size : 3;
 }
+
+const _: () = assert!(core::mem::size_of::<logical_screen_descriptor>() == 13);
+const _: () = assert!(core::mem::size_of::<image_descriptor>() == 9);
 
 #[repr(C)]
 pub struct GifDecoder {

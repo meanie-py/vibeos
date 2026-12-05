@@ -8,7 +8,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct ICONDIRENTRY {
     pub bWidth: BYTE,
     pub bHeight: BYTE,
@@ -20,7 +20,7 @@ pub struct ICONDIRENTRY {
     pub dwDIBOffset: DWORD,
 }
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct ICONHEADER {
     pub idReserved: WORD,
     pub idType: WORD,
@@ -986,3 +986,10 @@ pub static IcoDecoder_Vtbl: IWICBitmapDecoderVtbl = IWICBitmapDecoderVtbl {
     GetFrameCount: Some(IcoDecoder_GetFrameCount),
     GetFrame: Some(IcoDecoder_GetFrame),
 };
+
+// The C declares these inside #include "pshpack1.h": on-disk file headers, read and
+// written with sizeof. Unpacked `repr(C)` padded them, so every header read or written
+// was misaligned (gifformat's twins broke every Rust-encoded GIF). Sizes are the C's,
+// measured with clang under pack(1).
+const _: () = assert!(core::mem::size_of::<ICONDIRENTRY>() == 16);
+const _: () = assert!(core::mem::size_of::<ICONHEADER>() == 6);

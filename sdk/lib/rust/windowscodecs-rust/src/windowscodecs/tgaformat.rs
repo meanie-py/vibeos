@@ -7,7 +7,7 @@ use core::ffi::c_void;
 static mut tga_footer_magic: [BYTE; 18] =
     unsafe { ::core::mem::transmute::<[u8; 18], [BYTE; 18]>(*b"TRUEVISION-XFILE.\0") };
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct tga_header {
     pub id_length: BYTE,
     pub colormap_type: BYTE,
@@ -31,7 +31,7 @@ pub const IMAGE_ATTRIBUTE_BITCOUNT_MASK: u8 = 0xf;
 pub const IMAGE_RIGHTTOLEFT: u8 = 0x10;
 pub const IMAGE_TOPTOBOTTOM: u8 = 0x20;
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct tga_footer {
     pub extension_area_offset: DWORD,
     pub developer_directory_offset: DWORD,
@@ -40,7 +40,7 @@ pub struct tga_footer {
 
 pub type Ptga_footer = *mut tga_footer;
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct tga_extension_area {
     pub size: WORD,
     pub author_name: [i8; 41],
@@ -1155,3 +1155,11 @@ pub static TgaDecoder_Frame_Vtbl: IWICBitmapFrameDecodeVtbl = IWICBitmapFrameDec
     GetColorContexts: Some(TgaDecoder_Frame_GetColorContexts),
     GetThumbnail: Some(TgaDecoder_Frame_GetThumbnail),
 };
+
+// The C declares these inside #include "pshpack1.h": on-disk file headers, read and
+// written with sizeof. Unpacked `repr(C)` padded them, so every header read or written
+// was misaligned (gifformat's twins broke every Rust-encoded GIF). Sizes are the C's,
+// measured with clang under pack(1).
+const _: () = assert!(core::mem::size_of::<tga_header>() == 18);
+const _: () = assert!(core::mem::size_of::<tga_footer>() == 26);
+const _: () = assert!(core::mem::size_of::<tga_extension_area>() == 501);
