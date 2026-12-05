@@ -138,7 +138,7 @@ fn round1(x: f64) -> f64 {
 
 /// A JSON object in the given key order, as Python's `json.dumps(dict, indent=2)` writes
 /// it (serde sorts maps).
-fn ordered_json(fields: &[(&str, Value)]) -> String {
+pub(crate) fn ordered_json(fields: &[(&str, Value)]) -> String {
     let body: Vec<String> = fields
         .iter()
         .map(|(k, v)| {

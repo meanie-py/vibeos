@@ -340,21 +340,27 @@ fn boot(
     Ok(rec)
 }
 
-/// `vibeos-cli stress --arch A [--profile P,..] [--repeat N] [--sample-pcs S] ...`.
-pub fn stress(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
-    let arch = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
-    let repeat = args["repeat"].as_u64().filter(|n| *n != 0).unwrap_or(3);
-    let cfg = crate::cli_controller::arch_build(&arch)?;
+/// `provenance.check_staleness(repo, arch)` with the facade's defaults. The record's
+/// `stale` is a Python PROPERTY, `not fresh or media_missing`: read those two fields.
+pub(crate) fn staleness(repo: &Path, env: &Environment, arch: &str) -> Result<Value> {
+    let cfg = crate::cli_controller::arch_build(arch)?;
     let store = env
         .get("VIBEOS_ARTIFACT_STORE_ROOT")
         .filter(|s| !s.is_empty())
         .cloned()
         .unwrap_or_else(|| farm_dir(env).with_file_name("vibeos-artifact-store").display().to_string());
-    let stale = vibeos_build::ops::api(
+    vibeos_build::ops::api(
         repo,
         &json!({"op": "provenance_check_staleness",
                 "kwargs": {"repo": repo, "arch": arch, "cfg": cfg, "env": env, "store_root": store}}),
-    )?;
+    )
+}
+
+/// `vibeos-cli stress --arch A [--profile P,..] [--repeat N] [--sample-pcs S] ...`.
+pub fn stress(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let arch = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
+    let repeat = args["repeat"].as_u64().filter(|n| *n != 0).unwrap_or(3);
+    let stale = staleness(repo, env, &arch)?;
     // provenance.Staleness.stale is a property: not fresh, or the media is missing.
     if (stale["fresh"] != true || stale["media_missing"] == true) && args["allow_stale"] != true {
         println!("[stress] {arch}: STALE media — build first (or --allow-stale)");
