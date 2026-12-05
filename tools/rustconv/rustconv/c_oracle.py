@@ -432,7 +432,9 @@ def all_flipped(cml: str) -> str:
         for cmd in commands(cml)
         if cmd.name in ("list", "set", "add_executable", "add_library")
         for w in _words(cmd.args)
-        if re.fullmatch(r"[\w./-]+\.(?:c|cc|cpp|cxx)", w) and not Path(w).name.startswith("rust_")
+        # `${DINPUT_SOURCE_FOLDER}/config.c`: dinput8 compiles dinput's sources by a variable.
+        if re.fullmatch(r"(?:\$\{\w+\}/)?[\w./-]+\.(?:c|cc|cpp|cxx)", w)
+        and not Path(w).name.startswith("rust_")
     }
     marks = "\n".join(f"# {t}  # replaced by Rust" for t in sorted(tus))
     return reflip(cml, marks)

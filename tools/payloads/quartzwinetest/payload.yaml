@@ -1,0 +1,31 @@
+# Wine's conformance suite for quartz (DirectShow: the filter graph, the file source, the
+# renderers, AVI/MPEG splitters and decoders), synced with quartz itself to wine-11.19
+# (tools/wine_pin.py). The C quartz's results are the baseline its Rust translation is graded
+# against, so run it before the translation lands and again after.
+#
+# The list is olewinetest's gen_suites.py pointed at this suite; see that payload for why the
+# list registers DLLs first and why children start on C:.
+name: quartzwinetest
+description: Wine quartz conformance suite under the apitest sweep runner
+
+build_hint: "tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --rostests --keep-going && python3 tools/payloads/olewinetest/gen_suites.py --arch {arch} --suites quartz --register quartz --out-dir tools/payloads/quartzwinetest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/quartzwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/quartzwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/quartzwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/quartz/quartz_winetest.exe
+    dest: bin/quartz_winetest.exe
+  - src: build-{arch}/base/system/regsvr32/regsvr32.exe
+    dest: bin/regsvr32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

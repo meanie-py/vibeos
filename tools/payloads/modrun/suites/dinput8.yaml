@@ -1,0 +1,20 @@
+# dinput8 (dll/directx/wine/dinput8 -> dinput-rust with its `dinput8` feature). dinput8.dll is
+# dinput's sources compiled at DIRECTINPUT_VERSION 0x0800, so this grades what that version
+# changes: DirectInput8Create's checks, Initialize, QueryInterface's v8-only interfaces, the
+# DI8DEVTYPE encoding, and the keyboard and mouse through IDirectInputDevice8 (no input needed).
+# One probe (probes/dinput8.c), staged twice: as dinput8_c.exe it loads the pre-flip C
+# (dinput8_c.dll, from c_oracle.cmake) beside it, under any other name the system dinput8.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dinput8
+variants:
+  c: '%SystemRoot%\bin\modrun\dinput8_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dinput8_probe.exe'
+ninja: [dinput8_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dinput8-{arch}.exe', dest: bin/modrun/dinput8_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dinput8-{arch}.exe', dest: bin/modrun/dinput8_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dinput8/dinput8_c.dll', dest: bin/modrun/dinput8_c.dll}
+cases:
+  - id: logic
+    expect: ['create v8 hr=00000000', 'keyboard create hr=00000000', 'probe done']
+    timeout: 120
