@@ -75,9 +75,11 @@ DEFINED_FN_RE = re.compile(
 EXTERN_BLOCK_RE = re.compile(rf"(?:unsafe\s+)?extern\s+({ABI})\s*\{{")
 
 # Substrate globs rustconv emits (the generic sys-crate surface), to be swapped for the
-# crate prelude. `ntdll_sys::nt`, `ntkrnl_sys::ddk`, `win32k_sys::*`, …
+# crate prelude. `ntdll_sys::nt`, `ntkrnl_sys::ddk`, `win32k_sys::*`, … and `com_sys`: jscript's
+# first 24 files were bought while its crate still sat on com-sys, and after the re-port onto
+# the island their `use com_sys::*;` / `use com_sys::tier1::*;` were 37 unresolved imports.
 SUBSTRATE_USE_RE = re.compile(
-    r"^use\s+(?:ntdll_sys|ntkrnl_sys|win32k_sys|winsrv_sys|winlogon_sys)"
+    r"^use\s+(?:ntdll_sys|ntkrnl_sys|win32k_sys|winsrv_sys|winlogon_sys|com_sys)"
     r"(?:::[A-Za-z0-9_]+)*::\*\s*;[ \t]*\n?",
     re.M,
 )

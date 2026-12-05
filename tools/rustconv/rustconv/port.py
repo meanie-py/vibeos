@@ -7857,6 +7857,12 @@ def _resolve_tag_value_collisions(state: dict) -> list[str]:
     return done
 
 
+# An opaque island stub's body. bindgen writes a forward-declared struct as `_unused: [u8; 0]`
+# in one mode and `pub _address: u8` in another; jscript's island has the second, so its
+# RECharSet and _compiler_ctx_t were never taken from regexp.c / compile.c (~170 E0609).
+_OPAQUE_BODY = r"\s*(?:_unused: \[u8; 0\]|pub _address: u8),\n"
+
+
 def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str]:
     """Types a .c file defines for itself (c2rust_anchor.local_types), into the prelude.
 
@@ -7900,7 +7906,7 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     opaque: set[str] = set()
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
-        stubs = set(re.findall(r"^pub struct (\w+) \{\n\s*_unused: \[u8; 0\],\n\}", text, re.M))
+        stubs = set(re.findall(rf"^pub struct (\w+) \{{\n{_OPAQUE_BODY}\}}", text, re.M))
         opaque |= stubs
         opaque |= {
             alias
@@ -7953,7 +7959,7 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
         text = isl.read_text()
         new_text = text
         for name in sorted(real):
-            stub = rf"^pub struct {re.escape(name)} \{{\n\s*_unused: \[u8; 0\],\n\}}\n"
+            stub = rf"^pub struct {re.escape(name)} \{{\n{_OPAQUE_BODY}\}}\n"
             new_text = re.sub(
                 rf"(?:^#\[[^\n]*\]\n)*{stub}",
                 f"use crate::prelude::{name}; // whole in the TU that defines it (port resolve)\n",

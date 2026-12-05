@@ -2182,7 +2182,9 @@ def existing_local_types(prelude: Path) -> set[str]:
     m = re.search(re.escape(LOCAL_TYPES_BEGIN) + r"(.*?)" + re.escape(LOCAL_TYPES_END), text, re.S)
     if not m:
         return set()
-    return set(re.findall(r"(?m)^pub (?:struct|union|type) (\w+)", m.group(1)))
+    # Indented too: an arch-dependent type (jscript's JScript) is written inside a
+    # cfg(target_arch) module, and reading only column 0 made the next resolve forget it.
+    return set(re.findall(r"(?m)^\s*pub (?:struct|union|type) (\w+)", m.group(1)))
 
 
 def write_local_types(prelude: Path, items: dict[str, tuple[str, str]]) -> bool:

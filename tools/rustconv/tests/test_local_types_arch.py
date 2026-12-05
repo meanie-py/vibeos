@@ -66,3 +66,38 @@ def test_crate_repair_takes_a_crate_directory(tmp_path):
     (d / "Cargo.toml").write_text('# hdr\n[package]\nname = "jscript-rust"\nversion = "0.1.0"\n')
     assert _crate_package_name(str(d)) == "jscript-rust"
     assert _crate_package_name("wkssvc-rust") == "wkssvc-rust"
+
+
+def test_an_arch_gated_type_survives_the_next_resolve(tmp_path):
+    """The second resolve pass re-reads the block's names and wrote JScript out again."""
+    from rustconv import prelude_resolve as pr
+
+    p = tmp_path / "prelude.rs"
+    p.write_text("// hand\n")
+    gated = _arch_gated_type(
+        "JScript",
+        "amd64:pub struct JScript {\n    pub p: u64,\n}\0arm64:pub struct JScript {\n"
+        "    pub p: u64,\n}\0i386:pub struct JScript {\n    pub p: u32,\n}",
+    )
+    assert gated is not None
+    pr.write_local_types(p, {"JScript": (gated, "jscript.c")})
+    assert "JScript" in pr.existing_local_types(p)
+
+
+def test_integrate_swaps_a_com_sys_glob_for_the_prelude():
+    """jscript's pre-re-port files kept `use com_sys::*;` / `use com_sys::tier1::*;`."""
+    from rustconv.crate_integrate import SUBSTRATE_USE_RE
+
+    src = "use com_sys::*;\nuse com_sys::tier1::*;\nuse com_sys::IUnknown;\nfn f() {}\n"
+    assert SUBSTRATE_USE_RE.sub("", src) == "use com_sys::IUnknown;\nfn f() {}\n"
+
+
+def test_an_address_u8_island_stub_is_opaque():
+    """jscript's island writes forward-declared structs as `pub _address: u8`."""
+    import re
+
+    from rustconv.port import _OPAQUE_BODY
+
+    isl = "pub struct RECharSet {\n    pub _address: u8,\n}\npub struct Real {\n    pub x: u8,\n}\n"
+    stubs = set(re.findall(rf"^pub struct (\w+) \{{\n{_OPAQUE_BODY}\}}", isl, re.M))
+    assert stubs == {"RECharSet"}
