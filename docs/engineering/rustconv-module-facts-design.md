@@ -20,11 +20,26 @@ module, from different inputs:
 
 Confirmed live disagreements:
 
-- `port derive` picks the -sys crate by directory existence. The `translate` it then runs picks it
-  from Cargo.toml, because `_target_args` passes `--output-crate` but no `--sys-crate`.
-- `__main__._module_pinned_macros` filters on `name != args.target`. Under `port`, `args.target`
-  is `stem:dir`, which no CMake target name equals, so the CMake-text half never runs (inferred
-  from the code, not observed).
+- `port derive` picks the -sys crate by directory existence (`resolve_sys_crate`). The
+  `translate` it then runs picks it from Cargo.toml (`_resolve_sys_name`), because
+  `_target_args` passes `--output-crate` but no `--sys-crate`. **Replayed at $0 on all 339
+  modules in `~/vibeos-rust-staging/port/*/state.json`:**
+  - 336 agree.
+  - jscript: translate refuses loudly (`jscript-rust` declares no -sys).
+  - videoprt: port refuses loudly (a kernel module with no `TARGETS` entry).
+  - **hid disagrees silently.** derive audits against `hid-sys`, the HID *parser* DDK island,
+    which matches only by NAME, while `hid-rust` translates against `ntdll-sys`. hid recorded 0
+    switch facts, so this time nothing was mis-audited. The rule is still wrong: "a crate named
+    `<module>-sys` exists" is not "the translation imports it".
+- `__main__._module_pinned_macros` filters on `name != args.target`. **Observed** on
+  `dll/win32/msvcrt/console.c`, with the compile-db half stubbed out to isolate the CMake half:
+  - `--target` unset: `{_WIN32_WINNT: 0x601, WINVER: 0x601, _MSVCR_VER: 0}`.
+  - `msvcrt_static`: the same.
+  - `msvcrt` (the cargo module) and `msvcrt:dll/win32/msvcrt` (port's form): `{}`.
+
+  Any `--target` that is not the exact CMake target compiling the TU loses the CMake half. The
+  failure is permissive: bodies the pins would prove dead stay billed, and nothing is dropped.
+  It only bites when there is no configured compile db to fall back on.
 - No Python reader refuses a stale configure. The native `cells/mod.rs::compile_db` does
   (`vibeos_build::ninja::require_configured`).
 
@@ -113,13 +128,24 @@ so it is the one that already handles generated sources (case 4). Both comment s
 
 ## Migration order
 
-1. **Flip state (c) and body crate (d-output).** Port `stage_flip`'s decision, `port.derive`'s
+Two constraints set the order:
+- Control-plane's ruling: four translation lanes edit and use `port.py`'s `stage_flip` hourly,
+  so its migration waits until the translation push quiets, coordinated with the integrator.
+- Until then, only migrate leaf callers no lane is touching (`git log --since=3.days` on each
+  file first). The native answer is also offered as an opt-in READ:
+  `module-facts --check` reports where a Python re-deriver disagrees with it, without
+  changing the lanes' code.
+
+0. **-sys crate (d-sys), first.** It is the dangerous disagreement: an unresolved substrate
+   makes the model invent a forward declaration that compiles, links and is silently wrong.
+   There is one rule, Cargo.toml (`_derive_sys_substrate`). `resolve_sys_crate` and the
+   hard-coded mode defaults query it. Acceptance: the 339-module replay above, re-run, with
+   hid resolving to `ntdll-sys` and nothing else moving.
+1. **Flip state (c) and body crate (d-output)**, held for `stage_flip`, as above. Port `stage_flip`'s decision, `port.derive`'s
    flipped test, `hybrid_closure.is_live_in_cmake`, `body_audit.module_inputs`' flip half and
    `c_oracle._FLIPPED`. Acceptance: fixture trees for cases 1-4 and the re-port-under-another-crate
    case, each giving the enum value in the table, plus the current tree's `cohab-registry.json`
    agreeing with it on every entry.
-2. **-sys crate (d-sys).** One answer, from Cargo.toml (the `_derive_sys_substrate` rule).
-   `_target_args` passes it explicitly, and the four hard-coded mode defaults go.
 3. **Per-TU flags (e) and unicode.** `macro_authority.compile_argv` becomes a thin query. The
    fallback chain is one chain (own, then includer, then sibling, then kernel, then cargo-user),
    and the stale-configure refusal applies everywhere. NTDDI is taken from the real compile
