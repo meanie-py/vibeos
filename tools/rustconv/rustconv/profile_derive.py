@@ -5069,6 +5069,12 @@ pub fn max<T: PartialOrd>(a: T, b: T) -> T {
 """
 
 
+def kernel_prelude_macros() -> frozenset[str]:
+    """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
+    of them from win32macros as well."""
+    return frozenset(re.findall(r"macro_rules!\s+(\w+)", KERNEL_PRELUDE_EXTRAS))
+
+
 def _kernel_panic(m: CMakeModule) -> str:
     """panic-common's flavour for a kernel module: "kernel" reports through DbgPrint and halts
     with KeBugCheckEx, both ntoskrnl imports. A GDI font/display driver imports win32k ONLY
@@ -5285,6 +5291,10 @@ def scaffold_crate(
     names = exported_macro_names(
         dp.env.repo_root / "sdk" / "lib" / "rust" / "win32macros-rust" / "src"
     )
+    if not m.is_usermode:
+        # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
+        # gained) imported a second time is E0252 in every new kernel crate.
+        names = [n for n in names if n not in kernel_prelude_macros()]
     if names:
         win32_reexport = (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
