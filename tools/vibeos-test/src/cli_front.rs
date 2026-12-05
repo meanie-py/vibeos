@@ -1776,6 +1776,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "conformance" => conformance(repo, &env, args),
         "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
         "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
+        "difftest" => crate::cli_difftest::difftest(repo, &env, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
