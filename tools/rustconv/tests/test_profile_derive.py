@@ -2264,3 +2264,18 @@ def test_token_pasted_xmacro_enumerators_are_owned():
     assert owned["TMT_BOOL"] == ("enum", "203")
     assert owned["TMT_COLOR"] == ("enum", "204")
     assert "NOT_A_THING" not in owned
+
+
+def test_sys_crate_comes_from_the_output_crates_declared_dependency(tmp_path):
+    """jscript-rust depends on com-sys (VARENUM lives there). Resolving to the ntdll-sys
+    default reported every VT_* case label as a blocking SWITCH_CONST_IN_BASE_HEADER."""
+    from rustconv.profile_derive import resolve_sys_crate
+
+    rust = tmp_path / "sdk/lib/rust"
+    for d in ("com-sys/src", "jscript-rust"):
+        (rust / d).mkdir(parents=True)
+    (rust / "jscript-rust/Cargo.toml").write_text(
+        '[dependencies]\npanic-common = { path = "x" }\ncom-sys = { path = "../com-sys" }\n'
+    )
+    assert resolve_sys_crate(tmp_path, "jscript", True) == "com-sys"
+    assert resolve_sys_crate(tmp_path, "nosuch", True) == "ntdll-sys"

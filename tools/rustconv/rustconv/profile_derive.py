@@ -3108,6 +3108,17 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     for cand in (f"{st}-sys" for st in stems):
         if (repo_root / "sdk/lib/rust" / cand / "src").is_dir():
             return cand
+    # The output crate's own declared substrate, which is what `translate --target` proves
+    # against. jscript-rust depends on com-sys (VARENUM lives there); resolving to the
+    # ntdll-sys default reported every VT_* case label as SWITCH_CONST_IN_BASE_HEADER, a
+    # blocking finding against a crate the translation never imports.
+    for st in stems:
+        toml = repo_root / "sdk/lib/rust" / f"{st}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
     return "ntdll-sys" if usermode else "ntkrnl-sys"
 
 
