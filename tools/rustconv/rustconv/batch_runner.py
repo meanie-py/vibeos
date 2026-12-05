@@ -110,6 +110,18 @@ def _submit_claude(
             "max_tokens": CLAUDE_MAX_TOKENS,
             "messages": [{"role": "user", "content": prompt}],
         }
+        # Haiku 5.5 thinks by default (adaptive, display omitted). jscript global.c's
+        # preamble twice spent its whole answer on a thinking block and ended the turn
+        # with no text at all. RUSTCONV_CLAUDE_THINKING=disabled turns it off for such a
+        # body; Haiku 5.5 accepts "disabled" at effort high or below (its default is
+        # medium). Unset keeps the model's default, so ordinary runs are unchanged.
+        claude_thinking = os.environ.get("RUSTCONV_CLAUDE_THINKING", "")
+        if claude_thinking:
+            if claude_thinking not in {"adaptive", "disabled"}:
+                raise ValueError(
+                    f"RUSTCONV_CLAUDE_THINKING={claude_thinking!r}: expected adaptive or disabled"
+                )
+            kwargs["thinking"] = {"type": claude_thinking}
 
         # Up to TWO cached system blocks form the stable prefix:
         #   1. system_prompt — file-independent translation rules

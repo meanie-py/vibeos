@@ -196,3 +196,33 @@ def test_an_empty_claude_answer_names_the_content_blocks_it_did_get(monkeypatch)
     r = batch_runner._submit_claude("p", "claude-haiku-5-5")
     assert not r.success
     assert "empty output" in (r.error or "") and "['thinking']" in (r.error or "")
+
+
+def test_claude_thinking_can_be_disabled_by_env(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from rustconv import batch_runner
+
+    seen = {}
+    events = [
+        NS(type="content_block_delta", delta=NS(text="fn f() {}")),
+        NS(type="message_delta", usage=NS(output_tokens=5), delta=NS(stop_reason="end_turn")),
+    ]
+
+    class Stream:
+        def __enter__(self):
+            return iter(events)
+
+        def __exit__(self, *_a):
+            return False
+
+    def stream(**k):
+        seen.update(k)
+        return Stream()
+
+    monkeypatch.setattr(batch_runner.anthropic, "Anthropic", lambda: NS(messages=NS(stream=stream)))
+    batch_runner._submit_claude("p", "claude-haiku-5-5")
+    assert "thinking" not in seen
+    monkeypatch.setenv("RUSTCONV_CLAUDE_THINKING", "disabled")
+    batch_runner._submit_claude("p", "claude-haiku-5-5")
+    assert seen["thinking"] == {"type": "disabled"}
