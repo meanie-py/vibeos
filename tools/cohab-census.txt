@@ -998,6 +998,17 @@ dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_linuxinput.c # replaced by R
 dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
 dll/directx/wine/dinput/CMakeLists.txt	1	# keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
 dll/directx/wine/dinput/CMakeLists.txt	1	# mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/config.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/config.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/data_formats.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/data_formats/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/device.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/device.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/dinput_main.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/dinput_main.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/effect_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/effect_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linux.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linux/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
 dll/directx/wine/dmime/CMakeLists.txt	1	# performance.c drives its message pump with a CONDITION_VARIABLE.
 dll/directx/wine/dpnet/CMakeLists.txt	1	# dpnet_main.c guards its one-time init with InitOnceExecuteOnce.
 dll/directx/wine/dsound/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/dsound-rust/src/dsound/buffer.rs)
