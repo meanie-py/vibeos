@@ -2281,6 +2281,37 @@ def test_sys_crate_comes_from_the_output_crates_declared_dependency(tmp_path):
     assert resolve_sys_crate(tmp_path, "nosuch", True) == "ntdll-sys"
 
 
+def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_module(tmp_path):
+    """hid-sys (the HID parser island) exists, but hid-rust imports ntdll-sys; the kernel's
+    dbgprint-rust (ntkrnl-sys) shares a stem with the user-mode dbgprint_app-rust. Both
+    resolved to the wrong substrate before the output crate was asked first."""
+    import pytest
+
+    from rustconv.profile_derive import ProfileDeriveError, resolve_sys_crate
+
+    rust = tmp_path / "sdk/lib/rust"
+    for d in ("hid-sys/src", "ntdll-sys/src", "ntkrnl-sys/src", "a-sys/src", "b-sys/src"):
+        (rust / d).mkdir(parents=True)
+    for crate, deps in (
+        ("hid-rust", "ntdll-sys"),
+        ("dbgprint-rust", "ntkrnl-sys"),
+        ("dbgprint_app-rust", "ntdll-sys"),
+        ("two-rust", "a-sys\nb-sys"),
+        ("ndis-rust", "ntkrnl-sys\na-sys"),
+    ):
+        (rust / crate).mkdir()
+        body = "".join(f'{d} = {{ path = "../{d}" }}\n' for d in deps.split("\n"))
+        (rust / crate / "Cargo.toml").write_text("[dependencies]\n" + body)
+    assert resolve_sys_crate(tmp_path, "hid", True, "hid") == "ntdll-sys"
+    assert resolve_sys_crate(tmp_path, "dbgprint", True, "dbgprint_app") == "ntdll-sys"
+    # Without the crate (a module not scaffolded yet) the old guesses still answer.
+    assert resolve_sys_crate(tmp_path, "hid", True) == "hid-sys"
+    # A secondary island beside the mode's substrate: the substrate is the answer.
+    assert resolve_sys_crate(tmp_path, "ndis", False, "ndis") == "ntkrnl-sys"
+    with pytest.raises(ProfileDeriveError, match="several"):
+        resolve_sys_crate(tmp_path, "two", True, "two")
+
+
 def test_translate_sys_crate_outranks_the_on_disk_guess():
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while

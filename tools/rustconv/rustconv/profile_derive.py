@@ -3119,7 +3119,9 @@ def header_prototypes(path: Path, wanted: frozenset[str]) -> set[str]:
     return found
 
 
-def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
+def resolve_sys_crate(
+    repo_root: Path, module_name: str, usermode: bool, crate_stem: str | None = None
+) -> str:
     """The -sys crate the TRANSLATED CODE will actually glob-import.
 
     `ntdll-sys`/`ntkrnl-sys` is only the default. A module with its own bindgen island —
@@ -3141,6 +3143,34 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     constants already present in `msvcrt-sys` and correct. A partial fix here reads exactly
     like no fix at all, because the symptom is identical.
     """
+    # FIRST the output crate's own Cargo.toml, when that crate exists: it is what the
+    # translation imports (`translate --target` proves the substrate the same way). A crate
+    # merely NAMED like the module is not evidence: hid-sys is the HID parser's DDK island
+    # while hid-rust imports ntdll-sys, and the kernel's dbgprint-rust (ntkrnl-sys) shares a
+    # stem with the user-mode dbgprint.exe, whose crate is dbgprint_app-rust (ntdll-sys).
+    # Both disagreed silently with what their translation imported (module-facts replay,
+    # 2026-12-05). The guesses below remain only for a crate that does not exist yet.
+    if crate_stem:
+        toml = repo_root / "sdk/lib/rust" / f"{crate_stem}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = sorted(set(re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)))
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
+            # A secondary island beside the mode's substrate (ndis-rust: ntkrnl-sys plus
+            # ndis6-sys) leaves the mode's crate as the one the translation imports, which is
+            # also what a kernel TARGETS entry names.
+            primary = "ntdll-sys" if usermode else "ntkrnl-sys"
+            if primary in deps:
+                return primary
+            if len(deps) > 1:
+                raise ProfileDeriveError(
+                    f"{toml.relative_to(repo_root)} declares several -sys crates "
+                    f"({', '.join(deps)}); refusing to guess which one the translation "
+                    "imports. Pass --sys-crate."
+                )
+            # None declared: translate refuses this crate too; fall through to the guesses
+            # rather than fail a derive that a re-port (`--replace-crate`) is about to fix.
     stem = Path(module_name).name
     stems = [stem]
     while "_" in stems[-1]:
@@ -3871,7 +3901,7 @@ def derive(
         tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
-        repo_root, module.name, module.is_usermode
+        repo_root, module.name, module.is_usermode, module.crate_stem
     )
     sys_enum_prefixes: dict[str, str] = {}
     sys_consts = sys_crate_consts(repo_root, module.is_usermode, arch, sys_crate, sys_enum_prefixes)
