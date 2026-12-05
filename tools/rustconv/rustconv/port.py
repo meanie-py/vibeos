@@ -6479,7 +6479,17 @@ def _cast_topped_sdk_macros(state: dict, names: set[str]) -> set[str]:
         exp = object_expansions(REPO, (REPO / state["tus"][0]).resolve(), wanted)
     except MacroAuthorityError:
         return set()
-    return {n for n, e in exp.items() if re.match(r"\(\s*\(\s*[A-Za-z_]\w*\s*\*?\s*\)", e.strip())}
+    # The same parse the macros stage makes (sdk_macros.lowers_as_cast), never a text test:
+    # mmioFOURCC's `((DWORD)(BYTE)('L') | ...)` LOOKS cast-topped and is an integer OR.
+    from .sdk_macros import island_types, lowers_as_cast
+
+    island = island_types(_crate_dir(state) / "src")
+    return {
+        n
+        for n, e in exp.items()
+        if re.match(r"\(\s*\(\s*[A-Za-z_]\w*\s*\*?\s*\)", e.strip())
+        and lowers_as_cast(e, island)
+    }
 
 
 def _visible_type_names(crate: Path) -> set[str]:

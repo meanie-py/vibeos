@@ -373,3 +373,16 @@ def test_a_bare_literal_beyond_int_is_cs_unsigned_int():
     out = low("((0xFFFF0000|((__rcv_p0__)<<8))|(__rcv_p1__))")
     assert "0xFFFF0000u32" in out
     assert "0xFFu32" not in low("(0xFF)")
+
+
+def test_an_or_of_casts_is_resolves_not_the_macros_stage():
+    """mmioFOURCC LOOKS cast-topped and is an integer OR: resolve used to hand it to the
+    macros stage by a text test, the macros stage handed it back, and both dropped it."""
+    from rustconv.sdk_macros import lowers_as_cast
+
+    fourcc = (
+        "((DWORD)(BYTE)('L') | ((DWORD)(BYTE)('I') << 8) | "
+        "((DWORD)(BYTE)('S') << 16) | ((DWORD)(BYTE)('T') << 24 ))"
+    )
+    assert not lowers_as_cast(fourcc, set())
+    assert lowers_as_cast("((HKEY)(ULONG_PTR)((LONG)0x80000000))", {"HKEY"})
