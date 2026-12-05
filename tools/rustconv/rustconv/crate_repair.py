@@ -6975,6 +6975,12 @@ def run_cargo_check(
         "--target",
         resolve_target(target),
         "--message-format=json",
+        # The profile the body SHIPS in (reactos-link and the artifact store build it
+        # `--release`). A debug check compiles `u16 << 16` as a runtime overflow panic and
+        # says nothing; optimised, rustc rejects it (arithmetic_overflow). hdaudbus checked
+        # clean and then failed every arch's build on three such shifts -- C promotes the
+        # operand to int first, so the Rust was also wrong, not just unbuildable.
+        "--release",
         *extra_args,
     ]
     try:
