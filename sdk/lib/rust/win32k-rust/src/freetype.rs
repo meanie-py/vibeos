@@ -1278,12 +1278,15 @@ unsafe fn FontLookUp_Cleanup(bDoLock: BOOL, SharedFace: PSHARED_FACE) {
             pCache = (pEntry as *mut u8)
                 .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry))
                 as PFONT_LOOKUP_CACHE;
+            // Step BEFORE destroying: the C reads `pEntry->Flink` after FontLookUp_Destroy has
+            // freed the entry that holds it. Unreachable while font removal never matched.
+            let pNext: PLIST_ENTRY = (*pEntry).Flink;
             if (*pCache).SharedFace == SharedFace {
                 RemoveEntryList(core::ptr::addr_of_mut!((*pCache).ListEntry));
                 FontLookUp_Destroy(pCache);
                 s_FontLookupCacheCount -= 1;
             }
-            pEntry = (*pEntry).Flink;
+            pEntry = pNext;
         }
     } else {
         while IsListEmpty(pHead) == 0 {
@@ -2819,29 +2822,81 @@ unsafe fn IntGdiRemoveFontResourceSingle_impl(
         return 0;
     }
 
+    // DIVERGES FROM THE C, which walks only g_FontListHead. The add path puts an FR_PRIVATE
+    // font on the calling process's PrivateFontListHead instead (IntGdiLoadFontsFromMemory,
+    // the `Characteristics & FR_PRIVATE` branch), and NtGdiRemoveFontResourceW hands us the same
+    // caller `fl` that NtGdiAddFontResourceW used as Characteristics -- so in the C a private
+    // font resource could never be removed. RemoveFontResourceEx's contract is that `fl` must
+    // match the add, so FR_PRIVATE selects the private list. (FR_* and AFRX_* bits are disjoint:
+    // 0x10/0x20 vs 0x1/0x2/0x4.) Together with the name comparison below, this is why gdi32
+    // winetest font.c:2114 said "Already installed" on the second VDMX pass, and every later
+    // enumeration still listed wine_vdmx.
+    let Win32Process: PPROCESSINFO = if dwFlags & FR_PRIVATE != 0 {
+        PsGetCurrentProcessWin32Process() as PPROCESSINFO
+    } else {
+        core::ptr::null_mut()
+    };
+    let ListHead: PLIST_ENTRY = if Win32Process.is_null() {
+        core::ptr::addr_of_mut!(g_FontListHead)
+    } else {
+        core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead)
+    };
+
+    let mut Removed: LIST_ENTRY = core::mem::zeroed();
+    InitializeListHead(&mut Removed);
+
     IntLockFreeType();
-    CurrentEntry = g_FontListHead.Flink;
-    while CurrentEntry != core::ptr::addr_of_mut!(g_FontListHead) {
+    if !Win32Process.is_null() {
+        IntLockProcessPrivateFonts(Win32Process as _ );
+    }
+    CurrentEntry = (*ListHead).Flink;
+    while CurrentEntry != ListHead {
         FontEntry = (CurrentEntry as *mut u8)
             .sub(core::mem::offset_of!(_FONT_ENTRY, ListEntry)) as PFONT_ENTRY;
         NextEntry = (*CurrentEntry).Flink;
 
         FontGDI = (*FontEntry).Font;
-        if !(*FontGDI).Filename.is_null()
-            && _wcsicmp((*FontGDI).Filename, pszFileTitle) == 0
-        {
-            FontLookUp_Cleanup(1, (*FontGDI).SharedFace);
-            RemoveEntryList(core::ptr::addr_of_mut!((*FontEntry).ListEntry));
-            CleanupFontEntry(FontEntry);
-            if dwFlags & AFRX_WRITE_REGISTRY != 0 {
-                IntDeleteRegFontEntries(pszFileTitle, dwFlags);
+        // DIVERGES FROM THE C, which compares the stored name against `pszFileTitle` as-is.
+        // The add path stores the FULL path it opened (`\??\C:\...\x.ttf`, from
+        // IntGdiAddFontResourceSingle's PathName), while `pszFileTitle` above is reduced to the
+        // file title unless AFRX_ALTERNATIVE_PATH -- so a full path never equalled a title and no
+        // file-backed font could ever be removed. Reduce the stored name the same way, which is
+        // the comparison the C's own PathFindFileNameW call shows it meant.
+        if !(*FontGDI).Filename.is_null() && {
+            let mut Stored: PWSTR = (*FontGDI).Filename;
+            if dwFlags & AFRX_ALTERNATIVE_PATH == 0 {
+                Stored = PathFindFileNameW(Stored);
             }
+            !Stored.is_null() && _wcsicmp(Stored, pszFileTitle) == 0
+        } {
+            // Only UNLINK here. The C cleans up in place, but FontLookUp_Cleanup(TRUE, ..) and
+            // CleanupFontEntry (via SharedFace_Release(.., TRUE)) each take the FreeType lock this
+            // loop already holds -- a non-recursive fast mutex, so the first match self-deadlocks.
+            // The C never matched (the comparison above), so it never hung; once it matched,
+            // gdi32_apitest GetFontResourceInfoW hung in NtGdiRemoveFontResourceW.
+            RemoveEntryList(core::ptr::addr_of_mut!((*FontEntry).ListEntry));
+            InsertTailList(&mut Removed, core::ptr::addr_of_mut!((*FontEntry).ListEntry));
             ret = 1;
         }
 
         CurrentEntry = NextEntry;
     }
+    if !Win32Process.is_null() {
+        IntUnLockProcessPrivateFonts(Win32Process as _ );
+    }
     IntUnLockFreeType();
+
+    // Off the lists and out of the locks: each helper now takes the FreeType lock itself.
+    while IsListEmpty(&mut Removed) == 0 {
+        CurrentEntry = RemoveHeadList(&mut Removed);
+        FontEntry = (CurrentEntry as *mut u8)
+            .sub(core::mem::offset_of!(_FONT_ENTRY, ListEntry)) as PFONT_ENTRY;
+        FontLookUp_Cleanup(1, (*(*FontEntry).Font).SharedFace);
+        CleanupFontEntry(FontEntry);
+        if dwFlags & AFRX_WRITE_REGISTRY != 0 {
+            IntDeleteRegFontEntries(pszFileTitle, dwFlags);
+        }
+    }
 
     RtlFreeUnicodeString(core::ptr::addr_of_mut!(PathName) as _ );
     ret
