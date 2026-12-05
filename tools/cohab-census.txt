@@ -1988,6 +1988,18 @@ dll/win32/userenv/CMakeLists.txt	1	# userenv.c — replaced by Rust (userenv-rus
 dll/win32/userenv/CMakeLists.txt	1	# userenv.c)
 dll/win32/userenv/CMakeLists.txt	1	# userenv_rust_shims.c is no longer built (retired 2026-09-25; the file stays on disk,
 dll/win32/userenv/CMakeLists.txt	1	# userenv_stubs.c is PCH_SKIP_SOURCE and never used it).
+dll/win32/usp10/CMakeLists.txt	1	# bidi.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/bidi.rs)
+dll/win32/usp10/CMakeLists.txt	1	# bracket.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/bracket.rs)
+dll/win32/usp10/CMakeLists.txt	1	# breaking.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/breaking.rs)
+dll/win32/usp10/CMakeLists.txt	1	# direction.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/direction.rs)
+dll/win32/usp10/CMakeLists.txt	1	# indic.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/indic.rs)
+dll/win32/usp10/CMakeLists.txt	1	# indicsyllable.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/indicsyllable.rs)
+dll/win32/usp10/CMakeLists.txt	1	# linebreak.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/linebreak.rs)
+dll/win32/usp10/CMakeLists.txt	1	# mirror.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/mirror.rs)
+dll/win32/usp10/CMakeLists.txt	1	# opentype.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/opentype.rs)
+dll/win32/usp10/CMakeLists.txt	1	# shape.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/shape.rs)
+dll/win32/usp10/CMakeLists.txt	1	# shaping.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/shaping.rs)
+dll/win32/usp10/CMakeLists.txt	1	# usp10.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/usp10.rs)
 dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers of version.c's functions now that the
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/

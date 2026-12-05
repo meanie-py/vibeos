@@ -844,7 +844,7 @@ fn binary_names(arch: &str) -> Vec<String> {
 }
 
 /// `rustlints.split_binary_output`: refuse a malformed or partial envelope whole.
-fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap<String, Done>> {
+pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap<String, Done>> {
     if cp.returncode != 0 {
         let msg = if !cp.stderr.is_empty() {
             cp.stderr.clone()

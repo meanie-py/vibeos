@@ -1395,6 +1395,17 @@ pub unsafe fn wine_dbgstr_rect<T>(rect: *const T) -> *const core::ffi::c_char {
     }
 }
 
+/// wine/debug.h `wine_dbgstr_point`: two `LONG`s on every target, so any island's `POINT`
+/// passes in (generic, as `wine_dbgstr_rect`). `#[inline]` for the import reason below.
+#[inline]
+pub unsafe fn wine_dbgstr_point<T>(pt: *const T) -> *const core::ffi::c_char {
+    if pt.is_null() {
+        return c"(null)".as_ptr();
+    }
+    let p = unsafe { &*(pt as *const [i32; 2]) };
+    unsafe { wine_dbg_sprintf(c"(%ld,%ld)".as_ptr(), p[0] as core::ffi::c_long, p[1] as core::ffi::c_long) }
+}
+
 /// wine/debug.h:194 `wine_dbgstr_fourcc`: `'DXT1'` when all four bytes print, else hex.
 /// `#[inline]` like every helper here that calls an import: a plain `pub fn` is compiled into
 /// this rlib, and its `wine_dbg_sprintf` reference then reached apphelp, which imports none

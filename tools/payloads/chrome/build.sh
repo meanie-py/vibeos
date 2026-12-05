@@ -24,6 +24,7 @@ bash "$ROOT/tools/payloads/apitest/build.sh" "$A"
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/flushprobe-$A.exe" "$HERE/flushprobe.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/gdiprobe-$A.exe" "$HERE/gdiprobe.c" -lmsvcrt-os -lkernel32 -luser32 -lgdi32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/tokprobe-$A.exe" "$HERE/tokprobe.c" -lmsvcrt-os -lkernel32 -ladvapi32
+"$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/handsnap-$A.exe" "$HERE/handsnap.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/acgprobe-$A.exe" "$HERE/acgprobe.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/jobprobe-$A.exe" "$HERE/jobprobe.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/deskprobe-$A.exe" "$HERE/deskprobe.c" -lmsvcrt-os -lkernel32 -luser32 -ladvapi32
@@ -44,7 +45,7 @@ I686="$ROOT/.build-tools/llvm-mingw/bin/i686-w64-mingw32-gcc"
 # The console-subsystem build is the one that died: everything above is GUI.
 "$I686" -O2 -o "$HERE/w32start-console.exe" "$HERE/w32start.c" -lmsvcrt-os -lkernel32
 "$I686" -O2 -o "$HERE/gdiprobe-console-i386.exe" "$HERE/gdiprobe.c" -lmsvcrt-os -lkernel32 -luser32 -lgdi32
-for P in pipeprobe catfile dumpinfo tlsprobe secprobe iocpprobe dupprobe msgprobe waitprobe servepage sockprobe grepfile gdiprobe flushprobe paintprobe acgprobe tokprobe jobprobe deskprobe; do
+for P in pipeprobe catfile dumpinfo tlsprobe secprobe iocpprobe dupprobe msgprobe waitprobe servepage sockprobe grepfile gdiprobe flushprobe paintprobe acgprobe tokprobe handsnap jobprobe deskprobe; do
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/$P-$A.exe" --tag $P --forbid-dll api-ms-win-crt
 done
 echo "[chrome] OK"

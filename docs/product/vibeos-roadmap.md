@@ -549,6 +549,9 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   task — matters for harnesses that reboot the guest (conformance crash-recovery). Not yet done.
 
 ### Owed work (moved from closed docs)
+- [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
+  install-smoke needs a two-disk virtio/NVMe layout; arm64 AP-local vtimer arming (the M5c
+  tail); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
 - [ ] **Input unification migration** *(input-architecture, roadmap §10a)*: USB HID as the
   default smoke input transport ×3 arches; retire `arm64input` + `i8042prt` (or demote to
   explicit fallback). The usbxhci gap is closed: USB HID is the Pi 4's keyboard and mouse
@@ -654,6 +657,26 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
+  research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
+  boot shows the "Please wait... Installing devices" box and its taskbar button, with only
+  the tray clock redrawing. Yet `EnumWindows` on WinSta0\Default finds no such window, and the
+  probe's own dialog is visible and foreground at the moment of the shot (amd64
+  `20261204-225733-0rUki3`, i386 `20261204-234809-WyqMXz`). arm64 captures are live. Either
+  the box's region is never invalidated or redrawn after it is destroyed, or the x86
+  capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
+  as the fontsel probe now does, on x86.
+- **A visible topmost dialog from a Startup-launched process never reaches the screen (OPEN,
+  found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
+  `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
+  reports visible, not iconic, at (232,200)-(568,371), and was foreground at first. But the
+  screenshot shows Notepad, inactive, drawn over it, and by the shot the foreground had moved
+  to another window (`20261205-001759-JHRnRp`). Owed: z-order and foreground handling in
+  win32k for TOPMOST popups.
+- **`WM_PRINT` with PRF_NONCLIENT|PRF_CHILDREN draws only a blank client background (OPEN,
+  found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
+  area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of
+  the shot). Owed: `DefWindowProc`/`DefDlgProc` WM_PRINT, and the PRF_CHILDREN walk.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
@@ -666,6 +689,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   - `RtlUpcaseUnicodeToMultiByteN` got its multibyte branch (the C's is `ASSERT(FALSE)`).
   rtl-difftest grades the converters and size walks on real 932 tables; `dbcs932` PASSes
   (amd64 `20261204-170837-dPW8ME`: `表.TXT`, `テスト~1.TXT`, both open by short name).
+- **amd64 `--payload chrome`: BUGCHECK 0x19 BAD_POOL_HEADER, P1=5, an `RMAP` (`pMrM`, Mm's
+  reverse map) block overrunning the next header (OPEN, seen once 2026-12-05, graviton-spike;
+  owner: Mm).** `*** BUGCHECK: 0x19 (5, ..d50, 0xeb, ..d20)`: the 0x30-byte RMAP block at
+  `..d20` is followed by a header reading `prev=18 bs=7c type=75 tag=fffff880`, i.e. a kernel
+  pointer written over it. Stack scan (noisy) names `MiDeletePte`, `MmMakeSegmentResident` and
+  `MiRosStandbyDrainRepurposed`. Tree: master 327c98ac33d plus a user-mode probe (`handsnap`).
+  NOT the batch-211 Chrome 0x19 (a `Toke` overrun). Run `20261205-081606-1NnkyB-smoke-amd64`
+  (`payload/amd64-uefi_serial.log:180680`). One `SPECIALPOOL=pMrM` boot of the same payload,
+  routing verified, did not recur (`20261205-095657-YU6kXG`); re-arm it whenever Chrome boots.
+- **amd64 `--payload chrome`: Chrome runs time out, its crashpad handler stuck in `NtClose`
+  (OPEN, graviton-spike, 2026-12-04/05).** A dump-without-crashing suspends the browser while
+  crashpad writes it; the dump never finishes (0-byte .dmp), so the browser's children give up
+  after 120 s ("Terminating current process after 120 seconds with no connection") and the
+  sweep kills the run at 420 s. 1-3 of the 5 Chrome runs per boot since 2026-12-04 (before and
+  after the `SystemExtendedHandleInformation` fix that lets crashpad snapshot handles).
+  `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
+  an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
+  a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
@@ -742,10 +783,57 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     cancel lock and then `IrpListLock` (the order `USBSTOR_Cancel` takes them). Unproven: the
     bug was seen once, and only by its pool symptom, never at the store. rpi-bringup's atomic
     iomgr `IoSetCancelRoutine` (`c589a3fc64b`, a different mechanism) is on master too, so any
-    soak tests the two together. A tripwire that faults
+    soak tests the two together.
+  - Measured, 2026-12-05. **Unfixed** (fex, 480-min polite farm, amd64-bios `--smp 2`, media
+    `db6ef976a4b`): 261 boots, 2 usbstor hits, i.e. ~0.8%. The 1-in-9 above was one hit in 9 boots.
+    The hits were boot 149, this exact signature, and boot 123,
+    `0x0A (0, 2, 1, usbstor+0x22D82)`, inside `USBSTOR_Cancel` (+0x62), then a recursive 0xC2.
+    Boot 123 is read as the same root from the other side: a cancel routine running on an IRP
+    already completed and freed. That reading is inferred. upstream-sync also hit it once at
+    `e7809115acc` (gate `20261204-165851-5ZNvCI`, P2 `0x6E0460`, a tree without the fix).
+    **Fixed** (fex, same soak shape, no tripwire, media `243e58860c2`,
+    `20261204-234651-LAUiB7-farm-all`): 237 boots, 236 ok, **0 usbstor 0x19/0x0A**, 0
+    BUGCHECKs. The one failure was the UHCI abort hang (next entry). 0/237 against 2/261 fits
+    the fix working but is not decisive: P(0 in 237 | unfixed 2/261) ≈ 0.16. The zero-byte
+    0x19 (boot 47 below) did not recur either. With a 1/261 base rate, that clears nothing. smp-bringup's own
+    `farm --boots 40 --smp 2 --tripwire IRPTRACE=1 --polite` at `947b1047868` (`20261204-161636-qyKNU1`):
+    40/40 clean. That is not rate evidence, since the tripwire changes timing, but nothing fired.
+  - Separate, unattributed: fex's boot 47, `0x19 (3, X, X, X with byte 5 zeroed)`, a single zero
+    byte in a freed Flink, raised from `ExFreePoolWithTag ← MmDeleteRmap ← MmFreeSectionPage`.
+    It is not usbstor's signature. If it recurs on the fixed build, it is its own bug: arm
+    `SPECIALPOOL=*`. A tripwire that faults
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
+- **amd64-bios -smp 2: HANG_TIMEOUT in usbport's `USBPORT_DmaEndpointActive` TransferList walk
+  (FIXED BY READING, 2026-12-05, smp-bringup; upstream usbuhci; seen once, in fex's post-fix
+  soak, boot 86).** After `[WIN32K] shell ready`, explorer never ran. There were 409
+  `DPC routine > 1 sec` lines, where a healthy boot has 2-4. CPU#0 was in
+  `USBPORT_DmaEndpointActive` (endpoint.rs:1801) with Entry not the list head, and CPU#1 was idle.
+  Evidence: `/home/curi/vibeos-flake-farm/fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`.
+  - Root, by reading: usbport's `DmaEndpointPaused` (under EndpointSpinLock) calls the
+    miniport's `AbortTransfer` on a submitted transfer. It then `RemoveEntryList`s it onto
+    `CancelList` and continues the walk through its Flink. `UhciAbortNonIsoTransfer` (C
+    `usbuhci.c:1727-1746`, ported verbatim) runs `UhciProcessDoneNonIsoTD` on every non-ACTIVE
+    TD. When ALL of them had finished in hardware since the last poll, `PendingTds` hits 0 and
+    the abort COMPLETES the transfer: `QueueDoneTransfer` moves it to `DoneTransferList`.
+    usbport then unlinks it from the DONE list (without `DoneTransferSpinLock`, racing
+    `TransferFlushDpc`) onto `CancelList`. It is completed twice, and the endpoint's
+    `TransferList` is cross-linked into the done ring, so the next Active walk never finds its
+    head. EHCI's abort never completes (only its poll does), so this is UHCI-only.
+  - Fix: a guard reference on `UhciTransfer->PendingTds` across the abort loop, so an abort
+    never completes. usbport completes aborted transfers via `CancelList` (the miniport
+    contract). Unproven: one PC sample, no list memory. On a recurrence, follow
+    `Endpoint->TransferList`'s Flinks; reaching `&FdoExtension->DoneTransferList` confirms it.
+  - Audit of the other miniports (2026-12-05, a call-graph reach from each `AbortTransfer` to
+    its completion site, which re-finds UHCI's path): **OHCI** reaches `OHCI_ProcessDoneTD` but
+    passes `IsPortComplete = FALSE`, and completion is gated on it. Upstream OHCI honours the
+    contract UHCI broke. **EHCI** and **xHCI** aborts cannot reach completion at all.
+  - Tripwire for anything the reading missed: usbport sets `TRANSFER_FLAG_IN_MINIPORT_ABORT`
+    (0x40, `usbport.h`) across its one `AbortTransfer` call. `USBPORT_QueueDoneTransfer`
+    bugchecks `BUGCODE_USB_DRIVER (3, Transfer, Endpoint, 0)` if it sees the flag, which is
+    Windows usbport's response to a miniport contract violation. That faults at the
+    completion, naming the transfer, instead of minutes later as a DPC hang.
 - **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
@@ -790,8 +878,6 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     guest's 4-byte array. user32's CliImmInitializeHotKeys heap-allocates that array on every
     load and unload, so the second load overran a heap block. Now marshalled.
 
-- **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
-  link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
 - **The system RNG was not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
   (FIXED 2026-12-04 by conformance, 0cf7675ff68, landed in batch 262 / master
   b120b850ab8; found the same day by research while scoping adns).** `RtlGenRandom`

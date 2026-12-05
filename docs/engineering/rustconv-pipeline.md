@@ -825,6 +825,17 @@ decides a byte from clang run with the TU's own compile command -- which declara
 - `port data` writes `src/<stem>/<tu>/` (one file per header), wires lib.rs and comments the
   TU out of the CMakeLists. The TU stays on disk as the generator's INPUT; flipped, it
   borrows a sibling's compile command.
+- **A CODE TU's tables (`c_data_port --only NAME`, repeatable).** usp10.c is code with two
+  tables c2rust could not lay out: `scriptInformation` packs `SCRIPT_ANALYSIS`/`SCRIPT_STATE`
+  bit-fields, which c2rust names as one combined field (`eScript_fRTL_..`) the island does
+  not have (986 E0560s), and `script_props` holds `&scriptInformation[i].props`.
+  `python -m rustconv.c_data_port usp10.c --crate usp10-rust --out DIR --only scriptInformation
+  --only script_props` ports just those, the rest staying translated; a name the TU does not
+  initialize fails. Bit-field structs are found through their typedef (`SCRIPT_STATE` ->
+  bindgen's `tag_SCRIPT_STATE`, `_bindgen_align` included), and `&table[i].member` becomes a
+  byte offset from the table (`size_of::<elem>() * i + offset_of!(elem, member)`), so the
+  initializer never indexes a `static mut`. Splice the two items over c2rust's and add the
+  output's `mod data_port` helpers to the same file.
 
 usetup's `mui_tables.c`: 959 tables from 30 lang headers (~70K lines of C, five encodings)
 became 31 files and 14.7K lines, 0 errors on the first `cargo check` on every arch, with no

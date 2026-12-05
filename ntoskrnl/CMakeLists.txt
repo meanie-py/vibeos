@@ -77,7 +77,8 @@ endif()
 # replacing libcntpr) + self-assembled asm + spec2def + the .res, replacing
 # add_executable + set_module_type(kernel) + target_link_libraries + add_pch.
 # KIND kernelexe → native-pefixup --kernel + i386 forwarder fix. Proven ×3
-# boot-equivalent via ntoskrnl-cargo/boot-swap-smoke.sh. The spec2def(...
+# boot-equivalent by a boot-swap of the cmake kernel (since retired: the cargo link
+# IS the build now, so every smoke boots it). The spec2def(...
 # ADD_IMPORTLIB) at the top of this file STAYS — the tree imports libntoskrnl.
 # EXTRA_DEPENDS == the OLD ntoskrnl dependency closure (target_link_libraries +
 # add_importlibs + add_dependencies), so a cold build can't race a stale .a /
