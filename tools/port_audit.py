@@ -164,8 +164,12 @@ SURFACES: list[tuple[str, str, str, str]] = [
     # C_ASSERT_FIELD lines only (offsets of NDK structs against each Windows release): the
     # library links into nothing and emits no code, so it never ships. Rust gets these layouts
     # by bindgen from the same headers, and verify_offsets checks them there.
-    ("sdk/include/ndk/tests", EXCLUDED, "Header layout asserts",
-     "compile-time only, links into nothing"),
+    (
+        "sdk/include/ndk/tests",
+        EXCLUDED,
+        "Header layout asserts",
+        "compile-time only, links into nothing",
+    ),
     ("base/applications", APP, "In-box applications", "calc/mspaint/regedit/notepad/cmd tools"),
     ("modules/rostests", EXCLUDED, "Tests", "apitests + winetests"),
     # rosapps is not in the build at all, so a coverage ratio for it is noise (0 live
