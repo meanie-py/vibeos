@@ -59,6 +59,14 @@ pub unsafe extern "C" fn row_next_run(mut row: *mut ME_Row, mut run: *mut ME_Run
 pub unsafe extern "C" fn row_from_cursor(cursor: *mut ME_Cursor) -> *mut ME_Row {
     let mut item: *mut ME_DisplayItem = core::ptr::null_mut();
     item = ME_FindItemBack(run_get_di((*cursor).run), diStartRow);
+    // Before the first wrap there is no diStartRow, and row.c returns `&item->member.row`
+    // over a NULL item: a near-NULL pointer that editor_ensure_visible computes eagerly and
+    // only dereferences once rows exist. In Rust that place expression on NULL is UB, so
+    // LLVM deleted ME_FindItemBack's `di != NULL` exit and the inlined walk read address 0
+    // (every i386 riched20 test process crashed in WM_SETTEXT). Return NULL explicitly.
+    if item.is_null() {
+        return core::ptr::null_mut();
+    }
     return core::ptr::addr_of_mut!((*item).member.row);
 }
 #[no_mangle]

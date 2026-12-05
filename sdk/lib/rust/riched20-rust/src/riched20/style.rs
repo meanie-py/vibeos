@@ -209,9 +209,13 @@ pub unsafe extern "C" fn ME_ApplyStyle(editor: *mut ME_TextEditor, sSrc: *mut ME
     }
     if ((*mod_0).dwMask & (CFM_FACE as DWORD)) != 0 {
         fmt.dwMask |= CFM_FACE as DWORD;
+        // COPY_STYLE_ITEM_MEMCPY is `CopyMemory(fmt.member, mod->member, ..)`: DEST first.
+        // copy_nonoverlapping takes SOURCE first; with the C's order kept, the old face was
+        // copied back into the caller's request and WM_SETFONT/EM_SETCHARFORMAT never
+        // changed the face (Wine: "Sent: Marlett, Returned: System").
         core::ptr::copy_nonoverlapping(
+            &raw const (*mod_0).szFaceName as *const WCHAR,
             &raw mut fmt.szFaceName as *mut WCHAR,
-            &raw mut (*mod_0).szFaceName as *mut WCHAR,
             core::mem::size_of::<[WCHAR; 32]>() / core::mem::size_of::<WCHAR>(),
         );
     }
