@@ -4565,7 +4565,7 @@ pub type USB_BUSIFFN_REF_DEVICE_HANDLE = ::core::option::Option<
 >;
 pub type PUSB_BUSIFFN_REF_DEVICE_HANDLE = USB_BUSIFFN_REF_DEVICE_HANDLE;
 pub type USB_BUSIFFN_SET_DEVICE_HANDLE_IDLE_READY_STATE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         BusContext: PVOID,
         DeviceHandle: PUSB_DEVICE_HANDLE,
         NewIdleReadyState: ULONG,

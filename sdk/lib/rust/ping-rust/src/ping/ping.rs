@@ -65,17 +65,6 @@ pub unsafe extern "C" fn wmain(argc: ::core::ffi::c_int, argv: *mut *mut WCHAR) 
     let mut StrLen: DWORD = 46;
     let mut Status: ::core::ffi::c_int;
 
-    // PHANDLER_ROUTINE is WINAPI: stdcall on i386, the platform C ABI elsewhere. The two
-    // ABIs are distinct fn-pointer types, so the handler is declared per arch.
-    #[cfg(target_arch = "x86")]
-    unsafe extern "stdcall" fn ctrl_handler_c(ctrl: DWORD) -> BOOL {
-        ConsoleCtrlHandler(ctrl)
-    }
-    #[cfg(not(target_arch = "x86"))]
-    unsafe extern "C" fn ctrl_handler_c(ctrl: DWORD) -> BOOL {
-        ConsoleCtrlHandler(ctrl)
-    }
-
     /* Initialize the Console Standard Streams */
     ConInitStdStreams();
 
@@ -85,7 +74,7 @@ pub unsafe extern "C" fn wmain(argc: ::core::ffi::c_int, argv: *mut *mut WCHAR) 
         return 1;
     }
 
-    if SetConsoleCtrlHandler(Some(ctrl_handler_c), TRUE as ::core::ffi::c_int) == 0 {
+    if SetConsoleCtrlHandler(Some(ConsoleCtrlHandler), TRUE as ::core::ffi::c_int) == 0 {
         DPRINT!("Failed to set control handler: %lu\n", GetLastError());
         return 1;
     }
@@ -733,33 +722,8 @@ unsafe extern "C" fn PrintStats() {
         );
     }
 }
-#[cfg(target_arch = "x86")]
-unsafe extern "stdcall" fn ConsoleCtrlHandler(ControlType: DWORD) -> BOOL {
-    match ControlType {
-        CTRL_C_EVENT => {
-            PrintStats();
-            ConResPrintf(&raw mut csStdOut, IDS_CTRL_C as UINT);
-            return (FALSE) as BOOL;
-        }
-
-        CTRL_BREAK_EVENT => {
-            PrintStats();
-            ConResPrintf(&raw mut csStdOut, IDS_CTRL_BREAK as UINT);
-            return (TRUE) as BOOL;
-        }
-
-        CTRL_CLOSE_EVENT => {
-            PrintStats();
-            return (FALSE) as BOOL;
-        }
-
-        _ => {
-            return (FALSE) as BOOL;
-        }
-    }
-}
-
-#[cfg(not(target_arch = "x86"))]
+// WINAPI, one definition: PHANDLER_ROUTINE is `extern "system"` on every arch now that the
+// island is normalized, so no per-arch stdcall/C twin or shim is needed.
 unsafe extern "system" fn ConsoleCtrlHandler(ControlType: DWORD) -> BOOL {
     match ControlType {
         CTRL_C_EVENT => {

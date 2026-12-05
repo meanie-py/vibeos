@@ -746,7 +746,7 @@ pub struct _CONSOLE_SCREEN_BUFFER_INFO {
 }
 pub type CONSOLE_SCREEN_BUFFER_INFO = _CONSOLE_SCREEN_BUFFER_INFO;
 pub type PCONSOLE_SCREEN_BUFFER_INFO = *mut _CONSOLE_SCREEN_BUFFER_INFO;
-pub type PHANDLER_ROUTINE = ::core::option::Option<unsafe extern "C" fn(CtrlType: DWORD) -> BOOL>;
+pub type PHANDLER_ROUTINE = ::core::option::Option<unsafe extern "system" fn(CtrlType: DWORD) -> BOOL>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _KEY_EVENT_RECORD {
@@ -1265,7 +1265,7 @@ pub type LPWSAPROTOCOL_INFOW = *mut _WSAPROTOCOL_INFOW;
 pub type WSAPROTOCOL_INFO = WSAPROTOCOL_INFOW;
 pub type LPWSAPROTOCOL_INFO = LPWSAPROTOCOL_INFOW;
 pub type LPCONDITIONPROC = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         lpCallerId: LPWSABUF,
         lpCallerData: LPWSABUF,
         lpSQOS: LPQOS,
@@ -1277,7 +1277,7 @@ pub type LPCONDITIONPROC = ::core::option::Option<
     ) -> ::core::ffi::c_int,
 >;
 pub type LPWSAOVERLAPPED_COMPLETION_ROUTINE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         dwError: DWORD,
         cbTransferred: DWORD,
         lpOverlapped: LPWSAOVERLAPPED,

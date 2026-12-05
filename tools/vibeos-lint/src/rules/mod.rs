@@ -62,6 +62,7 @@ pub mod null_out_param;
 pub mod shallow_sid_array_copy;
 pub mod cpp_vtbl_ahead_of_com;
 pub mod cpp_unchecked_downcast;
+pub mod island_abi_normalized;
 pub mod variant_scalar_as_ptr;
 pub mod raw_bitfield;
 pub mod raw_uart_writes;
@@ -1047,6 +1048,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // another type dropped (devmgr disabled a selected CLASS row as a device).
         // Rust-only (tools/vibeos-lint); baseline is EMPTY.
         Box::new(cpp_unchecked_downcast::CppUncheckedDowncast),
+        // A committed bindgen island with a callback slot normalize_island_abi.py would still
+        // rewrite: mshta/msconfig/label/acgenral/more/ping shipped 13,790 of them though the
+        // generator runs the step. This proves it ran. Baseline is EMPTY.
+        Box::new(island_abi_normalized::IslandAbiNormalized),
         // `V_UI4!(..) as *const c_void`: a scalar VARIANT accessor's VALUE handed over where the C
         // passed its address (shlwapi's CRegPropertyBag::Write, every DWORD write E_FAIL).
         // Rust-only (tools/vibeos-lint); baseline is EMPTY.
