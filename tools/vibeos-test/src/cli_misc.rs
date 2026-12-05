@@ -461,3 +461,154 @@ fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
     );
     Ok(u8::from(any_diff))
 }
+
+const IMPLICIT: &str = "/sys/module/hv_utils/parameters/timesync_implicit";
+
+/// `host_clock.command_output`: a 20-second-bounded command, trimmed.
+fn command_output(argv: &[&str]) -> Result<Value> {
+    let cwd = std::env::current_dir()?;
+    let r = vibeos_build::cli_artifacts::command(&json!({"dir": null, "repo": cwd, "cwd": cwd,
+        "argv": argv, "env": null, "timeout": 20}))?;
+    if let Some(e) = r["launch_error"].as_str() {
+        return Err(Error::new(e.to_owned()));
+    }
+    if r["timed_out"] == true {
+        return Err(Error::new(format!("Command {argv:?} timed out after 20 seconds")));
+    }
+    Ok(json!({"argv": argv, "exit": r["returncode"],
+              "stdout": r["stdout"].as_str().unwrap_or("").trim(),
+              "stderr": r["stderr"].as_str().unwrap_or("").trim()}))
+}
+
+fn clock_environment() -> Result<Value> {
+    let implicit = Path::new(IMPLICIT);
+    Ok(json!({
+        "release": std::fs::read_to_string("/proc/sys/kernel/osrelease")?.trim(),
+        "hyperv_implicit": if implicit.exists() {
+            json!(std::fs::read_to_string(implicit)?.trim())
+        } else {
+            Value::Null
+        },
+        "timesyncd": command_output(&["systemctl", "show", "systemd-timesyncd",
+                                      "-p", "ActiveState", "-p", "UnitFileState"])?,
+        "ntp": command_output(&["timedatectl", "timesync-status"])?,
+    }))
+}
+
+/// Consecutive offset changes, dropping samples descheduled between the two clock reads
+/// (kept in the raw evidence): a scheduling pause is not a clock step.
+fn clock_steps(samples: &[Value]) -> Vec<Value> {
+    let valid: Vec<&Value> = samples
+        .iter()
+        .filter(|s| s["read_latency_ns"].as_i64().unwrap_or(i64::MAX) <= 2_000_000)
+        .collect();
+    valid
+        .windows(2)
+        .map(|w| {
+            let d = w[1]["offset_ns"].as_i64().unwrap_or(0) - w[0]["offset_ns"].as_i64().unwrap_or(0);
+            json!({"at_seconds": w[1]["elapsed_seconds"], "step_ms": d as f64 / 1_000_000.0})
+        })
+        .collect()
+}
+
+fn monotonic_ns() -> i64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime writes the timespec we own.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec * 1_000_000_000 + ts.tv_nsec
+}
+
+fn wall_ns() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as i64)
+}
+
+/// Sample wall vs monotonic for `seconds`, write every sample to `destination`, and return
+/// the summary (samples included, as Python's).
+fn clock_probe(seconds: f64, destination: &Path) -> Result<Value> {
+    let start = std::time::Instant::now();
+    let mut samples = Vec::new();
+    loop {
+        let before = monotonic_ns();
+        let wall = wall_ns();
+        let after = monotonic_ns();
+        let elapsed = start.elapsed().as_secs_f64();
+        let mid = (before + after).div_euclid(2);
+        samples.push(json!({"elapsed_seconds": elapsed, "wall_ns": wall, "monotonic_ns": mid,
+                            "offset_ns": wall - mid, "read_latency_ns": after - before}));
+        if elapsed >= seconds {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs_f64(0.1f64.min(seconds - elapsed)));
+    }
+    let changes = clock_steps(&samples);
+    let abs = |s: &Value| s["step_ms"].as_f64().unwrap_or(0.0).abs();
+    let max = changes.iter().map(abs).fold(None, |m: Option<f64>, v| Some(m.map_or(v, |m| m.max(v))));
+    let result = json!({
+        "duration_seconds": start.elapsed().as_secs_f64(),
+        "max_step_ms": max.map_or(json!(0), |m| json!(m)),
+        "steps_over_50ms": changes.iter().filter(|s| abs(s) > 50.0).cloned().collect::<Vec<_>>(),
+        "valid_pairs": changes.len(),
+        "samples": samples,
+    });
+    std::fs::write(destination, crate::cli_front::py_json_indent(&result) + "\n")?;
+    Ok(result)
+}
+
+fn without_samples(v: &Value) -> Value {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("samples");
+    }
+    v
+}
+
+/// `vibeos-cli host-clock [--seconds N] [--fix-wsl]`: measure wall-clock steps independently
+/// of what the time services report about themselves (host_clock.py).
+pub fn host_clock(repo: &Path, args: &Value) -> Result<u8> {
+    let mut run = Run::new("host-clock", "host")?;
+    let seconds = args["seconds"].as_i64().unwrap_or(65);
+    let dir = run.dir.clone();
+    let attempt = |run: &mut Run| -> Result<Stage> {
+        if !(1..=3600).contains(&seconds) {
+            return Err(Error::new("--seconds must be between 1 and 3600"));
+        }
+        let before = clock_environment()?;
+        run.extra["before"] = before.clone();
+        if args["fix_wsl"] == true {
+            let release = before["release"].as_str().unwrap_or("").to_lowercase();
+            if !release.contains("microsoft") || before["hyperv_implicit"] != "Y" {
+                return Err(Error::new("Refusing NTP change: active Hyper-V implicit sync is required"));
+            }
+            // Scope the repair to the documented conflict: never disable time sync on a
+            // native host, nor claim Windows NTP was fixed.
+            let result = command_output(&["sudo", "-n", "systemctl", "disable", "--now",
+                                          "systemd-timesyncd.service"])?;
+            run.extra["repair"] = result.clone();
+            if result["exit"] != 0 {
+                return Err(Error::new(format!("Could not disable competing WSL NTP: {}",
+                    result["stderr"].as_str().unwrap_or(""))));
+            }
+            println!("[host-clock] WSL NTP disabled; Hyper-V remains the time source. \
+                      Recording 10s of settling, then the requested observation.");
+            run.extra["settling"] = without_samples(&clock_probe(10.0, &dir.join("settling.json"))?);
+        }
+        println!("[host-clock] measuring wall vs monotonic for {seconds}s; evidence: {}", dir.display());
+        let measured = clock_probe(seconds as f64, &dir.join("samples.json"))?;
+        run.extra["measurement"] = without_samples(&measured);
+        run.extra["after"] = clock_environment()?;
+        let failed = measured["steps_over_50ms"].as_array().is_some_and(|a| !a.is_empty())
+            || measured["valid_pairs"].as_u64().unwrap_or(0) < 2;
+        Ok(Stage::new(
+            "clock",
+            if failed { "fail" } else { "ok" },
+            format!("largest wall-clock step {:.3}ms over {:.1}s",
+                    measured["max_step_ms"].as_f64().unwrap_or(0.0),
+                    measured["duration_seconds"].as_f64().unwrap_or(0.0)),
+        ))
+    };
+    let stage = attempt(&mut run).unwrap_or_else(|e| Stage::new("clock", "fail", e.message));
+    run.add(stage);
+    run.finalize(repo)
+}

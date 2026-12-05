@@ -1627,7 +1627,7 @@ fn pi(repo: &Path, env: &Environment, args: &Value, board: &str) -> Result<u8> {
 
 /// Python's `json.dumps(value, indent=2)`: serde's pretty layout, with non-ASCII escaped
 /// as `ensure_ascii` does.
-fn py_json_indent(value: &Value) -> String {
+pub(crate) fn py_json_indent(value: &Value) -> String {
     let mut out = String::new();
     for c in serde_json::to_string_pretty(value).unwrap_or_default().chars() {
         if c.is_ascii() {
@@ -1980,6 +1980,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "sym" => crate::cli_misc::sym(repo, args),
         "repro" => crate::cli_misc::repro(repo, args),
         "host-policy" => host_policy(repo, &env, &policy_dir, args),
+        "host-clock" => crate::cli_misc::host_clock(repo, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
