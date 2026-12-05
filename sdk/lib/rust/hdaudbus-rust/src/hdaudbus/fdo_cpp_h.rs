@@ -692,7 +692,7 @@ pub unsafe extern "system" fn HDA_FDOStartDevice(DeviceObject: PDEVICE_OBJECT, I
     while Index < (*Resources).List[0 as usize].PartialResourceList.Count
     {
         let Descriptor: PCM_PARTIAL_RESOURCE_DESCRIPTOR = core::ptr::addr_of_mut!(
-            (*Resources).List[0 as usize].PartialResourceList.PartialDescriptors[Index as usize]
+            (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*Resources).List[0 as usize].PartialResourceList.PartialDescriptors); core::ptr::addr_of_mut!((*flex)[0]) }.add(Index as usize))
         );
 
         if (*Descriptor).r#Type == CmResourceTypeMemory
