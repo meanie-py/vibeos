@@ -753,7 +753,7 @@ unsafe extern "C" fn codeview_add_type_enum_field_list(
                             + (1 + (*p_name).namelen as i32))
                             as isize,
                     );
-                    break;
+                    // C `break` leaves the switch; a Rust `break` here left the WHOLE loop (only the first enumerator was added).
                 }
                 LF_ENUMERATE_V3 => {
                     let mut value_0: i32 = 0;
@@ -772,7 +772,7 @@ unsafe extern "C" fn codeview_add_type_enum_field_list(
                                     .wrapping_add(strlen(name)),
                             ) as isize,
                     );
-                    break;
+                    // C `break` leaves the switch; a Rust `break` here left the WHOLE loop (only the first enumerator was added).
                 }
                 _ => {
                     FIXME!(

@@ -192,10 +192,11 @@ unsafe extern "C" fn get_filename(mut name: *const WCHAR, mut endptr: *const WCH
 }
 
 // module.c:82-116 `static BOOL is_wine_loader` is itself inside `#ifndef __REACTOS__`, dead in
-// this build, as is its only caller (module.c:129-132). It is kept compiled only behind the
-// `WINE_LOADER_BRANCH = false` guard below, so neither runs, exactly as in the C.
+// this build, as is its only caller (module.c:129-132): both are kept as `#[cfg(any())]`.
+#[cfg(any())]
 use crate::dbghelp::path::file_nameA;
 
+#[cfg(any())]
 unsafe extern "C" fn is_wine_loader(module: *const WCHAR) -> BOOL {
     static wineW: [WCHAR; 5] = ['w' as WCHAR, 'i' as WCHAR, 'n' as WCHAR, 'e' as WCHAR, 0];
     static suffixW: [WCHAR; 3] = ['6' as WCHAR, '4' as WCHAR, 0];
@@ -224,7 +225,6 @@ unsafe extern "C" fn is_wine_loader(module: *const WCHAR) -> BOOL {
 }
 
 unsafe extern "C" fn module_fill_module(in_: *const WCHAR, mut out: *mut WCHAR, size: size_t) {
-    const WINE_LOADER_BRANCH: bool = false;
     let mut ptr: *const WCHAR = core::ptr::null::<WCHAR>();
     let mut endptr: *const WCHAR = core::ptr::null::<WCHAR>();
     let mut len: size_t = 0;
@@ -246,9 +246,15 @@ unsafe extern "C" fn module_fill_module(in_: *const WCHAR, mut out: *mut WCHAR, 
         l != 0
     } {
         *out.add(len.wrapping_sub(l)) = '\0' as WCHAR;
-    } else if WINE_LOADER_BRANCH && is_wine_loader(out as *const WCHAR) != 0 {
-        lstrcpynW(out, &raw const S_WineLoaderW as *const WCHAR, size as c_int);
     } else {
+        // module.c's `#ifndef __REACTOS__` wine-loader arm: never compiled for ReactOS.
+        #[cfg(any())]
+        if is_wine_loader(out as *const WCHAR) != 0 {
+            lstrcpynW(out, &raw const S_WineLoaderW as *const WCHAR, size as c_int);
+            // (the C's else-chain: the .so arm below is skipped)
+            while { *out = towlower(*out); *out != 0 } { out = out.add(1); }
+            return;
+        }
         if len > 3
             && wcsicmp(
                 out.add(len.wrapping_sub(3)) as *const WCHAR,

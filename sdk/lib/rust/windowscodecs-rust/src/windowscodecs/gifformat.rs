@@ -2358,7 +2358,9 @@ unsafe extern "C" fn gif_compress(out_stream: *mut IStream, in_data: *const BYTE
         core::ptr::addr_of_mut!(out) as *mut core::ffi::c_void,
     );
 
-    if !lzw_output_clear_code(core::ptr::addr_of_mut!(state)) != 0 {
+    // C `if (!lzw_output_clear_code(&state))`: Rust's `!` on a c_int is BITWISE, nonzero for
+    // both 0 and 1, so every GIF encode returned E_FAIL.
+    if lzw_output_clear_code(core::ptr::addr_of_mut!(state)) == 0 {
         return E_FAIL;
     }
 

@@ -107,6 +107,10 @@ def emit(rec: list[tuple[int, int, str]], name: str) -> str:
         lines.append(
             f"    #[inline] pub unsafe fn {field}(this: *mut Self) -> *mut {ty} "
             f"{{ unsafe {{ (this as *mut u8).add({off}) as *mut {ty} }} }}"
+            # Each arch's types file is generated from THAT arch's layout, so the literal is
+            # right by construction (amd64 12/1244, i386 12/724); scan_magic_offsets would
+            # otherwise read it as a 64-bit fold.
+            " // nolint: magic-offset -- per-arch bindgen layout"
         )
     lines.append("}")
     return "\n".join(lines)

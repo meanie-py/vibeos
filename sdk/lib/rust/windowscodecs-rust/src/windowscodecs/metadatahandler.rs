@@ -1,10 +1,20 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
-extern "system" {
-    fn RtlUshortByteSwap(x: USHORT) -> USHORT;
-    fn RtlUlongByteSwap(x: ULONG) -> ULONG;
-    fn RtlUlonglongByteSwap(x: ULONGLONG) -> ULONGLONG;
+// rtlfuncs.h defines these as the _byteswap_* intrinsics, not imports: declared
+// extern "system" they linked as _RtlUlongByteSwap@4 on i386, where ntdll exports the
+// fastcall @RtlUlongByteSwap@4.
+#[inline(always)]
+fn RtlUshortByteSwap(x: USHORT) -> USHORT {
+    x.swap_bytes()
+}
+#[inline(always)]
+fn RtlUlongByteSwap(x: ULONG) -> ULONG {
+    x.swap_bytes()
+}
+#[inline(always)]
+fn RtlUlonglongByteSwap(x: ULONGLONG) -> ULONGLONG {
+    x.swap_bytes()
 }
 
 // ---- file-scope preamble (translated) ----

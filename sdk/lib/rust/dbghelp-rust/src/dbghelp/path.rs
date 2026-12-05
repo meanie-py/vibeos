@@ -27,7 +27,6 @@ pub struct module_find {
     pub matched: u32,
 }
 
-const REACTOS_BUILD: bool = true;
 
 unsafe extern "C" fn is_sepA(ch: i8) -> BOOL {
     return (ch as i32 == '/' as i32 || ch as i32 == '\\' as i32) as i32;
@@ -949,17 +948,19 @@ pub unsafe extern "C" fn path_find_symbol_file(pcs: *const process, module: *con
 pub unsafe extern "C" fn get_dos_file_name(filename: *const WCHAR) -> *mut WCHAR {
     let mut dos_path: *mut WCHAR;
     let mut len: usize;
-    if !REACTOS_BUILD && *filename == '/' as WCHAR {
+    // path.c's `#ifndef __REACTOS__` Unix-path arm: never compiled for ReactOS.
+    #[cfg(any())]
+    if *filename == '/' as WCHAR {
         let mut unix_path: *mut i8;
         len = WideCharToMultiByte(CP_UNIXCP, 0, filename, -1, core::ptr::null_mut(), 0, core::ptr::null_mut(), core::ptr::null_mut()) as usize;
         unix_path = heap_alloc(len * core::mem::size_of::<WCHAR>()) as *mut i8;
         WideCharToMultiByte(CP_UNIXCP, 0, filename, -1, unix_path, len as i32, core::ptr::null_mut(), core::ptr::null_mut());
         dos_path = wine_get_dos_file_name(unix_path);
         heap_free(unix_path as *mut core::ffi::c_void);
-    } else {
-        len = lstrlenW(filename as LPCWSTR) as usize;
-        dos_path = heap_alloc((len + 1) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
-        memcpy(dos_path as *mut core::ffi::c_void, filename as *const core::ffi::c_void, (len + 1) * core::mem::size_of::<WCHAR>());
+        return dos_path;
     }
+    len = lstrlenW(filename as LPCWSTR) as usize;
+    dos_path = heap_alloc((len + 1) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+    memcpy(dos_path as *mut core::ffi::c_void, filename as *const core::ffi::c_void, (len + 1) * core::mem::size_of::<WCHAR>());
     return dos_path;
 }

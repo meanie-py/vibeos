@@ -17929,47 +17929,47 @@ pub struct macho_module_info {
 // Read and write through these with ptr::read_unaligned / ptr::write_unaligned.
 impl _MINIDUMP_CALLBACK_INPUT {
     pub const ProcessId_OFFSET: usize = 0;
-    #[inline] pub unsafe fn ProcessId(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(0) as *mut ULONG } }
+    #[inline] pub unsafe fn ProcessId(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(0) as *mut ULONG } } // nolint: magic-offset -- per-arch bindgen layout
     pub const ProcessHandle_OFFSET: usize = 4;
-    #[inline] pub unsafe fn ProcessHandle(this: *mut Self) -> *mut HANDLE { unsafe { (this as *mut u8).add(4) as *mut HANDLE } }
+    #[inline] pub unsafe fn ProcessHandle(this: *mut Self) -> *mut HANDLE { unsafe { (this as *mut u8).add(4) as *mut HANDLE } } // nolint: magic-offset -- per-arch bindgen layout
     pub const CallbackType_OFFSET: usize = 12;
-    #[inline] pub unsafe fn CallbackType(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(12) as *mut ULONG } }
+    #[inline] pub unsafe fn CallbackType(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(12) as *mut ULONG } } // nolint: magic-offset -- per-arch bindgen layout
     pub const u_OFFSET: usize = 16;
-    #[inline] pub unsafe fn u(this: *mut Self) -> *mut _MINIDUMP_CALLBACK_INPUT__bindgen_ty_1 { unsafe { (this as *mut u8).add(16) as *mut _MINIDUMP_CALLBACK_INPUT__bindgen_ty_1 } }
+    #[inline] pub unsafe fn u(this: *mut Self) -> *mut _MINIDUMP_CALLBACK_INPUT__bindgen_ty_1 { unsafe { (this as *mut u8).add(16) as *mut _MINIDUMP_CALLBACK_INPUT__bindgen_ty_1 } } // nolint: magic-offset -- per-arch bindgen layout
 }
 // clang -fdump-record-layouts: _MINIDUMP_THREAD_CALLBACK is opaque here (packed + over-aligned member).
 // Read and write through these with ptr::read_unaligned / ptr::write_unaligned.
 impl _MINIDUMP_THREAD_CALLBACK {
     pub const ThreadId_OFFSET: usize = 0;
-    #[inline] pub unsafe fn ThreadId(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(0) as *mut ULONG } }
+    #[inline] pub unsafe fn ThreadId(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(0) as *mut ULONG } } // nolint: magic-offset -- per-arch bindgen layout
     pub const ThreadHandle_OFFSET: usize = 4;
-    #[inline] pub unsafe fn ThreadHandle(this: *mut Self) -> *mut HANDLE { unsafe { (this as *mut u8).add(4) as *mut HANDLE } }
+    #[inline] pub unsafe fn ThreadHandle(this: *mut Self) -> *mut HANDLE { unsafe { (this as *mut u8).add(4) as *mut HANDLE } } // nolint: magic-offset -- per-arch bindgen layout
     pub const Context_OFFSET: usize = 12;
-    #[inline] pub unsafe fn Context(this: *mut Self) -> *mut _CONTEXT { unsafe { (this as *mut u8).add(12) as *mut _CONTEXT } }
+    #[inline] pub unsafe fn Context(this: *mut Self) -> *mut _CONTEXT { unsafe { (this as *mut u8).add(12) as *mut _CONTEXT } } // nolint: magic-offset -- per-arch bindgen layout
     pub const SizeOfContext_OFFSET: usize = 1244;
-    #[inline] pub unsafe fn SizeOfContext(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(1244) as *mut ULONG } }
+    #[inline] pub unsafe fn SizeOfContext(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(1244) as *mut ULONG } } // nolint: magic-offset -- per-arch bindgen layout
     pub const StackBase_OFFSET: usize = 1248;
-    #[inline] pub unsafe fn StackBase(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1248) as *mut ULONG64 } }
+    #[inline] pub unsafe fn StackBase(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1248) as *mut ULONG64 } } // nolint: magic-offset -- per-arch bindgen layout
     pub const StackEnd_OFFSET: usize = 1256;
-    #[inline] pub unsafe fn StackEnd(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1256) as *mut ULONG64 } }
+    #[inline] pub unsafe fn StackEnd(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1256) as *mut ULONG64 } } // nolint: magic-offset -- per-arch bindgen layout
 }
 // clang -fdump-record-layouts: _MINIDUMP_THREAD_EX_CALLBACK is opaque here (packed + over-aligned member).
 // Read and write through these with ptr::read_unaligned / ptr::write_unaligned.
 impl _MINIDUMP_THREAD_EX_CALLBACK {
     pub const ThreadId_OFFSET: usize = 0;
-    #[inline] pub unsafe fn ThreadId(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(0) as *mut ULONG } }
+    #[inline] pub unsafe fn ThreadId(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(0) as *mut ULONG } } // nolint: magic-offset -- per-arch bindgen layout
     pub const ThreadHandle_OFFSET: usize = 4;
-    #[inline] pub unsafe fn ThreadHandle(this: *mut Self) -> *mut HANDLE { unsafe { (this as *mut u8).add(4) as *mut HANDLE } }
+    #[inline] pub unsafe fn ThreadHandle(this: *mut Self) -> *mut HANDLE { unsafe { (this as *mut u8).add(4) as *mut HANDLE } } // nolint: magic-offset -- per-arch bindgen layout
     pub const Context_OFFSET: usize = 12;
-    #[inline] pub unsafe fn Context(this: *mut Self) -> *mut _CONTEXT { unsafe { (this as *mut u8).add(12) as *mut _CONTEXT } }
+    #[inline] pub unsafe fn Context(this: *mut Self) -> *mut _CONTEXT { unsafe { (this as *mut u8).add(12) as *mut _CONTEXT } } // nolint: magic-offset -- per-arch bindgen layout
     pub const SizeOfContext_OFFSET: usize = 1244;
-    #[inline] pub unsafe fn SizeOfContext(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(1244) as *mut ULONG } }
+    #[inline] pub unsafe fn SizeOfContext(this: *mut Self) -> *mut ULONG { unsafe { (this as *mut u8).add(1244) as *mut ULONG } } // nolint: magic-offset -- per-arch bindgen layout
     pub const StackBase_OFFSET: usize = 1248;
-    #[inline] pub unsafe fn StackBase(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1248) as *mut ULONG64 } }
+    #[inline] pub unsafe fn StackBase(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1248) as *mut ULONG64 } } // nolint: magic-offset -- per-arch bindgen layout
     pub const StackEnd_OFFSET: usize = 1256;
-    #[inline] pub unsafe fn StackEnd(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1256) as *mut ULONG64 } }
+    #[inline] pub unsafe fn StackEnd(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1256) as *mut ULONG64 } } // nolint: magic-offset -- per-arch bindgen layout
     pub const BackingStoreBase_OFFSET: usize = 1264;
-    #[inline] pub unsafe fn BackingStoreBase(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1264) as *mut ULONG64 } }
+    #[inline] pub unsafe fn BackingStoreBase(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1264) as *mut ULONG64 } } // nolint: magic-offset -- per-arch bindgen layout
     pub const BackingStoreEnd_OFFSET: usize = 1272;
-    #[inline] pub unsafe fn BackingStoreEnd(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1272) as *mut ULONG64 } }
+    #[inline] pub unsafe fn BackingStoreEnd(this: *mut Self) -> *mut ULONG64 { unsafe { (this as *mut u8).add(1272) as *mut ULONG64 } } // nolint: magic-offset -- per-arch bindgen layout
 }

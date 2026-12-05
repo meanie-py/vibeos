@@ -2510,13 +2510,16 @@ pub unsafe extern "C" fn CreateComponentInfo(clsid: *const CLSID, ppIInfo: *mut 
 pub unsafe extern "C" fn ReleaseComponentInfos() {
     let mut info: *mut ComponentInfo = core::ptr::null_mut::<ComponentInfo>();
     let mut next_info: *mut ComponentInfo = core::ptr::null_mut::<ComponentInfo>();
+    // WINE_RB_FOR_EACH_ENTRY_DESTRUCTOR with offsetof(ComponentInfo, entry) folded to the
+    // 64-bit 32 at all three sites: wrong on i386. Wrapping, because the loop's sentinel is
+    // `NULL - offset` (RB_ENTRY_VALUE of a NULL entry), which `.offset()` makes UB.
     info = (rb_postorder_head(component_info_cache.root) as *mut i8)
-        .offset(-(32 as isize)) as *mut ComponentInfo;
+        .wrapping_sub(core::mem::offset_of!(ComponentInfo, entry)) as *mut ComponentInfo;
     while info
-        != (core::ptr::null_mut::<i8>()).offset(-(32 as isize)) as *mut ComponentInfo
+        != (core::ptr::null_mut::<i8>()).wrapping_sub(core::mem::offset_of!(ComponentInfo, entry)) as *mut ComponentInfo
         && {
             next_info = (rb_postorder_next(core::ptr::addr_of_mut!((*info).entry)) as *mut i8)
-                .offset(-(32 as isize)) as *mut ComponentInfo;
+                .wrapping_sub(core::mem::offset_of!(ComponentInfo, entry)) as *mut ComponentInfo;
             !next_info.is_null() || 1 as i32 != 0
         }
     {

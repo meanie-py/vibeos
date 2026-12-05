@@ -306,7 +306,9 @@ pub const SymTagTypedef: SymTagEnum = SymTagEnum_SymTagTypedef; // island enum /
 pub const SymTagUDT: SymTagEnum = SymTagEnum_SymTagUDT; // island enum // gen:e378e0e50e4a
 pub const SymVirtual: SYM_TYPE = SYM_TYPE_SymVirtual; // island enum // gen:fefbbad633de
 pub const SystemInfoStream: _MINIDUMP_STREAM_TYPE = _MINIDUMP_STREAM_TYPE_SystemInfoStream; // island enum // gen:e37617168d21
-pub const THREAD_ALL_ACCESS: u32 = 2097151; // win32k-sys/src/bindgen_amd64.rs // gen:5e42dfd42c2d
+// dbghelp builds at _WIN32_WINNT 0x502 (pre-Vista NTDDI), where winnt_old.h's THREAD_ALL_ACCESS
+// is ...|0x3FF; the 0x1FFFFF copied from win32k-sys's island is the Vista value.
+pub const THREAD_ALL_ACCESS: u32 = 0x1F03FF; // winnt_old.h, NTDDI < VISTA
 pub const TI_FINDCHILDREN: _IMAGEHLP_SYMBOL_TYPE_INFO = _IMAGEHLP_SYMBOL_TYPE_INFO_TI_FINDCHILDREN; // island enum // gen:8c3c0b787b4b
 pub const TI_GET_ADDRESS: _IMAGEHLP_SYMBOL_TYPE_INFO = _IMAGEHLP_SYMBOL_TYPE_INFO_TI_GET_ADDRESS; // island enum // gen:3193237e8723
 pub const TI_GET_ADDRESSOFFSET: _IMAGEHLP_SYMBOL_TYPE_INFO = _IMAGEHLP_SYMBOL_TYPE_INFO_TI_GET_ADDRESSOFFSET; // island enum // gen:5f55fa821d1b
@@ -543,6 +545,20 @@ pub const DW_EH_PE_data2: i32 = 2; // clang, dwarf.c
 pub const DW_EH_PE_data4: i32 = 3; // clang, dwarf.c
 pub const DW_EH_PE_data8: i32 = 4; // clang, dwarf.c
 pub const DW_EH_PE_indirect: i32 = 0x80; // clang, dwarf.c
+// msvcrt exports getenv cdecl: in the "system" block it linked as _getenv@4 on i386.
+extern "C" {
+    pub fn getenv(name: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char; // module.c:93 (C stdlib)
+}
+// dwarf.h's DW_EH_PE_* application bits. pcrel is a `match` PATTERN in
+// dwarf2_parse_augmentation_ptr; while it was undefined here, the arm was a catch-all binding
+// that treated every non-abs encoding as PC-relative and made the FIXME arm dead
+// (verify_match_consts HIGH).
+pub const DW_EH_PE_signed: i32 = 0x08; // dwarf.h
+pub const DW_EH_PE_pcrel: i32 = 0x10; // dwarf.h
+pub const DW_EH_PE_textrel: i32 = 0x20; // dwarf.h
+pub const DW_EH_PE_datarel: i32 = 0x30; // dwarf.h
+pub const DW_EH_PE_funcrel: i32 = 0x40; // dwarf.h
+pub const DW_EH_PE_aligned: i32 = 0x50; // dwarf.h
 pub const DW_EH_PE_leb128: i32 = 1; // clang, dwarf.c
 pub const DW_EH_PE_native: i32 = 0; // clang, dwarf.c
 pub const DW_EH_PE_omit: i32 = 0xFF; // clang, dwarf.c
@@ -653,7 +669,6 @@ extern "system" {
     ) -> ::core::ffi::c_int; // dbghelp.c
     pub fn lstrcpyW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // dbghelp.c
     pub fn lstrcatW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // module.c:215 (kernel32)
-    pub fn getenv(name: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char; // module.c:93 (C stdlib)
     pub fn lstrcpynA(_: LPSTR, _: LPCSTR, _: ::core::ffi::c_int) -> LPSTR; // symbol.c
     pub fn lstrcpynW(_: LPWSTR, _: LPCWSTR, _: ::core::ffi::c_int) -> LPWSTR; // dbghelp.c
     pub fn lstrlenW(_: LPCWSTR) -> ::core::ffi::c_int; // dbghelp.c

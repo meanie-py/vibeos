@@ -596,7 +596,7 @@ static mut HatchBrushes: [[::core::ffi::c_uchar; 9]; 53] = [
 // No file-scope declarations to emit from this preamble.
 // `COBJMACROS` is a bare flag with no value, `WINE_DEFAULT_DEBUG_CHANNEL(gdiplus)` is a function-like macro invocation, `erf` is a function definition, and the HatchBrushes data is supplied by c2rust file-scope data.
 
-const __WINE_DBCL_TRACE: core::ffi::c_int = 4;
+const __WINE_DBCL_TRACE: core::ffi::c_int = 3; // wine/debug.h (was 4: TRACE gated on a bit no channel sets)
 #[no_mangle]
 pub unsafe extern "C" fn erf(mut x: f64) -> f64 {
     let a1: f32 = 0.254829592f32;
