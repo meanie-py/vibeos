@@ -2876,6 +2876,21 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     return cml[: m.start()] + f"{first}{body})" + cml[m.end() :]
 
 
+def _cxx_lane_tus(state: dict) -> list[str]:
+    """C++ TUs of a C port (no `port cppapp`) that have no Rust: the C++ lane's, and they stay
+    compiled through the flip. comdlg32's autocomp.cpp beside nine flipped .c TUs. A C TU
+    without Rust is never in this list -- it still stops the flip."""
+    if state.get("cppapp"):
+        return []
+    return [
+        tu
+        for tu in state.get("tus", [])
+        if tu.lower().endswith((".cpp", ".cc", ".cxx"))
+        and not _flip_output(state, tu).is_file()
+        and not (_flip_output(state, tu).with_suffix("") / "mod.rs").is_file()
+    ]
+
+
 def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
     """Each translated TU's source line commented out naming its `.rs` (the C stays on disk),
     plus the stub TU (and the variadic trampolines) that keep the list non-empty. Shared by
@@ -2884,7 +2899,10 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
     module = REPO / state["module_dir"]
     lines = _explode_inline_sources(cml, list_target).split("\n")
     last = None
+    kept = set(_cxx_lane_tus(state))
     for tu in state["tus"]:
+        if tu in kept:
+            continue
         # `../marshalling.c` (spoolss): a TU shared upward is listed relative to the module,
         # which `relative_to` cannot express.
         rel = os.path.relpath(REPO / tu, module)
@@ -3275,10 +3293,14 @@ def stage_flip(stem: str) -> None:
     # arches. A file test, not a cargo run: this is the check that must not be skippable.
     # The SAME mapping flip_cmake writes into the comment: a cppapp TU's Rust is its
     # synthetic unit (`appdb.cpp` -> `appdb_cpp_h.rs`), which a `<stem>.rs` test never finds.
+    kept = _cxx_lane_tus(state)
+    if kept:
+        print(f"flip: stays C++ (the C++ lane's): {', '.join(Path(t).name for t in kept)}")
     missing = [
         Path(tu).name
         for tu in state.get("tus", [])
-        if not _flip_output(state, tu).is_file()
+        if tu not in kept
+        and not _flip_output(state, tu).is_file()
         and not (_flip_output(state, tu).with_suffix("") / "mod.rs").is_file()
     ]
     if missing:

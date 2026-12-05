@@ -59,3 +59,12 @@ def test_genuine_nesting_with_a_second_argument_is_left_alone():
     sealed = _sealed("wsprintfW")
     rust = "fn f() { wsprintfW(__RUSTCONV_CALL_0000__(x), y); }"
     _audit(rust, sealed)
+
+
+def test_a_c_nested_call_of_the_same_callee_passes():
+    """riched20's caret.c: `if (!para_next( para_next( c.para ) ))` -- two sealed calls, two
+    tokens. After substitution it reads `para_next(para_next(..))`, the corruption's shape,
+    so the check must be made on the sealed text, where only one side is a literal name."""
+    sealed = _sealed("para_next", "para_next")
+    rust = "fn f() { if __RUSTCONV_CALL_0000__(__RUSTCONV_CALL_0001__(c.para)).is_null() {} }"
+    assert "para_next(para_next(c.para))" in _audit(rust, sealed)

@@ -1,0 +1,30 @@
+# Wine's riched20 (rich edit) conformance suite, run by the apitest sweep runner.
+#
+# riched20's 19 C TUs are Rust (riched20-rust, 2026-12-05); smoke reaches almost none of its
+# RTF reader/writer, undo, wrap, table or ITextDocument/ITextServices code. Wine's own suite
+# (editor, richole, txtsrv) is the oracle. Before/after: payload `riched20winetestc` runs
+# this same list against the pre-flip C; diff the [APITEST:...] lines of the two runs. The
+# list is olewinetest's gen_suites.py pointed at riched20 (build.sh); see
+# olewinetest/payload.yaml for why children start on C:.
+name: riched20winetest
+description: Wine riched20 conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests riched20 && bash tools/payloads/riched20winetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/riched20winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/riched20winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/riched20winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/riched20/riched20_winetest.exe
+    dest: bin/riched20_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

@@ -1438,6 +1438,8 @@ members = [
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
     "usp10-rust",
+    "comdlg32-rust",
+    "riched20-rust",
     "devmgr-rust",
     "hdaudbus-rust",
 ]
