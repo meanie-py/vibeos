@@ -1187,6 +1187,9 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # `feature = "kernel"` in an rtl crate is the export surface, which ntdll also links, so a
     # `not(kernel)` user-mode path never shipped (rtl-sync's SRW wait). Kernel mode is `ntoskrnl`.
     specs.append(("scan_kernel_feature_mode", ["MISSING"], "stdout"))
+    # A cfg/feature its crate never declares is always false: windowscodecs' `#ifdef __REACTOS__`
+    # became `cfg!(__reactos__)` and ran the C's `#else` arm. rustc's unexpected_cfgs warned.
+    specs.append(("scan_undeclared_cfg", ["MISSING"], "stdout"))
     # An off debug macro written `($($t:tt)*) => {{}}` compiles none of its arguments, so they
     # rot (65 stale calls behind one shared TRACE). Off forms forward to DBG_TYPECHECK.
     specs.append(("scan_swallowing_debug_macro", ["MISSING"], "stdout"))

@@ -123,6 +123,7 @@ PORTED = frozenset(
         "scan_variant_outptr",
         "scan_inert_crate_allow",
         "scan_kernel_feature_mode",
+        "scan_undeclared_cfg",
         "scan_swallowing_debug_macro",
         "scan_byteptr_stride",
         "scan_calloc_elem_type",

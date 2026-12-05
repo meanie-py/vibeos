@@ -127,6 +127,7 @@ pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
+pub mod undeclared_cfg;
 pub mod mask_drift;
 pub mod override_self_dispatch;
 pub mod ptr_typedef_indirection;
@@ -208,6 +209,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(verify_conv_macros::VerifyConvMacros),
         Box::new(verify_translation_literals::VerifyTranslationLiterals),
         Box::new(cfg_vs_c::CfgVsC),
+        Box::new(undeclared_cfg::UndeclaredCfg),
         Box::new(call_literal_vs_c::CallLiteralVsC),
         Box::new(override_self_dispatch::OverrideSelfDispatch),
         Box::new(mask_drift::MaskDrift),
