@@ -46,7 +46,16 @@ _RUST_WORD = re.compile(r"(?i)(?:^|[_${}-])rust(?:[_${}-]|$)")
 _FLIPPED = re.compile(r"^\s*#\s*(\S+\.(?:c|cc|cpp|cxx|S|s))\s+(?:#|—)\s*replaced by Rust\b")
 _CONTROL = ("if", "elseif", "else", "endif")
 # Commands that only ship, package or precompile; an oracle needs none of them.
-_SKIP = {"add_cd_file", "add_rostests_file", "add_pch", "add_registry_inf", "set_cpp"}
+_SKIP = {
+    "add_cd_file",
+    "add_rostests_file",
+    "add_pch",
+    "add_registry_inf",
+    # The module already converts and ships its .inf; a second utf16le_convert of the same
+    # output is a duplicate custom rule (hdaudbus_c).
+    "add_driver_inf",
+    "set_cpp",
+}
 
 
 class OracleError(RuntimeError):

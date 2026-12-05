@@ -54,6 +54,18 @@ fn command(
 fn success(v: &Value) -> bool {
     v["returncode"].as_i64() == Some(0) && !v["timed_out"].as_bool().unwrap_or(false)
 }
+/// The last lines a failed child printed, indented, for an error message.
+fn output_tail(v: &Value) -> String {
+    let text = format!(
+        "{}{}",
+        v["stdout"].as_str().unwrap_or(""),
+        v["stderr"].as_str().unwrap_or("")
+    );
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let tail = &lines[lines.len().saturating_sub(6)..];
+    tail.iter().map(|l| format!("\n  {l}")).collect()
+}
+
 fn arg_path(args: &Value, key: &str) -> Option<PathBuf> {
     args[key].as_str().map(PathBuf::from)
 }
@@ -121,15 +133,15 @@ pub fn run(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Value> {
         if ignore {
             gen.push("--ignore-quarantine".into());
         }
-        if !success(&command(
-            host,
-            root,
-            gen,
-            &env,
-            300,
-            "characterize:generate",
-        )?) {
-            return Err("apitest suite generation failed; characterization stopped".into());
+        let generated = command(host, root, gen, &env, 300, "characterize:generate")?;
+        if !success(&generated) {
+            // Carry the generator's own diagnosis (e.g. "fix: ./vibeos-cli build --arch
+            // amd64 --rostests"): without it the run said only "failed".
+            return Err(format!(
+                "apitest suite generation failed; characterization stopped{}",
+                output_tail(&generated)
+            )
+            .into());
         }
         let mut build_env = env.clone();
         build_env.insert("VIBEOS_PAYLOAD".into(), "apitest".into());
@@ -338,6 +350,13 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_failed_generator_names_its_fix() {
+        let v = json!({"returncode": 1, "stdout": "", "stderr":
+            "gen_suites: no apitest binaries under build-amd64/modules/rostests/apitests.\n  fix: ./vibeos-cli build --arch amd64 --rostests --keep-going\n"});
+        let tail = output_tail(&v);
+        assert!(tail.contains("fix: ./vibeos-cli build --arch amd64 --rostests"), "{tail}");
+    }
     struct Fixture {
         boots: Vec<(String, String)>,
         commands: Vec<Value>,

@@ -51,6 +51,7 @@ pub mod difftest;
 pub mod pc_sample;
 pub mod record_replay;
 pub mod replay_sample;
+pub mod router;
 pub mod rr_cli;
 pub mod rr_commands;
 
