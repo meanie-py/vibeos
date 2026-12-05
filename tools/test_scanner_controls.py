@@ -166,6 +166,28 @@ fn f(dst: *mut X, s: &[u8]) -> i32 {
     1
 }
 """
+# scan_copy_arg_order. Seeded from riched20 2026-12-05: COPY_STYLE_ITEM_MEMCPY is
+# `CopyMemory(fmt.member, mod->member, ..)`, dest first; the translation kept that order in
+# copy_nonoverlapping (source first) and copied the old face back over the request. The C
+# anchor is the REAL dll/win32/riched20/style.c. GOOD: the swapped (correct) call.
+_COPY_ORDER_BAD = """
+pub unsafe fn ME_ApplyStyle(fmt: CHARFORMAT2W, mod_0: *mut CHARFORMAT2W) {
+    core::ptr::copy_nonoverlapping(
+        &raw mut fmt.szFaceName as *mut WCHAR,
+        &raw mut (*mod_0).szFaceName as *mut WCHAR,
+        32,
+    );
+}
+"""
+_COPY_ORDER_GOOD = """
+pub unsafe fn ME_ApplyStyle(fmt: CHARFORMAT2W, mod_0: *mut CHARFORMAT2W) {
+    core::ptr::copy_nonoverlapping(
+        &raw const (*mod_0).szFaceName as *const WCHAR,
+        &raw mut fmt.szFaceName as *mut WCHAR,
+        32,
+    );
+}
+"""
 # scan_place_over_nullable. Seeded from riched20 2026-12-05: row_from_cursor returned
 # `addr_of_mut!((*item).member.row)` straight from ME_FindItemBack. On NULL that place is UB,
 # LLVM deleted the finder's NULL exit, and every i386 test process read address 0 in
@@ -3697,6 +3719,12 @@ CONTROLS: list[Control] = [
         script="tools/vibeos-lint/src/rules/duplicate_conditions.rs",
         bad={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_BAD},
         good={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_GOOD},
+    ),
+    Control(
+        name="scan_copy_arg_order",
+        script="tools/vibeos-lint/src/rules/copy_arg_order.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": _COPY_ORDER_BAD},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": _COPY_ORDER_GOOD},
     ),
     Control(
         name="scan_place_over_nullable",

@@ -128,6 +128,7 @@ PORTED = frozenset(
         "scan_undeclared_cfg",
         "scan_duplicate_conditions",
         "scan_place_over_nullable",
+        "scan_copy_arg_order",
         "scan_swallowing_debug_macro",
         "scan_byteptr_stride",
         "scan_calloc_elem_type",
