@@ -126,10 +126,12 @@ attempts below.
   big existing crates (explorer-rust; rshell has a cargo cell but no -rust crate). These need
   per-file translation into the existing crate, not `port scaffold`.
 
-- **getopt (flipped 2026-12-05, $0.011): owes a `rustconv difftest-contract` against the
-  genuine C, with mutants.** No shipped binary calls it (libtiff's only caller,
-  mkg3states.c, is not compiled), so smoke never executes it. Its contract is small and
-  pure: argv in; optind/optarg/optopt/opterr and the return codes out. Two of its seven
-  bodies were wrong as bought (a mis-expanded `IGNORE_FIRST ? 1 : 0`, an invented assert)
-  and were fixed by reading them against the C, which is the evidence for owing this.
+- **getopt (flipped 2026-12-05, $0.011): graded, PASS.** No shipped binary calls it
+  (libtiff's only caller, mkg3states.c, is not compiled), so smoke never runs it, and two of
+  its seven bodies were wrong as bought. `tools/rustconv/data/difftest/getopt.json` runs the
+  genuine getopt.c against getopt-rust through ONE shared C driver in getopt_env.c
+  (17 argv tables x 6 optstrings; getopt and getopt_long; opterr and POSIXLY_CORRECT on/off):
+  1,408 cases, 0 mismatches, 7/7 mutants detected. The mutant for the hand-fixed
+  `IGNORE_FIRST` offset survived until `-+`/`-a-` cases were added. Not graded: the
+  Windows-ABI varargs glue (rust_varargs_shim.c -> warnx_v), which a SysV host cannot run.
 Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed items above).

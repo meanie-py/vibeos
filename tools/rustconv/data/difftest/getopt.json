@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "scope": "stateless-host",
+  "memory": "guard-pages",
+  "seed": 120526,
+  "random_cases": 256,
+  "validity": "Genuine sdk/lib/crt/misc/getopt.c (NetBSD getopt/getopt_long, REPLACE_GETOPT) against the shipping getopt-rust getopt.rs through getopt_env.c's driver getopt_drive, ONE C function linked into both executables whose getopt/getopt_long calls bind to the C or the Rust implementation; the contract format cannot pass argv. Each call builds a fresh argv from 17 fixed tables crossed with 6 optstrings (plain, '+', '-', ':', '::' optional argument, '+:'), resets state the way the source supports (optind = 1, optreset = 1), and calls getopt or getopt_long (four long options incl. an optional-argument flag option and an ambiguous prefix) up to 10 times, stopping at -1. Observed: the last return, optind, optopt, optarg's argv string and offset, *longindex, call count; the probe adds the permuted argv order, the long-option flag cell and the text of every warning. POSIXLY_CORRECT is driven through getenv. The Rust side's warning is intercepted at its external `warnx`, so the shipped Windows-ABI varargs glue (rust_varargs_shim.c -> warnx_v) is NOT graded: a SysV va_list is not a char *.",
+  "c_source": "../../../../sdk/lib/crt/misc/getopt.c",
+  "c_host_profile": "reactos-amd64",
+  "c_env": [
+    "getopt_env.c"
+  ],
+  "c_env_probe": {
+    "reset": "getopt_probe_reset",
+    "read": "getopt_probe_read"
+  },
+  "c_prelude": "getopt_env.h",
+  "rust_source": "../../../../sdk/lib/rust/getopt-rust/src/getopt/getopt.rs",
+  "rust_support": {
+    "prelude": "getopt_prelude.rs"
+  },
+  "functions": [
+    {
+      "c": "getopt_drive",
+      "rust": "prelude::getopt_drive",
+      "return": "u64",
+      "args": [
+        {
+          "name": "case_id",
+          "type": "u32",
+          "values": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            17,
+            23,
+            30,
+            41,
+            47,
+            60,
+            62,
+            66,
+            71,
+            80,
+            85,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101
+          ],
+          "random_range": [
+            0,
+            101
+          ]
+        },
+        {
+          "name": "step",
+          "type": "u32",
+          "values": [
+            0,
+            1,
+            2,
+            3,
+            5,
+            9
+          ]
+        },
+        {
+          "name": "mode",
+          "type": "u32",
+          "values": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    }
+  ],
+  "mutants": [
+    {
+      "name": "badarg_colon_to_question",
+      "find": "            b':' as ::core::ffi::c_int\n        } else {",
+      "replace": "            b'?' as ::core::ffi::c_int\n        } else {"
+    },
+    {
+      "name": "ignore_first_offset_dropped",
+      "find": "(if IGNORE_FIRST!(options) { 1 } else { 0 }) as isize,",
+      "replace": "0 as isize,"
+    },
+    {
+      "name": "permute_wrong_direction",
+      "find": "                pos -= nnonopts;",
+      "replace": "                pos -= nopts;"
+    },
+    {
+      "name": "exact_long_match_ignored",
+      "find": "            {\n                match_0 = i;\n                break;\n            }",
+      "replace": "            {\n                match_0 = i;\n            }"
+    },
+    {
+      "name": "optional_arg_skips_next",
+      "find": "        } else if *oli.offset(1 as isize) != ':' as i8 {",
+      "replace": "        } else if *oli.offset(1 as isize) != '!' as i8 {"
+    },
+    {
+      "name": "no_optind_after_last_char",
+      "find": "    if *oli != ':' as i8 {\n        if *place == 0 {\n            optind += 1;",
+      "replace": "    if *oli != ':' as i8 {\n        if *place == 0 {\n            optind += 0;"
+    },
+    {
+      "name": "warning_text_changed",
+      "find": "*b\"unknown option -- %c\\0\"",
+      "replace": "*b\"unknown OPTION -- %c\\0\""
+    }
+  ]
+}
