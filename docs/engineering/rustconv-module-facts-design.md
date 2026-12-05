@@ -1,0 +1,140 @@
+# rustconv redesign step 1: one owner for a module's build facts
+
+Status: design, 2026-12-05. Evidence: `active-lanes/rustconv-fix-root-causes.md` (at least 66 of
+176 rustconv defects since 2026-11-01 are one fact computed in two places that disagreed; the
+largest group, 14 commits, is a module's sources, target and flip state).
+
+## The problem, measured
+
+About 30 functions in `tools/rustconv/rustconv/` each re-derive some of these facts about a C
+module, from different inputs:
+
+| fact | re-derivers | inputs that disagree |
+|---|---|---|
+| (a) source list | 7 | regex CMake parse (`profile_derive`), compile-db `-o` paths, a tree-wide link closure (`c_defs`), flip comments or git history (`c_oracle`), `rglob` |
+| (b) target and directory | 4 | `TARGETS` table, a directory search, path substrings (`detect_target`), an ownership walk (`derive_source`) |
+| (c) flipped or not | 8+ | `"# replaced by Rust ("` substring (`port.derive`), `_FLIPPED` (accepts the em-dash spelling `assembler` writes), "any uncommented line ends in the basename" (`hybrid_closure`), on-disk minus compiled (`body_audit`), has a db entry (`macro_authority`), the census file, `cohab-registry.json` |
+| (d) output / -sys crate | 6 / 5 | `<stem>-rust`, the `TARGETS` table, CMake + `build.rs` (`export_audit`), "directory exists" (`resolve_sys_crate`), Cargo.toml deps (`_derive_sys_substrate`), hard-coded by mode in 4 places |
+| (e) per-TU flags | 9 | three different CMake-text `-D` regexes, two compile-db fallback chains of different lengths, a hard-coded NTDDI table that disagrees with `version_macros` for 0x502 |
+| unicode | 4 | `set_module_type`, nearest-ancestor `set_module_type` or `build.rs`, the amd64 db on every TU, per-TU argv |
+
+Confirmed live disagreements:
+
+- `port derive` picks the -sys crate by directory existence. The `translate` it then runs picks it
+  from Cargo.toml, because `_target_args` passes `--output-crate` but no `--sys-crate`.
+- `__main__._module_pinned_macros` filters on `name != args.target`. Under `port`, `args.target`
+  is `stem:dir`, which no CMake target name equals, so the CMake-text half never runs (inferred
+  from the code, not observed).
+- No Python reader refuses a stale configure. The native `cells/mod.rs::compile_db` does
+  (`vibeos_build::ninja::require_configured`).
+
+## The acceptance case: `stage_flip`, four lanes, one day
+
+Each lane encoded its own definition of "flip state", and each was right about the case in
+front of it:
+
+1. `79b4694d2e2` (wined3d): the CMake links the target through `add_cargo_module`, so it is a
+   converted cell; refuse the flip.
+2. `34ceae78c45` (usp10): a cell whose `<t>_shims` still compiles a translated TU on a live line
+   still has flip work; the refusal must not fire.
+3. `26d04a04238` + `fd4cb6b1bc9` (quartz): the CMake half flipped but `build.rs` links no body
+   crate, so it is an INTERRUPTED flip and must be resumable.
+4. `87f34baec52` (wbemprox): a shims list ending in a generated source
+   (`${CMAKE_CURRENT_BINARY_DIR}/…`) is not empty. This was a second shims parser, and it
+   disagreed with (3)'s.
+
+The merge (`21ca5f0db86`, batch 276) keeps all four beliefs, but there are still three facts
+computed separately, and no single place says "this target's flip state is X". The hole the
+integrator found comes from exactly that: a re-port under ANOTHER crate name reads as
+interrupted, because (1) and (3) share no notion of "which crate is this cell's body".
+
+## Design
+
+One native command answers every question in the table above. Python only queries it.
+
+```
+tools/codegen module-facts --target <cmake target> [--arch a] [--json]
+tools/codegen module-facts --tu <path.c>               # who owns this TU
+```
+
+It lives in `tools/vibeos-codegen`, next to what already owns the hard parts natively:
+
+- the CMake statement parser with `if()` branches and arch gates (`cells/graph.rs`);
+- the cell writer, which knows `c_shims`, generated sources and `BODY_CRATE` (`cells/rewrite.rs`);
+- the cohab registry (`cohab_registry.rs`);
+- the compile-db reader that refuses a stale configure (`cells/mod.rs::compile_db`).
+
+The command is a read-only query, so this is a library function plus a CLI, and the
+generator/lint split is unaffected.
+
+### The answer
+
+```json
+{
+  "target": "quartz", "dir": "dll/directx/wine/quartz", "kind": "user-dll",
+  "unicode": false,
+  "sources": {"live": [...], "translated_kept": [...], "generated": [...]},
+  "flip": {"state": "cell", "body_crate": "quartz-rust",
+           "cmake_cargo": true, "build_rs_body": "quartz-rust",
+           "live_translated_tus": []},
+  "crates": {"output": "quartz-rust", "sys": "ntdll-sys", "sys_from": "Cargo.toml"},
+  "tus": {"dll/directx/wine/quartz/filter.c": {"argv_from": "compile_commands.json", "defines": {...}}},
+  "configure": {"arch": "amd64", "fresh": true}
+}
+```
+
+### Flip state is one enum, computed from all three inputs together
+
+| `state` | CMake says cargo | `build.rs` links a body | live translated TU in shims | meaning |
+|---|---|---|---|---|
+| `c` | no | n/a | n/a | not started |
+| `partial` | no | n/a | some TUs commented "replaced by Rust" | per-TU cohab |
+| `cell` | yes | yes, the requested crate | none | done: refuse a re-flip (case 1) |
+| `cell_live_tus` | yes | yes | yes | flip work remains (case 2) |
+| `interrupted` | yes | none | any | resumable (case 3) |
+| `reported_elsewhere` | yes | yes, a DIFFERENT crate | any | not interrupted: a re-port, so ask (the wined3d hole) |
+
+There is one shims-list parser, the native cell writer's. That writer generates the shims list,
+so it is the one that already handles generated sources (case 4). Both comment spellings
+(`# x.c  # replaced by Rust (…)` and `# x.c — replaced by Rust (…)`) are recognised in one place.
+
+### The rules that make it an owner, not a ninth opinion
+
+- **Refuse, don't guess.** A fact the inputs cannot settle comes back as
+  `{"unknown": "<why>"}`: a stale configure, two candidate targets, a sys crate Cargo.toml
+  doesn't name. The caller fails loud. This follows `_derive_sys_substrate`, today's most
+  rigorous re-deriver, which proves the answer or refuses.
+- **Every fact names its input** (`sys_from`, `argv_from`), so a disagreement is checkable
+  against the source.
+- **Python callers are deleted, not wrapped.** Each migration step replaces a re-deriver with a
+  query and removes the re-deriver in the same change. A lint (`scan_module_fact_rederive`) then
+  bans the retired patterns: `"replaced by Rust ("` substring tests, `add_cargo_module(` regexes
+  and `-D` regexes over CMake text outside the oracle.
+
+## Migration order
+
+1. **Flip state (c) and body crate (d-output).** Port `stage_flip`'s decision, `port.derive`'s
+   flipped test, `hybrid_closure.is_live_in_cmake`, `body_audit.module_inputs`' flip half and
+   `c_oracle._FLIPPED`. Acceptance: fixture trees for cases 1-4 and the re-port-under-another-crate
+   case, each giving the enum value in the table, plus the current tree's `cohab-registry.json`
+   agreeing with it on every entry.
+2. **-sys crate (d-sys).** One answer, from Cargo.toml (the `_derive_sys_substrate` rule).
+   `_target_args` passes it explicitly, and the four hard-coded mode defaults go.
+3. **Per-TU flags (e) and unicode.** `macro_authority.compile_argv` becomes a thin query. The
+   fallback chain is one chain (own, then includer, then sibling, then kernel, then cargo-user),
+   and the stale-configure refusal applies everywhere. NTDDI is taken from the real compile
+   command, not a table.
+4. **Source list and target (a)(b).** `profile_derive.parse_cmakelists` and `derive_source`
+   become queries. `TARGETS` keeps only what CMake cannot say (kernel conventions), and
+   `detect_target`'s path-substring chain goes.
+
+Each step is its own tip, gated with the rustconv tests. Each also replays one already-paid
+module end to end (`port` on a flipped module, `--dry-run`, $0) to show the query gives the same
+answer the re-deriver gave everywhere they agreed, and a named, correct answer where they did not.
+
+## Not in this step
+
+- Type and constant ownership (12 commits) and body authority (10). These are the next two
+  owners, in that order.
+- Liveness of `#if` arms (10 commits). That needs a preprocessor-backed evaluator, a separate
+  design.
