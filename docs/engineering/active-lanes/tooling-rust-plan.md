@@ -599,7 +599,15 @@ reserved `vibeos-cli: exit=N` last line.
       - pi4/pi5: a real boot owed. The services and every refusal are IDENTICAL; it needs a
         build-arm64 to stage, and two 1h builds timed out under load 60-75.
       - rr: record/replay is arm64-only (x86 is refused for ATAPI), so it needs arm64 too.
-      - host-policy: the mutating flags change live fleet admission; preview IDENTICAL.
+    - host-policy, routed after a scratch run of every mutating flag through both doors
+      (VIBEOS_BUILD_POLICY_DIR + VIBEOS_HOSTLOCK_DIR at fresh dirs: preview, --pause,
+      --resume, --apply, --rollback). stdout and every written file were IDENTICAL, bar the
+      live drain-process list. The run found one divergence, now fixed: native `heal` wrote the
+      seeded policy in serde's sorted key order, Python in the example's. --apply/--rollback
+      refused in both doors on the live fleet's drains. That interlock reads the real
+      process table and was deliberately not bypassed. The success path writes the same
+      native trial op's output through `json.dumps(indent=2)` in Python and its port
+      `py_json_indent` in native, so the same bytes.
       - cargo-swap: RETIRED (control-plane's OK, 2026-12-05). Its boot-swap-smoke.sh swapped the
         cargo-built ntdll over the cmake one, but the build has linked ntdll through cargo
         (`Cargo-linking ntdll.dll [reactos-link]`) for a long time, so it swaps cargo for

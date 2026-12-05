@@ -60,6 +60,7 @@ pub const NATIVE: &[&str] = &[
     "sym",
     "debug",
     "build-bench",
+    "host-policy",
     // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
     "smoke",
     "boot",
@@ -109,13 +110,23 @@ fn heal(repo: &Path, policy_dir: &Path, hostlock_dir: &Path) {
     if !seed.is_object() || seed["version"].as_u64() != Some(capacity::VERSION as u64) {
         return;
     }
-    let Ok(mut text) = serde_json::to_string_pretty(&seed) else {
-        return;
-    };
-    text.push('\n');
+    let text = seed_text(&raw, &seed);
     if replace(policy_dir, &target, &text, "tmp").is_ok() {
         mirror(&text, policy_dir, hostlock_dir);
     }
+}
+
+/// The seed as Python's `json.dumps(json.loads(raw), indent=2)` writes it: the EXAMPLE's key
+/// order, not serde's sorted one, so a policy healed by either door is the same bytes.
+fn seed_text(raw: &str, seed: &Value) -> String {
+    let map = seed.as_object().cloned().unwrap_or_default();
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort_by_key(|k| raw.find(&format!("\"{k}\"")).unwrap_or(usize::MAX));
+    let body: Vec<String> = keys
+        .iter()
+        .map(|k| format!("  {}: {}", py_json_indent(&json!(k)), py_json_indent(&map[*k]).replace('\n', "\n  ")))
+        .collect();
+    format!("{{\n{}\n}}\n", body.join(",\n"))
 }
 
 /// Copy the active policy into the OLD /tmp location for lanes still on v1 tooling, which
@@ -2306,6 +2317,13 @@ mod tests {
     /// The wrapper's routing `case` and NATIVE must name the same commands: one routed
     /// but not native fails at run time, and one native but not routed silently stays on
     /// Python forever.
+    #[test]
+    fn a_healed_policy_keeps_the_example_key_order() {
+        let raw = "{\n  \"version\": 1,\n  \"leases\": 2,\n  \"cargo_jobs\": 1\n}\n";
+        let seed: Value = serde_json::from_str(raw).unwrap();
+        assert_eq!(seed_text(raw, &seed), raw);
+    }
+
     #[test]
     fn the_wrapper_routes_exactly_the_native_commands() {
         let wrapper =
