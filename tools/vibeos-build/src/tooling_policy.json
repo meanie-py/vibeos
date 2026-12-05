@@ -24,6 +24,7 @@
     "pytest:tools/test_gate_source_partitions.py",
     "pytest:tools/test_hostdisk.py",
     "pytest:tools/test_kernel_probe.py",
+    "pytest:tools/test_ksec_drbg.py",
     "pytest:tools/test_link_guard.py",
     "pytest:tools/test_link_pulls.py",
     "pytest:tools/test_lint_facts.py",
