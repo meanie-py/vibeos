@@ -41,7 +41,7 @@ pub unsafe fn WDF_QUERY_INTERFACE_CONFIG_INIT(
 #[inline]
 pub unsafe fn WDF_DEVICE_PROPERTY_DATA_INIT(
     PropertyData: PWDF_DEVICE_PROPERTY_DATA,
-    PropertyKey: *const crate::types::DEVPROPKEY,
+    PropertyKey: *const ntkrnl_sys::ddk::DEVPROPKEY,
 ) {
     core::ptr::write_bytes(PropertyData, 0, 1);
     (*PropertyData).Size = core::mem::size_of::<WDF_DEVICE_PROPERTY_DATA>() as _;

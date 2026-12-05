@@ -3007,6 +3007,36 @@ def _flag_ptr_cast_rule(
     return [edit], [], True
 
 
+def _bindgen_union_field_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0609 `no field X on type __BindgenUnionField<T>`: a C union member read through
+    bindgen's union EMULATION, which keeps the payload behind `.as_ref()`/`.as_mut()` --
+    the accessor every existing kmdf-sys consumer spells (cdrom: `Settings.Parallel
+    .as_mut().NumberOfPresentedRequests`). `as_mut` in a write position (`.. = v`, a
+    compound assignment, `addr_of_mut!`), `as_ref` otherwise, so a read through a
+    non-`mut` local stays legal."""
+    if (diagnostic.get("code") or {}).get("code") != "E0609":
+        return [], [], False
+    if "__BindgenUnionField<" not in str(diagnostic.get("message") or ""):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    dot = masked.rfind(b".", 0, start)
+    if dot < 0 or masked[dot + 1 : start].strip():
+        return [], [], False
+    rest = masked[end:]
+    tail = re.match(rb"(?:\s*\.\s*\w+)*\s*(?P<op>[-+*/%&|^]|<<|>>)?=(?!=)", rest)
+    line_head = masked[masked.rfind(b"\n", 0, start) + 1 : start]
+    write = tail is not None or b"addr_of_mut!" in line_head
+    acc = ".as_mut()" if write else ".as_ref()"
+    note = "rustc E0609: bindgen's union emulation keeps the member behind its accessor"
+    edit = _simple_edit(RULE_OBJECT_DEREF, file_name, data, dot, dot, acc, note, span, ctx)
+    return [edit], [], True
+
+
 def _heap_ptr_conversion_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -7041,6 +7071,7 @@ _RULE_TABLE: dict[
         _integer_handle_is_null_rule,
         _ptr_int_arith_rule,
         _flag_ptr_cast_rule,
+        _bindgen_union_field_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,

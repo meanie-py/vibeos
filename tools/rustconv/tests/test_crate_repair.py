@@ -4343,3 +4343,44 @@ def test_a_comparison_with_a_struct_size_is_done_in_the_fields_type():
         edits, _, _ = _comparison_rule(d, files.get, ctx)
         got += [e.replacement for e in edits]
     assert got == ["(core::mem::size_of::<T>()) as u32", "(SZ) as u32"]
+
+
+def test_a_bindgen_union_member_goes_through_its_accessor():
+    """ucx01000: `Params.Parameters.Others.Arg1` (read) and `Config.Settings.Parallel.N = v`."""
+    from rustconv.crate_repair import _bindgen_union_field_rule, _Ctx
+
+    ctx = _Ctx(target="amd64", width=64)
+    for src, field, want in (
+        (
+            b"    x = Params.Parameters.Others.Arg1;\n",
+            b"Arg1",
+            b"    x = Params.Parameters.Others.as_ref().Arg1;\n",
+        ),
+        (
+            b"    Config.Settings.Parallel.N = v;\n",
+            b"N",
+            b"    Config.Settings.Parallel.as_mut().N = v;\n",
+        ),
+        (
+            b"    if Config.Settings.Parallel.N == v {}\n",
+            b"N",
+            b"    if Config.Settings.Parallel.as_ref().N == v {}\n",
+        ),
+    ):
+        lo = src.index(field)
+        d = {
+            "code": {"code": "E0609"},
+            "message": "no field `X` on type `kmdf_sys::__BindgenUnionField<T>`",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + len(field),
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+        (e,), _, _ = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
+        assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want

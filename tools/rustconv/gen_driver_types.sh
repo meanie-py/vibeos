@@ -57,6 +57,11 @@ LANG_ARGS=()
 # separate, per-crate change. It runs as a post-pass here rather than by hand — it was
 # a remembered step, which is how rasadhlp's islands silently came out unconverted.
 REAL_UNIONS=0
+# DERIVE_COPY: only the derive half of REAL_UNIONS -- `#[derive(Copy, Clone)]` on every
+# struct, union emulation kept. bindgen derived Copy for almost nothing in kmdf-sys, so
+# every island embedding a WDF value struct by value failed E0204/Clone (ucx01000); cdrom's
+# accessor calls keep working because `__BindgenUnionField<T>` is itself Copy.
+DERIVE_COPY=0
 ISLAND_STL=0  # C++ module includes <string>/<vector>/<map>: parse against data/island_stl
 # SYS_CRATES: extra sibling -sys crates whose bindgen types must ALSO be blocklisted
 # (kept a single identity) and re-exported. Format: "crate_name:src_subdir". Only ACPI
@@ -392,6 +397,7 @@ case "$DRIVER" in
     # Not the <driver>-rust default: the comment above always said kmdf-sys/src, but nothing
     # set it, so a regeneration wrote a stray kmdf-rust/ crate and left kmdf-sys stale.
     OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/kmdf-sys/src}"
+    DERIVE_COPY=1
     ;;
   fastfat)
     # fastfat.sys — the FAT filesystem (drivers/filesystems/fastfat, MS-architecture,
@@ -11492,6 +11498,8 @@ PYEOF
     # See REAL_UNIONS at the top. The tool hard-fails if the rewrite would lose a
     # declaration or unbalance braces, so a silent truncation cannot ship.
     python3 "${SCRIPT_DIR}/bindgen_unions_to_real.py" "$FINAL" >/dev/null
+  elif [ "${DERIVE_COPY:-0}" = 1 ]; then
+    python3 "${SCRIPT_DIR}/bindgen_unions_to_real.py" --derive-only "$FINAL" >/dev/null
   fi
   # ntoskrnl/hal DATA exports (`extern __declspec(dllimport) ULONG InitSafeBootMode;`) come out
   # as plain statics, an undefined symbol at a driver's link. Give them raw-dylib, which is the
