@@ -89,12 +89,17 @@ fn run() -> Result<(), String> {
             // The integrator's content check over a git range; JSON on stdout.
             "--diff-check" => {
                 let range = args.next().ok_or("--diff-check requires a git range")?;
-                println!("{}", vibeos_lint::diff_check::check(&root, &range)?);
+                let tree = match args.next().as_deref() {
+                    Some("--patch-tree") => Some(args.next().ok_or("--patch-tree requires a tree")?),
+                    Some(other) => return Err(format!("--diff-check: unexpected {other}")),
+                    None => None,
+                };
+                println!("{}", vibeos_lint::diff_check::check(&root, &range, tree.as_deref())?);
                 return Ok(());
             }
             "--help" | "-h" => {
                 println!("vibeos-lint [--root REPO] [--path SOURCE] (--rules a,b | --all-ported | --list-rules)");
-                println!("vibeos-lint --root REPO --diff-check RANGE   (the integrator's content check, JSON)");
+                println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
                 println!("vibeos-lint --root REPO --binary-rules a,b --arch ARCH [--build-dir PATH] [--path INPUT]");
                 println!("vibeos-lint --list-binary-rules");
                 return Ok(());

@@ -2686,6 +2686,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dns-wire"
+version = "0.1.0"
+
+[[package]]
+name = "dns-wire-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dns-wire",
+]
+
+[[package]]
 name = "dnsapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2697,6 +2709,7 @@ dependencies = [
 name = "dnsapi-rust"
 version = "0.1.0"
 dependencies = [
+ "dns-wire",
  "ntdll-sys",
  "panic-common",
 ]

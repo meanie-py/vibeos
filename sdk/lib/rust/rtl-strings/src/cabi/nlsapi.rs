@@ -118,3 +118,75 @@ pub unsafe fn RtlpDidUnicodeToOemWork(
     };
     crate::core_rs::nls::did_oem_work(uni, oem) as u8
 }
+
+// ── String sizes (the `Rtl*Size` macros of ndk/rtlfuncs.h) ────────────────────────────
+//
+// unicode.c sizes every converted string with a macro that is `Length+1` or `Length/2`
+// on a single-byte code page and a table walk on a DBCS one (932/936/949/950). These
+// return the macro's value, terminator included. Only the kernel/ntdll build loads DBCS
+// tables; the loaders (nlsboot) and the host model are single-byte by construction.
+//
+// Divergence from the C: ReactOS's `RtlxOemStringToUnicodeSize` and
+// `RtlxUnicodeStringToOemSize` walk the ANSI tables (`RtlMultiByteToUnicodeSize`,
+// `RtlUnicodeToMultiByteSize`), which is only right when ANSI and OEM are the same code
+// page. These walk the OEM tables, which is what the names promise.
+
+/// Bytes of the OEM form of `s`, plus the NUL (`RtlUnicodeStringToOemSize`).
+pub unsafe fn unicode_to_oem_size(s: *const super::UNICODE_STRING) -> u32 {
+    #[cfg(feature = "kernel")] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    return super::nls_tables::unicode_to_oem_size((*s).Buffer, (*s).Length as u32) + 1;
+    #[cfg(not(feature = "kernel"))] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    return ((*s).Length as u32 + 2) / 2;
+}
+
+/// Bytes of the ANSI form of `s`, plus the NUL (`RtlUnicodeStringToAnsiSize`).
+pub unsafe fn unicode_to_ansi_size(s: *const super::UNICODE_STRING) -> u32 {
+    #[cfg(feature = "kernel")] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    {
+        let mut n = 0u32;
+        super::nls_tables::RtlUnicodeToMultiByteSize(&mut n, (*s).Buffer, (*s).Length as u32);
+        return n + 1;
+    }
+    #[cfg(not(feature = "kernel"))] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    return ((*s).Length as u32 + 2) / 2;
+}
+
+/// Bytes of the UTF-16 form of OEM `s`, plus the NUL (`RtlOemStringToUnicodeSize`).
+pub unsafe fn oem_to_unicode_size(s: *const super::STRING) -> u32 {
+    #[cfg(feature = "kernel")] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    return super::nls_tables::oem_to_unicode_size((*s).Buffer, (*s).Length as u32) + 2;
+    #[cfg(not(feature = "kernel"))] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    return ((*s).Length as u32 + 1) * 2;
+}
+
+/// Bytes of the UTF-16 form of ANSI `s`, plus the NUL (`RtlAnsiStringToUnicodeSize`).
+pub unsafe fn ansi_to_unicode_size(s: *const super::STRING) -> u32 {
+    #[cfg(feature = "kernel")] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    {
+        let mut n = 0u32;
+        super::nls_tables::RtlMultiByteToUnicodeSize(&mut n, (*s).Buffer, (*s).Length as u32);
+        return n + 2;
+    }
+    #[cfg(not(feature = "kernel"))] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    return ((*s).Length as u32 + 1) * 2;
+}
+
+/// Whether OEM byte `b` opens a two-byte character on the loaded OEM code page.
+pub unsafe fn is_oem_lead_byte(b: u8) -> bool {
+    #[cfg(feature = "kernel")] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    if NlsMbOemCodePageTag != 0 {
+        return b >= 0x80 && *NlsOemLeadByteInfo.add(b as usize) != 0;
+    }
+    let _ = b;
+    false
+}
+
+/// Whether UTF-16 `c` takes two bytes on the loaded OEM code page.
+pub unsafe fn is_oem_double_byte(c: u16) -> bool {
+    #[cfg(feature = "kernel")] // nolint: kernel-feature-mode (nls_tables: ntdll loads the same tables)
+    if NlsMbOemCodePageTag != 0 {
+        return c >= 0x80 && (*NlsUnicodeToMbOemTable.add(c as usize) >> 8) != 0;
+    }
+    let _ = c;
+    false
+}

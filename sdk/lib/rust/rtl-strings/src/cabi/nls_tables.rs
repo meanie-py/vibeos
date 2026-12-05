@@ -721,8 +721,34 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeToMultiByteN(
             mb_string = mb_string.add(1);
             unicode_string = unicode_string.add(1);
         }
+    } else {
+        // The C leaves this branch as ASSERT(FALSE), a release no-op that reports nothing
+        // written, so every upcased ANSI string came back empty on a DBCS ANSI code page.
+        // Same shape as RtlUpcaseUnicodeToOemN's multibyte branch, over the ANSI table.
+        let mut i = mb_size;
+        let mut size = unicode_size / 2;
+        while i != 0 && size != 0 {
+            let wide_char = RtlpUpcaseUnicodeChar(*unicode_string);
+            unicode_string = unicode_string.add(1);
+            let mb_char = if wide_char < 0x80 { wide_char } else { *NlsUnicodeToMbAnsiTable.add(wide_char as usize) };
+            if hibyte(mb_char) == 0 {
+                *mb_string = lobyte(mb_char);
+                mb_string = mb_string.add(1);
+            } else if i >= 2 {
+                *mb_string = hibyte(mb_char);
+                *mb_string.add(1) = lobyte(mb_char);
+                mb_string = mb_string.add(2);
+                i -= 1;
+            } else {
+                break;
+            }
+            i -= 1;
+            size -= 1;
+        }
+        if !result_size.is_null() {
+            *result_size = mb_size - i;
+        }
     }
-    // else: the C's multi-byte branch is ASSERT(FALSE) -- a release no-op.
     STATUS_SUCCESS
 }
 
@@ -776,6 +802,48 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeToOemN(
         }
     }
     STATUS_SUCCESS
+}
+
+/// Bytes the OEM form of `unicode_size` bytes of UTF-16 takes: `RtlUnicodeToMultiByteSize`
+/// over the OEM tables. nls.c has no OEM twin, so unicode.c's `RtlxUnicodeStringToOemSize`
+/// walks the ANSI tables, which is right only when ANSI and OEM are the same code page.
+pub unsafe fn unicode_to_oem_size(mut unicode_string: *const u16, unicode_size: u32) -> u32 {
+    let mut unicode_length = unicode_size / 2;
+    if NlsMbOemCodePageTag == 0 {
+        return unicode_length;
+    }
+    let mut oem_length: u32 = 0;
+    while unicode_length != 0 {
+        unicode_length -= 1;
+        let wide_char = *unicode_string;
+        unicode_string = unicode_string.add(1);
+        if wide_char >= 0x80 && hibyte(*NlsUnicodeToMbOemTable.add(wide_char as usize)) != 0 {
+            oem_length += 2;
+        } else {
+            oem_length += 1;
+        }
+    }
+    oem_length
+}
+
+/// Bytes of UTF-16 that `oem_size` OEM bytes decode to: `RtlMultiByteToUnicodeSize` over
+/// the OEM lead-byte table (a lead byte at the very end counts alone, as there).
+pub unsafe fn oem_to_unicode_size(mut oem_string: *const u8, mut oem_size: u32) -> u32 {
+    if NlsMbOemCodePageTag == 0 {
+        return oem_size.wrapping_mul(2);
+    }
+    let mut length: u32 = 0;
+    while oem_size != 0 {
+        oem_size -= 1;
+        let ch = *oem_string;
+        oem_string = oem_string.add(1);
+        if ch >= 0x80 && *NlsOemLeadByteInfo.add(ch as usize) != 0 && oem_size != 0 {
+            oem_size -= 1;
+            oem_string = oem_string.add(1);
+        }
+        length += 1;
+    }
+    length * 2
 }
 
 /// `CHAR RtlUpperChar(CHAR)`. CHAR is signed, so every byte >= 0x80 takes the `<= 'z'`
