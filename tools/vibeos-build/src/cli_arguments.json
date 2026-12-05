@@ -1823,7 +1823,7 @@
                 },
                 "run": {
                   "prog": "vibeos-cli winref run",
-                  "help": "usage: vibeos-cli winref run [-h] [--timeout TIMEOUT] [--keep] [--cpus CPUS]\n                             [--mem MEM] [--cpu CPU] [--show]\n                             [--accel {tcg,whpx}] [--irqchip {on,off}]\n                             payload\n\npositional arguments:\n  payload             directory with run.cmd at its root (becomes a CD)\n\noptions:\n  -h, --help          show this help message and exit\n  --timeout TIMEOUT\n  --keep              keep the overlay for inspection\n  --cpus CPUS\n  --mem MEM\n  --cpu CPU           QEMU -cpu model\n  --show              open a window on the host\n  --accel {tcg,whpx}  tcg (default: slow, but WHPX dies mid-Setup on this\n                      host) or whpx\n  --irqchip {on,off}  WHPX kernel-irqchip (Hyper-V's in-kernel APIC)\n",
+                  "help": "usage: vibeos-cli winref run [-h] [--timeout TIMEOUT] [--keep] [--net]\n                             [--cpus CPUS] [--mem MEM] [--cpu CPU] [--show]\n                             [--accel {tcg,whpx}] [--irqchip {on,off}]\n                             payload\n\npositional arguments:\n  payload             directory with run.cmd at its root (becomes a CD)\n\noptions:\n  -h, --help          show this help message and exit\n  --timeout TIMEOUT\n  --keep              keep the overlay for inspection\n  --net               give this run a user-mode NIC (QEMU slirp, DNS at\n                      10.0.2.3) for probes that need a real network, such as\n                      DNS RCODEs. Off by default: the base image never sees\n                      one, and the overlay is discarded either way\n  --cpus CPUS\n  --mem MEM\n  --cpu CPU           QEMU -cpu model\n  --show              open a window on the host\n  --accel {tcg,whpx}  tcg (default: slow, but WHPX dies mid-Setup on this\n                      host) or whpx\n  --irqchip {on,off}  WHPX kernel-irqchip (Hyper-V's in-kernel APIC)\n",
                   "defaults": {},
                   "actions": [
                     {
@@ -1855,6 +1855,19 @@
                       "dest": "keep",
                       "options": [
                         "--keep"
+                      ],
+                      "nargs": 0,
+                      "default": false,
+                      "const": true,
+                      "required": false,
+                      "choices": null,
+                      "type": "str"
+                    },
+                    {
+                      "kind": "_StoreTrueAction",
+                      "dest": "net",
+                      "options": [
+                        "--net"
                       ],
                       "nargs": 0,
                       "default": false,

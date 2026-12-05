@@ -215,6 +215,7 @@ pub use crate::dnsrslvr::hostsfile::ReadHostsFile;
 extern "C" {
     pub fn isspace(c: c_int) -> c_int;
     pub fn _wcsicmp(a: *const WCHAR, b: *const WCHAR) -> c_int;
+    pub fn _wcsnicmp(a: *const WCHAR, b: *const WCHAR, n: usize) -> c_int;
     pub fn swprintf(buf: *mut WCHAR, format: *const WCHAR, ...) -> c_int;
     pub fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE;
     pub fn fclose(stream: *mut FILE) -> c_int;

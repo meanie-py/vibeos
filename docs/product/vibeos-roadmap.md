@@ -674,6 +674,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
   area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of
   the shot). Owed: `DefWindowProc`/`DefDlgProc` WM_PRINT, and the PRF_CHILDREN walk.
+- **widl outputs did not depend on the headers their IDL includes (PARTLY FIXED 2026-12-05,
+  research).** Editing windns.h never regenerated dnsrslvr's RPC stubs on a warm build, so
+  names crossed the wire under the old layout (gates build warm too). widl and wpp now take
+  `--depfile` (`__REACTOS__`), and `add_rpc_files`, `add_rpc_file` and `add_rpcproxy_files`
+  hand it to Ninja. Owed: the same for `add_idl_headers`, `add_typelib`,
+  `generate_idl_iids` and `add_idl_reg_objects`. Their stale outputs show up as compile
+  errors or a stale typelib rather than silent wire corruption. Converting them changes
+  every widl command line, so every lane pays one regeneration, which is why it waited.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
