@@ -59,9 +59,11 @@ dns-wire-difftest,dnsapi-resolver}`; the cutover into dnsapi is next.
    a new sighting.
 1. arm64 ZwAllocateVirtualMemory's thread order: re-measured 2026-12-04, now master's normal
    order, 579 against the 570 floor (roadmap entry). Closed unless the floor is hit.
-2. The cdfs/fastfat DBCS macro fixes (`40fa51121f5`): the data imports are verified by
-   disassembly (roadmap entry); a run-time test needs a way to boot on OEMCP 932, which
-   payloads cannot set yet (owed: a payload hive `.inf`).
+2. DBCS: payloads can now set registry values (`hive_inf`, agent-reference.md), and
+   `dbcs932` boots on ACP/OEMCP 932. Its first run (`20261204-161232-2lahTM`) found that
+   the kernel RTL's string conversions are single-byte only, which breaks FAT short names
+   on 932. FIXED in rtl-strings the same day; `dbcs932` PASSes on amd64
+   (`20261204-170837-dPW8ME`). Owed: i386/arm64 runs of `dbcs932`.
 3. Then modern-windows-compat-roadmap's "Still owed" list.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for

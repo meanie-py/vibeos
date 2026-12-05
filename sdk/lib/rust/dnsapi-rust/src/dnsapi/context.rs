@@ -6,7 +6,6 @@ use core::ffi::c_void;
 #[no_mangle]
 pub unsafe extern "system" fn DnsReleaseContextHandle(ContextHandle: HANDLE) {
     let Context = ContextHandle as *mut WINDNS_CONTEXT;
-    adns_finish((*Context).State);
     RtlFreeHeap(RtlGetProcessHeap(), 0, Context as *mut core::ffi::c_void);
 }
 
@@ -23,15 +22,11 @@ pub unsafe extern "system" fn DnsAcquireContextHandle_W(
             *ContextHandle = core::ptr::null_mut();
             return ERROR_OUTOFMEMORY;
         }
-        let adns_status = adns_init(&mut (*Context).State, adns_if_noenv | adns_if_noerrprint | adns_if_noserverwarn, core::ptr::null_mut());
-        if adns_status != adns_s_ok {
-            *ContextHandle = core::ptr::null_mut();
-            RtlFreeHeap(RtlGetProcessHeap(), 0, Context as PVOID);
-            return DnsIntTranslateAdnsToDNS_STATUS(adns_status);
-        } else {
-            *ContextHandle = Context as HANDLE;
-            return ERROR_SUCCESS;
-        }
+        // The C created an adns state here; the stub resolver needs none (it starts from
+        // GetNetworkParams on every query), so the handle is just the allocation.
+        (*Context).Reserved = core::ptr::null_mut();
+        *ContextHandle = Context as HANDLE;
+        return ERROR_SUCCESS;
     } else {
         return DnsAcquireContextHandle_UTF8(CredentialsFlags, Credentials, ContextHandle);
     }

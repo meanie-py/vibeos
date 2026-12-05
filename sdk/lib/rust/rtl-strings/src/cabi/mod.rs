@@ -700,8 +700,11 @@ pub unsafe extern "system" fn RtlAnsiCharToUnicodeChar(ansi_char: *mut *mut u8) 
     uc
 }
 
-/// `RtlAnsiStringToUnicodeString` (single-byte): `Length =
-/// (Ansi.Length+1)*2`; always writes the terminating NUL; NO partial
+/// The `*Size` sizes in these converters are the ndk/rtlfuncs.h macros, computed by
+/// `nlsapi`: `Length+1` (or `/2`) on a single-byte code page, a table walk on a DBCS one.
+/// Sizing by character count on 932 truncated every non-ASCII name (`表.txt` -> `表.TX`).
+///
+/// `RtlAnsiStringToUnicodeString`: `Length = RtlAnsiStringToUnicodeSize`; always writes the terminating NUL; NO partial
 /// copy on overflow.
 #[no_mangle]
 pub unsafe extern "system" fn RtlAnsiStringToUnicodeString(
@@ -709,7 +712,7 @@ pub unsafe extern "system" fn RtlAnsiStringToUnicodeString(
     src: *const STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 1) * 2;
+    let length = nlsapi::ansi_to_unicode_size(src);
     if length > MAXUSHORT {
         return STATUS_INVALID_PARAMETER_2;
     }
@@ -754,11 +757,10 @@ pub unsafe extern "system" fn RtlAnsiStringToUnicodeString(
 /// `ULONG NTAPI RtlxAnsiStringToUnicodeSize` = `Ansi.Length*2 + 2`.
 #[no_mangle]
 pub unsafe extern "system" fn RtlxAnsiStringToUnicodeSize(s: *const STRING) -> u32 {
-    (*s).Length as u32 * 2 + 2
+    nlsapi::ansi_to_unicode_size(s)
 }
 
-/// `RtlUnicodeStringToAnsiString` (single-byte): `Length =
-/// (Uni.Length+2)/2`; performs a PARTIAL copy if dest too small
+/// `RtlUnicodeStringToAnsiString`: `Length = RtlUnicodeStringToAnsiSize`; performs a PARTIAL copy if dest too small
 /// (unless MaximumLength==0).
 #[no_mangle]
 pub unsafe extern "system" fn RtlUnicodeStringToAnsiString(
@@ -766,7 +768,7 @@ pub unsafe extern "system" fn RtlUnicodeStringToAnsiString(
     src: *const UNICODE_STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 2) / 2;
+    let length = nlsapi::unicode_to_ansi_size(src);
     if length > MAXUSHORT {
         return STATUS_INVALID_PARAMETER_2;
     }
@@ -805,22 +807,22 @@ pub unsafe extern "system" fn RtlUnicodeStringToAnsiString(
 /// `ULONG NTAPI RtlxUnicodeStringToAnsiSize` = `Uni.Length/2 + 1`.
 #[no_mangle]
 pub unsafe extern "system" fn RtlxUnicodeStringToAnsiSize(s: *const UNICODE_STRING) -> u32 {
-    (*s).Length as u32 / 2 + 1
+    nlsapi::unicode_to_ansi_size(s)
 }
 
 /// `ULONG NTAPI RtlxUnicodeStringToOemSize` = `Uni.Length/2 + 1`.
 #[no_mangle]
 pub unsafe extern "system" fn RtlxUnicodeStringToOemSize(s: *const UNICODE_STRING) -> u32 {
-    (*s).Length as u32 / 2 + 1
+    nlsapi::unicode_to_oem_size(s)
 }
 
 /// `ULONG NTAPI RtlxOemStringToUnicodeSize` = `Oem.Length*2 + 2`.
 #[no_mangle]
 pub unsafe extern "system" fn RtlxOemStringToUnicodeSize(s: *const STRING) -> u32 {
-    (*s).Length as u32 * 2 + 2
+    nlsapi::oem_to_unicode_size(s)
 }
 
-/// `RtlOemStringToUnicodeString` — `Length = (Oem.Length+1)*2`; NUL
+/// `RtlOemStringToUnicodeString` — `Length = RtlOemStringToUnicodeSize`; NUL
 /// terminates; NO partial copy.
 #[no_mangle]
 pub unsafe extern "system" fn RtlOemStringToUnicodeString(
@@ -828,7 +830,7 @@ pub unsafe extern "system" fn RtlOemStringToUnicodeString(
     src: *const STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 1) * 2;
+    let length = nlsapi::oem_to_unicode_size(src);
     if length > MAXUSHORT {
         return STATUS_INVALID_PARAMETER_2;
     }
@@ -861,7 +863,7 @@ pub unsafe extern "system" fn RtlOemStringToUnicodeString(
     status
 }
 
-/// `RtlUnicodeStringToOemString` — `Length = (Uni.Length+2)/2`; NUL
+/// `RtlUnicodeStringToOemString` — `Length = RtlUnicodeStringToOemSize`; NUL
 /// terminates; converter status propagates (no DidWork check here).
 #[no_mangle]
 pub unsafe extern "system" fn RtlUnicodeStringToOemString(
@@ -869,7 +871,7 @@ pub unsafe extern "system" fn RtlUnicodeStringToOemString(
     src: *const UNICODE_STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 2) / 2;
+    let length = nlsapi::unicode_to_oem_size(src);
     if length > MAXUSHORT {
         return STATUS_INVALID_PARAMETER_2;
     }
@@ -902,7 +904,7 @@ pub unsafe extern "system" fn RtlUnicodeStringToOemString(
     status
 }
 
-/// `RtlOemStringToCountedUnicodeString` — `Length = Oem.Length*2`;
+/// `RtlOemStringToCountedUnicodeString` — `Length = RtlOemStringToCountedUnicodeSize`;
 /// `Length==0` ⇒ zero the dest UNICODE_STRING & SUCCESS; STRICT `>`
 /// overflow; NO NUL; returns SUCCESS even past a converter call.
 #[no_mangle]
@@ -911,7 +913,7 @@ pub unsafe extern "system" fn RtlOemStringToCountedUnicodeString(
     src: *const STRING,
     alloc: u8,
 ) -> i32 {
-    let length = (*src).Length as u32 * 2;
+    let length = nlsapi::oem_to_unicode_size(src) - 2;
     if length == 0 {
         (*dest).Length = 0;
         (*dest).MaximumLength = 0;
@@ -950,7 +952,7 @@ pub unsafe extern "system" fn RtlOemStringToCountedUnicodeString(
 }
 
 /// `RtlUnicodeStringToCountedOemString` — `Length =
-/// (Uni.Length+2)/2 - 1`; `Length==0` ⇒ zero OEM_STRING & SUCCESS;
+/// RtlUnicodeStringToCountedOemSize`; `Length==0` ⇒ zero OEM_STRING & SUCCESS;
 /// STRICT `>` overflow; DidWork ⇒ STATUS_UNMAPPABLE_CHARACTER; NO NUL.
 #[no_mangle]
 pub unsafe extern "system" fn RtlUnicodeStringToCountedOemString(
@@ -958,7 +960,7 @@ pub unsafe extern "system" fn RtlUnicodeStringToCountedOemString(
     src: *const UNICODE_STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 2) / 2 - 1;
+    let length = nlsapi::unicode_to_oem_size(src) - 1;
     if length == 0 {
         (*dest).Length = 0;
         (*dest).MaximumLength = 0;
@@ -1028,7 +1030,7 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeString(
     STATUS_SUCCESS
 }
 
-/// `RtlUpcaseUnicodeStringToAnsiString` — `Length = Uni.Length/2 + 1`;
+/// `RtlUpcaseUnicodeStringToAnsiString` — `Length = RtlUnicodeStringToAnsiSize`;
 /// the overflow branch only early-returns when `MaximumLength==0`
 /// (otherwise it falls through — a faithful quirk); NUL terminates.
 #[no_mangle]
@@ -1037,7 +1039,7 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeStringToAnsiString(
     src: *const UNICODE_STRING,
     alloc: u8,
 ) -> i32 {
-    let length = (*src).Length as u32 / 2 + 1;
+    let length = nlsapi::unicode_to_ansi_size(src);
     if length > MAXUSHORT {
         return STATUS_INVALID_PARAMETER_2;
     }
@@ -1070,7 +1072,7 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeStringToAnsiString(
 }
 
 /// `RtlUpcaseUnicodeStringToCountedOemString` — `Length =
-/// (Uni.Length+2)/2 - 1`; `Length==0` zeroes but does NOT return
+/// RtlUnicodeStringToCountedOemSize`; `Length==0` zeroes but does NOT return
 /// (falls through, faithful); STRICT `>` overflow; DidWork ⇒
 /// UNMAPPABLE; NO NUL.
 #[no_mangle]
@@ -1079,7 +1081,7 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeStringToCountedOemString(
     src: *const UNICODE_STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 2) / 2 - 1;
+    let length = nlsapi::unicode_to_oem_size(src) - 1;
     if length == 0 {
         (*dest).Length = 0;
         (*dest).MaximumLength = 0;
@@ -1119,7 +1121,7 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeStringToCountedOemString(
     status
 }
 
-/// `RtlUpcaseUnicodeStringToOemString` — `Length = (Uni.Length+2)/2`;
+/// `RtlUpcaseUnicodeStringToOemString` — `Length = RtlUnicodeStringToOemSize`;
 /// `>=` overflow; DidWork ⇒ UNMAPPABLE; NUL terminates.
 #[no_mangle]
 pub unsafe extern "system" fn RtlUpcaseUnicodeStringToOemString(
@@ -1127,7 +1129,7 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeStringToOemString(
     src: *const UNICODE_STRING,
     alloc: u8,
 ) -> i32 {
-    let length = ((*src).Length as u32 + 2) / 2;
+    let length = nlsapi::unicode_to_oem_size(src);
     if length > MAXUSHORT {
         return STATUS_INVALID_PARAMETER_2;
     }
@@ -2144,8 +2146,11 @@ pub unsafe extern "system" fn RtlIsValidOemCharacter(ch: *mut u16) -> u8 {
 
 /// `VOID NTAPI RtlGenerate8dot3Name(PUNICODE_STRING Name, BOOLEAN
 /// AllowExtendedCharacters, PGENERATE_NAME_CONTEXT, PUNICODE_STRING
-/// Name8dot3)`. Single-byte model (`NlsMbOemCodePageTag == 0` ⇒ the
-/// MB-OEM extra-decrement branch is dead).
+/// Name8dot3)`. Every budget is in OEM BYTES, as the 8.3 entry stores them: on a
+/// DBCS code page a character can take two. The C counts bytes for the name (its
+/// "Beware of MB OEM codepage" branch) but characters for the extension and for the
+/// checksum's two-character prefix, so on 932 it can emit a 10-byte "8.3" name; this
+/// counts bytes in all three places. Identical on a single-byte code page.
 #[cfg_attr(not(feature = "bldr"), no_mangle)]
 pub unsafe extern "system" fn RtlGenerate8dot3Name(
     name: *const UNICODE_STRING,
@@ -2178,6 +2183,12 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
                 } else if (b'a' as u16..=b'z' as u16).contains(&ch) {
                     ch = nls::upcase_uc(ch);
                 }
+                if nlsapi::is_oem_double_byte(ch) {
+                    if oem_left < 2 {
+                        break;
+                    }
+                    oem_left -= 1;
+                }
                 c.name_buffer[c.name_length as usize] = ch;
                 c.name_length += 1;
                 oem_left -= 1;
@@ -2191,7 +2202,8 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
             c.extension_length = 1;
             let mut dp = dot_pos;
             let mut ch = b'.' as u16;
-            while dp < length && c.extension_length < 4 {
+            let mut ext_left: u8 = 3;
+            while dp < length && ext_left != 0 {
                 ch = *nbuf.add(dp);
                 if ch > b' ' as u16
                     && ch != b'.' as u16
@@ -2202,8 +2214,15 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
                     } else if (b'a' as u16..=b'z' as u16).contains(&ch) {
                         ch = nls::upcase_uc(ch);
                     }
+                    if nlsapi::is_oem_double_byte(ch) {
+                        if ext_left < 2 {
+                            break;
+                        }
+                        ext_left -= 1;
+                    }
                     c.extension_buffer[c.extension_length as usize] = ch;
                     c.extension_length += 1;
+                    ext_left -= 1;
                 }
                 ch = 0;
                 dp += 1;
@@ -2213,7 +2232,7 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
             }
         }
 
-        if c.name_length <= 2 {
+        if oem_bytes(&c.name_buffer[..c.name_length as usize]) <= 2 {
             let mut checksum = dos8dot3::get_checksum(rslice(nbuf, length), (*name).Length);
             c.checksum = checksum;
             for index in 0..4 {
@@ -2235,7 +2254,14 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
     if c.last_index_value > 4 && c.checksum_inserted == 0 {
         let mut checksum = dos8dot3::get_checksum(rslice(nbuf, length), (*name).Length);
         c.checksum = checksum;
-        for index in 2..6 {
+        // Keep the leading characters that fit two OEM bytes (one DBCS character, or two).
+        let mut keep = 0usize;
+        while keep < c.name_length as usize
+            && oem_bytes(&c.name_buffer[..keep + 1]) <= 2
+        {
+            keep += 1;
+        }
+        for index in keep..keep + 4 {
             let nib = checksum & 0xF;
             c.name_buffer[index] = if nib > 9 {
                 nib + b'A' as u16 - 10
@@ -2245,7 +2271,7 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
             checksum >>= 4;
         }
         c.checksum_inserted = 1;
-        c.name_length = 6;
+        c.name_length = keep as u8 + 4;
         c.last_index_value = 1;
     }
 
@@ -2285,6 +2311,11 @@ pub unsafe extern "system" fn RtlGenerate8dot3Name(
         olen += c.extension_length as usize;
         (*out).Length = (olen * 2) as u16;
     }
+}
+
+/// OEM bytes `chars` take on the loaded code page.
+unsafe fn oem_bytes(chars: &[u16]) -> usize {
+    chars.iter().map(|&c| if nlsapi::is_oem_double_byte(c) { 2 } else { 1 }).sum()
 }
 
 /// `BOOLEAN NTAPI RtlIsNameLegalDOS8Dot3(PCUNICODE_STRING,
@@ -2329,10 +2360,18 @@ pub unsafe extern "system" fn RtlIsNameLegalDOS8Dot3(
         return 1;
     }
 
+    // A DBCS character is a lead byte and ANY trail byte, and Shift-JIS trails include
+    // '\\' and '|' (表 is 0x95 0x5C), so the pair is legal as a whole and never matched
+    // against ILLEGAL. The C walks bytes and rejects every such name.
     let mut dot: i32 = -1;
     let mut got_space = false;
-    for i in 0..olen {
+    let mut i = 0usize;
+    while i < olen {
         let b = *ob.add(i);
+        if nlsapi::is_oem_lead_byte(b) && i + 1 < olen {
+            i += 2;
+            continue;
+        }
         match b {
             b' ' => {
                 if i == 0 || i == olen - 1 || *ob.add(i + 1) == b'.' {
@@ -2352,6 +2391,7 @@ pub unsafe extern "system" fn RtlIsNameLegalDOS8Dot3(
                 }
             }
         }
+        i += 1;
     }
 
     if dot == -1 {

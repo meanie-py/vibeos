@@ -654,6 +654,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
+  949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
+  `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
+  on 932 `表.txt` became `表.TX`, a 20-byte name was judged legal 8.3, and neither opened
+  (amd64 `20261204-161232-2lahTM`). Fixed in rtl-strings:
+  - the converters size through the `Rtl*Size` macros' table walks (OEM twins added);
+  - `RtlGenerate8dot3Name` budgets name, extension and checksum prefix in OEM bytes;
+  - `RtlIsNameLegalDOS8Dot3` treats a lead+trail pair as one character, so a `\` trail
+    byte is not "illegal";
+  - `RtlUpcaseUnicodeToMultiByteN` got its multibyte branch (the C's is `ASSERT(FALSE)`).
+  rtl-difftest grades the converters and size walks on real 932 tables; `dbcs932` PASSes
+  (amd64 `20261204-170837-dPW8ME`: `表.TXT`, `テスト~1.TXT`, both open by short name).
+
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` reads 116 or 0 for one font, where 39 is
   expected. Suspected uninitialized read, UNPROVEN (OPEN, CRT lane, recorded BEFORE the FreeType
   2.14.3 swap so that this is the before-evidence; 2026-12-04).** `font.c:3917` loads the test's
