@@ -4015,6 +4015,14 @@ UNCOVERED: dict[str, str] = {
         "that shipped (shlwapi's CBasePropertyBag) and the through-a-module-base case "
         "(ntobjshex's folders); its must-not cases pin the fixed layout and a CWindow dialog."
     ),
+    "scan_cpp_unchecked_downcast": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "module beside a generated cpp_classes.rs, driven directly in "
+        "tools/vibeos-lint/src/rules/cpp_unchecked_downcast.rs. Its fire case is the shape that "
+        "shipped (devmgr's GetSelectedNode() as *mut CDeviceNode); its must-not cases pin the "
+        "helper call, a class with no helper, a comment, a nolint and a longer name; run() pins "
+        "that each crate is held only to its own helpers."
+    ),
     "scan_variant_scalar_as_ptr": (
         "main() walks the real tree, but the decision is scan_code(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/variant_scalar_as_ptr.rs. Its "

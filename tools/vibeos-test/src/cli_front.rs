@@ -42,6 +42,9 @@ pub const NATIVE: &[&str] = &[
     "fex-cache",
     // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
     "gate",
+    // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
+    "smoke",
+    "boot",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",
@@ -1344,6 +1347,20 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli smoke` and `boot`: the native smoke controller, hosted here with its VMs in
+/// this process. The run dir is named for the boot arch when it is `amd64-bios`, else the
+/// base arch, as smoke.py's Run is.
+fn smoke(repo: &Path, env: &Environment, args: &Value, op: &str, command: &str) -> Result<u8> {
+    let given = args["arch"].as_str().unwrap_or("");
+    let boot = crate::smoke_run::vm_arch(given)?;
+    let arch = if boot == "amd64-bios" {
+        boot
+    } else {
+        crate::smoke_run::base_arch(given)
+    };
+    crate::cli_controller::run_controller(repo, op, args, env, command, &arch, json!({}))
+}
+
 /// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
 /// the base arch (`amd64-bios` -> `amd64`), as the run dir and ledger name it.
 fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
@@ -1654,6 +1671,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "gate" => crate::cli_gate::gate(repo, &env, args),
         "land" => land(repo, args),
         "conformance" => conformance(repo, &env, args),
+        "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
+        "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"

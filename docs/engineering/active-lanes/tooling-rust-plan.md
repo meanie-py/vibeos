@@ -399,6 +399,42 @@ reserved `vibeos-cli: exit=N` last line.
     environment (the key includes PYTHONPATH). Verdict-neutral.
   Routing it is the wrapper's case line plus `cli_front.rs` NATIVE, on the integrator's
   word.
+- `smoke` is routed (2026-12-04), with `VIBEOS_SMOKE_DOOR=python` as the fallback; the
+  gate's per-arch smokes go through it too. Unlike farm it boots VMs in-process and calls
+  vm_/serial_/verdict_/smoke_ ops back through its host, so the server's routing table
+  became the library's `router::Router` (server: stdio callbacks; door: `Bindings`), one
+  table for both. `debug_owner` (smoke --attach) is hosted natively. Parity, both doors on
+  one tree (21558071f54) and its fresh media, summary.json compared field by field with
+  only timings, durations and run paths normalized (0 other differences in every case):
+  - green amd64 `20261204-194558-x1QhZE` / `194747-Uewnxu` (net suite 16 passed);
+    green arm64 `194926-QmXgHZ` / `195132-xGYxHX`;
+  - red, a real mid-boot abort (`--fail-on 'SMSS\] _main entered'`): amd64
+    `195744-jvujHr` / `195802-QdsYzu`, arm64 `195825-FCnM0N` / `200135-UGXyTb`, FAIL
+    FAIL_MARKER, the same boots[] outcome and salient;
+  - refusals: `--require-probe` PROBE_NOT_IN_MEDIA (`195558-mivC99` / `195707-tEaxUV`),
+    `--payload nosuchpayload` PAYLOAD_NOT_IN_MEDIA (`195717-vOnMGO` / `195721-O2KLef`);
+  - `--fail-on EXPLORER` passed on both: the success marker is itself an `[EXPLORER]` line
+    and wins the race. Not a red; kept as one more green.
+- `boot` is routed with it (2026-12-04, same `VIBEOS_SMOKE_DOOR` fallback). Its own parity,
+  same tree and media, same comparison (summary.json minus timings/paths/run ids):
+  - green to `--until '[SMSS] _main entered'` (a literal, not a regex): amd64
+    `20261204-214626-i5DFvJ` / `214715-9RJZPg`, arm64 `214915-DDiQ8F` / `215013-ibOL4H`,
+    IDENTICAL; `--json` arm64 `215107-5anQP4` / `215140-APlht1`, stdout byte-identical too;
+  - red, `--fail-on 'SMSS\] _main entered'` before the explorer marker: amd64
+    `213148-y9L7w9` / `213228-Bghlct`, arm64 `213245-V5LwKQ` / `213312-BmGLNJ`, FAIL
+    FAIL_MARKER, IDENTICAL;
+  - HANG_TIMEOUT (an `--until` that never matches, the regex-escaped needle by mistake):
+    amd64 `211217-ZRYDzR` / `211842-lEcmRA` and `213337-N97i2N` / `213948-AMRocw`, arm64
+    `212512-GS9p63` / `212839-IZmfT6`. Same rc, verdict, classification and stages; the
+    salient differs only in what was live at the deadline (serial tail's hdc handles,
+    the sampled hang PC, seconds silent), which no two runs of one door share either.
+- `check` (in progress, next by usage after smoke). Step 1 (2026-12-04): every source rule
+  was already native, so the 1,750-line Python spec table in `lints.py` only fixed stage
+  ORDER and carried comments. `rules::registry()` now holds both (the 812 comment lines
+  moved onto the registrations, the order verified equal), and `source_lint_specs` reads
+  `--list-rules`: one list for both doors. Step 2 is the native door itself: the planner
+  (`check_plan`) and verdicts are native already; still Python are the concurrent runner,
+  `refresh_stale_configures`, the binary/drift guards and `write_baselines`.
 - Next: `build`, which claims its budget inside the command (deferred admission).
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact

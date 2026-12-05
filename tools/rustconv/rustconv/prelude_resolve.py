@@ -1228,7 +1228,14 @@ def defined_outside_siblings(prelude: Path) -> set[str]:
     m = re.search(re.escape(SIBLING_BEGIN) + r".*?" + re.escape(SIBLING_END), text, re.S)
     if m:
         text = text[: m.start()] + text[m.end() :]
-    return {d.group("name") for d in _DEF.finditer(text)}
+    names = {d.group("name") for d in _DEF.finditer(text)}
+    # A NAMED re-export collides the same way (E0252): cppapp's block names every
+    # cpp_classes item, and devmgr's `HARDWARE_PAGE_DATA` -- imported from cpp_classes once
+    # while an unported macro made it read as a value -- stayed imported twice.
+    for use in re.finditer(r"^\s*pub use [\w:]+::\{([^}]*)\}\s*;", text, re.M):
+        names |= {n.strip() for n in use.group(1).split(",") if re.fullmatch(r"\s*\w+\s*", n)}
+    names |= set(re.findall(r"^\s*pub use [\w:]+::(\w+)\s*;", text, re.M))
+    return names
 
 
 def promote_pub(path: Path, name: str) -> bool:

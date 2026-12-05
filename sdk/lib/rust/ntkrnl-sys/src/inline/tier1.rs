@@ -566,3 +566,41 @@ pub unsafe fn KeLowerIrqlInternal(new_irql: KIRQL) {
         KeLowerIrql(new_irql);
     }
 }
+
+// ============================================================================
+// wdm.h FORCEINLINE helpers bindgen declares as imports. ntoskrnl exports none of them,
+// so a driver calling the `ddk` extern failed to link (hdaudbus); scsiport, atapi and
+// storport each carried a private copy. `ddk` re-exports these over the dead externs.
+// ============================================================================
+
+/// IoRequestDpc — iofuncs.h: `KeInsertQueueDpc(&DeviceObject->Dpc, Irp, Context)`.
+#[inline]
+pub unsafe fn IoRequestDpc(DeviceObject: ddk::PDEVICE_OBJECT, Irp: ddk::PIRP, Context: PVOID) {
+    ddk::KeInsertQueueDpc(core::ptr::addr_of_mut!((*DeviceObject).Dpc), Irp as PVOID, Context);
+}
+
+/// IoInitializeDpcRequest — iofuncs.h:
+/// `KeInitializeDpc(&DeviceObject->Dpc, (PKDEFERRED_ROUTINE)DpcRoutine, DeviceObject)`.
+/// The cast is C's: an IO_DPC_ROUTINE is called with the DPC routine's four arguments.
+#[inline]
+pub unsafe fn IoInitializeDpcRequest(
+    DeviceObject: ddk::PDEVICE_OBJECT,
+    DpcRoutine: ddk::PIO_DPC_ROUTINE,
+) {
+    ddk::KeInitializeDpc(
+        core::ptr::addr_of_mut!((*DeviceObject).Dpc),
+        core::mem::transmute::<ddk::PIO_DPC_ROUTINE, ddk::PKDEFERRED_ROUTINE>(DpcRoutine),
+        DeviceObject as PVOID,
+    );
+}
+
+/// ExAllocatePoolZero — exfuncs.h FORCEINLINE, with wdm.h's own parameter types (the
+/// `inline::mm` copy takes `ULONG_PTR`, which is not `SIZE_T` to rustc on 64-bit).
+#[inline]
+pub unsafe fn ExAllocatePoolZero(
+    PoolType: ddk::POOL_TYPE,
+    NumberOfBytes: ddk::SIZE_T,
+    Tag: ULONG,
+) -> PVOID {
+    crate::inline::mm::ExAllocatePoolZero(PoolType, NumberOfBytes as ULONG_PTR, Tag)
+}

@@ -977,7 +977,7 @@ class Lowerer:
                 return c
         return None
 
-    def _ctor_n(self, cls, construct: dict | None) -> int:
+    def _ctor_n(self, cls, construct: dict | None) -> int | str:
         if construct is None:
             return 0
         sig = construct.get("ctorType", {}).get("qualType", "")
@@ -986,6 +986,12 @@ class Lowerer:
             want = "(" + ", ".join(p.c_type for p in m.params) + ")"
             if sig.replace(" ", "").startswith("void" + want.replace(" ", "")):
                 return i
+        if sig.replace(" ", "").startswith(f"void(const{cls.name}&)"):
+            # The IMPLICIT copy constructor: no declared ctor matches, and the old fallback
+            # to 0 sent devmgr's `new CRootNode(*This->m_RootNode)` to the ImageListData
+            # constructor. cpp_app renders `X__new_copy` / `X__make_copy` for it.
+            cls.implicit_copy = True
+            return "copy"
         return 0
 
 

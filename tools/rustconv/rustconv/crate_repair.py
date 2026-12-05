@@ -98,6 +98,7 @@ RULE_FLOAT_LITERAL = "c_float_literal"
 RULE_OBJECT_DEREF = "object_deref"
 RULE_CONST_RECEIVER = "cpp_const_receiver"
 RULE_CONST_VTBL_ADDR = "const_vtbl_addr"
+RULE_ZERO_FILL_LEN = "zero_fill_array_len"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
 #: ``RULE_NUMERIC_CAST`` fire on the same E0308 int->int shape, and the alias is the better
@@ -156,6 +157,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_OBJECT_DEREF,
     RULE_CONST_RECEIVER,
     RULE_CONST_VTBL_ADDR,
+    RULE_ZERO_FILL_LEN,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
 #: index on a bindgen ``[T; 1]`` flexible-array member is a RUNTIME panic, and the
@@ -568,6 +570,40 @@ def _prev_code_byte(masked: bytes, pos: int) -> bytes:
     while pos >= 0 and masked[pos : pos + 1].isspace():
         pos -= 1
     return masked[pos : pos + 1] if pos >= 0 else b""
+
+
+#: `let [mut] NAME: TYPE =` directly before an assignment's value, or `NAME =` (a plain store,
+#: never `==`, `<=`, `+=` and friends) with the value as the whole right-hand side.
+_RE_LET_ANNOTATED_TAIL = re.compile(rb"\blet\s+(?:mut\s+)?(\w+)\s*:\s*(\w+)\s*=\s*\Z")
+_RE_STORE_TAIL = re.compile(rb"(?:^|[;{}])\s*(\w+)\s*(?<![=!<>+\-*/%&|^])=\s*\Z")
+
+
+def _assigned_local_alias(masked: bytes, start: int, end: int) -> tuple[str, str] | None:
+    """``(local, declared type)`` when ``masked[start:end]`` is the WHOLE value stored into a
+    local declared with a single-word type in this file -- or None.
+
+    The declaration is the nearest `let [mut] NAME: T` above the site (a C local declared at
+    the top of its block, which is how translated bodies read). A shadowed name re-declared
+    without a type, or a value that is only part of the right-hand side, yields None."""
+    if _next_code_byte(masked, end) != b";":
+        return None
+    head = masked[max(0, start - 200) : start]
+    m = _RE_LET_ANNOTATED_TAIL.search(head)
+    if m:
+        return m.group(1).decode(), m.group(2).decode()
+    m = _RE_STORE_TAIL.search(head)
+    if m is None:
+        return None
+    name = m.group(1).decode()
+    decls = list(
+        re.finditer(
+            rb"\blet\s+(?:mut\s+)?" + re.escape(name.encode()) + rb"\b\s*(:\s*(\w+))?",
+            masked[:start],
+        )
+    )
+    if not decls or decls[-1].group(2) is None:
+        return None
+    return name, decls[-1].group(2).decode()
 
 
 _ARITH_BEFORE = re.compile(rb"(?:<<|>>|(?<![&|])[&|]|[-+*/%^])=?\s*\Z")
@@ -987,18 +1023,29 @@ def _retarget_foreign_macro(
 ) -> Mapping[str, Any]:
     """A type error rustc blames on a SHARED crate's macro body belongs at the invocation:
     the macro is right for its other callers, and this caller's use is what needs C's
-    implicit conversion (atapi's `INQUIRYDATABUFFERSIZE - RTL_SIZEOF_THROUGH_FIELD!(..)`)."""
+    implicit conversion (atapi's `INQUIRYDATABUFFERSIZE - RTL_SIZEOF_THROUGH_FIELD!(..)`).
+
+    The crate's OWN macro too, when the blamed span is its whole value: a ported C macro
+    (hdaudbus's `GLOBAL_CAP_INPUT_STREAMS!(cap)`, `(((cap) >> 8) & 15)`) has C's promoted
+    type at every use, and each use converts it where it lands -- `ULONG x = M(ushort)`."""
     if not span.get("expansion"):
         return span
     file_name = str(span.get("file_name") or "")
-    if _is_own(ctx, file_name):
-        return span
     data = load(file_name)
-    if data is None or not _in_macro_definition(
-        _mask_lexical(data), int(span.get("byte_start") or 0)
+    if data is None:
+        return span
+    masked = _mask_lexical(data)
+    start = int(span.get("byte_start") or 0)
+    if not _in_macro_definition(masked, start):
+        return span
+    if _is_own(ctx, file_name) and not _is_whole_macro_arm(
+        masked, start, int(span.get("byte_end") or 0)
     ):
         return span
-    return _outermost_call_site(span)
+    call = _outermost_call_site(span)
+    if not _is_own(ctx, str(call.get("file_name") or "")):
+        return span
+    return call
 
 
 def _shape_of(diagnostic: Mapping[str, Any]) -> str:
@@ -1231,6 +1278,42 @@ def _width_alias_rule(
                     authority=(
                         f"the enclosing function returns `{returned}`, declared in this crate; "
                         f"the expression is `{found}`. Casting to the NAME is portable."
+                    ),
+                    original=text,
+                    line=line,
+                    column=int(span.get("column_start") or 0),
+                    requires_target_agreement=False,
+                    targets=(ctx.target,),
+                )
+            )
+            continue
+        local = _assigned_local_alias(masked, start, end)
+        if local is not None:
+            # `let mut Ret: INT_PTR = FALSE;` / `Ret = TRUE;`: the local's own declaration is
+            # the authority, as a callee's parameter is below. devmgr's dialog procs had 13
+            # of these withheld as target_divergent (`FALSE as _` on 64-bit, `as i32` on i386).
+            name, target = local
+            here = file_name[len(ctx.own_prefix) :] if _is_own(ctx, file_name) else file_name
+            scope = ctx.alias_scope.get(target)
+            if target in INT_PRIMITIVES:
+                continue  # RULE_NUMERIC_CAST's `as <expected>` is the same edit
+            if target not in ctx.local_aliases or (scope is not None and here not in scope):
+                decline("local_alias_not_local", f"`{name}: {target}`")
+                continue
+            inner = _RE_TRAILING_CAST.sub("", text).strip()
+            if not _balanced(_mask_lexical(inner.encode())):
+                inner = text.strip()
+            ctx.claimed.add((file_name, start, end))
+            edits.append(
+                Edit(
+                    file_name=file_name,
+                    byte_start=start,
+                    byte_end=end,
+                    replacement=f"({inner}) as {target}",
+                    rule=RULE_WIDTH_ALIAS,
+                    authority=(
+                        f"`{name}` is declared `{target}`, a type this crate declares; the "
+                        f"value is `{found}`. Casting to the NAME is portable."
                     ),
                     original=text,
                     line=line,
@@ -5113,7 +5196,10 @@ def _shadowed_const_rule(
         )
     closer = _brace_closer(masked, opening) if opening is not None else None
     fresh = f"{name}_local"
-    if closer is None or re.search(rb"\b" + fresh.encode() + rb"\b", masked):
+    # A collision is only one INSIDE the renamed block: `_local` in another function of the
+    # file is another scope. (File-wide, devmgr's hand-banked InsertIntoTreeView's
+    # `DeviceNode_local` blocked the rename in three other DeviceView functions: E0530 x4.)
+    if closer is None or re.search(rb"\b" + fresh.encode() + rb"\b", masked[opening:closer]):
         return [], [], False
     edits = []
     for m in re.finditer(rb"\b" + re.escape(name.encode()) + rb"\b", masked[start:closer]):
@@ -5157,6 +5243,67 @@ def _fn_body_brace(masked: bytes, at: int) -> int | None:
                 semi = masked.find(b";", i)
                 return brace if brace >= 0 and (semi < 0 or brace < semi) else None
     return None
+
+
+_RE_ZERO_REPEAT = re.compile(rb"\[\s*0(?:_?[iu](?:8|16|32|64|size))?\s*;\s*(\d+)\s*\]")
+
+
+def _zero_fill_len_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """C's `{0}` zero-fill of an array member, ported as `[0; N]` with ONE arch's length.
+
+    devmgr's TBBUTTON table wrote `bReserved: [0; 6]` -- the 64-bit size; commctrl.h pads
+    it to 2 bytes on 32-bit -- and i386 failed seven times. The length is the field's, which
+    rustc infers from `[0; _]` (stable since 1.89) on every target, so this needs no vote.
+    """
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    label = str(span.get("label") or "")
+    if not re.search(r"expected an array with a size of \d+, found one with a size of \d+", label):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    m = _RE_ZERO_REPEAT.fullmatch(data[start:end])
+    if m is None:
+        return (
+            [],
+            [
+                Skipped(
+                    RULE_ZERO_FILL_LEN,
+                    "not_zero_repeat",
+                    file_name,
+                    int(span.get("line_start") or 0),
+                    data[start:end].decode("utf-8", "replace")[:60],
+                )
+            ],
+            False,
+        )
+    lo, hi = start + m.start(1), start + m.end(1)
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=lo,
+                byte_end=hi,
+                replacement="_",
+                rule=RULE_ZERO_FILL_LEN,
+                authority="a zero fill: the length is the field's own on every target",
+                original=data[lo:hi].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
 
 
 def _sizeof_const_rule(
@@ -6034,9 +6181,12 @@ def _sibling_declared_type(data: bytes, start: int, end: int) -> str | None:
     and `i64` on the 64-bit pair, so no width could agree; `as LPARAM` is right on all."""
     before = data[:start].decode("utf-8", "replace")
     after = data[end:].decode("utf-8", "replace")
-    m = re.search(r"\b([A-Za-z_]\w*)\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*$", before) or re.match(
-        r"\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*([A-Za-z_]\w*)\b(?!\s*[.(\[])", after
-    )
+    left = re.search(r"\b([A-Za-z_]\w*)\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*$", before)
+    # The left operand is itself a cast (`p as ULONG_PTR + (PAGE_SIZE as _)`, hdaudbus's
+    # RIRB base): its type is the one it was cast to, on every target.
+    if left is not None and re.search(r"\bas\s+$", before[: left.start(1)]):
+        return left.group(1)
+    m = left or re.match(r"\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*([A-Za-z_]\w*)\b(?!\s*[.(\[])", after)
     if m is None:
         return None
     decl = None
@@ -6219,6 +6369,7 @@ _RULE_TABLE: dict[
     RULE_OPTION_IS_NULL: _option_is_null_rule,
     RULE_SHADOWED_CONST: _shadowed_const_rule,
     RULE_SIZEOF_CONST: _sizeof_const_rule,
+    RULE_ZERO_FILL_LEN: _zero_fill_len_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_TRANSMUTE_SOURCE_ABI: _transmute_source_abi_rule,
     RULE_VARIADIC_PROMOTION: _variadic_promotion_rule,
@@ -6824,6 +6975,12 @@ def run_cargo_check(
         "--target",
         resolve_target(target),
         "--message-format=json",
+        # The profile the body SHIPS in (reactos-link and the artifact store build it
+        # `--release`). A debug check compiles `u16 << 16` as a runtime overflow panic and
+        # says nothing; optimised, rustc rejects it (arithmetic_overflow). hdaudbus checked
+        # clean and then failed every arch's build on three such shifts -- C promotes the
+        # operand to int first, so the Rust was also wrong, not just unbuildable.
+        "--release",
         *extra_args,
     ]
     try:
@@ -6990,6 +7147,10 @@ _RE_TYPE_FIELD = re.compile(r"^\s*pub (\w+)\s*:\s*(.+?),\s*$", re.M)
 #: How deep a chain of nested anonymous unions to follow. prsht.h and objidl.h both nest twice;
 #: the bound exists so a malformed island cannot make the walk unbounded.
 _ANON_DEPTH = 3
+#: A bindgen bitfield GETTER: `pub fn NAME(&self) -> T` inside `impl TYPE {`. The `_raw`
+#: variants take `this: *const Self` and the setters `&mut self`, so neither matches.
+_RE_IMPL_BLOCK = re.compile(r"^impl (\w+) \{(.*?)^\}", re.S | re.M)
+_RE_BITFIELD_GETTER = re.compile(r"^\s*pub fn (\w+)\(&self\) ->", re.M)
 
 
 def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], str]:
@@ -7023,6 +7184,17 @@ def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], s
             ]
         if not items:
             continue
+        # A C bitfield inside an anonymous member is no FIELD of it: bindgen stores
+        # `_bitfield_N` and gives the type a getter per bitfield. devmgr's
+        # `_DEVADVPROP_INFO` keeps 13 `BOOL x : 1` in a union's anonymous struct, and none was
+        # routed, so `RULE_BITFIELD` never saw them either (49 errors). Routed like a field,
+        # the next pass's E0615 turns each into the getter/setter.
+        getters: dict[str, list[str]] = {}
+        for match in _RE_IMPL_BLOCK.finditer(text):
+            if any(f.startswith("_bitfield_") for f, _ in items.get(match.group(1), [])):
+                getters.setdefault(match.group(1), []).extend(
+                    _RE_BITFIELD_GETTER.findall(match.group(2))
+                )
         direct = {name: {f for f, _ in fields} for name, fields in items.items()}
         for name, fields in direct.items():
             direct_anywhere.update((name, f) for f in fields)
@@ -7036,6 +7208,7 @@ def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], s
             _items: dict[str, list[tuple[str, str]]] = items,
             _direct: dict[str, set[str]] = direct,
             _local: dict[tuple[str, str], str] = local,
+            _getters: dict[str, list[str]] = getters,
         ) -> None:
             if depth > _ANON_DEPTH:
                 return
@@ -7046,6 +7219,9 @@ def harvest_anon_unions(sources: Mapping[str, bytes]) -> dict[tuple[str, str], s
                 if field_name in _direct[owner]:
                     continue  # the outer struct has its own; C would shadow it the same way
                 _local.setdefault((owner, field_name), f"{prefix}{field_name}")
+            for getter in _getters.get(container, []):
+                if getter not in _direct[owner]:
+                    _local.setdefault((owner, getter), f"{prefix}{getter}")
 
         for name, fields in items.items():
             for field_name, field_type in fields:
@@ -7538,7 +7714,19 @@ def _local_authorities(crate_dir: Path) -> tuple[dict[str, list[str]], frozenset
             names.update(
                 m.group(1).decode("utf-8", "replace") for m in _RE_TYPE_ALIAS.finditer(data)
             )
+    # A RENAME is the same function: the SDK-alias block's `pub use
+    # crate::prelude::SetWindowLongPtrW as SetWindowLongPtr;` is what the bodies call. devmgr
+    # had 9 `SetWindowLongPtr(.., x as DWORD_PTR)` declined `callee_not_local`, then withheld
+    # target_divergent (LONG_PTR is i32 on i386, i64 elsewhere) -- `as LONG_PTR` fits all three.
+    for data in sources.values():
+        for m in _RE_USE_RENAME.finditer(data):
+            orig, alias = (g.decode("utf-8", "replace") for g in m.groups())
+            if orig in signatures:
+                signatures.setdefault(alias, signatures[orig])
     return signatures, frozenset(names)
+
+
+_RE_USE_RENAME = re.compile(rb"^\s*pub use [\w:]*?(\w+) as (\w+)\s*;", re.M)
 
 
 def _flex_edits_for_crate(

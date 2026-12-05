@@ -79,13 +79,15 @@ GUIDs with two values (ITfLMLattice in uuid; IBDA_Topology and IComponents betwe
 strmiids), all fixed at the C source against Microsoft's metadata, plus one GUID the hand-made
 guids-rust had missed. Spend so far: $0.
 
-Owed by this step:
-- `guid-lib --check` is a command, not yet a gate: nothing runs it, because it needs the
-  on-demand `<lib>_c` archives. A stale defs.rs fails loud at link (an unresolved IID), so the
-  risk is a GUID ADDED to the C that the Rust lacks until someone links it. Wire it into
-  `vibeos-cli check` or a build step.
-- Cells still order after `uuid_sources` (ENGINE_LIB_DEPS `engine:uuid`), which only the C
-  reference needs now. Harmless; drop it when the cells' CMakeLists are next regenerated.
-- dx10guid, wdmguid, wuguid stay C (engine:c). The same generator covers them.
+Then the whole set (b3f4b2854f3 .. 0d95e89545d): dx10guid, wdmguid, ioevent, wuguid, adsiid and
+mmc_uuids too, 11 crates and 5,212 GUIDs, each an rlib with one archive member per GUID, equal
+to its C on i386/amd64/arm64 (read back through the reader and through raw `llvm-nm`).
+`guid_libs_fresh` runs in `vibeos-cli check`; `livecd` depends on every `<lib>_c` so a gate
+build always has the archives it reads. Two link traps this hit, both in the field manual's
+"Cohab link plumbing": a staticlib's panic runtime leaked into unrelated links, and
+link_guard dropped every `.rlib` (it now refuses any that is not rustc's own).
+
+Owed: cells still order after `uuid_sources` (ENGINE_LIB_DEPS `engine:uuid`), which only the
+C reference needs now. Harmless; drop it when the cells' CMakeLists are next regenerated.
 
 Next: the per-piece queue.
