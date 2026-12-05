@@ -616,7 +616,35 @@ def render_classes(
     if aliases:
         out.append("// ---- typedef names of the structs above (`typedef struct TAG {..} N, *PN;`)")
         out.extend(aliases)
+    helpers = _typedef_helper_aliases(rendered, model, island, hand_names)
+    if helpers:
+        out.append("// ---- the construction helpers under each struct's typedef name")
+        out.extend(helpers)
     return "\n".join(out) + "\n"
+
+
+def _typedef_helper_aliases(
+    rendered: str, model: ModuleModel, island: str, hand_names: frozenset[str]
+) -> list[str]:
+    """`T__zeroed`, `T__make_N`, `T__new_in_N`, `T__new_N` again under every plain typedef
+    name of T -- ours (`typedef struct T {..} N;`) or the island's (`pub type N = T;`, from a
+    forward `typedef struct _UCXENDPOINT_INIT UcxEndpointInit;`). A body written against the
+    typedef name asks for `UcxEndpointInit__zeroed()`: the type resolves, its helpers did
+    not (ucx01000's pipe.cpp, E0425)."""
+    names = {n: t for n, t in typedef_struct_aliases(model).items() if not t.startswith("*")}
+    for n, t in re.findall(r"(?m)^\s*pub type (\w+) = (\w+);", island):
+        names.setdefault(n, t)
+    have = set(re.findall(r"(?m)^pub (?:unsafe )?fn (\w+)", rendered))
+    out: list[str] = []
+    for n, t in sorted(names.items()):
+        if n == t:
+            continue
+        for fn in sorted(f for f in have if f.startswith(f"{t}__")):
+            alias = n + fn[len(t) :]
+            if alias in have or alias in hand_names:
+                continue
+            out.append(f"pub use self::{fn} as {alias};")
+    return out
 
 
 _RE_TYPEDEF_STRUCT = re.compile(

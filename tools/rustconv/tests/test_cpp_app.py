@@ -410,8 +410,9 @@ def test_an_anonymous_union_member_keeps_its_slot(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
-def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_does_not(tmp_path):
-    """CTF's `new(cicNoThrow) T(args)` (~130 audit rejects across msutb/cicuif/msctf)."""
+def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_constructs_in_place(tmp_path):
+    """CTF's `new(cicNoThrow) T(args)` (~130 audit rejects across msutb/cicuif/msctf), and
+    ucx01000's `new (UcxGetEndpointContext(Object)) UcxEndpoint()` into a WDF context."""
     import json
     import subprocess
 
@@ -427,6 +428,10 @@ def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_does_not(tmp_p
         "class Item { public: int v; Item(int x) : v(x) {} };\n"
         "Item* make(int a) { Item *p = new(cicNoThrow) Item(a); return p; }\n"
         "Item* inplace(void *buf) { return new(buf) Item(1); }\n"
+        "class Ctx { public: int v; Ctx() : v(0) {} };\n"
+        "void* ctx_of(int h);\n"
+        "Ctx* adopt(int h) { Ctx *c = new (ctx_of(h)) Ctx(); return c; }\n"
+        "Ctx* bare(void *b) { return new (b) Ctx; }\n"
     )
     ast = json.loads(
         subprocess.run(
@@ -452,7 +457,10 @@ def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_does_not(tmp_p
     by = {f.name: f.lowered for f in ex.model.functions}
     # The tag's allocator, by its mangled name, so a C++ half and a Rust half share a heap.
     assert "Item *p = Item__new_in_0(cpp_alloc_CicNoThrow::<Item>(), a);" in by["make"]
-    assert "new(buf) Item(1)" in by["inplace"]
+    # A buffer placement constructs IN PLACE -- never a fresh allocation.
+    assert "return Item__new_in_0((buf) as *mut Item, 1);" in by["inplace"]
+    assert "Ctx *c = Ctx__new_in_0((ctx_of(h)) as *mut Ctx);" in by["adopt"]
+    assert "return Ctx__new_in_0((b) as *mut Ctx);" in by["bare"]
     assert ex.model.allocators["new:CicNoThrow"] == "_ZnwjRK10CicNoThrow"
     rs = cpp_app.render_classes(ex.model)
     assert "if __p.is_null() { return __p; } (*__p).__ctor_0(x)" in rs
@@ -1464,3 +1472,65 @@ def test_a_com_base_with_a_virtual_dtor_keeps_the_interface_vptr_at_offset_0():
         "    pub __vtbl: *const CBase__vtbl," in rs
     )
     assert "pub struct CDerived {\n    pub __base0: CBase," in rs
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_member_function_address_lowers_to_some_path(tmp_path):
+    """ucx01000's `StartOperation(Request, &UcxUsbDevice::CompleteHubRequest, 0)`."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        "class Dev { public: int v;\n"
+        "  void Done() { v = 1; }\n"
+        "  void Start(void (Dev::*cb)()) { (this->*cb)(); }\n"
+        "  void Go() { Start(&Dev::Done); }\n"
+        "};\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    (go,) = [m.lowered for m in ex.model.classes["Dev"].methods if m.name == "Go"]
+    assert "Start(Some(Dev::Done))" in go
+
+
+def test_construction_helpers_follow_an_island_typedef_name():
+    """ucx01000: `typedef struct _UCXENDPOINT_INIT UcxEndpointInit;` lands in the island as
+    `pub type UcxEndpointInit = _UCXENDPOINT_INIT;`, and pipe.cpp's body asked for
+    `UcxEndpointInit__zeroed()`."""
+    from rustconv.cpp_model import ModuleModel
+
+    rendered = (
+        "pub unsafe fn _UCXENDPOINT_INIT__zeroed() -> _UCXENDPOINT_INIT { core::mem::zeroed() }\n"
+        "pub unsafe fn _UCXENDPOINT_INIT__new_in_0(__p: *mut _UCXENDPOINT_INIT) "
+        "-> *mut _UCXENDPOINT_INIT { __p }\n"
+        "pub unsafe fn Other__zeroed() -> Other { core::mem::zeroed() }\n"
+    )
+    island = "pub type UcxEndpointInit = _UCXENDPOINT_INIT;\npub type ULONG = u32;\n"
+    got = cpp_app._typedef_helper_aliases(rendered, ModuleModel(), island, frozenset())
+    assert got == [
+        "pub use self::_UCXENDPOINT_INIT__new_in_0 as UcxEndpointInit__new_in_0;",
+        "pub use self::_UCXENDPOINT_INIT__zeroed as UcxEndpointInit__zeroed;",
+    ]
