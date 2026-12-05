@@ -2013,7 +2013,6 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "repro" => crate::cli_misc::repro(repo, args),
         "host-policy" => host_policy(repo, &env, &policy_dir, args),
         "host-clock" => crate::cli_misc::host_clock(repo, args),
-        "cargo-swap" => crate::cli_misc::cargo_swap(repo, args),
         "rr" => crate::cli_misc::rr(repo, args),
         "debug" => crate::cli_misc::debug(repo, args),
         "winref" => crate::cli_winref::winref(repo, &env, args),

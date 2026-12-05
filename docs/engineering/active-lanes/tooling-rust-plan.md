@@ -600,7 +600,7 @@ reserved `vibeos-cli: exit=N` last line.
         build-arm64 to stage, and two 1h builds timed out under load 60-75.
       - rr: record/replay is arm64-only (x86 is refused for ATAPI), so it needs arm64 too.
       - host-policy: the mutating flags change live fleet admission; preview IDENTICAL.
-      - cargo-swap: OBSOLETE, retire rather than route. Its boot-swap-smoke.sh swaps the
+      - cargo-swap: RETIRED (control-plane's OK, 2026-12-05). Its boot-swap-smoke.sh swapped the
         cargo-built ntdll over the cmake one, but the build has linked ntdll through cargo
         (`Cargo-linking ntdll.dll [reactos-link]`) for a long time, so it swaps cargo for
         cargo. It is also broken in both doors (raw `ninja` outside canon-run.sh, so
