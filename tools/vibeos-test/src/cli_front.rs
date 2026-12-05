@@ -1613,6 +1613,25 @@ fn py_repr(s: &str) -> String {
     }
 }
 
+/// The parser tags an argparse `type=Path` value `{"path": s}`, which the Python door's
+/// `__main__` turns back into a `Path`. Every native door reads it with `.as_str()`, so it
+/// arrives here as its plain string: tagged, `gate --artifact-store X` passed gate's null
+/// check and then dropped the store, and `build --artifact-store-verify --artifact-store X`
+/// refused for want of one.
+fn untag_paths(args: &Value) -> Value {
+    match args.as_object() {
+        Some(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| {
+                    let tagged = v.as_object().filter(|o| o.len() == 1).and_then(|o| o.get("path"));
+                    (k.clone(), tagged.cloned().unwrap_or_else(|| v.clone()))
+                })
+                .collect(),
+        ),
+        None => args.clone(),
+    }
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1633,7 +1652,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         print!("{help}");
         return Ok(0);
     }
-    let args = &parsed["arguments"];
+    let args = &untag_paths(&parsed["arguments"]);
     let cmd = args["cmd"].as_str().unwrap_or("");
     let _activity = if UNLOCKED.contains(&cmd) {
         Vec::new()
@@ -1706,6 +1725,17 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_typed_arguments_reach_the_doors_as_strings() {
+        let args = json!({"cmd": "gate", "artifact_store": {"path": "/s"}, "fn": {"callable": "x:y"},
+                          "arches": ["i386"], "kept": {"path": "/a", "other": 1}});
+        let out = untag_paths(&args);
+        assert_eq!(out["artifact_store"], json!("/s"));
+        assert_eq!(out["fn"], json!({"callable": "x:y"}));
+        assert_eq!(out["kept"], json!({"path": "/a", "other": 1}));
+        assert_eq!(out["arches"], json!(["i386"]));
+    }
 
     #[test]
     fn an_unprovisioned_job_broker_says_so() {
