@@ -578,15 +578,12 @@ fn land_top(path: &str) -> String {
 /// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
 /// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
 /// before the commit printed it is how a request names the wrong tree).
-fn land(repo: &Path, args: &Value) -> Result<u8> {
+fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if args["direct"] == true {
-        // The integrator's landing stays on the Python door; the wrapper only routes a
-        // command line without a literal --direct here, so an abbreviation got through.
-        println!(
-            "LAND_REFUSED: --direct (or an abbreviation of it) is the integrator's landing and \
-             runs on the Python door; spell it `--direct`"
-        );
-        return Ok(2);
+        // The integrator's landing. The wrapper still sends a literal `--direct` to the
+        // Python door (the native one is unrouted until its refusal parity is proven);
+        // reaching here means `tools/test-infra cli land --direct`, or an abbreviation.
+        return crate::cli_land::land_direct(repo, env, args);
     }
     let refuse = |why: String| -> Result<u8> {
         println!("LAND_REFUSED: {why}");
@@ -2011,7 +2008,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "farm-report" => farm_report(repo, &env, args),
         "farm" => farm(repo, &env, args),
         "gate" => crate::cli_gate::gate(repo, &env, args),
-        "land" => land(repo, args),
+        "land" => land(repo, &env, args),
         "conformance" => conformance(repo, &env, args),
         "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
         "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
