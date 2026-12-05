@@ -4155,7 +4155,7 @@ def test_a_const_guid_passed_by_address_borrows_it_shared():
 
 def test_a_function_cast_to_an_option_slot_is_wrapped_in_some():
     """ucx01000: `Attrs.EvtDestroyCallback = UcxController::EvtDestroy as Option<..>;`."""
-    from rustconv.crate_repair import _some_fn_item_rule, _Ctx
+    from rustconv.crate_repair import _Ctx, _some_fn_item_rule
 
     src = (
         b"    a.EvtDestroyCallback = UcxController::EvtDestroy as "
@@ -4201,7 +4201,7 @@ def test_a_function_cast_to_an_option_slot_is_wrapped_in_some():
 
 def test_a_typed_let_named_like_a_constant_is_renamed_like_e0530():
     """ucx01000: `let Isoch: *mut _URB_ISOCH_TRANSFER = ..` beside `pub const Isoch`."""
-    from rustconv.crate_repair import _shadowed_const_rule, _Ctx
+    from rustconv.crate_repair import _Ctx, _shadowed_const_rule
 
     src = (
         b"fn f(u: *mut U) {\n"
@@ -4257,7 +4257,7 @@ def test_a_pointer_member_dereferenced_twice_loses_the_outer_star():
 
 def test_a_pvoid_cast_to_a_function_pointer_is_a_transmute():
     """ucx01000: `(*Callbacks).Reserved1 as PFN_UCX_HCD_ENDPOINT_ENABLE_FORWARD_PROGRESS`."""
-    from rustconv.crate_repair import _some_fn_item_rule, _Ctx
+    from rustconv.crate_repair import _Ctx, _some_fn_item_rule
 
     src = b"    (*t).F = (*c).Reserved1 as PFN_X;\n"
     lo = src.index(b"(*c)")
@@ -4280,3 +4280,66 @@ def test_a_pvoid_cast_to_a_function_pointer_is_a_transmute():
     assert handled and [e.replacement for e in edits] == [
         "core::mem::transmute::<*mut core::ffi::c_void, PFN_X>((*c).Reserved1)"
     ]
+
+
+def test_a_flag_constant_cast_to_a_pointer_takes_the_left_operand_type():
+    """ucx01000: `(*f).Flags & (UCX_URB_DEFAULT_PIPE as PULONG)`."""
+    from rustconv.crate_repair import _Ctx, _flag_ptr_cast_rule
+
+    src = b"    if (*f).Flags & (UCX_URB_DEFAULT_PIPE as PULONG) != 0 {}\n"
+    lo = src.index(b"& (")
+    d = {
+        "code": {"code": "E0277"},
+        "message": "no implementation for `u8 & *mut u32`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 1,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    edits, _, handled = _flag_ptr_cast_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    (e,) = edits
+    assert handled and src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"    if (*f).Flags & (UCX_URB_DEFAULT_PIPE as u8) != 0 {}\n"
+    )
+    # A non-constant operand (a real pointer) is left red.
+    src2 = src.replace(b"UCX_URB_DEFAULT_PIPE", b"p")
+    assert _flag_ptr_cast_rule(d, lambda f: src2, _Ctx(target="i386", width=32))[2] is False
+
+
+def test_a_comparison_with_a_struct_size_is_done_in_the_fields_type():
+    """ucx01000: `(*I).Size != core::mem::size_of::<T>()` and a prelude size constant."""
+    from rustconv.crate_repair import _comparison_rule, _Ctx
+
+    files = {
+        "c-rust/src/m/a.rs": b"fn f() { if s == core::mem::size_of::<T>() {} if s == SZ {} }",
+        "c-rust/src/prelude.rs": b"pub const SZ: usize = core::mem::size_of::<T>();\n",
+    }
+    src = files["c-rust/src/m/a.rs"]
+    ctx = _Ctx(target="amd64", width=64)
+    got = []
+    for needle in (b"core::mem::size_of::<T>()", b"SZ"):
+        lo = src.index(needle)
+        d = {
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "c-rust/src/m/a.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + len(needle),
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                    "label": "expected `u32`, found `usize`",
+                }
+            ],
+        }
+        edits, _, _ = _comparison_rule(d, files.get, ctx)
+        got += [e.replacement for e in edits]
+    assert got == ["(core::mem::size_of::<T>()) as u32", "(SZ) as u32"]

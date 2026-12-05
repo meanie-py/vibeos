@@ -1452,6 +1452,16 @@ def _comparison_rule(diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx)
         # Prevent the assignment-cast rule from narrowing a comparison operand.
         ctx.claimed.add((file_name, start, end))
         target = promoted_type(expected, found)
+        if (
+            target is None
+            and operands[1] == (start, end)
+            and found in ("usize", "isize")
+            and _sizeof_valued(data[start:end].decode("utf-8", "replace"), file_name, load)
+        ):
+            # `Size == size_of::<T>()`: C promotes the ULONG to size_t, but the right side is
+            # a struct size -- a small constant every integer type holds -- so comparing in
+            # the field's own type is the same comparison (ucx01000's config/interface sizes).
+            target = expected
         if operands[1] != (start, end) or target is None:
             skipped.append(
                 Skipped(
@@ -1486,6 +1496,22 @@ def _comparison_rule(diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx)
                 )
             )
     return edits, skipped, bool(edits)
+
+
+_SIZEOF_EXPR = re.compile(r"\(?\s*core::mem::size_of(?:_val)?(?:::<.+>)?\(.*\)\s*\)?", re.S)
+
+
+def _sizeof_valued(text: str, file_name: str, load: FileReader) -> bool:
+    """`size_of::<T>()`/`size_of_val(..)`, or a crate constant defined as one in the prelude
+    (`pub const UCX_CONFIG_SIZE_V4: usize = core::mem::size_of::<..>();`)."""
+    text = text.strip()
+    if _SIZEOF_EXPR.fullmatch(text):
+        return True
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]*", text) or "/src/" not in file_name:
+        return False
+    prelude = load(file_name.split("/src/")[0] + "/src/prelude.rs")
+    pat = rb"(?m)^pub const " + text.encode() + rb": usize = core::mem::size_of(?:_val)?\b"
+    return prelude is not None and re.search(pat, prelude) is not None
 
 
 def _numeric_cast_rule(
@@ -2946,6 +2972,39 @@ def _ptr_int_arith_rule(
         [],
         True,
     )
+
+
+_INT_OP_PTR_RE = re.compile(
+    r"no implementation for `(?P<int>[iu](?:8|16|32|64|size)) (?P<op>[&|^]) \*(?:mut|const) "
+)
+
+
+def _flag_ptr_cast_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0277 `(*f).Flags & (UCX_URB_DEFAULT_PIPE as PULONG)`: a bitwise operand cast to a
+    POINTER. C cannot `&` an integer with a pointer, so the cast is the model's invention
+    (ucx01000's urbroute.cpp: `Function->Flags & UCX_URB_DEFAULT_PIPE`, 4 sites). Casting
+    the constant to the left operand's type instead is C's promoted result exactly: the
+    left operand's high bits are zero, so `(int)l & k == (int)(l & (T)k)`. Only a constant
+    (an ALL-CAPS name) cast directly, parenthesised, after the operator qualifies."""
+    if (diagnostic.get("code") or {}).get("code") != "E0277":
+        return [], [], False
+    m = _INT_OP_PTR_RE.search(str(diagnostic.get("message") or ""))
+    got = _primary_bytes(diagnostic, load) if m else None
+    if m is None or got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    if data[start:end].decode("utf-8", "replace") != m.group("op"):
+        return [], [], False
+    rhs = re.compile(rb"\s*\(\s*([A-Z][A-Z0-9_]*)\s+as\s+[A-Za-z_][\w:]*\s*\)").match(data, end)
+    if rhs is None:
+        return [], [], False
+    note = "rustc E0277: C has no integer-op-pointer; the constant takes the left operand's type"
+    repl = f"({rhs.group(1).decode()} as {m.group('int')})"
+    lo = rhs.start(0) + len(rhs.group(0)) - len(rhs.group(0).lstrip())
+    edit = _simple_edit(RULE_OBJECT_DEREF, file_name, data, lo, rhs.end(), repl, note, span, ctx)
+    return [edit], [], True
 
 
 def _heap_ptr_conversion_rule(
@@ -6981,6 +7040,7 @@ _RULE_TABLE: dict[
         _switch_break_rule,
         _integer_handle_is_null_rule,
         _ptr_int_arith_rule,
+        _flag_ptr_cast_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,
