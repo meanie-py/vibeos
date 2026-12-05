@@ -7544,6 +7544,19 @@ implied LIMITED grants a full right carries), and grade with a test that runs on
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
 
+### A SECURITY_INFORMATION bit one layer does not name is silently dropped
+
+**Symptom:** `SetSecurityInfo(.., LABEL_SECURITY_INFORMATION, .., sacl)` returns success and
+`GetSecurityInfo(LABEL_SECURITY_INFORMATION)` returns no label, though the kernel supports
+labels (`ilprobe`, 2026-12-05).
+**Cause:** each layer tests the bits it knows and ignores the rest. advapi32 copied the SACL
+into the descriptor only for `SACL_SECURITY_INFORMATION`, and ntmarta returned the SACL only
+for that bit, so a label-only call reached the kernel carrying no SACL, which reads as "remove
+the label". The bit is not rejected anywhere, so nothing fails.
+**Fix:** treat every bit that shares a descriptor slot like its siblings at EVERY layer
+(advapi32 `pSet/pGetSecurityInfoCheck`, ntmarta's get path and access masks, se-rust's
+query/set/access masks). Test it end to end from user mode; a kernel-only test cannot see this.
+
 ### A merged ACL that keeps only the new entries: the object locks out its own creator
 
 **Symptom.** A creation that names an existing object fails `ERROR_ACCESS_DENIED` for SYSTEM,

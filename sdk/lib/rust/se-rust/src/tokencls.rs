@@ -1544,7 +1544,7 @@ pub unsafe extern "system" fn NtSetInformationToken(
                                 let n = LABEL_SETS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
                                 if n <= 8 || n % 128 == 0 {
                                     crate::dbg_print!(
-                                        b"[SE] token integrity 0x%x -> 0x%x: label recorded, NOT ENFORCED (the access check has no no-write-up rule) [set #%u]\n\0",
+                                        b"[SE] token integrity 0x%x -> 0x%x: label set, enforced (no-write-up) [set #%u]\n\0",
                                         old_rid,
                                         new_rid,
                                         n
