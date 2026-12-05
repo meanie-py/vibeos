@@ -6238,6 +6238,18 @@ behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, 
 path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
 lost function, and a header with C++ content that drops one hard-fails.
 
+A body the gate never SEES is lost the same way. The scanner reads only the TU's own text, so a
+module-local header that DEFINES external functions is invisible to both extraction and this
+gate. windowscodecs' wincodecs_common.h defines 16 (the decoder_*/encoder_* thunks,
+copy_pixels, read_png_chunk, reverse_bgr8) for its one includer, wincodecs_common.c. Translate
+produced the .c's 6 functions, the flip dropped the 16, and the DLL failed to link on every
+arch. `_gate_header_definitions` (beside `_gate_unextracted`, same `--allow-partial` contract)
+now hard-fails on them. Per-TU copies (`static`/`inline`), prototypes, macro bodies and SAL
+annotations don't count, and a definition under an `#if` is listed without failing. A tree
+census flags exactly this class: the CRT's tcs*.h family (strcat.c IS tcscat.h), text.h,
+conutils_noros.h, dxg_driver.h, schannel_mbedtls_lazyload.h and wincodecs_common.h. Translate
+the header too, or hand-write those functions.
+
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
 **Symptom.** A paid body is rejected with `model damaged deterministic call envelope (not

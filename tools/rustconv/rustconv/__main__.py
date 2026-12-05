@@ -543,6 +543,123 @@ def enclosing_type_scope(text: str, line: int) -> str | None:
     return None
 
 
+_INCLUDE_LOCAL_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+\.(?:h|hh|inl))"', re.M)
+
+
+def _cond_depth(lines: list[str], upto: int) -> int:
+    """`#if` nesting at line index `upto`, not counting an include guard wrapping the file."""
+    depth, guard = 0, None
+    first = next((i for i, x in enumerate(lines) if x.strip().startswith("#")), None)
+    if first is not None and re.match(r"\s*#\s*(?:ifndef|if\s+!\s*defined)\b", lines[first]):
+        guard = first
+    for i, x in enumerate(lines[:upto]):
+        if re.match(r"\s*#\s*if", x) and i != guard:
+            depth += 1
+        elif re.match(r"\s*#\s*endif", x) and depth:
+            depth -= 1
+    return depth
+
+
+def header_defined_functions(scan, conditional: list | None = None) -> list[str]:
+    """External functions DEFINED (not just declared) in a module-local header this TU
+    includes, as `header:name @ Lnn`.
+
+    The scanner reads the TU's own text, so such a body is neither extracted nor reported as
+    unextractable: it is invisible. Wine's windowscodecs ships wincodecs_common.h with 16
+    definitions whose only includer is wincodecs_common.c; the translation produced the .c's
+    6 functions, the flip dropped the other 16, and the DLL failed to link on every arch
+    (hand-ported). `static`/`inline` helpers are per-TU copies and stay out of it."""
+    from .scanner import scan_file as _scan
+
+    found = []
+    base = scan.path.parent
+    for rel in _INCLUDE_LOCAL_RE.findall(scan.raw_source or ""):
+        header = (base / rel).resolve()
+        if not header.is_file() or header == scan.path.resolve():
+            continue
+        try:
+            hs = _scan(header)
+            lines = header.read_text(encoding="utf-8", errors="replace").splitlines()
+        except Exception:  # a header the scanner cannot read defines nothing we can see
+            continue
+        text = "\n".join(lines)
+        for f in hs.functions:
+            # The declaration head: from the end of the previous declaration (`;`, `}` or a
+            # directive line) to `name(`. `static` / `inline` there make it a per-TU copy.
+            # No `name(` near the reported line means the scanner misparsed something else
+            # (wined3d_vk.h's `struct vulkan_ops`), which defines nothing.
+            # Search from the scanner's line itself: an `extern` prototype or a `#define`
+            # just above (cppexcept.h call_copy_ctor, wined3d_private.h wined3d_lock_init_)
+            # names the function too, and would hide the `static inline` on the definition.
+            near = sum(len(x) + 1 for x in lines[: max(f.line_start - 1, 0)])
+            # A SAL annotation the scanner took for a name (fatprocs.h `_Requires_lock_held_`).
+            if re.fullmatch(r"_[A-Z]\w*_", f.name):
+                continue
+            pat = re.compile(r"\b" + re.escape(f.name) + r"\s*\(")
+            m = None
+            for cand in pat.finditer(text, near):
+                ln = text.count("\n", 0, cand.start())
+                if ln > f.line_start + 3:
+                    break
+                # not a macro body naming it (scratch.h `#define ... ScratchBuffer_BeginUseX(`)
+                if not lines[ln].lstrip().startswith("#"):
+                    m = cand
+                    break
+            if not m:
+                continue
+            cut = max(text.rfind(";", 0, m.start()), text.rfind("}", 0, m.start()))
+            head = re.sub(r"(?m)^[ \t]*#.*$", "", text[cut + 1 : m.start()])
+            head = re.sub(r"/\*.*?\*/|//[^\n]*", " ", head, flags=re.S)
+            if re.search(r"\b(?:static|inline|__inline|FORCEINLINE|__forceinline)\b", head):
+                continue
+            entry = f"{header.name}:{f.name} @ L{f.line_start}"
+            # Under an `#if` this gate cannot evaluate (libm_inlines.h's DEBUGGING_PRINT d2b):
+            # reported, not fatal.
+            if _cond_depth(lines, text.count("\n", 0, m.start())):
+                if conditional is not None:
+                    conditional.append(entry)
+                continue
+            found.append(entry)
+    return found
+
+
+def _gate_header_definitions(scan, allow_partial: bool):
+    """Sibling of _gate_unextracted for bodies outside the TU's own text: a translation of
+    this file alone loses every external function its local headers define (see
+    header_defined_functions). Same contract: HARD FAIL unless --allow-partial."""
+    cond: list[str] = []
+    lost = header_defined_functions(scan, cond)
+    if cond:
+        print(
+            f"\n\u26a0 {scan.path.name}: {len(cond)} function(s) a local header defines under an "
+            "#if this gate cannot evaluate; translated only if the TU's own build compiles them: "
+            + ", ".join(cond[:6]),
+            file=sys.stderr,
+        )
+    if not lost:
+        return
+    print(
+        f"\n\u2717 {scan.path.name}: {len(lost)} external function(s) are DEFINED in a "
+        "module-local header it includes. The scanner reads only this file, so they would "
+        "be neither translated nor reported, and the flip drops them (windowscodecs lost 16 "
+        "this way):",
+        file=sys.stderr,
+    )
+    for entry in lost[:12]:
+        print(f"    {entry}", file=sys.stderr)
+    if len(lost) > 12:
+        print(f"    \u2026 and {len(lost) - 12} more", file=sys.stderr)
+    if not allow_partial:
+        print(
+            "  HARD FAIL. Translate the header too (it is a C file in all but name), "
+            "hand-write them, or pass --allow-partial to translate this file's own bodies "
+            "deliberately.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    print("  --allow-partial: proceeding without them (deliberate).", file=sys.stderr)
+
+
 def _gate_unextracted(scan, allow_partial: bool, target=None):
     """Fail-loud gate: refuse to run a paid per-function translation over a
     file whose bodies the scanner could only PARTIALLY extract (C++ methods —
@@ -1773,6 +1890,7 @@ def cmd_submit(args):
     )
     scan = scan_file(path)
     _gate_unextracted(scan, getattr(args, "allow_partial", False), target)
+    _gate_header_definitions(scan, getattr(args, "allow_partial", False))
     res = resolve(scan, catalog, spec)
 
     model = resolve_model(args.model)
@@ -1916,6 +2034,7 @@ def cmd_batch(args):
     for cf in c_files:
         scan = scan_file(cf)
         _gate_unextracted(scan, getattr(args, "allow_partial", False), target)
+        _gate_header_definitions(scan, getattr(args, "allow_partial", False))
         scans[cf.name] = scan
         res = resolve(scan, catalog, spec)
         resolves[cf.name] = res
@@ -3221,6 +3340,7 @@ def cmd_translate(args):
             }
 
         _gate_unextracted(scan, getattr(args, "allow_partial", False), rustconv_target)
+        _gate_header_definitions(scan, getattr(args, "allow_partial", False))
         file_res = file_resolve(scan, catalog, spec)
         subsystem = c_file.parent.name
 
