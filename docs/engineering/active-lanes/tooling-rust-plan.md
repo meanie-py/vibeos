@@ -436,6 +436,21 @@ chosen ordering. Inventory its boundaries before defining batches. Preserve paid
 responses, replay/recovery, seals, audits and spend controls. Offline fixtures and
 existing artifacts are the initial oracles; paid retranslations are not tests.
 
+**A re-architecture, not a port (user, 2026-12-04).** rustconv is in scope, but it comes
+after every other item here, and it is NOT a line-for-line port: design the pipeline
+fresh and cut most of it. It has grown since the Opus 4.5 era (~116K lines of Python in
+`tools/rustconv/rustconv/`, 142 modules, plus ~45K lines of tests), and the user doubts
+most of it is still live. Static import reachability does not settle that: `__main__`
+imports almost everything for some subcommand (93% of lines are reachable, and only 22
+modules, 7.4K lines, are not), and some "unreachable" modules are run as
+`python -m rustconv.<x>` by docs and tools. So the first step is a USAGE inventory:
+which subcommands and flags the lanes have actually run since the cutover to
+deterministic-first stages (shell history in lane plans, `.responses/` manifests, the cost
+ledger, docs and tools that invoke it). Then keep only the live paths plus what the
+protocol requires: seals, the resume cache, audits, spend controls, `profile_derive`,
+`crate-repair`, `port`. Paid artifacts in `.responses/` must stay replayable through
+whatever replaces it.
+
 ## Delivery discipline
 
 Keep source rules in `vibeos-lint`, generators in `vibeos-codegen`, build mechanisms
