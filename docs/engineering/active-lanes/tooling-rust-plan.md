@@ -399,6 +399,23 @@ reserved `vibeos-cli: exit=N` last line.
     environment (the key includes PYTHONPATH). Verdict-neutral.
   Routing it is the wrapper's case line plus `cli_front.rs` NATIVE, on the integrator's
   word.
+- `smoke` is routed (2026-12-04), with `VIBEOS_SMOKE_DOOR=python` as the fallback; the
+  gate's per-arch smokes go through it too. Unlike farm it boots VMs in-process and calls
+  vm_/serial_/verdict_/smoke_ ops back through its host, so the server's routing table
+  became the library's `router::Router` (server: stdio callbacks; door: `Bindings`), one
+  table for both. `debug_owner` (smoke --attach) is hosted natively. Parity, both doors on
+  one tree (21558071f54) and its fresh media, summary.json compared field by field with
+  only timings, durations and run paths normalized (0 other differences in every case):
+  - green amd64 `20261204-194558-x1QhZE` / `194747-Uewnxu` (net suite 16 passed);
+    green arm64 `194926-QmXgHZ` / `195132-xGYxHX`;
+  - red, a real mid-boot abort (`--fail-on 'SMSS\] _main entered'`): amd64
+    `195744-jvujHr` / `195802-QdsYzu`, arm64 `195825-FCnM0N` / `200135-UGXyTb`, FAIL
+    FAIL_MARKER, the same boots[] outcome and salient;
+  - refusals: `--require-probe` PROBE_NOT_IN_MEDIA (`195558-mivC99` / `195707-tEaxUV`),
+    `--payload nosuchpayload` PAYLOAD_NOT_IN_MEDIA (`195717-vOnMGO` / `195721-O2KLef`);
+  - `--fail-on EXPLORER` passed on both: the success marker is itself an `[EXPLORER]` line
+    and wins the race. Not a red; kept as one more green.
+  `boot` shares the controller and is hosted, but not routed until it has its own run.
 - Next: `build`, which claims its budget inside the command (deferred admission).
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
