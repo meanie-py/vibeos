@@ -199,3 +199,44 @@ print(f"declared subcommands: {len(declared)}; port subcommands: {len(port_subs)
 print(f"{'entry':40} {'all':>5} {'30d':>5} {'last':>10} {'repo refs':>9}  lanes")
 for r in rows: print(f"{r[0]:40} {r[1]:5} {r[2]:5} {r[3]:>10} {r[5]:9}  {r[4][:60]}")
 ```
+
+## Cut list for the 30 never-run entries (proposal, 2026-12-05: NOTHING deleted)
+
+The 30 never-run entries checked against the code, not only the transcripts. Method: the
+module import graph of `tools/rustconv/rustconv`, plus each `cmd_*` function's transitive
+names in `__main__`. Reachability starts from every entry that HAS run, plus `port`.
+Import-level reachability is an upper bound, so "reachable" means "a live path imports it",
+not "a live path calls it". Each entry falls in one of four groups:
+
+1. **Not real entries (3), so no cut.**
+   - `port:port` is a parser artifact.
+   - `mod:difftest_contract` implements `difftest-contract` (64 runs).
+   - `mod:verify_abi` is a library: `abi_map` imports it, and live `postprocess` imports
+     `abi_map`.
+2. **CLI wrapper only (14 subcommands, ~530 lines of `cmd_*` plus their parsers).** Every
+   backing module is imported by a live path, so the cut is the argparse entry and the
+   `cmd_*` function. The modules stay.
+   - The entries: batch, callout-annotate, extern-audit, gdi-locks, pp, probe-migrate,
+     seh-belt, seh-llm-lower, seh-rewrite, shims, skeleton-check, split-apply,
+     trace-catalog, user-locks.
+   - `batch` and `seh-llm-lower` are PAID entry points that have never been called, which
+     is the best reason to cut them.
+   - No build step, CMake file or script calls any of them; the only mentions are in docs
+     and `.claude/memory`.
+3. **Whole modules with no live importer and no paid artifact (3 modules, 1553 lines).**
+   - `migrate_guards` and `migrate_guards_ts`: the archived tooling-consolidation plan
+     already calls them orphaned.
+   - `fix_constants`: its docstring documents a `verify-constants` subcommand that no
+     longer exists. Its only caller is `tests/test_verify_constants_ctlcode.py`, which
+     would go with it.
+4. **KEEP unless the user decides otherwise: the replay path of PAID artifacts (10 modules,
+   2888 lines).**
+   - The modules: pilot, pilot_anchor, pilot_base64, pilot_txt2nls, pilot_repair,
+     cohort_runner, cost_ledger, anchor_candidate, anchor_lower, anchor_survey.
+   - They are the speedrun host-pilot cluster. `pilot_repair` and `cohort_runner` replay
+     purchases pinned under
+     `vibeos-rustconv-speedrun/tools/rustconv/.responses/host-pilots/` (7 files, 168K).
+     Deleting them would leave those purchases unreplayable.
+   - The alternative is to move them into an `archive/` subpackage that is still
+     importable, which keeps replay and shrinks the live surface. That needs the owner's
+     OK.
