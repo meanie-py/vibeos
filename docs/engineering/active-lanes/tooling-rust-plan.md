@@ -588,8 +588,23 @@ reserved `vibeos-cli: exit=N` last line.
     `smoke|boot` share `VIBEOS_SMOKE_DOOR`).
     - Group A, routed: lint, reap, windows-cleanup, repro, host-clock, prune, retention,
       artifact-store, winref (a real `winref run` IDENTICAL: output, console, 36 shots).
-    - Group B, after the live sweep: checkpoint, gdb, stress, install-smoke, pi4, pi5,
-      difftest, sym, rr, debug, cargo-swap, host-policy, build-bench.
+    - Group B, routed after a live sweep on one amd64 build (vibeos-batch, both doors back
+      to back, 2026-12-05): checkpoint (capture/inspect/verify/run), gdb (start, ps,
+      run-until, inspect, probe, stop on live VMs), stress (a real baseline boot),
+      install-smoke (a real install: same verdict and stage, 58 vs 60 min), difftest (32
+      stages, same single red), sym (a real index), debug (start/status/stop, TCG),
+      build-bench (the same child build refusal and summary schema). All IDENTICAL bar
+      ports, staging paths, durations, and backtraces taken at different guest moments.
+    - Not routed yet:
+      - pi4/pi5: a real boot owed. The services and every refusal are IDENTICAL; it needs a
+        build-arm64 to stage, and two 1h builds timed out under load 60-75.
+      - rr: record/replay is arm64-only (x86 is refused for ATAPI), so it needs arm64 too.
+      - host-policy: the mutating flags change live fleet admission; preview IDENTICAL.
+      - cargo-swap: OBSOLETE, retire rather than route. Its boot-swap-smoke.sh swaps the
+        cargo-built ntdll over the cmake one, but the build has linked ntdll through cargo
+        (`Cargo-linking ntdll.dll [reactos-link]`) for a long time, so it swaps cargo for
+        cargo. It is also broken in both doors (raw `ninja` outside canon-run.sh, so
+        /tmp/vibeos is empty), and the fleet ledger has zero runs of it.
     - `build` last, after its door matrix.
     Then the Python front door retires (`python -m tests.qemu.cli` and the facades), keeping
     only `land --direct` and leaves with a named external-API reason.
