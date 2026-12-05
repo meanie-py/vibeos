@@ -464,6 +464,20 @@ def test_same_name_different_arity_is_not_consensus():
     assert pr._arity('pub fn g(cb: Option<unsafe extern "C" fn(a: i32, b: i32)>, ...);') == 2
 
 
+def test_a_per_arch_crt_time_function_is_never_copied_at_a_fixed_width():
+    # msvcrt's `time` is _time32 on win32: finger's `-> i64` copy read EDX garbage on i386 in
+    # syssetup and winmine, and was about to be copied into tftpd.
+    assert {"time", "mktime", "localtime", "_utime"} <= pr.crt_time_remapped()
+    bad = [F("pub fn time(t: *mut i64) -> i64;", '"C"', f"{c}.rs") for c in "abc"]
+    pick, why = consensus("time", bad)
+    assert pick is None and "per arch" in why
+    good = F("pub fn time(t: *mut time_t) -> time_t;", '"C"', "d.rs")
+    pick, _ = consensus("time", [*bad, good])
+    assert pick is good
+    # a name outside the family is untouched
+    assert consensus("Sleep", [F("pub fn Sleep(ms: u32);", '"C"', "e.rs")])[0] is not None
+
+
 def test_clang_param_count_reads_past_the_calling_convention():
     from rustconv.sdk_facts import param_count
 

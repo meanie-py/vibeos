@@ -4138,6 +4138,14 @@ UNCOVERED: dict[str, str] = {
         "positive control, equal/narrower/unknown widths as negatives, and asserts the real "
         "tree is clean."
     ),
+    "scan_crt_time_width": (
+        "reads msvcrt.spec for its per-arch remapped names and scans Rust extern declarations "
+        "line by line, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/crt_time_width.rs drives remapped/scan with finger's "
+        "`time(*mut i64) -> i64` and crt-shared-rust's unconditional `_finddata_t = "
+        "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
+        "cfg'd aliases as negatives, and skips generated islands."
+    ),
     "scan_res_named_types": (
         "reads COMMITTED binary resource objects (git ls-files '*.res'), not Rust source, so "
         "a source fixture dir has nothing to offer it. The parser is driven directly in "

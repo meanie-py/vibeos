@@ -485,12 +485,9 @@ extern "C" {
     pub fn isprint(c: c_int) -> c_int;
     pub fn rand() -> c_int;
     pub fn srand(seed: c_uint);
-    // msvcrt's `time` is _time32 on win32 (time_t is 32-bit there), _time64 on win64; a
-    // single `i64` signature read a garbage high half (EDX) on i386.
-    #[cfg(target_arch = "x86")]
-    pub fn time(t: *mut i32) -> i32;
-    #[cfg(not(target_arch = "x86"))]
-    pub fn time(t: *mut i64) -> i64;
+    // msvcrt exports `time` as _time32 on win32 and _time64 on win64: declare it over the
+    // island's time_t. An `i64` signature read a garbage high half (EDX) on i386.
+    pub fn time(t: *mut time_t) -> time_t;
 }
 // ntdll inline: `#define RtlGetProcessHeap() (NtCurrentPeb()->ProcessHeap)`. bindgen cannot see
 // through it, and GetProcessHeap is the documented kernel32 spelling of the same thing.

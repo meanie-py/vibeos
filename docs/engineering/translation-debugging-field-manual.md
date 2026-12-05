@@ -13155,14 +13155,20 @@ crate; clang evaluates it from the module's TUs.
 
 ### `time()` copied from another crate as `i64` reads garbage on i386
 **Symptom:** i386-only: a time, seed or install date with a garbage high half; on a fresh
-port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone.
-**Cause:** `time` (and `difftime`, `localtime`, `mktime`…) is a `__CRT_INLINE` in crt/time.h
-over `_time32`/`_time64`, so no island declares it, and `port resolve` copied finger's
-`fn time(*mut i64) -> i64` into tftpd. msvcrt.spec maps `-arch=win32 time` to `_time32`:
-a 32-bit return, so the `i64` reads EDX. finger, syssetup and winmine shipped it that way.
-**Fix:** declare it over the island's `time_t` (`fn time(t: *mut time_t) -> time_t`), or
-where the island has no `time_t`, cfg it per arch (`i32` on x86, `i64` elsewhere). Any
-msvcrt.spec `-arch=win32 X(..) X32` pair is the same class.
+port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone. Or, on
+amd64/arm64 only, `_findfirst` returning garbage names and sizes.
+**Cause:** `_USE_32BIT_TIME_T` is defined on i386 ONLY (top-level CMakeLists.txt), and
+msvcrt.spec maps 13 names per arch (`-arch=win32 time(ptr) _time32`, `-arch=win64 .. _time64`:
+time, localtime, mktime, ctime, difftime, gmtime, _utime, ..). They are `__CRT_INLINE`s, so
+no island declares them; `port resolve` copied finger's `fn time(*mut i64) -> i64` into
+syssetup, winmine and tftpd, and services hand-wrote the same. The mirror image:
+crt-shared-rust aliased `_finddata_t` to `_finddata32_t` on every arch, read off dir.c's
+i386 compile line, so msvcrt's `_findfirst` wrote `name` at offset 20 where 64-bit callers
+read 36. Everything compiles on all three targets.
+**Fix:** automatic: `vibeos-cli check`'s `scan_crt_time_width` flags a fixed-width
+declaration of any spec-remapped name, and a `time_t`/`_finddata_t` alias picked for one
+arch without a `cfg(target_arch)`; `port resolve` refuses to copy one. Declare over the
+island's `time_t` (`fn time(t: *mut time_t) -> time_t`).
 
 ### C++'s implicit `this` → interface conversion came back as the object pointer
 **Symptom:** a COM consumer calls slot N of the wrong vtable: netshell's folder view called
