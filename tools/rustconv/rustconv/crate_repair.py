@@ -1023,18 +1023,29 @@ def _retarget_foreign_macro(
 ) -> Mapping[str, Any]:
     """A type error rustc blames on a SHARED crate's macro body belongs at the invocation:
     the macro is right for its other callers, and this caller's use is what needs C's
-    implicit conversion (atapi's `INQUIRYDATABUFFERSIZE - RTL_SIZEOF_THROUGH_FIELD!(..)`)."""
+    implicit conversion (atapi's `INQUIRYDATABUFFERSIZE - RTL_SIZEOF_THROUGH_FIELD!(..)`).
+
+    The crate's OWN macro too, when the blamed span is its whole value: a ported C macro
+    (hdaudbus's `GLOBAL_CAP_INPUT_STREAMS!(cap)`, `(((cap) >> 8) & 15)`) has C's promoted
+    type at every use, and each use converts it where it lands -- `ULONG x = M(ushort)`."""
     if not span.get("expansion"):
         return span
     file_name = str(span.get("file_name") or "")
-    if _is_own(ctx, file_name):
-        return span
     data = load(file_name)
-    if data is None or not _in_macro_definition(
-        _mask_lexical(data), int(span.get("byte_start") or 0)
+    if data is None:
+        return span
+    masked = _mask_lexical(data)
+    start = int(span.get("byte_start") or 0)
+    if not _in_macro_definition(masked, start):
+        return span
+    if _is_own(ctx, file_name) and not _is_whole_macro_arm(
+        masked, start, int(span.get("byte_end") or 0)
     ):
         return span
-    return _outermost_call_site(span)
+    call = _outermost_call_site(span)
+    if not _is_own(ctx, str(call.get("file_name") or "")):
+        return span
+    return call
 
 
 def _shape_of(diagnostic: Mapping[str, Any]) -> str:
@@ -6170,9 +6181,12 @@ def _sibling_declared_type(data: bytes, start: int, end: int) -> str | None:
     and `i64` on the 64-bit pair, so no width could agree; `as LPARAM` is right on all."""
     before = data[:start].decode("utf-8", "replace")
     after = data[end:].decode("utf-8", "replace")
-    m = re.search(r"\b([A-Za-z_]\w*)\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*$", before) or re.match(
-        r"\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*([A-Za-z_]\w*)\b(?!\s*[.(\[])", after
-    )
+    left = re.search(r"\b([A-Za-z_]\w*)\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*$", before)
+    # The left operand is itself a cast (`p as ULONG_PTR + (PAGE_SIZE as _)`, hdaudbus's
+    # RIRB base): its type is the one it was cast to, on every target.
+    if left is not None and re.search(r"\bas\s+$", before[: left.start(1)]):
+        return left.group(1)
+    m = left or re.match(r"\s*(?:[&|^+*/-]|[=!<>]=|<|>)\s*([A-Za-z_]\w*)\b(?!\s*[.(\[])", after)
     if m is None:
         return None
     decl = None

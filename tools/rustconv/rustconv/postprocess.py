@@ -12,6 +12,7 @@ universal enough to fix mechanically:
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 from functools import lru_cache
@@ -430,10 +431,38 @@ def fix_enum_variants(code: str) -> str:
     - Already-prefixed names
     - const alias declarations (e.g., `const ObCreateHandle: ... = _OB_OPEN_REASON_...`)
     - Names inside comments (lines starting with //)
+    - A function that BINDS the name (a parameter or a `let`): in C that binding shadows the
+      enumerator, so none of its uses there mean it. hdaudbus's
+      `HDA_RegisterNotificationEvent(.., PKEVENT NotificationEvent)` came out with a parameter
+      named `_EVENT_TYPE_NotificationEvent` -- a constant PATTERN, i.e. E0308 (u32 vs *mut).
     """
+    bounds = sorted({0, len(code), *(m.start() for m in _FN_ITEM_RE.finditer(code))})
+    return "".join(_fix_enum_variants_chunk(code[a:b]) for a, b in itertools.pairwise(bounds))
+
+
+_FN_ITEM_RE = re.compile(
+    r"^(?:#\[[^\n]*\]\n)*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:extern\s+\"\w+\"\s+)?fn\s", re.M
+)
+
+
+def _binds_name(chunk: str, name: str) -> bool:
+    """Whether a function item binds `name` as a parameter or a `let`."""
+    n = re.escape(name)
+    head = chunk.split("{", 1)[0]
+    return bool(
+        re.search(rf"[(,]\s*(?:mut\s+)?{n}\s*:", head)
+        or re.search(rf"\blet\s+(?:mut\s+)?{n}\b", chunk)
+    )
+
+
+def _fix_enum_variants_chunk(code: str) -> str:
+    is_fn = _FN_ITEM_RE.match(code) is not None
     for enum_name, variants in ENUM_VARIANTS.items():
         prefixed = f"_{enum_name}_"
         for variant in variants:
+            if is_fn and _binds_name(code, variant):
+                continue
+
             # Replace standalone variant name, but NOT:
             # - already prefixed with _ENUM_NAME_
             # - preceded by `const ` (const alias declaration)

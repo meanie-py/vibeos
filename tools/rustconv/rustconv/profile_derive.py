@@ -962,8 +962,10 @@ _CARGO_KERNEL_RE = re.compile(r"\badd_cargo_module\s*\(\s*(\w+)[^)]*\bKIND\s+ker
 #: only as the comment block below, and the flags its sources were compiled with moved onto the
 #: `<name>_shims` OBJECT library.
 _CARGO_USER_RE = re.compile(
-    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll|kernelmodedriver)\b"
+    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+"
+    r"(win32exe|win32dll|kernelmodedriver|kmdfdriver|wdmdriver|kerneldll)\b"
 )
+_CARGO_KERNEL_KINDS = ("kernelmodedriver", "kmdfdriver", "wdmdriver", "kerneldll")
 _KEPT_ON_DISK = "# The translated C, kept on disk:"
 
 
@@ -1174,10 +1176,12 @@ def parse_cmakelists(
             restored_sources.extend(k for k in kept if k not in restored_sources)
             exe = "win32exe" in args_raw
             targets[args[0]] = ("executable" if exe else "library", kept)
-            if "kernelmodedriver" in args_raw:
+            kind = next((k for k in _CARGO_KERNEL_KINDS if k in args_raw), None)
+            if kind is not None:
                 # Re-deriving a cargo-linked driver for an upstream re-port (storport,
-                # 0375a3de742) refused with "no add_library()/add_executable() found".
-                module_types[args[0]] = ("kernelmodedriver", False)
+                # 0375a3de742) refused with "no add_library()/add_executable() found";
+                # a KMDF one (ucx01000, usbhub3: `KIND kmdfdriver`) with "no set_module_type()".
+                module_types[args[0]] = (kind, False)
             else:
                 module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
             cargo_user.append(args[0])

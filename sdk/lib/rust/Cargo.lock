@@ -3799,6 +3799,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdaudbus-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "ntkrnl-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "hdwwiz-cargo"
 version = "0.1.0"
 dependencies = [

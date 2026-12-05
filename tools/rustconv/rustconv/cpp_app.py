@@ -2395,6 +2395,12 @@ def _static_member_init(
         if cast is not None and " ".join(cast.split()) != " ".join(f.c_type.split()):
             lit = f"({lit} as {rust_type(cast, model)})"  # `(BYTE)-1` is 0xFF in any field
         return f"{lit} as {ty}"
+    # A named constant (`static const USHORT SmTimerEventId = SM_NO_EVENT;`, smengine.h): the
+    # name, cast. If neither the island nor the module's ported macros define it, that is a
+    # compile error naming it -- never a silently zeroed static.
+    n = re.fullmatch(r"(?:\(\s*([A-Za-z_][\w ]*?)\s*\))?\s*\(?\s*([A-Za-z_]\w*)\s*\)?", v)
+    if n is not None and n.group(2) not in ("NULL", "nullptr", "FALSE", "false"):
+        return f"({n.group(2)}) as {ty}"
     # `RECT CWindow::rcDefault = { CW_USEDEFAULT, CW_USEDEFAULT, 0, 0 };` -- a brace list for
     # an island struct, as a named literal. rapps and cleanmgr shipped this static zeroed
     # before the refusal below existed.

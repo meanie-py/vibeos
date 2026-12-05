@@ -411,8 +411,7 @@ def test_a_banked_cppapp_method_covers_its_synthetic_unit_name(tmp_path, monkeyp
 
 def test_an_added_method_goes_into_its_class_impl():
     item = (
-        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
-        "        0\n    }"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n        0\n    }'
     )
     text = "impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n}\n\nfn after() {}\n"
     out = port._insert_added(text, "CDeviceView::RefreshThread", item)
@@ -2208,6 +2207,46 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     )
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
     assert '&["body", "engine:uuid", "import:ntdll", "engine:oldnames"]' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypatch):
+    # hdaudbus: a cargo-linked KMDF-era driver. Its generated link order had no "body" at all
+    # (reactos-link links the Rust archive only there), and a kernel body needs i386's no-SSE
+    # flags on the standard target, as beep-cargo's does.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "drivers/h").mkdir(parents=True)
+    state = {
+        "stem": "h",
+        "crate": "h-rust",
+        "target": "h",
+        "module_dir": "drivers/h",
+        "tus": ["drivers/h/a.cpp"],
+        "usermode": False,
+    }
+    cml = (
+        "# h.sys is C, and cargo compiles and links it:\n"
+        "add_library(h_shims OBJECT a.cpp)\n"
+        "add_cargo_module(h h-cargo h.sys\n    KIND kernelmodedriver\n    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    assert "    KIND kernelmodedriver\n    BODY_CRATE h-rust\n" in new
+    build_rs = (
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.\n"
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["engine:c:libcntpr", "import:ntoskrnl"],\n'
+        '        "x86_64" => &["engine:c:libcntpr", "import:ntoskrnl"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("h_shims", &["drivers/h/a.cpp"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '"x86" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86_64" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86" => Some("-C target-feature=-sse,-sse2")' in out
+    assert '.rust_staticlib("h-rust")\n        .rust_user_target()\n' in out
     assert port._flip_cell_build_rs(out, state, new) == out
 
 

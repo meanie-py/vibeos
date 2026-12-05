@@ -121,6 +121,10 @@ def _record(state: dict, stage: str, started: float, **result) -> None:
             **result,
         }
     )
+    _save_state(state)
+
+
+def _save_state(state: dict) -> None:
     p = _state_path(state["stem"])
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
@@ -1592,7 +1596,7 @@ def _local_raii_args(tu: Path) -> list[str]:
     ]
 
 
-def stage_cppapp(stem: str) -> None:
+def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     """Render a C++ module's classes and lower every body into synthetic headers, $0.
 
     The module's `.cpp` TUs stop being translation units: each body file becomes one
@@ -1605,6 +1609,15 @@ def stage_cppapp(stem: str) -> None:
     state = load_state(stem)
     started = time.time()
     module_dir = REPO / state["module_dir"]
+    # cppapp wires its output into the scaffolded crate (lib.rs, the island's types_*.rs);
+    # run before those exist, it wrote cpp_classes.rs and then died on a bare
+    # FileNotFoundError (hdaudbus, straight after derive).
+    for need, stage in (("src/lib.rs", "scaffold <module dir>"), ("src/types_i386.rs", "island")):
+        if not (_crate_dir(state) / need).is_file():
+            raise PortError(
+                f"{stem}: {_crate_dir(state).name}/{need} does not exist yet; "
+                f"fix: rustconv port {stage}, then port cppapp {stem}"
+            )
     # The stored list keeps its order (unit names and banks are keyed by it), but a C++ TU
     # the module gained since joins it: mmc_new's CActionWnd.cpp (upstream 88da81d9b8b)
     # reached `tus` on re-derive and was never modelled, because the first run's list won.
@@ -1617,7 +1630,20 @@ def stage_cppapp(stem: str) -> None:
         raise PortError(f"{stem}: no C++ TU to model")
     out = _cppapp_dir(stem)
     out.mkdir(parents=True, exist_ok=True)
-    model = cpp_model.extract(REPO, module_dir, [REPO / t for t in cpp_tus], cache_dir=out)
+    # `--own`: headers outside the module dir whose C++ the module owns (remembered).
+    if own is not None:
+        missing = [h for h in own if not (REPO / h).is_file()]
+        if missing:
+            raise PortError(f"{stem}: --own: no such file: {', '.join(missing)}")
+        state["cpp_own"] = sorted(set(own) | set(state.get("cpp_own", [])))
+        _save_state(state)  # remembered even when this run fails further on
+    model = cpp_model.extract(
+        REPO,
+        module_dir,
+        [REPO / t for t in cpp_tus],
+        cache_dir=out,
+        own=tuple(REPO / h for h in state.get("cpp_own", [])),
+    )
     unplaced = [
         f"{c.name}::{m.name}: {u}"
         for c in model.classes.values()
@@ -3018,7 +3044,23 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
-    if state.get("usermode", True) and _crate_uses_float(crate):
+    if state.get("usermode", True) is False:
+        # A kernel body, as beep-cargo and the other 55 kernel cells build theirs: the
+        # standard target (no nightly build-std), and on i386 no SSE -- kernel code may not
+        # touch the FPU/SSE state it never saved.
+        head = (
+            "    // cmake built a kernel body with these RUSTFLAGS: i386 kernel code has no SSE.\n"
+            "    let body_rustflags = match arch.as_str() {\n"
+            '        "x86" => Some("-C target-feature=-sse,-sse2"),\n'
+            "        _ => None,\n"
+            "    };\n"
+            "    let mut link = Linker::new(target_json);\n"
+            "    if let Some(flags) = body_rustflags {\n"
+            "        link = link.rust_build_rustflags(flags);\n"
+            "    }\n"
+            "    link\n"
+        )
+    elif state.get("usermode", True) and _crate_uses_float(crate):
         head = (
             "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
             "    let body_rustflags = match arch.as_str() {\n"
@@ -3033,14 +3075,31 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         )
     else:
         head = "    Linker::new(target_json)\n"
+    user_target = "        .rust_user_target()\n" if state.get("usermode", True) is False else ""
     out = out.replace(
-        "    Linker::new(target_json)\n", head + f'        .rust_staticlib("{crate}")\n', 1
+        "    Linker::new(target_json)\n",
+        head + f'        .rust_staticlib("{crate}")\n' + user_target,
+        1,
     )
     out = re.sub(
         r'(=> &\[)((?:"[^"]*", )*?)"body", ',
         lambda m: m.group(1) + '"body", ' + m.group(2),
         out,
     )
+    # A cell generated body-less has no `"body"` in its link order at all, and reactos-link
+    # links the Rust archive only where that item stands: without it hdaudbus's flip linked
+    # the stub and nothing else. Front of the list, where the generator puts a Rust body.
+    block = re.search(
+        r"let link_order: &\[&str\] = match arch\.as_str\(\) \{.*?\n    \};", out, re.S
+    )
+    if block is not None:
+        fixed = re.sub(
+            r'^(\s*"\w+" => &\[)(?![^\]\n]*"body")',
+            r'\1"body", ',
+            block.group(0),
+            flags=re.M,
+        )
+        out = out[: block.start()] + fixed + out[block.end() :]
     return out
 
 
@@ -3161,8 +3220,13 @@ def stage_flip(stem: str) -> None:
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
+    # A BODY-LESS cell (its C in a `<target>_shims` OBJECT library, dsound's shape and every
+    # cargo-linked driver's: hdaudbus, ucx01000) still has that list, and is what the
+    # `_flip_cell_cmake` path below is for; refusing it too made that path unreachable.
     target = state.get("target") or state["stem"]
-    if re.search(rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()):
+    if re.search(
+        rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()
+    ) and not _body_less_cell(cml.read_text(), target):
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
@@ -9988,7 +10052,7 @@ def _main(args) -> int:
         elif args.port_stage == "island":
             stage_island(args.stem)
         elif args.port_stage == "cppapp":
-            stage_cppapp(args.stem)
+            stage_cppapp(args.stem, args.own)
         elif args.port_stage == "scaffold":
             stage_scaffold(_module(args.module), args.target)
         elif args.port_stage == "translate":
@@ -10157,9 +10221,17 @@ def add_parser(sub) -> None:
     q.add_argument(
         "--rendered", action="store_true", help="print rustc's full message for each error"
     )
-    stages.add_parser(
+    q = stages.add_parser(
         "cppapp", help="a C++ module: render its classes, lower its bodies to synthetic units ($0)"
-    ).add_argument("stem")
+    )
+    q.add_argument("stem")
+    q.add_argument(
+        "--own",
+        nargs="+",
+        metavar="HEADER",
+        help="repo-relative headers outside the module dir whose C++ (classes, templates, "
+        "inline bodies) the module owns; remembered in the port state",
+    )
     stages.add_parser(
         "oracle", help="the pre-flip C as <target>_c, for modrun's runtime diff (c_oracle)"
     ).add_argument("stem")

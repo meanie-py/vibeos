@@ -839,9 +839,14 @@ _METHOD_KINDS = ("CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CX
 
 
 class _Extractor:
-    def __init__(self, repo: Path, module_dir: Path) -> None:
+    def __init__(self, repo: Path, module_dir: Path, own: tuple[Path, ...] = ()) -> None:
         self.repo = repo
         self.module_dir = str(module_dir.resolve())
+        # Headers outside the module dir whose C++ the module OWNS: its classes, templates
+        # and inline bodies are modelled, instantiated and lowered as the module's own.
+        # ucx01000/usbhub3 derive their state machines from sdk/include/reactos/drivers/
+        # usb3/smengine.h's SmMachine<Machine, Event>, a CRTP engine no Rust layout exists for.
+        self.own = frozenset(str(p.resolve()) for p in own)
         self.src = _Sources()
         self.model = ModuleModel()
         self.unicode = False  # the TU compiles with -DUNICODE: TEXT("x") is L"x"
@@ -887,7 +892,10 @@ class _Extractor:
                 self.record(n, scope, None)
 
     def mine(self, f: str | None) -> bool:
-        return bool(f) and str(Path(f).resolve()).startswith(self.module_dir + "/")
+        if not f:
+            return False
+        path = str(Path(f).resolve())
+        return path.startswith(self.module_dir + "/") or path in self.own
 
     def external_class(self, n: dict) -> bool:
         """ATL's `CWindow` (atlwin.h), which every CWindowImpl/CDialogImpl subclass is."""
@@ -1831,10 +1839,16 @@ def _cache_key(argv: list[str], tu: Path) -> str:
 
 
 def extract(
-    repo: Path, module_dir: Path, tus: list[Path], arch: str = "i386", cache_dir: Path | None = None
+    repo: Path,
+    module_dir: Path,
+    tus: list[Path],
+    arch: str = "i386",
+    cache_dir: Path | None = None,
+    own: tuple[Path, ...] = (),
 ) -> ModuleModel:
-    """The module's class model, merged across its TUs (headers are seen once per TU)."""
-    ex = _Extractor(repo, module_dir)
+    """The module's class model, merged across its TUs (headers are seen once per TU).
+    `own`: headers outside `module_dir` whose C++ is the module's (see _Extractor)."""
+    ex = _Extractor(repo, module_dir, own)
     for tu in tus:
         argv = cdp.ma.compile_argv(repo, arch, tu)
         if argv is None:
