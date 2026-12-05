@@ -768,10 +768,19 @@ def _tree_signature(name: str) -> list[str]:
     return params
 
 
+#: Each island struct's direct field names, and the typedefs naming one -- so an offsetof
+#: is checked against what bindgen actually spelled (see lower_expansion).
+_STRUCT_FIELDS: dict[str, set[str]] = {}
+_TYPE_ALIASES: dict[str, str] = {}
+_STRUCT_DECL = re.compile(r"(?m)^pub struct (\w+)\s*\{\n((?:[^}]*\n)*?)\}")
+_STRUCT_FIELD = re.compile(r"(?m)^\s*pub (\w+)\s*:")
+
+
 def load_signatures(crate_src: Path) -> None:
     """Read the crate's extern declarations and the bindgen islands it sees."""
     sigs: dict[str, list[str]] = {}
     types: dict[str, str] = {}
+    fields: dict[str, set[str]] = {}
     sys_island = crate_src.parents[1] / "ntdll-sys" / "src" / "bindgen_amd64.rs"
     for p in [*sorted(crate_src.glob("*.rs")), sys_island]:
         if not p.is_file():
@@ -782,6 +791,8 @@ def load_signatures(crate_src: Path) -> None:
             sigs.setdefault(m.group(1), params)
         for m in _TYPE_DECL.finditer(text):
             types.setdefault(m.group(1), " ".join(m.group(2).split()))
+        for m in _STRUCT_DECL.finditer(text):
+            fields.setdefault(m.group(1), set(_STRUCT_FIELD.findall(m.group(2))))
     options = {n for n, v in types.items() if v.startswith(("::core::option::Option<", "Option<"))}
     changed = True
     while changed:  # aliases of callback types (`FONTENUMPROCW = OLDFONTENUMPROCW`)
@@ -804,15 +815,56 @@ def load_signatures(crate_src: Path) -> None:
         changed = bool(new)
     _POINTER_TYPES.clear()
     _POINTER_TYPES.update(pointers)
+    _STRUCT_FIELDS.clear()
+    _STRUCT_FIELDS.update(fields)
+    _TYPE_ALIASES.clear()
+    _TYPE_ALIASES.update({n: v for n, v in types.items() if v in fields})
 
 
 def lower_expansion(expansion: str, types: set[str]) -> str:
     # A C++ TU expands windowsx.h's macros to `::SendMessageW(..)`: the global-scope
     # qualifier names the same function, and Rust has no use for it.
     expansion = re.sub(r"(?<![\w:>])::(?=[A-Za-z_])", "", expansion)
+    expansion, offsets = _hide_offsetof(expansion)
     # A call through a struct member -- a WIDL vtable slot (`(This)->lpVtbl->Release(This)`,
     # dxdiag's IDirectSound8_Release) or an NDIS handler -- unwraps its Option<fn> in _emit.
-    return emit(_Parser(tokenize(expansion), types).parse())
+    return _show_offsetof(emit(_Parser(tokenize(expansion), types).parse()), offsets)
+
+
+def _hide_offsetof(expansion: str) -> tuple[str, dict[str, str]]:
+    # `__builtin_offsetof(T, a.b)`: a type and a member PATH, which the expression parser
+    # cannot read (it came out as `__builtin_offsetof(size_of::<T>(), a)`). A plain dotted
+    # path is exactly `core::mem::offset_of!` (nested paths are stable since 1.82); it stands
+    # in the tree as an opaque ident until emitted. A path through an array index stays
+    # refused in _emit; one through a bindgen anonymous union is refused here, by name, when
+    # load_signatures has read the island's fields.
+    offsets: dict[str, str] = {}
+
+    def _offsetof(m: re.Match) -> str:
+        ty, first = str(m.group(1)), str(m.group(2)).split(".")[0].strip()
+        named = _STRUCT_FIELDS.get(_TYPE_ALIASES.get(ty, ty))
+        if named is not None and first not in named:
+            # REPARSE_DATA_BUFFER's GenericReparseBuffer sits in an anonymous union bindgen
+            # names `__bindgen_anon_1`: no C path to spell, so refuse by name, not by E0609.
+            raise LowerError(f"offsetof({ty}, {first}): no direct field (an anonymous union?)")
+        key = f"__rcv_offsetof_{len(offsets)}__"
+        path = "".join(m.group(2).split())
+        offsets[key] = f"core::mem::offset_of!({m.group(1)}, {path})"
+        return key
+
+    expansion = re.sub(
+        r"\b(?:__builtin_offsetof|offsetof)\s*\(\s*([A-Za-z_]\w*)\s*,"
+        r"\s*([A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*\)",
+        _offsetof,
+        expansion,
+    )
+    return expansion, offsets
+
+
+def _show_offsetof(out: str, offsets: dict[str, str]) -> str:
+    for key, text in offsets.items():
+        out = re.sub(rf"\b{key}\b", lambda _m, t=text: f"({t})", out)
+    return out
 
 
 _DEFINE = re.compile(r"^#define ([A-Za-z_]\w*)\(([^)]*)\)", re.M)
@@ -1244,12 +1296,18 @@ def object_items(
                 out[n] = guid
                 continue
             try:
-                node = _Parser(tokenize(expansion), island).parse()
+                hidden, offsets = _hide_offsetof(expansion)
+                node = _Parser(tokenize(hidden), island).parse()
             except LowerError as e:
                 refused[n] = f"{e} -- in `{expansion[:120]}`"
                 continue
             while node.kind == "comma" and len(node.kids) == 1:
                 node = node.kids[0]
+            if node.kind == "sizeof_type":
+                # `#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)` (ucx01000's
+                # hostctl.h): no integer fact can own a size, so the skip below lost it.
+                out[n] = f"pub const {n}: usize = {emit(node)};"
+                continue
             if node.kind != "cast" or node.ctype[0] == "()":
                 continue  # an integer constant: resolve's facts own it
             # A pointer-typed constant built only from numbers and casts (RT_GROUP_ICON =
@@ -1262,7 +1320,7 @@ def object_items(
                     out[n] = f"pub const {n}: {node.ctype[0]} = {v32:#x}usize as {node.ctype[0]};"
                     continue
             try:
-                out[n] = f"pub const {n}: {node.ctype[0]} = {emit(node)};"
+                out[n] = f"pub const {n}: {node.ctype[0]} = {_show_offsetof(emit(node), offsets)};"
             except LowerError as e:
                 refused[n] = f"{e} -- in `{expansion[:120]}`"
     return out, refused
@@ -1412,6 +1470,62 @@ def widen_call_sites(rust: str, names: set[str]) -> tuple[str, int]:
             rust = rust[: m.start()] + "(" + rust[m.end() : i] + ")" + rust[i + 1 :]
             count += 1
     return rust, count
+
+
+def forwarding_macros(
+    repo: Path, tus: list[Path], names: set[str], targets: dict[str, str]
+) -> dict[str, str]:
+    """name -> a `macro_rules!` that forwards to a macro the crate already has, for a C
+    macro DEFINED as one call to it: smengine.h's `#define SM_BREAK(Message)
+    NT_ASSERTMSG(Message, FALSE)`. Expanded, it is NT_ASSERTMSG's DbgPrint plumbing, which
+    differs per arch and was refused; its definition is the same everywhere, and forwarding
+    keeps one implementation. `targets` maps a macro name to its full path
+    (`ntkrnl_sys::NT_ASSERTMSG`). Arguments must each be a parameter, an identifier or an
+    integer literal -- anything else is left to the expansion path."""
+    out: dict[str, str] = {}
+    left = set(names)
+    for tu in tus:
+        if not left:
+            break
+        seen: dict[str, set[tuple[str, str]]] = {}
+        complete = True
+        for arch in _ARCHES:
+            argv = compile_argv(repo, arch, tu)
+            if argv is None:
+                complete = False
+                break
+            try:
+                dump = _dump(argv)
+            except LowerError:
+                complete = False
+                break
+            for m in re.finditer(r"^#define ([A-Za-z_]\w*)\(([^)]*)\) (.+)$", dump, re.M):
+                if m.group(1) in left:
+                    seen.setdefault(m.group(1), set()).add((m.group(2), m.group(3).strip()))
+        if not complete:
+            continue
+        for name, defs in seen.items():
+            if len(defs) != 1:
+                continue
+            ((params_text, body),) = defs
+            params = [p.strip() for p in params_text.split(",") if p.strip()]
+            call = re.fullmatch(r"\(?\s*([A-Za-z_]\w*)\s*\(([^()]*)\)\s*\)?", body)
+            if call is None or call.group(1) not in targets or any("..." in p for p in params):
+                continue
+            args = []
+            for a in (x.strip() for x in call.group(2).split(",")) if call.group(2).strip() else ():
+                if a in params:
+                    args.append(f"$p{params.index(a)}")
+                elif re.fullmatch(r"[A-Za-z_]\w*|\d+[uUlL]*", a):
+                    args.append(re.sub(r"[uUlL]+$", "", a))
+                else:
+                    break
+            else:
+                out[name] = render_macro(
+                    name, len(params), f"{targets[call.group(1)]}!({', '.join(args)})"
+                )
+                left.discard(name)
+    return out
 
 
 def lower_for_crate(

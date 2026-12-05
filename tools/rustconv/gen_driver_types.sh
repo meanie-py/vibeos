@@ -11115,12 +11115,13 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   ucx01000)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from drivers/usb/ucx01000/CMakeLists.txt
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from drivers/usb/ucx01000/CMakeLists.txt
     # (22 compiled TU(s), 155 headers in the include closure, 76 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=0
     REAL_UNIONS=1
+    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )
     DRIVER_DIR="${SRC}/drivers/usb/ucx01000"
     LANG_ARGS=( -x c++ -std=gnu++17 )
     WRAPPER_INC=$'#include "ucx01000.h"\n#include <usbuser.h>\n#include <pseh/pseh2.h>\n#define NDEBUG\n#include <debug.h>'
@@ -11132,17 +11133,37 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]pseh[/\\]pseh2\.h'
                   --allowlist-file '.*[/\\]ucxclass\.h'
                   --allowlist-file '.*[/\\]ucxcontroller\.h'
+                  --allowlist-file '.*[/\\]ucxfuncenum\.h'
+                  --allowlist-file '.*[/\\]wdfldr\.h'
                   --allowlist-file '.*[/\\]usb100\.h'
                   --allowlist-file '.*[/\\]usb\.h'
                   --allowlist-file '.*[/\\]usbbusif\.h'
                   --allowlist-file '.*[/\\]usbdlib\.h'
-                  --allowlist-file '.*[/\\]usbioctl\.h'
                   --allowlist-file '.*[/\\]usbiodef\.h'
                   --allowlist-file '.*[/\\]usbuser\.h'
                   --allowlist-file '.*[/\\]wdf\.h'
                   --allowlist-file '.*[/\\]wdmguid\.h'
                   --allowlist-file '.*[/\\]wmistr\.h'
-                  --allowlist-file '.*ucx01000[/\\].*\.h' )
+                  --allowlist-file '.*ucx01000[/\\].*\.h'
+                  --allowlist-file '.*[/\\]devpropdef\.h'
+                  --allowlist-file '.*[/\\]epsm\.h'
+                  --allowlist-file '.*[/\\]ntdef\.h'
+                  --allowlist-file '.*[/\\]ucxendpoint\.h'
+                  --allowlist-file '.*[/\\]ucxglobals\.h'
+                  --allowlist-file '.*[/\\]ucxsstreams\.h'
+                  --allowlist-file '.*[/\\]ucxusbdevice\.h'
+                  --allowlist-file '.*[/\\]usb200\.h'
+                  --allowlist-file '.*[/\\]usbioctl\.h'
+                  --allowlist-file '.*[/\\]wdfdevice\.h'
+                  --allowlist-file '.*[/\\]wdfdriver\.h'
+                  --allowlist-file '.*[/\\]wdfio\.h'
+                  --allowlist-file '.*[/\\]wdfobject\.h'
+                  --allowlist-file '.*[/\\]wdfpdo\.h'
+                  --allowlist-file '.*[/\\]wdfqueryinterface\.h'
+                  --allowlist-file '.*[/\\]wdfrequest\.h'
+                  --allowlist-file '.*[/\\]wdftypes\.h'
+                  --allowlist-file '.*[/\\]wdfwmi\.h'
+                  --allowlist-file '.*[/\\]wdm\.h' )
     EXTRA_INC=( -I"${SRC}/drivers/usb/ucx01000" -I"${SRC}/build-i386/drivers/usb/ucx01000" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
@@ -11231,7 +11252,12 @@ run_arch() {
     stem="${stem:-bindgen}"
     local SYSBG="${SRC}/sdk/lib/rust/${subdir}/${stem}_${ARCH}.rs"
     local SYSNAMES="/tmp/${DRIVER}_${crate}_names_${ARCH}.txt"
-    grep -oE "pub (struct|enum|type|union) [A-Za-z0-9_]+" "$SYSBG" | awk '{print $3}' | sort -u > "$SYSNAMES"
+    # bindgen's own helpers (__BindgenBitfieldUnit, __BindgenUnionField, ...) are NOT the sys
+    # crate's types: each island's accessors call the helper API of the bindgen that emitted
+    # THEM. Taking kmdf-sys's older __BindgenBitfieldUnit (no get_const/set_const) cost
+    # ucx01000's island 565 errors in its own output. Every island keeps its own copy.
+    grep -oE "pub (struct|enum|type|union) [A-Za-z0-9_]+" "$SYSBG" | awk '{print $3}' \
+      | grep -v '^__Bindgen' | sort -u > "$SYSNAMES"
     # Unique = in sys crate but NOT already an ntkrnl-sys type (TYPELIST still ntkrnl-only here).
     local UNIQUE; UNIQUE="$(comm -23 "$SYSNAMES" "$TYPELIST" | paste -sd, -)"
     SYS_USE+=( --raw-line "pub use ${crate//-/_}::{${UNIQUE}};" )

@@ -541,6 +541,35 @@ def _guid_declarations(text: str) -> set[str]:
     return {m.group(1) for m in _GUID_DECL_RE.finditer(_COMMENT_RE.sub(" ", text))}
 
 
+_ENUM_BODY_RE = re.compile(
+    r"\benum\b(?:\s+(?:class\s+)?\w+)?(?:\s*:\s*\w+(?:\s+\w+)*)?\s*\{([^{}]*)\}", re.S
+)
+_ENUMERATOR_RE = re.compile(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?==|,|$)")
+
+
+_PROTOTYPE_RE = re.compile(
+    r"(?m)^[ \t]*(?:NTAPI|WINAPI|NTSYSAPI|NTKERNELAPI|FASTCALL|__stdcall|__cdecl)[ \t]*\n"
+    r"[ \t]*([A-Za-z_]\w*)\s*\([^;{]*\)\s*;"
+)
+
+
+def _prototype_declarations(text: str) -> set[str]:
+    """The functions a header DECLARES (not defines), in the house style that puts the
+    convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
+    which ucx01000 calls and which reached the island only as its argument TYPE."""
+    return set(_PROTOTYPE_RE.findall(_COMMENT_RE.sub(" ", text)))
+
+
+def _enumerator_declarations(text: str) -> set[str]:
+    """The enumerators a header declares: `typedef enum _UCXFUNCENUM { UcxIoDeviceControlTableIndex
+    = 0, .. }`. Preprocessor lines inside the body are dropped first."""
+    out: set[str] = set()
+    for m in _ENUM_BODY_RE.finditer(_COMMENT_RE.sub(" ", text)):
+        body = re.sub(r"(?m)^[ \t]*#.*$", "", m.group(1))
+        out |= set(_ENUMERATOR_RE.findall(body.strip()))
+    return out
+
+
 def _module_identifiers(files: list[Path]) -> set[str]:
     out: set[str] = set()
     for f in files:
@@ -3123,6 +3152,13 @@ def sys_crate_consts(
     return out
 
 
+def _own_island_aliases(prelude: Path) -> set[str]:
+    """Prelude consts resolve generated from the crate's OWN island (`// island enum`)."""
+    if not prelude.is_file():
+        return set()
+    return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
+
+
 def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
@@ -3828,12 +3864,30 @@ def derive(
         [*tus, *(p for p, r in closure.headers.items() if r.kind == "module")]
     )
     module_idents -= sys_crate_items(repo_root, module.is_usermode, arch, sys_crate)
-    module_idents -= set(sys_consts)
+    # ...but not a name the prelude provides only by aliasing THIS crate's own island
+    # (resolve's `pub const X = _ENUM_X; // island enum`): the island is what this derive
+    # decides, so counting it made every re-derive drop the header that put X there
+    # (ucx01000's ucxfuncenum.h went in, then out again, after one island regen).
+    own_island = _own_island_aliases(
+        repo_root / "sdk/lib/rust" / f"{module.crate_stem}-rust" / "src" / "prelude.rs"
+    )
+    module_idents -= {
+        n for n, src in sys_consts.items() if not (src == "prelude" and n in own_island)
+    }
     declared_by: dict[str, list[Path]] = {}
     for path, ref in closure.headers.items():
         if ref.kind in ("crt", "toolchain", "module"):
             continue
-        for name in _guid_declarations(_read(path)) & module_idents:
+        text = _read(path)
+        # ...and an ENUMERATOR: ucx01000's exports.cpp indexes its class function table by
+        # ucxfuncenum.h's `UcxControllerCreateTableIndex`, reached only through ucxclass.h,
+        # so the island lacked all of them (E0425 at every table slot).
+        declared = (
+            _guid_declarations(text)
+            | _enumerator_declarations(text)
+            | _prototype_declarations(text)
+        )
+        for name in declared & module_idents:
             declared_by.setdefault(name, []).append(path)
     for name, paths in sorted(declared_by.items()):
         refs = [closure.headers[p] for p in paths]
@@ -4507,6 +4561,12 @@ def emit_profile(dp: DerivedProfile) -> str:
         # Kernel only, and only because no derived kernel arm predates it: flipping it for a
         # usermode arm someone already compiles against would rewrite that crate's island.
         out.append("    REAL_UNIONS=1")
+    if is_kmdf(m):
+        # A KMDF client: every Wdf* call is a FORCEINLINE dispatch through WdfFunctions[],
+        # which kmdf-sys ports once (dispatch.rs). Its WDF types must be the SAME types the
+        # island's structs hold (a WDFREQUEST field, a WDF_OBJECT_ATTRIBUTES argument), so
+        # they are blocklisted here and re-exported from kmdf-sys -- cdrom's arrangement.
+        out.append('    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )')
     if m.is_usermode:
         # Emitted as 1 always, and the measurement goes NEXT TO IT rather than into it. A
         # count that nearly separates twelve samples is a count that will pick wrong on the
@@ -5069,6 +5129,17 @@ pub fn max<T: PartialOrd>(a: T, b: T) -> T {
 """
 
 
+def is_kmdf(m) -> bool:
+    """A KMDF client driver (`set_module_type(.. kmdfdriver)` or cargo `KIND kmdfdriver`)."""
+    return getattr(m, "module_type", None) == "kmdfdriver"
+
+
+def kernel_prelude_macros() -> frozenset[str]:
+    """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
+    of them from win32macros as well."""
+    return frozenset(re.findall(r"macro_rules!\s+(\w+)", KERNEL_PRELUDE_EXTRAS))
+
+
 def _kernel_panic(m: CMakeModule) -> str:
     """panic-common's flavour for a kernel module: "kernel" reports through DbgPrint and halts
     with KeBugCheckEx, both ntoskrnl imports. A GDI font/display driver imports win32k ONLY
@@ -5190,6 +5261,8 @@ def scaffold_crate(
         # Kernel crates too: DPRINT1 is win32macros' (DbgPrint is cdecl in ntoskrnl exactly
         # as in ntdll), and the rest are header macros kernel C uses as much as user C.
     ) + 'win32macros-rust = { path = "../win32macros-rust" }\n'
+    if is_kmdf(m):
+        deps += 'kmdf-sys = { path = "../kmdf-sys" }\n'
     is_cpp = any(str(tu).lower().endswith(CPP_SUFFIXES) for tu in m.compiled_tus)
     atl_block = ""
     if is_cpp:
@@ -5285,6 +5358,10 @@ def scaffold_crate(
     names = exported_macro_names(
         dp.env.repo_root / "sdk" / "lib" / "rust" / "win32macros-rust" / "src"
     )
+    if not m.is_usermode:
+        # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
+        # gained) imported a second time is E0252 in every new kernel crate.
+        names = [n for n in names if n not in kernel_prelude_macros()]
     if names:
         win32_reexport = (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
@@ -5364,6 +5441,12 @@ pub extern "C" fn rust_eh_personality() {{}}
         else "// A kernel island's `use ntkrnl_sys::ddk::*;` is private: glob it here.\n"
         "pub use ntkrnl_sys::ddk::*;"
     )
+    if is_kmdf(m):
+        kernel_glob += (
+            "\n// KMDF: the Wdf* calls (FORCEINLINE dispatch through WdfFunctions[]) and the WDF"
+            "\n// types the island re-exports from kmdf-sys rather than defining a second copy."
+            "\npub use kmdf_sys::*;"
+        )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
     reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py

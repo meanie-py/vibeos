@@ -33,6 +33,7 @@ from . import atl_contract, cpp_templates
 from .cpp_core import c_type_to_rust
 from .cpp_model import (
     ATL_IMPL_METHODS,
+    RUST_UNRAWABLE,
     ClassModel,
     Field,
     Method,
@@ -50,6 +51,13 @@ class CppAppError(RuntimeError):
 # types
 # ---------------------------------------------------------------------------------------
 
+#: `SM_RESULT (ControllerResetMachine::*)(CrEvent) __attribute__((thiscall))`: a pointer to
+#: a member function. cppapp renders every method `fn m(&mut self, ..)`, so the pointer is that
+#: fn's type with the receiver first, and `&C::m` is `Some(C::m)`.
+_MEMFNPTR_RE = re.compile(
+    r"^(?P<ret>.+?)\s*\(\s*(?P<cls>[A-Za-z_][\w:]*)::\*\s*\)\s*\((?P<args>.*?)\)"
+    r"(?:\s*const)?(?:\s*__attribute__\(\(\w+\)\))?$"
+)
 _FNPTR_RE = re.compile(
     r"^(?P<ret>.+?)\s*\(\s*(?P<cc>__stdcall|__cdecl|CALLBACK|WINAPI)?\s*\*\s*\)\s*\((?P<args>.*)\)$"
 )
@@ -76,6 +84,13 @@ def rust_type(c: str, model: ModuleModel, *, field: bool = False) -> str:
     c = " ".join(c.split())
     for ns in _namespaces(model):
         c = c.replace(f"{ns}::", "")
+    mp = _MEMFNPTR_RE.match(c)
+    if mp:
+        args = [a.strip() for a in _split(mp.group("args")) if a.strip() not in ("", "void")]
+        ret = mp.group("ret").strip()
+        r = "" if ret == "void" else f" -> {rust_type(ret, model)}"
+        recv = f"&mut {short(mp.group('cls').split('::')[-1])}"
+        return f"Option<unsafe fn({', '.join([recv, *(rust_type(a, model) for a in args)])}){r}>"
     m = _FNPTR_RE.match(c)
     if m:
         args = [a.strip() for a in _split(m.group("args")) if a.strip() not in ("", "void")]
@@ -253,6 +268,7 @@ class Hierarchy:
         self.island_names: frozenset[str] = frozenset()
         # island struct -> its field names in order, for a brace-list static initializer.
         self.island_fields: dict[str, list[str]] = {}
+        self.island_enum_consts: dict[str, str] = {}  # island_enum_constants
         self.dep_classes: frozenset[str] = frozenset()
         self.hand_methods: dict[str, set[str]] = {}
         # Interfaces the module declares in C++ itself (zipfldr's `struct IZip : IUnknown`
@@ -538,6 +554,7 @@ def render_classes(
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
     h.island_fields = island_struct_fields(island + "\n" + substrate)
+    h.island_enum_consts = island_enum_constants(island + "\n" + substrate)
     h.hand_methods = hand_methods or {}
     # Classes a path dependency owns (`pub use cicero_rust::cicero::cpp_classes::X;`, from
     # port's _dep_classes). Whether one drops is not knowable from here.
@@ -599,7 +616,35 @@ def render_classes(
     if aliases:
         out.append("// ---- typedef names of the structs above (`typedef struct TAG {..} N, *PN;`)")
         out.extend(aliases)
+    helpers = _typedef_helper_aliases(rendered, model, island, hand_names)
+    if helpers:
+        out.append("// ---- the construction helpers under each struct's typedef name")
+        out.extend(helpers)
     return "\n".join(out) + "\n"
+
+
+def _typedef_helper_aliases(
+    rendered: str, model: ModuleModel, island: str, hand_names: frozenset[str]
+) -> list[str]:
+    """`T__zeroed`, `T__make_N`, `T__new_in_N`, `T__new_N` again under every plain typedef
+    name of T -- ours (`typedef struct T {..} N;`) or the island's (`pub type N = T;`, from a
+    forward `typedef struct _UCXENDPOINT_INIT UcxEndpointInit;`). A body written against the
+    typedef name asks for `UcxEndpointInit__zeroed()`: the type resolves, its helpers did
+    not (ucx01000's pipe.cpp, E0425)."""
+    names = {n: t for n, t in typedef_struct_aliases(model).items() if not t.startswith("*")}
+    for n, t in re.findall(r"(?m)^\s*pub type (\w+) = (\w+);", island):
+        names.setdefault(n, t)
+    have = set(re.findall(r"(?m)^pub (?:unsafe )?fn (\w+)", rendered))
+    out: list[str] = []
+    for n, t in sorted(names.items()):
+        if n == t:
+            continue
+        for fn in sorted(f for f in have if f.startswith(f"{t}__")):
+            alias = n + fn[len(t) :]
+            if alias in have or alias in hand_names:
+                continue
+            out.append(f"pub use self::{fn} as {alias};")
+    return out
 
 
 _RE_TYPEDEF_STRUCT = re.compile(
@@ -901,7 +946,7 @@ def _render_class(
             ty = rust_type(f.c_type, model, field=True)
             lines.append(
                 f"pub static mut {n}__{f.name}: {ty} = "
-                f"{_static_member_init(cls, f, ty, model, h.island_fields)};"
+                f"{_static_member_init(cls, f, ty, model, h.island_fields, h.island_enum_consts)};"
             )
     # vtable instances, one per vtable-bearing subobject (every class: abstract ones are never
     # built, but their constructors install their own table, as C++ does mid-construction)
@@ -1410,7 +1455,24 @@ def _down(n: str, path: str, p: str) -> str:
 
 
 def _ident(name: str) -> str:
+    # `r#self`/`r#Self`/`r#super`/`r#crate` are errors, not identifiers: those take a `_`,
+    # as cpp_model.rename_rust_reserved names them everywhere else.
+    if name in RUST_UNRAWABLE:
+        return name + "_"
     return f"r#{name}" if name in _RUST_KEYWORDS else name
+
+
+#: `sizeof(USB_CONTROLLER_INFO_0)` -- a type, not an expression (`sizeof x` has no parens).
+_SIZEOF_TYPE_RE = re.compile(r"\bsizeof\s*\(\s*((?:struct\s+|const\s+)?[A-Za-z_]\w*\s*\**)\s*\)")
+
+
+def _c_sizeof(v: str, model: ModuleModel) -> str:
+    """C's `sizeof(T)` in a static initializer, as `core::mem::size_of::<T>()`: ucx01000's
+    request-size table. A `sizeof(variable)` becomes a type that does not resolve -- a
+    compile error naming it, never a silently wrong size."""
+    return _SIZEOF_TYPE_RE.sub(
+        lambda m: f"core::mem::size_of::<{rust_type(' '.join(m.group(1).split()), model)}>()", v
+    )
 
 
 _RUST_KEYWORDS = {
@@ -1423,7 +1485,6 @@ _RUST_KEYWORDS = {
     "move",
     "loop",
     "impl",
-    "self",
     "box",
     "in",
     "where",
@@ -2350,6 +2411,25 @@ _ZERO_INIT = re.compile(
 )
 
 
+def island_enum_constants(island: str) -> dict[str, str]:
+    """C enum constants as bindgen spells them, by their C name: `pub const
+    _SM_EVENT_CLASS_SmEventRequest: _SM_EVENT_CLASS = 1;` is `SmEventRequest`. A C name two
+    enums' constants share (impossible in one C scope, but islands span headers) is left out."""
+    out: dict[str, str] = {}
+    dup: set[str] = set()
+    for m in re.finditer(r"^pub const (\w+): (\w+) = ", island, re.M):
+        full, ty = m.groups()
+        if not full.startswith(ty + "_") or len(full) == len(ty) + 1:
+            continue
+        name = full[len(ty) + 1 :]
+        if name in out and out[name] != full:
+            dup.add(name)
+        out[name] = full
+    for name in dup:
+        del out[name]
+    return out
+
+
 def island_struct_fields(island: str) -> dict[str, list[str]]:
     """Each island struct's field names, in declaration order."""
     out: dict[str, list[str]] = {}
@@ -2361,21 +2441,55 @@ def island_struct_fields(island: str) -> dict[str, list[str]]:
     return out
 
 
-def _static_element(v: str) -> str | None:
-    """One element of a brace-list initializer, typed by the field it lands in (`as _`)."""
+def _static_element(
+    v: str, cls=None, model: ModuleModel | None = None, consts: dict[str, str] | None = None
+) -> str | None:
+    """One element of a brace-list initializer, typed by the field it lands in (`as _`).
+
+    In a module class's static (`cls`), also: a string literal (`"RootHubOn"` for a PCSTR),
+    a member function's address (`&C::OnRootHubOn` -> `Some(C::OnRootHubOn)`), and another
+    static member's (`&Resetting` -> its `C__Resetting`) -- smengine.h's state tables."""
     v = v.strip()
-    if _ZERO_INIT.fullmatch(v):
-        return "0 as _"
+    # Zero in any spelling is the all-zero value, never `0 as _`: an integer cannot be cast to a
+    # member-function pointer (`Option<unsafe fn ..>`), and smengine's states write the absent
+    # Entry as a bare `0`/NULL.
+    if v in ("NULL", "nullptr", "FALSE", "false") or _ZERO_INIT.fullmatch(v):
+        return "unsafe { core::mem::zeroed() }"
+    if cls is not None and model is not None:
+        lit = re.fullmatch(r'"((?:[^"\\\n]|\\.)*)"', v)
+        if lit is not None:
+            return f'c"{lit.group(1)}".as_ptr() as _'
+        ref = re.fullmatch(r"&\s*(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)", v)
+        if ref is not None:
+            owner = model.classes.get(ref.group(1)) if ref.group(1) else cls
+            owner = owner or next(
+                (c for c in model.classes.values() if c.name == ref.group(1)), None
+            )
+            if owner is not None and owner.method(ref.group(2)):
+                return f"Some({short(owner.name)}::{ref.group(2)})"
+            if owner is not None and any(f.static and f.name == ref.group(2) for f in owner.fields):
+                return f"(&raw const {short(owner.name)}__{ref.group(2)}) as _"
+            return None
     m = re.fullmatch(r"\(?\s*(-?)\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?", v)
     if m is not None:
         return f"({m.group(1)}{m.group(2)}i64) as _"
     if re.fullmatch(r"[A-Z_][A-Z0-9_]*", v):  # an SDK constant (CW_USEDEFAULT): the island's
         return f"{v} as _"
+    # A C enum constant (smengine's `SmEventRequest`): bindgen names it after its enum's tag,
+    # `_SM_EVENT_CLASS_SmEventRequest`. Only an unambiguous island constant; anything else
+    # stays unrenderable and is refused by the caller.
+    if consts and re.fullmatch(r"[A-Za-z_]\w*", v) and v in consts:
+        return f"{consts[v]} as _"
     return None
 
 
 def _static_member_init(
-    cls, f, ty: str, model: ModuleModel, fields: dict[str, list[str]] | None = None
+    cls,
+    f,
+    ty: str,
+    model: ModuleModel,
+    fields: dict[str, list[str]] | None = None,
+    consts: dict[str, str] | None = None,
 ) -> str:
     """A static data member's value before any code runs: its definition's initializer
     (`DWORD TLS::s_dwTlsIndex = (DWORD)-1;`), rendered as a Rust constant. Zero-like and
@@ -2404,20 +2518,83 @@ def _static_member_init(
     # `RECT CWindow::rcDefault = { CW_USEDEFAULT, CW_USEDEFAULT, 0, 0 };` -- a brace list for
     # an island struct, as a named literal. rapps and cleanmgr shipped this static zeroed
     # before the refusal below existed.
-    names = (fields or {}).get(ty)
     b = re.fullmatch(r"\{(.*)\}", v, re.S)
-    if b is not None and names:
-        elems = [e for e in b.group(1).split(",")]
-        if elems and not elems[-1].strip():
-            elems.pop()  # a trailing comma
-        rendered = [_static_element(e) for e in elems]
-        if len(rendered) == len(names) and None not in rendered:
-            body = ", ".join(f"{n}: {r}" for n, r in zip(names, rendered, strict=True))
-            return f"{ty} {{ {body} }}"
+    arr = re.fullmatch(r"\[(.+); .+ as usize\]", ty)
+    if b is not None and arr is not None:
+        # `const SM_EVENT_INFO EventInfo[8] = { { "ControllerLost", SmEventRequest, FALSE }, ..}`
+        elem_ty = arr.group(1)
+        items = [e for e in _brace_items(b.group(1))]
+        rendered = [_struct_literal(cls, elem_ty, e, model, fields, consts) for e in items]
+        whole = [r for r in rendered if r is not None]
+        if len(whole) == len(rendered):
+            return "[" + ", ".join(whole) + "]"
+    if b is not None:
+        lit = _struct_literal(cls, ty, v, model, fields, consts)
+        if lit is not None:
+            return lit
     raise CppAppError(
         f"{cls.qualified}::{f.name} = {v}: a static member initializer this cannot render "
         "(cpp_app._static_member_init); extend it rather than leave the static zeroed"
     )
+
+
+def _brace_items(text: str) -> list[str]:
+    """Top-level comma-separated items of a brace list's inside (nested braces, parens and
+    string literals kept whole); a trailing comma adds nothing."""
+    out, depth, cur, quote = [], 0, [], False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            cur.append(ch)
+            if ch == "\\" and i + 1 < len(text):
+                cur.append(text[i + 1])
+                i += 1
+            elif ch == '"':
+                quote = False
+        elif ch == '"':
+            quote = True
+            cur.append(ch)
+        elif ch in "{(":
+            depth += 1
+            cur.append(ch)
+        elif ch in "})":
+            depth -= 1
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    if "".join(cur).strip():
+        out.append("".join(cur).strip())
+    return out
+
+
+def _struct_literal(
+    cls, ty: str, v: str, model: ModuleModel, fields, consts: dict[str, str] | None = None
+) -> str | None:
+    """`{ a, b }` as `Ty { f0: a, f1: b, rest: zeroed }` -- an island struct by its bindgen
+    field names, or a module class by its own. C zero-fills the members a brace list leaves
+    out (smengine's states omit `Discards`)."""
+    b = re.fullmatch(r"\{(.*)\}", v.strip(), re.S)
+    if b is None:
+        return None
+    names = (fields or {}).get(ty)
+    if not names:
+        mod = model.classes.get(ty) or next(
+            (c for c in model.classes.values() if short(c.name) == ty), None
+        )
+        names = [f.name for f in mod.fields if not f.static] if mod is not None else None
+    if not names:
+        return None
+    rendered = [_static_element(e, cls, model, consts) for e in _brace_items(b.group(1))]
+    if len(rendered) > len(names) or None in rendered:
+        return None
+    rendered += ["unsafe { core::mem::zeroed() }"] * (len(names) - len(rendered))
+    body = ", ".join(f"{n}: {r}" for n, r in zip(names, rendered, strict=True))
+    return f"{ty} {{ {body} }}"
 
 
 _DEFINE_GUID_RE = re.compile(
@@ -2627,7 +2804,7 @@ def aggregate_static(g, h: Hierarchy, model: ModuleModel) -> str | None:
             if _is_reference(f.c_type)
             else f"{_ident(f.name)}: core::ptr::addr_of!({_strip_ns(a.group(1), model)}) as _"
             if (a := re.fullmatch(r"&\s*(\w+)", v))
-            else f"{_ident(f.name)}: ({_strip_ns(v, model)}) as _"
+            else f"{_ident(f.name)}: ({_c_sizeof(_strip_ns(v, model), model)}) as _"
             for f, v in zip(fields, vals, strict=False)
         ]
         if len(vals) < len(fields):

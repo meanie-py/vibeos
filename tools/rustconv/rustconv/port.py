@@ -5746,6 +5746,12 @@ def stage_integrate(stem: str) -> None:
     # After assembly: a method bank (`Class::Method`) lives inside its `impl`.
     if _hand_dir(stem).is_dir():
         apply_hand(stem)
+    from . import wdf_contexts
+
+    if wdf_contexts.is_kmdf_crate(crate):
+        ctx = wdf_contexts.declarations(_module_sources(REPO / state["module_dir"]))
+        if wdf_contexts.wire(crate, stem, ctx):
+            print(f"integrate: {len(ctx)} WDF context type(s) -> {stem}/wdf_contexts.rs")
     ptr_types, decls = _pointer_decls(state)
     ptr_targets = pointer_depth.pointer_targets(_island_texts(crate))
     depth_fixed: list[str] = []
@@ -6835,7 +6841,13 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         found_here = prelude_resolve.sibling_definitions(names - set(siblings), modules_dir)
         wired = 0
         header_consts: set[str] = set()
+        # A name the prelude already imports by name (cppapp's cpp_classes list) is not this
+        # block's to wire: a second `pub use` of it is E0252. ucx01000 got UcxEndpoint,
+        # UcxRootHub and UcxUsbDevice twice -- the stale check above only sees OLD imports.
+        outside = prelude_resolve.defined_outside_siblings(prelude)
         for name, defs in sorted(found_here.items()):
+            if name in outside:
+                continue
             mods = sorted({m for m, _ in defs})
             if len(mods) != 1:
                 if _header_const_redeclared(name, mods, modules_dir, state):
@@ -8363,6 +8375,21 @@ _CONST_ITEM = re.compile(
 )
 
 
+def _shared_macro_paths(crate: Path) -> dict[str, str]:
+    """Exported macro name -> full path, for each shared crate this crate depends on."""
+    manifest = (crate / "Cargo.toml").read_text() if (crate / "Cargo.toml").is_file() else ""
+    out: dict[str, str] = {}
+    for dep in ("win32macros-rust", "kmdf-sys", "ntkrnl-sys"):
+        if not re.search(rf"(?m)^{re.escape(dep)}\s*=", manifest):
+            continue
+        src = REPO / "sdk" / "lib" / "rust" / dep / "src"
+        for rs in sorted(src.rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+            text = rs.read_text(errors="replace")
+            for m in re.finditer(r"#\[macro_export\]\s*macro_rules!\s+(\w+)", text):
+                out.setdefault(m.group(1), f"{dep.replace('-', '_')}::{m.group(1)}")
+    return out
+
+
 def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -> None:
     """SDK header macros the crate CALLS, lowered from the TUs' own preprocessor ($0).
 
@@ -8404,6 +8431,10 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
     com = sdk_macros.com_wrappers(crate / "src", (called | had["fn"]) - hand)
     wanted -= set(com)
     lowered, refused = sdk_macros.lower_for_crate(REPO, tus, crate / "src", wanted)
+    forwards = sdk_macros.forwarding_macros(REPO, tus, set(refused), _shared_macro_paths(crate))
+    for name, text in forwards.items():
+        lowered[name] = text
+        refused.pop(name, None)
     items, item_refused = sdk_macros.object_items(
         REPO, tus, crate / "src", want_values - hand, want_types - hand
     )
