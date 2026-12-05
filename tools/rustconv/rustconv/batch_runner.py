@@ -147,11 +147,19 @@ def _submit_claude(
         # Set once the stream reports usage. Never set before, so every Claude attempt's
         # result.json said `cost_usd: null` and the ledgers summed nothing for Haiku runs.
         usage_known = False
+        # Every content block's type, in order. jscript's global.c preamble came back
+        # twice as 874 billed output tokens and ZERO text deltas (a 0-byte .partial), and
+        # nothing recorded what those tokens were; the "empty output" error now says.
+        block_types: list[str] = []
 
         try:
             with client.messages.stream(**kwargs) as stream:
                 for event in stream:
                     if hasattr(event, "type"):
+                        if event.type == "content_block_start" and hasattr(event, "content_block"):
+                            block_types.append(
+                                str(getattr(event.content_block, "type", "?"))  # type: ignore[union-attr]
+                            )
                         if event.type == "content_block_delta" and hasattr(event, "delta"):
                             if hasattr(event.delta, "text"):
                                 # Only TextDelta carries .text; the hasattr guard above
@@ -204,7 +212,10 @@ def _submit_claude(
                 cache_write_tokens=cache_write_tokens,
                 usage_known=usage_known,
                 success=False,
-                error=f"empty output (stop_reason={stop_reason}, {output_tokens} output tokens)",
+                error=(
+                    f"empty output (stop_reason={stop_reason}, {output_tokens} output tokens, "
+                    f"content blocks: {block_types or 'none'})"
+                ),
             )
         if stop_reason == "max_tokens":
             return TranslationResult(

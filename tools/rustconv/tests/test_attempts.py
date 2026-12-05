@@ -161,3 +161,38 @@ def test_a_claude_attempt_records_its_cost_even_when_truncated(monkeypatch):
     r = batch_runner._submit_claude("p", "claude-haiku-5-5")
     assert not r.success and "max_tokens" in (r.error or "")
     assert r.usage_known and (r.input_tokens, r.output_tokens) == (39500, 32768)
+
+
+def test_an_empty_claude_answer_names_the_content_blocks_it_did_get(monkeypatch):
+    """jscript global.c's preamble came back twice as 874 billed output tokens and no text
+    at all (a 0-byte .partial); nothing recorded what the tokens were."""
+    from types import SimpleNamespace as NS
+
+    from rustconv import batch_runner
+
+    events = [
+        NS(
+            type="message_start",
+            message=NS(
+                usage=NS(
+                    input_tokens=8000, cache_read_input_tokens=0, cache_creation_input_tokens=0
+                )
+            ),
+        ),
+        NS(type="content_block_start", content_block=NS(type="thinking")),
+        NS(type="content_block_delta", delta=NS(thinking="...")),
+        NS(type="message_delta", usage=NS(output_tokens=874), delta=NS(stop_reason="end_turn")),
+    ]
+
+    class Stream:
+        def __enter__(self):
+            return iter(events)
+
+        def __exit__(self, *_a):
+            return False
+
+    client = NS(messages=NS(stream=lambda **_k: Stream()))
+    monkeypatch.setattr(batch_runner.anthropic, "Anthropic", lambda: client)
+    r = batch_runner._submit_claude("p", "claude-haiku-5-5")
+    assert not r.success
+    assert "empty output" in (r.error or "") and "['thinking']" in (r.error or "")
