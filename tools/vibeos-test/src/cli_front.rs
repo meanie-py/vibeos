@@ -40,13 +40,21 @@ pub const NATIVE: &[&str] = &[
     "flake-report",
     "farm",
     "fex-cache",
-    // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
+    // VIBEOS_<CMD>_DOOR=python sends each of these back to the Python door.
     "gate",
+    "check",
+    "lint",
+    "reap",
+    "windows-cleanup",
+    "repro",
+    "host-clock",
+    "prune",
+    "retention",
+    "artifact-store",
+    "winref",
     // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
     "smoke",
     "boot",
-    // VIBEOS_CHECK_DOOR=python sends it back to the Python door.
-    "check",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",

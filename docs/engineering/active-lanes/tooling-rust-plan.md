@@ -582,8 +582,17 @@ reserved `vibeos-cli: exit=N` last line.
     `inventory` read a top-level `errors` key the report never has, so an incomplete
     survey exited 0; its test mocked the same wrong shape. Owed: `prepare`, `experiment`,
     `build-body` and `repair` beyond their refusals.
-  - Every `vibeos-cli` command now has a native body. Routing each one, with its
-    `VIBEOS_<CMD>_DOOR=python` fallback, is the integrator's call, command by command.
+  - Every `vibeos-cli` command now has a native body. Routing, in groups as their parity
+    completes, each with its own fallback through ONE wrapper line:
+    `VIBEOS_<CMD>_DOOR=python` (upper-cased, `-` as `_`; `gate`/`check` keep their names,
+    `smoke|boot` share `VIBEOS_SMOKE_DOOR`).
+    - Group A, routed: lint, reap, windows-cleanup, repro, host-clock, prune, retention,
+      artifact-store, winref (a real `winref run` IDENTICAL: output, console, 36 shots).
+    - Group B, after the live sweep: checkpoint, gdb, stress, install-smoke, pi4, pi5,
+      difftest, sym, rr, debug, cargo-swap, host-policy, build-bench.
+    - `build` last, after its door matrix.
+    Then the Python front door retires (`python -m tests.qemu.cli` and the facades), keeping
+    only `land --direct` and leaves with a named external-API reason.
   - Left on Python, with why:
     - `land --direct`: the integrator's push path, its call.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
