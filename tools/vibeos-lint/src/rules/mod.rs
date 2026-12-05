@@ -61,6 +61,7 @@ pub mod queued_lock_plain_acquire;
 pub mod null_out_param;
 pub mod shallow_sid_array_copy;
 pub mod cpp_vtbl_ahead_of_com;
+pub mod cpp_unchecked_downcast;
 pub mod variant_scalar_as_ptr;
 pub mod raw_bitfield;
 pub mod raw_uart_writes;
@@ -1042,6 +1043,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // `CComPtr<X>` AddRefs/Releases through offset 0 (shlwapi's CMemPropertyBag: `__drop` on
         // every fresh bag). Rust-only (tools/vibeos-lint); baseline is EMPTY.
         Box::new(cpp_vtbl_ahead_of_com::CppVtblAheadOfCom),
+        // `p as *mut X` where cppapp renders `X__dynamic_cast`: the C++ dynamic_cast's null for
+        // another type dropped (devmgr disabled a selected CLASS row as a device).
+        // Rust-only (tools/vibeos-lint); baseline is EMPTY.
+        Box::new(cpp_unchecked_downcast::CppUncheckedDowncast),
         // `V_UI4!(..) as *const c_void`: a scalar VARIANT accessor's VALUE handed over where the C
         // passed its address (shlwapi's CRegPropertyBag::Write, every DWORD write E_FAIL).
         // Rust-only (tools/vibeos-lint); baseline is EMPTY.

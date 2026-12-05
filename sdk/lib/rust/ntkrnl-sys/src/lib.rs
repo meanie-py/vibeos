@@ -143,6 +143,12 @@ pub mod ddk {
     // i386 fat-LTO ud2 workaround: The C shims for KeEnterCriticalRegion and
     // KeLeaveCriticalRegion are eliminated by LTO (replaced with ud2) because
     // C code uses the ke_x.h macros instead. Override with inline Rust versions.
+    // wdm.h FORCEINLINE functions bindgen declares as imports nothing exports: an explicit
+    // re-export shadows the glob's dead extern for every `ddk::` importer. (Pre-kernel
+    // consumers -- freeldr, uefildr, rosload -- build without `inline`, and keep the externs.)
+    #[cfg(feature = "inline_exports")]
+    pub use super::inline::tier1::{ExAllocatePoolZero, IoInitializeDpcRequest, IoRequestDpc};
+
     #[cfg(all(target_arch = "x86", feature = "inline_exports"))]
     pub use super::inline::ke::KeEnterCriticalRegion;
     #[cfg(all(target_arch = "x86", feature = "inline_exports"))]
