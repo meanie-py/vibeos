@@ -214,12 +214,12 @@ HRESULT WINAPI BaseControlWindowImpl_get_Caption(IVideoWindow *iface, BSTR *capt
     *caption = NULL;
 
     len = GetWindowTextLengthW(window->hwnd) + 1;
-    if (!(str = heap_alloc(len * sizeof(WCHAR))))
+    if (!(str = malloc(len * sizeof(WCHAR))))
         return E_OUTOFMEMORY;
 
     GetWindowTextW(window->hwnd, str, len);
     *caption = SysAllocString(str);
-    heap_free(str);
+    free(str);
     return *caption ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -233,6 +233,14 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowStyle(IVideoWindow *iface, LONG s
         return E_INVALIDARG;
     if (!window->pPin->peer)
         return VFW_E_NOT_CONNECTED;
+
+    /* Preserve the current visibility.
+     * Using IsWindowVisible() has the side effect that a visible child of an
+     * invisible window will be hidden by this call, but that's what native
+     * does. */
+    style = (style & ~WS_VISIBLE);
+    if (IsWindowVisible(window->hwnd))
+        style |= WS_VISIBLE;
 
     SetWindowLongW(window->hwnd, GWL_STYLE, style);
     SetWindowPos(window->hwnd, 0, 0, 0, 0, 0,
@@ -674,12 +682,25 @@ HRESULT WINAPI BaseControlWindowImpl_GetMaxIdealImageSize(IVideoWindow *iface, L
     return S_OK;
 }
 
-HRESULT WINAPI BaseControlWindowImpl_GetRestorePosition(IVideoWindow *iface, LONG *pLeft, LONG *pTop, LONG *pWidth, LONG *pHeight)
+HRESULT WINAPI BaseControlWindowImpl_GetRestorePosition(IVideoWindow *iface, LONG *left, LONG *top, LONG *width, LONG *height)
 {
-    struct video_window *This = impl_from_IVideoWindow(iface);
+    struct video_window *window = impl_from_IVideoWindow(iface);
+    MONITORINFO info = { .cbSize = sizeof(info) };
+    WINDOWPLACEMENT p;
+    HMONITOR mon;
 
-    FIXME("(%p/%p)->(%p, %p, %p, %p): stub !!!\n", This, iface, pLeft, pTop, pWidth, pHeight);
+    TRACE("window %p, left %p, top %p, width %p, height %p.\n", window, left, top, width, height);
 
+    if (!GetMonitorInfoW((mon = MonitorFromWindow(window->hwnd, MONITOR_DEFAULTTONEAREST)), &info))
+        return E_FAIL;
+
+    if (!GetWindowPlacement(window->hwnd, &p))
+        return E_FAIL;
+
+    *left = p.rcNormalPosition.left + info.rcWork.left;
+    *top = p.rcNormalPosition.top + info.rcWork.top;
+    *width = p.rcNormalPosition.right - p.rcNormalPosition.left;
+    *height = p.rcNormalPosition.bottom - p.rcNormalPosition.top;
     return S_OK;
 }
 
@@ -841,6 +862,8 @@ static HRESULT WINAPI basic_video_get_VideoWidth(IBasicVideo *iface, LONG *width
 
     if (!width)
         return E_POINTER;
+    if (!window->pPin->peer)
+        return VFW_E_NOT_CONNECTED;
 
     *width = get_bitmap_header(window)->biWidth;
 
@@ -855,6 +878,8 @@ static HRESULT WINAPI basic_video_get_VideoHeight(IBasicVideo *iface, LONG *heig
 
     if (!height)
         return E_POINTER;
+    if (!window->pPin->peer)
+        return VFW_E_NOT_CONNECTED;
 
     *height = abs(get_bitmap_header(window)->biHeight);
 

@@ -1044,7 +1044,7 @@ static void test_sample_time(IBaseFilter *filter, IPin *pin, IMemInputPin *input
 
     hr = IMediaSeeking_GetCurrentPosition(seeking, &time);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
-    ok(time == 10000000, "Got time %s.\n", wine_dbgstr_longlong(time));
+    ok(time == 10000000, "Got time %I64d.\n", time);
 
     ok(WaitForSingleObject(thread, 100) == WAIT_TIMEOUT, "Thread should block in Receive().\n");
 
@@ -1713,15 +1713,28 @@ static void test_video_window_style(IVideoWindow *window, HWND hwnd, HWND our_hw
     hr = IVideoWindow_put_WindowStyle(window, style | WS_MINIMIZE);
     ok(hr == E_INVALIDARG, "Got hr %#lx.\n", hr);
 
-    hr = IVideoWindow_put_WindowStyle(window, style & ~WS_CLIPCHILDREN);
+    hr = IVideoWindow_put_WindowStyle(window, (style | WS_VISIBLE | WS_POPUP) & ~WS_CLIPCHILDREN);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
 
     hr = IVideoWindow_get_WindowStyle(window, &style);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
-    ok(style == (WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW), "Got style %#lx.\n", style);
+    ok(style == (WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW | WS_POPUP), "Got style %#lx.\n", style);
 
     style = GetWindowLongA(hwnd, GWL_STYLE);
-    ok(style == (WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW), "Got style %#lx.\n", style);
+    ok(style == (WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW | WS_POPUP), "Got style %#lx.\n", style);
+
+    hr = IVideoWindow_put_WindowStyle(window, 0);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+
+    hr = IVideoWindow_get_WindowStyle(window, &style);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+    ok(style == WS_CLIPSIBLINGS, "Got style %#lx.\n", style);
+
+    style = GetWindowLongA(hwnd, GWL_STYLE);
+    ok(style == WS_CLIPSIBLINGS, "Got style %#lx.\n", style);
+
+    hr = IVideoWindow_put_WindowStyle(window, WS_OVERLAPPEDWINDOW);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
 
     flaky_wine
     ok(GetActiveWindow() == our_hwnd, "Got active window %p.\n", GetActiveWindow());
@@ -1765,8 +1778,8 @@ static HWND get_top_window(void)
 
 static void test_video_window_state(IVideoWindow *window, HWND hwnd, HWND our_hwnd)
 {
+    LONG state, style;
     HRESULT hr;
-    LONG state;
     HWND top;
 
     SetWindowPos(our_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
@@ -1813,6 +1826,14 @@ static void test_video_window_state(IVideoWindow *window, HWND hwnd, HWND our_hw
     ok(IsIconic(hwnd), "Window should be minimized.\n");
     ok(!IsZoomed(hwnd), "Window should not be maximized.\n");
     ok(GetActiveWindow() == our_hwnd, "Got active window %p.\n", GetActiveWindow());
+
+    hr = IVideoWindow_put_WindowStyle(window, WS_OVERLAPPEDWINDOW);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+
+    hr = IVideoWindow_get_WindowStyle(window, &style);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+    ok(style == (WS_OVERLAPPEDWINDOW | WS_CLIPSIBLINGS | WS_VISIBLE | WS_MINIMIZE),
+            "Got style %#lx.\n", style);
 
     hr = IVideoWindow_put_WindowState(window, SW_RESTORE);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
@@ -2042,6 +2063,15 @@ static void test_video_window_position(IVideoWindow *window, HWND hwnd, HWND our
     ok(top == 200, "Got top %ld.\n", top);
     ok(width == 300, "Got width %ld.\n", width);
     ok(height == 400, "Got height %ld.\n", height);
+
+    left = top = width = height = 0xdeadbeef;
+    hr = IVideoWindow_GetRestorePosition(window, &left, &top, &width, &height);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+    ok(left == 100, "Got left %ld.\n", left);
+    ok(top == 200, "Got top %ld.\n", top);
+    ok(width == 300, "Got width %ld.\n", width);
+    ok(height == 400, "Got height %ld.\n", height);
+
     GetWindowRect(hwnd, &rect);
     ok(rect.left == 100, "Got window left %ld.\n", rect.left);
     ok(rect.top == 200, "Got window top %ld.\n", rect.top);
@@ -2096,6 +2126,15 @@ static void test_video_window_owner(IVideoWindow *window, HWND hwnd, HWND our_hw
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
     ok(state == OAFALSE, "Got state %ld.\n", state);
 
+    style = GetWindowLongA(hwnd, GWL_STYLE);
+    ok(style == (WS_OVERLAPPEDWINDOW | WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS), "Got style %#lx.\n", style);
+
+    hr = IVideoWindow_put_WindowStyle(window, WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CHILD);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+
+    style = GetWindowLongA(hwnd, GWL_STYLE);
+    ok(style == (WS_OVERLAPPEDWINDOW | WS_CHILD), "Got style %#lx.\n", style);
+
     hr = IVideoWindow_put_Owner(window, 0);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
 
@@ -2106,15 +2145,15 @@ static void test_video_window_owner(IVideoWindow *window, HWND hwnd, HWND our_hw
     parent = GetAncestor(hwnd, GA_PARENT);
     ok(parent == GetDesktopWindow(), "Got parent %p.\n", parent);
     style = GetWindowLongA(hwnd, GWL_STYLE);
-    ok(!(style & WS_CHILD), "Got style %#lx.\n", style);
+    todo_wine ok(style == (WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW), "Got style %#lx.\n", style);
 
     ok(GetActiveWindow() == hwnd, "Got active window %p.\n", GetActiveWindow());
     top_hwnd = get_top_window();
-    ok(top_hwnd == hwnd, "Got top window %p.\n", top_hwnd);
+    ok(top_hwnd == our_hwnd, "Got top window %p.\n", top_hwnd);
 
     hr = IVideoWindow_get_Visible(window, &state);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
-    ok(state == OATRUE, "Got state %ld.\n", state);
+    ok(state == OAFALSE, "Got state %ld.\n", state);
 }
 
 struct notify_message_params
@@ -2787,8 +2826,13 @@ static void test_basic_video(void)
 
     hr = IBasicVideo_get_VideoWidth(video, NULL);
     ok(hr == E_POINTER, "Got hr %#lx.\n", hr);
+    hr = IBasicVideo_get_VideoWidth(video, &l);
+    ok(hr == VFW_E_NOT_CONNECTED, "Got hr %#lx.\n", hr);
+
     hr = IBasicVideo_get_VideoHeight(video, NULL);
     ok(hr == E_POINTER, "Got hr %#lx.\n", hr);
+    hr = IBasicVideo_get_VideoHeight(video, &l);
+    ok(hr == VFW_E_NOT_CONNECTED, "Got hr %#lx.\n", hr);
 
     hr = IBasicVideo_get_SourceLeft(video, NULL);
     ok(hr == E_POINTER, "Got hr %#lx.\n", hr);
@@ -2858,6 +2902,16 @@ static void test_basic_video(void)
     hr = IBasicVideo_get_BitErrorRate(video, &l);
     ok(hr == S_OK, "Got hr %#lx.\n", hr);
     ok(!l, "Got bit rate %ld.\n", l);
+
+    l = 0xdeadbeef;
+    hr = IBasicVideo_get_VideoWidth(video, &l);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+    ok(l == 600, "Got video width %ld.\n", l);
+
+    l = 0xdeadbeef;
+    hr = IBasicVideo_get_VideoHeight(video, &l);
+    ok(hr == S_OK, "Got hr %#lx.\n", hr);
+    ok(l == 400, "Got video height %ld.\n", l);
 
     hr = IBasicVideo_GetVideoPaletteEntries(video, 0, 1, &l, NULL);
     todo_wine ok(hr == VFW_E_NO_PALETTE_AVAILABLE, "Got hr %#lx.\n", hr);
