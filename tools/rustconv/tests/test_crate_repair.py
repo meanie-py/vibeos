@@ -4490,3 +4490,65 @@ def test_a_static_objects_address_is_taken_and_typed_by_the_slot():
         "mismatched types",
         "expected `*const S`, found `*const ()`",
     ) == (b"    S::SmTransition(core::ptr::addr_of!(C__Off) as _);\n")
+
+
+def test_a_helper_abi_pair_passed_as_a_system_callback_becomes_system():
+    """ucx01000: `static IO_COMPLETION_ROUTINE UcxRootHubGetInfoCompletion;`."""
+    from rustconv.crate_repair import _Ctx, _system_abi_callback_rule
+
+    src = (
+        b'#[cfg(target_arch = "x86")]\n'
+        b'unsafe extern "stdcall" fn Cb(a: PVOID) -> NTSTATUS { 0 }\n'
+        b'#[cfg(not(target_arch = "x86"))]\n'
+        b'unsafe extern "C" fn Cb(a: PVOID) -> NTSTATUS { 0 }\n'
+        b"fn f() { Set(Some(Cb)); }\n"
+    )
+    lo = src.index(b"Some(Cb)")
+    d = {
+        "code": {"code": "E0308"},
+        "message": "mismatched types",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 8,
+                "line_start": 5,
+                "column_start": 1,
+                "is_primary": True,
+                "label": 'expected "system" fn, found "C" fn',
+            }
+        ],
+    }
+    edits, _, handled = _system_abi_callback_rule(d, lambda f: src, _Ctx(target="amd64", width=64))
+    assert handled and len(edits) == 2
+    out = src
+    for e in sorted(edits, key=lambda e: -e.byte_start):
+        out = out[: e.byte_start] + e.replacement.encode() + out[e.byte_end :]
+    assert out.count(b'extern "system" fn Cb(') == 2
+
+
+def test_an_unsigned_hex_literal_into_a_signed_slot_converts_its_bits():
+    """ucx01000: `IsoPacket[i].Status = 0xFFFFFFFF` (a LONG)."""
+    from rustconv.crate_repair import _Ctx, _unsigned_hex_literal_rule
+
+    src = b"    (*p).Status = 0xFFFFFFFF;\n"
+    lo = src.index(b"0x")
+    d = {
+        "code": {"code": "overflowing_literals"},
+        "message": "literal out of range for `i32`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 10,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    (e,), _, _ = _unsigned_hex_literal_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    assert e.replacement == "(0xFFFFFFFFu32 as i32)"
+    dec = b"    (*p).Status = 4294967295;\n"
+    d["spans"][0]["byte_end"] = lo + 10
+    assert _unsigned_hex_literal_rule(d, lambda f: dec, _Ctx(target="i386", width=32))[2] is False

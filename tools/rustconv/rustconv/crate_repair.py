@@ -3220,6 +3220,86 @@ def _static_address_cast_rule(
     )
 
 
+def _system_abi_callback_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0308 `expected "system" fn, found "C" fn` (or "stdcall") on a fn item passed where a
+    callback typedef wants one: the definition's ABI pair is the internal-helper rendering
+    (`#[cfg(x86)] extern "stdcall"` / `#[cfg(not)] extern "C"`), but its address is taken
+    for a `"system"` slot (ucx01000: `static IO_COMPLETION_ROUTINE UcxRootHubGetInfoCompletion;`
+    declares it through the typedef). "system" IS stdcall on x86 and C elsewhere, so
+    retyping every same-file definition of the name to "system" changes no calling
+    convention -- only the Rust fn type, which is what the slot compares."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    if not re.search(
+        r'expected \\?"system\\?" fn, found \\?"(?:C|stdcall)\\?" fn', json.dumps(diagnostic)
+    ):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    m = re.fullmatch(
+        r"\s*(?:Some\()?([A-Za-z_]\w*)\)?\s*", data[start:end].decode("utf-8", "replace")
+    )
+    if m is None:
+        return [], [], False
+    name = m.group(1)
+    note = f'`{name}` is a "system" callback: stdcall on x86, C elsewhere -- same convention'
+    edits = [
+        _simple_edit(
+            RULE_OBJECT_DEREF,
+            file_name,
+            data,
+            d.start(),
+            d.start(1),
+            'extern "system"',
+            note,
+            span,
+            ctx,
+        )
+        for d in re.finditer(
+            rb'\bextern\s+"(?:C|stdcall)"(\s+fn\s+' + name.encode() + rb"\s*\()", data
+        )
+    ]
+    return edits, [], bool(edits)
+
+
+_OVERFLOW_LIT_RE = re.compile(r"literal out of range for `(?P<ty>i8|i16|i32|i64)`")
+
+
+def _unsigned_hex_literal_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """overflowing_literals (deny) on a HEX literal for a signed slot: `Status = 0xFFFFFFFF`
+    into a LONG (ucx01000's isoch packets). In C an unsuffixed hex literal that does not fit
+    `int` is `unsigned int`, and assigning it to a LONG converts the bits -- so it is the
+    same-width unsigned literal, cast: `0xFFFFFFFFu32 as i32`. Decimal literals are left
+    alone; there C picks a wider SIGNED type and the value really does not fit."""
+    if (diagnostic.get("code") or {}).get("code") != "overflowing_literals":
+        return [], [], False
+    m = _OVERFLOW_LIT_RE.search(str(diagnostic.get("message") or ""))
+    got = _primary_bytes(diagnostic, load) if m else None
+    if m is None or got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    lit = data[start:end].decode("utf-8", "replace")
+    if not re.fullmatch(r"0[xX][0-9a-fA-F_]+", lit):
+        return [], [], False
+    ty = m.group("ty")
+    width = int(ty[1:])
+    if int(lit.replace("_", ""), 16) >= 1 << width:
+        return [], [], False  # does not fit the unsigned twin either
+    note = "C: an unsuffixed hex literal past INT_MAX is unsigned; assignment converts the bits"
+    repl = f"({lit}u{width} as {ty})"
+    return (
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, repl, note, span, ctx)],
+        [],
+        True,
+    )
+
+
 def _heap_ptr_conversion_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -7258,6 +7338,8 @@ _RULE_TABLE: dict[
         _mixed_sign_arith_rule,
         _uninferred_as_rule,
         _static_address_cast_rule,
+        _system_abi_callback_rule,
+        _unsigned_hex_literal_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,
