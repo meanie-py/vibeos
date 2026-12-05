@@ -1905,6 +1905,17 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+def ansi_c_quoted_lines(lines: list[str]) -> str:
+    """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
+
+    A prologue line is C, and C comments carry apostrophes: wbemprox's builtin.c has
+    ``#include "devpkey.h" /* Wine's setupapi.h pulls it in */``, which ended the
+    WRAPPER_INC string early and ran ``setupapi.h`` as a shell command. Backslashes first,
+    then quotes.
+    """
+    return "\\n".join(ln.replace("\\", "\\\\").replace("'", "\\'") for ln in lines)
+
+
 def merge_prologue(merged: list[str], lines: list[str]) -> None:
     """Fold one TU's prologue into the module wrapper, keeping THAT TU's order.
 
@@ -4461,7 +4472,7 @@ def emit_profile(dp: DerivedProfile) -> str:
     m = dp.module
     rel = m.module_dir.relative_to(dp.env.repo_root)
     multi = len(dp.islands) > 1
-    wrapper = "\\n".join(dp.wrapper_inc)
+    wrapper = ansi_c_quoted_lines(dp.wrapper_inc)
     out: list[str] = []
     # Multi-island profiles use the netapi32 shape: ONE case arm matching every island label,
     # branching WRAPPER_INC/ALLOW_FILES on $DRIVER, with OUT_CRATE_DIR pinned so all islands
@@ -4541,7 +4552,7 @@ def emit_profile(dp: DerivedProfile) -> str:
                 line += f" {leaf}"
             out.append(line)
             out.append(f"      {isl.label})")
-            out.append("        WRAPPER_INC=$'" + "\\n".join(isl.wrapper_inc) + "'")
+            out.append("        WRAPPER_INC=$'" + ansi_c_quoted_lines(isl.wrapper_inc) + "'")
             out.extend("    " + line for line in _allow_files_lines(isl.allow_files, com_bases))
             out.append("        ;;")
         out.append("    esac")

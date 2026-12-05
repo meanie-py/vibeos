@@ -2236,3 +2236,19 @@ def test_a_merged_define_lands_just_before_what_it_configures_not_ahead_of_other
     )
     assert merged.index("#define _INC_WINDOWS") > merged.index('#include "ws2tcpip.h"')
     assert merged.index("#define _INC_WINDOWS") < merged.index('#include "windef.h"')
+
+
+def test_wrapper_lines_survive_bash_ansi_c_quoting():
+    # wbemprox's builtin.c: an apostrophe in a comment ended WRAPPER_INC=$'...' early.
+    import subprocess
+
+    from rustconv.profile_derive import ansi_c_quoted_lines
+
+    lines = ['#include "devpkey.h" /* Wine\'s setupapi.h pulls it in */', "#define X a\\b"]
+    out = subprocess.run(
+        ["bash", "-c", f"W=$'{ansi_c_quoted_lines(lines)}'; printf '%s' \"$W\""],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out.split("\n") == lines
