@@ -1349,6 +1349,105 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli pi4` / `pi5` (`tests/qemu/cli/pi4.py`, `pi5.py`): every subcommand is a native
+/// `bench_` operation, routed here as the Python door's sessions route it.
+fn pi(repo: &Path, env: &Environment, args: &Value, board: &str) -> Result<u8> {
+    use crate::cli_controller::{request_options, routed, run_controller, Bindings};
+    let sub = args[format!("{board}_cmd")].as_str().unwrap_or("");
+    let mut bindings = Bindings { repo, run: None };
+    let mut call = |op: String, kwargs: Value| {
+        routed(repo, &json!({"op": op, "kwargs": kwargs}), &mut bindings)
+    };
+    // The int a Python command returns is its exit status; None is 0.
+    let code = |v: &Value| v.as_i64().unwrap_or(0).clamp(0, 255) as u8;
+    // A refusal the Python door caught: its message on stderr, and an exit status by kind.
+    let refused = |e: &Error, kind: &str, status: u8, otherwise: u8| {
+        eprintln!("{}", e.message);
+        if e.kind.as_deref() == Some(kind) {
+            status
+        } else {
+            otherwise
+        }
+    };
+    match sub {
+        "status" | "lease" => {
+            let mut options = request_options(repo, args, env, None)?;
+            options["board"] = json!(board);
+            Ok(code(&call(format!("bench_{sub}"), options)?))
+        }
+        "doctor" | "boot" => run_controller(
+            repo,
+            &format!("bench_{sub}"),
+            args,
+            env,
+            &format!("{board}-{sub}"),
+            "arm64",
+            json!({"board": board}),
+        ),
+        "stage" if args["freeldr_ini"] == true => {
+            match call("bench_stage_pi5_ini".into(), json!({"env": env})) {
+                Ok(text) => {
+                    print!("{}", text.as_str().unwrap_or(""));
+                    Ok(0)
+                }
+                Err(e) => {
+                    eprintln!("{}", e.message);
+                    Ok(2)
+                }
+            }
+        }
+        "stage" => {
+            let kwargs = json!({"env": env, "cfg": crate::cli_controller::arch_build("arm64")?,
+                                "no_reboot": args["no_reboot"] == true,
+                                "allow_stale": args["allow_stale"] == true});
+            match call(format!("bench_stage_{board}"), kwargs) {
+                Ok(Value::Null) => Ok(0),
+                Ok(result) => {
+                    println!("{}", py_json_indent(&result));
+                    Ok(0)
+                }
+                Err(e) => Ok(refused(&e, "LEASE_REFUSED", 75, 1)),
+            }
+        }
+        "services" | "serial" => {
+            let service = args["service"].as_str().unwrap_or("").replace('-', "_");
+            let (op, kwargs) = if sub == "services" {
+                (
+                    format!("bench_service_{service}"),
+                    json!({"env": env, "pid": args["pid"], "started": args["started"]}),
+                )
+            } else {
+                (
+                    format!("bench_service_serial_{service}"),
+                    json!({"env": env, "board": board}),
+                )
+            };
+            match call(op, kwargs) {
+                Ok(v) => Ok(code(&v)),
+                Err(e) => Ok(refused(&e, "BENCH_BUSY", 75, 1)),
+            }
+        }
+        other => Err(Error::new(format!("unknown {board} subcommand {other:?}"))),
+    }
+}
+
+/// Python's `json.dumps(value, indent=2)`: serde's pretty layout, with non-ASCII escaped
+/// as `ensure_ascii` does.
+fn py_json_indent(value: &Value) -> String {
+    let mut out = String::new();
+    for c in serde_json::to_string_pretty(value).unwrap_or_default().chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            let mut units = [0u16; 2];
+            for u in c.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{u:04x}"));
+            }
+        }
+    }
+    out
+}
+
 /// `vibeos-cli smoke` and `boot`: the native smoke controller, hosted here with its VMs in
 /// this process. The run dir is named for the boot arch when it is `amd64-bios`, else the
 /// base arch, as smoke.py's Run is.
@@ -1677,6 +1776,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "conformance" => conformance(repo, &env, args),
         "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
         "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
+        "pi4" => pi(repo, &env, args, "pi4"),
+        "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
