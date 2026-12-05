@@ -2981,6 +2981,26 @@ def _body_less_cell(cml: str, target: str) -> str | None:
     return None
 
 
+def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
+    """True when `cml` is a body-less cell whose `<target>_shims` OBJECT list still names a
+    translated TU on a live (uncommented) line -- the case a flip still has work in."""
+    target = state.get("target") or state["stem"]
+    if not _body_less_cell(cml, target):
+        return False
+    shims = re.search(
+        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)\)", cml, re.M | re.S
+    )
+    if shims is None:
+        return False
+    names = {Path(tu).name for tu in state.get("tus", [])}
+    live = {
+        Path(tok).name
+        for ln in shims.group(1).splitlines()
+        for tok in ln.split("#", 1)[0].split()
+    }
+    return bool(names & live)
+
+
 def _flip_cell_cmake(cml: str, state: dict) -> str:
     """The body-less flip, cmake half: the TUs leave the shims list, the cell names its
     BODY_CRATE (what gcc.cmake's DEPENDS closure and the cell generator both read). The
@@ -3221,12 +3241,15 @@ def stage_flip(stem: str) -> None:
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
     # A BODY-LESS cell (its C in a `<target>_shims` OBJECT library, dsound's shape and every
-    # cargo-linked driver's: hdaudbus, ucx01000) still has that list, and is what the
-    # `_flip_cell_cmake` path below is for; refusing it too made that path unreachable.
+    # cargo-linked driver's: hdaudbus, ucx01000, and usp10 converted before it was translated)
+    # is what the `_flip_cell_cmake` path below is for; refusing it made that path
+    # unreachable. But only while its shims still COMPILE a translated TU: wined3d's shape,
+    # shims holding just the stub, has nothing left to flip, and rewriting it is the 11-08
+    # unconfigurable-tree incident. `_cell_compiles_translated_tus` implies `_body_less_cell`.
     target = state.get("target") or state["stem"]
     if re.search(
         rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()
-    ) and not _body_less_cell(cml.read_text(), target):
+    ) and not _cell_compiles_translated_tus(cml.read_text(), state):
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
@@ -7891,6 +7914,19 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
         dropped = drop_model_type_twins(_crate_dir(state) / "src" / state["stem"], set(items))
         for name, mods in sorted(dropped.items()):
             print(f"resolve: {name}: the model's own definition dropped from {', '.join(mods)}")
+        aliases: dict[str, str] = {}
+        for tu in state["tus"]:
+            c_file = REPO / tu
+            if c_file.is_file():
+                for alias, tag in c_typedef_aliases(c_file.read_text(errors="replace")).items():
+                    if tag in items and alias not in items:
+                        aliases.setdefault(alias, tag)
+        aliased = alias_model_type_twins(_crate_dir(state) / "src" / state["stem"], aliases)
+        for name, mods in sorted(aliased.items()):
+            print(
+                f"resolve: {name}: the model's own struct is c2rust's {aliases[name]} under its "
+                f"typedef name, now an alias, in {', '.join(mods)}"
+            )
     return set(items)
 
 
@@ -7991,6 +8027,52 @@ def drop_model_type_twins(modules: Path, names: set[str]) -> dict[str, list[str]
                 if item + "\n" in text
                 else text.replace(item, "", 1)
             )
+            out.setdefault(name, []).append(path.name)
+        path.write_text(text)
+    return out
+
+
+def c_typedef_aliases(c_text: str) -> dict[str, str]:
+    """`typedef struct TAG { .. } NAME, *PNAME;` -> {NAME: TAG} for every plain declarator."""
+    out: dict[str, str] = {}
+    for m in re.finditer(r"\btypedef\s+(?:struct|union)\s+(\w+)\s*\{", c_text):
+        depth, i = 1, m.end()
+        while i < len(c_text) and depth:
+            depth += {"{": 1, "}": -1}.get(c_text[i], 0)
+            i += 1
+        end = c_text.find(";", i)
+        if end < 0:
+            continue
+        for decl in c_text[i:end].split(","):
+            name = decl.strip()
+            if re.fullmatch(r"\w+", name) and name != m.group(1):
+                out[name] = m.group(1)
+    return out
+
+
+def alias_model_type_twins(modules: Path, aliases: dict[str, str]) -> dict[str, list[str]]:
+    """Replace a translated module's own `struct NAME` with `pub type NAME = TAG;` when the C
+    says `typedef struct TAG {..} NAME;` and the prelude holds c2rust's TAG.
+
+    The `_X`/`X` case is `drop_model_type_twins`'; this is the other spellings: usp10's
+    shape.c `typedef struct tagVowelComponents {..} VowelComponents;` and `struct
+    ScriptShapeDataTag {..} ScriptShapeData`. The model declared `VowelComponents` while
+    c2rust's tables are `tagVowelComponents` literals, so every table failed E0308
+    (13 sites) against two identical but distinct types."""
+    from .c2rust_anchor import _type_items
+
+    out: dict[str, list[str]] = {}
+    for path in sorted(modules.glob("*.rs")):
+        text = path.read_text()
+        items = {
+            n: t
+            for n, t in _type_items(text).items()
+            if n in aliases and re.search(rf"\bpub (?:struct|union) {re.escape(n)}\b", t)
+        }
+        if not items:
+            continue
+        for name, item in items.items():
+            text = text.replace(item, f"pub type {name} = {aliases[name]};", 1)
             out.setdefault(name, []).append(path.name)
         path.write_text(text)
     return out
