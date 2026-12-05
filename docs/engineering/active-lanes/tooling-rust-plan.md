@@ -625,7 +625,18 @@ reserved `vibeos-cli: exit=N` last line.
     Then the Python front door retires (`python -m tests.qemu.cli` and the facades), keeping
     only `land --direct` and leaves with a named external-API reason.
   - Left on Python, with why:
-    - `land --direct`: the integrator's push path, its call.
+    - `land --direct`: the integrator's push path, its call. A native body exists, UNROUTED
+      (`vibeos-test/src/cli_land.rs`; reach it with `test-infra cli land --direct`, the
+      wrapper still sends `--direct` to Python). Refusal parity against a scratch bare origin
+      (`bash tools/vibeos-test/parity/land_direct.sh <dir>`) is identical through both doors in
+      16 scenarios, modulo preflight stage order: dirty, detached, nothing to land, dry run,
+      docs-only push, origin ahead (merge + push), merge conflict, premerge conflict, cold
+      refusal, red gate, green gate, stale/partial/fresh stamp, push race against a lock
+      bypasser (pre-push hook moves origin; both refuse, origin left as the bypasser set it),
+      and the land lock held by a live foreign holder (identical LAND_LOCK_BUSY text). Not
+      exercised: the git-guard reference-transaction hook, because `land` never moves local
+      master. The integrator's terms: route it only after route-build (batch 277) has carried
+      a few landings, then solo, with the integrator watching the first batch through it.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
   The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
@@ -661,9 +672,9 @@ have an explicit external-API reason.
 - `scan_irql_balance` sleep edges are NAME-ONLY across crates: any same-named fn anywhere
   in the workspace (sdhc/vioblk/scsidisk's waiting `fn transfer`) makes a caller "may
   sleep". smp-bringup fixed the comment-token half (47d1b395272: edges now skip comments).
-  Owed after that lands: resolve an edge to the caller's own crate / `use` path first, and
-  fall back to name-only only when ambiguous, flagged. Diff the 9 baseline findings
-  before and after.
+  Then irql-edges (dcb348a0153, batch 275) resolved an edge to the caller's own crate first,
+  falling back to name-only only for a name the crate does not define. Findings: 9 before,
+  9 after.
 
 ### 5. Translation tooling, last
 
