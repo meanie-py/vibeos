@@ -3012,7 +3012,9 @@ pub unsafe extern "system" fn LdrpInit(
 
     let _ = SystemArgument2;
 
-    #[cfg(target_pointer_width = "64")]
+    // AMD64 only (upstream 8b754263598): PF_COMPARE_EXCHANGE128 is an x86 feature bit, and
+    // ARM64's S-List header does not switch on it.
+    #[cfg(target_arch = "x86_64")]
     {
         RtlpUse16ByteSLists = (*SharedUserData).ProcessorFeatures[PF_COMPARE_EXCHANGE128 as usize];
     }

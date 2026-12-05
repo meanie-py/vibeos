@@ -2945,6 +2945,7 @@ def cmd_translate(args):
                 arch=args.arch,
                 preferred_target=rustconv_target.name,
                 usermode=rustconv_target.sys_crate != "ntkrnl_sys",
+                focus=True,
             )
             # Scope the gate to the file actually being translated. `derive_source`
             # is MODULE-scoped, so an ERROR about a different TU used to block this
@@ -2965,12 +2966,26 @@ def cmd_translate(args):
                     file=sys.stderr,
                 )
             print(f"  [substrate] {derived.module.name}: profile audit passed", file=sys.stderr)
+        named = {n.strip() for n in (getattr(args, "fn", None) or "").split(",") if n.strip()}
         if c_file.suffix.lower() == ".c" and not getattr(args, "reassemble", False):
             shipping = _already_translated(
                 c_file,
                 rustconv_target.output_crate,
                 {f.name for f in scan.functions},
             )
+            if shipping is not None and named:
+                # `--fn` is a per-function decision, already taken: an upstream re-port
+                # names exactly the bodies whose C changed. Refusing it because OTHER
+                # functions of the TU ship made every such re-port need --reassemble, which
+                # also waives the write guard. Say which named ones ship, then go on.
+                rebuy = sorted(named & set(exported_symbols(rustconv_target.output_crate / "src")))
+                if rebuy:
+                    print(
+                        f"  [shipping] re-buying {len(rebuy)} named function(s) that ship "
+                        f"in {rustconv_target.output_crate.name}: {', '.join(rebuy)}",
+                        file=sys.stderr,
+                    )
+                shipping = None
             if shipping is not None:
                 where, hits, total = shipping
                 listed = "\n      ".join(str(w.relative_to(REACTOS_ROOT)) for w in where[:6])
@@ -4893,12 +4908,17 @@ def cmd_translate(args):
         # distinct Rust types for one C++ class, silently incompatible across the two halves.
         # cpp_com mode sidesteps this by skipping the preamble outright; the free half needs
         # the rest of it, so drop just the duplicated items.
-        if preamble_rust.strip() and local_raii_uses:
-            preamble_rust, deduped = strip_top_level_items(preamble_rust, set(local_raii_uses))
+        # Same for a cppapp unit's `typedef struct TAG {..} N, *PN;`: cpp_classes.rs lays out
+        # TAG and aliases N/PN to it, so the model's `pub struct N` is a second layout.
+        owned = set(local_raii_uses)
+        if app_model is not None:
+            owned |= set(cpp_app.typedef_struct_aliases(app_model))
+        if preamble_rust.strip() and owned:
+            preamble_rust, deduped = strip_top_level_items(preamble_rust, owned)
             if deduped:
                 print(
                     f"  [preamble] dropped {len(deduped)} re-declaration(s) of "
-                    f"--local-raii type(s): {', '.join(sorted(set(deduped)))}",
+                    f"type(s) the crate already owns: {', '.join(sorted(set(deduped)))}",
                     file=sys.stderr,
                 )
 

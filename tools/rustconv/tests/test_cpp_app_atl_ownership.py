@@ -49,3 +49,23 @@ def test_tequal_from_outside_the_module_renders_nothing():
     # An ATL helper (or anything the module does not own) is atl_rust's to provide.
     rendered = "pub m: CSimpleMap<CStringW, CStringW, CSimpleMapEqualHelper<A, B>>,\n"
     assert cpp_app._simple_map_equal_impls(rendered, frozenset({"CPropMapEqual"})) == []
+
+
+def test_an_extern_c_global_keeps_its_bare_symbol():
+    # propbag.cpp's `extern "C" CRITICAL_SECTION g_csBagCacheLock;` is shlwapi_main.c's to
+    # initialize: mangled by rustc, the flipped shlwapi.dll failed to link.
+    from rustconv import cpp_model
+
+    model = cpp_model.ModuleModel()
+    model.globals = [
+        cpp_model.GlobalVar("g_lock", "CRITICAL_SECTION", "a.cpp", None, c_linkage=True),
+        cpp_model.GlobalVar("g_cpp", "int", "a.cpp", None),
+    ]
+    rust = (
+        "pub static mut g_lock: CRITICAL_SECTION = unsafe { core::mem::zeroed() };\n"
+        "static mut g_cpp: i32 = 0;\n"
+    )
+    out = cpp_app.c_linkage_statics(rust, model)
+    assert out.startswith("#[no_mangle]\npub static mut g_lock:")
+    assert "#[no_mangle]\nstatic mut g_cpp" not in out
+    assert cpp_app.c_linkage_statics(out, model) == out  # idempotent

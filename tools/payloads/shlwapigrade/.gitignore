@@ -1,0 +1,3 @@
+grade-suites-*.txt
+grade-skip-*.txt
+.gen-*/

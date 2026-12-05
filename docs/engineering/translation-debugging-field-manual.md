@@ -1619,6 +1619,17 @@ read every field past offset 0 from 8x its address (Wine's vartype test died in
 destination rect (16bpp only, so the 32bpp smoke never saw it). **Gated:
 `tools/scan_byteptr_stride.py`** — the tree holds no legitimate `*mut PBYTE` arithmetic.
 
+### `(**pp.offset(n))` for the C's `(*pp)[n]` indexes the out-parameter, not the array
+**Symptom:** a wild write through a stack slot next to the caller's local buffer pointer.
+win32k's `GDI_InternalBezier` hit BUGCHECK 0x1E on the first PolyBezier (gdi32_winetest
+`metafile`, amd64). **Cause:** the C appends to a growable buffer passed as `POINT **PtsOut`,
+via `(*PtsOut)[n]`. The Rust wrote `(**PtsOut.offset(n))`, which means `*PtsOut[n]`. Index 0 is
+the same element either way, so the first point is right and every later one is not.
+**Fix:** `(*(*pp).offset(n))`, or bind `let a = *pp;` once. **Not gated**, because the same
+spelling is CORRECT for an array of pointers (`list[i]->f`, `*argv[i]`): 125 of the tree's 126
+`(**X.offset(` sites are that. Only the C tells them apart, so audit by grepping the
+counterpart C for `(*X)[` (in Dec 2026 that matched only bezier).
+
 ### `(p as *mut u8).add(1)` for the C's `(PUCHAR)(p + 1)` steps one BYTE, not one struct
 The reverse error: the C steps past a whole header (`p + 1`, then casts) and the Rust casts
 first. usetup's cabinet reader took `(PUCHAR)(PCABHeader + 1)` as `+1` byte, read the folder
@@ -1710,21 +1721,46 @@ candidates. The rest freed a different object, or stepped to `Blink` before the 
 system-PTE address (`fffff880…` on amd64) that was a buffer of a request already completed.
 netstack hit it about once in twenty Chrome boots, in smoltcp's `recv_slice` called by the TDI
 bridge, with afd.sys's completion routines on the stack (run 20261122-094733-aQAAcc).
+`tools/payloads/cancelstorm` (loopback connect/read/closesocket storm) reproduces it in about
+a minute.
 
-**Cause:** a worker held `(irp, buf)` entries and checked "is `irp` still pending?" by
-address. IRPs come from a lookaside list, so a completed IRP's address returns at once as a NEW
-request, and completion is exactly when that happens: the completion routine (AFD) issues the
-next request from inside it. The cancel routine completed first and posted "forget this IRP"
-to the worker afterwards, so the new request's command was queued AHEAD of the cancel. The
-worker then saw the address pending again, kept the dead IRP's entry, and later copied through
-its unmapped MDL mapping.
+**Cause:** a worker held `(irp, buf)` entries and queued commands, and decided "is this request
+still live?" by the IRP's ADDRESS. IRPs come from a lookaside list, so a completed IRP's
+address returns at once as a NEW request, often from inside the completion routine. A stale
+entry or command then found the new request in the pending table, passed the check, and copied
+through the dead request's unmapped MDL mapping. A command that touched its buffer with no
+liveness check at all (netstack's `SendDatagram`) faulted the same way.
 
-**Fix:** order the bookkeeping against completion. Post the "forget" BEFORE completing, so in
-a FIFO inbox every entry the worker holds for that address when it handles the forget is the
-dead request's. Where no such order exists, key the entry by something completion retires,
-such as a per-pend generation number, never by the address alone. Triage: for each table keyed
-by an IRP, FILE_OBJECT or other pooled pointer, find the place an entry is dropped and ask
-whether the object can be freed and REALLOCATED between that drop and the last use.
+**Fix:** never identify a request by a recyclable address. Hand out a never-reused token when
+the request is pended, and carry it in every command, queued entry and completion; map it back
+to the IRP only at the point of completion. Touch a request's buffers only under the same lock
+that decides liveness. ORDERING IS NOT A FIX: posting the "forget this IRP" before completing
+(netstack `74b6c3b25c6`) still crashed 3 of 3 cancelstorm runs, because a command for the dead
+IRP can already be queued ahead of it, and a cancel can land between pend and post. Run the
+reproducer against the unfixed code FIRST, so a clean run on the fix means something.
+Triage: for each table keyed by an IRP, FILE_OBJECT or other pooled pointer, ask whether the
+object can be freed and REALLOCATED between the drop of an entry and its last use.
+
+### An IRP completed twice: the cancel claim was not atomic, and the cancel handler trusted a cleared stack location
+
+**Symptom:** BUGCHECK 0x44 MULTIPLE_IRP_COMPLETE_REQUESTS as threads exit with socket I/O in
+flight (`IoCancelThreadIo` on the stack). The bugcheck names only the SECOND completer.
+
+**Cause:** two halves, both easy to translate wrong. (1) `IoSetCancelRoutine` is
+`InterlockedExchangePointer`; the exchange is what decides whether the canceller or the
+completer owns the IRP. iomgr had re-implemented it locally as a load then a store, so
+`IoCancelIrp` and a driver's clear could both "win". (2) afd (faithful to its C) ignores the
+exchange's result and completes anyway; completion runs `IopClearStackLocation`, which zeroes
+Argument1-3 and `FileObject` but keeps `MajorFunction`. Its cancel handler read the ioctl
+after waiting for the socket lock, saw `IRP_MJ_DEVICE_CONTROL` with code 0, and its default
+arm completed the IRP again.
+
+**Fix:** keep every interlocked-named routine atomic (`interlocked-plain-store` in vibeos-lint
+gates the shape). A cancel routine reads what it dispatches on at entry, before any wait, and
+never completes an IRP it cannot find on its own queue. To find the first completer, arm
+`--tripwire IRPTRACE=1`: a 0x44 then prints the IRP address's init/complete/free history with
+unwound callers, so two COMPLETEs with no INIT between them name both culprits. Special pool
+cannot see this class, because IRPs come from lookaside lists.
 
 ### A C byte count kept as the element count of a `u16` copy moves twice the bytes
 **Symptom.** A string copy that over-reads its source and over-writes its destination by
@@ -5668,6 +5704,33 @@ validates a closed SET of constants, so it is clean on all three of wkssvc/brows
 says nothing about any of the above. "The free checks are green" is not evidence a re-roll
 would be safe, and it is not evidence one is needed either.
 
+### A hand bank older than `c_sha` puts back the OLD C's semantics, by name
+
+**Symptom.** After an upstream sync re-buys a function for its changed C, the next `port
+replay` or `integrate` ships the previous body anyway. It compiles and boots; it simply
+implements the old C. storport's `PortSendReportLuns` came back with its pre-0375a3de742
+signature over the body bought for the new four-argument one. diskpart's `SelectVolume` went a
+month without upstream's `select volume <letter>` because its October bank kept being reapplied.
+
+**Cause.** `apply_hand` matches banks to functions by `file:name`. A bank captured before
+banks recorded `c_sha` (the hash of the C definition the hand port was written against) has
+nothing to compare against, so it was applied blind. A purchase newer than the bank looks like
+evidence but is not proof: all 25 such pairs in the first fleet scan (cicero, mspaint) were
+cppapp re-render re-buys with byte-identical C++.
+
+**Fix.** Settle it from git, not from purchases. `_legacy_verdict` hashes the definition in OUR
+mainline tree at the bank's capture time (its mtime) and compares that with now. Use
+`rev-list -1 --first-parent --before=T HEAD` with NO path filter, then `git show rev:path`:
+path-limited `--before` returns a merged upstream commit's own copy, and history simplification
+drops the merge that brought the change in. For a cppapp synthetic unit, the check is that no
+mainline commit since capture touched the module's sources. `apply_hand` pins what it proves,
+refuses what it proves changed, and only falls back to the newer-purchase evidence when it
+cannot decide. `port hand --pin <stem>` pins a module on its own and keeps each bank's mtime. A
+refused bank needs the C change ported by hand, then `port hand <stem> <file>:<fn>` to
+re-capture it. The fleet pin on 2026-12-04 left 10 changed and about 540 unprovable (no C
+definition, sources changed since capture, or banked on a lane before the C reached mainline).
+The latter are still guarded only by the purchase check.
+
 ### A "stuck sampler" is almost always a harness bug wearing the model's clothes
 
 **Symptom.** A TU will not assemble. One or two functions in it fail the deterministic audit
@@ -7334,6 +7397,42 @@ SMSS's process creation once (`ps_globals.rs`).
 implied LIMITED grants a full right carries), and grade with a test that runs on Windows
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
+
+### A merged ACL that keeps only the new entries: the object locks out its own creator
+
+**Symptom.** A creation that names an existing object fails `ERROR_ACCESS_DENIED` for SYSTEM,
+and the object's DACL is a single DENY ACE with no allow at all. Chrome's sandbox probe:
+`CreateDesktop(sbox_alternate_desktop_...)` in the services' station, refused because an
+earlier pass's desktop of that name carried only `(D;;…;;;RC)`. Arm `--tripwire OBDENY=1`
+to see any object-open denial explained: type, name, wanted access, token, owner, every ACE.
+
+**Cause.** `SetEntriesInAcl` with an OldAcl (ntmarta's `AccRewriteSetEntriesInAcl`) sized the
+kept old ACEs into the new ACL and never copied them: steps 1b/2b/3b of the C are bare
+`/* FIXME */`, and the translation carried the gap over faithfully. Every
+`GetSecurityInfo` → `SetEntriesInAcl(1 entry, old)` → `SetSecurityInfo` therefore REPLACED the
+DACL. Chrome's `AddKnownSidToObject` (window.cc, one deny for RESTRICTED) is exactly that.
+
+**Fix.** Copy the kept ACEs, in canonical order: new denies, old explicit denies, new allows,
+old explicit allows, inherited last. New entries honour `grfInheritance` (the `…AceEx` adds).
+A C function that budgets bytes for data it never writes is "demonstrably wrong" — exceed it.
+
+### A desktop outlives its last close: a handle closed while it is still the thread's desktop
+
+**Symptom.** Every visible handle to a desktop is closed, yet `OpenDesktop` by name still
+finds it; a second creator of that name meets the first one's DACL. deskprobe's
+"freed on its last close" check, which a desktop no child ever ran on passes.
+
+**Cause.** consrv's per-desktop input thread does `SetThreadDesktop(dup)` and, on exit,
+`CloseDesktop(dup)` while still attached. `NtUserCloseDesktop` refuses that with
+ERROR_BUSY (Windows documents the same rule), before the object manager is involved, so
+no OkayToClose fires and nothing is logged: one handle leaked per input-thread lifetime,
+i.e. per console child on that desktop. Found by counting: a temporary per-desktop trace of
+PointerCount/HandleCount at every open/close/map/unmap/thread switch showed csrss opening
+twice and closing once.
+
+**Fix.** Detach first (`NtUserSetInformationThread(UserThreadRestoreDesktop)`), then close
+(`guiterm.rs`, `GuiInputThreadReleaseDesktop`). When an object will not die, count its
+references per process before reading code: the faithful-looking path was the leak.
 
 ### An undeclared cfg is a branch that never compiles, and the warning is the only trace
 Symptom: the Rust always takes one side of a translated `#ifdef`, whatever the C build defines.
@@ -9361,6 +9460,21 @@ because the invocation log is append-only, so it holds whether the edge is missi
 merely rebuilt too much. The missing edge is pinned by the value assertions (`warm == initial`,
 `warm != cold`), which is also why removing the counts cannot mask the directory-watch bug
 below — that one is caught by a value, which no count could have caught anyway.
+
+### A vendor drop copied with `rsync -a` / `cp -a` is not rebuilt: the sources are OLDER than the objects
+**Symptom:** after replacing a vendored library's source tree, a warm build finishes in minutes
+and every boot passes, but the "after" grade is identical to "before" in ways the change should
+have moved. The library archive has a new mtime, while its objects predate the swap
+(FreeType 2.14.3, 2026-12-04: `raster.c.obj` at 11:38, `libfreetype.a` relinked at 14:17,
+the swap committed at 14:16). **Cause:** `rsync -a`, `cp -a` and `tar x` preserve the source
+files' mtimes: the upstream tarball's dates, or whenever a staged copy was last edited. Those
+are older than objects built earlier that day, so ninja (mtime-based) judges every object up to
+date, and the archive is relinked from the OLD objects. The result is the old library behind
+the new headers, and that boots. A fresh checkout is immune, because git writes checkout-time
+mtimes. So the integrator's tree builds correctly and only the lane that did the drop grades
+the wrong code. **Fix:** after copying a tree in, `find <dirs> -type f -exec touch {} +` (or
+copy without `-a`/`-t`), then check that one object's mtime is newer than the swap before
+reading any grade. Or `--clean` the arch.
 
 ### Cargo depfiles leave directory contents or lockfile changes stale
 
@@ -13822,6 +13936,43 @@ port of an upstream fix that missed half of it) — a livelock no smoke boot had
 an unexplained HANG_TIMEOUT. A new hot lock exercises the lock primitive's slow paths far more
 than boot ever did.
 
+**Second instance, where the C has no lock at all: the PnP event queue.** **Symptom:** arm64
+`-smp 2`, once (gate batch 214), BUGCHECK 0x19 BAD_POOL_HEADER P1=8 (POOL_HEADER_IS_ZERO), with
+P4, the "pool entry", a page-aligned address inside ntkrnlmp's own `.data`, as kmtest's
+IoDeviceProperty began. **Cause:** `IopPnpEventQueueHead` (plugplay.c, plugplay.rs) is a bare
+LIST_ENTRY. Four kernel inserters (`IopQueue*Event`; `IoSetDevicePropertyData` is one) use
+`InsertHeadList`, and umpnpmgr's `NtPlugPlayControl` uses `RemoveTailList` + `ExFreePool`. Let a
+remove of the last entry interleave with an insert, the inserter having read `head.Flink`
+first: `head.Flink` ends at the new entry and `head.Blink` at the head. The next remove takes
+the HEAD as an entry and frees `CONTAINING_RECORD(&IopPnpEventQueueHead)`. The free path's page
+walk starts at PAGE_ALIGN of it, a zero header inside a zero-filled static array. **How it
+was read:** P4 alone named nothing until the gate's exact kernel was rebuilt (lld is
+deterministic, so rebuild the commit the integrator says the gate built) and the page's
+neighbours listed (`llvm-nm -n` over [P4, P4+0x1000)). The queue head was in that page.
+**Fix:** a `KSPIN_LOCK` over every queue operation, with `ExFreePool` after the release. The
+reader that peeked `Blink` blind (and so handed user mode the head on an empty queue) peeks
+under the lock and waits again on a signalled empty wake. Never reproduced: it is fixed by
+reading, and the P1/P4 decoding above is what a recurrence must be checked against.
+**Sweep for more (2026-12-04): two upstream siblings found and fixed.** ks swenum's
+`IrpPendingList` is inserted by Create on the opener's thread and drained by the bus worker and
+PnP START/REMOVE; the C's bus lock guards the device list and is dropped before the drain.
+wdmaud's per-client `MixerEventList` is inserted by whichever client changed a control and
+drained by the owner's IOCTL. mmixer's `EventList` (open/close vs notify) is fixed too.
+A library that owns no lock takes it from its consumer: `MIXER_CONTEXT.AcquireLock`/`ReleaseLock`,
+gated on `SizeOfStruct` so an older consumer keeps working. The sweep method, which got 5/5 on the pre-fix plugplay.rs: for
+each `static mut` LIST_ENTRY, flag functions that name it and mutate a list with no lock
+primitive, propagating "a lock is held" up the crate's call graph. Exempt init/teardown, IoCsq
+callbacks and `KeSynchronizeExecution` routines (they run under a lock the graph cannot see),
+and win32k (the user lock). Do NOT exempt names containing "Initialize": that silenced the
+5th PnP inserter, whose callers are PiInitializeDevNode/PiControlInitializeDevice. The
+static-head form now GATES this class: `scan_unlocked_static_list` (`vibeos-cli check`,
+baselined, `// nolint: unlocked-list (why)`). Heads inside device extensions are where the
+misses live: the static-only pass found the PnP queue but not either sibling, and that form is
+a report, not a gate. A stressor that "should" crash the unlocked build may not. kmtest
+IoPnpEventStorm made ~2.8M unlocked inserts with no crash. A race that is real by reading can
+still be too narrow to hit on purpose, so a null negative control is a fact to record, not a
+fix to drop.
+
 ### One lock word, two protocols: a plain spinlock on a QUEUED lock wedges a CPU in the release
 **Symptom:** at `-smp 4` the amd64 Chrome payload wedged 3 of 3 boots shortly after chrome.exe
 spawned; desktop boots at `-smp 4` passed. Serial stopped mid-line. `hang-cpustate.txt`: one CPU
@@ -13850,6 +14001,16 @@ vCPU stalls for two ticks, one pass drives the zeroed countdown negative and the
 VM: walk the list and look for an entry whose fields are all still zero except the ones the
 walker writes. When a C "create" helper links the object it returns, check whether anything
 walks that list on another thread.
+Second instance (2026-12-04), an IRP: usbstor's `USBSTOR_QueueAddIrp` linked the IRP onto
+`IrpListHead`, dropped `IrpListLock`, then set `USBSTOR_Cancel`. The other CPU could pop, run,
+complete and free the IRP inside that gap, so the cancel-routine swap wrote into freed pool.
+Seen as amd64-bios `-smp 2` 0x19/3 on a NonPagedPool free list whose first entry's Blink was
+`USBSTOR_Cancel`: the freed IRP had been re-split, which put a free LIST_ENTRY's Blink exactly at
+the old IRP+0x68. A function address in a pool link means a late store through a stale pointer;
+find whose field sits at that offset once the block is re-split. And symbolicate the kernel that
+BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the UP image for
+it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
+--serial` picks the image from the boot's `[FLDR]` line.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a

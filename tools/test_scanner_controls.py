@@ -3797,6 +3797,21 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "vendor_patch_fresh": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/vendor_patch_fresh.rs: an edit inside a patched region "
+        "and a header naming a directory that moved must be flagged; a tree still carrying "
+        "its patch must not."
+    ),
+    "scan_interlocked_plain_store": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/interlocked_plain_store.rs: iomgr's plain-store "
+        "IoSetCancelRoutine, a += / indexed / ptr::write_volatile store must be flagged, also "
+        "under a comment saying atomic; an Atomic*/asm!/spin-locked body, a delegation and an "
+        "extern declaration must not."
+    ),
     "scan_guard_drop_late": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -3811,6 +3826,15 @@ UNCOVERED: dict[str, str] = {
         "uiautomationcore.dll (unbuilt on every arch) and a wbem DLL missing on one arch must "
         "be flagged, a section no RegisterDlls names must not, and an empty reference is "
         "NO_REFERENCE rather than a silent pass."
+    ),
+    "scan_unlocked_static_list": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/unlocked_static_list.rs: an unlocked insert on a static "
+        "head (also through an alias), a helper with one unlocked caller and a runtime "
+        "`PiInitializeDevNode` caller must be flagged; a lock in the function or in every "
+        "caller, a boot-phase init caller, an interlocked op, a nolint, a field head and a "
+        "non-mut static must not."
     ),
     "scan_shared_system_time": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -3846,6 +3870,14 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/sizeof_vs_c.rs: crypt32's CRYPT_CopyChainToElement sizing "
         "CERT_CHAIN_CONTEXT for a CertificateChain must be flagged, the faithful body must not, "
         "and neither must a C sizeof(var) the Rust spells as the variable's type."
+    ),
+    "scan_guid_alias_vs_c": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/guid_alias_vs_c.rs: msxml3's DOMDocument_version naming "
+        "CLSID_DOMDocument in a TU that includes msxml2.h must be flagged; naming "
+        "CLSID_DOMDocument2, an #undef TU, or a crate re-export must not; and a crate "
+        "re-export used in an #undef TU must be flagged."
     ),
     "scan_move_vs_nonoverlapping": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -4013,6 +4045,28 @@ UNCOVERED: dict[str, str] = {
         "string, driven directly in tools/vibeos-lint/src/rules/null_out_param.rs. Its fire "
         "case is the shape that shipped (NtFilterToken's HandleInfo); its must-not cases pin "
         "assignment, a &mut borrow, a macro cursor, an is_null-only use and function scope."
+    ),
+    "scan_cpp_vtbl_ahead_of_com": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "generated cpp_classes.rs, driven directly in "
+        "tools/vibeos-lint/src/rules/cpp_vtbl_ahead_of_com.rs. Its fire cases are the shape "
+        "that shipped (shlwapi's CBasePropertyBag) and the through-a-module-base case "
+        "(ntobjshex's folders); its must-not cases pin the fixed layout and a CWindow dialog."
+    ),
+    "scan_cpp_unchecked_downcast": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "module beside a generated cpp_classes.rs, driven directly in "
+        "tools/vibeos-lint/src/rules/cpp_unchecked_downcast.rs. Its fire case is the shape that "
+        "shipped (devmgr's GetSelectedNode() as *mut CDeviceNode); its must-not cases pin the "
+        "helper call, a class with no helper, a comment, a nolint and a longer name; run() pins "
+        "that each crate is held only to its own helpers."
+    ),
+    "scan_variant_scalar_as_ptr": (
+        "main() walks the real tree, but the decision is scan_code(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/variant_scalar_as_ptr.rs. Its "
+        "fire cases are the shape that shipped (CRegPropertyBag::Write's V_UI4) and V_BOOL; its "
+        "must-not cases pin addr_of!, &, a pointer accessor (V_BSTR), an integer cast, a "
+        "comment and a nolint."
     ),
     "scan_shallow_sid_array_copy": (
         "main() walks the real tree, but the decision is scan_code(), a pure function over a "

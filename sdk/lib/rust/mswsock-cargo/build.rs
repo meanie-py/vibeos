@@ -32,8 +32,6 @@ fn main() {
         "sdk/lib/pseh/include",
         "vendor/zlib/include",
         "sdk/lib/tdilib",
-        "vendor/adns/src",
-        "vendor/adns/adns_win32",
     ];
     let rc_flags: &[&str] = &[];
     let rc_defines: &[&str] = &[

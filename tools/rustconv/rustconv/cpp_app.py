@@ -520,6 +520,7 @@ def render_classes(
     hand_methods: dict[str, set[str]] | None = None,
     hand_names: frozenset[str] = frozenset(),
     substrate: str = "",
+    kernel: bool = False,
 ) -> str:
     """`island_structs`: names the crate's bindgen island already lays out. A plain struct
     (no methods, no bases, no vtable) the island has is the island's -- its C layout is the
@@ -532,6 +533,7 @@ def render_classes(
     `CWndProcThunk` is a `{ proc, this }` pair, not the island's instruction bytes. Rendering
     both is E0592/E0252, and dropping the hand one silently loses the MDI behaviour."""
     h = Hierarchy(model, parse_com_vtbls(island))
+    _close_implicit_copies(model, h)
     h.island_names = island_type_names(island)
     # `substrate`: the -sys bindgen the island globs (ntdll-sys: RECT is `tagRECT` there),
     # read only for struct field names.
@@ -550,8 +552,8 @@ def render_classes(
         "#![allow(non_camel_case_types, non_snake_case, dead_code, unused_unsafe)]",
         "use crate::prelude::*;",
         "",
-        _HELPERS,
-        _allocator_helpers(model),
+        _KM_HELPERS if kernel else _HELPERS,
+        _allocator_helpers(model, kernel=kernel),
     ]
     for e in model.enums:
         if re.search(rf"^\s*pub type {re.escape(e.name)}\b", island, re.M):
@@ -561,7 +563,17 @@ def render_classes(
         ty = rust_type(e.underlying, model)
         out.append(f"pub type {e.name} = {ty};")
         for name, val in e.members:
-            out.append(f"pub const {name}: {e.name} = {val};")
+            # The value is clang's, from the module's OWN header -- authoritative for this
+            # module. A same-named constant in the -sys substrate is a different enum
+            # (devmgr's restypes.h INTERFACE_TYPE has Vmcs, so MaximumInterfaceType = 17 where
+            # the SDK's says 16), which verify_constants_enums would report as a mismatch.
+            note = (
+                " // nolint: const-contradiction (module-private enum from "
+                f"{Path(e.file).name}; the substrate's {name} is a different enum)"
+                if re.search(rf"^pub const {re.escape(name)}\b", substrate, re.M)
+                else ""
+            )
+            out.append(f"pub const {name}: {e.name} = {val};{note}")
         out.append("")
     for name in h.module_ifaces:
         out.append(_render_module_interface(name, h.com[name]))
@@ -575,7 +587,48 @@ def render_classes(
     out.append(_render_globals(model, h))
     out.append(_render_global_init(model, h))
     out.append(_render_island_glue(model, island, hand_names))
+    rendered = "\n".join(out)
+    defined = set(re.findall(r"^pub (?:struct|union|type) (\w+)", rendered + "\n" + island, re.M))
+    aliases = [
+        f"pub type {name} = {ty};"
+        for name, ty in typedef_struct_aliases(model).items()
+        if re.search(rf"^pub (?:struct|union) {re.escape(ty.split()[-1])}\b", rendered, re.M)
+        and name not in defined
+        and name not in hand_names
+    ]
+    if aliases:
+        out.append("// ---- typedef names of the structs above (`typedef struct TAG {..} N, *PN;`)")
+        out.extend(aliases)
     return "\n".join(out) + "\n"
+
+
+_RE_TYPEDEF_STRUCT = re.compile(
+    r"^\s*typedef\s+(?:struct|union)\s+(\w+)\s*\{.*\}\s*([^;{}]+);\s*$", re.S
+)
+
+
+def typedef_struct_aliases(model: ModuleModel) -> dict[str, str]:
+    """`typedef struct TAG {..} N, *PN;` for a TAG the module model has: `{N: TAG, PN: *mut TAG}`.
+
+    cppapp lays the struct out by its TAG, and the unit head still hands the model the whole
+    typedef, so the model translated a SECOND, unrelated layout under the typedef name.
+    devmgr's hwpage.cpp got `pub struct HWCLASSDEVINFO` beside cppapp's `_HWCLASSDEVINFO`,
+    and `_HARDWARE_PAGE_DATA { ClassDevInfo: [HWCLASSDEVINFO; 1] }` mixed the two (E0277).
+    The names become aliases of the tag, and translate drops the model's copies."""
+    out: dict[str, str] = {}
+    for _file, text in model.typedefs:
+        m = _RE_TYPEDEF_STRUCT.match(text)
+        if m is None or m.group(1) not in model.classes:
+            continue
+        tag = m.group(1)
+        for decl in m.group(2).split(","):
+            d = decl.strip()
+            ptr = re.fullmatch(r"\*\s*(\w+)", d)
+            if ptr:
+                out[ptr.group(1)] = f"*mut {tag}"
+            elif re.fullmatch(r"\w+", d) and d != tag:
+                out[d] = tag
+    return out
 
 
 def _generic_args(text: str, i: int) -> tuple[list[str], int]:
@@ -625,6 +678,8 @@ _ATL_RUST_PROVIDED = frozenset(
         "CStringW",
         "CStringA",
         "CString",
+        "CAtlStringW",
+        "CAtlString",
         "CSimpleString",
         "CComPtr",
         "CHeapPtr",
@@ -790,15 +845,25 @@ def _render_class(
         f"{derive}#[repr({repr_})]",
         f"pub {kw} {n} {{",
     ]
-    if h.has_own_vtbl(cls):
+    order = _base_layout_order(cls, h)
+    own_vtbl = h.has_own_vtbl(cls)
+    # C++ gives such a class no vptr of its own: its virtual destructor is a slot in the
+    # PRIMARY base's table, so the object still starts with that interface's vptr. Ours is a
+    # Rust-side table and must not take offset 0 from it: `CComPtr<CMemPropertyBag>`
+    # AddRefs and Releases through slots 1 and 2 of whatever pointer is at offset 0, and with
+    # `__vtbl` there it called `__drop` on a fresh bag and then read past the table.
+    com_first = _starts_with_com_vptr(cls, h, order)
+    if own_vtbl and not com_first:
         lines.append(f"    pub __vtbl: *const {n}__vtbl,")
-    for i in _base_layout_order(cls, h):
+    for i in order:
         b = cls.bases[i]
         bn = short(b.name)
         if bn in h.by_short:
             lines.append(f"    pub __base{i}: {bn},")
         else:
             lines.append(f"    pub __base{i}: {_external_base(b.name, model)},")
+    if own_vtbl and com_first:
+        lines.append(f"    pub __vtbl: *const {n}__vtbl,")
     if atl_template(cls) == "CPropertyPageImpl":
         # The base's `PROPSHEETPAGE m_psp`, kept where the derived class can write it (acppage
         # sets its title in its constructor); filled by `__psp_init` before the body runs.
@@ -904,6 +969,26 @@ def _render_class(
             f"        (*this).{rp}__vtbl = "
             f"&{n}__VTBL_{tag} as *const {vt}__vtbl as *const {rn}__vtbl;"
         )
+        if path == h.tops(cls)[0][0] and _dynamic_cast_target(model, n):
+            if _module_subclasses(h, cls):
+                raise CppAppError(
+                    f"dynamic_cast<{n} *> with module classes deriving from {n}: the vptr "
+                    "test below is exact only for a leaf; hand-port it"
+                )
+            lines.append(
+                f"/// `dynamic_cast<{n} *>(p)`, `p` pointing at a `{rn}`: nothing in the module\n"
+                f"/// derives from {n}, so `p` is one exactly when its vptr is {n}'s own table\n"
+                f"/// (only {n}'s constructor installs it). devmgr cast `GetSelectedNode()`\n"
+                "/// unchecked, and a selected CLASS row was then disabled as a device.\n"
+                f"pub unsafe fn {n}__dynamic_cast(p: *mut {rn}) -> *mut {n} {{\n"
+                f"    if !p.is_null() && core::ptr::eq((*p).__vtbl, "
+                f"&{n}__VTBL_{tag} as *const {vt}__vtbl as *const {rn}__vtbl) {{\n"
+                f"        {_down(n, rp, 'p')}\n"
+                "    } else {\n"
+                "        core::ptr::null_mut()\n"
+                "    }\n"
+                "}"
+            )
     for k, iface in h.com_bases(cls):
         lines.extend(_com_vtable(cls, f"__base{k}.", iface, h))
         vt_install.append(
@@ -1030,6 +1115,8 @@ def _render_class(
             f"pub unsafe fn {n}__new_{i}({sig}) -> *mut {n} {{ "
             f"{n}__new_in_{i}(cpp_alloc::<{n}>(){', ' if args else ''}{args}) }}"
         )
+    if cls.implicit_copy:
+        lines.append(_render_implicit_copy(cls, h))
     if h.virtual_dtor(cls) and not h.tops(cls) and not _module_subclasses(h, cls):
         # A virtual destructor with no vtable of ours (cabview's CEnumIDList: every other
         # virtual is a COM interface method, and the interface's lpVtbl is the vptr) and no
@@ -1291,6 +1378,14 @@ def _slot_home(h: Hierarchy, cls: ClassModel, m: Method) -> tuple[str, ClassMode
     raise CppAppError(f"{cls.qualified}::{m.name} is virtual but no vtable declares it")
 
 
+def _dynamic_cast_target(model: ModuleModel, name: str) -> bool:
+    """Whether any body in the module says `dynamic_cast<name *>`."""
+    pat = re.compile(rf"\bdynamic_cast\s*<\s*{re.escape(name)}\s*\*\s*>")
+    texts = [m.lowered or "" for c in model.classes.values() for m in c.methods]
+    texts += [f.lowered for f in model.functions]
+    return any(pat.search(t) for t in texts)
+
+
 def _module_subclasses(h: Hierarchy, cls: ClassModel) -> list[ClassModel]:
     return [
         c for c in h.by_short.values() if any(short(b.name) == short(cls.name) for b in c.bases)
@@ -1466,6 +1561,20 @@ def _render_msg_map(cls: ClassModel, h: Hierarchy) -> list[str]:
 
 def _template_name(name: str) -> str:
     return name.split("<")[0].split("::")[-1].strip()
+
+
+def _starts_with_com_vptr(cls: ClassModel, h: Hierarchy, order: list[int] | None = None) -> bool:
+    """The first base laid out is a COM interface, or a module class that itself starts with
+    one (ntobjshex's CNtObjectFolder : CCommonFolder<..> : IShellFolder2): offset 0 is then
+    an interface vptr, which `CComPtr<cls>` and every `(IFoo *)obj` cast rely on."""
+    order = _base_layout_order(cls, h) if order is None else order
+    if not order:
+        return False
+    first = order[0]
+    if first in {i for i, _ in h.com_bases(cls)}:
+        return True
+    base = h.by_short.get(short(cls.bases[first].name))
+    return base is not None and _starts_with_com_vptr(base, h)
 
 
 def _base_layout_order(cls: ClassModel, h: Hierarchy) -> list[int]:
@@ -2286,6 +2395,12 @@ def _static_member_init(
         if cast is not None and " ".join(cast.split()) != " ".join(f.c_type.split()):
             lit = f"({lit} as {rust_type(cast, model)})"  # `(BYTE)-1` is 0xFF in any field
         return f"{lit} as {ty}"
+    # A named constant (`static const USHORT SmTimerEventId = SM_NO_EVENT;`, smengine.h): the
+    # name, cast. If neither the island nor the module's ported macros define it, that is a
+    # compile error naming it -- never a silently zeroed static.
+    n = re.fullmatch(r"(?:\(\s*([A-Za-z_][\w ]*?)\s*\))?\s*\(?\s*([A-Za-z_]\w*)\s*\)?", v)
+    if n is not None and n.group(2) not in ("NULL", "nullptr", "FALSE", "false"):
+        return f"({n.group(2)}) as {ty}"
     # `RECT CWindow::rcDefault = { CW_USEDEFAULT, CW_USEDEFAULT, 0, 0 };` -- a brace list for
     # an island struct, as a named literal. rapps and cleanmgr shipped this static zeroed
     # before the refusal below existed.
@@ -2682,12 +2797,13 @@ def _render_globals(model: ModuleModel, h: Hierarchy) -> str:
     return "\n".join(out)
 
 
-_HELPERS = """// ---- C++ runtime pieces the lowered bodies call (cpp_lower) ----
-extern "C" {
+_CRT_EXTERNS = """extern "C" {
     fn malloc(n: usize) -> *mut core::ffi::c_void;
     fn calloc(n: usize, size: usize) -> *mut core::ffi::c_void;
     fn free(p: *mut core::ffi::c_void);
 }
+"""
+_HELPERS_BODY = """\
 /// `new T(v)` for a non-class T, into storage from an allocator (NULL stays NULL).
 pub unsafe fn cpp_new_in<T>(p: *mut T, v: T) -> *mut T {
     if p.is_null() { return p; } // a nothrow new's NULL; never construct into it
@@ -2709,6 +2825,21 @@ pub(crate) use ATLTRACE;
 /// A pure virtual reached at runtime: the C++ runtime's `_purecall` terminates the process.
 pub fn cpp_pure_virtual_call(what: &str) -> ! { panic!("pure virtual call: {}", what) }
 """
+_HELPERS = (
+    "// ---- C++ runtime pieces the lowered bodies call (cpp_lower) ----\n"
+    + _CRT_EXTERNS
+    + _HELPERS_BODY
+)
+# A kernel-mode module has no CRT: no malloc/calloc/free to fall back on, and ReactOS's C++
+# runtime (cpprt) is user-mode only, so a driver's `new` is ALWAYS its own operator (usbhub3's
+# and portcls's pool-backed ones). The ATL macros are user-mode too.
+_KM_HELPERS = (
+    "// ---- C++ runtime pieces the lowered bodies call (cpp_lower; kernel mode) ----\n"
+    + _HELPERS_BODY.split("/// atlbase.h's ATLASSERT")[0]
+    + "/// A pure virtual reached at runtime: the C++ runtime's `_purecall` bugchecks.\n"
+    + "pub fn cpp_pure_virtual_call(what: &str) -> ! "
+    + '{ panic!("pure virtual call: {}", what) }\n'
+)
 
 
 # ---------------------------------------------------------------------------------------
@@ -2727,19 +2858,39 @@ def _link_name(i386: str, alias: str, sig: str) -> str:
     )
 
 
-def _allocator_helpers(model: ModuleModel) -> str:
+def _allocator_helpers(model: ModuleModel, *, kernel: bool = False) -> str:
     """cpp_alloc/cpp_free and friends. Where the module (or a library it links, cicero's
     cicbase.h) REPLACES a global allocation operator, they call that operator by its mangled
     name -- what the C++ calls -- so an object a C++ half allocates and a Rust half frees
     (or the reverse) stays on one heap while a static lib's users flip one at a time. The
-    defaults are msvcrt's calloc/free, zeroed as before."""
+    defaults are msvcrt's calloc/free, zeroed as before.
+
+    A KERNEL module has no CRT and no global operator to default to: where it defines none,
+    the role calls an extern that exists nowhere, so a `new` the module uses without its own
+    operator fails the link by NAME, exactly as the C++ would -- never a silent CRT call."""
     a = model.allocators
     ext: list[str] = []
     out: list[str] = []
     void = "*mut core::ffi::c_void"
+    if kernel:
+        missing = [r for r in ("new", "delete", "new[]", "delete[]") if r not in a]
+        suffix = {
+            "new": "new",
+            "delete": "delete",
+            "new[]": "new_array",
+            "delete[]": "delete_array",
+        }
+        for role in missing:
+            sig = f"(p: {void})" if "delete" in role else f"(n: usize) -> {void}"
+            ext.append(
+                f'    #[link_name = "cppapp_kernel_module_defines_no_operator_{suffix[role]}"]\n'
+                f"    fn __km_no_operator_{suffix[role]}{sig};"
+            )
     if "new" in a:
         ext.append(_link_name(a["new"], "__cxx_op_new", f"(n: usize) -> {void}"))
         alloc = "__cxx_op_new(core::mem::size_of::<T>())"
+    elif kernel:
+        alloc = "__km_no_operator_new(core::mem::size_of::<T>())"
     else:
         alloc = "calloc(1, core::mem::size_of::<T>())"
     out.append("/// `operator new` for a class: storage, constructed by the caller.")
@@ -2748,10 +2899,13 @@ def _allocator_helpers(model: ModuleModel) -> str:
         ext.append(_link_name(a["delete"], "__cxx_op_delete", f"(p: {void})"))
         out.append(f"pub unsafe fn cpp_free(p: {void}) {{ __cxx_op_delete(p) }}")
     else:
-        out.append(f"pub unsafe fn cpp_free(p: {void}) {{ free(p) }}")
+        free_fn = "__km_no_operator_delete" if kernel else "free"
+        out.append(f"pub unsafe fn cpp_free(p: {void}) {{ {free_fn}(p) }}")
     if "new[]" in a:
         ext.append(_link_name(a["new[]"], "__cxx_op_new_array", f"(n: usize) -> {void}"))
         arr = "__cxx_op_new_array(n.max(1) * core::mem::size_of::<T>())"
+    elif kernel:
+        arr = "__km_no_operator_new_array(n.max(1) * core::mem::size_of::<T>())"
     else:
         arr = "calloc(n.max(1), core::mem::size_of::<T>())"
     out.append("/// `new T[n]` (trivial T: no cookie, no per-element construction).")
@@ -2759,7 +2913,11 @@ def _allocator_helpers(model: ModuleModel) -> str:
         "pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { "
         f"let n: usize = n.try_into().unwrap_or(0); {arr} as *mut T }}"
     )
-    free_arr = "__cxx_op_delete_array(p as *mut _)" if "delete[]" in a else "free(p as *mut _)"
+    free_arr = (
+        "__cxx_op_delete_array(p as *mut _)"
+        if "delete[]" in a
+        else ("__km_no_operator_delete_array" if kernel else "free") + "(p as *mut _)"
+    )
     if "delete[]" in a:
         ext.append(_link_name(a["delete[]"], "__cxx_op_delete_array", f"(p: {void})"))
     out.append(
@@ -3308,6 +3466,86 @@ def _needs_construction(cls: ClassModel, h: Hierarchy, seen: frozenset = frozens
     return any(p is not None and _needs_construction(p, h, seen) for p in parts)
 
 
+def _copy_ctor_index(cls: ClassModel) -> int | None:
+    """The index of `cls`'s DECLARED copy constructor, `X(const X &)`, or None."""
+    ctors = [m for m in cls.methods if m.kind == "ctor"]
+    want = f"const{cls.name}&"
+    for i, m in enumerate(ctors):
+        if len(m.params) == 1 and m.params[0].c_type.replace(" ", "") == want:
+            if m.body is None:
+                raise ValueError(f"{cls.name}'s copy constructor is declared but never defined")
+            return i
+    return None
+
+
+def _close_implicit_copies(model: ModuleModel, h: Hierarchy) -> None:
+    """A used implicit copy constructor copies its bases: one without a declared copy
+    constructor needs its own implicit one rendered too, before anything renders."""
+    todo = [c for c in model.classes.values() if c.implicit_copy]
+    while todo:
+        for b in todo.pop().bases:
+            base = h.by_short.get(short(b.name))
+            if base is not None and not base.implicit_copy and _copy_ctor_index(base) is None:
+                base.implicit_copy = True
+                todo.append(base)
+
+
+def _render_implicit_copy(cls: ClassModel, h: Hierarchy) -> str:
+    """C++'s compiler-generated copy constructor, for a class whose copy is used.
+
+    What the compiler writes: each base copy-constructed from the source's base subobject,
+    this class's vptrs, then each member copy-constructed. Rendered only where every member
+    is TRIVIALLY copyable (a bitwise copy is the member's own copy constructor); an owning
+    member (a CStringW, a CComPtr, a module class) is refused, since a bitwise copy of one
+    would double-free. A base without a declared copy constructor gets its own implicit one.
+    """
+    n = cls.name
+    if len(cls.bases) > 1:
+        raise ValueError(f"{n}: implicit copy constructor with {len(cls.bases)} bases")
+    body = ["        let this_: *mut Self = self;"]
+    for b in cls.bases:
+        base = h.by_short.get(short(b.name))
+        if base is None:
+            raise ValueError(f"{n}: implicit copy of a base the module does not lay out ({b.name})")
+        idx = _copy_ctor_index(base)
+        call = "__ctor_copy" if idx is None else f"__ctor_{idx}"
+        body.append(f"        (*this_).__base0.{call}(&__src.__base0);")
+    if cls.polymorphic:
+        body.append("        (*this_).__init_vtables();")
+    for f in cls.fields:
+        if f.static or f.name.startswith("__base") or f.name == "__vtbl":
+            continue
+        ty = short(f.c_type.replace("const ", "").strip())
+        owner = h.by_short.get(ty)
+        if (
+            ty in _ATL_RUST_PROVIDED
+            or re.match(r"C(Com|Heap|Atl|Simple)\w*<", f.c_type)
+            or (owner is not None and any(m.kind in ("ctor", "dtor") for m in owner.methods))
+        ):
+            raise ValueError(
+                f"{n}: implicit copy of non-trivial member {f.name}: {f.c_type}; hand-port it"
+            )
+        body.append(
+            f"        core::ptr::copy_nonoverlapping(core::ptr::addr_of!(__src.{f.name}), "
+            f"core::ptr::addr_of_mut!((*this_).{f.name}), 1);"
+        )
+    lines = [
+        f"impl {n} {{",
+        "    /// C++'s IMPLICIT copy constructor: bases copied, vptrs set, members copied.",
+        f"    pub unsafe fn __ctor_copy(&mut self, __src: &{n}) {{",
+        *body,
+        "    }",
+        "}",
+        f"pub unsafe fn {n}__make_copy(__src: &{n}) -> {n} {{ let mut __obj = {n}__zeroed(); "
+        "__obj.__ctor_copy(__src); __obj }",
+        f"pub unsafe fn {n}__new_in_copy(__p: *mut {n}, __src: &{n}) -> *mut {n} "
+        "{ if __p.is_null() { return __p; } (*__p).__ctor_copy(__src); __p }",
+        f"pub unsafe fn {n}__new_copy(__src: &{n}) -> *mut {n} {{ "
+        f"{n}__new_in_copy(cpp_alloc::<{n}>(), __src) }}",
+    ]
+    return "\n".join(lines)
+
+
 def _ctor_call(base: ClassModel, arg: str) -> tuple[int, str]:
     """(constructor index, argument list) for constructing `base` with `arg` as written,
     trailing DEFAULT arguments filled in: a base left to default-construct through
@@ -3596,6 +3834,25 @@ def publish_header_statics(rust: str) -> str:
 _FROM_RAW_NEW = re.compile(
     r"\bCComPtr(\s*(?:::\s*<[^<>]*>)?\s*::\s*)from_raw(\s*\(\s*\w+__new_\d+\s*\()"
 )
+
+
+def c_linkage_statics(rust: str, model: ModuleModel) -> str:
+    """`#[no_mangle]` on each global the C++ defines inside `extern "C" { .. }`.
+
+    The worker translates a file-scope global as a plain `pub static mut`, which rustc
+    mangles: propbag.cpp's `extern "C" CRITICAL_SECTION g_csBagCacheLock;` is initialized
+    by shlwapi_main.c, and the flipped shlwapi.dll failed to link with it undefined. The
+    linkage is a fact of the AST, so it is restored here rather than asked of the model."""
+    for g in model.globals:
+        if not g.c_linkage:
+            continue
+        rust = re.sub(
+            rf"^(?<!#\[no_mangle\]\n)(?:pub\s+)?static\s+mut\s+{re.escape(g.name)}\b",
+            f"#[no_mangle]\npub static mut {g.name}",
+            rust,
+            flags=re.M,
+        )
+    return rust
 
 
 def ccomptr_new_addrefs(rust: str) -> str:

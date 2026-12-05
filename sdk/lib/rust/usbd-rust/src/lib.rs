@@ -11,6 +11,8 @@
 //
 // One C file → one module (rustconv per-file convention).
 pub mod usbd;
+// hubsup.c (upstream 065abb35f5e): hub numbers and the serial-number device list for usbhub3.
+pub mod hubsup;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {

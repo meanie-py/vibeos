@@ -494,8 +494,15 @@ runs it.
   per-suite timeout; 2026-10-18: 208099 tests, 533 failures, 522 todo_wine + 8 todo_if): the
   79 at :3932 were `GetUnicodeRanges` not merging adjacent ranges and keeping format 4's
   closing 0xFFFF segment, which Windows does not (`opentype.c`, `__REACTOS__`). Owed: the 3
-  left, all the system font set (:4452/:4453 `GetFontSet` on a factory 3, :4568 a leaked
-  factory reference).
+  left (re-measured 2026-12-04, amd64 `20261204-212026-b7KGWo`: still 533 = 522 todo_wine +
+  8 todo_if + 3) are ONE cause, not the font set. :4452/:4453 select "MS Sans Serif" and
+  expect `CreateFontFaceFromHdc` to refuse it as a bitmap font (DWRITE_E_FILEFORMAT, NULL);
+  :4568 is the factory reference the unexpectedly created face leaks. Our `media/inf/font.inf`
+  substitutes "MS Sans Serif" -> "Microsoft Sans Serif" (TrueType) in every locale section.
+  Windows 11 has no such substitute: the name is `SSERIFE.FON` (winref
+  `20261204-212636-43YkoV`: FontSubstitutes lists `Helv` -> MS Sans Serif and `MS Shell Dlg`
+  -> Microsoft Sans Serif only). Dropping the line would render every legacy dialog that names
+  "MS Sans Serif" in the bitmap font, as Windows does: a visible change, put to control-plane.
 - **mf.c:4553, the presentation clock's callback interval,** reads 27-188 ms instead of a
   tick, with or without the condition-variable fix; the 10 ms periodic pool timer alone runs
   at 64 Hz in wakeprobe. Repro (2026-10-17): `gen_suites.py ... --repeat mf:mf=3` then
@@ -553,8 +560,10 @@ runs it.
   `AllocateAdapterChannelEx`, `MapTransferEx`, `FlushAdapterBuffersEx`, `FreeAdapterObject`,
   ...), which every slot of both HALs' tables leaves NULL; until then accepting v3 would hand
   KMDF null calls. No in-tree KMDF driver uses DMA; the risk is third-party ones.
-- **Bodies that answer honestly but not fully:** `GetProcessInformation(ProcessMachineTypeInfo)` (no
-  NtQuerySystemInformationEx); Get/SetRestrictedErrorInfo stay E_NOTIMPL as in Wine.
+- **Bodies that answer honestly but not fully:** Get/SetRestrictedErrorInfo stay E_NOTIMPL as in
+  Wine. (`GetProcessInformation(ProcessMachineTypeInfo)` and `IsWow64Process2` are DONE
+  2026-12-04 without NtQuerySystemInformationEx, from ProcessWow64Information and the native
+  processor; hostapps `w11mach` matches Windows 11 natively and under WoW64.)
 - **Then the version flip to 10.0** (Windows 11 is 10.0 too, build 22000+): report it,
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the
   Windows 10 `supportedOS`; `RtlGetVersion` is never lied to), and audit the ~88 sources

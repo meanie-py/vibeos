@@ -358,6 +358,15 @@ the string corpus alongside scalar/buffer and layout formats. Older artifacts re
 the current worker does not replay their old format.
 
 Still owed: coverage-guided corpus growth and counterexample minimization/replay. Unsupported types
-fail explicitly. Guest
+fail explicitly.
+
+Also owed: **normalizing absolute pointers that a function writes INTO an arena** before the byte
+compare. Each side's arena sits at a different address, so a function that stores pointers into
+its own buffer always mismatches, even when it agrees with the C. The motivating case is win32k's
+`KbdRebaseTables` (`win32k-rust/src/kbdimage.rs` vs `kbdlayout.c`), which rebases every pointer
+in a keyboard layout's tables to `pbImage + offset`. The fix is to declare slots, or "any
+pointer-aligned word whose value falls inside this allocation", that compare as
+(allocation, offset) instead of raw bytes. Until then that loader is graded by a bespoke host
+harness, recorded in its commit. Guest
 integration and smoke tests remain separate gates. Do not use this as a universal translation
 acceptance switch.

@@ -29,10 +29,37 @@ from . import c_data_port as cdp
 from . import cpp_lower, cpp_templates
 from .cpp_templates import instance_key, instance_name
 
+#: clang's spelling of a NAMED field's unnamed record type: `union (unnamed union at f.h:12:3)`.
+_UNNAMED_TYPE = re.compile(r"\((?:unnamed|anonymous) (?:struct|union|class) at ")
+
 
 def _anon_field(anon: ClassModel) -> str:
     """`CTextEventSink__anon0` -> its member name in the class, `__anon0`."""
     return "__" + anon.name.rsplit("__", 1)[1]
+
+
+def _header_interface_shape(n: dict, repo: Path) -> bool:
+    """`struct IFoo : IBar { STDMETHOD(..) = 0; .. }` in a checked-in header: one base, no
+    fields, every method pure. Generated (WIDL) headers live in a build dir and the island
+    lays those out already, so only source-tree headers qualify."""
+    name = n.get("name") or ""
+    if not re.fullmatch(r"I[A-Z]\w*", name) or len(n.get("bases", [])) != 1:
+        return False
+    f = (_file_of(n) or "").replace("\\", "/")
+    if not f or re.search(r"/build-[^/]+/|^/tmp/vibeos/", f):
+        return False
+    try:
+        Path(f).resolve().relative_to(repo.resolve())
+    except ValueError:
+        return False
+    methods = [  # clang adds implicit operator=/ctors to every record: not the interface's
+        c
+        for c in n.get("inner", [])
+        if c.get("kind") == "CXXMethodDecl" and not c.get("isImplicit")
+    ]
+    if not methods or any(c.get("kind") == "FieldDecl" for c in n.get("inner", [])):
+        return False
+    return all(m.get("pure") for m in methods)
 
 
 class CppModelError(RuntimeError):
@@ -140,6 +167,9 @@ class ClassModel:
     # `#pragma pack` in force at the definition (pshpack1.h -> 1), or None for natural
     # alignment. cabview's CABITEM (a PIDL item, read at 2-byte-aligned addresses) is packed.
     pack: int | None = None
+    # The compiler-generated copy constructor is USED (`new CRootNode(*This->m_RootNode)`):
+    # cpp_lower spells the call `X__new_copy`, cpp_app renders it.
+    implicit_copy: bool = False
 
     def method(self, name: str) -> list[Method]:
         return [m for m in self.methods if m.name == name]
@@ -152,6 +182,9 @@ class GlobalVar:
     file: str
     init: str | None  # constructor arguments / initializer text, None for default
     static: bool = False
+    # Defined inside `extern "C" { .. }`: its symbol is the bare name, and C TUs of the
+    # module reference it (propbag.cpp's g_csBagCacheLock, initialized by shlwapi_main.c).
+    c_linkage: bool = False
 
 
 @dataclass
@@ -806,9 +839,14 @@ _METHOD_KINDS = ("CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CX
 
 
 class _Extractor:
-    def __init__(self, repo: Path, module_dir: Path) -> None:
+    def __init__(self, repo: Path, module_dir: Path, own: tuple[Path, ...] = ()) -> None:
         self.repo = repo
         self.module_dir = str(module_dir.resolve())
+        # Headers outside the module dir whose C++ the module OWNS: its classes, templates
+        # and inline bodies are modelled, instantiated and lowered as the module's own.
+        # ucx01000/usbhub3 derive their state machines from sdk/include/reactos/drivers/
+        # usb3/smengine.h's SmMachine<Machine, Event>, a CRTP engine no Rust layout exists for.
+        self.own = frozenset(str(p.resolve()) for p in own)
         self.src = _Sources()
         self.model = ModuleModel()
         self.unicode = False  # the TU compiles with -DUNICODE: TEXT("x") is L"x"
@@ -828,9 +866,36 @@ class _Extractor:
         # a body can name a member of a class defined LATER in the same TU.
         self.pending: list[tuple[Method | FreeFunc, dict, str | None]] = []
         self.pending_inits: list[tuple[Method, str, dict, str]] = []
+        self._c_linkage = False  # walking inside `extern "C" { .. }`
+        # Hand-written C++ COM interfaces from headers outside the module (cicero's cictf.h
+        # `struct ITfSysHookSink : IUnknown` with pure STDMETHODs): no IDL, so the island lays
+        # them out as `{ _base: IUnknown }` with no Vtbl, and a module class deriving one
+        # (msctfime's CicBridge) embedded it with its vptr never set. Seen per TU, recorded
+        # only when a module class names one as a base (record_header_interfaces).
+        self._header_ifaces: dict[str, tuple[dict, str]] = {}
+
+    def record_header_interfaces(self) -> None:
+        """Record each header interface a module class derives from (transitively through
+        other header interfaces), so the app layer can lay out its vtable as WIDL would."""
+        while True:
+            wanted = {
+                short_name(b.name)
+                for c in self.model.classes.values()
+                for b in c.bases
+                if short_name(b.name) in self._header_ifaces
+                and short_name(b.name) not in {short_name(q) for q in self.model.classes}
+            }
+            if not wanted:
+                return
+            for name in sorted(wanted):
+                n, scope = self._header_ifaces[name]
+                self.record(n, scope, None)
 
     def mine(self, f: str | None) -> bool:
-        return bool(f) and str(Path(f).resolve()).startswith(self.module_dir + "/")
+        if not f:
+            return False
+        path = str(Path(f).resolve())
+        return path.startswith(self.module_dir + "/") or path in self.own
 
     def external_class(self, n: dict) -> bool:
         """ATL's `CWindow` (atlwin.h), which every CWindowImpl/CDialogImpl subclass is."""
@@ -864,10 +929,18 @@ class _Extractor:
                 self.win_traits_typedef(n)
             if kind in ("NamespaceDecl", "LinkageSpecDecl"):
                 inner_scope = f"{scope}{n['name']}::" if n.get("name") else scope
-                self.walk(n.get("inner", []), inner_scope)
+                outer = self._c_linkage
+                if kind == "LinkageSpecDecl":
+                    self._c_linkage = n.get("language") == "C"
+                try:
+                    self.walk(n.get("inner", []), inner_scope)
+                finally:
+                    self._c_linkage = outer
             elif kind == "CXXRecordDecl" and n.get("completeDefinition"):
                 if not n.get("isImplicit") and (self.mine(_file_of(n)) or self.external_class(n)):
                     self.record(n, scope, record)
+                elif record is None and _header_interface_shape(n, self.repo):
+                    self._header_ifaces.setdefault(n["name"], (n, scope))
             elif kind == "ClassTemplateDecl" and record is None:
                 self.class_template(n, scope)
             elif kind == "FunctionTemplateDecl" and record is None:
@@ -1154,6 +1227,9 @@ class _Extractor:
                 anon = self._anon_record(n, c, cls)
                 if anon is not None:
                     cls.fields.append(Field(_anon_field(anon), anon.name, access, False, None))
+            elif k == "FieldDecl" and _UNNAMED_TYPE.search(c["type"]["qualType"]):
+                named = self._unnamed_typed(n, c, cls)
+                cls.fields.append(Field(c["name"], named.name, access, False, None))
             elif k == "FieldDecl":
                 init = None
                 if c.get("hasInClassInitializer") and c.get("inner"):
@@ -1223,9 +1299,60 @@ class _Extractor:
                     assert inner is not None
                     anon.fields.append(Field(_anon_field(inner), inner.name))
                     continue
+                if _UNNAMED_TYPE.search(f["type"]["qualType"]):
+                    named = self._unnamed_typed(rec, f, anon)
+                    anon.fields.append(Field(f["name"], named.name))
+                    continue
                 anon.fields.append(Field(f["name"], f["type"]["qualType"]))
         self.model.classes[anon.qualified] = anon
         return anon
+
+    def _unnamed_typed(self, n: dict, fdecl: dict, cls: ClassModel) -> ClassModel:
+        """A NAMED field of an UNNAMED record type -- `union { .. } u;` -- as a generated
+        `{Class}__{field}` record. clang spells the field's type `union (unnamed union at
+        restypes.h:12:3)`, which cpp_app wrote verbatim into the struct (devmgr's copy of
+        CM_PARTIAL_RESOURCE_DESCRIPTOR: a parse error). Unlike `_anon_record`, the members
+        stay behind the field's name; their own unnamed-typed fields (`.u.Port`) recurse."""
+        recs = [
+            r
+            for r in n.get("inner", [])
+            if r.get("kind") == "CXXRecordDecl"
+            and not r.get("name")
+            and r.get("completeDefinition")
+            and r["id"] not in self._anon_seen
+        ]
+        # The record is declared just before its field: `union {..} u;` is RecordDecl, FieldDecl.
+        inner = n.get("inner", [])
+        at = next((i for i, c in enumerate(inner) if c is fdecl), len(inner))
+        rec = next((r for r in reversed(inner[:at]) if r in recs), None)
+        if rec is None:
+            raise CppModelError(
+                f"{cls.qualified}.{fdecl['name']}: an unnamed-type field whose record cannot be "
+                f"found ({fdecl['type']['qualType']}); its layout cannot be skipped"
+            )
+        self._anon_seen.add(rec["id"])
+        out = ClassModel(
+            name=f"{cls.name}__{fdecl['name']}",
+            qualified=f"{cls.qualified}__{fdecl['name']}",
+            tag=rec.get("tagUsed", "struct"),
+            file=cls.file,
+        )
+        if any(c.get("kind") == "MaxFieldAlignmentAttr" for c in rec.get("inner", [])):
+            out.pack = cls.pack  # the same `#pragma pack` region as its parent
+        for f in rec.get("inner", []):
+            if f.get("kind") != "FieldDecl":
+                continue
+            if not f.get("name"):
+                anon = self._anon_record(rec, f, out)
+                assert anon is not None
+                out.fields.append(Field(_anon_field(anon), anon.name))
+            elif _UNNAMED_TYPE.search(f["type"]["qualType"]):
+                named = self._unnamed_typed(rec, f, out)
+                out.fields.append(Field(f["name"], named.name))
+            else:
+                out.fields.append(Field(f["name"], f["type"]["qualType"]))
+        self.model.classes[out.qualified] = out
+        return out
 
     def _register(self, n: dict, cls: ClassModel, scope: str, first: bool = False) -> None:
         """Map this AST's member decl ids to the class model, and queue inline bodies."""
@@ -1677,6 +1804,7 @@ class _Extractor:
                 self.rel(_file_of(n) or ""),
                 init,
                 n.get("storageClass") == "static",
+                self._c_linkage and n.get("storageClass") != "static",
             )
         )
 
@@ -1711,10 +1839,16 @@ def _cache_key(argv: list[str], tu: Path) -> str:
 
 
 def extract(
-    repo: Path, module_dir: Path, tus: list[Path], arch: str = "i386", cache_dir: Path | None = None
+    repo: Path,
+    module_dir: Path,
+    tus: list[Path],
+    arch: str = "i386",
+    cache_dir: Path | None = None,
+    own: tuple[Path, ...] = (),
 ) -> ModuleModel:
-    """The module's class model, merged across its TUs (headers are seen once per TU)."""
-    ex = _Extractor(repo, module_dir)
+    """The module's class model, merged across its TUs (headers are seen once per TU).
+    `own`: headers outside `module_dir` whose C++ is the module's (see _Extractor)."""
+    ex = _Extractor(repo, module_dir, own)
     for tu in tus:
         argv = cdp.ma.compile_argv(repo, arch, tu)
         if argv is None:
@@ -1731,7 +1865,9 @@ def extract(
         ex.by_id, ex.decls, ex.method_by_id = {}, {}, {}
         ex._anon_seen, ex._anon_registered = set(), set()
         ex.scan_overloads(ast.get("inner", []))
+        ex._header_ifaces = {}
         ex.walk(ast.get("inner", []))
+        ex.record_header_interfaces()
         ex.instance_sugar(ast.get("inner", []))
         ex.apply_instances()
         ex.lower_pending()

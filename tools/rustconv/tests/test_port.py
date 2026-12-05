@@ -271,6 +271,95 @@ def test_a_hand_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
     assert port.apply_hand("m") == 1
 
 
+def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypatch):
+    """storport's October banks predate c_sha; after upstream 0375a3de742 the translate
+    bought PortSendReportLuns again for its new signature, and apply_hand put the old
+    two-argument body back over it. A purchase newer than the bank is the C-changed signal."""
+    import os
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    responses = tmp_path / "tools" / "rustconv" / ".responses"
+    monkeypatch.setattr("rustconv.response_cache.RESPONSES_DIR", responses)
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
+    (tmp_path / "state" / "m" / "hand").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "f.c").write_text("int A(int x)\n{\n    return x;\n}\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A(x: i32, y: i32) -> i32 {\n    x + y\n}\n")
+    entry = tmp_path / "state" / "m" / "hand" / "f.A.json"
+    entry.write_text(
+        json.dumps({"file": "f.rs", "name": "A", "text": "fn A(x: i32) -> i32 {\n    x\n}"})
+    )
+    os.utime(entry, (1000, 1000))
+    run = responses / "20261204-061931-f.c-run-abc"
+    run.mkdir(parents=True)
+    (run / "123_Other_A.rs").write_text("fn Other_A() {}")  # another function's purchase
+    assert port.apply_hand("m") == 1  # nothing of A's was bought since: applied as before
+    (mods / "f.rs").write_text("fn A(x: i32, y: i32) -> i32 {\n    x + y\n}\n")
+    (run / "456_A.rs").write_text("fn A(x: i32, y: i32) -> i32 { x + y }")
+    with pytest.raises(port.PortError, match=r"f\.rs:A \(bought since"):
+        port.apply_hand("m")
+    assert "x + y" in (mods / "f.rs").read_text()  # refused before anything is written
+
+
+def test_pin_records_c_sha_only_where_git_proves_the_c_unchanged(tmp_path, monkeypatch):
+    """cicero's 2026-10 banks predate c_sha and were re-bought by cppapp re-renders with no C
+    change; pinning them from git history keeps the newer-purchase refusal for real cases."""
+    import datetime
+    import os
+    import subprocess
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    git = lambda *a, **kw: subprocess.run(  # noqa: E731
+        ["git", "-C", str(tmp_path), *a], check=True, capture_output=True, **kw
+    )
+    git("init", "-q")
+    (tmp_path / "m").mkdir()
+    c = tmp_path / "m" / "f.c"
+    c.write_text("int A(int x)\n{\n    return x;\n}\nint B(void)\n{\n    return 1;\n}\n")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-10-01T00:00:00",
+        "GIT_COMMITTER_DATE": "2026-10-01T00:00:00",
+    }
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c", env=env)
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
+    hand = tmp_path / "state" / "m" / "hand"
+    hand.mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    for n in ("A", "B"):
+        e = hand / f"f.{n}.json"
+        e.write_text(json.dumps({"file": "f.rs", "name": n, "text": f"fn {n}() {{}}"}))
+        t = datetime.datetime(2026, 10, 3).timestamp()  # after the commit
+        os.utime(e, (t, t))
+    # Upstream then changes B (committed after the banks were captured).
+    c.write_text(c.read_text().replace("return 1;", "return 2;"))
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-11-01T00:00:00",
+        "GIT_COMMITTER_DATE": "2026-11-01T00:00:00",
+    }
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "b", env=env)
+    out = port.pin_legacy_hand("m")
+    assert out["pinned"] == ["f.rs:A"]
+    assert len(out["stale"]) == 1 and out["stale"][0].startswith("f.rs:B (C changed")
+    assert json.loads((hand / "f.A.json").read_text())["c_sha"]
+    assert "c_sha" not in json.loads((hand / "f.B.json").read_text())
+    # apply_hand runs the same proof itself: B (changed C) is refused with no purchase at all.
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A() { x }\n\nfn B() { y }\n")
+    with pytest.raises(port.PortError, match=r"f\.rs:B \(C changed"):
+        port.apply_hand("m")
+    (hand / "f.B.json").unlink()
+    assert port.apply_hand("m") == 1  # A, pinned, applies even if re-bought since
+
+
 def test_a_c_variadic_hand_port_is_banked_as_one_piece(tmp_path, monkeypatch):
     # The extern decl, the va_entry! mod and the comments above each are one hand item: a
     # replay must put all three back over the one bought `args: ...` function.
@@ -297,6 +386,44 @@ def test_a_c_variadic_hand_port_is_banked_as_one_piece(tmp_path, monkeypatch):
     (mods / "f.rs").write_text(bought)
     assert port.apply_hand("m") == 1
     assert (mods / "f.rs").read_text() == "fn A() {}\n\n" + hand + "\n"
+
+
+def test_a_banked_cppapp_method_covers_its_synthetic_unit_name(tmp_path, monkeypatch):
+    # devmgr banked `CDeviceView::RefreshThread`; replay refused it as
+    # `CDeviceView__RefreshThread`.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    state = {"stem": "m", "crate": "m-rust", "stages": []}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "v.rs").write_text(
+        "impl CDeviceView {\n"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n"
+        "    }\n"
+        "}\n"
+    )
+    port.stage_hand("m", ["v.rs:CDeviceView::RefreshThread"])
+    assert "CDeviceView__RefreshThread" in port._hand_covered("m")
+
+
+def test_an_added_method_goes_into_its_class_impl():
+    item = (
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n        0\n    }'
+    )
+    text = "impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n}\n\nfn after() {}\n"
+    out = port._insert_added(text, "CDeviceView::RefreshThread", item)
+    assert out.startswith("impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n" + item + "\n}")
+    assert out.endswith("fn after() {}\n")
+    lo, hi = port.hand_span(out, "CDeviceView::RefreshThread", where="t")
+    assert out[lo:hi] == item
+    # No impl of the class in the file: the method gets one of its own.
+    alone = port._insert_added("fn x() {}\n", "CDeviceView::RefreshThread", item)
+    assert alone.endswith("impl CDeviceView {\n" + item + "\n}\n")
+    # A free function is appended as before.
+    assert port._insert_added("fn x() {}\n", "F", "fn F() {}") == "fn x() {}\n\nfn F() {}\n"
 
 
 def test_a_hand_twin_over_a_skipped_body_goes_in_like_an_added_item(tmp_path, monkeypatch):
@@ -359,6 +486,21 @@ def test_hand_span_finds_an_import_renamed_in_rust_only():
     )
     lo, hi = port.hand_span(text, "Tag", where="t")
     assert text[lo:hi] == text[len("fn A() {}\n\n") :].rstrip("\n")
+
+
+def test_hand_span_finds_an_extern_system_method_in_an_impl():
+    # devmgr's CDeviceView::RefreshThread, a thread proc: `pub unsafe extern "system" fn`.
+    text = (
+        "impl CDeviceView {\n"
+        "    pub unsafe fn Other(&mut self) {}\n"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n"
+        "    }\n"
+        "}\n"
+    )
+    lo, hi = port.hand_span(text, "CDeviceView::RefreshThread", where="t")
+    assert text[lo:hi].strip().startswith('pub unsafe extern "system" fn RefreshThread')
+    assert text[lo:hi].rstrip().endswith("}") and "Other" not in text[lo:hi]
 
 
 def test_hand_span_refuses_pieces_with_other_code_between():
@@ -2068,6 +2210,46 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypatch):
+    # hdaudbus: a cargo-linked KMDF-era driver. Its generated link order had no "body" at all
+    # (reactos-link links the Rust archive only there), and a kernel body needs i386's no-SSE
+    # flags on the standard target, as beep-cargo's does.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "drivers/h").mkdir(parents=True)
+    state = {
+        "stem": "h",
+        "crate": "h-rust",
+        "target": "h",
+        "module_dir": "drivers/h",
+        "tus": ["drivers/h/a.cpp"],
+        "usermode": False,
+    }
+    cml = (
+        "# h.sys is C, and cargo compiles and links it:\n"
+        "add_library(h_shims OBJECT a.cpp)\n"
+        "add_cargo_module(h h-cargo h.sys\n    KIND kernelmodedriver\n    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    assert "    KIND kernelmodedriver\n    BODY_CRATE h-rust\n" in new
+    build_rs = (
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.\n"
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["engine:c:libcntpr", "import:ntoskrnl"],\n'
+        '        "x86_64" => &["engine:c:libcntpr", "import:ntoskrnl"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("h_shims", &["drivers/h/a.cpp"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '"x86" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86_64" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86" => Some("-C target-feature=-sse,-sse2")' in out
+    assert '.rust_staticlib("h-rust")\n        .rust_user_target()\n' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
 def test_a_dead_tu_is_recorded_not_a_module_wide_refusal(capsys):
     # dinput: four joystick/effect TUs >90% inside a FALSE `#if`. translate already scoped
     # DEAD_TU to its own file (24dad9bc219); derive refused every TU in the module.
@@ -2368,9 +2550,7 @@ def test_a_linked_librarys_undefined_guids_get_initguid_storage(tmp_path, monkey
         stdout = "device.c.obj:\n                 U IID_ID3D12Device\n                 U memcpy\n"
 
     monkeypatch.setattr(port.subprocess, "run", lambda *a, **k: R())
-    assert port.linked_library_guid_refs(tmp_path / "m" / "CMakeLists.txt") == {
-        "IID_ID3D12Device"
-    }
+    assert port.linked_library_guid_refs(tmp_path / "m" / "CMakeLists.txt") == {"IID_ID3D12Device"}
 
 
 def test_flip_refuses_a_target_already_converted_to_a_cargo_cell(tmp_path, monkeypatch):
@@ -2445,7 +2625,7 @@ def test_header_const_redeclared_in_two_modules_goes_to_consensus(tmp_path, monk
     cdir = tmp_path / "dll" / "m"
     cdir.mkdir(parents=True)
     (cdir / "main.c").write_text(
-        "static const xmlChar xmlns[] = \"xmlns\";\n"
+        'static const xmlChar xmlns[] = "xmlns";\n'
         "void f(int c) { switch (c) { case __WINE_DBCL_TRACE: dbcl = __WINE_DBCL_TRACE; } }\n"
     )
     monkeypatch.setattr(port, "REPO", tmp_path)
@@ -2464,7 +2644,7 @@ def test_drop_guid_library_copy_stops_at_its_own_commented_closer(tmp_path):
     f.write_text(
         "#[no_mangle]\npub static CLSID_XMLDocument: CLSID = CLSID {\n"
         "    Data1: 0xcfc399af,\n    Data4: [0x9c, 0x10],\n}; // CLSID_XMLDocument\n\n"
-        "unsafe extern \"C\" fn kept() -> u32 {\n    0\n}\n"
+        'unsafe extern "C" fn kept() -> u32 {\n    0\n}\n'
         "static T: V = V {\n    a: 1,\n};\n"
     )
     assert port.drop_guid_library_copies(f, {"CLSID_XMLDocument"}) == ["CLSID_XMLDocument"]
@@ -2483,7 +2663,7 @@ def test_static_variadic_twins_are_qualified_per_module():
         "fn other() { validate_errors(); }\n"
     )
     out = port._qualify_static_twins(text, "domdoc", ["validate_error"])
-    assert 'fn domdoc__validate_error_v(' in out
+    assert "fn domdoc__validate_error_v(" in out
     assert "Some(domdoc__validate_error)" in out
     assert '"validate_error %s\\n"' in out  # a string literal is left alone
     assert "validate_errors()" in out  # a longer identifier is not this name
@@ -2515,11 +2695,11 @@ def test_dprint1_with_a_shared_format_is_settled_by_the_enclosing_function(tmp_p
     )
     rs = tmp_path / "saxreader.rs"
     rs.write_text(
-        "unsafe extern \"system\" fn saxxmlreader_putFeature(iface: *mut I) -> HRESULT {\n"
+        'unsafe extern "system" fn saxxmlreader_putFeature(iface: *mut I) -> HRESULT {\n'
         '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
-        "unsafe extern \"system\" fn other(iface: *mut I) -> HRESULT {\n"
+        'unsafe extern "system" fn other(iface: *mut I) -> HRESULT {\n'
         '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
-        "unsafe extern \"system\" fn not_in_c(iface: *mut I) -> HRESULT {\n"
+        'unsafe extern "system" fn not_in_c(iface: *mut I) -> HRESULT {\n'
         '    DPRINT1!("(%p)->(%s %p)\\n", This, debugstr_w(f), v);\n}\n'
     )
     monkeypatch.setattr(port, "REPO", tmp_path)
@@ -2527,3 +2707,18 @@ def test_dprint1_with_a_shared_format_is_settled_by_the_enclosing_function(tmp_p
     assert port._dprint1_as_c_macro({"tus": ["saxreader.c"]}) == 2
     out = rs.read_text()
     assert out.count("TRACE!(") == 1 and out.count("FIXME!(") == 1 and out.count("DPRINT1!(") == 1
+
+
+def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
+    # storport's upstream sync rewrote 33 functions across eight TUs that already had output;
+    # only cppapp units were ever judged stale, so translate skipped all eight as done.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    tu = "drivers/x/a.c"
+    (tmp_path / "drivers" / "x").mkdir(parents=True)
+    (tmp_path / tu).write_text("int f(void) { return 1; }\n")
+    state: dict = {}
+    assert not port._unit_stale(state, tu)  # no recorded hash: an older port, use --revisit
+    state["c_hash"] = {tu: port._c_hash(tu)}
+    assert not port._unit_stale(state, tu)
+    (tmp_path / tu).write_text("int f(void) { return 2; }\n")
+    assert port._unit_stale(state, tu)

@@ -663,7 +663,8 @@ impl CDownloadManager {
 
                 ShowWindow(hDlg, if (*this_).IsSilentDialog() != 0 { (SW_HIDE as i32) } else { (SW_SHOW as i32) });
                 (*this_).StartWorkerThread();
-                return (TRUE) as INT_PTR;
+                // Upstream 3ebb6cc7a01 (CORE-20816): a silent dialog must not take the focus.
+                return ((*this_).IsSilentDialog() == 0) as INT_PTR;
             }
 
             WM_COMMAND => {

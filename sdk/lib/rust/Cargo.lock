@@ -2514,8 +2514,21 @@ dependencies = [
 name = "devmgr-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "devmgr-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -2558,7 +2571,7 @@ dependencies = [
 name = "dinput8-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2686,6 +2699,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dns-wire"
+version = "0.1.0"
+
+[[package]]
+name = "dns-wire-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dns-wire",
+]
+
+[[package]]
 name = "dnsapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2697,6 +2722,7 @@ dependencies = [
 name = "dnsapi-rust"
 version = "0.1.0"
 dependencies = [
+ "dns-wire",
  "ntdll-sys",
  "panic-common",
 ]
@@ -3786,6 +3812,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdaudbus-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "ntkrnl-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "hdwwiz-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4275,6 +4312,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installfreeldr-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "interlck"
 version = "0.1.0"
 
@@ -4447,6 +4492,32 @@ dependencies = [
  "hid-sys",
  "ntkrnl-sys",
  "panic-common",
+]
+
+[[package]]
+name = "kbdimage-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "kbdimage-difftest-ntk",
+ "kbdimage-difftest-w32k",
+]
+
+[[package]]
+name = "kbdimage-difftest-ntk"
+version = "0.1.0"
+
+[[package]]
+name = "kbdimage-difftest-w32k"
+version = "0.1.0"
+
+[[package]]
+name = "kbdimage32-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "kbdimage-difftest-ntk",
+ "kbdimage-difftest-w32k",
 ]
 
 [[package]]
@@ -4669,6 +4740,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernel32_vista-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "kernelbase-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4819,6 +4898,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lfbbvid-cargo"
+version = "0.1.0"
+dependencies = [
+ "panic-lean",
+ "reactos-link",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.186"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4848,14 +4935,6 @@ dependencies = [
 
 [[package]]
 name = "libtiff-cargo"
-version = "0.1.0"
-dependencies = [
- "panic-lean",
- "reactos-link",
-]
-
-[[package]]
-name = "libtirpc-cargo"
 version = "0.1.0"
 dependencies = [
  "panic-lean",
@@ -9565,6 +9644,7 @@ dependencies = [
 name = "storport-rust"
 version = "0.1.0"
 dependencies = [
+ "ddk-macros-rust",
  "ntkrnl-sys",
  "panic-common",
  "strsafe-rust",

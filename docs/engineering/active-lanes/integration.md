@@ -96,6 +96,13 @@ Acknowledge it in one line. The sha is what you merge: it is in the shared objec
 so `git merge <sha>` works with no fetch from the lane's worktree. If a lane names only a
 branch, resolve it with `git rev-parse <branch>` and quote the sha back.
 
+Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes
+<old>]`: the object exists, a claimed supersede really descends, the stat, the content
+check (`vibeos-lint --diff-check`: nightly gates, RUSTC_BOOTSTRAP in CMake or a cargo
+config, conflict markers, hand-written mem* bodies, deleted `.rs`, stale vendor patches,
+plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
+against origin/master and every queued tip. Its summary.json is what to cite.
+
 ## The cycle
 
 Collect every request that has arrived; that is the batch. Batch everything pending:
@@ -103,14 +110,30 @@ one gate for N lanes is the point.
 
 ```bash
 cd /home/curi/Projects/os-playground/vibeos-integration
-git fetch origin
-git status --short                          # must be clean before a new batch
-git switch -C integration origin/master     # same branch name every batch (see below)
-git merge --no-edit <sha-1>                 # one ordinary merge per lane, in arrival order
-git merge --no-edit <sha-2>
-...
+tools/test-infra batch assemble <sha-1> <sha-2> ...   # fetch, reset `integration` to
+                                                      # origin/master, merge in order
+# it STOPS on a conflict or on ANY "using previous resolution" (rerere): read the
+# hunks file it names, resolve or confirm, `git commit`, then
+tools/test-infra batch assemble --continue
 ./vibeos-cli land --direct --cold --skip-lint
 ```
+
+`batch assemble` exists because the hand loop slipped: merge output sent to /dev/null
+hid a resolution the shared rerere cache replayed, and it had failed a test. When the last
+tip is in it re-runs the content check on origin/master..HEAD, requires a clean tree and
+prints the stat; each invocation's summary.json (`batch`) records the tips, order, each
+merge's outcome (clean / conflict files / rerere-replayed files, and the commit that
+resolved it). The rerere cache is shared by every worktree, so a resolution you record
+here replays in any other: never test a resolution in a scratch worktree of this repo.
+
+`--continue` reviews the resolution before it moves on: `resolved-<tip>.diff` in the run
+dir holds each stopped file's result diffed against both sides, and it REFUSES when a
+non-blank line either side added (since the merge base, counted with multiplicity) is
+missing from the result, naming the file, side and line. On 259 a roadmap entry's body
+was detached from its header and accepted on the absence of markers alone, and rerere
+then shared the bad postimage. When dropping lines IS the resolution (both sides added
+the same entry), say so: `--continue --accept-drops`, recorded in summary.json. A line
+that is present but MOVED passes; only the diff file shows that, so read it.
 
 - **Ordinary merges only.** No cherry-picks, no rebases, no squashing, no "lineage audits".
   Identical content from another lineage collapses on its own; if git did not conflict,

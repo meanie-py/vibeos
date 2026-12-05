@@ -1196,16 +1196,12 @@ unsafe fn EDIT_EM_PosFromChar(es: *mut EDITSTATE, mut index: INT, after_wrap: BO
 
         lw = (*line_def).width;
         w = (*es).format_rect.right - (*es).format_rect.left;
-        // Divergence from upstream's Wine 11.11 sync (39fee16a692): there the ReactOS
-        // CORE-15780 line lost its `else` and runs after ScriptStringCPtoX too, so for any
-        // non-empty line (lw > 0) x becomes x_offset and the measured position is thrown away.
-        // The fallback only belongs to a line with no Uniscribe data, as before the sync.
+        // Upstream 52dbaeb5fd2 dropped the CORE-15780 `lw > 0 ? x_offset : ...` hack
+        // (it caused CORE-20850; Wine 11.11 fixed the caret problem it worked around).
         if !(*line_def).ssa.is_null() {
             ScriptStringCPtoX((*line_def).ssa, (index - 1) - li, 1, &mut x);
-            x -= (*es).x_offset;
-        } else {
-            x = if lw > 0 { (*es).x_offset } else { x - (*es).x_offset };
         }
+        x -= (*es).x_offset;
 
         if ((*es).style & ES_RIGHT) != 0 {
             x = w - (lw - x);

@@ -601,15 +601,15 @@ case "$DRIVER" in
                -DDLL_EXPORT_VERSION=0x502 -DDEBUG )
     ;;
   storport)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-10-16 from drivers/storage/port/storport/CMakeLists.txt
-    # (11 compiled TU(s), 84 headers in the include closure, 72 switch constant(s)).
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from drivers/storage/port/storport/CMakeLists.txt
+    # (10 compiled TU(s), 86 headers in the include closure, 81 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=0
     REAL_UNIONS=1
     EXTRA_BL_ITEMS=( KeInitializeSpinLock )
     DRIVER_DIR="${SRC}/drivers/storage/port/storport"
-    WRAPPER_INC=$'#include <ntdef.h>\n#include <initguid.h>\n#include <ioevent.h>\n#include <wdmguid.h>\n#define DEVICE_TYPE ULONG\n#include <ntddstor.h>\n#include "ntdef.h"\n#include "precomp.h"\n#include "inline.h"\n#include "wdm.h"\n#define NDEBUG\n#include <debug/driverdbg.h>\n#include <debug.h>\n#include <stdarg.h>'
+    WRAPPER_INC=$'#include "ntdef.h"\n#include "precomp.h"\n#include "inline.h"\n#include "wdm.h"\n#define NDEBUG\n#include <debug/driverdbg.h>\n#include <debug.h>\n#include <stdarg.h>'
     ALLOW_FILES=( --allowlist-file '.*[/\\]debug[/\\]driverdbg\.h' --allowlist-file '.*[/\\]initguid\.h'
                   --allowlist-file '.*[/\\]ioevent\.h'
                   --allowlist-file '.*[/\\]mountdev\.h'
@@ -623,14 +623,13 @@ case "$DRIVER" in
                   --allowlist-file '.*storport[/\\].*\.h'
                   --allowlist-file '.*[/\\]ntdef\.h'
                   --allowlist-file '.*[/\\]wdm\.h' )
-    # OPAQUE in ntkrnl-sys ({ _address: u8 }) but defined by an allowlisted header and named by
+    # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
-    UNBLOCK="_SCSI_REQUEST_BLOCK SCSI_REQUEST_BLOCK PSCSI_REQUEST_BLOCK"
-    EXTRA_INC=( -I"${SRC}/drivers/storage/port/storport" -I"${SRC}/build-i386/drivers/storage/port/storport" )
-    # LOWER priority than the standard SDK dirs -- the real compile lists these
-    # after them, and hoisting one ahead swaps which header an include resolves to.
-    LATE_INC=( -I"${SRC}/sdk/lib/drivers/sptilib" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
-    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_NO_POSIX_ERROR_CODES )
+    # STORAGE_ADAPTER_DESCRIPTOR too: ntkrnl-sys is built at NT 5.2, where it lacks the
+    # NTDDI_WIN8 SrbType/AddressType tail that ioctl.c fills in.
+    UNBLOCK="_SCSI_REQUEST_BLOCK SCSI_REQUEST_BLOCK PSCSI_REQUEST_BLOCK _STORAGE_ADAPTER_DESCRIPTOR STORAGE_ADAPTER_DESCRIPTOR PSTORAGE_ADAPTER_DESCRIPTOR"
+    EXTRA_INC=( -I"${SRC}/drivers/storage/port/storport" -I"${SRC}/build-i386/drivers/storage/port/storport" -I"${SRC}/sdk/lib/drivers/sptilib" )
+    VER_DEFS=( -DWINVER=0x602 -D_WIN32_WINNT=0x602 -DNTDDI_VERSION=0x06020000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   serial)
     # 8250/16550 UART COM driver (drivers/serial/serial). Private SERIAL_DEVICE_EXTENSION +
@@ -971,7 +970,7 @@ case "$DRIVER" in
     ;;
   dnsapi)
     # USERMODE DNS client API DLL (dll/win32/dnsapi) — DnsQuery/DnsRecordList*/DnsNameCompare/
-    # DnsExtractRecords + the adns-backed resolver. USERMODE=1: blocklist ntdll-sys, re-export
+    # DnsExtractRecords + the stub resolver (dns-wire, which replaced adns 2026-12). USERMODE=1: blocklist ntdll-sys, re-export
     # the NT base types so they keep ONE identity with the modules.
     #
     # Type surface: windns.h (DNS_RECORD/DNS_STATUS/DNS_RRSET/IP4_ARRAY/DNS_HEADER/DNS_WIRE_*),
@@ -985,14 +984,14 @@ case "$DRIVER" in
     USERMODE=1
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/dnsapi"
-    WRAPPER_INC=$'#include <windef.h>\n#include <winbase.h>\n#include <winnls.h>\n#include <windns.h>\n#include <reactos/windns_undoc.h>\n#define NTOS_MODE_USER\n#include <ndk/rtlfuncs.h>\n#include <adns.h>\n#include <dnsrslvr_c.h>\n#include <wine/debug.h>'
+    WRAPPER_INC=$'#include <windef.h>\n#include <winbase.h>\n#include <winnls.h>\n#include <windns.h>\n#include <reactos/windns_undoc.h>\n#define NTOS_MODE_USER\n#include <ndk/rtlfuncs.h>\n#include <winsock2.h>\n#include <dnsrslvr_c.h>\n#include <wine/debug.h>'
     ALLOW_FILES=( --allowlist-file '.*[/\\]windns\.h' --allowlist-file '.*[/\\]windns_undoc\.h'
-                  --allowlist-file '.*[/\\]adns\.h' --allowlist-file '.*[/\\]dnsrslvr_c\.h'
+                  --allowlist-file '.*[/\\]winsock2\.h' --allowlist-file '.*[/\\]ws2def\.h'
+                  --allowlist-file '.*[/\\]dnsrslvr_c\.h'
                   --allowlist-file '.*dnsapi[/\\].*\.h' )
-    EXTRA_INC=( -I"${SRC}/dll/win32/dnsapi" -I"${SRC}/build-i386/dll/win32/dnsapi"
-                -I"${SRC}/vendor/adns/src" -I"${SRC}/vendor/adns/adns_win32" )
+    EXTRA_INC=( -I"${SRC}/dll/win32/dnsapi" -I"${SRC}/build-i386/dll/win32/dnsapi" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400
-               -DUNICODE -D_UNICODE -DNTOS_MODE_USER -DADNS_JGAA_WIN32 -D_CRT_NO_POSIX_ERROR_CODES )
+               -DUNICODE -D_UNICODE -DNTOS_MODE_USER -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   dhcpcsvc)
     # USERMODE DHCP client service DLL (base/services/dhcpcsvc — loaded by services.exe). The
@@ -11022,6 +11021,104 @@ case "$DRIVER" in
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D_SHLWAPI_ -DUNICODE -D_UNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  devmgr)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from dll/win32/devmgr/CMakeLists.txt
+    # (14 compiled TU(s), 205 headers in the include closure, 110 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 155 external prototype(s) declared by the include closure, 29 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=0
+    BLOCKLIST_FUNCS_FROM_CRATE=1
+    DRIVER_DIR="${SRC}/dll/win32/devmgr"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "precomp.h"\n#include "devmgmt.h"\n#include "RootNode.h"\n#include "ResourceTypeNode.h"\n#include "Node.h"\n#include "MainWindow.h"\n#include "DeviceNode.h"\n#include "ClassNode.h"\n#include "restypes.h"\n#include "ResourceNode.h"\n#include "DeviceView.h"\n#include "properties.h"\n#include "resource.h"\n#include <winver.h>\n#include "devmgmt/MainWindow.h"\n#include "properties/properties.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]cfgmgr32\.h' --allowlist-file '.*[/\\]commctrl\.h'
+                  --allowlist-file '.*[/\\]dbt\.h'
+                  --allowlist-file '.*[/\\]devguid\.h'
+                  --allowlist-file '.*[/\\]devmgr[/\\]devmgr\.h'
+                  --allowlist-file '.*[/\\]newdevp\.h'
+                  --allowlist-file '.*[/\\]prsht\.h'
+                  --allowlist-file '.*[/\\]regstr\.h'
+                  --allowlist-file '.*[/\\]setupapi\.h'
+                  --allowlist-file '.*[/\\]shellapi\.h'
+                  --allowlist-file '.*[/\\]shlobj\.h'
+                  --allowlist-file '.*[/\\]shlwapi\.h'
+                  --allowlist-file '.*[/\\]strsafe\.h'
+                  --allowlist-file '.*[/\\]uxtheme\.h'
+                  --allowlist-file '.*[/\\]windowsx\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]winver\.h'
+                  --allowlist-file '.*devmgr[/\\].*\.h'
+                  --allowlist-file '.*[/\\]winnt\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+    EXTRA_INC=( -I"${SRC}/dll/win32/devmgr" -I"${SRC}/build-i386/dll/win32/devmgr" -I"${SRC}/dll/win32/devmgr/properties" -I"${SRC}/dll/win32/devmgr/devmgmt" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/reactos/dll" -I"${SRC}/dll/win32/devmgr/includes" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/lib/atl" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_UNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  hdaudbus)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from drivers/wdm/audio/hdaudbus/CMakeLists.txt
+    # (4 compiled TU(s), 77 headers in the include closure, 14 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
+    DRIVER_DIR="${SRC}/drivers/wdm/audio/hdaudbus"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "hdaudbus.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]hdaudio\.h' --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]ntstrsafe\.h'
+                  --allowlist-file '.*hdaudbus[/\\].*\.h'
+                  --allowlist-file '.*[/\\]wdm\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/wdm/audio/hdaudbus" -I"${SRC}/build-i386/drivers/wdm/audio/hdaudbus" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  ucx01000)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-04 from drivers/usb/ucx01000/CMakeLists.txt
+    # (22 compiled TU(s), 155 headers in the include closure, 76 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
+    DRIVER_DIR="${SRC}/drivers/usb/ucx01000"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "ucx01000.h"\n#include <usbuser.h>\n#include <pseh/pseh2.h>\n#define NDEBUG\n#include <debug.h>'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]hubucx\.h' --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]smengine\.h'
+                  --allowlist-file '.*[/\\]drivers[/\\]usb3[/\\]usbdclient\.h'
+                  --allowlist-file '.*[/\\]fxldr\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]ntstrsafe\.h'
+                  --allowlist-file '.*[/\\]pseh[/\\]pseh2\.h'
+                  --allowlist-file '.*[/\\]ucxclass\.h'
+                  --allowlist-file '.*[/\\]ucxcontroller\.h'
+                  --allowlist-file '.*[/\\]usb100\.h'
+                  --allowlist-file '.*[/\\]usb\.h'
+                  --allowlist-file '.*[/\\]usbbusif\.h'
+                  --allowlist-file '.*[/\\]usbdlib\.h'
+                  --allowlist-file '.*[/\\]usbioctl\.h'
+                  --allowlist-file '.*[/\\]usbiodef\.h'
+                  --allowlist-file '.*[/\\]usbuser\.h'
+                  --allowlist-file '.*[/\\]wdf\.h'
+                  --allowlist-file '.*[/\\]wdmguid\.h'
+                  --allowlist-file '.*[/\\]wmistr\.h'
+                  --allowlist-file '.*ucx01000[/\\].*\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/usb/ucx01000" -I"${SRC}/build-i386/drivers/usb/ucx01000" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/vendor/wdf/include/kmdf/1.17" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/include/ucx/1.6" -I"${SRC}/vendor/wdf/shared/inc/private/common" -I"${SRC}/vendor/wdf/kmdf/inc/private" -I"${SRC}/sdk/lib/drivers/wdf_reactos/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x603 -DNTDDI_VERSION=0x06030000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DWDF_DEVICE_NO_WDMSEC_H -DNTKRNLVISTA -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac

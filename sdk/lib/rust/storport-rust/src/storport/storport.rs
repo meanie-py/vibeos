@@ -23,28 +23,39 @@ unsafe extern "C" fn PortAddDriverInitData(
     DriverExtension: PDRIVER_OBJECT_EXTENSION,
     HwInitializationData: PHW_INITIALIZATION_DATA,
 ) -> NTSTATUS {
-    let mut InitData: PDRIVER_INIT_DATA;
+    let mut InitData: PDRIVER_INIT_DATA = core::ptr::null_mut();
+    let mut Length: ULONG = 0;
 
     DPRINT1!("PortAddDriverInitData()\n");
 
     InitData = ExAllocatePoolWithTag(
         NonPagedPool,
         core::mem::size_of::<DRIVER_INIT_DATA>() as SIZE_T,
-        TAG_INIT_DATA,
+        TAG_INIT_DATA as ULONG,
     ) as PDRIVER_INIT_DATA;
     if InitData.is_null() {
         return STATUS_NO_MEMORY;
     }
 
-    RtlCopyMemory!(
-        &raw mut (*InitData).HwInitData as *mut ::core::ffi::c_void,
-        HwInitializationData as *const ::core::ffi::c_void,
+    /* Copy only what both interface revisions share, absent members stay zero */
+    Length = min(
+        (*HwInitializationData).HwInitializationDataSize,
+        core::mem::size_of::<HW_INITIALIZATION_DATA>() as ULONG,
+    );
+
+    RtlZeroMemory!(
+        core::ptr::addr_of_mut!((*InitData).HwInitData) as *mut core::ffi::c_void,
         core::mem::size_of::<HW_INITIALIZATION_DATA>() as SIZE_T,
+    );
+    RtlCopyMemory!(
+        core::ptr::addr_of_mut!((*InitData).HwInitData) as *mut core::ffi::c_void,
+        HwInitializationData as *const core::ffi::c_void,
+        Length as SIZE_T,
     );
 
     InsertHeadList(
-        &raw mut (*DriverExtension).InitDataListHead,
-        &raw mut (*InitData).Entry,
+        core::ptr::addr_of_mut!((*DriverExtension).InitDataListHead),
+        core::ptr::addr_of_mut!((*InitData).Entry),
     );
 
     return STATUS_SUCCESS;
@@ -102,35 +113,42 @@ unsafe extern "C" fn PortAcquireSpinLock(
     LockContext: PVOID,
     LockHandle: PSTOR_LOCK_HANDLE,
 ) {
-    DPRINT!(
-        "PortAcquireSpinLock(%p %lu %p %p)\n",
-        DeviceExtension,
-        SpinLock,
-        LockContext,
-        LockHandle
-    );
+    DPRINT!("PortAcquireSpinLock(%p %lu %p %p)\n", DeviceExtension, SpinLock, LockContext, LockHandle);
 
     (*LockHandle).Lock = SpinLock;
 
-    match SpinLock {
+    match SpinLock as u32 {
         DpcLock => {
             /* 1, */
             DPRINT!("DpcLock\n");
         }
+
         StartIoLock => {
             /* 2 */
             DPRINT!("StartIoLock\n");
         }
+
         InterruptLock => {
             /* 3 */
             DPRINT!("InterruptLock\n");
             if (*DeviceExtension).Interrupt.is_null() {
-                (*LockHandle).Context.OldIrql = 0;
+                (*LockHandle).Context.OldIrql = 0 as KIRQL;
             } else {
-                (*LockHandle).Context.OldIrql =
-                    KeAcquireInterruptSpinLock((*DeviceExtension).Interrupt);
+                (*LockHandle).Context.OldIrql = KeAcquireInterruptSpinLock((*DeviceExtension).Interrupt);
             }
         }
+
+        /* FIXME: The Win8 lock types are not implemented yet */
+        ThreadedDpcLock | DpcLevelLock => {
+            /* 4 */
+            /* 5 */
+            DPRINT1!("Unimplemented lock type %lu\n", SpinLock);
+        }
+
+        InvalidLock => {
+            NT_ASSERT!(FALSE);
+        }
+
         _ => {}
     }
 }
@@ -163,23 +181,27 @@ unsafe extern "C" fn PortReleaseSpinLock(
             }
         }
 
+        /* FIXME: The Win8 lock types are not implemented yet */
+        ThreadedDpcLock | DpcLevelLock => {
+            /* 4 */
+            /* 5 */
+            DPRINT1!("Unimplemented lock type %lu\n", (*LockHandle).Lock);
+        }
+
+        InvalidLock => {
+            NT_ASSERT!(FALSE);
+        }
+
         _ => {}
     }
 }
-unsafe extern "system" fn PortAddDevice(
-    mut DriverObject: PDRIVER_OBJECT,
-    mut PhysicalDeviceObject: PDEVICE_OBJECT,
-) -> NTSTATUS {
+unsafe extern "system" fn PortAddDevice(mut DriverObject: PDRIVER_OBJECT, mut PhysicalDeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
     let mut DriverObjectExtension: PDRIVER_OBJECT_EXTENSION = core::ptr::null_mut();
     let mut DeviceExtension: PFDO_DEVICE_EXTENSION = core::ptr::null_mut();
-    let mut NameBuffer: [WCHAR; 27] = [0; 27];
-    let mut DeviceName: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: core::ptr::null_mut(),
-    };
+    let mut NameBuffer: [WCHAR; 27] = [0 as WCHAR; 27];
+    let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
     let mut Fdo: PDEVICE_OBJECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS = 0;
+    let mut Status: NTSTATUS;
 
     DPRINT1!("PortAddDevice(%p %p)\n", DriverObject, PhysicalDeviceObject);
 
@@ -187,36 +209,33 @@ unsafe extern "system" fn PortAddDevice(
     ASSERT!(!PhysicalDeviceObject.is_null());
 
     Status = RtlStringCbPrintfW!(
-        core::ptr::addr_of_mut!(NameBuffer) as *mut WCHAR,
-        core::mem::size_of::<[WCHAR; 27]>() as SIZE_T,
+        addr_of_mut!(NameBuffer) as *mut WCHAR,
+        core::mem::size_of::<[WCHAR; 27]>() as ULONG,
         RUSTCONV_WSTR_505EA03B4355.as_ptr(),
         PortNumber,
     );
-    ASSERT!(NT_SUCCESS!(Status));
-    RtlInitUnicodeString(
-        core::ptr::addr_of_mut!(DeviceName),
-        core::ptr::addr_of!(NameBuffer) as PCWSTR,
-    );
+    ASSERT!(NT_SUCCESS(Status));
+    RtlInitUnicodeString(addr_of_mut!(DeviceName), addr_of_mut!(NameBuffer) as *mut WCHAR);
     PortNumber = PortNumber.wrapping_add(1);
 
-    DPRINT1!("Creating device: %wZ\n", core::ptr::addr_of_mut!(DeviceName));
+    DPRINT1!("Creating device: %wZ\n", addr_of_mut!(DeviceName));
 
     /* Create the port device */
     Status = IoCreateDevice(
         DriverObject,
         core::mem::size_of::<FDO_DEVICE_EXTENSION>() as ULONG,
-        core::ptr::addr_of_mut!(DeviceName),
+        addr_of_mut!(DeviceName),
         FILE_DEVICE_CONTROLLER as ULONG,
         FILE_DEVICE_SECURE_OPEN as ULONG,
         FALSE as BOOLEAN,
-        core::ptr::addr_of_mut!(Fdo),
+        addr_of_mut!(Fdo),
     );
-    if !NT_SUCCESS!(Status) {
+    if !NT_SUCCESS(Status) {
         DPRINT1!("IoCreateDevice() failed (Status 0x%08lx)\n", Status);
         return Status;
     }
 
-    DPRINT1!("Created device: %wZ (%p)\n", core::ptr::addr_of_mut!(DeviceName), Fdo);
+    DPRINT1!("Created device: %wZ (%p)\n", addr_of_mut!(DeviceName), Fdo);
 
     /* Initialize the device */
     (*Fdo).Flags |= DO_DIRECT_IO as ULONG;
@@ -225,8 +244,8 @@ unsafe extern "system" fn PortAddDevice(
     /* Initialize the device extension */
     DeviceExtension = (*Fdo).DeviceExtension as PFDO_DEVICE_EXTENSION;
     RtlZeroMemory!(
-        DeviceExtension as PVOID,
-        core::mem::size_of::<FDO_DEVICE_EXTENSION>() as SIZE_T,
+        DeviceExtension as *mut core::ffi::c_void,
+        core::mem::size_of::<FDO_DEVICE_EXTENSION>() as usize,
     );
 
     (*DeviceExtension).ExtensionType = EXTENSION_TYPE_FdoExtension;
@@ -238,79 +257,76 @@ unsafe extern "system" fn PortAddDevice(
 
     (*DeviceExtension).ScsiPortNumber = -(1 as LONG);
 
-    KeInitializeSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).PdoListLock));
-    InitializeListHead(core::ptr::addr_of_mut!((*DeviceExtension).PdoListHead));
+    KeInitializeSpinLock(addr_of_mut!((*DeviceExtension).PdoListLock));
+    InitializeListHead(addr_of_mut!((*DeviceExtension).PdoListHead));
 
-    KeInitializeSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).TimerListLock));
-    InitializeListHead(core::ptr::addr_of_mut!((*DeviceExtension).TimerListHead));
+    KeInitializeDpc(
+        addr_of_mut!((*DeviceExtension).BusChangeDpc),
+        Some(PortFdoBusChangeDpc as unsafe extern "system" fn(PKDPC, PVOID, PVOID, PVOID) -> ()),
+        DeviceExtension as PVOID,
+    );
+
+    KeInitializeSpinLock(addr_of_mut!((*DeviceExtension).TimerListLock));
+    InitializeListHead(addr_of_mut!((*DeviceExtension).TimerListHead));
 
     /* Initialize simple timer for StorPortNotification */
-    KeInitializeTimer(core::ptr::addr_of_mut!((*DeviceExtension).Timer));
+    KeInitializeTimer(addr_of_mut!((*DeviceExtension).Timer));
     KeInitializeDpc(
-        core::ptr::addr_of_mut!((*DeviceExtension).TimerDpc),
-        Some(SimpleTimerCallbackDpcRoutine),
+        addr_of_mut!((*DeviceExtension).TimerDpc),
+        Some(
+            SimpleTimerCallbackDpcRoutine as unsafe extern "system" fn(PKDPC, PVOID, PVOID, PVOID) -> (),
+        ),
         DeviceExtension as PVOID,
     );
 
     /* Initialize FDO Device DPC for delayed completion */
     KeInitializeDpc(
-        core::ptr::addr_of_mut!((*Fdo).Dpc),
-        Some(PortCompletionDpc),
+        addr_of_mut!((*Fdo).Dpc),
+        Some(PortCompletionDpc as unsafe extern "system" fn(PKDPC, PVOID, PVOID, PVOID) -> ()),
         DeviceExtension as PVOID,
     );
 
     /* Initialize completion list header */
-    InitializeSListHead(core::ptr::addr_of_mut!((*DeviceExtension).CompletionList));
-
-    /* Initialize the request reference lookaside list */
-    ExInitializeNPagedLookasideList(
-        core::ptr::addr_of_mut!((*DeviceExtension).RequestReferenceLookaside),
-        None,
-        None,
-        0 as ULONG,
-        core::mem::size_of::<QUEUED_REQUEST_REFERENCE>() as SIZE_T,
-        TAG_QUEUED_REQUEST as ULONG,
-        0 as USHORT,
-    );
+    InitializeSListHead(addr_of_mut!((*DeviceExtension).CompletionList));
 
     /* Initialize the queue for requests waiting on memory */
-    PortInitializeStarvedRequestQueue(core::ptr::addr_of_mut!((*DeviceExtension).StarvedRequests));
+    PortInitializeStarvedRequestQueue(addr_of_mut!((*DeviceExtension).StarvedRequests));
 
     /* Initialize FDO flow control structure */
-    KeInitializeSpinLock(core::ptr::addr_of_mut!((*DeviceExtension).FlowControl.Lock));
+    KeInitializeSpinLock(addr_of_mut!((*DeviceExtension).FlowControl.Lock));
     (*DeviceExtension).FlowControl.IsBusy = FALSE as BOOLEAN;
     (*DeviceExtension).FlowControl.IsPaused = FALSE as BOOLEAN;
     (*DeviceExtension).FlowControl.RemainingBusyRequests = 0 as ULONG;
     (*DeviceExtension).FlowControl.RemainingPauseTime = 0 as ULONG;
     (*DeviceExtension).FlowControl.OutstandingRequestCount = 0 as ULONG;
-    InitializeListHead(core::ptr::addr_of_mut!(
-        (*DeviceExtension).FlowControl.FdoBlockedRequestsListHead
-    ));
+    InitializeListHead(addr_of_mut!((*DeviceExtension).FlowControl.FdoBlockedRequestsListHead));
 
     /* Attach the FDO to the device stack */
     Status = IoAttachDeviceToDeviceStackSafe(
         Fdo,
         PhysicalDeviceObject,
-        core::ptr::addr_of_mut!((*DeviceExtension).LowerDevice),
+        addr_of_mut!((*DeviceExtension).LowerDevice),
     );
-    if !NT_SUCCESS!(Status) {
+    if !NT_SUCCESS(Status) {
         DPRINT1!("IoAttachDeviceToDeviceStackSafe() failed (Status 0x%08lx)\n", Status);
         IoDeleteDevice(Fdo);
         return Status;
     }
 
     /* Insert the FDO to the drivers FDO list */
-    DriverObjectExtension = IoGetDriverObjectExtension(DriverObject, DriverEntry as PVOID)
-        as PDRIVER_OBJECT_EXTENSION;
+    DriverObjectExtension = IoGetDriverObjectExtension(
+        DriverObject,
+        DriverEntry as PVOID,
+    ) as PDRIVER_OBJECT_EXTENSION;
     ASSERT!((*DriverObjectExtension).ExtensionType == EXTENSION_TYPE_DriverExtension);
 
     (*DeviceExtension).DriverExtension = DriverObjectExtension;
 
     StorpInterlockedInsertHeadListCounted(
-        core::ptr::addr_of_mut!((*DriverObjectExtension).AdapterListLock),
-        core::ptr::addr_of_mut!((*DriverObjectExtension).AdapterListHead),
-        core::ptr::addr_of_mut!((*DeviceExtension).AdapterListEntry),
-        core::ptr::addr_of_mut!((*DriverObjectExtension).AdapterCount),
+        addr_of_mut!((*DriverObjectExtension).AdapterListLock),
+        addr_of_mut!((*DriverObjectExtension).AdapterListHead),
+        addr_of_mut!((*DeviceExtension).AdapterListEntry),
+        addr_of_mut!((*DriverObjectExtension).AdapterCount),
     );
 
     /* The device has been initialized */
@@ -608,7 +624,7 @@ pub unsafe extern "C" fn StorPortExtendedFunction_v(
     ap_list: *mut ::core::ffi::c_void,
 ) -> ULONG {
     let mut va: varargs_rust::VaArgs;
-    let mut Status: ULONG = STATUS_NOT_IMPLEMENTED as ULONG;
+    let mut Status: ULONG = STOR_STATUS_NOT_IMPLEMENTED as ULONG;
     let mut MiniportExtension: PMINIPORT_DEVICE_EXTENSION =
         ::core::ptr::null_mut::<MINIPORT_DEVICE_EXTENSION>();
     let mut DeviceExtension: PFDO_DEVICE_EXTENSION =
@@ -784,6 +800,130 @@ pub unsafe extern "C" fn StorPortExtendedFunction_v(
             }
         }
 
+        ExtFunctionGetMessageInterruptInformation => {
+            /* Describe one of the message interrupts connected for the adapter */
+            let mut MessageId: ULONG = va.arg::<ULONG>();
+            let mut InterruptInfo: PMESSAGE_INTERRUPT_INFORMATION;
+            let mut Entry: PIO_INTERRUPT_MESSAGE_INFO_ENTRY;
+            let mut FdoExtension: PFDO_DEVICE_EXTENSION;
+
+            InterruptInfo = va.arg::<PMESSAGE_INTERRUPT_INFORMATION>() as PMESSAGE_INTERRUPT_INFORMATION;
+            if InterruptInfo.is_null() {
+                Status = STOR_STATUS_INVALID_PARAMETER as ULONG;
+            } else {
+                FdoExtension = StorpGetMiniportFdo(HwDeviceExtension);
+                if (*FdoExtension).MessageInterrupts == 0 {
+                    Status = STOR_STATUS_UNSUCCESSFUL as ULONG;
+                } else if MessageId >= (*(*FdoExtension).MessageInfo).MessageCount {
+                    Status = STOR_STATUS_INVALID_PARAMETER as ULONG;
+                } else {
+                    // MessageInfo is an ANYSIZE_ARRAY ([_; 1]): index it as the C does, past the
+                    // declared bound (MessageId < MessageCount was checked above).
+                    Entry = (&raw mut (*(*FdoExtension).MessageInfo).MessageInfo
+                        as PIO_INTERRUPT_MESSAGE_INFO_ENTRY)
+                        .add(MessageId as usize);
+
+                    (*InterruptInfo).MessageId = MessageId;
+                    (*InterruptInfo).MessageData = (*Entry).MessageData;
+                    (*InterruptInfo).MessageAddress = (*Entry).MessageAddress;
+                    (*InterruptInfo).InterruptVector = (*Entry).Vector;
+                    (*InterruptInfo).InterruptLevel = (*(*FdoExtension).MessageInfo).UnifiedIrql as ULONG;
+                    (*InterruptInfo).InterruptMode = (*Entry).Mode;
+
+                    Status = STOR_STATUS_SUCCESS as ULONG;
+                }
+            }
+        }
+
+        ExtFunctionGetSystemAddress => {
+            /* Hand back a kernel address the miniport can touch the buffer through */
+            let mut Srb: PSCSI_REQUEST_BLOCK = va.arg::<PSCSI_REQUEST_BLOCK>();
+            let mut SystemAddress: *mut PVOID =
+                va.arg::<*mut PVOID>() as *mut PVOID;
+            let mut RequestReference: PQUEUED_REQUEST_REFERENCE;
+            let mut Address: PVOID;
+
+            if Srb.is_null() || SystemAddress.is_null() {
+                Status = STOR_STATUS_INVALID_PARAMETER as ULONG;
+            } else {
+                *SystemAddress = core::ptr::null_mut();
+
+                RequestReference = StorpRequestReference(Srb);
+                if (*RequestReference).Irp.is_null() || (*(*RequestReference).Irp).MdlAddress.is_null() {
+                    /* No buffer was described, so whatever the request carries is it */
+                    *SystemAddress = StorpSrbDataBuffer(Srb);
+                    Status = (if !(*SystemAddress).is_null() {
+                        STOR_STATUS_SUCCESS
+                    } else {
+                        STOR_STATUS_INVALID_PARAMETER
+                    }) as ULONG;
+                } else {
+                    Address = MmGetSystemAddressForMdlSafe!(
+                        (*(*RequestReference).Irp).MdlAddress,
+                        NormalPagePriority,
+                    );
+                    if Address.is_null() {
+                        Status = STOR_STATUS_INSUFFICIENT_RESOURCES as ULONG;
+                    } else {
+                        *SystemAddress = Address;
+                        Status = STOR_STATUS_SUCCESS as ULONG;
+                    }
+                }
+            }
+        }
+
+        ExtFunctionGetOriginalMdl => {
+            /* The MDL the IO manager built for the request, if there is one */
+            let mut Srb: PSCSI_REQUEST_BLOCK = va.arg::<PSCSI_REQUEST_BLOCK>();
+            let mut Mdl: *mut PMDL = va.arg::<*mut PMDL>() as *mut PMDL;
+            let mut RequestReference: PQUEUED_REQUEST_REFERENCE;
+
+            if Srb.is_null() || Mdl.is_null() {
+                Status = STOR_STATUS_INVALID_PARAMETER as ULONG;
+            } else {
+                *Mdl = core::ptr::null_mut();
+
+                RequestReference = StorpRequestReference(Srb);
+                if (*RequestReference).Irp.is_null() || (*(*RequestReference).Irp).MdlAddress.is_null() {
+                    Status = STOR_STATUS_INVALID_PARAMETER as ULONG;
+                } else {
+                    *Mdl = (*(*RequestReference).Irp).MdlAddress;
+                    Status = STOR_STATUS_SUCCESS as ULONG;
+                }
+            }
+        }
+
+        ExtFunctionGetDeviceObjects => {
+            /* Where the miniport sits in the device stack */
+            let mut AdapterDeviceObject: *mut PDEVICE_OBJECT =
+                va.arg::<*mut PDEVICE_OBJECT>();
+            let mut PhysicalDeviceObject: *mut PDEVICE_OBJECT =
+                va.arg::<*mut PDEVICE_OBJECT>();
+            let mut LowerDeviceObject: *mut PDEVICE_OBJECT =
+                va.arg::<*mut PDEVICE_OBJECT>();
+
+            DeviceExtension = StorpGetMiniportFdo(HwDeviceExtension);
+
+            if !AdapterDeviceObject.is_null() {
+                *AdapterDeviceObject = (*DeviceExtension).Device;
+            }
+
+            if !PhysicalDeviceObject.is_null() {
+                *PhysicalDeviceObject = (*DeviceExtension).PhysicalDevice;
+            }
+
+            if !LowerDeviceObject.is_null() {
+                *LowerDeviceObject = (*DeviceExtension).LowerDevice;
+            }
+
+            Status = STOR_STATUS_SUCCESS as ULONG;
+        }
+
+        ExtFunctionInitializePerformanceOptimizations => {
+            /* Completions are not spread over processors yet, accept and ignore */
+            Status = STOR_STATUS_SUCCESS as ULONG;
+        }
+
         _ => {
             UNIMPLEMENTED!();
             // __debugbreak();
@@ -954,14 +1094,57 @@ pub unsafe extern "system" fn StorPortGetDeviceBase(
 
 #[no_mangle]
 pub unsafe extern "system" fn StorPortGetLogicalUnit(
-    HwDeviceExtension: PVOID,
-    PathId: UCHAR,
-    TargetId: UCHAR,
-    Lun: UCHAR,
+    mut HwDeviceExtension: PVOID,
+    mut PathId: UCHAR,
+    mut TargetId: UCHAR,
+    mut Lun: UCHAR,
 ) -> PVOID {
-    DPRINT1!("StorPortGetLogicalUnit()\n");
-    UNIMPLEMENTED!();
-    return core::ptr::null_mut();
+    let mut MiniportExtension: PMINIPORT_DEVICE_EXTENSION = core::ptr::null_mut();
+    let mut FdoExtension: PFDO_DEVICE_EXTENSION = core::ptr::null_mut();
+    let mut PdoExtension: PPDO_DEVICE_EXTENSION = core::ptr::null_mut();
+
+    DPRINT!(
+        "StorPortGetLogicalUnit(%p %u %u %u)\n",
+        HwDeviceExtension,
+        PathId,
+        TargetId,
+        Lun
+    );
+
+    if HwDeviceExtension.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    MiniportExtension = CONTAINING_RECORD!(
+        HwDeviceExtension,
+        MINIPORT_DEVICE_EXTENSION,
+        HwDeviceExtension
+    );
+    FdoExtension = (*(*MiniportExtension).Miniport).DeviceExtension as PFDO_DEVICE_EXTENSION;
+
+    /* Miniports call this from HwInterrupt too, where the list lock cannot be taken */
+    if KeGetCurrentIrql() as i32 > (DISPATCH_LEVEL as i32) {
+        PdoExtension = FdoFindLunAboveDispatch(
+            FdoExtension,
+            PathId as ULONG,
+            TargetId as ULONG,
+            Lun as ULONG,
+        );
+    } else {
+        PdoExtension = FdoFindLun(
+            FdoExtension,
+            PathId as ULONG,
+            TargetId as ULONG,
+            Lun as ULONG,
+        );
+    }
+
+    /* A unit nothing ever found has nothing kept about it */
+    if PdoExtension.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    return (*PdoExtension).LunExtension;
 }
 
 #[no_mangle]
@@ -976,54 +1159,42 @@ pub unsafe extern "system" fn StorPortGetPhysicalAddress(
     let mut PhysicalAddress: STOR_PHYSICAL_ADDRESS = core::mem::zeroed();
     let mut Offset: ULONG_PTR;
 
-    DPRINT!(
-        "StorPortGetPhysicalAddress(%p %p %p %p)\n",
-        HwDeviceExtension,
-        Srb,
-        VirtualAddress,
-        Length
-    );
+    DPRINT!("StorPortGetPhysicalAddress(%p %p %p %p)\n",
+            HwDeviceExtension, Srb, VirtualAddress, Length);
 
     /* Get the miniport extension */
-    MiniportExtension = CONTAINING_RECORD!(
-        HwDeviceExtension,
-        MINIPORT_DEVICE_EXTENSION,
-        HwDeviceExtension
-    );
-    DPRINT!(
-        "HwDeviceExtension %p  MiniportExtension %p\n",
-        HwDeviceExtension,
-        MiniportExtension
-    );
+    MiniportExtension = CONTAINING_RECORD!(HwDeviceExtension,
+                                          MINIPORT_DEVICE_EXTENSION,
+                                          HwDeviceExtension);
+    DPRINT!("HwDeviceExtension %p  MiniportExtension %p\n",
+            HwDeviceExtension, MiniportExtension);
 
-    DeviceExtension = (*(*MiniportExtension).Miniport).DeviceExtension as PFDO_DEVICE_EXTENSION;
+    DeviceExtension = (*(*MiniportExtension).Miniport).DeviceExtension;
 
     /* Inside of the uncached extension? */
-    if (VirtualAddress as ULONG_PTR >= (*DeviceExtension).UncachedExtensionVirtualBase as ULONG_PTR)
-        && (VirtualAddress as ULONG_PTR
-            <= ((*DeviceExtension).UncachedExtensionVirtualBase as ULONG_PTR)
-                .wrapping_add((*DeviceExtension).UncachedExtensionSize as ULONG_PTR))
+    if ((VirtualAddress as ULONG_PTR) >= ((*DeviceExtension).UncachedExtensionVirtualBase as ULONG_PTR)) &&
+        ((VirtualAddress as ULONG_PTR) < ((*DeviceExtension).UncachedExtensionVirtualBase as ULONG_PTR)
+            .wrapping_add((*DeviceExtension).UncachedExtensionSize as ULONG_PTR))
     {
         Offset = (VirtualAddress as ULONG_PTR)
             .wrapping_sub((*DeviceExtension).UncachedExtensionVirtualBase as ULONG_PTR);
 
-        PhysicalAddress.QuadPart = ((*DeviceExtension).UncachedExtensionPhysicalBase.QuadPart
-            as ULONG_PTR)
-            .wrapping_add(Offset) as LONGLONG;
-        *Length =
-            ((*DeviceExtension).UncachedExtensionSize as ULONG_PTR).wrapping_sub(Offset) as ULONG;
+        PhysicalAddress.QuadPart = (((*DeviceExtension).UncachedExtensionPhysicalBase.QuadPart as ULONG_PTR)
+            .wrapping_add(Offset)) as LONGLONG;
+        *Length = ((*DeviceExtension).UncachedExtensionSize as ULONG_PTR).wrapping_sub(Offset) as ULONG;
 
         return PhysicalAddress;
     }
 
-    // FIXME
+    PhysicalAddress = MmGetPhysicalAddress(VirtualAddress) as STOR_PHYSICAL_ADDRESS;
+    if PhysicalAddress.QuadPart == 0 {
+        *Length = 0;
+        return PhysicalAddress;
+    }
 
-    PhysicalAddress = MmGetPhysicalAddress(VirtualAddress);
-    *Length = 1;
-    //    UNIMPLEMENTED;
-
-    //    *Length = 0;
-    //    PhysicalAddress.QuadPart = (LONGLONG)0;
+    /* Outside the uncached extension only the rest of this page is known contiguous */
+    *Length = (PAGE_SIZE as ULONG)
+        .wrapping_sub(BYTE_OFFSET!(VirtualAddress) as ULONG);
 
     return PhysicalAddress;
 }
@@ -1034,10 +1205,9 @@ pub unsafe extern "system" fn StorPortGetScatterGatherList(
     Srb: PSCSI_REQUEST_BLOCK,
 ) -> PSTOR_SCATTER_GATHER_LIST {
     UNREFERENCED_PARAMETER!(HwDeviceExtension);
-    let mut RequestReference: PQUEUED_REQUEST_REFERENCE;
+    let RequestReference: PQUEUED_REQUEST_REFERENCE = StorpRequestReference(Srb);
 
     DPRINT!("StorPortGetScatterGatherList(%p %p)\n", HwDeviceExtension, Srb);
-    RequestReference = (*Srb).OriginalRequest as PQUEUED_REQUEST_REFERENCE;
 
     return (*RequestReference).ScatterGatherList;
 }
@@ -1164,28 +1334,19 @@ pub unsafe extern "system" fn StorPortInitialize(
     Argument2: PVOID,
     HwInitializationData: *mut _HW_INITIALIZATION_DATA,
     HwContext: PVOID,
-) -> NTSTATUS {
-    let DriverObject: PDRIVER_OBJECT = Argument1 as PDRIVER_OBJECT;
-    let RegistryPath: PUNICODE_STRING = Argument2 as PUNICODE_STRING;
+) -> ULONG {
+    let mut DriverObject: PDRIVER_OBJECT = Argument1 as PDRIVER_OBJECT;
+    let mut RegistryPath: PUNICODE_STRING = Argument2 as PUNICODE_STRING;
     let mut DriverObjectExtension: PDRIVER_OBJECT_EXTENSION = core::ptr::null_mut();
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
     DPRINT1!(
         "StorPortInitialize(%p %p %p %p)\n",
-        Argument1,
-        Argument2,
-        HwInitializationData,
-        HwContext
+        Argument1, Argument2, HwInitializationData, HwContext
     );
 
-    DPRINT1!(
-        "HwInitializationDataSize: %lu\n",
-        (*HwInitializationData).HwInitializationDataSize
-    );
-    DPRINT1!(
-        "AdapterInterfaceType: %u\n",
-        (*HwInitializationData).AdapterInterfaceType
-    );
+    DPRINT1!("HwInitializationDataSize: %lu\n", (*HwInitializationData).HwInitializationDataSize);
+    DPRINT1!("AdapterInterfaceType: %u\n", (*HwInitializationData).AdapterInterfaceType);
     DPRINT1!("HwInitialize: %p\n", (*HwInitializationData).HwInitialize);
     DPRINT1!("HwStartIo: %p\n", (*HwInitializationData).HwStartIo);
     DPRINT1!("HwInterrupt: %p\n", (*HwInitializationData).HwInterrupt);
@@ -1193,59 +1354,44 @@ pub unsafe extern "system" fn StorPortInitialize(
     DPRINT1!("HwResetBus: %p\n", (*HwInitializationData).HwResetBus);
     DPRINT1!("HwDmaStarted: %p\n", (*HwInitializationData).HwDmaStarted);
     DPRINT1!("HwAdapterState: %p\n", (*HwInitializationData).HwAdapterState);
-    DPRINT1!(
-        "DeviceExtensionSize: %lu\n",
-        (*HwInitializationData).DeviceExtensionSize
-    );
-    DPRINT1!(
-        "SpecificLuExtensionSize: %lu\n",
-        (*HwInitializationData).SpecificLuExtensionSize
-    );
-    DPRINT1!(
-        "SrbExtensionSize: %lu\n",
-        (*HwInitializationData).SrbExtensionSize
-    );
-    DPRINT1!(
-        "NumberOfAccessRanges: %lu\n",
-        (*HwInitializationData).NumberOfAccessRanges
-    );
+    DPRINT1!("DeviceExtensionSize: %lu\n", (*HwInitializationData).DeviceExtensionSize);
+    DPRINT1!("SpecificLuExtensionSize: %lu\n", (*HwInitializationData).SpecificLuExtensionSize);
+    DPRINT1!("SrbExtensionSize: %lu\n", (*HwInitializationData).SrbExtensionSize);
+    DPRINT1!("NumberOfAccessRanges: %lu\n", (*HwInitializationData).NumberOfAccessRanges);
 
     /* Check parameters */
     if DriverObject.is_null() || RegistryPath.is_null() || HwInitializationData.is_null() {
         DPRINT1!("Invalid parameter!\n");
-        return STATUS_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER as ULONG;
     }
 
-    /* Check initialization data */
-    if (*HwInitializationData).HwInitializationDataSize < (core::mem::size_of::<HW_INITIALIZATION_DATA>()) as ULONG
+    /* Check initialization data, any interface revision from the original onwards is fine */
+    if (*HwInitializationData).HwInitializationDataSize < HW_INIT_DATA_SIZE_PHYSICAL as ULONG
         || (*HwInitializationData).HwInitialize.is_none()
         || (*HwInitializationData).HwStartIo.is_none()
-        || (*HwInitializationData).HwFindAdapter.is_none()
+        || (*HwInitializationData).HwFindAdapter.is_null()
         || (*HwInitializationData).HwResetBus.is_none()
     {
         DPRINT1!("Revision mismatch!\n");
-        return STATUS_REVISION_MISMATCH;
+        return STATUS_REVISION_MISMATCH as ULONG;
     }
 
     DriverObjectExtension = IoGetDriverObjectExtension(
         DriverObject,
-        DriverEntry as *const () as PVOID,
+        (DriverEntry as usize) as PVOID,
     ) as PDRIVER_OBJECT_EXTENSION;
     if DriverObjectExtension.is_null() {
         DPRINT1!("No driver object extension!\n");
 
         Status = IoAllocateDriverObjectExtension(
             DriverObject,
-            DriverEntry as *const () as PVOID,
-            (core::mem::size_of::<DRIVER_OBJECT_EXTENSION>()) as ULONG,
+            (DriverEntry as usize) as PVOID,
+            core::mem::size_of::<DRIVER_OBJECT_EXTENSION>() as ULONG,
             core::ptr::addr_of_mut!(DriverObjectExtension) as *mut PVOID,
         );
-        if !NT_SUCCESS!(Status) {
-            DPRINT1!(
-                "IoAllocateDriverObjectExtension() failed (Status 0x%08lx)\n",
-                Status
-            );
-            return Status;
+        if !NT_SUCCESS(Status) {
+            DPRINT1!("IoAllocateDriverObjectExtension() failed (Status 0x%08lx)\n", Status);
+            return Status as ULONG;
         }
 
         DPRINT1!("Driver object extension created!\n");
@@ -1253,35 +1399,46 @@ pub unsafe extern "system" fn StorPortInitialize(
         /* Initialize the driver object extension */
         RtlZeroMemory!(
             DriverObjectExtension as PVOID,
-            (core::mem::size_of::<DRIVER_OBJECT_EXTENSION>()) as usize,
+            core::mem::size_of::<DRIVER_OBJECT_EXTENSION>() as usize,
         );
 
         (*DriverObjectExtension).ExtensionType = EXTENSION_TYPE_DriverExtension;
         (*DriverObjectExtension).DriverObject = DriverObject;
 
-        InitializeListHead(core::ptr::addr_of_mut!(
-            (*DriverObjectExtension).AdapterListHead
-        ));
-        KeInitializeSpinLock(core::ptr::addr_of_mut!(
-            (*DriverObjectExtension).AdapterListLock
-        ));
+        InitializeListHead(core::ptr::addr_of_mut!((*DriverObjectExtension).AdapterListHead));
+        KeInitializeSpinLock(core::ptr::addr_of_mut!((*DriverObjectExtension).AdapterListLock));
 
-        InitializeListHead(core::ptr::addr_of_mut!(
-            (*DriverObjectExtension).InitDataListHead
-        ));
+        InitializeListHead(core::ptr::addr_of_mut!((*DriverObjectExtension).InitDataListHead));
 
         /* Set handlers */
-        (*(*DriverObject).DriverExtension).AddDevice = Some(PortAddDevice);
-//        DriverObject->DriverStartIo = PortStartIo;
+        (*(*DriverObject).DriverExtension).AddDevice =
+            Some(PortAddDevice as unsafe extern "system" fn(PDRIVER_OBJECT, PDEVICE_OBJECT) -> NTSTATUS)
+                as PDRIVER_ADD_DEVICE;
         (*DriverObject).DriverUnload =
-            Some(PortUnload);
-        (*DriverObject).MajorFunction[IRP_MJ_CREATE as usize] = Some(PortDispatchCreate);
-        (*DriverObject).MajorFunction[IRP_MJ_CLOSE as usize] = Some(PortDispatchClose);
-        (*DriverObject).MajorFunction[IRP_MJ_DEVICE_CONTROL as usize] = Some(PortDispatchDeviceControl);
-        (*DriverObject).MajorFunction[IRP_MJ_SCSI as usize] = Some(PortDispatchScsi);
-        (*DriverObject).MajorFunction[IRP_MJ_POWER as usize] = Some(PortDispatchPower);
-        (*DriverObject).MajorFunction[IRP_MJ_SYSTEM_CONTROL as usize] = Some(PortDispatchSystemControl);
-        (*DriverObject).MajorFunction[IRP_MJ_PNP as usize] = Some(PortDispatchPnp);
+            Some(PortUnload as unsafe extern "system" fn(PDRIVER_OBJECT) -> ()) as PDRIVER_UNLOAD;
+        (*DriverObject).MajorFunction[IRP_MJ_CREATE as usize] =
+            Some(PortDispatchCreate as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS)
+                as PDRIVER_DISPATCH;
+        (*DriverObject).MajorFunction[IRP_MJ_CLOSE as usize] =
+            Some(PortDispatchClose as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS)
+                as PDRIVER_DISPATCH;
+        (*DriverObject).MajorFunction[IRP_MJ_DEVICE_CONTROL as usize] = Some(
+            PortDispatchDeviceControl as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS,
+        )
+            as PDRIVER_DISPATCH;
+        (*DriverObject).MajorFunction[IRP_MJ_SCSI as usize] =
+            Some(PortDispatchScsi as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS)
+                as PDRIVER_DISPATCH;
+        (*DriverObject).MajorFunction[IRP_MJ_POWER as usize] =
+            Some(PortDispatchPower as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS)
+                as PDRIVER_DISPATCH;
+        (*DriverObject).MajorFunction[IRP_MJ_SYSTEM_CONTROL as usize] = Some(
+            PortDispatchSystemControl as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS,
+        )
+            as PDRIVER_DISPATCH;
+        (*DriverObject).MajorFunction[IRP_MJ_PNP as usize] =
+            Some(PortDispatchPnp as unsafe extern "system" fn(PDEVICE_OBJECT, PIRP) -> NTSTATUS)
+                as PDRIVER_DISPATCH;
     }
 
     /* Add the initialzation data to the driver extension */
@@ -1289,10 +1446,14 @@ pub unsafe extern "system" fn StorPortInitialize(
         DriverObjectExtension,
         HwInitializationData as PHW_INITIALIZATION_DATA,
     );
+    if !NT_SUCCESS(Status) {
+        DPRINT1!("PortAddDriverInitData() failed (Status 0x%08lx)\n", Status);
+        return Status as ULONG;
+    }
 
     DPRINT1!("StorPortInitialize() done (Status 0x%08lx)\n", Status);
 
-    return Status;
+    return Status as ULONG;
 }
 
 #[no_mangle]
@@ -1376,18 +1537,24 @@ pub unsafe extern "C" fn StorPortNotification_v(
             RequestComplete => {
                 DPRINT!("RequestComplete\n");
                 Srb = ap.arg::<PSCSI_REQUEST_BLOCK>();
+
+                RequestReference = StorpRequestReference(Srb);
+                NT_ASSERT!(!RequestReference.is_null());
+
+                /* Carry the miniport's answer back to the original request */
+                if StorpIsExtendedSrb(Srb as PVOID) != 0 {
+                    StorpCompleteExtendedSrb(
+                        (*RequestReference).Srb,
+                        (*RequestReference).ExtendedRequest,
+                    );
+                }
+
                 DPRINT!(
-                    "Complete Notify - (%d:%d:%d) ReqRef %p Srb %p Irp %p Tag %x\n",
-                    (*Srb).PathId,
-                    (*Srb).TargetId,
-                    (*Srb).Lun,
-                    (*Srb).OriginalRequest,
+                    "Complete Notify - ReqRef %p Srb %p Irp %p\n",
+                    RequestReference,
                     Srb,
-                    ((*Srb).OriginalRequest as PQUEUED_REQUEST_REFERENCE).read().Irp,
-                    (*Srb).QueueTag
+                    (*RequestReference).Irp
                 );
-                NT_ASSERT!(!(*Srb).OriginalRequest.is_null());
-                RequestReference = (*Srb).OriginalRequest as PQUEUED_REQUEST_REFERENCE;
 
                 /* Queue for completion */
                 InterlockedPushEntrySList(
@@ -1402,6 +1569,20 @@ pub unsafe extern "C" fn StorPortNotification_v(
                     core::ptr::null_mut()
                 );
 
+                break 'sw;
+            }
+
+            BusChangeDetected => {
+                DPRINT1!("BusChangeDetected\n");
+
+                /* Have PnP query bus relations again so the scan runs, once below device IRQL */
+                if !FdoExtension_local.is_null() && !(*FdoExtension_local).PhysicalDevice.is_null() {
+                    KeInsertQueueDpc(
+                        core::ptr::addr_of_mut!((*FdoExtension_local).BusChangeDpc),
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                }
                 break 'sw;
             }
 

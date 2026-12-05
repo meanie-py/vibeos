@@ -191,6 +191,29 @@ def test_kernel_module_type_flips_usermode(tmp_path):
     assert "-DNDIS50_MINIPORT" in m.definitions
 
 
+def test_the_host_arm_of_crosscompiling_is_dead(tmp_path):
+    """dbghelp: `if(NOT CMAKE_CROSSCOMPILING)` builds the HOST dbghelphost with
+    -DDBGHELP_STATIC_LIB; the DLL is the `else()`. The host defines leaked into its island."""
+    cmake = (
+        "if(NOT CMAKE_CROSSCOMPILING)\n"
+        "    add_definitions(-DDBGHELP_STATIC_LIB)\n"
+        "    add_library(widgethost host.c)\n"
+        "else()\n"
+        "    add_definitions(-DTARGET_ONLY)\n"
+        "    list(APPEND SOURCE main.c helper.c)\n"
+        "    add_library(widget MODULE ${SOURCE})\n"
+        "    set_module_type(widget win32dll)\n"
+        "endif()\n"
+        "if(CMAKE_CROSSCOMPILING)\n    add_definitions(-DXC)\nelse()\n"
+        "    add_definitions(-DHOST2)\nendif()\n"
+    )
+    root = _basic_module(tmp_path, cmake=cmake)
+    m = parse_cmakelists(_mod(tmp_path) / "CMakeLists.txt", root)
+    assert "-DTARGET_ONLY" in m.definitions and "-DXC" in m.definitions
+    assert "-DDBGHELP_STATIC_LIB" not in m.definitions and "-DHOST2" not in m.definitions
+    assert [p.name for p in m.compiled_tus] == ["main.c", "helper.c"]
+
+
 def test_target_compile_definitions_are_picked_up(tmp_path):
     """`disk` carries its whole Win8 version profile as target_compile_definitions (no -D,
     per target). Missing it derives the wrong version-gated struct layouts."""
@@ -336,6 +359,46 @@ def test_unresolved_include_can_be_demoted_to_a_finding(tmp_path):
     codes = [(f.severity, f.code) for f in dp.findings]
     assert ("error", "UNRESOLVED_INCLUDE") in codes
     assert any("nowhere_at_all.h" in u.name for u in dp.closure.unresolved)
+
+
+def test_vendor_include_roots_from_the_root_cmakelists_are_searched(tmp_path):
+    """`<d3dkmthk.h>` lives in vendor/libdxg/include, a root every TU gets from the root
+    CMakeLists' VENDOR_INCLUDE_ROOTS; without it all of win32k failed the closure."""
+    root = _basic_module(tmp_path)
+    _write(root / "CMakeLists.txt", "set(VENDOR_INCLUDE_ROOTS\n    vendor/libx/include)\n")
+    _write(root / "vendor/libx/include/vend.h", "#define VEND 1\n")
+    _write(_mod(tmp_path) / "helper.c", "#include <vend.h>\nint helper(void){return VEND;}\n")
+    dp = derive(_mod(tmp_path), root)
+    assert "vend.h" not in {u.name for u in dp.closure.unresolved}
+
+
+def test_a_focus_tu_is_not_blocked_by_a_siblings_unresolved_include(tmp_path):
+    """user32's flipped cursoricon.c includes png.h; that says nothing about input.c."""
+    root = _basic_module(tmp_path)
+    _write(
+        _mod(tmp_path) / "helper.c", "#include <nowhere_at_all.h>\nint helper(void){return 0;}\n"
+    )
+    with pytest.raises(ProfileDeriveError):
+        derive(_mod(tmp_path), root)
+    main = (_mod(tmp_path) / "main.c").resolve()
+    dp = derive(_mod(tmp_path), root, focus=main)
+    rel_main = main.relative_to(root.resolve()).as_posix()
+    assert not [f for f in dp.blocking_errors(rel_main) if f.code == "UNRESOLVED_INCLUDE"]
+    assert [f for f in dp.deferred_errors(rel_main) if f.code == "UNRESOLVED_INCLUDE"]
+    helper = (_mod(tmp_path) / "helper.c").resolve()
+    with pytest.raises(ProfileDeriveError):
+        derive(_mod(tmp_path), root, focus=helper)
+
+
+def test_a_kept_on_disk_entry_shared_from_elsewhere_resolves_against_the_repo(tmp_path):
+    """user32 keeps `win32ss/user/rtl/image.c`, repo-relative, beside module-relative ones."""
+    from rustconv.profile_derive import _KEPT_ON_DISK, _kept_on_disk
+
+    root = _basic_module(tmp_path)
+    _write(root / "win32ss/user/rtl/image.c", "int x;\n")
+    text = f"{_KEPT_ON_DISK}\n# main.c — replaced by Rust\n# win32ss/user/rtl/image.c — replaced\n"
+    kept = _kept_on_disk(text, _mod(tmp_path), root)
+    assert kept == ["main.c", str(root / "win32ss/user/rtl/image.c")]
 
 
 def test_unresolved_include_inside_a_conditional_does_not_block(tmp_path):
@@ -1748,6 +1811,30 @@ def test_a_backslash_include_resolves_like_the_compiler_does(tmp_path):
     assert resolve_include(inc, tmp_path / "dib" / "dib_new.c", env) == header.resolve()
 
 
+def test_a_header_reached_only_conditionally_makes_its_includes_conditional(tmp_path):
+    """dbghelp: compat.h (the host build's arm) includes typedefs.h unconditionally, but the
+    DLL reaches compat.h only in the `#else` of `#ifndef DBGHELP_STATIC_LIB`."""
+    from rustconv.profile_derive import IncludeEnv, walk_includes
+
+    (tmp_path / "priv.h").write_text(
+        '#pragma once\n#ifndef DBGHELP_STATIC_LIB\n#include "real.h"\n#else\n'
+        '#include "compat.h"\n#endif\n'
+    )
+    (tmp_path / "real.h").write_text("/* */\n")
+    (tmp_path / "compat.h").write_text("#pragma once\n#include <typedefs.h>\n")
+    tu = tmp_path / "a.c"
+    tu.write_text('#include "priv.h"\n')
+    env = IncludeEnv(repo_root=tmp_path, arch="amd64", module_dir=tmp_path, build_dir=None)
+    (u,) = [u for u in walk_includes([tu], env).unresolved if u.name == "typedefs.h"]
+    assert u.conditional
+    # An unconditional path to the same header later makes its includes hard again.
+    (tmp_path / "b.c").write_text('#include "priv.h"\n#include "compat.h"\n')
+    (u,) = [
+        u for u in walk_includes([tmp_path / "b.c"], env).unresolved if u.name == "typedefs.h"
+    ]
+    assert not u.conditional
+
+
 def test_a_packing_push_in_a_prologue_never_reaches_the_wrapper():
     # partlist.c: its prologue ends in `#include <pshpack1.h>`; the matching poppack comes after
     # two typedefs. Mirrored into setuplib's merged wrapper it packed every later header.
@@ -1993,6 +2080,27 @@ def test_a_cargo_module_flipped_before_cargo_cell_gen_owns_its_commented_list(tm
         mod / "CMakeLists.txt", tmp_path, arch="amd64", target="netcfgx", flipped_sources=True
     )
     assert {"netcfgx.c", "tcpipconf_notify.c"} <= {p.name for p in m.compiled_tus}
+
+
+def test_a_cargo_linked_kernel_driver_owns_its_commented_list(tmp_path):
+    # storport links through `add_cargo_module(... KIND kernelmodedriver)`; re-deriving it for
+    # an upstream re-port refused with "no add_library()/add_executable() found".
+    from rustconv.profile_derive import parse_cmakelists
+
+    mod = tmp_path / "drivers" / "storport"
+    mod.mkdir(parents=True)
+    for name in ("fdo.c", "srbex.c"):
+        (mod / name).write_text("")
+    (mod / "CMakeLists.txt").write_text(
+        "list(APPEND SOURCE\n    #fdo.c\n    #srbex.c\n    )\n"
+        "add_cargo_module(storport storport-cargo storport.sys\n"
+        "    KIND kernelmodedriver\n    BODY_CRATE storport-rust)\n"
+    )
+    m = parse_cmakelists(
+        mod / "CMakeLists.txt", tmp_path, arch="amd64", target="storport", flipped_sources=True
+    )
+    assert {"fdo.c", "srbex.c"} <= {p.name for p in m.compiled_tus}
+    assert m.module_type == "kernelmodedriver" and not m.is_usermode
 
 
 def test_late_includes_are_file_scope_and_live_only():

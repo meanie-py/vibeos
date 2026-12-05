@@ -998,6 +998,17 @@ dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_linuxinput.c # replaced by R
 dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
 dll/directx/wine/dinput/CMakeLists.txt	1	# keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
 dll/directx/wine/dinput/CMakeLists.txt	1	# mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/config.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/config.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/data_formats.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/data_formats/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/device.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/device.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/dinput_main.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/dinput_main.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/effect_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/effect_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linux.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linux/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
 dll/directx/wine/dmime/CMakeLists.txt	1	# performance.c drives its message pump with a CONDITION_VARIABLE.
 dll/directx/wine/dpnet/CMakeLists.txt	1	# dpnet_main.c guards its one-time init with InitOnceExecuteOnce.
 dll/directx/wine/dsound/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/dsound-rust/src/dsound/buffer.rs)
@@ -1250,12 +1261,26 @@ dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/li
 dll/win32/dbghelp/CMakeLists.txt	1	# elf_module.c
 dll/win32/dbghelp/CMakeLists.txt	1	# macho_module.c
 dll/win32/dcomp/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/dcomp-rust/src/dcomp/device.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# api.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/api_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ClassNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ClassNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceView.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceView_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/MainWindow.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/MainWindow_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/Node.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/Node_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceTypeNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceTypeNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/RootNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/RootNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/advprop.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/advprop_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/devprblm.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/devprblm_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwpage.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwpage_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwresource.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwresource_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/misc.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/misc_cpp_h.rs)
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c context.c memory.c names.c query.c record.c rpc.c stubs.c → dnsapi-rust
 dll/win32/dnsapi/CMakeLists.txt	1	# context.c
+dll/win32/dnsapi/CMakeLists.txt	1	# dns-wire-difftest oracle. dnsrslvr_c.c (the single MIDL client stub, R_Resolver*) stays C
 dll/win32/dnsapi/CMakeLists.txt	1	# dnsrslvr_c.c (the MIDL client stub) stays C.
-dll/win32/dnsapi/CMakeLists.txt	1	# etc.; dnsrslvr_c.c (the single MIDL client stub, R_Resolver*) also stays C and provides the
-dll/win32/dnsapi/CMakeLists.txt	1	# libdnsapi_rust.a FIRST so its #[no_mangle] symbols win; adns provides the resolver, dnsrslvr_c.c
+dll/win32/dnsapi/CMakeLists.txt	1	# libdnsapi_rust.a FIRST so its #[no_mangle] symbols win; dnsrslvr_c.c provides the MIDL client
 dll/win32/dnsapi/CMakeLists.txt	1	# memory.c
 dll/win32/dnsapi/CMakeLists.txt	1	# names.c
 dll/win32/dnsapi/CMakeLists.txt	1	# query.c
@@ -1881,16 +1906,19 @@ dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_generic_enumerat
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_v5.cpp -> RecycleBin5.rs + recyclebin_v5_free.rs
 dll/win32/shell32/shellrecyclebin/CMakeLists.txt	1	# recyclebin_v5_enumerator.cpp -> RecycleBin5Enum.rs + RecycleBin5File.rs
 dll/win32/shlwapi/CMakeLists.txt	1	# (our ordinal.c only had a guessed-prototype FIXME stub), and policy.cpp / querysrc.cpp
-dll/win32/shlwapi/CMakeLists.txt	1	# Every translation unit is Rust now (shlwapi-rust, `rustconv port`) except policy.cpp, propbag.cpp, querysrc.cpp, utils.cpp,
 dll/win32/shlwapi/CMakeLists.txt	1	# New upstream TUs taken with this merge: zonechk.c implements ZoneCheckUrlEx* for real
 dll/win32/shlwapi/CMakeLists.txt	1	# appcompat.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/appcompat.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# assoc.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/assoc.rs)
+dll/win32/shlwapi/CMakeLists.txt	1	# autocomp.cpp # replaced by Rust (sdk/lib/rust/shlwapi_autocomp-rust/src/shlwapi_autocomp/autocomp_cpp_h.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# clist.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/clist.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# is NOT taken, so kernelbase.c stays out and the .spec stays ours.
 dll/win32/shlwapi/CMakeLists.txt	1	# istream.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/istream.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# msgbox.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/msgbox.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# ordinal.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/ordinal.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# path.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/path.rs)
+dll/win32/shlwapi/CMakeLists.txt	1	# policy.cpp # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/policy_cpp_h.rs)
+dll/win32/shlwapi/CMakeLists.txt	1	# propbag.cpp # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/propbag_cpp_h.rs)
+dll/win32/shlwapi/CMakeLists.txt	1	# querysrc.cpp # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/querysrc_cpp_h.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# reg.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/reg.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# regstream.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/regstream.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# rosordinal.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/rosordinal.rs)
@@ -1899,6 +1927,7 @@ dll/win32/shlwapi/CMakeLists.txt	1	# stopwatch.c # replaced by Rust (sdk/lib/rus
 dll/win32/shlwapi/CMakeLists.txt	1	# string.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/string.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# thread.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/thread.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# url.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/url.rs)
+dll/win32/shlwapi/CMakeLists.txt	1	# utils.cpp # replaced by Rust (sdk/lib/rust/shlwapi_shims-rust/src/shlwapi_shims/utils_cpp_h.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# wsprintf.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/wsprintf.rs)
 dll/win32/shlwapi/CMakeLists.txt	1	# zonechk.c # replaced by Rust (sdk/lib/rust/shlwapi-rust/src/shlwapi/zonechk.rs)
 dll/win32/sndblst/CMakeLists.txt	1	# sndblst.c # replaced by Rust (sdk/lib/rust/sndblst-rust/src/sndblst/sndblst.rs)
@@ -2350,6 +2379,7 @@ drivers/storage/port/storport/CMakeLists.txt	1	#miniport.c
 drivers/storage/port/storport/CMakeLists.txt	1	#misc.c
 drivers/storage/port/storport/CMakeLists.txt	1	#pdo.c
 drivers/storage/port/storport/CMakeLists.txt	1	#srb.c
+drivers/storage/port/storport/CMakeLists.txt	1	#srbex.c
 drivers/storage/port/storport/CMakeLists.txt	1	#storport.c
 drivers/storage/port/storport/CMakeLists.txt	1	#stubs.c
 drivers/usb/usbaudio/CMakeLists.txt	1	# C bodies replaced by Rust (usbaudio/pool/filter/pin.c) — kept on disk per the never-delete rule.
@@ -2369,6 +2399,10 @@ drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# resource.cpp # replaced by 
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/filter.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# kmixer.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/kmixer.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/pin.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# businterface.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/businterface_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# fdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/fdo_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# hdaudbus.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/hdaudbus_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# pdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/pdo_cpp_h.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# control.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/control.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# deviface.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/deviface.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# entry.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/entry.rs)
@@ -3178,13 +3212,6 @@ vendor/libtiff/CMakeLists.txt	1	#tif_ojpeg.c
 vendor/libtiff/CMakeLists.txt	1	#tif_stream.cxx
 vendor/libtiff/CMakeLists.txt	1	#tif_webp.c
 vendor/libtiff/CMakeLists.txt	1	#tif_zstd.c
-vendor/libtirpc/CMakeLists.txt	1	# src/auth_des.c
-vendor/libtirpc/CMakeLists.txt	1	# src/auth_gss.c
-vendor/libtirpc/CMakeLists.txt	1	# src/authgss_prot.c
-vendor/libtirpc/CMakeLists.txt	1	# src/crypt_client.c
-vendor/libtirpc/CMakeLists.txt	1	# src/des_crypt.c
-vendor/libtirpc/CMakeLists.txt	1	# src/svc_auth_des.c
-vendor/libtirpc/CMakeLists.txt	1	# src/svc_auth_gss.c
 vendor/libxml2/CMakeLists.txt	1	# our include/libxml/xmlversion.h still defines LIBXML_ZLIB_ENABLED, so tree.c
 vendor/libxslt/CMakeLists.txt	1	# Pre-defining HAVE_STAT here makes security.c's `#ifndef HAVE_STAT` guard
 vendor/libxslt/CMakeLists.txt	1	# This tree supplies its own CRT, so security.c's HAVE__STAT->stat()->_stat()

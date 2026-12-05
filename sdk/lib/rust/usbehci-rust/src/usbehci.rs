@@ -2230,14 +2230,25 @@ pub unsafe extern "system" fn EHCI_FlushAsyncCache(EhciExtension: PEHCI_EXTENSIO
     let mut OperationalRegs: PEHCI_HW_REGISTERS;
     let mut Command: EHCI_USB_COMMAND = core::mem::zeroed();
     let mut Status: EHCI_USB_STATUS = core::mem::zeroed();
-    let mut CurrentTime: LARGE_INTEGER = core::mem::zeroed();
-    let mut EndTime: LARGE_INTEGER = core::mem::zeroed();
     let mut Cmd: EHCI_USB_COMMAND = core::mem::zeroed();
 
     DPRINT_EHCI!(
         b"EHCI_FlushAsyncCache: EhciExtension - %p\n\0".as_ptr() as *const i8,
         EhciExtension,
     );
+
+    // Diverges from the C, deliberately. The C bounds these three waits at 100 ms by
+    // KeQuerySystemTime, and checks the bound only in the first (the second and the
+    // doorbell wait compute EndTime and never read it). But usbport calls this from its
+    // DPC, and arm64 retires device DPCs on the IRQ exit with IRQs still masked: on the
+    // processor that takes the clock tick, system time does not move until this returns,
+    // so no time-based bound can expire. A doorbell QEMU's EHCI never acknowledged held
+    // CPU0 here with the guest clock stopped at 801 s, for the rest of a two-hour run
+    // (`20261204-013133-lHgRd0`, hang-cpustate.txt: CPU0 in KeStallExecutionProcessor
+    // under EHCI_FlushAsyncCache under usbport's DPC, DAIF masked). So each wait counts
+    // the microseconds it stalls, which the processor's counter measures with or without
+    // interrupts, and gives up at the C's 100 ms.
+    const FLUSH_WAIT_US: ULONG = 100 * 1000;
 
     OperationalRegs = (*EhciExtension).OperationalRegs;
     Command.AsULONG =
@@ -2250,17 +2261,15 @@ pub unsafe extern "system" fn EHCI_FlushAsyncCache(EhciExtension: PEHCI_EXTENSIO
     }
 
     if Status.AsynchronousStatus() != 0 && Command.AsynchronousEnable() == 0 {
-        KeQuerySystemTime(core::ptr::addr_of_mut!(EndTime));
-        EndTime.QuadPart += (100 * 10000) as i64; //100 ms
+        let mut Waited: ULONG = 0;
 
         loop {
             Status.AsULONG =
                 READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcStatus.AsULONG));
             Command.AsULONG =
                 READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcCommand.AsULONG));
-            KeQuerySystemTime(core::ptr::addr_of_mut!(CurrentTime));
 
-            if CurrentTime.QuadPart > EndTime.QuadPart {
+            if Waited > FLUSH_WAIT_US {
                 (RegPacket.UsbPortBugCheck.expect("non-null function pointer"))(
                     EhciExtension as PVOID,
                 );
@@ -2272,21 +2281,22 @@ pub unsafe extern "system" fn EHCI_FlushAsyncCache(EhciExtension: PEHCI_EXTENSIO
             {
                 break;
             }
+
+            KeStallExecutionProcessor(1);
+            Waited += 1;
         }
 
         return;
     }
 
     if Status.AsynchronousStatus() == 0 && Command.AsynchronousEnable() != 0 {
-        KeQuerySystemTime(core::ptr::addr_of_mut!(EndTime));
-        EndTime.QuadPart += (100 * 10000) as i64; //100 ms
+        let mut Waited: ULONG = 0;
 
         loop {
             Status.AsULONG =
                 READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcStatus.AsULONG));
             Command.AsULONG =
                 READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcCommand.AsULONG));
-            KeQuerySystemTime(core::ptr::addr_of_mut!(CurrentTime));
 
             if !(Status.AsynchronousStatus() == 0
                 && Command.AsULONG != (-1i32) as ULONG
@@ -2294,6 +2304,19 @@ pub unsafe extern "system" fn EHCI_FlushAsyncCache(EhciExtension: PEHCI_EXTENSIO
             {
                 break;
             }
+
+            if Waited > FLUSH_WAIT_US {
+                DbgPrint(
+                    b"[EHCI] FlushAsyncCache: async schedule did not start in 100 ms (cmd %08lx sts %08lx); ringing the doorbell anyway\n\0"
+                        .as_ptr() as PCSTR,
+                    Command.AsULONG,
+                    Status.AsULONG,
+                );
+                break;
+            }
+
+            KeStallExecutionProcessor(1);
+            Waited += 1;
         }
     }
 
@@ -2303,24 +2326,33 @@ pub unsafe extern "system" fn EHCI_FlushAsyncCache(EhciExtension: PEHCI_EXTENSIO
         Command.AsULONG,
     );
 
-    KeQuerySystemTime(core::ptr::addr_of_mut!(EndTime));
-    EndTime.QuadPart += (100 * 10000) as i64; //100 ms
-
     Cmd.AsULONG =
         READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcCommand.AsULONG));
 
     if Cmd.InterruptAdvanceDoorbell() != 0 {
+        let mut Waited: ULONG = 0;
+
         while Cmd.Run() != 0 {
             if Cmd.AsULONG == (-1i32) as ULONG {
                 break;
             }
 
             KeStallExecutionProcessor(1);
+            Waited += 1;
             Command.AsULONG =
                 READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcCommand.AsULONG));
-            KeQuerySystemTime(core::ptr::addr_of_mut!(CurrentTime));
 
             if Command.InterruptAdvanceDoorbell() == 0 {
+                break;
+            }
+
+            if Waited > FLUSH_WAIT_US {
+                DbgPrint(
+                    b"[EHCI] FlushAsyncCache: doorbell not acknowledged in 100 ms (cmd %08lx sts %08lx)\n\0"
+                        .as_ptr() as PCSTR,
+                    Command.AsULONG,
+                    READ_REGISTER_ULONG(core::ptr::addr_of_mut!((*OperationalRegs).HcStatus.AsULONG)),
+                );
                 break;
             }
 

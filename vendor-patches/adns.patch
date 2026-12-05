@@ -7,8 +7,9 @@
 # READ THIS FIRST: the delta is NOT ours. It is overwhelmingly a THIRD-PARTY WINDOWS
 # PORT that arrived already applied — "the ADNS resolver library for Windows, ported by
 # Jarle (jgaa) Aase", per adns_win32/README.TXT, built here with -DADNS_JGAA_WIN32.
-# Exactly ONE file in the whole tree carries a __REACTOS__ marker (src/setup.c), so
-# treating this diff as ReactOS's work would be wrong.
+# Two files in the whole tree carry a __REACTOS__ marker: src/setup.c, and (2026-12-04)
+# adns_win32/adns_unix_calls.c's writev fix, which is outside this patch. So treating this
+# diff as ReactOS's work would be wrong.
 #
 # Version is 1.0 and is certain: every top-level file (COPYING, GPL-vs-LGPL, README,
 # INSTALL, TODO, changelog, configure.in, acconfig.h, aclocal.m4, Makefile.in,

@@ -179,12 +179,28 @@ fn stale(root: &Path, name: &str, arch: &str) -> Result<Vec<PathBuf>> {
     }
     Ok(out)
 }
+/// `x.exe.tmp1a2b3c` / `x.dll.tmpZ9`: a linker's in-flight output.
+fn is_link_temp(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [".exe.tmp", ".dll.tmp", ".sys.tmp"]
+        .iter()
+        .any(|t| lower.contains(t))
+}
 fn walk_sources(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     for e in fs::read_dir(dir).map_err(err)? {
         let e = e.map_err(err)?;
         let p = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
         if name == "__pycache__" {
+            continue;
+        }
+        // An output being linked, not a source. lld writes `<output>.tmp<random>` beside
+        // the output and renames it at the end, so while one arch's build.sh links its exe
+        // the temp is the newest file in the payload dir, and a concurrent build of another
+        // arch that finished a second earlier judged its fresh exe "still stale" against
+        // it: PAYLOAD_BUILD_FAIL on gate 20261204-103122-Cc15Td (i386 and arm64 kmtest
+        // linked 1s apart), with every real source older than the exe.
+        if is_link_temp(&name) {
             continue;
         }
         if e.file_type().map_err(err)?.is_dir() {
@@ -733,7 +749,83 @@ pub fn media_manifest(root: &Path, output: &Path, env: &Value) -> Result<Value> 
             output.display()
         ))
     })?;
-    manifest(root, &selected, &captures[2])
+    let mut out = manifest(root, &selected, &captures[2])?;
+    let build = Path::new(&captures[1]);
+    for name in &selected {
+        let spec = payload_spec::load(root, name)?;
+        if let Some(inf) = spec.get("hive_inf").and_then(Value::as_str) {
+            let map = out.as_object_mut().ok_or_else(|| err("payload manifest is not a mapping"))?;
+            for (dest, src) in payload_hives(build, name, &root.join(inf))? {
+                if map.contains_key(&dest) {
+                    return Err(err(format!("dest collision on {dest:?}: payload {name:?}'s hive_inf")));
+                }
+                map.insert(dest, json!(src));
+            }
+        }
+    }
+    Ok(out)
+}
+/// The livecd hives with a payload's `hive_inf` applied last, so a payload can boot on
+/// different registry settings (an OEM code page, a service start type) without touching
+/// the stock image. It replays the build's OWN mkhive command from build.ninja, with its
+/// own output directory and the payload's INF appended, so the base INF list is never
+/// restated here and the result cannot drift from the stock hives it extends. A payload
+/// file replaces the stock file at the same destination (media_stage's payload_overrides).
+/// Regenerated on every staging: mkhive takes a second, and a cached hive could go stale
+/// against a changed base INF with nothing to notice.
+fn payload_hives(build: &Path, name: &str, inf: &Path) -> Result<Vec<(String, PathBuf)>> {
+    const HIVES: [&str; 5] = ["system", "software", "default", "sam", "security"];
+    if !inf.is_file() {
+        return Err(err(format!("payload {name:?}: hive_inf {} is missing", inf.display())));
+    }
+    let ninja = fs::read_to_string(build.join("build.ninja")).map_err(|e| {
+        err(format!("payload {name:?}: hive_inf needs {}: {e}", build.join("build.ninja").display()))
+    })?;
+    let line = ninja
+        .lines()
+        .find(|l| l.contains("mkhive -h:SYSTEM,SOFTWARE,DEFAULT,SAM,SECURITY "))
+        .ok_or_else(|| err(format!("payload {name:?}: no livecd mkhive command in build.ninja")))?;
+    let cmd = line
+        .rsplit_once("&& ")
+        .map(|x| x.1)
+        .ok_or_else(|| err(format!("payload {name:?}: unexpected mkhive command: {line}")))?;
+    // build.ninja spells every path under the canonical root (the per-build bind mount of
+    // this worktree), which only exists while a build step runs: arm64's ramdisk re-stage
+    // stages media outside it. Point the paths at this worktree; a no-op inside the mount.
+    let worktree = build
+        .parent()
+        .ok_or_else(|| err(format!("payload {name:?}: build dir {} has no parent", build.display())))?;
+    let canon = format!("{}/", crate::artifact_config::CANONICAL_ROOT);
+    let real = format!("{}/", worktree.display());
+    let mut args: Vec<String> =
+        cmd.split_whitespace().map(|a| a.replace(&canon, &real)).collect();
+    let out_dir = build.join("payload-hives").join(name);
+    fs::create_dir_all(&out_dir).map_err(err)?;
+    let d = args
+        .iter_mut()
+        .find(|a| a.starts_with("-d:"))
+        .ok_or_else(|| err(format!("payload {name:?}: mkhive command has no -d: {cmd}")))?;
+    *d = format!("-d:{}", out_dir.display());
+    args.push(inf.display().to_string());
+    let status = std::process::Command::new(&args[0])
+        .args(&args[1..])
+        .current_dir(build)
+        .status()
+        .map_err(|e| err(format!("payload {name:?}: cannot run {}: {e}", args[0])))?;
+    if !status.success() {
+        return Err(err(format!("payload {name:?}: mkhive failed ({status}) applying {}", inf.display())));
+    }
+    HIVES
+        .iter()
+        .map(|h| {
+            let p = out_dir.join(h);
+            if p.is_file() {
+                Ok((format!("reactos/system32/config/{h}"), p))
+            } else {
+                Err(err(format!("payload {name:?}: mkhive wrote no {}", p.display())))
+            }
+        })
+        .collect()
 }
 pub fn dispatch(root: &Path, req: &Value) -> Result<Value> {
     let op = field(req, "op")?
@@ -899,6 +991,23 @@ mod tests {
         // The codegen and build crates do write what a build stages.
         assert!(!unreferenced(tmp.path(), "tools/vibeos-codegen/src/lib.rs").unwrap());
         assert!(!unreferenced(tmp.path(), "tools/vibeos-build/src/lib.rs").unwrap());
+    }
+    #[test]
+    fn another_archs_in_flight_link_is_not_a_source() {
+        let d = std::env::temp_dir().join(format!("payload-lktmp-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for f in ["sweep.c", "kmtest-sweep-i386.exe", "kmtest-sweep-arm64.exe.tmp4f3a9c1"] {
+            std::fs::write(d.join(f), "x").unwrap();
+        }
+        let mut found = Vec::new();
+        walk_sources(&d, &mut found).unwrap();
+        let names: Vec<_> = found
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["sweep.c"]);
+        assert!(is_link_temp("A.DLL.TMP1") && !is_link_temp("template.c"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]
     fn unsupported_arch_rejected() {

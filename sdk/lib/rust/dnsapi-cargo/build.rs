@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:adns", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:user32", "import:ws2_32", "import:iphlpapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
-        "x86_64" => &["body", "engine:c:adns", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:user32", "import:ws2_32", "import:iphlpapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["body", "engine:c:adns", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:user32", "import:ws2_32", "import:iphlpapi", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86" => &["body", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:user32", "import:ws2_32", "import:iphlpapi", "import:bcrypt", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86_64" => &["body", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:user32", "import:ws2_32", "import:iphlpapi", "import:bcrypt", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["body", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:user32", "import:ws2_32", "import:iphlpapi", "import:bcrypt", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
         _ => unreachable!(),
     };
 
@@ -31,15 +31,12 @@ fn main() {
         "vendor/libdxg/include",
         "dll/win32/dnsapi/include",
         "sdk/include/reactos/idl",
-        "vendor/adns/src",
-        "vendor/adns/adns_win32",
         "sdk/lib/pseh/include",
         "sdk/lib/tdilib",
         "vendor/zlib/include",
     ];
     let rc_flags: &[&str] = &[];
     let rc_defines: &[&str] = &[
-        "ADNS_JGAA_WIN32",
         "WINVER=0x502",
         "_CRT_DECLARE_NONSTDC_NAMES=1",
         "_CRT_NONSTDC_NO_DEPRECATE",
@@ -60,6 +57,7 @@ fn main() {
         .import_lib("win32ss/user/user32/user32.spec", "user32.dll", "user32")
         .import_lib("dll/win32/ws2_32/ws2_32.spec", "ws2_32.dll", "ws2_32")
         .import_lib("dll/win32/iphlpapi/iphlpapi.spec", "iphlpapi.dll", "iphlpapi")
+        .import_lib("dll/win32/bcrypt/bcrypt.spec", "bcrypt.dll", "bcrypt")
         .import_lib("dll/win32/msvcrt/msvcrt.spec", "msvcrt.dll", "msvcrt")
         .import_lib("dll/win32/kernel32/kernel32.spec", "kernel32.dll", "kernel32")
         .import_lib("dll/ntdll/def/ntdll.spec", "ntdll.dll", "ntdll")

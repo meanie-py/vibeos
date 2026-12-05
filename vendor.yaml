@@ -630,24 +630,28 @@ trees:
     name: FreeType
     translate: keep
     staleness: >
-      AUDITED 2026-09-20, CORRECTED 2026-12-04: ours is 2.10.4 (2020-10), not the 2.10.0
-      first recorded; current upstream 2.14.3, about five years and a dozen-plus CVEs
-      behind. The bump is planned in docs/engineering/freetype-2.14-plan.md. NOT, however, exposed to the headline one:
-      CVE-2020-15999 (the sbix embedded-PNG heap overflow, fixed in 2.10.4, exploited in the
-      wild as a Chrome 0-day) lives in Load_SBit_Png, and we do not build it.
-      FT_CONFIG_OPTION_USE_PNG is left commented out in include/freetype/config/ftoption.h
-      and our CMakeLists never defines it, so src/sfnt/pngshim.c compiles to `typedef int
-      _pngshim_dummy;` and the ttsbit.c call sites are inside #ifdef
-      FT_CONFIG_OPTION_USE_PNG. Checked in the tree, not inferred from the version.
-      Uncompressed colour bitmaps ARE still supported, so do not read this as 'sbix is off'.
-      The remaining CVEs are in the sfnt/cff/type1 parsers we DO build, so a bump is still
-      wanted — just not an emergency. Unlike libtiff this is on the boot path (desktop font
-      rendering), which makes a bump riskier and, usefully, actually covered by the smoke
-      suite.
+      CURRENT as of 2026-12-04: 2.14.3, upstream's latest release, bumped from 2.10.4
+      (2020-10) per docs/engineering/freetype-2.14-plan.md. That closes the dozen-plus CVEs
+      2.10.4 carried in the sfnt/cff/type1 parsers we build. CVE-2020-15999 (sbix PNG) was
+      never reachable here and still is not: FT_CONFIG_OPTION_USE_PNG stays off, as do
+      FT_CONFIG_OPTION_SVG, HarfBuzz and FT_DEBUG_LOGGING. 2.14's SDF and SVG renderers are
+      kept out of the module list (config/ftmodule.h) and src/sdf, src/svg are not vendored,
+      so the kernel-mode surface did not grow. On the boot path (desktop font rendering), so
+      a bump is graded by smoke plus the fontgrade payload (gdi32/uxtheme apitests and
+      winetests), before and after, on all three arches.
     upstream: https://freetype.org/
     license: GPL-2.0-only  # ELECTED from FreeType's FTL-or-GPL dual grant
     license_file: COPYING  # the repo's own GPL-2.0 text; see review
-    modified: yes  # 15 files vs 2.10.4, ALL __REACTOS__-guarded; see patch
+    license_extra:
+      BSL-1.0: >-
+        include/dlg/{dlg,output}.h and src/dlg/dlg.c (three files, new in the 2.14.3 drop)
+        are nyorain's dlg logging library under the Boost Software License 1.0, which
+        FreeType vendors for FT_DEBUG_LOGGING. 0% ours. No BSL code is in any binary we
+        ship: CMakeLists.txt does not compile src/dlg/dlgwrap.c (the only file that includes
+        dlg.c, and only under FT_DEBUG_LOGGING), and ftdebug.h includes dlg.h only under
+        that same option, which stays off. The files are in the tree, though, and their
+        grant is theirs, not FreeType's.
+    modified: yes  # 15 files vs 2.14.3, ALL __REACTOS__-guarded; see patch
     patch: vendor-patches/freetype.patch
     version:
       file: vendor/freetype/include/freetype/freetype.h
@@ -657,6 +661,20 @@ trees:
         - '#define FREETYPE_PATCH\s+(\d+)'
       join: "."
     review: >
+      BUMPED TO 2.14.3 2026-12-04 (freetype-2.14.3.tar.xz, sha256 in the patch header).
+      Pristine 2.14.3 + vendor-patches/freetype.patch round-trips byte-for-byte over
+      builds/, include/ and src/; FIFTEEN files, every change inside __REACTOS__, and each
+      file with __REACTOS__ undefined is byte-identical to pristine. Every patched file was
+      re-derived for 2.14.3 rather than fuzz-applied, counting each allocating function's
+      exits (the plan has the per-file account). The file set is upstream's, minus the same
+      chaff as before and minus src/sdf, src/svg. Public-header ABI change (bindgen, all
+      three targets): FT_Outline counts and contours go short -> ushort and tags char ->
+      uchar, FT_Span.x short -> ushort, FT_Data.length and the CID byte counts FT_Int ->
+      FT_UInt, PS_FontInfoRec.italic_angle FT_Long -> FT_Fixed; struct sizes unchanged.
+      win32k-sys and ftfd-rust islands regenerated; the consumers' 23 outline-walk reads all
+      widen `as i32`. EVERYTHING BELOW describes 2.10.4 and is kept as history: the
+      aflatin2.c bug it mentions left with the file.
+
       RE-DIFFED 2026-12-04 AGAINST THE TREE'S REAL BASE, pristine 2.10.4
       (freetype-2.10.4.tar.xz, sha256
       86a854d8905b19698bbc8f23b860bc104246ce4854dcea8e3b0fb21284f75784). The 2026-09-20
@@ -932,12 +950,15 @@ trees:
 
   - path: vendor/adns
     name: adns
-    translate: planned
-    staleness: >
-      AUDITED 2026-09-20: ours 1.0, current 1.7.0 — a DNS parser handling untrusted network
-      input, roughly 25 years behind. Bumping is NOT a copy: our tree is GNU adns 1.0 plus a
-      third-party Windows port whose own distribution (adns.jgaa.com) no longer exists, so
-      the port would have to be redone against a modern adns.
+    translate: retired
+    translate_note: >
+      RETIRED 2026-12-04 (user decision, option C): replaced by Rust, not bumped. Every adns
+      with the 2017 parser fixes (1.5.2+) is GPLv3+, and dnsapi linked it statically. dnsapi
+      now resolves through sdk/lib/rust/dns-wire (RFC 1035 parser and stub-resolver policy,
+      no unsafe) and dnsapi-rust's resolver.rs (Winsock, IDs from BCryptGenRandom). Nothing
+      builds this tree any more (sdk/lib/3rdparty no longer adds it). It stays on disk only
+      as dns-wire-difftest's oracle, which compiles src/ for the host and grades the Rust
+      against it. docs/engineering/dns-resolver-plan.md.
     upstream: https://www.chiark.greenend.org.uk/~ian/adns/
     license: GPL-2.0-or-later
     license_file: vendor/adns/COPYING
@@ -963,7 +984,11 @@ trees:
       It is a third-party Windows port that arrived already applied — "the ADNS resolver
       library for Windows, ported by Jarle (jgaa) Aase" per adns_win32/README.TXT, built
       with -DADNS_JGAA_WIN32. Exactly ONE file in the tree carries a __REACTOS__ marker
-      (src/setup.c), so reading this diff as ReactOS's work would be wrong.
+      (src/setup.c), so reading this diff as ReactOS's work would be wrong. A second
+      marker was added 2026-12-04, outside the patch: adns_win32/adns_unix_calls.c's
+      adns_writev never reset its loop index before copying, so every DNS-over-TCP query
+      sent uninitialized stack. Fixed in place while this 1.0 was still live; the tree was
+      retired the same day (see translate_note).
 
       Version 1.0 is certain: all twelve top-level files (COPYING, GPL-vs-LGPL, README,
       INSTALL, TODO, changelog, configure.in, acconfig.h, aclocal.m4, Makefile.in,
@@ -992,7 +1017,7 @@ trees:
       consumer dnsapi.dll both rebuild clean after the removal. The rest of adns_win32
       (adns_unix_calls.c, adns_win32.h) is properly GPL-2.0-or-later, jgaa plus Ian Jackson,
       and adns_unix_calls.c IS compiled.
-    reason: Asynchronous DNS resolver; upstream-tracked.
+    reason: Asynchronous DNS resolver; retired, kept as dns-wire-difftest's oracle.
 
   - path: vendor/libmpg123
     name: libmpg123
@@ -1611,79 +1636,13 @@ trees:
       copies, unmodified.
     reason: XSLT processor; upstream-tracked.
 
-  - path: vendor/libtirpc
-    name: libtirpc
-    translate: planned
-    translate_note: >
-      Bump to upstream's newest release FIRST, then translate that -- not the
-      0.2.1-era drop we carry.
-    staleness: >
-      AUDITED 2026-09-20: ours is 0.2.1 (2011), not the 0.1.11 the registry used to claim —
-      see the review for why the VERSION file lies. Current upstream is 1.3.8, so this is
-      still the largest version gap in the registry by a wide margin, and it is an RPC wire-
-      format parser. The catch: our tree is a Windows/SSPI port with ~3650 lines of delta
-      and no surviving upstream artifact for the port itself, so a bump is a re-port, not a
-      copy.
-    upstream: https://sourceforge.net/projects/libtirpc/
-    license: BSD-3-Clause
-    license_file: vendor/libtirpc/COPYING
-    license_extra:
-      LGPL-2.1-or-later: >
-        THE WINDOWS PORT HALF OF THIS TREE IS COPYLEFT, and the entry said BSD-3-Clause
-        flat until 2026-09-20. Sixteen files carry "Copyright (c) 2012 The Regents of the
-        University of Michigan" and the LGPL-2.1-or-later notice: src/{auth_none,auth_sspi,
-        auth_unix,authsspi_prot,clnt_generic,clnt_vc,rpc_prot,wintirpc,xdr_rec}.c and
-        tirpc/{wintirpc.h,rpc/{auth,auth_gss,auth_sspi,clnt,rpc_msg,types}.h}. They are the
-        ms-nfs41-client Windows/SSPI port this tree's review already describes as having
-        no surviving upstream artifact — so now we know what licence that port is under.
-        This is the most consequential finding the prose scan has made: a weak-copyleft
-        obligation inside a tree recorded as permissive, in files that ARE built. The
-        Sun/upstream libtirpc half remains BSD-3-Clause.
-    modified: yes  # a Windows/SSPI port over 0.2.1; see review
-    patch: vendor-patches/libtirpc.patch
-    version:
-      # LITERAL, not a probe, and deliberately so: the only in-tree version string is
-      # VERSION's PKG_REVISION=11, and upstream 0.2.1 ships that exact same stale file,
-      # so probing it reports 0.1.11 and launders upstream's error. 0.2.1 is established
-      # in the review from the Sun BSD relicense boundary plus whole-tree best fit.
-      literal: 0.2.1  # established 2026-09-20; no probe-able source exists
-    review: >
-      DIFFED AGAINST PRISTINE UPSTREAM 2026-09-20 and THE RECORDED VERSION WAS WRONG. The
-      entry said `modified: yes` with no patch and no review, and probed 0.1.11 out of the
-      VERSION file. It is really 0.2.1.
-
-      The probe is now REMOVED rather than repointed, because there is no honest in-tree
-      source for this version: upstream 0.2.1's own VERSION file ALSO says PKG_REVISION=11 —
-      upstream never bumped it — so ours is byte-identical to theirs and the probe was
-      faithfully laundering upstream's error. Third instance of this shape here, after
-      libjpeg's JPEG_LIB_VERSION 90 and libmpg123's MPG123_API_VERSION 45; an API or
-      packaging number is not a release. (libsamplerate had exactly the same defect until
-      the 0.2.2 bump, also from an upstream-shipped stale config.)
-
-      0.2.1 established two independent ways. First, licence headers: our sources carry the
-      BSD-3-Clause "Copyright (c) 2009, Sun Microsystems, Inc." notice, while 0.1.11 still
-      carries the old restrictive Sun RPC legend ("not authorized to license or distribute
-      it to anyone else"). Sun relicensed after 0.1.11, so this tree cannot be 0.1.11 —
-      which also means the recorded BSD-3-Clause licence was right all along while the
-      version was not. Second, best fit: whole-tree normalized diff is 8106 lines against
-      0.1.11, 3652 against 0.2.1 and 4442 against 0.2.2.
-
-      The delta is a WINDOWS PORT, not ReactOS logic. The added files give it away:
-      src/wintirpc.c, src/winstubs.c, src/auth_sspi.c, src/authsspi_prot.c, tirpc/wintirpc.h
-      and tirpc/rpc/auth_sspi.h — SSPI standing in for GSS-API (src/auth_gss.c and
-      src/authgss_prot.c are commented out of the CMake source list) plus a Win32 syscall
-      shim; src/asprintf.c and src/gettimeofday.c are POSIX fill-ins. 92 files differ, ~3652
-      normalized lines, 17 byte-identical, 10 ours-only. The patch reproduces the tree byte-
-      for-byte from pristine 0.2.1 (109 files compared, 0 mismatches). It cannot separate
-      third-party porting from later local edits: the port has no separately published
-      artifact, the same dead-upstream problem as adns and dxtn.
-
-      MEASUREMENT TRAP worth inheriting: several files here are ISO-8859 rather than UTF-8,
-      and `grep -c` silently produced NO OUTPUT on twelve of them under this shell, so they
-      read as unmeasured rather than as errors. Count with awk and LC_ALL=C. Normalize
-      CRLF/trailing whitespace too, or the totals inflate.
-    reason: Transport-independent RPC; upstream-tracked.
-
+  # RETIRED 2026-12-04: vendor/libtirpc (0.2.1 plus the ms-nfs41-client Windows/SSPI port,
+  # BSD-3-Clause with an LGPL-2.1-or-later half). It was the RPC library of the ms-nfs41-client
+  # stack (base/services/nfsd, dll/np/nfs, drivers/filesystems/nfs), which be5f5abf300 deleted
+  # on 2026-06-20. From then on libtirpc.dll shipped to system32 with nothing to load it. If
+  # NFS ever returns, bring libtirpc back as a FRESH upstream import (1.3.8 or newer) with its
+  # consumer, not as this 0.2.1-era drop. The audit (version established as 0.2.1, ~3650
+  # lines of port delta, the LGPL finding) is in git: `git show d3252a9d4a5:vendor.yaml`.
   - path: vendor/dxtn
     name: dxtn (S3TC)
     translate: planned

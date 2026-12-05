@@ -2,21 +2,21 @@
 //! `run_controller` and `Bindings` do in Python, so a controller-backed command can run
 //! from the native front door without a Python process.
 //!
-//! A callback that still needs Python (payload stamps, the gdb engine) is refused by name rather than approximated: route a command here
+//! A callback that still needs Python (the gdb engine) is refused by name rather than approximated: route a command here
 //! only once every callback its controller makes is listed in [`Bindings::call`].
 use crate::{
     callback::Host,
     cli_run::{Run, Stage},
 };
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
 
 /// The architectures a controller request carries build configs for.
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 
 /// `archcfg.arch_build(arch)` as JSON, the `cfgs` every controller request carries.
-fn arch_build(arch: &str) -> Result<Value> {
+pub(crate) fn arch_build(arch: &str) -> Result<Value> {
     let media = vibeos_build::arm64_media::dir().map_err(Error::new)?;
     Ok(match arch {
         "arm64" => json!({
@@ -171,15 +171,16 @@ impl Host for Bindings<'_> {
                 Ok(created["dir"].clone())
             }
             "host_quiet" => {
-                // What a `farm --polite` worker checks before each boot: a land in flight,
-                // or any boot permit held by someone else.
+                // What a `farm --polite` worker checks before each boot (farm::quiet_reason).
                 let env: Environment = std::env::vars().collect();
-                let dir = crate::cli_front::hostlock_dir(&env);
-                let leases = crate::cli_front::boot_leases(&env)?;
-                Ok(json!({
-                    "land_holder": crate::cli_front::land_holder(&dir),
-                    "foreign_boot_holders": crate::hostlock::foreign_boot_holders(&dir, 0, leases),
-                }))
+                crate::farm::host_quiet_facts(self.repo, &env)
+            }
+            "payload_stamp" => {
+                // Which payloads this tree's build-<arch> media carries (Python's
+                // `payload_compile.read_stamp`, already a native operation).
+                let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
+                let dir = self.repo.join(format!("build-{arch}"));
+                Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
             }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
                 &a["record"]
@@ -194,10 +195,37 @@ impl Host for Bindings<'_> {
                 let _ = cli_artifacts::ledger(Some(self.repo), &env, &row);
                 Ok(Value::Null)
             }
+            // `smoke --attach`: the session that should own a kept-alive failed boot, and the
+            // kernel image its gdb loads (runner.Bindings.debug_owner).
+            "debug_owner" => {
+                let declared = std::env::var("VIBEOS_QEMU_OWNER_PID").unwrap_or_default();
+                let owner = match declared.parse::<i64>() {
+                    Ok(pid) if declared.bytes().all(|b| b.is_ascii_digit()) => pid,
+                    // SAFETY: getppid cannot fail.
+                    _ => crate::debugcmd::session_owner(Path::new("/proc"), unsafe {
+                        libc::getppid()
+                    } as i64),
+                };
+                Ok(json!({"owner_pid": owner, "kernel_image": kernel_image(self.repo, a["arch"].as_str().unwrap_or(""))}))
+            }
             other => Err(Error::new(format!(
                 "native controller callback `{other}` still needs the Python front door"
             ))),
         }
+    }
+}
+
+/// The kernel a gdb session loads for `arch` (gdbengine._kernel_image): the MP image every
+/// media boots by default, else the UP one.
+fn kernel_image(repo: &Path, arch: &str) -> PathBuf {
+    let dir = repo
+        .join(format!("build-{}", crate::smoke_run::base_arch(arch)))
+        .join("ntoskrnl");
+    let mp = dir.join("ntkrnlmp").join("ntkrnlmp.exe");
+    if mp.is_file() {
+        mp
+    } else {
+        dir.join("ntoskrnl.exe")
     }
 }
 
@@ -280,6 +308,18 @@ pub fn run_controller(
     let result = match op.split('_').next().unwrap_or("") {
         "farm" => crate::farm::dispatch(repo, &request, &mut bindings)?,
         "conformance" => crate::conformance_run::dispatch(repo, &request, &mut bindings)?,
+        // smoke and boot run VMs in-process: the same Router the server answers Python with,
+        // over this command's own VM manager, with these Bindings answering its callbacks.
+        "smoke" => {
+            let mut vms = crate::vm::VmManager::default();
+            let mut router = crate::router::Router {
+                root: repo,
+                vms: &mut vms,
+                owner: std::process::id(),
+                callbacks: &mut bindings,
+            };
+            crate::smoke_run::dispatch(repo, &request, &mut router)?
+        }
         other => return Err(Error::new(format!("no native controller family `{other}`"))),
     };
     let code = match &result {
@@ -330,4 +370,50 @@ pub fn run_controller(
     }
     run.finalize(repo)?;
     Ok(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_stamp_reads_the_arch_build_dirs_selection() {
+        let repo = tempfile::tempdir().unwrap();
+        let mut b = Bindings {
+            repo: repo.path(),
+            run: None,
+        };
+        // No build dir yet: no payloads, as Python's read_stamp says.
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!([])
+        );
+        std::fs::create_dir_all(repo.path().join("build-amd64")).unwrap();
+        std::fs::write(
+            repo.path().join("build-amd64/payload-selection.json"),
+            r#"{"payloads":["chrome","kmtest"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!(["chrome", "kmtest"])
+        );
+        assert!(b.call("payload_stamp", json!({})).is_err());
+    }
+}
+
+#[cfg(test)]
+mod debug_owner_tests {
+    use super::kernel_image;
+
+    #[test]
+    fn the_mp_kernel_is_preferred_and_the_variant_suffix_names_the_base_build() {
+        let t = tempfile::tempdir().unwrap();
+        let up = t.path().join("build-amd64/ntoskrnl/ntoskrnl.exe");
+        assert_eq!(kernel_image(t.path(), "amd64-bios"), up, "no MP image: the UP path");
+        let mp = t.path().join("build-amd64/ntoskrnl/ntkrnlmp/ntkrnlmp.exe");
+        std::fs::create_dir_all(mp.parent().unwrap()).unwrap();
+        std::fs::write(&mp, "").unwrap();
+        assert_eq!(kernel_image(t.path(), "amd64-uefi-net"), mp);
+    }
 }

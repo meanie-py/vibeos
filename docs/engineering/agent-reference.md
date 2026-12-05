@@ -571,6 +571,12 @@ pytest tests/qemu/test_smoke.py -v --arch i386 -k "sacred_primitives or no_unexp
 
 **IMPORTANT:** Cargo's incremental cache can mask regressions. Always run WITHOUT `--skip-clean-build` for final verification before committing. The clean build nukes `rust-kernel-target/` to ensure deterministic results.
 
+**Soaks and farms must be bounded and `--polite`** (user rule, 2026-12-04). Any repeated-boot
+run, whether `farm`, `smoke --repeat N` used as a soak, or a payload storm, needs a fixed boot count
+or `--minutes`, and runs with `--polite` so it gives way to gates and lane builds. An unbounded or
+non-polite soak needs the user's explicit OK. A soak starved by `--polite` is reported, not
+re-run without it.
+
 Smoke/CLI harness internals (`vm.py`/`conftest.py`/`serial_client.py`/`qmp_client.py`/`debugcon.py`, boot media, QEMU backends + acceleration (windows-host TCG default / native KVM / WHPX opt-in), resource caps, debugcon boot tracing, test lifecycle): `tests/qemu/cli/README.md`.
 
 ### Guest-side grading: modrun's devices and the guest GL
@@ -589,6 +595,17 @@ there as `d3dwine.dll` -- not a KnownDLL, so the exe's directory wins -- and the
 TRACE to the serial (libwine reads `DEBUGCHANNEL` from the process environment). The `gl` cases
 cost about two minutes per process under TCG, so the payload's `launch_drain_secs` is 3000.
 `MODRUN_SUITES` is read at BUILD time (it writes the case list), not at smoke time.
+
+### Payload registry settings: `hive_inf`
+
+A payload can boot on different registry values without touching the stock image:
+`hive_inf: tools/payloads/<name>/<file>.inf` in its payload.yaml (an `[AddReg]` INF in
+mkhive's format). At media staging, `payload_build.rs` (`payload_hives`) replays the build's
+own livecd `mkhive` command from `build.ninja` into `build-<arch>/payload-hives/<name>/`,
+with the payload INF applied last, and the five hives replace the stock ones in that image
+only. The base INF list is read from the build, never restated, and the hives are rebuilt
+on every staging, so nothing carries into a later non-payload build (unlike a CMake cache
+option). First user: `dbcs932` (ACP/OEMCP 932).
 
 ## Kernel/HAL bindgen staging
 

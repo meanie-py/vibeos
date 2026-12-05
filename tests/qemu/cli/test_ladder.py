@@ -8,6 +8,7 @@ the bug -- one is a regression, the other is a lane that was never staged.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -1301,3 +1302,21 @@ def test_media_missing_runtime_names_the_unbuilt_closure(tmp_path):
     assert x64_guest in ladder.media_optional_staged(repo, "amd64")
     assert ladder.media_missing_runtime(repo, "amd64") == []
     assert ladder.media_missing_runtime(repo, "arm64") == ["sysamd64\\ntdll.dll (build-amd64)"]
+
+
+def test_the_native_ladder_tables_are_the_python_ones():
+    """smoke grades guests from ladder.rs's Config::default (its ladder_constants call
+    carries no config), while gate, build and the Python helpers read ladder.py's tables:
+    two copies, and fex edits them often. Any drift fails here, by table."""
+
+    def canon(value):
+        return json.loads(json.dumps(value))
+
+    native_cfg = ladder.native.call("ladder_constants", {})["config"]
+    python_cfg = canon(ladder._config())
+    assert sorted(native_cfg) == sorted(python_cfg)
+    for key, want in python_cfg.items():
+        got = canon(native_cfg[key])
+        if isinstance(want, list) and isinstance(got, dict):
+            got = [[k, v] for k, v in got.items()]
+        assert got == want, f"ladder table {key!r}: ladder.rs {got!r} != ladder.py {want!r}"

@@ -27,6 +27,7 @@ pub mod storport {
     pub mod stubs;
     pub mod guid;
     pub mod inline_h;
+    pub mod srbex;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

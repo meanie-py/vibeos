@@ -306,6 +306,51 @@ static mut IopPnpEventQueueHead: LIST_ENTRY = LIST_ENTRY {
 };
 static mut IopPnpNotifyEvent: KEVENT = unsafe { core::mem::zeroed() };
 
+// The queue's lock. The C has none, which is safe only on one CPU. Kernel threads insert
+// (the four IopQueue*Event) while umpnpmgr's NtPlugPlayControl removes, and on SMP an
+// InsertHeadList racing RemoveTailList can leave Flink at the new entry but Blink at
+// the head. The next remove then takes the HEAD as an entry and ExFreePool's
+// CONTAINING_RECORD(&IopPnpEventQueueHead), a static. That was the arm64 --smp 2
+// BUGCHECK 0x19 BAD_POOL_HEADER (POOL_HEADER_IS_ZERO, the "pool entry" the page of
+// ntkrnlmp's .data holding this head; batch 214). Every list operation below is under it.
+static mut IopPnpEventQueueLock: KSPIN_LOCK = 0;
+
+unsafe fn pnp_queue_insert(entry: PPNP_EVENT_ENTRY) {
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut IopPnpEventQueueLock, &mut irql);
+    InsertHeadList(&raw mut IopPnpEventQueueHead, core::ptr::addr_of_mut!((*entry).ListEntry));
+    KeReleaseSpinLock(&raw mut IopPnpEventQueueLock, irql);
+}
+
+/// Unlinks the oldest event; also says whether more are queued.
+unsafe fn pnp_queue_remove_oldest() -> (Option<PPNP_EVENT_ENTRY>, bool) {
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut IopPnpEventQueueLock, &mut irql);
+    let head = &raw mut IopPnpEventQueueHead;
+    let taken = if IsListEmpty(head) {
+        None
+    } else {
+        let entry = RemoveTailList(head);
+        Some((entry as usize - core::mem::offset_of!(PNP_EVENT_ENTRY, ListEntry)) as PPNP_EVENT_ENTRY)
+    };
+    let more = !IsListEmpty(head);
+    KeReleaseSpinLock(&raw mut IopPnpEventQueueLock, irql);
+    (taken, more)
+}
+
+/// The oldest event, left queued. Only umpnpmgr's one event thread consumes, so the
+/// entry stays valid after the lock drops until that same thread removes it.
+unsafe fn pnp_queue_oldest() -> Option<PPNP_EVENT_ENTRY> {
+    let mut irql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut IopPnpEventQueueLock, &mut irql);
+    let head = &raw mut IopPnpEventQueueHead;
+    let oldest = (!IsListEmpty(head)).then(|| {
+        ((*head).Blink as usize - core::mem::offset_of!(PNP_EVENT_ENTRY, ListEntry)) as PPNP_EVENT_ENTRY
+    });
+    KeReleaseSpinLock(&raw mut IopPnpEventQueueLock, irql);
+    oldest
+}
+
 // CODE_SEG("INIT")
 #[no_mangle]
 pub unsafe extern "C" fn IopInitPlugPlayEvents() -> NTSTATUS {
@@ -367,10 +412,7 @@ pub unsafe extern "C" fn IopQueueDeviceChangeEvent(
     let sym_link_ptr = core::ptr::addr_of_mut!((*EventEntry).Event.__bindgen_anon_1.DeviceClass.SymbolicLinkName) as *mut u16;
     *sym_link_ptr.add(((*SymbolicLinkName).Length / core::mem::size_of::<u16>() as u16) as usize) = 0;
 
-    InsertHeadList(
-        &raw mut IopPnpEventQueueHead,
-        core::ptr::addr_of_mut!((*EventEntry).ListEntry),
-    );
+    pnp_queue_insert(EventEntry as PPNP_EVENT_ENTRY);
     
     KeSetEvent(core::ptr::addr_of_mut!(IopPnpNotifyEvent) as PVOID, 0i32, 0u8);
 
@@ -414,10 +456,7 @@ pub unsafe extern "C" fn IopQueueDevicePropertyChangeEvent(DeviceId: ntkrnl_sys:
         (*DeviceId).Length as usize,
     );
 
-    InsertHeadList(
-        &raw mut IopPnpEventQueueHead,
-        core::ptr::addr_of_mut!((*EventEntry).ListEntry),
-    );
+    pnp_queue_insert(EventEntry as PPNP_EVENT_ENTRY);
     KeSetEvent(core::ptr::addr_of_mut!(IopPnpNotifyEvent) as PVOID, 0i32, 0u8);
 
     STATUS_SUCCESS
@@ -465,10 +504,7 @@ pub unsafe extern "C" fn IopQueueDeviceInstallEvent(
     let device_id_ptr = core::ptr::addr_of_mut!((*EventEntry).Event.__bindgen_anon_1.InstallDevice.DeviceId) as *mut u16;
     *device_id_ptr.add(((*DeviceId).Length / core::mem::size_of::<u16>() as u16) as usize) = 0;
 
-    InsertHeadList(
-        &raw mut IopPnpEventQueueHead,
-        core::ptr::addr_of_mut!((*EventEntry).ListEntry),
-    );
+    pnp_queue_insert(EventEntry as PPNP_EVENT_ENTRY);
 
     KeSetEvent(core::ptr::addr_of_mut!(IopPnpNotifyEvent) as PVOID, 0i32, 0u8);
 
@@ -513,10 +549,7 @@ pub unsafe extern "C" fn IopQueueTargetDeviceEvent(
         return Status;
     }
 
-    InsertHeadList(
-        &raw mut IopPnpEventQueueHead,
-        core::ptr::addr_of_mut!((*EventEntry).ListEntry),
-    );
+    pnp_queue_insert(EventEntry as PPNP_EVENT_ENTRY);
     
     KeSetEvent(core::ptr::addr_of_mut!(IopPnpNotifyEvent) as PVOID, 0i32, 0u8);
 
@@ -737,13 +770,12 @@ unsafe fn PiControlInitializeDevice(
 unsafe fn IopRemovePlugPlayEvent(
     ResponseData: PPLUGPLAY_CONTROL_USER_RESPONSE_DATA,
 ) -> NTSTATUS {
-    if !IsListEmpty(&raw mut IopPnpEventQueueHead) {
-        let entry = RemoveTailList(&raw mut IopPnpEventQueueHead);
-        let event_entry = (entry as usize - core::mem::offset_of!(PNP_EVENT_ENTRY, ListEntry)) as PPNP_EVENT_ENTRY;
+    let (taken, more) = pnp_queue_remove_oldest();
+    if let Some(event_entry) = taken {
         ExFreePool(event_entry as PVOID);
     }
 
-    if !IsListEmpty(&raw mut IopPnpEventQueueHead) {
+    if more {
         KeSetEvent(core::ptr::addr_of_mut!(IopPnpNotifyEvent) as PVOID, 0i32, 0u8);
     }
 
@@ -1856,19 +1888,32 @@ pub unsafe extern "system" fn NtGetPlugPlayEvent(
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
-    Status = KeWaitForSingleObject(
-        &raw mut IopPnpNotifyEvent as *mut _ as PVOID,
-        _KWAIT_REASON_UserRequest,
-        1i8,
-        0u8,
-        core::ptr::null_mut(),
-    );
-    
-    if Status < 0 || Status == STATUS_USER_APC {
-        return Status;
-    }
+    // The C read the tail blind, so an empty queue handed the caller the HEAD as an
+    // event. A signalled wake with nothing queued waits again: failing would end
+    // umpnpmgr's event loop, which stops at the first error.
+    loop {
+        Status = KeWaitForSingleObject(
+            &raw mut IopPnpNotifyEvent as *mut _ as PVOID,
+            _KWAIT_REASON_UserRequest,
+            1i8,
+            0u8,
+            core::ptr::null_mut(),
+        );
 
-    Entry = (IopPnpEventQueueHead.Blink as usize - core::mem::offset_of!(PNP_EVENT_ENTRY, ListEntry)) as PPNP_EVENT_ENTRY;
+        if Status < 0 || Status == STATUS_USER_APC {
+            return Status;
+        }
+
+        if let Some(oldest) = pnp_queue_oldest() {
+            Entry = oldest;
+            break;
+        }
+        // Only a real signal with nothing queued waits again; an alert or anything else
+        // returns as before, so a stopping service's thread still gets out.
+        if Status != STATUS_SUCCESS {
+            return Status;
+        }
+    }
 
     if BufferSize < (*Entry).Event.TotalSize {
         return STATUS_BUFFER_TOO_SMALL;

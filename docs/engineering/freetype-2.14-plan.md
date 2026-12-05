@@ -116,19 +116,50 @@ it, along with `ft-perfile/` (the 2.10.4 patch split per file) and `ft-tools/`:
 | sfnt/ttcmap.c, builds/windows/ftdebug.c | re-placed by hand (context changed) |
 | config/ftmodule.h | NEW guard: the SDF and SVG renderers are kept out |
 | autofit/{afcjk,aflatin}.c | re-derived; `Exit:` touches only `metrics` |
-| autofit/afmodule.c | re-derived, and **a 2.10.4 port bug fixed**: on a failed malloc it freed both pointers, then freed them again at `Exit:` (a kernel pool double free) |
+| autofit/afmodule.c | re-derived. The 2.10.4 port freed both pointers on a failed malloc and again at `Exit:` (a pool double free). Upstream ReactOS had already fixed that in 2.10.4, arriving with our sync f10c6e53844; the 2.14 port matches it |
 | raster/ftraster.c | re-derived for 2.14's split (the pool moved into `Render_Glyph`). **Fixes a live 2.10.4 leak:** `ft_black_render` mallocs about 16 KB before nine early returns that never free it, two of which are success paths (empty outline, zero-size target). So a monochrome render of an empty glyph leaks pool today. |
 | smooth/ftgrays.c | re-derived; one `Exit:` each for the pool and the worker |
 | autofit/aflatin2.c | gone in 2.14; nothing to carry |
 
-**Owed next, in order:**
-1. Wait for the BEFORE baselines to finish (`~/vibeos-rust-staging/ft-baseline/before/`).
-2. Hotfix the ftraster leak in the 2.10.4 tree as its own commit, so it does not wait
-   for the bump.
-3. Replace `vendor/freetype/{builds,include,src}` with the staging tree. Delete the files
-   2.14 dropped (afangles, afwarp, aflatin2, the old gzip). `CMakeLists.txt` is
-   unchanged: upstream's `BASE_SRCS` minus sdf/svg is exactly today's list.
-4. Then step 4 onward below.
+**Done since:** the ftraster leak is hotfixed on 2.10.4 (0c0c9c13130). The first BEFORE runs
+are in `ft-baseline/before{.try1,.try2,}/`. They are NOT a noise floor: each was a different
+tree, and the five gdi32 subtests that ran first changed the font state (see the wine_vdmx
+entry in the roadmap's Known bugs). The real BEFORE is `ft-baseline/before2/`: one build per
+arch at its `HEAD` file, smoked twice (`run-<arch>-A`, `run-<arch>-B`). A vs B is the noise
+floor; take AFTER the same way and diff with `tools/payloads/fontgrade/summarize.py --diff`.
+
+**The file set (measured against the staging tree):** 2.14.3 drops 15 files we vendor
+(afangles, aflatin2, afwarp, afwrtsys.h, ttsubpix, and gzip's infblock/infcodes/infutil). It
+adds 33 (dlg, the HarfBuzz glue in autofit, ttgpos, ttsvg, the zlib 1.3 gzip files, ...).
+Every file `CMakeLists.txt` names exists in 2.14.3. HarfBuzz and `FT_DEBUG_LOGGING` stay
+off, so the new autofit and dlg files are compiled out.
+
+**The noise floor (before2, 7c5f8889098, measured):** A vs B is identical on i386 and arm64.
+amd64 moves only at gdi32 winetest `font.c:1328`, `:1331` and `:3319` (glyph-origin and ABC
+width checks), by a few occurrences each, so an AFTER change at those three amd64 sites is
+noise unless it exceeds that spread. wine_vdmx reads 0 in all six runs. Totals per run: i386
+fail 6114, amd64 6231-6232, arm64 6143, over 101 subtest rows, 0 timeouts, 0 bugchecks.
+
+**SWAPPED (d82b724a354).** The tree is 2.14.3, the islands are regenerated (cargo check 0
+errors x3 targets, both crates), freetype.patch round-trips against pristine 2.14.3, and
+vendor.yaml is current. The win32k-sys generator needed a fix to run at all (canonical-path
+flags), and the islands' unrelated post-sync drift landed first, separately (780414ff18b), so
+the bump's island diff is FreeType only.
+
+**GRADED (2026-12-04) — no regression on any arch.** AFTER is `ft-baseline/after/` (d82b724a354).
+`ft-baseline/after.STALE-OBJECTS/` is an invalid first attempt: rsync -a kept the staging
+mtimes, so ninja did not recompile FreeType (field manual, "A vendor drop copied with
+`rsync -a`"). The valid run's shipped ftfd.dll carries 2.14.3 code on all three arches (its
+tricky-font table has 2.14's `DFMing`).
+- **Test counts (summarize.py --diff, before2 vs after, A and B):** arm64 identical; i386 run A
+  identical, run B +1 each at `font.c:1328/1331` (also after A vs after B: noise); amd64 moves
+  only at the three noise sites. No new failing site anywhere; 0 timeouts, 0 bugchecks.
+- **Screenshots:** every difference is the taskbar clock, the size grip, or capture timing
+  (i386 before2-A caught the desktop before its icons drew). Glyph regions are pixel-identical.
+- **wine_vdmx:** 0 after as before, so the wrong height is ours, not FreeType's (roadmap
+  Known bugs).
+
+**Owed:** nothing for the bump itself once it lands. The wine_vdmx fill is in Known bugs.
 
 ## Order
 

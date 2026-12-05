@@ -28,8 +28,16 @@
 > 1. **The sandbox renders a page** (2026-12-04): Run S dumps `hello.html` with its script's
 >    output and exits 0 (run 20261204-040529-Vv1CeP). Steps 11-13 are in
 >    [chrome-sandbox-quest.md](../chrome-sandbox-quest.md). Still owed there: the
->    probe's refused `CreateDesktop` in the services' station (step 12, "Open beside it"); the
 >    one-off start-up `CHECK(CreateAlternateDesktop)`; the access check's no-write-up rule.
+>    The probe's refused `CreateDesktop` (step 12, "Open beside it") is FIXED (batch 261, master
+>    `243e58860c2`): ntmarta's `SetEntriesInAcl` dropped the old ACL's ACEs, so Chrome's
+>    deny-RESTRICTED step left its desktop deny-only, and consrv's input thread closed its desktop
+>    while still attached (ERROR_BUSY), so desktops never died. `--tripwire OBDENY=1` explains
+>    any object-open denial. The one-off CHECK is NOT explained by those: Chrome names the desktop
+>    by the browser's PID and only the sandboxed browser makes one per boot, so there was nothing
+>    to collide with. Next: Chrome `--repeat` with `OBDENY=1` armed, so a recurrence prints its
+>    denial. The win32k reference trace that found the consrv leak is parked on
+>    `graviton-diag-deskref` (not for landing).
 >    Next rung: a sandboxed Run S that stays green across repeats (`--repeat`), then a page
 >    over the network. Steps 4-10 landed 2026-11-28/29; labels and unenforced mitigations
 >    are NOT enforced (ACG and strict handle checks are). Temporary diagnostics that found
@@ -37,16 +45,24 @@
 >    The magenta L over "My Computer" on amd64 screenshots (2026-12-04) was not a rendering bug:
 >    the WOW64 ladder's `gui32` rung PatBlt'ed it onto the live desktop and never restored it.
 >    It now restores the pixels it drew over.
-> 2. netstack BUGCHECK 0xA in the TCP receive bridge: FIXED 2026-12-04 by ordering (cancel
->    posted before completion; registry entry). Watch `farm` runs for a recurrence.
+> 2. netstack BUGCHECK 0xA in the TCP receive bridge: FIXED 2026-12-04 by pend tokens (the
+>    earlier ordering fix 74b6c3b25c6 was insufficient; registry entry has the cancelstorm
+>    evidence). The same reproducer then found and fixed two more: the "kernel-APC list in freed
+>    memory" was iomgr's stranded-completion check walking a stale SavedApcState (8229d5b989b),
+>    and an afd double completion at thread exit, 0x44 (c589a3fc64b: an atomic cancel claim in
+>    iomgr; `--tripwire IRPTRACE=1` names both completers of a 0x44). Soaked after
+>    payload-postmark landed: 17/17 clean (`20261204-181616-w9V7Es-farm-all`). Owed elsewhere:
+>    the amd64-bios `--smp 2`
+>    USBSTOR_Cancel 0x19 soak (~40 boots; a hypothesis that the same iomgr claim caused it).
 >    The rtl8139 "Receive failed" flood handed over from shell32 is FIXED (2026-12-04): the
 >    driver resyncs its receive offset after an RCR write, which QEMU's model treats as a
 >    ring reset (roadmap registry, ndisprobe entry).
-> 3. RQ5A (smp-bringup's §9.56 guard): settle false positive vs. real double-link with a
->    pre-`RemoveEntryList` neighbour check at the 9002 site; hand them a tested diff.
-> 4. The generated WOW64 struct marshallers (tools/vibeos-codegen `marshal`) SIGN-extend
->    pointer and ULONG_PTR fields (`WowCbSx`): right for handles, wrong for a
->    large-address-aware guest's buffer at or above 2 GiB.
+> 3. RQ5A SETTLED 2026-12-04: a false positive on stale union links; the guard now tells a stale
+>    ring from a real link by walking to a PRCB ready-list head (registry, idlewatch entry).
+> 4. FIXED 2026-12-04: the generated WOW64 struct marshallers widen by C type
+>    (`widens_signed`): pointers and ULONG_PTR/DWORD_PTR zero-extend (`WowAmZx`/`WowCbZx`),
+>    handles and LONG_PTR/LPARAM still sign-extend. Five fields changed: UNICODE_STRING.Buffer,
+>    itemData x2, HELPINFO.dwContextId, COPYDATASTRUCT dwData/lpData.
 > 5. On watch: the `--no-net` dhcpcsvc deadlock after a Chrome hang did not reproduce after
 >    cpp-cluster's re-port (3/3 clean). If it returns, the "Deadlock: 0x..." line names the
 >    owner; send the run to cpp-cluster. Until settled, boot the Chrome payload with network.

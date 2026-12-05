@@ -87,6 +87,34 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
                 stale.insert(k.clone(), *on == true);
             }
         }
+        // A sticky opt-in an EARLIER build left ON, which this one did not ask for. Kept by
+        // design for a hand build (conformance wants the corpus to stay), but named, because
+        // a build that silently carries one is not the default build: rustconv-speedrun's
+        // --apitests made `check` refuse a later plain build. `--reconcile-sticky` (the
+        // gate's builds) turns them back OFF, so a gate grades exactly what it asked for.
+        let mut carried = Vec::new();
+        for key in strings(&a["unrequested_sticky"]) {
+            let cached = c.fact("cache_value", json!({"key":key}))?;
+            if matches!(cached.as_str(), Some("ON" | "1" | "TRUE")) {
+                if a["reconcile_sticky"] == true {
+                    stale.insert(key, false);
+                } else {
+                    carried.push(key);
+                }
+            }
+        }
+        if !carried.is_empty() {
+            c.stage(
+                "sticky",
+                "warn",
+                format!("carried from an earlier build: {}", carried.join(", ")),
+                0,
+                json!([format!(
+                    "reset: ./vibeos-cli build --arch <arch> --reconcile-sticky (or cmake {} .)",
+                    carried.iter().map(|k| format!("-D{k}=OFF")).collect::<Vec<_>>().join(" ")
+                )]),
+            )?;
+        }
         for key in sticky {
             let cached = c.fact("cache_value", json!({"key":key}))?;
             if !matches!(cached.as_str(), Some("ON" | "1" | "TRUE")) {
@@ -848,8 +876,26 @@ fn dedup(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     Ok(json!({"name":"dedup","status":"ok","detail":"vibeos-dedup.service started"}))
 }
 
+/// Print one `[trim]` line AND record it as the `trim` stage, so the outcome is in
+/// summary.json and the rendered summary, not only on a stdout nobody keeps. Every outcome
+/// says something: a silent trim reads the same as one that never ran, and lifting
+/// VIBEOS_TRIM=0 fleet-wide waited on telling them apart (2026-12-04).
+fn trim_report(
+    c: &mut Context<'_>,
+    status: &str,
+    detail: String,
+    salient: Vec<String>,
+) -> Result<()> {
+    c.host
+        .call("print", json!({"text":format!("[trim] {detail}")}))?;
+    for line in &salient {
+        c.host.call("print", json!({"text":format!("  {line}")}))?;
+    }
+    c.stage("trim", status, detail, 0, json!(salient))
+}
 fn trim(c: &mut Context<'_>) -> Result<Value> {
     if c.env["VIBEOS_TRIM"] == "0" {
+        trim_report(c, "ok", "disabled (VIBEOS_TRIM=0)".into(), vec![])?;
         return Ok(Value::Null);
     }
     // The host kill switch stops every fleet deleter from one stamp outside all worktrees,
@@ -859,10 +905,8 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
         .filter(|d| !d.is_empty())
         .unwrap_or("/tmp/vibeos-qemu-locks/host");
     if Path::new(hostlock).join("maintenance-disabled").exists() {
-        c.host.call(
-            "print",
-            json!({"text":"[trim] skipped: host maintenance-disabled kill switch is present"}),
-        )?;
+        let why = "skipped: host maintenance-disabled kill switch is present";
+        trim_report(c, "ok", why.into(), vec![])?;
         return Ok(Value::Null);
     }
     // A trim that cannot plan or delete never fails the build: everything it would remove
@@ -870,39 +914,47 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
     let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), 24.0) {
         Ok(plan) => plan,
         Err(error) => {
-            c.host.call(
-                "print",
-                json!({"text":format!("[trim] skipped: {}", error.message)}),
-            )?;
+            trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?;
             return Ok(Value::Null);
         }
     };
+    let kept = if plan.kept_units > 0 {
+        format!(
+            "; kept {} superseded unit(s) a live unit still links",
+            plan.kept_units
+        )
+    } else {
+        String::new()
+    };
     if plan.paths.is_empty() {
+        trim_report(c, "ok", format!("nothing idle to remove{kept}"), vec![])?;
         return Ok(Value::Null);
     }
     match crate::trim::apply(c.repo, &plan) {
-        Err(error) => {
-            c.host.call(
-                "print",
-                json!({"text":format!("[trim] skipped: {}", error.message)}),
-            )?;
-        }
+        Err(error) => trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?,
         Ok(crate::trim::Applied {
             freed,
             failures,
             busy,
         }) => {
-            for line in &failures {
-                c.host
-                    .call("print", json!({"text":format!("  FAILED {line}")}))?;
-            }
-            for prof in &busy {
-                c.host.call(
-                    "print",
-                    json!({"text":format!("[trim] left {prof} alone: a cargo build holds it")}),
-                )?;
-            }
-            c.host.call("print",json!({"text":format!("[trim] freed {:.1} G of superseded cargo output ({} units, {} idle ad-hoc dirs)",freed as f64/1024f64.powi(3),plan.superseded_units,plan.adhoc_dirs)}))?;
+            let mut salient: Vec<String> = failures.iter().map(|l| format!("FAILED {l}")).collect();
+            salient.extend(
+                busy.iter()
+                    .map(|prof| format!("left {prof} alone: a cargo build holds it")),
+            );
+            let left = if busy.is_empty() {
+                String::new()
+            } else {
+                format!("; {} busy profile(s) left alone", busy.len())
+            };
+            let detail = format!(
+                "freed {:.1} G of superseded cargo output ({} units planned, {} idle ad-hoc dirs){left}{kept}",
+                freed as f64 / 1024f64.powi(3),
+                plan.superseded_units,
+                plan.adhoc_dirs
+            );
+            let status = if failures.is_empty() { "ok" } else { "warn" };
+            trim_report(c, status, detail, salient)?;
         }
     }
     Ok(Value::Null)
@@ -945,11 +997,19 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         .as_str()
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join(format!("build-{arch}")));
+    let env = a.get("env").cloned().unwrap_or(json!({}));
+    let mut facts = crate::cli_build::NativeFacts {
+        inner: host,
+        repo,
+        build: build.clone(),
+        arch: arch.clone(),
+        env: env.clone(),
+    };
     let mut c = Context {
-        host,
+        host: &mut facts,
         repo,
         build,
-        env: a.get("env").cloned().unwrap_or(json!({})),
+        env,
     };
     let result = match r["op"]
         .as_str()
@@ -978,4 +1038,58 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         op => Err(Error::new(format!("unknown build helper operation {op}"))),
     }?;
     Ok((result, c.env))
+}
+
+#[cfg(test)]
+mod sticky_tests {
+    use super::*;
+    /// A canonical build dir whose cache has APITESTS left ON by an earlier build.
+    struct Fake {
+        calls: Vec<(String, Value)>,
+    }
+    impl Host for Fake {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            self.calls.push((op.into(), a.clone()));
+            Ok(match (op, a["kind"].as_str().unwrap_or("")) {
+                ("build_fact", "canonical") => json!(true),
+                ("build_fact", "cache_value") => {
+                    json!(if a["arguments"]["key"] == "ENABLE_ROSTESTS_APITESTS" { "ON" } else { "OFF" })
+                }
+                ("build_fact", "wrap") => a["arguments"]["cmd"].clone(),
+                ("command", _) => json!({"returncode":0,"stdout":"","stderr":""}),
+                _ => Value::Null,
+            })
+        }
+    }
+    fn run(reconcile: bool) -> Vec<(String, Value)> {
+        let d = std::env::temp_dir().join(format!("sticky-{}-{reconcile}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("build.ninja"), "").unwrap();
+        let mut host = Fake { calls: Vec::new() };
+        let mut c = Context { host: &mut host, repo: Path::new("/r"), build: d.clone(), env: json!({}) };
+        canonize(
+            &mut c,
+            &json!({"flags":{}, "sticky":[], "values":{},
+                    "unrequested_sticky":["ENABLE_ROSTESTS_KMTESTS","ENABLE_ROSTESTS_APITESTS"],
+                    "reconcile_sticky":reconcile}),
+        )
+        .unwrap();
+        fs::remove_dir_all(&d).unwrap();
+        host.calls
+    }
+    #[test]
+    fn a_carried_sticky_opt_in_is_named_and_the_gate_resets_it() {
+        let plain = run(false);
+        let warned = plain.iter().find(|(op, a)| op == "stage" && a["name"] == "sticky");
+        let warned = warned.expect("a plain build names the carried opt-in");
+        assert_eq!(warned.1["status"], "warn");
+        assert!(warned.1["detail"].as_str().unwrap().contains("ENABLE_ROSTESTS_APITESTS"));
+        assert!(!warned.1["detail"].as_str().unwrap().contains("KMTESTS"), "OFF is not carried");
+        assert!(!plain.iter().any(|(op, _)| op == "command"), "a plain build keeps it");
+
+        let gate = run(true);
+        let cmd = gate.iter().find(|(op, _)| op == "command").expect("reconfigure");
+        assert!(cmd.1["argv"].to_string().contains("-DENABLE_ROSTESTS_APITESTS=OFF"), "{}", cmd.1);
+        assert!(!gate.iter().any(|(op, a)| op == "stage" && a["name"] == "sticky"));
+    }
 }

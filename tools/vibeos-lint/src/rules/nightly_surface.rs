@@ -1,6 +1,10 @@
 //! Pinned-stable source ratchet.
 use crate::{Corpus, Rule, SourceSet};
 pub struct NightlySurface;
+/// A nightly feature gate. Shared with `diff_check`, the integrator's pre-merge scan.
+pub const FEATURE: &str = r"^\s*#!\[feature\(";
+/// The env var that unlocks nightly on stable rustc. Shared with `diff_check`.
+pub const BOOTSTRAP: &str = "RUSTC_BOOTSTRAP";
 static INPUTS: &[SourceSet] = &[
     SourceSet::tree("nightly_rust", &["sdk/lib/rust"], &["rs"], &[])
         .with_pruning(&["target", ".git", ".build-tools", "build-*"])
@@ -20,8 +24,8 @@ impl Rule for NightlySurface {
         INPUTS
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
-        let feature = crate::regexes::cached(r"^\s*#!\[feature\(").unwrap();
-        let boot = crate::regexes::cached("RUSTC_BOOTSTRAP").unwrap();
+        let feature = crate::regexes::cached(FEATURE).unwrap();
+        let boot = crate::regexes::cached(BOOTSTRAP).unwrap();
         let mut out = Vec::new();
         for f in c.sources("nightly_rust").filter(|f| {
             f.path.extension().is_some_and(|e| e == "rs") && f.path.starts_with("sdk/lib/rust")

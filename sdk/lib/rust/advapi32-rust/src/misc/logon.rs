@@ -8,6 +8,12 @@ const Network: SECURITY_LOGON_TYPE = advapi32_sys::_SECURITY_LOGON_TYPE_Network;
 const Batch: SECURITY_LOGON_TYPE = advapi32_sys::_SECURITY_LOGON_TYPE_Batch;
 const Service: SECURITY_LOGON_TYPE = advapi32_sys::_SECURITY_LOGON_TYPE_Service;
 // MSV1_0_LOGON_SUBMIT_TYPE (ntsecapi.h).
+const MsV1_0NetworkLogon: advapi32_sys::MSV1_0_LOGON_SUBMIT_TYPE =
+    advapi32_sys::_MSV1_0_LOGON_SUBMIT_TYPE_MsV1_0NetworkLogon;
+// ntsecapi.h; not in the advapi32 island
+const MSV1_0_CLEARTEXT_PASSWORD_ALLOWED: ULONG = 2;
+const MSV1_0_ALLOW_SERVER_TRUST_ACCOUNT: ULONG = 32;
+const MSV1_0_ALLOW_WORKSTATION_TRUST_ACCOUNT: ULONG = 2048;
 const MsV1_0InteractiveLogon: advapi32_sys::MSV1_0_LOGON_SUBMIT_TYPE =
     advapi32_sys::_MSV1_0_LOGON_SUBMIT_TYPE_MsV1_0InteractiveLogon;
 
@@ -831,6 +837,8 @@ pub unsafe extern "system" fn LogonUserExW(
     let mut UserName: _UNICODE_STRING = core::mem::zeroed();
     let mut Password: _UNICODE_STRING = core::mem::zeroed();
     let mut AuthInfo: *mut MSV1_0_INTERACTIVE_LOGON = core::ptr::null_mut();
+    // the submit buffer actually sent: AuthInfo, or the network logon's LM20 buffer
+    let mut AuthBuffer: PVOID = core::ptr::null_mut();
     let mut AuthInfoLength: ULONG;
     let mut Ptr: ULONG_PTR;
     let mut TokenSrc: TOKEN_SOURCE = core::mem::zeroed();
@@ -897,60 +905,144 @@ pub unsafe extern "system" fn LogonUserExW(
         RtlInitUnicodeString(&mut UserName, lpszUsername);
         RtlInitUnicodeString(&mut Password, lpszPassword);
 
-        AuthInfoLength = core::mem::size_of::<MSV1_0_INTERACTIVE_LOGON>() as ULONG
-            + DomainName.MaximumLength as ULONG
-            + UserName.MaximumLength as ULONG
-            + Password.MaximumLength as ULONG;
+        if dwLogonType == LOGON32_LOGON_NETWORK {
+            let mut ComputerName: [WCHAR; (MAX_COMPUTERNAME_LENGTH + 1) as usize] =
+                [0; (MAX_COMPUTERNAME_LENGTH + 1) as usize];
+            let mut ComputerNameLength: DWORD = MAX_COMPUTERNAME_LENGTH + 1;
+            if GetComputerNameW(ComputerName.as_mut_ptr(), &mut ComputerNameLength) == 0 {
+                Status = STATUS_INVALID_PARAMETER;
+                break 'done;
+            }
 
-        AuthInfo = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, AuthInfoLength as SIZE_T)
-            as *mut MSV1_0_INTERACTIVE_LOGON;
-        if AuthInfo == core::ptr::null_mut() {
-            Status = STATUS_INSUFFICIENT_RESOURCES;
-            break 'done;
-        }
+            AuthInfoLength = core::mem::size_of::<advapi32_sys::MSV1_0_LM20_LOGON>() as ULONG
+                + DomainName.MaximumLength as ULONG
+                + UserName.MaximumLength as ULONG
+                + (ComputerNameLength + 1) * core::mem::size_of::<WCHAR>() as ULONG
+                + Password.MaximumLength as ULONG;
 
-        (*AuthInfo).MessageType = MsV1_0InteractiveLogon;
+            let NetAuthInfo = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, AuthInfoLength as SIZE_T)
+                as *mut advapi32_sys::MSV1_0_LM20_LOGON;
+            if NetAuthInfo.is_null() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
+            AuthBuffer = NetAuthInfo as PVOID;
 
-        Ptr = AuthInfo as ULONG_PTR + core::mem::size_of::<MSV1_0_INTERACTIVE_LOGON>() as ULONG_PTR;
+            (*NetAuthInfo).MessageType = MsV1_0NetworkLogon;
 
-        (*AuthInfo).LogonDomainName.Length = DomainName.Length;
-        (*AuthInfo).LogonDomainName.MaximumLength = DomainName.MaximumLength;
-        (*AuthInfo).LogonDomainName.Buffer = if DomainName.Buffer == core::ptr::null_mut() {
-            core::ptr::null_mut()
+            let mut Ptr = NetAuthInfo as ULONG_PTR + core::mem::size_of::<advapi32_sys::MSV1_0_LM20_LOGON>() as ULONG_PTR;
+
+            (*NetAuthInfo).LogonDomainName.Length = DomainName.Length;
+            (*NetAuthInfo).LogonDomainName.MaximumLength = DomainName.MaximumLength;
+            (*NetAuthInfo).LogonDomainName.Buffer =
+                if DomainName.Buffer.is_null() { core::ptr::null_mut() } else { Ptr as PWCHAR };
+            if DomainName.MaximumLength > 0 {
+                RtlCopyMemory(
+                    (*NetAuthInfo).LogonDomainName.Buffer as PVOID,
+                    DomainName.Buffer as PVOID,
+                    DomainName.MaximumLength as usize,
+                );
+                Ptr += DomainName.MaximumLength as ULONG_PTR;
+            }
+
+            (*NetAuthInfo).UserName.Length = UserName.Length;
+            (*NetAuthInfo).UserName.MaximumLength = UserName.MaximumLength;
+            (*NetAuthInfo).UserName.Buffer = Ptr as PWCHAR;
+            if UserName.MaximumLength > 0 {
+                RtlCopyMemory(
+                    (*NetAuthInfo).UserName.Buffer as PVOID,
+                    UserName.Buffer as PVOID,
+                    UserName.MaximumLength as usize,
+                );
+            }
+            Ptr += UserName.MaximumLength as ULONG_PTR;
+
+            (*NetAuthInfo).Workstation.Length = (ComputerNameLength * core::mem::size_of::<WCHAR>() as DWORD) as USHORT;
+            (*NetAuthInfo).Workstation.MaximumLength =
+                ((ComputerNameLength + 1) * core::mem::size_of::<WCHAR>() as DWORD) as USHORT;
+            (*NetAuthInfo).Workstation.Buffer = Ptr as PWCHAR;
+            if ComputerNameLength > 0 {
+                RtlCopyMemory(
+                    (*NetAuthInfo).Workstation.Buffer as PVOID,
+                    ComputerName.as_ptr() as PVOID,
+                    (ComputerNameLength as usize + 1) * core::mem::size_of::<WCHAR>(),
+                );
+            }
+            Ptr += (ComputerNameLength as ULONG_PTR + 1) * core::mem::size_of::<WCHAR>() as ULONG_PTR;
+
+            // The cleartext password rides in the case-sensitive response (UTF-16), which
+            // MSV1_0_CLEARTEXT_PASSWORD_ALLOWED tells msv1_0 to read as such.
+            (*NetAuthInfo).CaseSensitiveChallengeResponse.Length = Password.Length;
+            (*NetAuthInfo).CaseSensitiveChallengeResponse.MaximumLength = Password.MaximumLength;
+            (*NetAuthInfo).CaseSensitiveChallengeResponse.Buffer = Ptr as PCHAR;
+            if Password.MaximumLength > 0 {
+                RtlCopyMemory(
+                    (*NetAuthInfo).CaseSensitiveChallengeResponse.Buffer as PVOID,
+                    Password.Buffer as PVOID,
+                    Password.MaximumLength as usize,
+                );
+            }
+
+            (*NetAuthInfo).ParameterControl = MSV1_0_CLEARTEXT_PASSWORD_ALLOWED
+                | MSV1_0_ALLOW_SERVER_TRUST_ACCOUNT
+                | MSV1_0_ALLOW_WORKSTATION_TRUST_ACCOUNT;
         } else {
-            Ptr as PWCHAR
-        };
-        if DomainName.MaximumLength > 0 {
-            RtlCopyMemory(
-                (*AuthInfo).LogonDomainName.Buffer as PVOID,
-                DomainName.Buffer as PVOID,
-                DomainName.MaximumLength as usize,
-            );
-            Ptr += DomainName.MaximumLength as ULONG_PTR;
-        }
+            AuthInfoLength = core::mem::size_of::<MSV1_0_INTERACTIVE_LOGON>() as ULONG
+                + DomainName.MaximumLength as ULONG
+                + UserName.MaximumLength as ULONG
+                + Password.MaximumLength as ULONG;
 
-        (*AuthInfo).UserName.Length = UserName.Length;
-        (*AuthInfo).UserName.MaximumLength = UserName.MaximumLength;
-        (*AuthInfo).UserName.Buffer = Ptr as PWCHAR;
-        if UserName.MaximumLength > 0 {
-            RtlCopyMemory(
-                (*AuthInfo).UserName.Buffer as PVOID,
-                UserName.Buffer as PVOID,
-                UserName.MaximumLength as usize,
-            );
-        }
+            AuthInfo = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, AuthInfoLength as SIZE_T)
+                as *mut MSV1_0_INTERACTIVE_LOGON;
+            if AuthInfo == core::ptr::null_mut() {
+                Status = STATUS_INSUFFICIENT_RESOURCES;
+                break 'done;
+            }
 
-        Ptr += UserName.MaximumLength as ULONG_PTR;
+            (*AuthInfo).MessageType = MsV1_0InteractiveLogon;
 
-        (*AuthInfo).Password.Length = Password.Length;
-        (*AuthInfo).Password.MaximumLength = Password.MaximumLength;
-        (*AuthInfo).Password.Buffer = Ptr as PWCHAR;
-        if Password.MaximumLength > 0 {
-            RtlCopyMemory(
-                (*AuthInfo).Password.Buffer as PVOID,
-                Password.Buffer as PVOID,
-                Password.MaximumLength as usize,
-            );
+            Ptr = AuthInfo as ULONG_PTR + core::mem::size_of::<MSV1_0_INTERACTIVE_LOGON>() as ULONG_PTR;
+
+            (*AuthInfo).LogonDomainName.Length = DomainName.Length;
+            (*AuthInfo).LogonDomainName.MaximumLength = DomainName.MaximumLength;
+            (*AuthInfo).LogonDomainName.Buffer = if DomainName.Buffer == core::ptr::null_mut() {
+                core::ptr::null_mut()
+            } else {
+                Ptr as PWCHAR
+            };
+            if DomainName.MaximumLength > 0 {
+                RtlCopyMemory(
+                    (*AuthInfo).LogonDomainName.Buffer as PVOID,
+                    DomainName.Buffer as PVOID,
+                    DomainName.MaximumLength as usize,
+                );
+                Ptr += DomainName.MaximumLength as ULONG_PTR;
+            }
+
+            (*AuthInfo).UserName.Length = UserName.Length;
+            (*AuthInfo).UserName.MaximumLength = UserName.MaximumLength;
+            (*AuthInfo).UserName.Buffer = Ptr as PWCHAR;
+            if UserName.MaximumLength > 0 {
+                RtlCopyMemory(
+                    (*AuthInfo).UserName.Buffer as PVOID,
+                    UserName.Buffer as PVOID,
+                    UserName.MaximumLength as usize,
+                );
+            }
+
+            Ptr += UserName.MaximumLength as ULONG_PTR;
+
+            (*AuthInfo).Password.Length = Password.Length;
+            (*AuthInfo).Password.MaximumLength = Password.MaximumLength;
+            (*AuthInfo).Password.Buffer = Ptr as PWCHAR;
+            if Password.MaximumLength > 0 {
+                RtlCopyMemory(
+                    (*AuthInfo).Password.Buffer as PVOID,
+                    Password.Buffer as PVOID,
+                    Password.MaximumLength as usize,
+                );
+            }
+            AuthBuffer = AuthInfo as PVOID;
         }
 
         AllocateLocallyUniqueId(&mut LogonId);
@@ -1024,7 +1116,7 @@ pub unsafe extern "system" fn LogonUserExW(
             &mut OriginName,
             LogonType,
             AuthenticationPackage,
-            AuthInfo as PVOID,
+            AuthBuffer,
             AuthInfoLength,
             TokenGrps,
             &mut TokenSrc,
@@ -1068,7 +1160,9 @@ pub unsafe extern "system" fn LogonUserExW(
         RtlFreeSid(LogonSid);
     }
 
-    if AuthInfo != core::ptr::null_mut() {
+    if !AuthBuffer.is_null() {
+        RtlFreeHeap(RtlGetProcessHeap(), 0, AuthBuffer);
+    } else if !AuthInfo.is_null() {
         RtlFreeHeap(RtlGetProcessHeap(), 0, AuthInfo as PVOID);
     }
 

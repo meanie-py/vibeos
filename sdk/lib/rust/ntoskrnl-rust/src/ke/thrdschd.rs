@@ -577,9 +577,32 @@ unsafe fn KiDeferredReadyThreadImpl(Thread: PKTHREAD) {
             && f != entry
             && (*f).Blink == entry
             && (*b).Flink == entry;
-        if still_linked {
+        // Neighbours pointing back is necessary for a double-link but not sufficient: a thread
+        // that left a ready list by RemoveEntryList keeps its old links, and a requeue (stamp
+        // 9002) then writes the deferred SLIST's Next into Flink (SwapListEntry shares the
+        // union). Two threads requeued back to back from adjacent slots leave a stale ring that
+        // passes the check while on no list at all. Only a ring through a PRCB's
+        // DispatcherReadyListHead is a real link, so that is what decides.
+        let link = if still_linked { rq_ready_list_of(entry) } else { RqLink::Stale };
+        if still_linked && matches!(link, RqLink::Stale) {
             crate::dbg_print!(
-                b"[RQ5A] drain-insert of ALREADY-LINKED thr=%p state=%u reason=%u wstat=%p pri=%u F=%p B=%p deferred_by=%u\n\0",
+                b"[RQ5A] stale links (no ready-list head on the ring), not linked: thr=%p pri=%u F=%p B=%p deferred_by=%u\n\0",
+                Thread,
+                OldPriority as u32,
+                f,
+                b,
+                ntkrnl_sys::inline::ke::rq_inflight_waker(Thread),
+            );
+        }
+        let linked = match link {
+            RqLink::Linked(cpu, pri) => Some((cpu, pri)),
+            // 0xFFFFFFFF in both: the walk hit its cap without deciding.
+            RqLink::Undetermined => Some((u32::MAX, u32::MAX)),
+            RqLink::Stale => None,
+        };
+        if let Some((cpu, pri)) = linked {
+            crate::dbg_print!(
+                b"[RQ5A] drain-insert of ALREADY-LINKED thr=%p state=%u reason=%u wstat=%p pri=%u F=%p B=%p deferred_by=%u on cpu %u list %u (0xffffffff: walk cap hit, undetermined)\n\0",
                 Thread,
                 *kt_State(Thread) as u32,
                 (*Thread).WaitReason as u32,
@@ -588,6 +611,8 @@ unsafe fn KiDeferredReadyThreadImpl(Thread: PKTHREAD) {
                 f,
                 b,
                 ntkrnl_sys::inline::ke::rq_inflight_waker(Thread),
+                cpu,
+                pri,
             );
             if ntkrnl_sys::inline::ke::RQ_ORACLE_ARMED {
             ntkrnl_sys::ddk::KeBugCheckEx(
@@ -878,6 +903,47 @@ pub unsafe extern "C" fn KiSetPriorityThread(
 ) {
     let Thread = opaque_ptr(Thread);
     KiSetPriorityThreadImpl(Thread, Priority)
+}
+
+/// The §9.56 RQ5A guard's tiebreak: where does `entry`'s Flink chain lead?
+#[cfg(feature = "smp")]
+enum RqLink {
+    /// Through this processor's DispatcherReadyListHead[pri]: a real link.
+    Linked(u32, u32),
+    /// The chain went null, left aligned memory, or closed back on `entry` without passing a
+    /// ready-list head: leftover links of a thread that is on no ready list.
+    Stale,
+    /// Still walking after 64 hops. Treated as Linked: a ready list deeper than the cap must not
+    /// read as "stale", or the guard would go quiet on exactly the case it exists for.
+    Undetermined,
+}
+
+/// Follow `entry`'s Flink chain (at most 64 hops) looking for any PRCB's DispatcherReadyListHead.
+/// Reads only, and only on the guard's rare hit.
+#[cfg(feature = "smp")]
+unsafe fn rq_ready_list_of(entry: PLIST_ENTRY) -> RqLink {
+    let ncpu = (super::processor::KeNumberProcessors as usize).min((*core::ptr::addr_of!(KiProcessorBlock)).len());
+    let mut cur = (*entry).Flink;
+    for _ in 0..64 {
+        if cur.is_null() || cur == entry || (cur as usize) % core::mem::align_of::<LIST_ENTRY>() != 0 {
+            return RqLink::Stale;
+        }
+        for cpu in 0..ncpu {
+            let prcb = *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(cpu);
+            if prcb.is_null() {
+                continue;
+            }
+            let heads = core::ptr::addr_of_mut!((*prcb).DispatcherReadyListHead) as *mut LIST_ENTRY;
+            let first = heads as usize;
+            let end = first + 32 * core::mem::size_of::<LIST_ENTRY>();
+            let at = cur as usize;
+            if at >= first && at < end {
+                return RqLink::Linked(cpu as u32, ((at - first) / core::mem::size_of::<LIST_ENTRY>()) as u32);
+            }
+        }
+        cur = (*cur).Flink;
+    }
+    RqLink::Undetermined
 }
 
 unsafe fn KiSetPriorityThreadImpl(

@@ -31,5 +31,5 @@ binaries:
 
 test:
   launch_marker: "[APITEST-SWEEP] done"
-  launch_drain_secs: 3600
+  launch_drain_secs: 7200  # three subtests may take up to 900s each (suites.txt)
   launch_idle_secs: 600
