@@ -1,0 +1,56 @@
+//! `tools/codegen module-facts <target> [--dir D] [--output-crate C] [--tus a.c,b.c] [--root R]`:
+//! a module's flip state and crates as JSON (`vibeos_codegen::module_facts`). Exit 0 when
+//! every fact is settled, 2 when any is `{"unknown": ...}`, so a caller can't read a
+//! refusal as an answer.
+use std::path::PathBuf;
+use vibeos_codegen::module_facts;
+pub const NAMES: &[&str] = &["module-facts"];
+
+fn unsettled(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Object(m) => m.contains_key("unknown") || m.values().any(unsettled),
+        serde_json::Value::Array(a) => a.iter().any(unsettled),
+        _ => false,
+    }
+}
+
+pub fn run(raw: Vec<String>) -> Result<u8, String> {
+    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (mut target, mut output, mut tus, mut dir) = (None, None, Vec::new(), None);
+    let mut args = raw.into_iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "module-facts" => {}
+            "--root" => root = args.next().ok_or("--root requires a directory")?.into(),
+            "--dir" => {
+                dir = Some(
+                    args.next()
+                        .ok_or("--dir requires a repo-relative directory")?,
+                )
+            }
+            "--output-crate" => {
+                output = Some(args.next().ok_or("--output-crate requires a crate")?)
+            }
+            "--tus" => tus.extend(
+                args.next()
+                    .ok_or("--tus requires a comma-separated list")?
+                    .split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned),
+            ),
+            s if !s.starts_with('-') && target.is_none() => target = Some(arg),
+            _ => return Err(format!("unexpected module-facts argument: {arg}")),
+        }
+    }
+    let target = target
+        .ok_or("usage: module-facts <cmake target> [--dir D] [--output-crate C] [--tus a.c,b.c]")?;
+    let root = root
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", root.display()))?;
+    let facts = module_facts::facts(&root, &target, dir.as_deref(), output.as_deref(), &tus);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&facts).map_err(|e| e.to_string())?
+    );
+    Ok(if unsettled(&facts) { 2 } else { 0 })
+}
