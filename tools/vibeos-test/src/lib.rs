@@ -54,6 +54,7 @@ pub mod replay_sample;
 pub mod rr_cli;
 pub mod rr_commands;
 
+pub mod cli_check;
 pub mod cli_controller;
 pub mod cli_front;
 pub mod cli_gate;

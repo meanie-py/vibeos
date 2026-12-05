@@ -1641,6 +1641,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         }
     };
     match cmd {
+        "check" => crate::cli_check::check(repo, &env, args),
         "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
         "flake-report" => flake_report(repo, &env, args),
         "fex-cache" => crate::fex_cache::fex_cache(repo, &env, args),
