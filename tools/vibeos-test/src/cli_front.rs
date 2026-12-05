@@ -1852,7 +1852,7 @@ const DISK_DEFERRED: [&str; 1] = ["build"];
 const DISK_BACKING_FILE: &str = "/etc/vibeos/disk-backing-mounts";
 
 /// The disk admission `cmd` needs before it runs: None, a fail-fast check, or a held lease.
-fn disk_admission(
+pub(crate) fn disk_admission(
     repo: &Path,
     env: &Environment,
     cmd: &str,
@@ -1898,7 +1898,7 @@ fn disk_admission(
 }
 
 /// Python's `repr()` of a str, for messages that quote an environment value as Python did.
-fn py_repr(s: &str) -> String {
+pub(crate) fn py_repr(s: &str) -> String {
     if s.contains('\'') && !s.contains('"') {
         format!("\"{s}\"")
     } else {
@@ -2005,6 +2005,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "gdb" => crate::cli_gdb::gdb(repo, &env, args),
         "prune" => crate::cli_prune::prune(repo, &env, args),
         "retention" => crate::cli_prune::retention(repo, &env, args),
+        "artifact-store" => crate::cli_artifact_store::artifact_store(repo, &env, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),

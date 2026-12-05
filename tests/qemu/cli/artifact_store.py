@@ -350,7 +350,9 @@ def inventory_command(args, repo: Path) -> int:
         return 2
     print(f"artifact inventory: {report['allocated_bytes'] / 1024**3:.3f} GiB allocated")
     print(f"report: {args.output}")
-    return 2 if report.get("errors") else 0
+    # An incomplete survey is a failure. This read a top-level "errors" key the report never
+    # has (they live under coverage), so every inventory exited 0.
+    return 0 if report["coverage"]["complete"] else 2
 
 
 def _revision(repo: Path) -> str:

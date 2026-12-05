@@ -569,13 +569,23 @@ reserved `vibeos-cli: exit=N` last line.
     `retention` show and no-policy, `--disable` (failing systemctl), `--enable` (busy
     fleet) and `--run` (no owner). A full prune or trim `--apply` was never run against the
     real fleet.
+  - `artifact-store` (`cli_artifact_store.rs` + `cli_inventory.rs`): the store, supervisor,
+    discovery, history, economics and executor were already native. `inventory`'s
+    `measure` (rust_storage_report.py) is ported in full: the openat walk with no
+    symlink following, identity checks around each hash, alias revalidation, and the
+    report in Python's key order. Parity: 16 cases. Stdout was identical on all of
+    them except `gc --keep-dead-refs`, whose protected-action set moved while three
+    lanes' supervisors wrote the store; back to back, the two doors' reports were
+    byte-identical. The `plan` (bodies, `--worktree` x2, `--revision`) and `inventory`
+    reports (hash, no-hash, missing root) were byte-identical with times masked; the
+    `--revision` report also differs in its random history tempdir. Fixed in both doors:
+    `inventory` read a top-level `errors` key the report never has, so an incomplete
+    survey exited 0; its test mocked the same wrong shape. Owed: `prepare`, `experiment`,
+    `build-body` and `repair` beyond their refusals.
+  - Every `vibeos-cli` command now has a native body. Routing each one, with its
+    `VIBEOS_<CMD>_DOOR=python` fallback, is the integrator's call, command by command.
   - Left on Python, with why:
     - `land --direct`: the integrator's push path, its call.
-    - `prune` / `retention`: a delete tool under the maintenance interlock. Its `--trim`
-      plan is `trim.py`.
-    - `artifact-store`: its handlers sit on ~1600 lines of `tools/artifact_*.py` and
-      `rust_storage_report.py` (600 lines, pure Python), so it needs those libraries ported
-      first.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
   The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact

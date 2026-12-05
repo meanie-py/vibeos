@@ -94,12 +94,16 @@ def test_inventory_incomplete_is_failure_with_report(tmp_path, monkeypatch):
     monkeypatch.setattr(
         rust_storage_report,
         "measure",
-        lambda *a, **kw: {"allocated_bytes": 42, "errors": ["changed during read"]},
+        # measure's real shape: errors live under coverage, never at the top level.
+        lambda *a, **kw: {
+            "allocated_bytes": 42,
+            "coverage": {"complete": False, "errors": ["changed during read"]},
+        },
     )
     output = tmp_path / "evidence.json"
     args = arguments("inventory", "--output", str(output))
     assert args.fn(args, tmp_path) == 2
-    assert json.loads(output.read_text())["errors"] == ["changed during read"]
+    assert json.loads(output.read_text())["coverage"]["errors"] == ["changed during read"]
     output.write_text("prior evidence")
     assert args.fn(args, tmp_path) == 2
     assert output.read_text() == "prior evidence"
