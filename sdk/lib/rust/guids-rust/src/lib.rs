@@ -4,7 +4,7 @@
 //!
 //! Replaces the three cmake C GUID archives (sdk/lib/wdmguid, poguid, ioevent —
 //! each a tiny .c that `#include <initguid.h>` then pulls a header whose
-//! `DEFINE_GUID`s emit the GUID storage). Pure data: 217 `#[no_mangle]` GUID
+//! `DEFINE_GUID`s emit the GUID storage). Pure data: 218 `#[no_mangle]` GUID
 //! constants (the union of the three libs, deduped). crate-type staticlib+rlib
 //! so the cargo kernel links it via `.rust_lib("guids-rust")` in place of
 //! libwdmguid.a/libpoguid.a/libioevent.a. The C sources stay on disk (never-
