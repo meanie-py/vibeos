@@ -1287,6 +1287,37 @@ pub fn hidden_build_inputs(repo: &Path, build: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Why `build`'s outputs may not describe this tree's sources, or None when its stamp's
+/// content hashes still match. The same comparison as the stale-media check (tree hashes,
+/// or the older fingerprints for a stamp without them), for a consumer that reads a build
+/// dir's BINARIES as an input: the amd64 media manifest stages build-i386's DLLs into
+/// syswow64, so an i386 build from an older tree derives an older list.
+pub fn sources_moved_since(repo: &Path, build: &Path) -> Result<Option<String>> {
+    let Some(stamp) = Stamp::read(build) else {
+        return Ok(Some("has no build stamp (never built via vibeos-cli)".into()));
+    };
+    if git_fingerprint(repo, &[])? == stamp.git_fingerprint {
+        return Ok(None);
+    }
+    let (rust, other) = if !stamp.rust_tree_hash.is_empty() && !stamp.build_tree_hash.is_empty() {
+        (
+            tree_content_hash(repo, &rust_scope())? != stamp.rust_tree_hash,
+            tree_content_hash(repo, &build_scope())? != stamp.build_tree_hash,
+        )
+    } else {
+        (
+            git_fingerprint(repo, &rust_scope())? != stamp.rust_src_hash,
+            stamp.build_src_hash.is_empty()
+                || git_fingerprint(repo, &build_scope())? != stamp.build_src_hash,
+        )
+    };
+    Ok(match (rust, other) {
+        (false, false) => None,
+        (true, false) => Some("was built before this tree's Rust sources".into()),
+        (false, true) => Some("was built before this tree's build sources".into()),
+        (true, true) => Some("was built before this tree's Rust and build sources".into()),
+    })
+}
 fn build_scope() -> Vec<String> {
     let mut paths = vec![".".to_owned()];
     paths.extend(NON_BUILD_PATHSPEC.iter().map(|s| s.to_string()));

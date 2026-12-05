@@ -30,23 +30,6 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(quartz);
 
-#ifdef __REACTOS__
-#include "winternl.h"
-static BOOL WINAPI CancelIoEx_(HANDLE handle, LPOVERLAPPED lpOverlapped)
-{
-    IO_STATUS_BLOCK io_status;
-
-    NtCancelIoFile(handle, &io_status);
-    if (io_status.Status)
-    {
-        SetLastError(RtlNtStatusToDosError(io_status.Status));
-        return FALSE;
-    }
-    return TRUE;
-}
-#define CancelIoEx CancelIoEx_
-#endif
-
 static const AM_MEDIA_TYPE default_mt =
 {
     {0xe436eb83,0x524f,0x11ce,{0x9f,0x53,0x00,0x20,0xaf,0x0b,0xa7,0x70}},   /* MEDIATYPE_Stream */
@@ -125,14 +108,14 @@ static BOOL process_pattern_string(const WCHAR *pattern, HANDLE file)
     pattern++;
 
     size = wcstol(pattern, NULL, 10);
-    mask = heap_alloc(size);
-    expect = heap_alloc(size);
+    mask = malloc(size);
+    expect = malloc(size);
     memset(mask, 0xff, size);
 
     if (!(pattern = wcschr(pattern, ',')))
     {
-        heap_free(mask);
-        heap_free(expect);
+        free(mask);
+        free(expect);
         return FALSE;
     }
     pattern++;
@@ -149,8 +132,8 @@ static BOOL process_pattern_string(const WCHAR *pattern, HANDLE file)
 
     if (!(pattern = wcschr(pattern, ',')))
     {
-        heap_free(mask);
-        heap_free(expect);
+        free(mask);
+        free(expect);
         return FALSE;
     }
     pattern++;
@@ -165,13 +148,13 @@ static BOOL process_pattern_string(const WCHAR *pattern, HANDLE file)
             expect[i / 2] = d << 4;
     }
 
-    actual = heap_alloc(size);
+    actual = malloc(size);
     SetFilePointer(file, offset, NULL, FILE_BEGIN);
     if (!ReadFile(file, actual, size, &ret_size, NULL) || ret_size != size)
     {
-        heap_free(actual);
-        heap_free(expect);
-        heap_free(mask);
+        free(actual);
+        free(expect);
+        free(mask);
         return FALSE;
     }
 
@@ -184,9 +167,9 @@ static BOOL process_pattern_string(const WCHAR *pattern, HANDLE file)
         }
     }
 
-    heap_free(actual);
-    heap_free(expect);
-    heap_free(mask);
+    free(actual);
+    free(expect);
+    free(mask);
 
     /* If there is a following tuple, then we must match that as well. */
     if (ret && (pattern = wcschr(pattern, ',')))
@@ -273,7 +256,7 @@ BOOL get_media_type(const WCHAR *filename, GUID *majortype, GUID *subtype, GUID 
             if (RegQueryInfoKeyW(subtype_key, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &max_size, NULL, NULL))
                 continue;
 
-            pattern = heap_alloc(max_size);
+            pattern = malloc(max_size);
 
             for (value_idx = 0; ; ++value_idx)
             {
@@ -301,7 +284,7 @@ BOOL get_media_type(const WCHAR *filename, GUID *majortype, GUID *subtype, GUID 
                         NULL, NULL, (BYTE *)source_clsid_str, &size))
                     CLSIDFromString(source_clsid_str, source_clsid);
 
-                heap_free(pattern);
+                free(pattern);
                 RegCloseKey(subtype_key);
                 RegCloseKey(majortype_key);
                 RegCloseKey(parent_key);
@@ -309,7 +292,7 @@ BOOL get_media_type(const WCHAR *filename, GUID *majortype, GUID *subtype, GUID 
                 return TRUE;
             }
 
-            heap_free(pattern);
+            free(pattern);
             RegCloseKey(subtype_key);
         }
 
@@ -889,8 +872,7 @@ static HRESULT WINAPI FileAsyncReader_SyncRead(IAsyncReader *iface,
     HRESULT hr;
     BOOL ret;
 
-    TRACE("filter %p, offset %s, length %ld, buffer %p.\n",
-            filter, wine_dbgstr_longlong(offset), length, buffer);
+    TRACE("filter %p, offset %#I64x, length %ld, buffer %p.\n", filter, offset, length, buffer);
 
     ret = sync_read(filter->file, offset, length, buffer, &read_len);
     if (ret)

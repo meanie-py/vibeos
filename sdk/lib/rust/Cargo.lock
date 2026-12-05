@@ -2571,7 +2571,7 @@ dependencies = [
 name = "dinput8-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2699,6 +2699,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dns-wire"
+version = "0.1.0"
+
+[[package]]
+name = "dns-wire-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dns-wire",
+]
+
+[[package]]
 name = "dnsapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2710,6 +2722,7 @@ dependencies = [
 name = "dnsapi-rust"
 version = "0.1.0"
 dependencies = [
+ "dns-wire",
  "ntdll-sys",
  "panic-common",
 ]
@@ -4479,6 +4492,32 @@ dependencies = [
  "hid-sys",
  "ntkrnl-sys",
  "panic-common",
+]
+
+[[package]]
+name = "kbdimage-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "kbdimage-difftest-ntk",
+ "kbdimage-difftest-w32k",
+]
+
+[[package]]
+name = "kbdimage-difftest-ntk"
+version = "0.1.0"
+
+[[package]]
+name = "kbdimage-difftest-w32k"
+version = "0.1.0"
+
+[[package]]
+name = "kbdimage32-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "kbdimage-difftest-ntk",
+ "kbdimage-difftest-w32k",
 ]
 
 [[package]]

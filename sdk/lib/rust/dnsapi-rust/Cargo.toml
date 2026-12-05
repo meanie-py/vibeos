@@ -2,8 +2,8 @@
 # staticlib → libdnsapi_rust.a, cohab-linked into the cmake-built dnsapi.dll with the translated
 # .c files commented out (per-file flip, like the winsock-family crates).
 #
-# dnsapi implements DnsQuery*/DnsRecordList*/DnsNameCompare/DnsExtractRecords etc. over the
-# 3rdparty `adns` async resolver (vendor/adns) plus a single MIDL client interface
+# dnsapi implements DnsQuery*/DnsRecordList*/DnsNameCompare/DnsExtractRecords etc. over a stub
+# resolver (dns-wire, plus src/dnsapi/resolver.rs for Winsock; it replaced vendored adns) plus a single MIDL client interface
 # (dnsrslvr_c.h — the DNS Resolver service, used only by rpc.c). The windns/adns/dnsrslvr struct
 # layouts are bindgen-GENERATED per arch into `types` by tools/rustconv/gen_driver_types.sh
 # (profile: dnsapi), not hand-transcribed. Translated with DeepSeek-reasoner (pure-LLM).
@@ -21,3 +21,4 @@ crate-type = ["staticlib"]
 [dependencies]
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
+dns-wire = { path = "../dns-wire" }

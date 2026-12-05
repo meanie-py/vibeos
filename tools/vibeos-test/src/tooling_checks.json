@@ -481,6 +481,11 @@
     [
       ".",
       ".",
+      "tools/test_ksec_drbg.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_link_guard.py"
     ],
     [

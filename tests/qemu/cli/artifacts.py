@@ -146,6 +146,7 @@ class Run:
             "classification": self.classification,
             "stages": [asdict(s) for s in self.stages],
             "extra": self.extra,
+            "door": "python",
         }
 
     def run(

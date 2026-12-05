@@ -17,3 +17,8 @@ winelist-rust = { path = "../winelist-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
+
+[features]
+# dinput8.dll: the same sources compiled with DIRECTINPUT_VERSION=0x0800 (the C's
+# dll/directx/wine/dinput8/CMakeLists.txt); dinput.dll is 0x0700. dinput8-cargo turns it on.
+dinput8 = []

@@ -494,8 +494,15 @@ runs it.
   per-suite timeout; 2026-10-18: 208099 tests, 533 failures, 522 todo_wine + 8 todo_if): the
   79 at :3932 were `GetUnicodeRanges` not merging adjacent ranges and keeping format 4's
   closing 0xFFFF segment, which Windows does not (`opentype.c`, `__REACTOS__`). Owed: the 3
-  left, all the system font set (:4452/:4453 `GetFontSet` on a factory 3, :4568 a leaked
-  factory reference).
+  left (re-measured 2026-12-04, amd64 `20261204-212026-b7KGWo`: still 533 = 522 todo_wine +
+  8 todo_if + 3) are ONE cause, not the font set. :4452/:4453 select "MS Sans Serif" and
+  expect `CreateFontFaceFromHdc` to refuse it as a bitmap font (DWRITE_E_FILEFORMAT, NULL);
+  :4568 is the factory reference the unexpectedly created face leaks. Our `media/inf/font.inf`
+  substitutes "MS Sans Serif" -> "Microsoft Sans Serif" (TrueType) in every locale section.
+  Windows 11 has no such substitute: the name is `SSERIFE.FON` (winref
+  `20261204-212636-43YkoV`: FontSubstitutes lists `Helv` -> MS Sans Serif and `MS Shell Dlg`
+  -> Microsoft Sans Serif only). Dropping the line would render every legacy dialog that names
+  "MS Sans Serif" in the bitmap font, as Windows does: a visible change, put to control-plane.
 - **mf.c:4553, the presentation clock's callback interval,** reads 27-188 ms instead of a
   tick, with or without the condition-variable fix; the 10 ms periodic pool timer alone runs
   at 64 Hz in wakeprobe. Repro (2026-10-17): `gen_suites.py ... --repeat mf:mf=3` then

@@ -19,6 +19,13 @@ use vibeos_build::{
     Error, Result,
 };
 
+/// This door takes the maintenance activity lock (interlock protocol 1, with the worktree
+/// lock) for every command outside UNLOCKED: see [`activity`]. Retention and `prune --only`
+/// read this exact line from each lane's checkout (`retention::doors_take_lock`), the way
+/// they read `with maintenance.activity(REPO):` in the Python `__main__.py`; a lane whose
+/// native door lacks it is refused, since commands routed here would run unlocked.
+pub const ACTIVITY_INTERLOCK: u32 = 1;
+
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
 pub const NATIVE: &[&str] = &[
     "host-status",
@@ -33,6 +40,13 @@ pub const NATIVE: &[&str] = &[
     "flake-report",
     "farm",
     "fex-cache",
+    // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
+    "gate",
+    // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
+    "smoke",
+    "boot",
+    // VIBEOS_CHECK_DOOR=python sends it back to the Python door.
+    "check",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",
@@ -1335,6 +1349,20 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// `vibeos-cli smoke` and `boot`: the native smoke controller, hosted here with its VMs in
+/// this process. The run dir is named for the boot arch when it is `amd64-bios`, else the
+/// base arch, as smoke.py's Run is.
+fn smoke(repo: &Path, env: &Environment, args: &Value, op: &str, command: &str) -> Result<u8> {
+    let given = args["arch"].as_str().unwrap_or("");
+    let boot = crate::smoke_run::vm_arch(given)?;
+    let arch = if boot == "amd64-bios" {
+        boot
+    } else {
+        crate::smoke_run::base_arch(given)
+    };
+    crate::cli_controller::run_controller(repo, op, args, env, command, &arch, json!({}))
+}
+
 /// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
 /// the base arch (`amd64-bios` -> `amd64`), as the run dir and ledger name it.
 fn conformance(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
@@ -1585,6 +1613,21 @@ fn py_repr(s: &str) -> String {
     }
 }
 
+/// The parser tags an argparse `type=Path` value `{"path": s}`, which the Python door's
+/// `__main__` decodes (recursively) back into a `Path`. Every native door reads it with `.as_str()`, so it
+/// arrives here as its plain string: tagged, `gate --artifact-store X` passed gate's null
+/// check and then dropped the store, and `build --artifact-store-verify --artifact-store X`
+/// refused for want of one.
+fn untag_paths(args: &Value) -> Value {
+    match args {
+        Value::Object(map) if map.len() == 1 && map.get("path").is_some_and(Value::is_string) => map["path"].clone(),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), untag_paths(v))).collect()),
+        // `action="append"` of Paths (`plan --worktree`, `inventory --build-root`).
+        Value::Array(items) => Value::Array(items.iter().map(untag_paths).collect()),
+        other => other.clone(),
+    }
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
@@ -1605,7 +1648,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         print!("{help}");
         return Ok(0);
     }
-    let args = &parsed["arguments"];
+    let args = &untag_paths(&parsed["arguments"]);
     let cmd = args["cmd"].as_str().unwrap_or("");
     let _activity = if UNLOCKED.contains(&cmd) {
         Vec::new()
@@ -1632,6 +1675,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         }
     };
     match cmd {
+        "build" => crate::cli_build_door::build(repo, &env, args),
+        "check" => crate::cli_check::check(repo, &env, args),
         "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
         "flake-report" => flake_report(repo, &env, args),
         "fex-cache" => crate::fex_cache::fex_cache(repo, &env, args),
@@ -1645,6 +1690,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "gate" => crate::cli_gate::gate(repo, &env, args),
         "land" => land(repo, args),
         "conformance" => conformance(repo, &env, args),
+        "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
+        "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
@@ -1674,6 +1721,19 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_typed_arguments_reach_the_doors_as_strings() {
+        let args = json!({"cmd": "gate", "artifact_store": {"path": "/s"}, "fn": {"callable": "x:y"},
+                          "arches": ["i386"], "kept": {"path": "/a", "other": 1}});
+        let out = untag_paths(&args);
+        assert_eq!(out["artifact_store"], json!("/s"));
+        assert_eq!(out["fn"], json!({"callable": "x:y"}));
+        assert_eq!(out["kept"], json!({"path": "/a", "other": 1}));
+        assert_eq!(out["arches"], json!(["i386"]));
+        let listed = untag_paths(&json!({"worktree": [{"path": "/a"}, {"path": "/b"}]}));
+        assert_eq!(listed["worktree"], json!(["/a", "/b"]));
+    }
 
     #[test]
     fn an_unprovisioned_job_broker_says_so() {

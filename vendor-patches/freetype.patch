@@ -1,57 +1,37 @@
-# FreeType 2.10.4 — our delta from pristine upstream.
+# FreeType 2.14.3 — our delta from pristine upstream.
 #
-# Upstream: https://download.savannah.gnu.org/releases/freetype/freetype-2.10.4.tar.xz
-#           sha256 86a854d8905b19698bbc8f23b860bc104246ce4854dcea8e3b0fb21284f75784
+# Upstream: https://download.savannah.gnu.org/releases/freetype/freetype-2.14.3.tar.xz
+#           sha256 36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f
 # Apply from vendor/freetype/ with: patch -p1 < vendor-patches/freetype.patch
-# ROUND-TRIPS BYTE-FOR-BYTE: pristine 2.10.4 + this patch == every vendored file under
-# builds/, include/ and src/ (re-verified 2026-12-04, again after the two changes below).
+# ROUND-TRIPS BYTE-FOR-BYTE: pristine 2.14.3 + this patch == every vendored file under
+# builds/, include/ and src/ (verified 2026-12-04, at the bump).
 #
-# Two sections re-cut 2026-12-04, each against the tree as it stands:
-# - raster/ftraster.c: ft_black_render's malloc moved below the validation returns, which
-#   leaked the worker and the 16K pool (two of them are success paths).
-# - autofit/afmodule.c: the upstream ReactOS sync (f10c6e53844) dropped the two frees on the
-#   malloc-failure path that `Exit:` repeated (a double free). The patch had been cut on a
-#   tree without that merge.
+# FIFTEEN files, every change inside __REACTOS__ (with __REACTOS__ undefined each file is
+# byte-identical to pristine 2.14.3; ~/vibeos-rust-staging/ft-tools/unros.py checks that).
+# The 2.10.4 patch's files, re-derived for 2.14.3 rather than fuzz-applied
+# (docs/engineering/freetype-2.14-plan.md has the per-file account), with two changes:
+# - autofit/aflatin2.c left: 2.14 deleted the file (with AUTOFIT2).
+# - config/ftmodule.h joined: it keeps 2.14's three new renderers (sdf, bitmap-sdf, svg) out
+#   of the kernel. src/sdf and src/svg are not vendored at all.
+# Stack -> heap moves (a kernel stack cannot hold FreeType's work buffers) are in
+# ftraster.c, ftgrays.c, ttsbit.c and autofit/{afcjk,aflatin,afmodule}.c: each allocating
+# function frees on every exit, once.
 #
-# REGENERATED 2026-12-04. The previous patch was taken against 2.10.0 (2026-09-20) while
-# the tree's freetype.h already said 2.10.4: it did not apply to the tree's real base,
-# and two of its sixteen files are not delta at all against 2.10.4 (base/ftlcdfil.c is
-# byte-identical to upstream 2.10.4; src/base/ftdebug.c is not vendored, the build uses
-# builds/windows/ftdebug.c, which IS patched). FIFTEEN files differ, and every one is wrapped in #ifdef/#ifndef __REACTOS__, so undefining that
-# macro gives pristine upstream behaviour.
-#
-#   STACK -> HEAP (ten files). TechNote.txt: "Stack size is limited, so we have to use
-#   malloc/free instead of large stack variables." `FooRec worker[1];` becomes a malloc
-#   with a null check and free() on every exit path: sfnt/ttsbit.c, raster/ftraster.c,
-#   psaux/psintrp.c, cid/cidgload.c, type1/t1gload.c, smooth/ftgrays.c and
-#   autofit/{aflatin,aflatin2,afcjk,afmodule}.c. Changes WHERE a fixed-size struct
-#   lives, not its size. aflatin2.c carries the 2026-09-20 fix of an inverted null test
-#   (`if (dummy)` -> `if (!dummy)`), unreachable: FT_OPTION_AUTOFIT2 is defined nowhere.
-#
-#   CONFIG / GLUE. include/freetype/config/ftoption.h flips three macros under
-#   __REACTOS__. builds/windows/ftdebug.c guards out FT_Message/FT_Panic, which
-#   win32ss/drivers/font/ftfd/rosglue.c defines.
-#
-#   TWO FEATURES. ftbitmap.h + base/ftbitmap.c add FT_Bitmap_Convert_ReactOS_Hack()
-#   (0xFF/0x00 bytes instead of 1/0 bits; the upstream name is a hack=FALSE wrapper).
-#   sfnt/ttcmap.c refuses a cmap-4 parse unless the subtable's format really is 4
-#   (CORE-12549): hardening, not relaxation.
-#
-# SECURITY: no bounds check, allocation size or length/offset arithmetic differs from
-# upstream. FT_CONFIG_OPTION_USE_PNG stays off, so CVE-2020-15999 (sbix PNG overflow,
-# fixed in 2.10.4 anyway) is unreachable twice over. The bump to 2.14.3 is planned in
-# docs/engineering/freetype-2.14-plan.md.
 diff -ruN a/builds/windows/ftdebug.c b/builds/windows/ftdebug.c
---- a/builds/windows/ftdebug.c	2026-12-04 04:45:15.235569166 -0500
-+++ b/builds/windows/ftdebug.c	2026-12-04 04:45:15.239569165 -0500
-@@ -51,11 +51,13 @@
- #include <stdlib.h>
- #include <string.h>
+--- a/builds/windows/ftdebug.c
++++ b/builds/windows/ftdebug.c
+@@ -93,8 +93,10 @@
+ 
+ #ifdef FT_DEBUG_LEVEL_ERROR
  
 +#ifndef __REACTOS__
+ #define WIN32_LEAN_AND_MEAN
  #include <windows.h>
--
 +#endif
+ 
+ 
+ #ifdef _WIN32_WCE
+@@ -127,6 +129,7 @@
  
    /* documentation is in ftdebug.h */
  
@@ -59,12 +39,12 @@ diff -ruN a/builds/windows/ftdebug.c b/builds/windows/ftdebug.c
    FT_BASE_DEF( void )
    FT_Message( const char*  fmt,
                ... )
-@@ -71,10 +73,11 @@
-     OutputDebugStringA( buf );
+@@ -149,10 +152,12 @@
+ #endif
      va_end( ap );
    }
--
 +#endif
+ 
  
    /* documentation is in ftdebug.h */
  
@@ -72,19 +52,32 @@ diff -ruN a/builds/windows/ftdebug.c b/builds/windows/ftdebug.c
    FT_BASE_DEF( void )
    FT_Panic( const char*  fmt,
              ... )
-@@ -90,7 +93,7 @@
+@@ -177,6 +182,7 @@
  
      exit( EXIT_FAILURE );
    }
--
 +#endif
  
-   /* documentation is in ftdebug.h */
  
+   /* documentation is in ftdebug.h */
+diff -ruN a/include/freetype/config/ftmodule.h b/include/freetype/config/ftmodule.h
+--- a/include/freetype/config/ftmodule.h
++++ b/include/freetype/config/ftmodule.h
+@@ -26,8 +26,10 @@
+ FT_USE_MODULE( FT_Module_Class, sfnt_module_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_smooth_renderer_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_raster1_renderer_class )
++#ifndef __REACTOS__ /* not vendored: win32k never requests SDF or SVG rendering */
+ FT_USE_MODULE( FT_Renderer_Class, ft_sdf_renderer_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_bitmap_sdf_renderer_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_svg_renderer_class )
++#endif
+ 
+ /* EOF */
 diff -ruN a/include/freetype/config/ftoption.h b/include/freetype/config/ftoption.h
---- a/include/freetype/config/ftoption.h	2026-12-04 04:30:53.159738682 -0500
-+++ b/include/freetype/config/ftoption.h	2026-12-04 04:30:53.165380980 -0500
-@@ -110,7 +110,9 @@
+--- a/include/freetype/config/ftoption.h
++++ b/include/freetype/config/ftoption.h
+@@ -109,7 +109,9 @@
     * ```
     *
     */
@@ -94,7 +87,7 @@ diff -ruN a/include/freetype/config/ftoption.h b/include/freetype/config/ftoptio
  
  
    /**************************************************************************
-@@ -124,7 +126,11 @@
+@@ -123,7 +125,11 @@
     * When this macro is not defined, FreeType offers alternative LCD
     * rendering technology that produces excellent output.
     */
@@ -106,7 +99,7 @@ diff -ruN a/include/freetype/config/ftoption.h b/include/freetype/config/ftoptio
  
  
    /**************************************************************************
-@@ -427,8 +433,12 @@
+@@ -455,8 +461,12 @@
     *   Do not `#undef` these macros here since the build system might define
     *   them for certain configurations only.
     */
@@ -120,8 +113,8 @@ diff -ruN a/include/freetype/config/ftoption.h b/include/freetype/config/ftoptio
  
    /**************************************************************************
 diff -ruN a/include/freetype/ftbitmap.h b/include/freetype/ftbitmap.h
---- a/include/freetype/ftbitmap.h	2026-12-04 04:30:53.244973318 -0500
-+++ b/include/freetype/ftbitmap.h	2026-12-04 04:30:53.250137140 -0500
+--- a/include/freetype/ftbitmap.h
++++ b/include/freetype/ftbitmap.h
 @@ -206,6 +206,14 @@
                       FT_Bitmap        *target,
                       FT_Int            alignment );
@@ -138,9 +131,9 @@ diff -ruN a/include/freetype/ftbitmap.h b/include/freetype/ftbitmap.h
    /**************************************************************************
     *
 diff -ruN a/src/autofit/afcjk.c b/src/autofit/afcjk.c
---- a/src/autofit/afcjk.c	2026-12-04 04:30:53.887738544 -0500
-+++ b/src/autofit/afcjk.c	2026-12-04 04:30:53.892570887 -0500
-@@ -69,8 +69,12 @@
+--- a/src/autofit/afcjk.c
++++ b/src/autofit/afcjk.c
+@@ -64,8 +64,13 @@
                                FT_Face        face )
    {
      /* scan the array of segments in each direction */
@@ -149,12 +142,12 @@ diff -ruN a/src/autofit/afcjk.c b/src/autofit/afcjk.c
 +    if (!hints) return;
 +#else
      AF_GlyphHintsRec  hints[1];
--
+ 
 +#endif
  
-     FT_TRACE5(( "\n"
-                 "cjk standard widths computation (style `%s')\n"
-@@ -87,7 +91,14 @@
+     FT_TRACE5(( "\n" ));
+     FT_TRACE5(( "cjk standard widths computation (style `%s')\n",
+@@ -82,7 +87,14 @@
        FT_Error          error;
        FT_ULong          glyph_index;
        int               dim;
@@ -169,7 +162,7 @@ diff -ruN a/src/autofit/afcjk.c b/src/autofit/afcjk.c
        AF_Scaler         scaler = &dummy->root.scaler;
  
        AF_StyleClass   style_class  = metrics->root.style_class;
-@@ -268,11 +279,18 @@
+@@ -258,11 +270,18 @@
          }
  #endif
        }
@@ -189,9 +182,9 @@ diff -ruN a/src/autofit/afcjk.c b/src/autofit/afcjk.c
  
  
 diff -ruN a/src/autofit/aflatin.c b/src/autofit/aflatin.c
---- a/src/autofit/aflatin.c	2026-12-04 04:30:53.935738535 -0500
-+++ b/src/autofit/aflatin.c	2026-12-04 04:30:53.935738535 -0500
-@@ -60,8 +60,12 @@
+--- a/src/autofit/aflatin.c
++++ b/src/autofit/aflatin.c
+@@ -56,8 +56,13 @@
                                  FT_Face          face )
    {
      /* scan the array of segments in each direction */
@@ -200,12 +193,12 @@ diff -ruN a/src/autofit/aflatin.c b/src/autofit/aflatin.c
 +    if (!hints) return;
 +#else
      AF_GlyphHintsRec  hints[1];
--
+ 
 +#endif
  
-     FT_TRACE5(( "\n"
-                 "latin standard widths computation (style `%s')\n"
-@@ -78,7 +82,14 @@
+     FT_TRACE5(( "\n" ));
+     FT_TRACE5(( "latin standard widths computation (style `%s')\n",
+@@ -74,7 +79,14 @@
        FT_Error            error;
        FT_ULong            glyph_index;
        int                 dim;
@@ -220,7 +213,7 @@ diff -ruN a/src/autofit/aflatin.c b/src/autofit/aflatin.c
        AF_Scaler           scaler = &dummy->root.scaler;
  
        AF_StyleClass   style_class  = metrics->root.style_class;
-@@ -265,11 +276,18 @@
+@@ -257,11 +269,18 @@
          }
  #endif
        }
@@ -239,61 +232,13 @@ diff -ruN a/src/autofit/aflatin.c b/src/autofit/aflatin.c
    }
  
  
-diff -ruN a/src/autofit/aflatin2.c b/src/autofit/aflatin2.c
---- a/src/autofit/aflatin2.c	2026-12-04 04:30:53.963738529 -0500
-+++ b/src/autofit/aflatin2.c	2026-12-04 04:30:53.967738529 -0500
-@@ -68,8 +68,12 @@
-                                  FT_Face          face )
-   {
-     /* scan the array of segments in each direction */
-+#ifdef __REACTOS__
-+    AF_GlyphHintsRec *hints = malloc(sizeof(*hints));
-+    if (!hints) return;
-+#else
-     AF_GlyphHintsRec  hints[1];
--
-+#endif
- 
-     af_glyph_hints_init( hints, face->memory );
- 
-@@ -80,7 +84,13 @@
-       FT_Error             error;
-       FT_UInt              glyph_index;
-       int                  dim;
-+#ifdef __REACTOS__
-+      AF_LatinMetricsRec  *dummy = malloc(sizeof(*dummy));
-+      if (!dummy) goto Exit;
-+      {
-+#else
-       AF_LatinMetricsRec   dummy[1];
-+#endif
-       AF_Scaler            scaler = &dummy->root.scaler;
- 
- 
-@@ -167,9 +177,16 @@
-         axis->standard_width          = stdw;
-         axis->extra_light             = 0;
-       }
-+#ifdef __REACTOS__
-+      free(dummy);
-+      }
-+#endif
-     }
- 
-     af_glyph_hints_done( hints );
-+#ifdef __REACTOS__
-+    free(hints);
-+#endif
-   }
- 
- 
 diff -ruN a/src/autofit/afmodule.c b/src/autofit/afmodule.c
---- a/src/autofit/afmodule.c	2026-12-04 04:30:53.991738524 -0500
-+++ b/src/autofit/afmodule.c	2026-12-04 04:30:53.995738523 -0500
-@@ -492,7 +492,13 @@
+--- a/src/autofit/afmodule.c
++++ b/src/autofit/afmodule.c
+@@ -455,7 +455,13 @@
      /* in debug mode, we use a global object that survives this routine */
  
-     AF_GlyphHints  hints = _af_debug_hints_rec;
+     AF_GlyphHints  hints = af_debug_hints_rec_;
 +#ifdef __REACTOS__
 +    AF_LoaderRec  *loader = malloc(sizeof(*loader));
 +    if (!loader)
@@ -304,7 +249,7 @@ diff -ruN a/src/autofit/afmodule.c b/src/autofit/afmodule.c
  
      FT_UNUSED( size );
  
-@@ -519,12 +525,25 @@
+@@ -482,12 +488,27 @@
  
      af_loader_done( loader );
  
@@ -316,6 +261,8 @@ diff -ruN a/src/autofit/afmodule.c b/src/autofit/afmodule.c
  #else /* !FT_DEBUG_AUTOFIT */
  
 +#ifdef __REACTOS__
++    /* One Exit frees both, once each: a failure branch that also freed them (as the
++     * 2.10.4 port did) double-freed whichever malloc succeeded. */
 +    AF_GlyphHintsRec *hints = malloc(sizeof(*hints));
 +    AF_LoaderRec *loader = malloc(sizeof(*loader));
 +    if (!hints || !loader)
@@ -330,7 +277,7 @@ diff -ruN a/src/autofit/afmodule.c b/src/autofit/afmodule.c
  
      FT_UNUSED( size );
  
-@@ -538,6 +557,11 @@
+@@ -501,6 +522,11 @@
      af_loader_done( loader );
      af_glyph_hints_done( hints );
  
@@ -343,9 +290,9 @@ diff -ruN a/src/autofit/afmodule.c b/src/autofit/afmodule.c
  
  #endif /* !FT_DEBUG_AUTOFIT */
 diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
---- a/src/base/ftbitmap.c	2026-12-04 04:30:54.067738510 -0500
-+++ b/src/base/ftbitmap.c	2026-12-04 04:30:54.067738510 -0500
-@@ -511,11 +511,20 @@
+--- a/src/base/ftbitmap.c
++++ b/src/base/ftbitmap.c
+@@ -487,11 +487,20 @@
  
    /* documentation is in ftbitmap.h */
  
@@ -366,7 +313,7 @@ diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
    {
      FT_Error   error = FT_Err_Ok;
      FT_Memory  memory;
-@@ -613,6 +622,21 @@
+@@ -581,6 +590,21 @@
              FT_Int  val = ss[0]; /* avoid a byte->int cast on each line */
  
  
@@ -388,7 +335,7 @@ diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
              tt[0] = (FT_Byte)( ( val & 0x80 ) >> 7 );
              tt[1] = (FT_Byte)( ( val & 0x40 ) >> 6 );
              tt[2] = (FT_Byte)( ( val & 0x20 ) >> 5 );
-@@ -621,6 +645,9 @@
+@@ -589,6 +613,9 @@
              tt[5] = (FT_Byte)( ( val & 0x04 ) >> 2 );
              tt[6] = (FT_Byte)( ( val & 0x02 ) >> 1 );
              tt[7] = (FT_Byte)(   val & 0x01 );
@@ -398,7 +345,7 @@ diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
  
              tt += 8;
              ss += 1;
-@@ -635,6 +662,11 @@
+@@ -603,6 +630,11 @@
  
              for ( ; j > 0; j-- )
              {
@@ -410,7 +357,7 @@ diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
                tt[0] = (FT_Byte)( ( val & 0x80 ) >> 7);
                val <<= 1;
                tt   += 1;
-@@ -791,6 +823,16 @@
+@@ -759,6 +791,16 @@
      return error;
    }
  
@@ -428,9 +375,9 @@ diff -ruN a/src/base/ftbitmap.c b/src/base/ftbitmap.c
    /* documentation is in ftbitmap.h */
  
 diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
---- a/src/cid/cidgload.c	2026-12-04 04:30:54.523738424 -0500
-+++ b/src/cid/cidgload.c	2026-12-04 04:30:54.527738423 -0500
-@@ -285,7 +285,16 @@
+--- a/src/cid/cidgload.c
++++ b/src/cid/cidgload.c
+@@ -405,7 +405,16 @@
                                  FT_Int*   max_advance )
    {
      FT_Error       error;
@@ -447,7 +394,7 @@ diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
      FT_Int         glyph_index;
  
      PSAux_Service  psaux = (PSAux_Service)face->psaux;
-@@ -303,7 +312,14 @@
+@@ -423,7 +432,14 @@
                                             0, /* hinting == 0 */
                                             cid_load_glyph );
      if ( error )
@@ -462,7 +409,7 @@ diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
  
      /* TODO: initialize decoder.len_buildchar and decoder.buildchar */
      /*       if we ever support CID-keyed multiple master fonts     */
-@@ -325,6 +341,11 @@
+@@ -445,6 +461,11 @@
  
      psaux->t1_decoder_funcs->done( &decoder );
  
@@ -474,7 +421,7 @@ diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
      return FT_Err_Ok;
    }
  
-@@ -340,7 +361,15 @@
+@@ -460,7 +481,15 @@
    {
      CID_GlyphSlot  glyph = (CID_GlyphSlot)cidglyph;
      FT_Error       error;
@@ -490,7 +437,7 @@ diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
      CID_Face       face = (CID_Face)cidglyph->face;
      FT_Bool        hinting;
      FT_Bool        scaled;
-@@ -522,6 +551,11 @@
+@@ -636,6 +665,11 @@
      if ( must_finish_decoder )
        psaux->t1_decoder_funcs->done( &decoder );
  
@@ -503,9 +450,9 @@ diff -ruN a/src/cid/cidgload.c b/src/cid/cidgload.c
    }
  
 diff -ruN a/src/psaux/psintrp.c b/src/psaux/psintrp.c
---- a/src/psaux/psintrp.c	2026-12-04 04:30:54.975738338 -0500
-+++ b/src/psaux/psintrp.c	2026-12-04 04:30:54.979738337 -0500
-@@ -525,8 +525,14 @@
+--- a/src/psaux/psintrp.c
++++ b/src/psaux/psintrp.c
+@@ -532,8 +532,15 @@
      CF2_ArrStackRec  vStemHintArray;
  
      CF2_HintMaskRec   hintMask;
@@ -516,12 +463,12 @@ diff -ruN a/src/psaux/psintrp.c b/src/psaux/psintrp.c
 +#define glyphPath (*glyphPath_allocated)
 +#else
      CF2_GlyphPathRec  glyphPath;
--
+ 
 +#endif
  
      FT_ZERO( &storage );
      FT_ZERO( &results );
-@@ -2621,9 +2627,20 @@
+@@ -2617,9 +2624,21 @@
             * discard `counterMask' and `counterHintMap'.
             *
             */
@@ -538,12 +485,12 @@ diff -ruN a/src/psaux/psintrp.c b/src/psaux/psintrp.c
 +#else
            CF2_HintMapRec   counterHintMap;
            CF2_HintMaskRec  counterMask;
--
+ 
 +#endif
  
            cf2_hintmap_init( &counterHintMap,
                              font,
-@@ -2642,6 +2659,10 @@
+@@ -2638,6 +2657,10 @@
                               &counterMask,
                               0,
                               FALSE );
@@ -554,7 +501,7 @@ diff -ruN a/src/psaux/psintrp.c b/src/psaux/psintrp.c
          }
          break;
  
-@@ -3047,6 +3068,10 @@
+@@ -3043,6 +3066,10 @@
  
      FT_TRACE4(( "\n" ));
  
@@ -566,60 +513,106 @@ diff -ruN a/src/psaux/psintrp.c b/src/psaux/psintrp.c
    }
  
 diff -ruN a/src/raster/ftraster.c b/src/raster/ftraster.c
---- a/src/raster/ftraster.c	2026-12-04 04:30:55.047738324 -0500
-+++ b/src/raster/ftraster.c	2026-12-04 04:30:55.051738323 -0500
-@@ -3284,12 +3284,18 @@
+--- a/src/raster/ftraster.c
++++ b/src/raster/ftraster.c
+@@ -2517,11 +2517,24 @@
+   Render_Glyph( RAS_ARG )
+   {
+     FT_Error  error;
++#ifdef __REACTOS__
++    /* The 16K render pool, off the kernel stack. Every return below goes through
++     * Exit, which frees it; the 2.10.4 port leaked on its early returns. */
++    Long     *buffer = malloc(FT_MAX_BLACK_POOL * sizeof(Long));
++
++
++    if ( !buffer )
++      return FT_THROW( Out_Of_Memory );
++
++    ras.buff     = buffer;
++    ras.sizeBuff = &buffer[FT_MAX_BLACK_POOL]; /* Points to right after buffer. */
++#else
+     Long      buffer[FT_MAX_BLACK_POOL];
+ 
+ 
+     ras.buff     = buffer;
+     ras.sizeBuff = (&buffer)[1]; /* Points to right after buffer. */
++#endif
+ 
+     Set_High_Precision( RAS_VARS ras.outline.flags &
+                                  FT_OUTLINE_HIGH_PRECISION );
+@@ -2548,7 +2561,11 @@
+ 
+     error = Render_Single_Pass( RAS_VARS 0, 0, ras.bTop );
+     if ( error )
++#ifdef __REACTOS__
++      goto Exit;
++#else
+       return error;
++#endif
+ 
+     /* Horizontal Sweep */
+     if ( !( ras.outline.flags & FT_OUTLINE_SINGLE_PASS ) )
+@@ -2560,10 +2577,22 @@
+ 
+       error = Render_Single_Pass( RAS_VARS 1, 0, ras.bRight );
+       if ( error )
++#ifdef __REACTOS__
++        goto Exit;
++#else
+         return error;
++#endif
+     }
+ 
++#ifdef __REACTOS__
++    error = Raster_Err_Ok;
++
++  Exit:
++    free( buffer );
++    return error;
++#else
+     return Raster_Err_Ok;
++#endif
+   }
+ 
+ 
+@@ -2665,9 +2694,14 @@
      const FT_Outline*  outline    = (const FT_Outline*)params->source;
      const FT_Bitmap*   target_map = params->target;
  
 +#ifdef __REACTOS__
-+    /* Allocated after the last validation below: every early return here used to leak
-+     * both (two of them are success paths: an empty outline, a zero-size target). */
 +    black_TWorker *worker;
-+    Long *buffer;
++    FT_Error       error;
 +#else
  #ifndef FT_STATIC_RASTER
      black_TWorker  worker[1];
  #endif
- 
-     Long  buffer[FT_MAX_BLACK_POOL];
--
 +#endif
+ 
  
      if ( !raster )
-       return FT_THROW( Not_Ini );
-@@ -3325,13 +3331,37 @@
+@@ -2702,6 +2736,14 @@
      if ( !target_map->buffer )
-       return FT_THROW( Invalid );
+       return FT_THROW( Invalid_Argument );
  
 +#ifdef __REACTOS__
-+    worker = malloc(sizeof(*worker));
-+    buffer = malloc(FT_MAX_BLACK_POOL * sizeof(Long));
-+    if (!worker || !buffer)
-+    {
-+        free(worker);
-+        free(buffer);
-+        return FT_THROW( Out_Of_Memory );
-+    }
-+#endif
++    /* Off the kernel stack, and only once the checks above have passed: none of
++     * them touches `ras`, so none of them has anything to free. */
++    worker = malloc( sizeof ( *worker ) );
++    if ( !worker )
++      return FT_THROW( Out_Of_Memory );
 +
-     ras.outline = *outline;
-     ras.target  = *target_map;
- 
-     ras.buff     = buffer;
-+#ifdef __REACTOS__
-+    worker->sizeBuff = &buffer[FT_MAX_BLACK_POOL];
-+#else
-     ras.sizeBuff = (&buffer)[1]; /* Points to right after buffer. */
 +#endif
+     ras.outline = *outline;
+ 
+     ras.bTop    =   (Int)target_map->rows - 1;
+@@ -2712,7 +2754,13 @@
+     if ( ras.bPitch > 0 )
+       ras.bOrigin += ras.bTop * ras.bPitch;
  
 +#ifdef __REACTOS__
-+    {
-+      FT_Error error = Render_Glyph( RAS_VAR );
-+      free(buffer);
-+      free(worker);
-+      return error;
-+    }
++    error = Render_Glyph( RAS_VAR );
++    free( worker );
++    return error;
 +#else
      return Render_Glyph( RAS_VAR );
 +#endif
@@ -627,9 +620,9 @@ diff -ruN a/src/raster/ftraster.c b/src/raster/ftraster.c
  
  
 diff -ruN a/src/sfnt/ttcmap.c b/src/sfnt/ttcmap.c
---- a/src/sfnt/ttcmap.c	2026-12-04 04:30:55.111738312 -0500
-+++ b/src/sfnt/ttcmap.c	2026-12-04 04:30:55.119738310 -0500
-@@ -1232,6 +1232,21 @@
+--- a/src/sfnt/ttcmap.c
++++ b/src/sfnt/ttcmap.c
+@@ -1244,6 +1244,21 @@
      FT_UInt   gindex   = 0;
      FT_Byte*  p;
  
@@ -650,11 +643,11 @@ diff -ruN a/src/sfnt/ttcmap.c b/src/sfnt/ttcmap.c
 +#endif
  
      p = cmap->data + 6;
-     num_segs2 = FT_PAD_FLOOR( TT_PEEK_USHORT( p ), 2 );
+     num_segs = TT_PEEK_USHORT( p ) >> 1;
 diff -ruN a/src/sfnt/ttsbit.c b/src/sfnt/ttsbit.c
---- a/src/sfnt/ttsbit.c	2026-12-04 04:30:55.171738300 -0500
-+++ b/src/sfnt/ttsbit.c	2026-12-04 04:30:55.183738298 -0500
-@@ -1606,8 +1606,16 @@
+--- a/src/sfnt/ttsbit.c
++++ b/src/sfnt/ttsbit.c
+@@ -1640,8 +1640,17 @@
      case TT_SBIT_TABLE_TYPE_EBLC:
      case TT_SBIT_TABLE_TYPE_CBLC:
        {
@@ -667,12 +660,12 @@ diff -ruN a/src/sfnt/ttsbit.c b/src/sfnt/ttsbit.c
 +        }
 +#else
          TT_SBitDecoderRec  decoder[1];
--
+ 
 +#endif
  
          error = tt_sbit_decoder_init( decoder, face, strike_index, metrics );
          if ( !error )
-@@ -1621,6 +1629,9 @@
+@@ -1655,6 +1664,9 @@
                      ( load_flags & FT_LOAD_BITMAP_METRICS_ONLY ) != 0 );
            tt_sbit_decoder_done( decoder );
          }
@@ -683,9 +676,9 @@ diff -ruN a/src/sfnt/ttsbit.c b/src/sfnt/ttsbit.c
        break;
  
 diff -ruN a/src/smooth/ftgrays.c b/src/smooth/ftgrays.c
---- a/src/smooth/ftgrays.c	2026-12-04 04:30:55.211738293 -0500
-+++ b/src/smooth/ftgrays.c	2026-12-04 04:30:55.219738291 -0500
-@@ -191,6 +191,7 @@
+--- a/src/smooth/ftgrays.c
++++ b/src/smooth/ftgrays.c
+@@ -184,6 +184,7 @@
  
  #ifdef FT_DEBUG_LEVEL_TRACE
  
@@ -693,7 +686,7 @@ diff -ruN a/src/smooth/ftgrays.c b/src/smooth/ftgrays.c
    void
    FT_Message( const char*  fmt,
                ... )
-@@ -202,6 +203,7 @@
+@@ -195,6 +196,7 @@
      vfprintf( stderr, fmt, ap );
      va_end( ap );
    }
@@ -701,151 +694,124 @@ diff -ruN a/src/smooth/ftgrays.c b/src/smooth/ftgrays.c
  
  
    /* empty function useful for setting a breakpoint to catch errors */
-@@ -1672,7 +1674,14 @@
-     const TCoord  yMin = ras.min_ey;
-     const TCoord  yMax = ras.max_ey;
- 
+@@ -1861,7 +1863,12 @@
+   static int
+   gray_convert_glyph( RAS_ARG )
+   {
 +#ifdef __REACTOS__
-+    TCell   *buffer = malloc(FT_MAX_GRAY_POOL * sizeof(TCell));
-+    if (!buffer)
-+      return 1;
-+    {
++    /* The render pool, off the kernel stack; freed at Exit, which every path takes. */
++    TCell   *buffer = (TCell*)malloc( FT_MAX_GRAY_POOL * sizeof ( TCell ) );
 +#else
      TCell    buffer[FT_MAX_GRAY_POOL];
 +#endif
-     size_t   height = (size_t)( yMax - yMin );
+     size_t   height = (size_t)( ras.cbox.yMax - ras.cbox.yMin );
      size_t   n = FT_MAX_GRAY_POOL / 8;
      TCoord   y;
-@@ -1730,7 +1739,14 @@
-           continue;
-         }
-         else if ( error != ErrRaster_Memory_Overflow )
-+#ifdef __REACTOS__
-+        {
-+          free(buffer);
-           return 1;
-+        }
-+#else
-+          return 1;
-+#endif
+@@ -1872,6 +1879,11 @@
+     int  error     = Smooth_Err_Ok;
  
-         /* render pool overflow; we will reduce the render band by half */
-         width >>= 1;
-@@ -1739,6 +1755,9 @@
-         if ( width == 0 )
-         {
-           FT_TRACE7(( "gray_convert_glyph: rotten glyph\n" ));
-+#ifdef __REACTOS__
-+          free(buffer);
-+#endif
-           return 1;
-         }
- 
-@@ -1748,6 +1767,10 @@
-       } while ( band >= bands );
-     }
  
 +#ifdef __REACTOS__
-+    free(buffer);
-+    }
++    if ( !buffer )
++      return FT_THROW( Out_Of_Memory );
++
 +#endif
-     return 0;
+     /* Initialize the null cell at the end of the poll. */
+     ras.cell_null        = buffer + FT_MAX_GRAY_POOL - 1;
+     ras.cell_null->x     = CELL_MAX_X_VALUE;
+@@ -1956,6 +1968,9 @@
+     ras.cell   = ras.cell_free = ras.cell_null = NULL;
+     ras.ycells = NULL;
+ 
++#ifdef __REACTOS__
++    free( buffer );
++#endif
+     return error;
    }
  
-@@ -1760,8 +1783,12 @@
+@@ -1967,9 +1982,16 @@
+     const FT_Outline*  outline    = (const FT_Outline*)params->source;
      const FT_Bitmap*   target_map = params->target;
  
- #ifndef FT_STATIC_RASTER
 +#ifdef __REACTOS__
++    /* Off the kernel stack, allocated at the first write to `ras`: every return
++     * after that goes through Exit, which frees it once. */
 +    gray_TWorker *worker;
++    int           error;
 +#else
+ #ifndef FT_STATIC_RASTER
      gray_TWorker  worker[1];
  #endif
 +#endif
  
  
      if ( !raster )
-@@ -1785,12 +1812,25 @@
+@@ -1993,12 +2015,22 @@
             outline->contours[outline->n_contours - 1] + 1 )
        return FT_THROW( Invalid_Outline );
  
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+    worker = malloc(sizeof(*worker));
-+    if (!worker)
-+      return FT_THROW(Out_Of_Memory);
-+#endif /* !defined(FT_STATIC_RASTER) && defined(__REACTOS__) */
++#ifdef __REACTOS__
++    worker = (gray_TWorker*)malloc( sizeof ( *worker ) );
++    if ( !worker )
++      return FT_THROW( Out_Of_Memory );
 +
++#endif
      ras.outline = *outline;
  
      if ( params->flags & FT_RASTER_FLAG_DIRECT )
      {
        if ( !params->gray_spans )
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+      {
-+        free(worker);
-         return 0;
-+      }
++#ifdef __REACTOS__
++        { error = Smooth_Err_Ok; goto Exit; }
 +#else
-+        return 0;
+         return Smooth_Err_Ok;
 +#endif
  
        ras.render_span      = (FT_Raster_Span_Func)params->gray_spans;
        ras.render_span_data = params->user;
-@@ -1805,14 +1845,35 @@
+@@ -2009,14 +2041,26 @@
      {
        /* if direct mode is not set, we must have a target bitmap */
        if ( !target_map )
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+      {
-+        free(worker);
-+        return FT_THROW( Invalid_Argument );
-+      }
++#ifdef __REACTOS__
++        { error = FT_THROW( Invalid_Argument ); goto Exit; }
 +#else
          return FT_THROW( Invalid_Argument );
 +#endif
  
        /* nothing to do */
        if ( !target_map->width || !target_map->rows )
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+      {
-+        free(worker);
-         return 0;
-+      }
++#ifdef __REACTOS__
++        { error = Smooth_Err_Ok; goto Exit; }
 +#else
-+        return 0;
+         return Smooth_Err_Ok;
 +#endif
  
        if ( !target_map->buffer )
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+      {
-+        free(worker);
-+        return FT_THROW( Invalid_Argument );
-+      }
++#ifdef __REACTOS__
++        { error = FT_THROW( Invalid_Argument ); goto Exit; }
 +#else
          return FT_THROW( Invalid_Argument );
 +#endif
  
        if ( target_map->pitch < 0 )
          ras.target.origin = target_map->buffer;
-@@ -1834,9 +1895,24 @@
+@@ -2037,9 +2081,21 @@
  
      /* exit if nothing to do */
-     if ( ras.max_ex <= ras.min_ex || ras.max_ey <= ras.min_ey )
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+    {
-+      free(worker);
-+      return 0;
-+    }
+     if ( ras.cbox.xMin >= ras.cbox.xMax || ras.cbox.yMin >= ras.cbox.yMax )
++#ifdef __REACTOS__
++      { error = Smooth_Err_Ok; goto Exit; }
 +#else
-       return 0;
+       return Smooth_Err_Ok;
 +#endif
++
++#ifdef __REACTOS__
++    error = gray_convert_glyph( RAS_VAR );
  
-+#if !defined(FT_STATIC_RASTER) && defined(__REACTOS__)
-+    {
-+      FT_Error error = gray_convert_glyph( RAS_VAR );
-+      free(worker);
-+      return error;
-+    }
++  Exit:
++    free( worker );
++    return error;
 +#else
      return gray_convert_glyph( RAS_VAR );
 +#endif
@@ -853,9 +819,9 @@ diff -ruN a/src/smooth/ftgrays.c b/src/smooth/ftgrays.c
  
  
 diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
---- a/src/type1/t1gload.c	2026-12-04 04:30:55.430477600 -0500
-+++ b/src/type1/t1gload.c	2026-12-04 04:30:55.431738252 -0500
-@@ -213,7 +213,16 @@
+--- a/src/type1/t1gload.c
++++ b/src/type1/t1gload.c
+@@ -221,7 +221,16 @@
                            FT_Pos*  max_advance )
    {
      FT_Error       error;
@@ -872,7 +838,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
      FT_Int         glyph_index;
      T1_Font        type1 = &face->type1;
      PSAux_Service  psaux = (PSAux_Service)face->psaux;
-@@ -234,7 +243,14 @@
+@@ -242,7 +251,14 @@
                                             FT_RENDER_MODE_NORMAL,
                                             T1_Parse_Glyph );
      if ( error )
@@ -887,7 +853,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
  
      decoder.builder.metrics_only = 1;
      decoder.builder.load_points  = 0;
-@@ -268,6 +284,11 @@
+@@ -276,6 +292,11 @@
  
      psaux->t1_decoder_funcs->done( &decoder );
  
@@ -899,7 +865,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
      return FT_Err_Ok;
    }
  
-@@ -280,7 +301,16 @@
+@@ -288,7 +309,16 @@
                     FT_Fixed*  advances )
    {
      T1_Face        face  = (T1_Face)t1face;
@@ -916,7 +882,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
      T1_Font        type1 = &face->type1;
      PSAux_Service  psaux = (PSAux_Service)face->psaux;
      FT_UInt        nn;
-@@ -299,6 +329,9 @@
+@@ -307,6 +337,9 @@
                      first + nn ));
        }
  
@@ -926,7 +892,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
        return FT_Err_Ok;
      }
  
-@@ -312,7 +345,14 @@
+@@ -320,7 +353,14 @@
                                             FT_RENDER_MODE_NORMAL,
                                             T1_Parse_Glyph );
      if ( error )
@@ -941,7 +907,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
  
      decoder.builder.metrics_only = 1;
      decoder.builder.load_points  = 0;
-@@ -339,6 +379,11 @@
+@@ -347,6 +387,11 @@
                    advances[nn] == 1 ? "" : "s" ));
      }
  
@@ -953,7 +919,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
      return FT_Err_Ok;
    }
  
-@@ -351,7 +396,16 @@
+@@ -359,7 +404,16 @@
    {
      T1_GlyphSlot            glyph = (T1_GlyphSlot)t1glyph;
      FT_Error                error;
@@ -970,7 +936,7 @@ diff -ruN a/src/type1/t1gload.c b/src/type1/t1gload.c
      T1_Face                 face = (T1_Face)t1glyph->face;
      FT_Bool                 hinting;
      FT_Bool                 scaled;
-@@ -599,6 +653,11 @@
+@@ -601,6 +655,11 @@
      if ( must_finish_decoder )
        decoder_funcs->done( &decoder );
  

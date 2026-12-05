@@ -1,13 +1,13 @@
 //! dnsapi-rust prelude — the single import surface the translated modules use.
 //!
-//! Bridges the bindgen `types` island (windns/adns/dnsrslvr layouts) and the translated C:
+//! Bridges the bindgen `types` island (windns/winsock/dnsrslvr layouts) and the translated C:
 //!   1. the wine debug channel (wine/debug.h) — DeepSeek expands TRACE/ERR/FIXME to the raw
 //!      `if dbch.flags & (1<<__WINE_DBCL_x) { ros_dbg_log(...) }` form; shimmed here (the
 //!      lsasrv/netapi32 pattern — release-inert channel + the real variadic ros_dbg_log at link).
-//!   2. the 3rdparty `adns` resolver entry points (cdecl C staticlib) + the CRT + the rpcrt4
+//!   2. the stub resolver's Winsock/bcrypt entry points (adns is retired) + the CRT + the rpcrt4
 //!      binding helpers (rpc.c) — declared once here, per the exporting module's convention.
 //!   3. consts/inlines bindgen skips (NULL, NT_SUCCESS).
-//! Section 4 grows as the cargo-check grind reveals bridges (adns fns, enum aliases, tail consts).
+//! Section 4 grows as the cargo-check grind reveals bridges (Winsock fns, enum aliases, tail consts).
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 pub use crate::types::*;
@@ -109,7 +109,7 @@ pub fn NT_SUCCESS(status: NTSTATUS) -> bool {
     status >= 0
 }
 
-// ================= 4. bridges (cargo-check grind: adns fns, enum aliases, consts, heap) =========
+// ================= 4. bridges (cargo-check grind: Winsock fns, enum aliases, consts, heap) =========
 
 // 4a. RTL heap (ntdll, NTAPI = extern "system"). RtlGetProcessHeap() is a macro →
 //     NtCurrentPeb()->ProcessHeap ≡ GetProcessHeap() (same handle). RtlFreeHeap in C takes any
@@ -195,42 +195,34 @@ extern "system" {
     ) -> DWORD;
 }
 
-// 4d. adns 3rdparty async resolver (cdecl C staticlib, -DADNS_JGAA_WIN32). Signatures from
-//     vendor/adns/src/adns.h. adns_state/adns_answer/adns_{rrtype,initflags,queryflags}
-//     come from the bindgen `types` island; in_addr is a winsock base type.
-extern "C" {
-    pub fn adns_init(
-        newstate_r: *mut adns_state,
-        flags: adns_initflags,
-        diagfile: *mut c_void, /* FILE* */
-    ) -> c_int;
-    pub fn adns_finish(ads: adns_state);
-    pub fn adns_synchronous(
-        ads: adns_state,
-        owner: *const c_char,
-        type_: adns_rrtype,
-        flags: adns_queryflags,
-        answer_r: *mut *mut adns_answer,
-    ) -> c_int;
-    pub fn adns_numservers(state: adns_state) -> c_int;
-    pub fn adns_addserver(state: adns_state, server: in_addr);
-    pub fn adns_ccf_search(state: adns_state, fname: *const c_char, lno: c_int, buf: *const c_char);
+// 4d. The stub resolver's Winsock + bcrypt surface (dnsapi/resolver.rs), which replaced adns
+//     (docs/engineering/dns-resolver-plan.md). Structs and plain #define constants come from the
+//     island (winsock2.h/ws2def.h); what bindgen cannot emit is below with its header line.
+extern "system" {
+    pub fn socket(af: c_int, type_: c_int, protocol: c_int) -> SOCKET; // ws2_32
+    pub fn bind(s: SOCKET, name: *const sockaddr, namelen: c_int) -> c_int;
+    pub fn connect(s: SOCKET, name: *const sockaddr, namelen: c_int) -> c_int;
+    pub fn sendto(s: SOCKET, buf: *const c_char, len: c_int, flags: c_int, to: *const sockaddr, tolen: c_int) -> c_int;
+    pub fn recvfrom(s: SOCKET, buf: *mut c_char, len: c_int, flags: c_int, from: *mut sockaddr, fromlen: *mut c_int) -> c_int;
+    pub fn send(s: SOCKET, buf: *const c_char, len: c_int, flags: c_int) -> c_int;
+    pub fn recv(s: SOCKET, buf: *mut c_char, len: c_int, flags: c_int) -> c_int;
+    pub fn select(nfds: c_int, readfds: *mut fd_set, writefds: *mut fd_set, exceptfds: *mut fd_set, timeout: *const timeval) -> c_int;
+    pub fn ioctlsocket(s: SOCKET, cmd: c_long, argp: *mut u_long) -> c_int;
+    pub fn closesocket(s: SOCKET) -> c_int;
+    pub fn WSAStartup(wVersionRequested: WORD, lpWSAData: *mut WSADATA) -> c_int;
+    pub fn WSACleanup() -> c_int;
+    pub fn WSAGetLastError() -> c_int;
+    pub fn GetTickCount64() -> ULONGLONG; // kernel32
+    // bcrypt.h: NTSTATUS WINAPI BCryptGenRandom(BCRYPT_ALG_HANDLE, PUCHAR, ULONG, ULONG)
+    pub fn BCryptGenRandom(hAlgorithm: PVOID, pbBuffer: *mut u8, cbBuffer: ULONG, dwFlags: ULONG) -> NTSTATUS;
 }
-
-// 4e. adns enum members — bindgen names them <enumtype>_<member>; re-export the bare C name.
-//     The *status* codes are compared against `int` adns results, so they are transcribed as i32
-//     (the flag/rrtype/queryflags ones keep their natural c_uint type).
-pub const adns_s_ok: c_int = crate::types::adns_status_adns_s_ok as c_int;
-pub const adns_s_nomemory: c_int = crate::types::adns_status_adns_s_nomemory as c_int;
-pub const adns_s_systemfail: c_int = crate::types::adns_status_adns_s_systemfail as c_int;
-pub const adns_s_prohibitedcname: c_int = crate::types::adns_status_adns_s_prohibitedcname as c_int;
-pub use crate::types::{
-    adns_initflags_adns_if_noenv as adns_if_noenv,
-    adns_initflags_adns_if_noerrprint as adns_if_noerrprint,
-    adns_initflags_adns_if_noserverwarn as adns_if_noserverwarn,
-    adns_queryflags_adns_qf_search as adns_qf_search,
-    adns_rrtype_adns_r_addr as adns_r_addr,
-};
+pub const BCRYPT_USE_SYSTEM_PREFERRED_RNG: ULONG = 0x0000_0002; // bcrypt.h
+pub const INVALID_SOCKET: SOCKET = !0; // winsock2.h — (SOCKET)(~0)
+pub const FIONBIO: c_long = 0x8004_667Eu32 as c_long; // winsock2.h — _IOW('f', 126, u_long)
+pub const IPPROTO_UDP: c_int = crate::types::IPPROTO_IPPROTO_UDP as c_int; // ws2def.h enum
+pub const IPPROTO_TCP: c_int = crate::types::IPPROTO_IPPROTO_TCP as c_int; // ws2def.h enum
+pub const WSAEWOULDBLOCK: c_int = 10035; // winerror.h
+pub const WSAECONNRESET: c_int = 10054; // winerror.h
 
 // 4f. windns.h enum members — bindgen prefixes; the translation uses the bare C name. DNS_SECTION_*
 //     and DNS_FREE_TYPE_* have no leading `_`; DNS_CHARSET_*/DNS_NAME_FORMAT_* do (bindgen read the
@@ -269,10 +261,11 @@ pub type DNS_MX_DATA = DNS_MX_DATAW;
 pub type DNS_MINFO_DATA = DNS_MINFO_DATAW;
 pub type SOCKADDR_IN = sockaddr_in; // ws2def.h — SOCKADDR_IN ≡ struct sockaddr_in
 
-// dnsapi-internal handle (precomp.h: `typedef struct { adns_state State; } WINDNS_CONTEXT;`).
+// dnsapi-internal handle. It held an adns_state (precomp.h); the stub resolver keeps no
+// per-context state, so it is an opaque allocation that DnsReleaseContextHandle frees.
 #[repr(C)]
 pub struct WINDNS_CONTEXT {
-    pub State: adns_state,
+    pub Reserved: PVOID,
 }
 
 // 4h. iphlpapi structs the dnsapi bindgen profile did not pull in (iptypes.h). Transcribed exactly
@@ -351,6 +344,13 @@ pub const ERROR_FILE_NOT_FOUND: DWORD = 2;
 pub const ERROR_OUTOFMEMORY: DWORD = 14;
 pub const ERROR_INVALID_PARAMETER: DWORD = 87;
 pub const ERROR_INVALID_NAME: DWORD = 123;
+pub const ERROR_INTERNAL_ERROR: DWORD = 1359; // winerror.h
+pub const ERROR_TIMEOUT: DWORD = 1460; // winerror.h
+pub const DNS_ERROR_RCODE_SERVER_FAILURE: DWORD = 9002; // winerror.h
+pub const DNS_ERROR_RCODE_NAME_ERROR: DWORD = 9003; // winerror.h
+pub const DNS_INFO_NO_RECORDS: DWORD = 9501; // winerror.h
+pub const DNS_ERROR_CNAME_LOOP: DWORD = 9707; // winerror.h
+pub const DNS_ERROR_NO_DNS_SERVERS: DWORD = 9852; // winerror.h
 pub const DNS_ERROR_NON_RFC_NAME: DWORD = 9556; // winerror.h
 pub const DNS_ERROR_INVALID_NAME_CHAR: DWORD = 9560; // winerror.h
 pub const DNS_ERROR_NUMERIC_NAME: DWORD = 9561; // winerror.h
@@ -594,5 +594,4 @@ pub unsafe fn DNS_RRSET_TERMINATE(rrset: *mut DNS_RRSET) {
 
 // 4m. intra-crate helpers the C compiled in one TU. In Rust each module is its own scope, so the
 //     shared helpers are made `pub` at their definition site and re-exported here (netapi32 pattern).
-pub use crate::dnsapi::adns::DnsIntTranslateAdnsToDNS_STATUS;
 pub use crate::dnsapi::query::DnsIntFreeRecordList;

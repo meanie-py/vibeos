@@ -97,6 +97,14 @@ pub struct IClassFactoryImpl {
 }
 pub type PIClassFactoryImpl = *mut IClassFactoryImpl;
 
+/// The C is compiled twice: dinput.dll with -DDIRECTINPUT_VERSION=0x0700, dinput8.dll with
+/// 0x0800. The island's DIRECTINPUT_VERSION (0x0800, from the v8 headers) is the dinput8 value
+/// only, so this module-level one shadows it and follows the build.
+#[cfg(feature = "dinput8")]
+const DIRECTINPUT_VERSION: DWORD = 0x0800;
+// nolint: shadowed-c-define (dinput.dll is built -DDIRECTINPUT_VERSION=0x0700; the header default is dinput8's)
+#[cfg(not(feature = "dinput8"))]
+const DIRECTINPUT_VERSION: DWORD = 0x0700;
 pub const DIRECTINPUT_VERSION_300: i32 = 0x0300;
 pub const DIRECTINPUT_VERSION_500: i32 = 0x0500;
 pub const DIRECTINPUT_VERSION_50A: i32 = 0x050A;
@@ -664,6 +672,9 @@ unsafe extern "system" fn IDirectInputAImpl_QueryInterface(iface: LPDIRECTINPUT7
 
     *ppobj = core::ptr::null_mut();
 
+    // `#if DIRECTINPUT_VERSION == 0x0700` in the C: dinput.dll hands out the v7 interfaces,
+    // dinput8.dll the v8 ones.
+    #[cfg(not(feature = "dinput8"))]
     if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false
         || IsEqualGUID!(core::ptr::addr_of!(IID_IDirectInputA), riid) != false
         || IsEqualGUID!(core::ptr::addr_of!(IID_IDirectInput2A), riid) != false
@@ -675,6 +686,14 @@ unsafe extern "system" fn IDirectInputAImpl_QueryInterface(iface: LPDIRECTINPUT7
         || IsEqualGUID!(core::ptr::addr_of!(IID_IDirectInput7W), riid) != false
     {
         *ppobj = core::ptr::addr_of_mut!((*This).IDirectInput7W_iface) as LPVOID;
+    }
+    #[cfg(feature = "dinput8")]
+    if IsEqualGUID!(core::ptr::addr_of!(IID_IUnknown), riid) != false
+        || IsEqualGUID!(core::ptr::addr_of!(IID_IDirectInput8A), riid) != false
+    {
+        *ppobj = core::ptr::addr_of_mut!((*This).IDirectInput8A_iface) as LPVOID;
+    } else if IsEqualGUID!(core::ptr::addr_of!(IID_IDirectInput8W), riid) != false {
+        *ppobj = core::ptr::addr_of_mut!((*This).IDirectInput8W_iface) as LPVOID;
     }
 
     if IsEqualGUID!(core::ptr::addr_of!(IID_IDirectInputJoyConfig8), riid) != false {

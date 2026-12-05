@@ -124,7 +124,12 @@ def compile_ir(c_src: str, arch: dict, tmp: Path) -> str | None:
         cmd = [str(CLANG), "-emit-llvm", "-S", "-O0", "-std=gnu89",
                "-target", arch["target"], "-ferror-limit=0", "-Wno-everything",
                *flags, str(cpath), "-o", str(lpath)]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        # The lifted -I/-isystem paths name the CANONICAL build path (/tmp/vibeos), which
+        # exists only inside canon-run's mount namespace; outside it every include fails
+        # ("stdio.h not found") and no arch produces an assertion. Run clang where the
+        # build ran it, with BUILD_ROOT (the tree whose build.ninja we lifted) mapped in.
+        r = subprocess.run(["bash", str(BUILD_ROOT / "tools/canon-run.sh"), *cmd],
+                           capture_output=True, text=True, cwd=BUILD_ROOT)
         if r.returncode == 0:
             return lpath.read_text()
         errs = {int(m.group(1)) for line in r.stderr.split("\n")

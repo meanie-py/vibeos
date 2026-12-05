@@ -1254,7 +1254,7 @@ const _: () = assert!(size_of::<super::ddk::_RTL_TRACE_DATABASE>() == 208);
 const _: () = assert!(size_of::<super::ddk::_RTL_TRACE_ENUMERATE>() == 24);
 const _: () = assert!(size_of::<super::ddk::_RTL_TRACE_SEGMENT>() == 56);
 const _: () = assert!(size_of::<super::ddk::_RTL_UNICODE_STRING_BUFFER>() == 72);
-const _: () = assert!(size_of::<super::ddk::_RTL_UNLOAD_EVENT_TRACE>() == 88);
+const _: () = assert!(size_of::<super::ddk::_RTL_UNLOAD_EVENT_TRACE>() == 96);
 const _: () = assert!(size_of::<super::ddk::_RTL_USER_PROCESS_INFORMATION>() == 104);
 const _: () = assert!(size_of::<super::ddk::_RTL_USER_PROCESS_PARAMETERS>() == 1016);
 const _: () = assert!(size_of::<super::ddk::_RUNTIME_FUNCTION>() == 12);

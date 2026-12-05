@@ -1,0 +1,21 @@
+# dbcs932 — cdfs and fastfat on the Japanese code pages (ACP/OEMCP 932), set by hive_inf.
+#   tools/payloads/dbcs932/build.sh <arch>
+#   VIBEOS_PAYLOAD=dbcs932 ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload dbcs932
+name: dbcs932
+description: boot on code page 932; DBCS names (a 0x5C trail byte, a generated short name) on fastfat and cdfs
+
+build_hint: "tools/payloads/dbcs932/build.sh {arch}"
+
+# Applied after the stock livecd INFs, into this payload's own copy of the hives.
+hive_inf: tools/payloads/dbcs932/dbcs932.inf
+
+binaries:
+  - src: tools/payloads/dbcs932/dbcs932-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/dbcs932.exe
+
+test:
+  launch_marker: "[DBCS932] done"
+  pass_marker: "[DBCS932] done VERDICT=PASS"
+  launch_drain_secs: 300

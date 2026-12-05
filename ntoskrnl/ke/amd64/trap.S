@@ -1199,7 +1199,7 @@ AlreadyLargeStack:
 
     /* Check for failure */
     test eax, eax
-    js KiConvertToGuiThreadFailed
+    js KiConvertToGuiThreadCalloutFailed
 
     /* Disable interrupts for return */
     cli
@@ -1214,15 +1214,26 @@ AlreadyLargeStack:
     add rsp, 48
     jmp KiSystemCall64Again
 
+KiConvertToGuiThreadCalloutFailed:
+
+    /* win32k refused the thread (its callout failed, e.g. user32's ClientThreadSetup
+       callback failed). As on Windows, the call returns its service's failure value
+       (ke/amd64/traphandler.rs KiGuiConversionFailureStatus), not STATUS_NO_MEMORY:
+       0 for most NtUser calls. The stack is 16-byte aligned here (entry + 40). */
+    call KiGuiConversionFailureStatus
+    add rsp, 40
+    ret
+
 KiConvertToGuiThreadFailed:
 
-    /* Clean up the stack and return failure */
+    /* No large stack: clean up the stack and return failure */
     add rsp, 40
     mov eax, HEX(C0000017) // STATUS_NO_MEMORY
     ret
 
 ENDFUNC
 
+EXTERN KiGuiConversionFailureStatus:PROC
 EXTERN KiGetTrapContextInternal:PROC
 
 /*

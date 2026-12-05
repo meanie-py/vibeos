@@ -139,6 +139,9 @@ extern "C" {
 extern "system" {
     pub fn AddAccessAllowedAce(arg1: PACL, arg2: DWORD, arg3: DWORD, arg4: PSID) -> BOOL;
     pub fn AddAccessDeniedAce(arg1: PACL, arg2: DWORD, arg3: DWORD, arg4: PSID) -> BOOL;
+    pub fn AddAccessAllowedAceEx(arg1: PACL, arg2: DWORD, arg3: DWORD, arg4: DWORD, arg5: PSID) -> BOOL;
+    pub fn AddAccessDeniedAceEx(arg1: PACL, arg2: DWORD, arg3: DWORD, arg4: DWORD, arg5: PSID) -> BOOL;
+    pub fn AddAce(arg1: PACL, arg2: DWORD, arg3: DWORD, arg4: PVOID, arg5: DWORD) -> BOOL;
     pub fn BuildTrusteeWithObjectsAndSidW(
         arg1: PTRUSTEE_W,
         arg2: POBJECTS_AND_SID,
