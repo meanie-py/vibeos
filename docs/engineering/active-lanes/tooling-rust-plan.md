@@ -638,6 +638,12 @@ protocol requires: seals, the resume cache, audits, spend controls, `profile_der
 `crate-repair`, `port`. Paid artifacts in `.responses/` must stay replayable through
 whatever replaces it.
 
+**Usage inventory done (2026-12-05): `rustconv-usage-inventory.md`** has the method, the
+table and the script. Of 81 entry points, 25 ran in the last 30 days, 29 ran only before
+that, and 30 never ran. The `port` front end alone has 549 of the last 30 days' calls.
+The re-architecture targets that live core; the 30 never-run entries are the first to cut.
+Cut them only with the user's OK, since some (`seh-*`, `cost_ledger`) may encode protocol.
+
 ## Delivery discipline
 
 Keep source rules in `vibeos-lint`, generators in `vibeos-codegen`, build mechanisms
