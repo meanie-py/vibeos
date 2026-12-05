@@ -3962,7 +3962,10 @@ UNCOVERED: dict[str, str] = {
         "and known-good fixtures are the unit tests in "
         "tools/vibeos-lint/src/rules/sizeof_vs_c.rs: crypt32's CRYPT_CopyChainToElement sizing "
         "CERT_CHAIN_CONTEXT for a CertificateChain must be flagged, the faithful body must not, "
-        "and neither must a C sizeof(var) the Rust spells as the variable's type."
+        "and neither must a C sizeof(var) the Rust spells as the variable's type; dbghelp's "
+        "pe_map_file sizing IMAGE_SECTION_HEADER for sizeof(fmap->u.pe.sect[0]), an anonymous "
+        "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
+        "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
     ),
     "scan_guid_alias_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
