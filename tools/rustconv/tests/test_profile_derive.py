@@ -2208,3 +2208,31 @@ def test_a_self_referencing_list_variable_expands_without_recursing_forever():
 
     out = _expand("${IDL_FLAGS}", {"IDL_FLAGS": ["${IDL_FLAGS}", "--prefix-server=s_"]})
     assert "--prefix-server=s_" in out
+
+
+def test_a_merged_define_lands_just_before_what_it_configures_not_ahead_of_other_tus():
+    # rpcrt4: rpc_transport.c then unix_func.c. _INC_WINDOWS (a faked windows.h guard) must
+    # not precede ws2tcpip.h, whose winsock2.h then skips windows.h.
+    from rustconv.profile_derive import merge_prologue
+
+    merged: list[str] = []
+    merge_prologue(
+        merged,
+        [
+            '#include "ntstatus.h"',
+            "#define WIN32_NO_STATUS",
+            '#include "ws2tcpip.h"',
+            '#include "windef.h"',
+        ],
+    )
+    merge_prologue(
+        merged,
+        [
+            "#define WIN32_NO_STATUS",
+            "#define _INC_WINDOWS",
+            "#include <windef.h>",
+            "#include <winsock2.h>",
+        ],
+    )
+    assert merged.index("#define _INC_WINDOWS") > merged.index('#include "ws2tcpip.h"')
+    assert merged.index("#define _INC_WINDOWS") < merged.index('#include "windef.h"')

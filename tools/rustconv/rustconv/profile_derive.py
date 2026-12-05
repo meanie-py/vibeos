@@ -1921,6 +1921,13 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
     line and inserted at the top, ahead of the define. The island's CRYPT_OID_INFO then had no
     CNG fields, which cost 18 errors. For the same reason a new ``#define``/``#undef`` lands
     before every line that follows it in its own TU and is already merged: it configures them.
+
+    And it lands as LATE as that allows, just before the first of those lines, rather than
+    right after its own predecessor: a define configures every line after it, other TUs'
+    included. rpcrt4's unix_func.c opens ``#define WIN32_NO_STATUS`` / ``#define
+    _INC_WINDOWS`` / ``<windef.h>``; anchored after the merged WIN32_NO_STATUS, the fake
+    windows.h guard landed ahead of rpc_transport.c's ``"ws2tcpip.h"``, so winsock2.h skipped
+    windows.h and the island failed on undeclared ULONG/DWORD.
     """
     anchor = -1
     for i, line in enumerate(lines):
@@ -1932,7 +1939,7 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         if _CONFIG_DIRECTIVE_RE.match(line):
             later = [keys.index(k) for ln in lines[i + 1 :] if (k := _include_key(ln)) in keys]
             if later:
-                at = min(at, min(later))
+                at = min(later)
         merged.insert(at, line)
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
