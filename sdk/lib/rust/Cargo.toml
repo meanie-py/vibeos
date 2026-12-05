@@ -1438,6 +1438,12 @@ members = [
     "shlwapi_shims-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "cryptext-rust",
+    "printui-rust",
+    "ntprint-rust",
+    "fdebug-rust",
+    "wine2ros-rust",
+    "tftpd-rust",
 ]
 resolver = "2"
 

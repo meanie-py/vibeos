@@ -1073,21 +1073,39 @@ GENERATED_MODULES = frozenset({"cpp_classes.rs"})
 _TCHAR_ENTRY = {"_tWinMain": ("wWinMain", "WinMain"), "_tmain": ("wmain", "main")}
 
 
-def _tchar_entry_point(path: Path, unicode: bool) -> str:
+def _tchar_entry_point(path: Path, unicode: bool, c_defines: frozenset[str] = frozenset()) -> str:
     """`_tWinMain` / `_tmain` are tchar.h MACROS for the real entry point: `wWinMain`/`wmain`
     in a UNICODE build, `WinMain`/`main` otherwise. The CRT startup calls the real name, so
-    a Rust `#[no_mangle] fn _tWinMain` (sol, spider) is an undefined `wWinMain` at link."""
+    a Rust `#[no_mangle] fn _tWinMain` (sol, spider) is an undefined `wWinMain` at link.
+
+    `c_defines` names the macros the module's C actually defines. For those, a body the
+    model already expanded to the OTHER flavour is respelled too: fdebug.c defines
+    `_tWinMain` in a UNICODE build, the model wrote `fn WinMain`, and the link failed on an
+    undefined `wWinMain`. Without that evidence a narrow name is left alone, since a C that
+    defines `WinMain` itself means it."""
     text = path.read_text()
     done = []
     for macro, (wide, narrow) in _TCHAR_ENTRY.items():
         real = wide if unicode else narrow
-        new = re.sub(rf"(\bfn\s+){macro}\b", rf"\g<1>{real}", text)
-        if new != text:
-            done.append(f"{macro} -> {real}")
-            text = new
+        wrong = narrow if unicode else wide
+        names = [macro, wrong] if macro in c_defines else [macro]
+        for name in names:
+            new = re.sub(rf"(\bfn\s+){name}\b", rf"\g<1>{real}", text)
+            if new != text:
+                done.append(f"{name} -> {real}")
+                text = new
     if done:
         path.write_text(text)
     return ", ".join(done)
+
+
+def _c_tchar_entries(module_dir: Path) -> frozenset[str]:
+    """The tchar.h entry macros (`_tWinMain`, `_tmain`) some TU of the module defines."""
+    found: set[str] = set()
+    for tu in _module_sources(module_dir):
+        text = tu.read_text(errors="replace")
+        found |= {m for m in _TCHAR_ENTRY if re.search(rf"\b{m}\s*\(", text)}
+    return frozenset(found)
 
 
 def _island_extern_statics(src: Path) -> set[str]:
@@ -2475,7 +2493,9 @@ def stage_translate(
         if Path(tu).name in state.get("no_c2rust", []):
             cmd.append("--no-c2rust")
         env = dict(
-            os.environ, RUSTCONV_DEEPSEEK_THINKING="enabled" if thinking == "on" else "disabled"
+            os.environ,
+            RUSTCONV_DEEPSEEK_THINKING="enabled" if thinking == "on" else "disabled",
+            RUSTCONV_CLAUDE_THINKING="adaptive" if thinking == "on" else "disabled",
         )
         if escalate:
             cmd += ["--rebuy-rejected", "--reassemble"]
@@ -5737,6 +5757,7 @@ def stage_integrate(stem: str) -> None:
     )
     island_consts = _island_consts(crate / "src")
     unicode = _TCHAR_BEGIN in (crate / "src" / "prelude.rs").read_text(errors="replace")
+    c_tchar = _c_tchar_entries(REPO / state["module_dir"])
     island_statics = _island_extern_statics(crate / "src") - _header_internal_statics(state)
     rendered_globals = _rendered_globals(crate / "src", stem)
     module_globals = _module_globals(state)
@@ -5760,7 +5781,7 @@ def stage_integrate(stem: str) -> None:
                 f"integrate: {path.stem}: C function-pointer typedef(s) as Option<fn>: "
                 + ", ".join(wrapped)
             )
-        renamed = _tchar_entry_point(path, unicode)
+        renamed = _tchar_entry_point(path, unicode, c_tchar)
         if renamed:
             print(f"integrate: {path.stem}: entry point {renamed}")
         dup = _drop_rendered_duplicates(path, rendered_globals)

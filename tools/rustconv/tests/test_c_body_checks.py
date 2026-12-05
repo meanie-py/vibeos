@@ -168,3 +168,11 @@ def test_case_bitor_label_as_or_pattern_is_refused():
     good = "match a { v if v == TVGN_CARET | TVSI_NOSINGLEEXPAND => { x = 1; } _ => {} }"
     assert any("or-pattern" in f for f in control_flow_findings(c, bad))
     assert not any("or-pattern" in f for f in control_flow_findings(c, good))
+
+
+def test_cpp_bool_literal_into_an_integer_is_0_or_1():
+    # tftpd: `char verbatim = 0;` ... `verbatim = false;` / `verbatim = true;`
+    c = "void f(void) { verbatim = false; if (x) verbatim = true; }"
+    assert invented_flag_assignments(c, "verbatim = 0; verbatim = 1;") == []
+    # still fires when the C never spells the value
+    assert invented_flag_assignments("void f(void) { s = g(); }", "s = 0;")

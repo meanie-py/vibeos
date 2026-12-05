@@ -142,9 +142,12 @@ def _rust_skipped_conditions(rust: str) -> int:
     return len(scan_text(rust))
 
 
-#: What a C assignment may spell for the values 0 and 1.
+#: What a C assignment may spell for the values 0 and 1. C++'s `false`/`true` (and C23's) are
+#: 0 and 1 in an integer: tftpd's `char verbatim; verbatim = false;` is `verbatim = 0` in
+#: Rust, and refusing it cost ServiceMain and runProg their (correct) bodies.
 _C_VALUE_SPELLINGS = {
     "0": {
+        "false",
         "FALSE",
         "NULL",
         "STATUS_SUCCESS",
@@ -156,7 +159,7 @@ _C_VALUE_SPELLINGS = {
         "'\\0'",
         "L'\\0'",
     },
-    "1": {"TRUE"},
+    "1": {"TRUE", "true"},
 }
 _RS_FLAG_ASSIGN = re.compile(
     r"(?m)(?P<lead>(?:^|[;{}])[^\n;{}]*?)(?<![\w.*\])])(?P<name>[A-Za-z_]\w*)\s*=(?!=)\s*\(?\s*"
