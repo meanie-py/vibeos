@@ -716,7 +716,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     `scan_const_vs_own_island` red.
 
 - **kbdal.dll (Albanian) was refused by the layout loader (FIXED 2026-12-04, upstream-sync;
-  found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612) has
+  found by `kbdimage-difftest`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612) has
   `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0 = - 6` but no dead-key table, so the new
   loader rejected it ("The layout uses WCH_LGTR/WCH_DEAD without the table"). Those keys are
   the Central European set that kbdycl.c also declares. kbdal.c now carries kbdycl's dead-key
