@@ -654,6 +654,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **amd64 `--payload chrome`: BUGCHECK 0x19 BAD_POOL_HEADER, P1=5, an `RMAP` (`pMrM`, Mm's
+  reverse map) block overrunning the next header (OPEN, seen once 2026-12-05, graviton-spike;
+  owner: Mm).** `*** BUGCHECK: 0x19 (5, ..d50, 0xeb, ..d20)`: the 0x30-byte RMAP block at
+  `..d20` is followed by a header reading `prev=18 bs=7c type=75 tag=fffff880`, i.e. a kernel
+  pointer written over it. Stack scan (noisy) names `MiDeletePte`, `MmMakeSegmentResident` and
+  `MiRosStandbyDrainRepurposed`. Tree: master 327c98ac33d plus a user-mode probe (`handsnap`).
+  NOT the batch-211 Chrome 0x19 (a `Toke` overrun). Run `20261205-081606-1NnkyB-smoke-amd64`
+  (`payload/amd64-uefi_serial.log:180680`). Next: `--tripwire "SPECIALPOOL=pMrM"` on the same
+  payload to fault at the corrupting store.
+- **amd64 `--payload chrome`: Chrome runs time out, its crashpad handler stuck in `NtClose`
+  (OPEN, graviton-spike, 2026-12-04/05).** A dump-without-crashing suspends the browser while
+  crashpad writes it; the dump never finishes (0-byte .dmp), so the browser's children give up
+  after 120 s ("Terminating current process after 120 seconds with no connection") and the
+  sweep kills the run at 420 s. 1-3 of the 5 Chrome runs per boot since 2026-12-04 (before and
+  after the `SystemExtendedHandleInformation` fix that lets crashpad snapshot handles).
+  `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
+  an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
+  a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` reads 116 or 0 for one font, where 39 is
   expected. Suspected uninitialized read, UNPROVEN (OPEN, CRT lane, recorded BEFORE the FreeType
   2.14.3 swap so that this is the before-evidence; 2026-12-04).** `font.c:3917` loads the test's
