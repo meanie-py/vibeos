@@ -102,7 +102,8 @@ amd64 and arm64, with `VIBEOS_TRIM=0`, BEFORE and AFTER the bump:
 
 ## Port status (2026-12-04)
 
-**RESUME HERE.** The source port is DONE, in its own git repo at
+**DONE: LANDED 2026-12-04 in batch 263 (master 94e6b5661b6), gate all OK on all three arches,
+screenshots eye-checked against 262 by the integrator.** The source port is DONE, in its own git repo at
 `~/vibeos-rust-staging/freetype-2.14.3/`. Its first commit is pristine 2.14.3 (the
 vendored file set), and there is one commit per re-derived file. The tarballs are beside
 it, along with `ft-perfile/` (the 2.10.4 patch split per file) and `ft-tools/`:
@@ -134,14 +135,32 @@ adds 33 (dlg, the HarfBuzz glue in autofit, ttgpos, ttsvg, the zlib 1.3 gzip fil
 Every file `CMakeLists.txt` names exists in 2.14.3. HarfBuzz and `FT_DEBUG_LOGGING` stay
 off, so the new autofit and dlg files are compiled out.
 
-**Owed next, in order:**
-1. Wait for `before2` to finish, then diff A against B per arch.
-2. Prove both island generators reproduce the committed files on the 2.10.4 tree
-   (`win32k-sys/generate_bindings.sh`; `tools/rustconv/gen_driver_types.sh` for ftfd).
-   Both overwrite committed files, so never run them while a build of this tree is going.
-3. Replace `vendor/freetype/{builds,include,src}` with the staging tree, deleting the 15
-   dropped files. `CMakeLists.txt` is unchanged.
-4. Then step 4 onward below.
+**The noise floor (before2, 7c5f8889098, measured):** A vs B is identical on i386 and arm64.
+amd64 moves only at gdi32 winetest `font.c:1328`, `:1331` and `:3319` (glyph-origin and ABC
+width checks), by a few occurrences each, so an AFTER change at those three amd64 sites is
+noise unless it exceeds that spread. wine_vdmx reads 0 in all six runs. Totals per run: i386
+fail 6114, amd64 6231-6232, arm64 6143, over 101 subtest rows, 0 timeouts, 0 bugchecks.
+
+**SWAPPED (d82b724a354).** The tree is 2.14.3, the islands are regenerated (cargo check 0
+errors x3 targets, both crates), freetype.patch round-trips against pristine 2.14.3, and
+vendor.yaml is current. The win32k-sys generator needed a fix to run at all (canonical-path
+flags), and the islands' unrelated post-sync drift landed first, separately (780414ff18b), so
+the bump's island diff is FreeType only.
+
+**GRADED (2026-12-04) — no regression on any arch.** AFTER is `ft-baseline/after/` (d82b724a354).
+`ft-baseline/after.STALE-OBJECTS/` is an invalid first attempt: rsync -a kept the staging
+mtimes, so ninja did not recompile FreeType (field manual, "A vendor drop copied with
+`rsync -a`"). The valid run's shipped ftfd.dll carries 2.14.3 code on all three arches (its
+tricky-font table has 2.14's `DFMing`).
+- **Test counts (summarize.py --diff, before2 vs after, A and B):** arm64 identical; i386 run A
+  identical, run B +1 each at `font.c:1328/1331` (also after A vs after B: noise); amd64 moves
+  only at the three noise sites. No new failing site anywhere; 0 timeouts, 0 bugchecks.
+- **Screenshots:** every difference is the taskbar clock, the size grip, or capture timing
+  (i386 before2-A caught the desktop before its icons drew). Glyph regions are pixel-identical.
+- **wine_vdmx:** 0 after as before, so the wrong height is ours, not FreeType's (roadmap
+  Known bugs).
+
+**Owed:** nothing for the bump itself once it lands. The wine_vdmx fill is in Known bugs.
 
 ## Order
 

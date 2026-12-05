@@ -152,11 +152,17 @@ pub unsafe extern "system" fn KeUserModeCallback(
         }
     }
 
-    core::ptr::copy_nonoverlapping(
-        Argument as *const u8,
-        ArgBase as *mut u8,
-        ArgumentLength as usize,
-    );
+    // C: RtlCopyMemory, which accepts (NULL, 0). copy_nonoverlapping does NOT: its pointers
+    // must be non-null even for a zero-byte copy, and with debug assertions that is a panic.
+    // ClientThreadSetup calls back with (NULL, 0), so the first win32k thread to convert on
+    // arm64 BUGCHECKed 0xE0525354 once win32k stopped skipping it (2026-12-04).
+    if ArgumentLength != 0 {
+        core::ptr::copy_nonoverlapping(
+            Argument as *const u8,
+            ArgBase as *mut u8,
+            ArgumentLength as usize,
+        );
+    }
 
     {
         let TrapFrame: PKTRAP_FRAME = (*KiGetCurrentThread()).TrapFrame;

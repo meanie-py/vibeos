@@ -1241,7 +1241,7 @@ typedef struct _RTL_FLS_DATA
 typedef struct _RTL_UNLOAD_EVENT_TRACE
 {
     PVOID BaseAddress;
-    ULONG SizeOfImage;
+    SIZE_T SizeOfImage; // SIZE_T as on Windows (MSDN cc678403): crashpad requires the 64-bit stride
     ULONG Sequence;
     ULONG TimeDateStamp;
     ULONG CheckSum;

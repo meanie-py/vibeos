@@ -1,6 +1,10 @@
 use crate::prelude::*;
 use ntdll_sys::seh::rpc_try;
 use core::ffi::c_void;
+use super::resolver::{WinsockTransport, WsaScope};
+use dns_wire::resolve::{resolve_a, Config};
+use dns_wire::Name;
+use super::record::DnsRecordListFree;
 
 
 // ---- ParseIpv4Address ----
@@ -452,6 +456,26 @@ pub unsafe extern "system" fn DnsFlushResolverCacheEntry_UTF8(pszEntry: LPCSTR) 
 }
 
 // ---- Query_Main ----
+/// What a failed lookup returns. Measured on Windows 11 (winref 20261204-104521-Y7gWZt,
+/// offline VM): no servers -> DNS_ERROR_NO_DNS_SERVERS (9852, where shipped dnsapi said
+/// ERROR_FILE_NOT_FOUND), an invalid name -> ERROR_INVALID_NAME (123). NXDOMAIN and NODATA
+/// could not be measured offline and use the documented DNS_ERROR_RCODE_NAME_ERROR (9003)
+/// and DNS_INFO_NO_RECORDS (9501); shipped dnsapi said ERROR_FILE_NOT_FOUND for both.
+unsafe fn resolve_error_status(e: dns_wire::resolve::Error) -> DNS_STATUS {
+    use dns_wire::resolve::Error;
+    match e {
+        Error::BadName => ERROR_INVALID_NAME,
+        Error::NoServers => DNS_ERROR_NO_DNS_SERVERS,
+        Error::NxDomain => DNS_ERROR_RCODE_NAME_ERROR,
+        Error::NoData => DNS_INFO_NO_RECORDS,
+        Error::ServerFailure => DNS_ERROR_RCODE_SERVER_FAILURE,
+        Error::Timeout => ERROR_TIMEOUT,
+        Error::AliasLoop => DNS_ERROR_CNAME_LOOP,
+        // The system RNG failed: refuse rather than send a guessable query id.
+        Error::Random => ERROR_INTERNAL_ERROR,
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn Query_Main(
     Name: LPCWSTR,
@@ -459,22 +483,11 @@ pub unsafe extern "system" fn Query_Main(
     Options: DWORD,
     QueryResultSet: *mut PDNS_RECORD,
 ) -> u32 {
-    let mut astate: adns_state = core::mem::zeroed();
-    let quflags: i32 = if (Options & DNS_QUERY_NO_RECURSION) == 0 {
-        adns_qf_search as i32
-    } else {
-        0
-    };
-    let mut adns_error: i32 = 0;
-    let mut answer: *mut adns_answer = core::ptr::null_mut();
-    let mut CurrentName: LPSTR = core::ptr::null_mut();
-    let mut CNameLoop: u32 = 0;
     let mut network_info: *mut FIXED_INFO = core::ptr::null_mut();
     let mut network_info_blen: ULONG = 0;
     let mut network_info_result: DWORD;
     let mut pip: *mut IP_ADDR_STRING = core::ptr::null_mut();
     let Address: IP4_ADDRESS;
-    let mut addr: in_addr = core::mem::zeroed();
     let mut HostWithDomainName: PCHAR = core::ptr::null_mut();
     let mut AnsiName: PCHAR = core::ptr::null_mut();
     let mut NameLen: usize = 0;
@@ -610,127 +623,88 @@ pub unsafe extern "system" fn Query_Main(
                 return ERROR_FILE_NOT_FOUND;
             }
 
-            // Initialize adns
-            adns_error = adns_init(
-                &mut astate,
-                adns_if_noenv | adns_if_noerrprint | adns_if_noserverwarn,
-                core::ptr::null_mut(),
-            );
-            if adns_error != adns_s_ok as i32 {
-                RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
-                RtlFreeHeap(RtlGetProcessHeap(), 0, network_info as *mut core::ffi::c_void);
-                return DnsIntTranslateAdnsToDNS_STATUS(adns_error);
-            }
-
-            // Add DNS servers from network info
+            // Resolve through dns-wire's stub resolver, which replaces adns 1.0
+            // (docs/engineering/dns-resolver-plan.md): the servers from GetNetworkParams, the
+            // adapter's domain as the search list, as before.
+            let mut servers = [0u32; 8];
+            let mut nservers = 0usize;
             pip = &mut (*network_info).DnsServerList;
-            while !pip.is_null() {
-                addr.S_un.S_addr = inet_addr((*pip).IpAddress.String.as_ptr() as LPCSTR);
-                if addr.S_un.S_addr != INADDR_ANY && addr.S_un.S_addr != INADDR_NONE {
-                    adns_addserver(astate, addr);
+            while !pip.is_null() && nservers < servers.len() {
+                let a = inet_addr((*pip).IpAddress.String.as_ptr() as LPCSTR);
+                if a != INADDR_ANY && a != INADDR_NONE {
+                    servers[nservers] = a;
+                    nservers += 1;
                 }
                 pip = (*pip).Next;
             }
-            if (*network_info).DomainName[0] != 0 {
-                adns_ccf_search(
-                    astate,
-                    b"LOCALDOMAIN\0".as_ptr() as LPCSTR,
-                    -1,
-                    (*network_info).DomainName.as_mut_ptr(),
-                );
-            }
+            let domain_c = core::ffi::CStr::from_ptr((*network_info).DomainName.as_ptr() as *const c_char);
+            let domain = if domain_c.to_bytes().is_empty() {
+                None
+            } else {
+                Name::from_text(domain_c.to_bytes()).ok().map(|(n, _)| n)
+            };
             RtlFreeHeap(RtlGetProcessHeap(), 0, network_info as *mut core::ffi::c_void);
 
-            if adns_numservers(astate) == 0 {
-                adns_finish(astate);
+            if nservers == 0 {
+                // Windows 11 says DNS_ERROR_NO_DNS_SERVERS (winref 20261204-104521-Y7gWZt);
+                // the C said ERROR_FILE_NOT_FOUND.
                 RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
-                return ERROR_FILE_NOT_FOUND;
+                return DNS_ERROR_NO_DNS_SERVERS;
+            }
+            let wsa = WsaScope::new();
+            if !wsa.ok() {
+                RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
+                return WSAGetLastError() as DNS_STATUS;
             }
 
-            // Resolve with CNAME chain loop
-            CurrentName = AnsiName;
-            const CNAME_LOOP_MAX: u32 = 16;
-            CNameLoop = 0;
-            loop {
-                if CNameLoop >= CNAME_LOOP_MAX {
-                    break;
-                }
-                adns_error = adns_synchronous(
-                    astate,
-                    CurrentName,
-                    adns_r_addr,
-                    quflags as u32,
-                    &mut answer,
-                );
-                if adns_error != adns_s_ok as i32 {
-                    adns_finish(astate);
-                    if CurrentName != AnsiName {
-                        RtlFreeHeap(RtlGetProcessHeap(), 0, CurrentName as *mut core::ffi::c_void);
-                    }
-                    RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
-                    return DnsIntTranslateAdnsToDNS_STATUS(adns_error);
-                }
+            // DNS_QUERY_NO_RECURSION: as shipped, it also turns the search list off. It now
+            // clears RD as well, which is what Windows documents for it; adns 1.0 always sent
+            // RD=1, so the "iterative" query recursed anyway.
+            let recursion = (Options & DNS_QUERY_NO_RECURSION) == 0;
+            let cfg = Config {
+                servers: nservers,
+                search: if recursion { domain.as_ref() } else { None },
+                recursion,
+                rounds: 2,
+            };
+            let mut transport = WinsockTransport { servers: &servers[..nservers] };
+            let name_bytes = core::ffi::CStr::from_ptr(AnsiName as *const c_char).to_bytes();
+            let result = resolve_a(&mut transport, &cfg, name_bytes);
+            RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
 
-                if !answer.is_null() && !((*answer).rrs.addr).is_null() {
-                    if CurrentName != AnsiName {
-                        RtlFreeHeap(RtlGetProcessHeap(), 0, CurrentName as *mut core::ffi::c_void);
-                    }
-                    RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
+            let found = match result {
+                Ok(f) => f,
+                Err(e) => return resolve_error_status(e),
+            };
 
-                    *QueryResultSet = RtlAllocateHeap(
-                        RtlGetProcessHeap(),
-                        0,
-                        core::mem::size_of::<DNS_RECORD>(),
-                    ) as PDNS_RECORD;
-                    if (*QueryResultSet).is_null() {
-                        adns_finish(astate);
-                        return ERROR_OUTOFMEMORY;
-                    }
-
-                    (*(*QueryResultSet)).pNext = core::ptr::null_mut();
-                    (*(*QueryResultSet)).wType = Type;
-                    (*(*QueryResultSet)).wDataLength = core::mem::size_of::<DNS_A_DATA>() as u16;
-                    (*(*QueryResultSet)).Flags.S.as_mut().set_Section(DnsSectionAnswer as u32);
-                    (*(*QueryResultSet)).Flags.S.as_mut().set_CharSet(DnsCharSetUnicode as u32);
-                    (*(*QueryResultSet)).Data.A.as_mut().IpAddress =
-                        (*(*answer).rrs.addr).addr.inet.as_ref().sin_addr.S_un.S_addr;
-
-                    adns_finish(astate);
-                    (*(*QueryResultSet)).pName = xstrsave(Name) as LPWSTR;
-                    if (*(*QueryResultSet)).pName.is_null() {
-                        return ERROR_OUTOFMEMORY;
-                    }
-                    return ERROR_SUCCESS;
-                }
-
-                if answer.is_null()
-                    || (*answer).status != adns_s_prohibitedcname as u32
-                    || (*answer).cname.is_null()
-                {
-                    adns_finish(astate);
-                    if CurrentName != AnsiName {
-                        RtlFreeHeap(RtlGetProcessHeap(), 0, CurrentName as *mut core::ffi::c_void);
-                    }
-                    RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
-                    return ERROR_FILE_NOT_FOUND;
-                }
-
-                if CurrentName != AnsiName {
-                    RtlFreeHeap(RtlGetProcessHeap(), 0, CurrentName as *mut core::ffi::c_void);
-                }
-                CurrentName = xstrsaveA((*answer).cname);
-                if CurrentName.is_null() {
-                    RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
-                    adns_finish(astate);
+            // One DNS_RECORD per address, in the server's order, as Windows returns them.
+            // The shipped code returned only the first.
+            let mut head: PDNS_RECORD = core::ptr::null_mut();
+            let mut tail: *mut PDNS_RECORD = &mut head;
+            for addr in &found.addrs[..found.count] {
+                let rec = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, core::mem::size_of::<DNS_RECORD>()) as PDNS_RECORD;
+                if rec.is_null() {
+                    DnsRecordListFree(head, DnsFreeRecordList);
                     return ERROR_OUTOFMEMORY;
                 }
-                CNameLoop += 1;
+                (*rec).pNext = core::ptr::null_mut();
+                (*rec).wType = Type;
+                (*rec).wDataLength = core::mem::size_of::<DNS_A_DATA>() as u16;
+                (*rec).dwTtl = found.ttl;
+                (*rec).Flags.S.as_mut().set_Section(DnsSectionAnswer as u32);
+                (*rec).Flags.S.as_mut().set_CharSet(DnsCharSetUnicode as u32);
+                // `addr` is in wire order, which is IN_ADDR's network byte order.
+                (*rec).Data.A.as_mut().IpAddress = u32::from_ne_bytes(*addr);
+                (*rec).pName = xstrsave(Name) as LPWSTR;
+                *tail = rec;
+                tail = &mut (*rec).pNext;
+                if (*rec).pName.is_null() {
+                    DnsRecordListFree(head, DnsFreeRecordList);
+                    return ERROR_OUTOFMEMORY;
+                }
             }
-
-            adns_finish(astate);
-            RtlFreeHeap(RtlGetProcessHeap(), 0, AnsiName as *mut core::ffi::c_void);
-            RtlFreeHeap(RtlGetProcessHeap(), 0, CurrentName as *mut core::ffi::c_void);
-            return ERROR_FILE_NOT_FOUND;
+            *QueryResultSet = head;
+            return ERROR_SUCCESS;
         }
         _ => {
             return ERROR_OUTOFMEMORY;
@@ -767,32 +741,33 @@ pub unsafe extern "system" fn DnsQuery_W(
     }
 
     NameLen = wcslen(Name) as usize;
-    if NameLen == 0 {
-        return ERROR_INVALID_NAME;
-    }
-
-    if (*Name as u16) == ('-' as u16) || (*Name as u16) == ('_' as u16) ||
-       (*Name.add(NameLen - 1) as u16) == ('-' as u16) || (*Name.add(NameLen - 1) as u16) == ('_' as u16)
-    {
-        return ERROR_INVALID_NAME;
-    }
-
-    let dotdot: [u16; 3] = [0x002Eu16, 0x002Eu16, 0x0000u16];
-    if !wcsstr(Name, dotdot.as_ptr()).is_null() {
-        return ERROR_INVALID_NAME;
-    }
-
-    i = 0;
-    while i < NameLen {
-        let c = *Name.add(i) as u16;
-        if !((c >= ('a' as u16) && c <= ('z' as u16)) ||
-             (c >= ('A' as u16) && c <= ('Z' as u16)) ||
-             (c >= ('0' as u16) && c <= ('9' as u16)) ||
-             c == ('-' as u16) || c == ('_' as u16) || c == ('.' as u16))
+    // The empty name means this host: Windows 11 answers DnsQuery_A("") with the local
+    // A records (winref 20261204-104521-Y7gWZt), and Query_Main already looks the host name
+    // up when it is given "". The C ran the checks below on it anyway and read Name[-1].
+    if NameLen != 0 {
+        if (*Name as u16) == ('-' as u16) || (*Name as u16) == ('_' as u16) ||
+           (*Name.add(NameLen - 1) as u16) == ('-' as u16) || (*Name.add(NameLen - 1) as u16) == ('_' as u16)
         {
-            return DNS_ERROR_INVALID_NAME_CHAR;
+            return ERROR_INVALID_NAME;
         }
-        i += 1;
+
+        let dotdot: [u16; 3] = [0x002Eu16, 0x002Eu16, 0x0000u16];
+        if !wcsstr(Name, dotdot.as_ptr()).is_null() {
+            return ERROR_INVALID_NAME;
+        }
+
+        i = 0;
+        while i < NameLen {
+            let c = *Name.add(i) as u16;
+            if !((c >= ('a' as u16) && c <= ('z' as u16)) ||
+                 (c >= ('A' as u16) && c <= ('Z' as u16)) ||
+                 (c >= ('0' as u16) && c <= ('9' as u16)) ||
+                 c == ('-' as u16) || c == ('_' as u16) || c == ('.' as u16))
+            {
+                return DNS_ERROR_INVALID_NAME_CHAR;
+            }
+            i += 1;
+        }
     }
 
     // RpcTryExcept, as the C: before the DNS Client service is up the stub raises

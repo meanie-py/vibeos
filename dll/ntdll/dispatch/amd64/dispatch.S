@@ -140,9 +140,10 @@ AlignmentOk:
     mov rax, gs:[TePeb]
     mov r9, [rax + PeKernelCallbackTable]
 
-    /* Guard: check callback table pointer */
-    test r9, r9
-    jz CallbackInvalid
+    /* No NULL-table check, as upstream: with user32 not loaded the load below faults
+       HERE, in user mode, where the process's handlers see it (umkm_apitest SystemCall
+       counts it with a VEH, SystemCall.c:231/:240). A bring-up guard used to return
+       STATUS_NOT_IMPLEMENTED to the kernel instead, so the exception never existed. */
 
     /* Load the callback function pointer */
     mov rax, [r9 + r8 * 8]

@@ -13,6 +13,8 @@ pub mod ksecdd;
 pub mod dispatch;
 pub mod crypt;
 pub mod random;
+pub mod drbg;
+pub mod entropy;
 pub mod stubs;
 
 #[cfg(target_arch = "aarch64")]

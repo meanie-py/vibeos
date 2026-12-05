@@ -2514,8 +2514,21 @@ dependencies = [
 name = "devmgr-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "devmgr-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -2686,6 +2699,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dns-wire"
+version = "0.1.0"
+
+[[package]]
+name = "dns-wire-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dns-wire",
+]
+
+[[package]]
 name = "dnsapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2697,6 +2722,7 @@ dependencies = [
 name = "dnsapi-rust"
 version = "0.1.0"
 dependencies = [
+ "dns-wire",
  "ntdll-sys",
  "panic-common",
 ]
@@ -3783,6 +3809,17 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "hdaudbus-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "ntkrnl-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -10807,6 +10844,18 @@ version = "0.1.0"
 dependencies = [
  "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "usp10-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

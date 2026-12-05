@@ -11,11 +11,14 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
-## RESUME HERE (2026-12-04, midday)
+## RESUME HERE (2026-12-04, evening)
 
-**State:** landed: the artifact store's fixed costs (batches 245, 247), named-pipe attributes
-(batch 250). In this branch, submitted: `IsWow64Process2` / `ProcessMachineTypeInfo` and the
-adns `writev` fix, below.
+**State:** landed today: named-pipe attributes (250), `IsWow64Process2` and the adns `writev`
+fix (256), and batch 260: the dnsapi Rust resolver (adns retired), payload `hive_inf` +
+`dbcs932`, and DBCS string sizing in rtl-strings. Submitted: the arm64 `hive_inf` fix +
+dnsapi's zeroed TCP buffer (261), and the four cells' stale adns rc includes. Owed after
+batch 262 lands: mark the roadmap's "system RNG is not cryptographic" entry FIXED, citing
+conformance's 0cf7675ff68.
 
 **Machine type** (kernel32 win8_misc.rs): `IsWow64Process2` (was a `-version=0xA00+` stub)
 and `GetProcessInformation(ProcessMachineTypeInfo)` (was ERROR_NOT_SUPPORTED), from
@@ -47,11 +50,9 @@ every `same=` (identity) value and every error code (hostapps `20261129-195501-g
 `open=` differs, where our and Windows' allocators reuse a value for an unrelated handle.
 `uilang.win11.txt` is upstream-sync's (its root cause is in their RESUME HERE).
 
-**Current item: retire adns for a Rust resolver in dnsapi** (user decision 2026-12-04, via
-control-plane). Plan, clean-room record and its own RESUME HERE:
-[../dns-resolver-plan.md](../dns-resolver-plan.md). The parser, the policy and the difftest
-against shipped adns 1.0 are written and green in `~/vibeos-rust-staging/{dns-wire,
-dns-wire-difftest,dnsapi-resolver}`; the cutover into dnsapi is next.
+**adns is retired** (user decision 2026-12-04): dnsapi resolves through `dns-wire` in Rust.
+Plan, clean-room record and the remaining owed items (NXDOMAIN/NODATA on a networked winref,
+AAAA if ever): [../dns-resolver-plan.md](../dns-resolver-plan.md).
 
 **Next, after it:**
 0. The amd64 in-page 0x1E (registry): closed as not reproducing. 180/180 overnight without a
@@ -59,9 +60,9 @@ dns-wire-difftest,dnsapi-resolver}`; the cutover into dnsapi is next.
    a new sighting.
 1. arm64 ZwAllocateVirtualMemory's thread order: re-measured 2026-12-04, now master's normal
    order, 579 against the 570 floor (roadmap entry). Closed unless the floor is hit.
-2. The cdfs/fastfat DBCS macro fixes (`40fa51121f5`): the data imports are verified by
-   disassembly (roadmap entry); a run-time test needs a way to boot on OEMCP 932, which
-   payloads cannot set yet (owed: a payload hive `.inf`).
+2. DBCS: DONE. `dbcs932` (ACP/OEMCP 932 through `hive_inf`) PASSes on all three arches
+   (amd64 `20261204-170837-dPW8ME`, i386 `20261204-182237-bmyIG4`, arm64
+   `20261204-195054-l72KLA`).
 3. Then modern-windows-compat-roadmap's "Still owed" list.
 
 **Scratch worktree:** `../vibeos-spbase` (detached, holds nothing unique). Leave it for

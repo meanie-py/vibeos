@@ -33,7 +33,8 @@ const STAMP_NAME: &str = "VENDORED";
 const NOTICES_PATH: &str = "THIRD-PARTY-NOTICES.md";
 const CRATES_PATH: &str = "tools/rust-crates.yaml";
 const CARGO_LOCK: &str = "sdk/lib/rust/Cargo.lock";
-const TRANSLATE: &[&str] = &["planned", "keep", "undecided"];
+/// `retired`: replaced by our own code, built by nothing, kept only as a test oracle.
+const TRANSLATE: &[&str] = &["planned", "keep", "undecided", "retired"];
 
 /// Files and directories read by a single `vendored.py --check` execution.
 ///

@@ -126,6 +126,15 @@ merge's outcome (clean / conflict files / rerere-replayed files, and the commit 
 resolved it). The rerere cache is shared by every worktree, so a resolution you record
 here replays in any other: never test a resolution in a scratch worktree of this repo.
 
+`--continue` reviews the resolution before it moves on: `resolved-<tip>.diff` in the run
+dir holds each stopped file's result diffed against both sides, and it REFUSES when a
+non-blank line either side added (since the merge base, counted with multiplicity) is
+missing from the result, naming the file, side and line. On 259 a roadmap entry's body
+was detached from its header and accepted on the absence of markers alone, and rerere
+then shared the bad postimage. When dropping lines IS the resolution (both sides added
+the same entry), say so: `--continue --accept-drops`, recorded in summary.json. A line
+that is present but MOVED passes; only the diff file shows that, so read it.
+
 - **Ordinary merges only.** No cherry-picks, no rebases, no squashing, no "lineage audits".
   Identical content from another lineage collapses on its own; if git did not conflict,
   there is nothing to look at.

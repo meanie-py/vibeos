@@ -388,6 +388,44 @@ def test_a_c_variadic_hand_port_is_banked_as_one_piece(tmp_path, monkeypatch):
     assert (mods / "f.rs").read_text() == "fn A() {}\n\n" + hand + "\n"
 
 
+def test_a_banked_cppapp_method_covers_its_synthetic_unit_name(tmp_path, monkeypatch):
+    # devmgr banked `CDeviceView::RefreshThread`; replay refused it as
+    # `CDeviceView__RefreshThread`.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    state = {"stem": "m", "crate": "m-rust", "stages": []}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "v.rs").write_text(
+        "impl CDeviceView {\n"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n"
+        "    }\n"
+        "}\n"
+    )
+    port.stage_hand("m", ["v.rs:CDeviceView::RefreshThread"])
+    assert "CDeviceView__RefreshThread" in port._hand_covered("m")
+
+
+def test_an_added_method_goes_into_its_class_impl():
+    item = (
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n        0\n    }'
+    )
+    text = "impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n}\n\nfn after() {}\n"
+    out = port._insert_added(text, "CDeviceView::RefreshThread", item)
+    assert out.startswith("impl CDeviceView {\n    pub unsafe fn A(&mut self) {}\n" + item + "\n}")
+    assert out.endswith("fn after() {}\n")
+    lo, hi = port.hand_span(out, "CDeviceView::RefreshThread", where="t")
+    assert out[lo:hi] == item
+    # No impl of the class in the file: the method gets one of its own.
+    alone = port._insert_added("fn x() {}\n", "CDeviceView::RefreshThread", item)
+    assert alone.endswith("impl CDeviceView {\n" + item + "\n}\n")
+    # A free function is appended as before.
+    assert port._insert_added("fn x() {}\n", "F", "fn F() {}") == "fn x() {}\n\nfn F() {}\n"
+
+
 def test_a_hand_twin_over_a_skipped_body_goes_in_like_an_added_item(tmp_path, monkeypatch):
     # wscript's print_resource was bought from cscript's preprocess and no longer replays;
     # translate skips it (skip_fn), so the banked `_v` twin has nothing to replace.
@@ -448,6 +486,21 @@ def test_hand_span_finds_an_import_renamed_in_rust_only():
     )
     lo, hi = port.hand_span(text, "Tag", where="t")
     assert text[lo:hi] == text[len("fn A() {}\n\n") :].rstrip("\n")
+
+
+def test_hand_span_finds_an_extern_system_method_in_an_impl():
+    # devmgr's CDeviceView::RefreshThread, a thread proc: `pub unsafe extern "system" fn`.
+    text = (
+        "impl CDeviceView {\n"
+        "    pub unsafe fn Other(&mut self) {}\n"
+        '    pub unsafe extern "system" fn RefreshThread(p: *mut c_void) -> u32 {\n'
+        "        0\n"
+        "    }\n"
+        "}\n"
+    )
+    lo, hi = port.hand_span(text, "CDeviceView::RefreshThread", where="t")
+    assert text[lo:hi].strip().startswith('pub unsafe extern "system" fn RefreshThread')
+    assert text[lo:hi].rstrip().endswith("}") and "Other" not in text[lo:hi]
 
 
 def test_hand_span_refuses_pieces_with_other_code_between():
@@ -2157,6 +2210,84 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_body_less_flip_keeps_generated_sources_and_a_closing_paren_on_the_last_line(
+    tmp_path, monkeypatch
+):
+    # quartz: the shims list is one line, ends `quartz_strmif_p.c)`, and holds two GENERATED
+    # sources. The build.rs half refused it ("lists no live source"), leaving the CMake half
+    # flipped and build.rs still compiling every C TU.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    state = {
+        "stem": "q",
+        "crate": "q-rust",
+        "target": "q",
+        "module_dir": "dll/q",
+        "tus": ["dll/q/a.c", "dll/q/b.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(q_shims OBJECT a.c b.c ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c "
+        "${CMAKE_CURRENT_BINARY_DIR}/q_p.c)\n"
+        "add_cargo_module(q q-cargo q.dll\n    KIND win32dll\n    DESTINATION x)\n"
+    )
+    assert port._cell_compiles_translated_tus(cml, state)
+    new = port.flip_cmake(cml, state)
+    assert not port._cell_compiles_translated_tus(new, state)
+    build_rs = (
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("q_shims", &["dll/q/a.c", "dll/q/b.c", '
+        '"dll/q/proxy.dlldata.c", "dll/q/q_p.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.rust_staticlib("q-rust")' in out
+    assert (
+        '.c_from_compile_db("q_shims", &["dll/q/rust_cohab_stub.c", '
+        '"dll/q/proxy.dlldata.c", "dll/q/q_p.c"])'
+    ) in out
+
+
+def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypatch):
+    # hdaudbus: a cargo-linked KMDF-era driver. Its generated link order had no "body" at all
+    # (reactos-link links the Rust archive only there), and a kernel body needs i386's no-SSE
+    # flags on the standard target, as beep-cargo's does.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "drivers/h").mkdir(parents=True)
+    state = {
+        "stem": "h",
+        "crate": "h-rust",
+        "target": "h",
+        "module_dir": "drivers/h",
+        "tus": ["drivers/h/a.cpp"],
+        "usermode": False,
+    }
+    cml = (
+        "# h.sys is C, and cargo compiles and links it:\n"
+        "add_library(h_shims OBJECT a.cpp)\n"
+        "add_cargo_module(h h-cargo h.sys\n    KIND kernelmodedriver\n    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    assert "    KIND kernelmodedriver\n    BODY_CRATE h-rust\n" in new
+    build_rs = (
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.\n"
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["engine:c:libcntpr", "import:ntoskrnl"],\n'
+        '        "x86_64" => &["engine:c:libcntpr", "import:ntoskrnl"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("h_shims", &["drivers/h/a.cpp"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '"x86" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86_64" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86" => Some("-C target-feature=-sse,-sse2")' in out
+    assert '.rust_staticlib("h-rust")\n        .rust_user_target()\n' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
 def test_a_dead_tu_is_recorded_not_a_module_wide_refusal(capsys):
     # dinput: four joystick/effect TUs >90% inside a FALSE `#if`. translate already scoped
     # DEAD_TU to its own file (24dad9bc219); derive refused every TU in the module.
@@ -2474,6 +2605,58 @@ def test_flip_refuses_a_target_already_converted_to_a_cargo_cell(tmp_path, monke
     )
     with pytest.raises(port.PortError, match="already a cargo cell"):
         port.stage_flip("d3dwine")
+
+
+def test_flip_takes_a_cell_whose_shims_still_compile_translated_tus():
+    # usp10 was converted body-less BEFORE it was translated: its cell's shims list every
+    # TU live, which is `_flip_cell_cmake`'s job -- the converted-cell refusal must not fire.
+    state = {"stem": "usp10", "target": "usp10", "tus": ["dll/win32/usp10/bidi.c"]}
+    live = (
+        "add_library(usp10_shims OBJECT bidi.c usp10.c)\n"
+        "add_cargo_module(usp10 usp10-cargo usp10.dll\n    KIND win32dll)\n"
+    )
+    assert port._cell_compiles_translated_tus(live, state)
+    flipped = (
+        "add_library(usp10_shims OBJECT\n"
+        "    # bidi.c  # replaced by Rust (x.rs)\n"
+        "    rust_cohab_stub.c\n    )\n"
+        "add_cargo_module(usp10 usp10-cargo usp10.dll\n    KIND win32dll)\n"
+    )
+    assert not port._cell_compiles_translated_tus(flipped, state)
+    # wined3d's shape: only the stub left -- still refused.
+    stub_only = (
+        "add_library(d3dwine_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)\n"
+        "add_cargo_module(d3dwine d3dwine-cargo d3dwine.dll)\n"
+    )
+    assert not port._cell_compiles_translated_tus(
+        stub_only, {"stem": "d3dwine", "target": "d3dwine", "tus": ["m/device.c"]}
+    )
+
+
+def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(tmp_path):
+    # usp10's shape.c: `typedef struct tagVowelComponents {..} VowelComponents;` -- c2rust's
+    # tables are `tagVowelComponents` literals while the model declared `VowelComponents`.
+    c = (
+        "typedef struct tagVowelComponents\n{\n    WCHAR base;\n    WCHAR parts[3];\n}"
+        "VowelComponents;\n"
+        "typedef struct ScriptShapeDataTag { int a; struct { int b; } in; } ScriptShapeData, "
+        "*PSSD;\n"
+    )
+    assert port.c_typedef_aliases(c) == {
+        "VowelComponents": "tagVowelComponents",
+        "ScriptShapeData": "ScriptShapeDataTag",
+    }
+    mods = tmp_path / "src"
+    mods.mkdir()
+    (mods / "shape.rs").write_text(
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
+        "pub type Keep = u32;\n"
+    )
+    got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
+    assert got == {"VowelComponents": ["shape.rs"]}
+    text = (mods / "shape.rs").read_text()
+    assert "pub type VowelComponents = tagVowelComponents;" in text
+    assert "pub struct VowelComponents" not in text and "pub type Keep = u32;" in text
 
 
 def test_dprint1_goes_back_to_the_c_macro(tmp_path, monkeypatch):

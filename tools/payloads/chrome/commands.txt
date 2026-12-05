@@ -3,6 +3,9 @@
 # Rung 1 passes when the dump carries "js ran: 42", which only the renderer's V8 can write.
 # pipeprobe.c: crashpad's CreateNamedPipe and variants; Windows' answers in pipeprobe.win11.txt.
 pipeprobe\pipeprobe.exe
+# handsnap.c: crashpad's handle snapshot (duplicate, query, close every handle in the system);
+# a crashpad dump hung in NtClose with the browser suspended. Names the step that blocks.
+handsnap\handsnap.exe
 # tlsprobe.c: implicit TLS in a LoadLibrary'd DLL; Windows' answers in tlsprobe.win11.txt.
 tlsprobe\tlsprobe.exe
 # secprobe.c: a section handle as Chrome's shared memory checks it; Windows' answers in secprobe.win11.txt.

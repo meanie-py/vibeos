@@ -11,6 +11,11 @@ so part of each "C" run graded the Rust against itself (crypt32 store.c, shlwapi
 Renamed, case-insensitively, in ASCII and UTF-16LE:
 - `name.dll` anywhere (the import table, LoadLibrary/GetModuleHandle strings);
 - bare `name` as a whole NUL-terminated string (not inside a longer identifier or path);
+- EXCEPT a bare `name` the exe stores a POINTER to in a non-executable section: that is
+  winetest's testlist entry naming the SUITE, not a module lookup (code references
+  GetModuleHandle strings from .text). usp10's one suite is named `usp10`: renamed, the
+  C exe answers `test 'usp10' does not exist` and grades nothing. It survived on x86 only
+  by luck (a float constant, not a NUL, sat before it, so the whole-string match missed it);
 - an export FORWARDER `name.Export` (ASCII, a whole NUL-terminated string): msxml4/msxml6
   export DllGetClassObject as `msxml3.DllGetClassObject`, so their copies in msxml3's
   oracle must forward to the renamed C, not the shipping Rust.
@@ -21,8 +26,49 @@ Usage: rename_module_refs.py IN.exe OUT.exe OLD NEW   (OLD and NEW the same leng
 from __future__ import annotations
 
 import re
+import struct
 import sys
 from pathlib import Path
+
+
+def _data_pointed_offsets(data: bytes) -> set[int] | None:
+    """File offsets of strings a non-executable PE section holds an absolute pointer to.
+
+    None when `data` is not a PE (synthetic test data): then nothing is spared."""
+    if data[:2] != b"MZ" or len(data) < 0x40:
+        return None
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe : pe + 4] != b"PE\x00\x00":
+        return None
+    nsec, opt_size = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+    opt = pe + 24
+    wide = struct.unpack_from("<H", data, opt)[0] == 0x20B
+    base = struct.unpack_from("<Q", data, opt + 24)[0] if wide else struct.unpack_from("<I", data, opt + 28)[0]
+    secs = []
+    for i in range(nsec):
+        o = opt + opt_size + 40 * i
+        vsize, va, rsize, raw = struct.unpack_from("<IIII", data, o + 8)
+        chars = struct.unpack_from("<I", data, o + 36)[0]
+        secs.append((va, max(vsize, rsize), raw, rsize, chars))
+
+    def rva_to_off(rva: int) -> int | None:
+        for va, size, raw, rsize, _ in secs:
+            if va <= rva < va + min(size, rsize):
+                return raw + rva - va
+        return None
+
+    fmt, step = ("<Q", 8) if wide else ("<I", 4)
+    out: set[int] = set()
+    for va, _size, raw, rsize, chars in secs:
+        if chars & 0x20000000:  # IMAGE_SCN_MEM_EXECUTE: code, not a table
+            continue
+        for off in range(raw, raw + rsize - step + 1, step):
+            ptr = struct.unpack_from(fmt, data, off)[0]
+            if ptr > base:
+                target = rva_to_off(ptr - base)
+                if target is not None:
+                    out.add(target)
+    return out
 
 
 def _ci(text: str, wide: bool) -> bytes:
@@ -57,7 +103,18 @@ def rename(data: bytes, old: str, new: str) -> tuple[bytes, dict[str, int]]:
         kind = "utf16" if wide else "ascii"
         pre, head = new.encode(enc), len(old.encode(enc))
         data, n_dll = dll_rx.subn(lambda m, pre=pre, head=head: pre + m.group(0)[head:], data)
-        data, n_bare = bare_rx.subn(new.encode(enc), data)
+        spare = _data_pointed_offsets(data) if not wide else None
+        n_bare = n_spared = 0
+        buf = bytearray(data)
+        for m in list(bare_rx.finditer(data)):
+            if spare is not None and m.start() in spare:
+                n_spared += 1
+                continue
+            buf[m.start() : m.end()] = new.encode(enc)
+            n_bare += 1
+        data = bytes(buf)
+        if n_spared:
+            counts[f"{kind} {old} spared (a data-referenced string: the suite name)"] = n_spared
         counts[f"{kind} {old}.dll"] = n_dll
         counts[f"{kind} {old}"] = n_bare
         if not wide:

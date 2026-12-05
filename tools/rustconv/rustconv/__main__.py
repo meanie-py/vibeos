@@ -193,7 +193,7 @@ from .response_cache import (
     require_no_namespace_rebuy,
 )
 from .response_cache import _hash as _response_body_hash
-from .scanner import print_scan_result, scan_file
+from .scanner import _CPP_SUFFIXES, print_scan_result, scan_file
 from .seh_classifier import classify_directory, classify_file, print_classification, to_json
 from .shim_generator import check_shims, generate_shims
 from .sink import (
@@ -315,6 +315,17 @@ def resolve_target(args, path):
             # ...) → <name>-rust on the ntdll-sys user substrate. Only on the
             # explicit --target path; detect_target (rtl/cmlib routing) untouched.
             src = REACTOS_ROOT / "sdk" / "lib" / name
+        if not src.exists():
+            # Fail loud. A target built over a directory that does not exist has no .spec
+            # and no CMake sources, so every guard that reads them answers "nothing to do".
+            # `--target winspool` (the module lives in win32ss/printing/base/winspool) did
+            # exactly that: _exports_lost_to_unextracted found no spec, and AddPrinterW and
+            # OpenPrinterW, both EXPORTS, were dropped from a paid run with a warning.
+            raise SystemExit(
+                f"--target {name}: no module at dll/win32/{name}, dll/{name} or sdk/lib/{name}. "
+                f"Name its directory: --target {name}:<dir relative to the repo root> "
+                "(`rustconv port` always passes this form)."
+            )
         return make_user_dll_target(
             name,
             src,
@@ -432,6 +443,106 @@ def _exports_lost_to_unextracted(scan, target=None) -> set[str]:
     return lost
 
 
+_TYPE_HEAD = re.compile(r"(?:^|[\s>])(?:class|struct|union)\b[^()=]*$", re.S)
+_TRANSPARENT_HEAD = re.compile(r'(?:\bnamespace\b[^()=]*|\bextern\s+"C(?:\+\+)?"\s*)$', re.S)
+_TYPE_NAME = re.compile(r"\b(?:class|struct|union)\s+(?:\w+\s+)*?(\w+)\s*(?::[^{]*)?$", re.S)
+
+
+def _blank_noncode(text: str) -> str:
+    """`text` with comments, string/char literals and preprocessor lines blanked to spaces.
+    Newlines survive, so offsets and line numbers still line up with the source."""
+    out = list(text)
+    i, n = 0, len(text)
+    at_line_start = True
+    while i < n:
+        c = text[i]
+        if at_line_start and c == "#":
+            # A directive runs to the end of the line, through `\` continuations.
+            while i < n and not (text[i] == "\n" and text[i - 1] != "\\"):
+                if text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            continue
+        if c == "\n":
+            at_line_start = True
+            i += 1
+            continue
+        if not c.isspace():
+            at_line_start = False
+        if text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                out[i] = " "
+                i += 1
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            for k in range(i, j):
+                if text[k] != "\n":
+                    out[k] = " "
+            i = j
+            continue
+        if c in "\"'":
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            for k in range(i, min(j + 1, n)):
+                if text[k] != "\n":
+                    out[k] = " "
+            i = j + 1
+            continue
+        i += 1
+    return "".join(out)
+
+
+def enclosing_type_scope(text: str, line: int) -> str | None:
+    """The innermost class/struct/union (including a templated one) whose BODY contains
+    the start of 1-based `line`, or None when that line is at file scope. A namespace or an
+    `extern "C"` block is transparent: a function in one is still a free function.
+
+    This is what separates the two kinds of body the scanner cannot extract. Inside a type,
+    it is a METHOD: shellutils.h's CDataObjectHIDA::operator const CIDA*, CCoInitBase's
+    ctor and dtor. The class path or a local-RAII lowering owns those, and a free-function
+    translate of the header was never going to produce them. At file scope it is a free
+    function this very run should have produced, and dropping it loses code."""
+    code = _blank_noncode(text)
+    target = sum(len(s) for s in text.splitlines(keepends=True)[: max(line - 1, 0)])
+    stack: list[str | None] = []  # type name, "" for transparent, None for a plain block
+    head_start = 0
+    for i, c in enumerate(code[:target]):
+        if c == "{":
+            head = code[head_start:i]
+            if _TRANSPARENT_HEAD.search(head):
+                stack.append("")
+            elif _TYPE_HEAD.search(head):
+                m = _TYPE_NAME.search(head)
+                stack.append(m.group(1) if m else "<anonymous>")
+            else:
+                stack.append(None)
+            head_start = i + 1
+        elif c == "}":
+            if stack:
+                stack.pop()
+            head_start = i + 1
+        elif c == ";":
+            head_start = i + 1
+    # Any enclosing type, however deep: the scanner parses a C++ header as C, so its
+    # "function" can start INSIDE a method body (shellutils.h L268 is in
+    # CComDebugObject::Release), and that is still class code.
+    for kind in reversed(stack):
+        if kind:
+            return kind
+    # Or the line itself opens a type: `template <..> struct CCoInitBase {` at file scope
+    # reads as one unextractable function starting on the `template` line (L673).
+    end = min((j for j in (code.find("{", target), code.find(";", target)) if j >= 0), default=-1)
+    if end >= 0 and code[end] == "{":
+        head = code[target:end]
+        if re.match(r"\s*template\s*<", head) or _TYPE_HEAD.search(head):
+            m = _TYPE_NAME.search(head)
+            return m.group(1) if m else "<anonymous>"
+    return None
+
+
 def _gate_unextracted(scan, allow_partial: bool, target=None):
     """Fail-loud gate: refuse to run a paid per-function translation over a
     file whose bodies the scanner could only PARTIALLY extract (C++ methods —
@@ -439,7 +550,9 @@ def _gate_unextracted(scan, allow_partial: bool, target=None):
     surface + stop, let the caller opt into the partial explicitly."""
     if not scan.unextracted:
         return
-    is_cpp = scan.path.suffix.lower() in (".cpp", ".cxx", ".cc")
+    # The scanner's own C++ suffix list: cppapp's synthetic units are `.hpp`, and reading them
+    # as `.c` dropped ucx01000's UcxXrbFromUrb with a warning and translated the other 3.
+    is_cpp = scan.path.suffix.lower() in _CPP_SUFFIXES
     n = len(scan.unextracted)
     total = len(scan.functions) + n
     print(
@@ -452,6 +565,45 @@ def _gate_unextracted(scan, allow_partial: bool, target=None):
     if n > 12:
         print(f"    \u2026 and {n - 12} more", file=sys.stderr)
     if not is_cpp:
+        # A C-suffixed file still carries C++ when it is a header like shellutils.h, and the
+        # suffix cannot say which drops are expected. WHERE each body sits can: inside a
+        # class/struct/template it is a method the class path or a local-RAII lowering owns
+        # (CDataObjectHIDA's conversion operator, CCoInitBase's ctor), and a free-function
+        # translate never produces it. At file scope it is a function THIS run loses.
+        text = scan.raw_source
+        owned, free = [], []
+        for entry in scan.unextracted:
+            m = re.search(r"@ L(\d+)$", entry)
+            line = int(m.group(1)) if m else 0
+            scope = enclosing_type_scope(text, line) if line else None
+            (owned if scope else free).append((entry, scope))
+        if owned:
+            print(
+                f"  {len(owned)} of them are C++ type members, owned by the class path or a "
+                "local-RAII lowering, not this free-function run: "
+                + ", ".join(f"{s} ({e.split(' @ ')[-1]})" for e, s in owned[:6])
+                + (" …" if len(owned) > 6 else ""),
+                file=sys.stderr,
+            )
+        if free and owned and scan.path.suffix.lower() in (".h", ".hh", ".inl"):
+            # A header with C++ in it that ALSO drops a body at file scope: nothing owns
+            # that one (a free template, an operator overload, a misparsed free function).
+            print(
+                f"\n✗ {scan.path.name}: a header with C++ content drops {len(free)} body/bodies "
+                "at FILE scope, which no class lowering owns:",
+                file=sys.stderr,
+            )
+            for entry, _ in free[:12]:
+                print(f"    {entry}", file=sys.stderr)
+            if not allow_partial:
+                print(
+                    "  HARD FAIL. Fix the scanner, hand-write them, or pass --allow-partial "
+                    "to translate the rest deliberately.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        if not free:
+            return
         # .c files: parse artifacts (PSEH macro blocks etc.) have always been
         # dropped silently by the kernel pipeline — keep that path unblocked,
         # just make the drop visible.
@@ -4908,12 +5060,17 @@ def cmd_translate(args):
         # distinct Rust types for one C++ class, silently incompatible across the two halves.
         # cpp_com mode sidesteps this by skipping the preamble outright; the free half needs
         # the rest of it, so drop just the duplicated items.
-        if preamble_rust.strip() and local_raii_uses:
-            preamble_rust, deduped = strip_top_level_items(preamble_rust, set(local_raii_uses))
+        # Same for a cppapp unit's `typedef struct TAG {..} N, *PN;`: cpp_classes.rs lays out
+        # TAG and aliases N/PN to it, so the model's `pub struct N` is a second layout.
+        owned = set(local_raii_uses)
+        if app_model is not None:
+            owned |= set(cpp_app.typedef_struct_aliases(app_model))
+        if preamble_rust.strip() and owned:
+            preamble_rust, deduped = strip_top_level_items(preamble_rust, owned)
             if deduped:
                 print(
                     f"  [preamble] dropped {len(deduped)} re-declaration(s) of "
-                    f"--local-raii type(s): {', '.join(sorted(set(deduped)))}",
+                    f"type(s) the crate already owns: {', '.join(sorted(set(deduped)))}",
                     file=sys.stderr,
                 )
 

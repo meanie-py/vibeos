@@ -1,0 +1,15 @@
+[package]
+name = "dns-wire-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Grades dns-wire (dnsapi's Rust resolver core) against the adns 1.0 it replaces"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dns-wire = { path = "../dns-wire", features = ["testkit"] }
+
+[build-dependencies]
+cc = "1"

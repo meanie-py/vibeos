@@ -3373,9 +3373,9 @@ unsafe extern "C" {
     pub static mut g_ShimEngDebugLevel: ULONG;
 }
 pub type _PVGetHookAPIs = ::core::option::Option<
-    unsafe extern "C" fn(arg1: DWORD, arg2: PCSTR, arg3: PDWORD) -> PHOOKAPI,
+    unsafe extern "system" fn(arg1: DWORD, arg2: PCSTR, arg3: PDWORD) -> PHOOKAPI,
 >;
-pub type _PVNotify = ::core::option::Option<unsafe extern "C" fn(arg1: DWORD, arg2: PVOID) -> BOOL>;
+pub type _PVNotify = ::core::option::Option<unsafe extern "system" fn(arg1: DWORD, arg2: PVOID) -> BOOL>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSHIMREG {
@@ -5583,7 +5583,7 @@ pub type ENUMTEXTMETRICW = _ENUMTEXTMETRICW;
 pub type PENUMTEXTMETRICW = *mut _ENUMTEXTMETRICW;
 pub type LPENUMTEXTMETRICW = *mut _ENUMTEXTMETRICW;
 pub type OLDFONTENUMPROCA = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: *const LOGFONTA,
         arg2: *const TEXTMETRICA,
         arg3: DWORD,
@@ -5591,7 +5591,7 @@ pub type OLDFONTENUMPROCA = ::core::option::Option<
     ) -> ::core::ffi::c_int,
 >;
 pub type OLDFONTENUMPROCW = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: *const LOGFONTW,
         arg2: *const TEXTMETRICW,
         arg3: DWORD,
@@ -5602,13 +5602,13 @@ pub type FONTENUMPROCA = OLDFONTENUMPROCA;
 pub type FONTENUMPROCW = OLDFONTENUMPROCW;
 pub type FONTENUMPROC = FONTENUMPROCA;
 pub type GOBJENUMPROC =
-    ::core::option::Option<unsafe extern "C" fn(arg1: LPVOID, arg2: LPARAM) -> INT>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPVOID, arg2: LPARAM) -> INT>;
 pub type LINEDDAPROC =
-    ::core::option::Option<unsafe extern "C" fn(arg1: INT, arg2: INT, arg3: LPARAM)>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: INT, arg2: INT, arg3: LPARAM)>;
 pub type ABORTPROC =
-    ::core::option::Option<unsafe extern "C" fn(arg1: HDC, arg2: ::core::ffi::c_int) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: HDC, arg2: ::core::ffi::c_int) -> BOOL>;
 pub type MFENUMPROC = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         hdc: HDC,
         lpht: *mut HANDLETABLE,
         lpMR: *mut METARECORD,
@@ -5617,7 +5617,7 @@ pub type MFENUMPROC = ::core::option::Option<
     ) -> ::core::ffi::c_int,
 >;
 pub type ENHMFENUMPROC = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         hdc: HDC,
         lpht: *mut HANDLETABLE,
         lpmr: *const ENHMETARECORD,
@@ -5626,11 +5626,11 @@ pub type ENHMFENUMPROC = ::core::option::Option<
     ) -> ::core::ffi::c_int,
 >;
 pub type ICMENUMPROCA =
-    ::core::option::Option<unsafe extern "C" fn(arg1: LPSTR, arg2: LPARAM) -> ::core::ffi::c_int>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPSTR, arg2: LPARAM) -> ::core::ffi::c_int>;
 pub type ICMENUMPROCW =
-    ::core::option::Option<unsafe extern "C" fn(arg1: LPWSTR, arg2: LPARAM) -> ::core::ffi::c_int>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: LPWSTR, arg2: LPARAM) -> ::core::ffi::c_int>;
 pub type LPFNDEVMODE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: HWND,
         arg2: HMODULE,
         arg3: LPDEVMODEA,
@@ -5642,7 +5642,7 @@ pub type LPFNDEVMODE = ::core::option::Option<
     ) -> UINT,
 >;
 pub type LPFNDEVCAPS = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: LPSTR,
         arg2: LPSTR,
         arg3: UINT,
@@ -5717,7 +5717,7 @@ pub type HPAINTBUFFER = HANDLE;
 pub type HTHEME = HANDLE;
 pub type HANIMATIONBUFFER = HANDLE;
 pub type DTT_CALLBACK_PROC = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: HDC,
         arg2: LPWSTR,
         arg3: ::core::ffi::c_int,

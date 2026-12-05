@@ -49,6 +49,8 @@ pipeattr\pipeattr.exe
 # w11mach.c: IsWow64Process2 and GetProcessInformation(ProcessMachineTypeInfo), native and WoW64; Windows' answers in w11mach.win11.txt.
 w11mach\w11mach.exe
 w11mach\w11mach32.exe
+# dnsq.c: DnsQuery_A through dnsapi's Rust resolver (dns-wire) over QEMU's slirp DNS. Expected: nxdomain 9003, nodata 9501, exists ok, invalid names 123.
+dnsq\dnsq.exe
 # uilang.c: Get{Thread,User}PreferredUILanguages per flag set (kernel32 locale.c:7064); Windows' answers in uilang.win11.txt once winref runs it.
 uilang\uilang.exe
 gnupg\gpg.exe --version
