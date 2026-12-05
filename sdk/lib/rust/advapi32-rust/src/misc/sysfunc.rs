@@ -411,44 +411,31 @@ pub unsafe extern "system" fn SystemFunction035(lpszDllFilePath: LPCSTR) -> BOOL
     1
 }
 
+/// SystemFunction036, aka RtlGenRandom. Behind it: BCryptGenRandom, CryptGenRandom, the
+/// CRT's rand_s, schannel's keys and nonces.
+///
+/// DIVERGES from the C (advapi32's sysfunc.c), which reseeds RtlRandom, a 31-bit LCG, from
+/// QueryPerformanceCounter on every call: its whole output followed from one 32-bit seed.
+/// Windows sends this to ksecdd as IOCTL_KSEC_RANDOM_FILL_BUFFER ("RandomFillBuffer", per
+/// ksecioctl.h), and so does this now. ksecdd answers from its ChaCha20 DRBG
+/// (ksecdd-rust drbg.rs). A failure returns FALSE rather than falling back to a predictable
+/// generator: a caller asking for key material must not get guessable bytes silently.
 #[no_mangle]
-pub unsafe extern "system" fn SystemFunction036(pbBuffer: PVOID, mut dwLen: ULONG) -> BOOLEAN {
-    static mut uCounter: ULONG = 17;
-
+pub unsafe extern "system" fn SystemFunction036(pbBuffer: PVOID, dwLen: ULONG) -> BOOLEAN {
     if pbBuffer.is_null() || dwLen == 0 {
         return 1u8;
     }
 
-    let mut time: LARGE_INTEGER = core::mem::zeroed();
-    QueryPerformanceCounter(&mut time);
-
-    let counter = uCounter;
-    uCounter = uCounter.wrapping_add(1);
-
-    let mut dwSeed: ULONG = (time.__bindgen_anon_1.LowPart as ULONG)
-        ^ (time.__bindgen_anon_1.HighPart as ULONG)
-        ^ RtlUlongByteSwap(counter);
-
-    let mut pBuffer: PBYTE = pbBuffer as PBYTE;
-
-    loop {
-        let uPseudoRandom: ULONG = RtlRandom(&mut dwSeed);
-
-        loop {
-            *pBuffer = ((uPseudoRandom >> (8 * (dwLen % 3))) & 0xFF) as u8;
-            pBuffer = pBuffer.add(1);
-
-            dwLen -= 1;
-            if dwLen % 3 == 0 {
-                break;
-            }
-        }
-
-        if dwLen == 0 {
-            break;
-        }
+    let Status = KsecDeviceIoControl(
+        IOCTL_KSEC_RANDOM_FILL_BUFFER,
+        core::ptr::null_mut(),
+        0,
+        pbBuffer,
+        dwLen as SIZE_T,
+    );
+    if !NT_SUCCESS(Status) {
+        return 0u8;
     }
-
     1u8
 }
 
