@@ -55,3 +55,14 @@ def test_a_pointer_width_layout_is_emitted_per_arch():
 def test_a_missing_arch_still_asks_for_a_hand_port():
     s = "pub struct T {\n    pub p: usize,\n}"
     assert _arch_gated_type("T", f"amd64:{s}\0i386:{s.replace('usize', 'u32')}") is None
+
+
+def test_crate_repair_takes_a_crate_directory(tmp_path):
+    """`crate-repair sdk/lib/rust/jscript-rust` died in cargo on the `/` in a package name."""
+    from rustconv.__main__ import _crate_package_name
+
+    d = tmp_path / "jscript-rust"
+    d.mkdir()
+    (d / "Cargo.toml").write_text('# hdr\n[package]\nname = "jscript-rust"\nversion = "0.1.0"\n')
+    assert _crate_package_name(str(d)) == "jscript-rust"
+    assert _crate_package_name("wkssvc-rust") == "wkssvc-rust"

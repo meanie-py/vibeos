@@ -1606,6 +1606,22 @@ def cmd_difftest_gen(args):
     return 0
 
 
+def _crate_package_name(arg: str) -> str:
+    """A cargo package name from a package name OR a crate directory.
+
+    `crate-repair sdk/lib/rust/jscript-rust` reached cargo as `-p sdk/lib/rust/jscript-rust`
+    and died on "invalid character `/` in package name" after a full workspace scan. A
+    directory holding a Cargo.toml is read for its `[package] name`.
+    """
+    toml = Path(arg) / "Cargo.toml"
+    if not toml.is_file():
+        return arg
+    m = re.search(r'(?ms)^\[package\].*?^name\s*=\s*"([^"]+)"', toml.read_text())
+    if m is None:
+        raise SystemExit(f"crate-repair: {toml} has no [package] name")
+    return m.group(1)
+
+
 def cmd_crate_repair(args):
     """Close the mechanical rustc roots of a whole crate deterministically, for $0.
 
@@ -1615,8 +1631,9 @@ def cmd_crate_repair(args):
     >=2 targets independently propose the identical replacement — a cast inferred
     from one arch bakes that arch's width and silently breaks the other two.
     """
+    crate = _crate_package_name(args.crate)
     session = crate_repair.repair_crate(
-        args.crate,
+        crate,
         root=RUST_DIR,
         targets=args.arches,
         rules=args.rules,
@@ -6046,7 +6063,9 @@ def main():
         "crate-repair",
         help="Bounded deterministic repair of a whole-crate cargo check (no LLM)",
     )
-    p.add_argument("crate", help="cargo package name, e.g. wkssvc-rust")
+    p.add_argument(
+        "crate", help="cargo package name (wkssvc-rust) or its directory (sdk/lib/rust/wkssvc-rust)"
+    )
     p.add_argument(
         "--arches",
         nargs="+",
