@@ -317,6 +317,35 @@ char *wpp_find_include(const char *name, const char *parent_name)
     return wpp_lookup(name, !!parent_name, parent_name);
 }
 
+#ifdef __REACTOS__
+/* Every file opened, for wpp_write_depfile. Without it a build system cannot know that an
+ * IDL's output depends on the headers it includes: editing windns.h left dnsrslvr's RPC
+ * stubs marshalling the old layout on every warm build. */
+static struct strarray opened_files;
+
+int wpp_write_depfile( const char *depfile, const char *target )
+{
+    unsigned int i;
+    const char *p;
+    FILE *f = fopen( depfile, "w" );
+
+    if (!f) return 1;
+    fprintf( f, "%s:", target );
+    for (i = 0; i < opened_files.count; i++)
+    {
+        fputs( " \\\n ", f );
+        for (p = opened_files.str[i]; *p; p++)
+        {
+            if (*p == ' ' || *p == '#') fputc( '\\', f );
+            else if (*p == '$') fputc( '$', f );
+            fputc( *p, f );
+        }
+    }
+    fputc( '\n', f );
+    return fclose( f ) != 0;
+}
+#endif
+
 void *pp_open_include(const char *name, int type, const char *parent_name, char **newpath)
 {
     char *path;
@@ -329,6 +358,9 @@ void *pp_open_include(const char *name, int type, const char *parent_name, char 
     {
         if (pp_status.debug)
             printf("Going to include <%s>\n", path);
+#ifdef __REACTOS__
+        strarray_add( &opened_files, xstrdup( path ) );
+#endif
         if (newpath) *newpath = path;
         else free( path );
         return fp;
@@ -624,6 +656,9 @@ int wpp_parse( const char *input, FILE *output )
         ppy_error("Could not open %s\n", input);
 
     pp_status.input = input ? xstrdup(input) : NULL;
+#ifdef __REACTOS__
+    if (input) strarray_add( &opened_files, xstrdup( input ) );
+#endif
 
     ppy_out = output;
     fprintf(ppy_out, "# 1 \"%s\" 1\n", input ? input : "");

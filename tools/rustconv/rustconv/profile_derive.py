@@ -1292,8 +1292,14 @@ def parse_cmakelists(
         seen: set[str] = set()
         for a in targets[name][1]:
             m = re.fullmatch(r"\$\{(\w+)\}", a)
+            # A literal entry still carries variables: the DirectMusic DLLs compile dmusic's
+            # shared TUs as `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c`, and
+            # classified unexpanded that became a path under the module dir that does not
+            # exist, so every one of them crashed reading it.
             expanded_entries = (
-                entries_by_var.get(m.group(1), []) if m else [_classify_entry(a, module_dir, None)]
+                entries_by_var.get(m.group(1), [])
+                if m
+                else [_classify_entry(v, module_dir, None) for v in _expand(a, vars_)]
             )
             if m and m.group(1) not in entries_by_var and m.group(1) in vars_:
                 expanded_entries = [_classify_entry(v, module_dir, None) for v in vars_[m.group(1)]]

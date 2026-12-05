@@ -15182,6 +15182,21 @@ before `dwlDriverVersion` where amd64 does not. The twins are const-asserted aga
 structure on the 64-bit builds. Any other interface that ships a struct as opaque bytes has
 the same exposure.
 
+### A name inside an RPC-returned struct arrives as its first character
+**Symptom.** An RPC call succeeds and its strings are one character long: dnsapi's CNAME
+records arrived as `www.github.com>g`. The record's own `pName` was whole, and every
+fixed-size field was correct.
+**Cause.** In the IDL view of the struct the pointer is a bare `LPWSTR` with no `[string]`,
+so NDR marshals a pointer to ONE wchar. Here that was windns.h's `DNS_DATAW` union under
+`__WIDL__`, behind dnsrslvr's `R_ResolverQuery`. Nothing fails at compile time or on the
+wire. The bug stays latent until something reads the name on the far side: dnsapi had only
+ever returned A records, which carry no name.
+**Fix.** Put `[string]` on every character pointer in the IDL view (windns.h does it with a
+MIDL-only `DNS_RPC_STRING` macro). Then check the generated `_s.c`/`_c.c` really changed.
+Until 2026-12-05 an RPC stub did not depend on the headers its IDL includes, so a warm build
+kept the old marshalling. widl `--depfile` fixes that for the RPC rules; the header and
+typelib rules are still owed.
+
 ### An OUT-cell for a pointer-sized value overruns the 32-bit caller's variable
 **Symptom.** A 32-bit guest corrupts a local, or the field next to a handle, with no failing
 call anywhere near. The syscall that did it **succeeded** and returned the right value in the

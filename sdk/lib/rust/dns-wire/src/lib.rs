@@ -38,6 +38,10 @@ pub const RCODE_REFUSED: u8 = 5;
 pub const MAX_CNAME_LINKS: usize = 8;
 /// How many A records one answer keeps. dnsapi uses the first; more are dropped, not errors.
 pub const MAX_ADDRS: usize = 16;
+/// How many CNAME links one whole lookup may follow, across replies and re-queries. One reply
+/// can add at most MAX_CNAME_LINKS + 1, so it always fits a fresh chain.
+pub const MAX_ALIAS_CHAIN: usize = 16;
+const _: () = assert!(MAX_CNAME_LINKS + 1 <= MAX_ALIAS_CHAIN);
 
 /// A domain name in uncompressed wire form: labels, each a length octet and that many
 /// octets, ending with the zero-length root label. Always valid by construction: every
@@ -450,12 +454,13 @@ pub fn accept_reply<'a>(msg: &'a [u8], id: u16, qname: &Name, qtype: u16) -> Res
 #[derive(Clone, Copy)]
 pub enum Answer {
     /// Addresses (network byte order, as `IN_ADDR.S_addr`) of `canonical`, which is the
-    /// queried name or the end of the CNAME chain the reply contained.
-    Addrs { addrs: [[u8; 4]; MAX_ADDRS], count: usize, canonical: Name, ttl: u32 },
+    /// queried name or the end of the CNAME chain the reply contained. `chain` is that
+    /// chain, empty when the queried name had the addresses itself.
+    Addrs { addrs: [[u8; 4]; MAX_ADDRS], count: usize, canonical: Name, ttl: u32, chain: Chain },
     /// The reply led through CNAMEs to `target` but held no addresses for it: ask again for
     /// `target` (RFC 1034 §5.2.2: a recursive server should have chased it, but a reply
-    /// that did not is not wrong).
-    Alias { target: Name },
+    /// that did not is not wrong). `chain` ends at `target`.
+    Alias { target: Name, chain: Chain },
     /// RCODE 3: the name (or the end of its chain) does not exist.
     NxDomain,
     /// RCODE 0 with no addresses and no chain to follow (RFC 2308 NODATA).
@@ -464,6 +469,74 @@ pub enum Answer {
     Truncated,
     /// Any other RCODE (SERVFAIL, REFUSED, ...): try the next server.
     ServerError { rcode: u8 },
+}
+
+/// The CNAME links a lookup followed, in order: `owner(0)` is an alias for `target(0)`,
+/// which is `owner(1)`, and so on. A link's owner is the previous link's target, so only the
+/// first owner is stored. dnsapi returns these as CNAME records ahead of the addresses, as
+/// Windows does.
+#[derive(Clone, Copy)]
+pub struct Chain {
+    first: Name,
+    targets: [Name; MAX_ALIAS_CHAIN],
+    ttls: [u32; MAX_ALIAS_CHAIN],
+    len: usize,
+}
+
+impl Chain {
+    pub const fn new() -> Self {
+        Chain { first: Name::root(), targets: [Name::root(); MAX_ALIAS_CHAIN], ttls: [0; MAX_ALIAS_CHAIN], len: 0 }
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The name link `i` is an alias for. Panics if `i >= len()`.
+    pub fn target(&self, i: usize) -> &Name {
+        &self.targets[..self.len][i]
+    }
+
+    /// The alias of link `i`. Panics if `i >= len()`.
+    pub fn owner(&self, i: usize) -> &Name {
+        assert!(i < self.len);
+        if i == 0 { &self.first } else { &self.targets[i - 1] }
+    }
+
+    pub fn ttl(&self, i: usize) -> u32 {
+        self.ttls[..self.len][i]
+    }
+
+    /// Append `owner -> target`. `owner` must be where the chain ends (it is ignored but for
+    /// the first link). False, changing nothing, when the chain is full.
+    pub fn push(&mut self, owner: &Name, target: Name, ttl: u32) -> bool {
+        if self.len == MAX_ALIAS_CHAIN {
+            return false;
+        }
+        if self.len == 0 {
+            self.first = *owner;
+        }
+        self.targets[self.len] = target;
+        self.ttls[self.len] = ttl;
+        self.len += 1;
+        true
+    }
+
+    /// Append every link of `more`, which must start where this chain ends. False, leaving
+    /// the chain unspecified, when they do not all fit.
+    pub fn extend(&mut self, more: &Chain) -> bool {
+        (0..more.len).all(|i| self.push(more.owner(i), more.targets[i], more.ttls[i]))
+    }
+}
+
+impl Default for Chain {
+    fn default() -> Self {
+        Chain::new()
+    }
 }
 
 impl<'a> Reply<'a> {
@@ -524,12 +597,12 @@ impl<'a> Reply<'a> {
             return Ok(Answer::NxDomain);
         }
         let mut current = *qname;
-        let mut moved = false;
+        let mut chain = Chain::new();
         for _ in 0..=MAX_CNAME_LINKS {
             let mut addrs = [[0u8; 4]; MAX_ADDRS];
             let mut count = 0usize;
             let mut ttl = u32::MAX;
-            let mut cname: Option<Name> = None;
+            let mut cname: Option<(Name, u32)> = None;
             let mut p = self.answers_at;
             for _ in 0..h.ancount {
                 let (rr, next) = read_record(self.msg, p)?;
@@ -553,7 +626,7 @@ impl<'a> Reply<'a> {
                         // RFC 2181 §10.1: a name has at most one CNAME. Keep the first; a
                         // second one is ignored, as are CNAMEs beside real data (below).
                         if cname.is_none() {
-                            cname = Some(target);
+                            cname = Some((target, rr.ttl));
                         }
                     }
                     _ => {}
@@ -562,12 +635,13 @@ impl<'a> Reply<'a> {
             if count > 0 {
                 // Addresses beside a CNAME: use the addresses, as 1.0 ignored a CNAME that
                 // coexisted with the wanted RRs.
-                return Ok(Answer::Addrs { addrs, count, canonical: current, ttl });
+                return Ok(Answer::Addrs { addrs, count, canonical: current, ttl, chain });
             }
             match cname {
-                Some(t) => {
+                Some((t, cttl)) => {
+                    // At most MAX_CNAME_LINKS + 1 pushes, under MAX_ALIAS_CHAIN: never refused.
+                    chain.push(&current, t, cttl);
                     current = t;
-                    moved = true;
                 }
                 None => break,
             }
@@ -576,8 +650,8 @@ impl<'a> Reply<'a> {
         if h.rcode == RCODE_NXDOMAIN {
             return Ok(Answer::NxDomain);
         }
-        if moved {
-            Ok(Answer::Alias { target: current })
+        if !chain.is_empty() {
+            Ok(Answer::Alias { target: current, chain })
         } else {
             Ok(Answer::NoData)
         }

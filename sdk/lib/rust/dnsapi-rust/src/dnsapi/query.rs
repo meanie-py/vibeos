@@ -128,6 +128,25 @@ unsafe fn xstrsave(str: *const u16) -> *mut u16 {
     p
 }
 
+/// A DNS name as a NUL-terminated wide string on the process heap, in presentation form
+/// without the trailing dot: Windows 11 names records `one.one.one.one` even for the
+/// absolute query `one.one.one.one.` (winref 20261205-090127-DHlmtS). Null when out of
+/// memory. Presentation text is ASCII (anything else is `\DDD`), so widening is exact.
+unsafe fn name_save(name: &Name) -> *mut u16 {
+    let mut text = [0u8; 4 * 255];
+    let Some(len) = name.to_text(&mut text) else {
+        return core::ptr::null_mut();
+    };
+    let p = RtlAllocateHeap(RtlGetProcessHeap(), 0, (len + 1) * core::mem::size_of::<u16>()) as *mut u16;
+    if !p.is_null() {
+        for (i, &b) in text[..len].iter().enumerate() {
+            *p.add(i) = b as u16;
+        }
+        *p.add(len) = 0;
+    }
+    p
+}
+
 // ---- xstrsaveA ----
 unsafe fn xstrsaveA(str: *const CHAR) -> *mut CHAR {
     let mut len: usize = 0;
@@ -456,11 +475,13 @@ pub unsafe extern "system" fn DnsFlushResolverCacheEntry_UTF8(pszEntry: LPCSTR) 
 }
 
 // ---- Query_Main ----
-/// What a failed lookup returns. Measured on Windows 11 (winref 20261204-104521-Y7gWZt,
-/// offline VM): no servers -> DNS_ERROR_NO_DNS_SERVERS (9852, where shipped dnsapi said
-/// ERROR_FILE_NOT_FOUND), an invalid name -> ERROR_INVALID_NAME (123). NXDOMAIN and NODATA
-/// could not be measured offline and use the documented DNS_ERROR_RCODE_NAME_ERROR (9003)
-/// and DNS_INFO_NO_RECORDS (9501); shipped dnsapi said ERROR_FILE_NOT_FOUND for both.
+/// What a failed lookup returns, measured on Windows 11. Offline (winref
+/// 20261204-104521-Y7gWZt): no servers -> DNS_ERROR_NO_DNS_SERVERS (9852, where shipped
+/// dnsapi said ERROR_FILE_NOT_FOUND), an invalid name -> ERROR_INVALID_NAME (123).
+/// Networked (20261205-083529-K73DX1): NXDOMAIN -> DNS_ERROR_RCODE_NAME_ERROR (9003), NODATA
+/// for the name asked -> DNS_INFO_NO_RECORDS (9501); shipped dnsapi said ERROR_FILE_NOT_FOUND
+/// for both. NODATA reached through an alias is not an error at all: see the record list
+/// Query_Main builds.
 unsafe fn resolve_error_status(e: dns_wire::resolve::Error) -> DNS_STATUS {
     use dns_wire::resolve::Error;
     match e {
@@ -677,27 +698,46 @@ pub unsafe extern "system" fn Query_Main(
                 Err(e) => return resolve_error_status(e),
             };
 
-            // One DNS_RECORD per address, in the server's order, as Windows returns them.
-            // The shipped code returned only the first.
+            // The records as Windows 11 returns them (winref 20261205-090127-DHlmtS): one
+            // CNAME per alias followed, in chain order, then one A per address in the
+            // server's order, owned by the CANONICAL name. www.github.com gave
+            // `CNAME www.github.com>github.com, A github.com`; ipv6.google.com, whose target
+            // has no A, gave the CNAME alone and success. The shipped code returned only the
+            // first address, named after the caller's string.
             let mut head: PDNS_RECORD = core::ptr::null_mut();
             let mut tail: *mut PDNS_RECORD = &mut head;
-            for addr in &found.addrs[..found.count] {
+            let n_links = found.chain.len();
+            for i in 0..n_links + found.count {
                 let rec = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, core::mem::size_of::<DNS_RECORD>()) as PDNS_RECORD;
                 if rec.is_null() {
                     DnsRecordListFree(head, DnsFreeRecordList);
                     return ERROR_OUTOFMEMORY;
                 }
-                (*rec).pNext = core::ptr::null_mut();
-                (*rec).wType = Type;
-                (*rec).wDataLength = core::mem::size_of::<DNS_A_DATA>() as u16;
-                (*rec).dwTtl = found.ttl;
-                (*rec).Flags.S.as_mut().set_Section(DnsSectionAnswer as u32);
-                (*rec).Flags.S.as_mut().set_CharSet(DnsCharSetUnicode as u32);
-                // `addr` is in wire order, which is IN_ADDR's network byte order.
-                (*rec).Data.A.as_mut().IpAddress = u32::from_ne_bytes(*addr);
-                (*rec).pName = xstrsave(Name) as LPWSTR;
+                // Linked before it is filled, so a failure below frees it with the rest
+                // (the list free tolerates null names).
                 *tail = rec;
                 tail = &mut (*rec).pNext;
+                (*rec).Flags.S.as_mut().set_Section(DnsSectionAnswer as u32);
+                (*rec).Flags.S.as_mut().set_CharSet(DnsCharSetUnicode as u32);
+                if i < n_links {
+                    (*rec).wType = DNS_TYPE_CNAME as u16;
+                    (*rec).wDataLength = core::mem::size_of::<DNS_PTR_DATA>() as u16;
+                    (*rec).dwTtl = found.chain.ttl(i);
+                    (*rec).pName = name_save(found.chain.owner(i)) as LPWSTR;
+                    let host = name_save(found.chain.target(i));
+                    (*rec).Data.PTR.as_mut().pNameHost = host as LPWSTR;
+                    if host.is_null() {
+                        DnsRecordListFree(head, DnsFreeRecordList);
+                        return ERROR_OUTOFMEMORY;
+                    }
+                } else {
+                    (*rec).wType = Type;
+                    (*rec).wDataLength = core::mem::size_of::<DNS_A_DATA>() as u16;
+                    (*rec).dwTtl = found.ttl;
+                    // `addrs` are in wire order, which is IN_ADDR's network byte order.
+                    (*rec).Data.A.as_mut().IpAddress = u32::from_ne_bytes(found.addrs[i - n_links]);
+                    (*rec).pName = name_save(&found.canonical) as LPWSTR;
+                }
                 if (*rec).pName.is_null() {
                     DnsRecordListFree(head, DnsFreeRecordList);
                     return ERROR_OUTOFMEMORY;
