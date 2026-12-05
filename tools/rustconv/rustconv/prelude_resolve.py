@@ -468,9 +468,9 @@ def _own_definitions(crate_dir: Path) -> set[str]:
     if crate_dir not in _OWN_DEFS:
         names: set[str] = set()
         src = crate_dir / "src"
-        for rs in (
-            src.rglob("*.rs") if src.is_dir() else []
-        ):  # unpruned-walk: intentional (src/ only)
+        # A crate's own src/ only, never a tree: pruning has nothing to skip here.
+        files = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+        for rs in files:
             try:
                 text = rs.read_text(errors="replace")
             except OSError:

@@ -61,7 +61,7 @@ impl UcxUsbDevice {
     }
     pub unsafe fn AllowsEndpointStart(&mut self) -> BOOLEAN {
         let this_: *mut Self = self;
-        return (!(*this_).m_Disconnected != 0 && !(*this_).m_DeprogrammedByControllerReset != 0 &&
+        return ((*this_).m_Disconnected == 0 && (*this_).m_DeprogrammedByControllerReset == 0 &&
                (*this_).m_Enabled != 0 && (*this_).m_EndpointsMayLeavePurge != 0) as BOOLEAN;
     }
     pub unsafe fn TakeOperation(&mut self) -> PVOID {

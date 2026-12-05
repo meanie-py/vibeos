@@ -95,8 +95,8 @@ unsafe extern "stdcall" fn UcxBuildRootHubHardwareIds(Config: *const UCX_CONTROL
     } else {
         RtlUnicodeStringPrintf!(Ids,
                                CPP_COM_WSTR_21FB764A700C.as_ptr(),
-                               (*Acpi).VendorId, (*Acpi).DeviceId, (*Acpi).RevisionId,
-                               (*Acpi).VendorId, (*Acpi).DeviceId);
+                               (*Acpi).VendorId.as_ptr(), (*Acpi).DeviceId.as_ptr(), (*Acpi).RevisionId.as_ptr(),
+                               (*Acpi).VendorId.as_ptr(), (*Acpi).DeviceId.as_ptr());
     }
 
     Index = 0;
@@ -132,8 +132,8 @@ unsafe extern "C" fn UcxBuildRootHubHardwareIds(Config: *const UCX_CONTROLLER_CO
     } else {
         RtlUnicodeStringPrintf!(Ids,
                                CPP_COM_WSTR_21FB764A700C.as_ptr(),
-                               (*Acpi).VendorId, (*Acpi).DeviceId, (*Acpi).RevisionId,
-                               (*Acpi).VendorId, (*Acpi).DeviceId);
+                               (*Acpi).VendorId.as_ptr(), (*Acpi).DeviceId.as_ptr(), (*Acpi).RevisionId.as_ptr(),
+                               (*Acpi).VendorId.as_ptr(), (*Acpi).DeviceId.as_ptr());
     }
 
     Index = 0;

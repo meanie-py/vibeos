@@ -293,7 +293,10 @@ unsafe extern "system" fn UcxHubEndpointSetPriority(
     Characteristic.CharacteristicType = UCX_ENDPOINT_CHARACTERISTIC_TYPE_PRIORITY;
     Characteristic.__bindgen_anon_1.Priority = Priority as UCX_CONTROLLER_ENDPOINT_CHARACTERISTIC_PRIORITY;
 
-    let SetCharacteristic = (*Context).m_Callbacks.SetCharacteristic.unwrap();
+    // Checked non-NULL above, as the C does.
+    let Some(SetCharacteristic) = (*Context).m_Callbacks.SetCharacteristic else {
+        return;
+    };
     SetCharacteristic(Endpoint, core::ptr::addr_of_mut!(Characteristic));
 }
 
@@ -322,7 +325,10 @@ unsafe extern "system" fn UcxHubEndpointSetPriority(
     Characteristic.CharacteristicType = UCX_ENDPOINT_CHARACTERISTIC_TYPE_PRIORITY;
     Characteristic.__bindgen_anon_1.Priority = Priority as UCX_CONTROLLER_ENDPOINT_CHARACTERISTIC_PRIORITY;
 
-    let SetCharacteristic = (*Context).m_Callbacks.SetCharacteristic.unwrap();
+    // Checked non-NULL above, as the C does.
+    let Some(SetCharacteristic) = (*Context).m_Callbacks.SetCharacteristic else {
+        return;
+    };
     SetCharacteristic(Endpoint, core::ptr::addr_of_mut!(Characteristic));
 }
 #[cfg(target_arch = "x86")]
@@ -593,7 +599,8 @@ pub unsafe extern "system" fn UcxEvtQueryStackInterface(Device: WDFDEVICE, Inter
 }
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn UcxGetLocationString(Context: PVOID, LocationStrings: *mut PZZWSTR) -> NTSTATUS {
-    static mut Location: *const u16 = CPP_COM_WSTR_1B4750F2463E.as_ptr();
+    // C's `static const WCHAR Location[]`: an ARRAY, so sizeof is the string's bytes, NUL included.
+    let Location: &[u16] = &CPP_COM_WSTR_1B4750F2463E;
     let mut Buffer: PWCHAR;
 
     UNREFERENCED_PARAMETER!(Context);
@@ -601,20 +608,21 @@ unsafe extern "system" fn UcxGetLocationString(Context: PVOID, LocationStrings: 
     *LocationStrings = core::ptr::null_mut();
 
     /* One extra NUL makes it a multi string; PnP frees it */
-    Buffer = ExAllocatePoolZero(PagedPool, (core::mem::size_of_val(&Location) + core::mem::size_of::<WCHAR>()) as _, UCX_POOL_TAG) as PWCHAR;
+    Buffer = ExAllocatePoolZero(PagedPool, (core::mem::size_of_val(Location) + core::mem::size_of::<WCHAR>()) as _, UCX_POOL_TAG) as PWCHAR;
     if Buffer.is_null() {
         DPRINT1!("Root hub location string allocation failed\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    RtlCopyMemory!(Buffer as *mut core::ffi::c_void, Location as *const core::ffi::c_void, core::mem::size_of_val(&Location));
+    RtlCopyMemory!(Buffer as *mut core::ffi::c_void, Location.as_ptr() as *const core::ffi::c_void, core::mem::size_of_val(Location));
     *LocationStrings = Buffer;
     return STATUS_SUCCESS;
 }
 
 #[cfg(not(target_arch = "x86"))]
 unsafe extern "system" fn UcxGetLocationString(Context: PVOID, LocationStrings: *mut PZZWSTR) -> NTSTATUS {
-    static mut Location: *const u16 = CPP_COM_WSTR_1B4750F2463E.as_ptr();
+    // C's `static const WCHAR Location[]`: an ARRAY, so sizeof is the string's bytes, NUL included.
+    let Location: &[u16] = &CPP_COM_WSTR_1B4750F2463E;
     let mut Buffer: PWCHAR;
 
     UNREFERENCED_PARAMETER!(Context);
@@ -622,13 +630,13 @@ unsafe extern "system" fn UcxGetLocationString(Context: PVOID, LocationStrings: 
     *LocationStrings = core::ptr::null_mut();
 
     /* One extra NUL makes it a multi string; PnP frees it */
-    Buffer = ExAllocatePoolZero(PagedPool, (core::mem::size_of_val(&Location) + core::mem::size_of::<WCHAR>()) as _, UCX_POOL_TAG) as PWCHAR;
+    Buffer = ExAllocatePoolZero(PagedPool, (core::mem::size_of_val(Location) + core::mem::size_of::<WCHAR>()) as _, UCX_POOL_TAG) as PWCHAR;
     if Buffer.is_null() {
         DPRINT1!("Root hub location string allocation failed\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    RtlCopyMemory!(Buffer as *mut core::ffi::c_void, Location as *const core::ffi::c_void, core::mem::size_of_val(&Location));
+    RtlCopyMemory!(Buffer as *mut core::ffi::c_void, Location.as_ptr() as *const core::ffi::c_void, core::mem::size_of_val(Location));
     *LocationStrings = Buffer;
     return STATUS_SUCCESS;
 }

@@ -3067,8 +3067,8 @@ def _operand_end(masked: bytes, i: int) -> int | None:
             if close < 0:
                 return None
             j = close + 1
-        elif nxt == b"." and re.match(rb"\.\s*[A-Za-z_]\w*", masked[k:]):
-            j = k + re.match(rb"\.\s*[A-Za-z_]\w*", masked[k:]).end()
+        elif nxt == b"." and (dot := re.match(rb"\.\s*[A-Za-z_]\w*", masked[k:])):
+            j = k + dot.end()
         else:
             return j
 

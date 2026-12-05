@@ -462,11 +462,9 @@ impl SmMachine_ControllerResetMachine_CrEvent {
                         return SmMachine_ControllerResetMachine_CrEvent::SmHandled();
                     }
 
-                    if (*walk).Handler.is_none() {
+                    let Some(h) = (*walk).Handler else {
                         break 'body;
-                    }
-
-                    let h = (*walk).Handler.unwrap();
+                    };
                     result = h(&mut *(*this_).Self_(), Ev);
                     if (result.Kind) as u32 != SmResultUnhandled {
                         result.Frame = frame as UCHAR;
