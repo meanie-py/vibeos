@@ -546,16 +546,25 @@ reserved `vibeos-cli: exit=N` last line.
       record/replay owed.
     - `debug` (0ca596b9e6f): IDENTICAL on `diff`, an unknown verb and `status`; `debug start`
       owed.
+  - `checkpoint` (a65b592d3d3, `cli_checkpoint.rs`): one VM in an in-process `VmManager`,
+    its request built around the native `vm_arch_config`; verify's proof uses a small GDB
+    remote client. Parity, IDENTICAL: inspect of the four existing bundles (all refuse with
+    "QEMU build changed"), a missing bundle, a bad name, an existing name, stale media, and
+    `--gdb --repeat 2`. A bad `--fail-on` is checked with fancy_regex, the engine the watch
+    uses, so its error text differs from Python's. Owed: a real capture, run and verify.
+  - `gdb` (`cli_gdb.rs`): `start` detaches the smoke VM to the session owner exactly as
+    Python did (`vm_detach`); a detached VM's stop is a no-op, so dropping our VmManager
+    leaves it running. Parity on synthetic runs: `ps`, `status`, both `wait-for` outcomes
+    and `stop` IDENTICAL, manifest bytes included. Python dies with a traceback on an
+    unknown run or a bash-toolkit manifest; the native door prints that message and exits
+    with the same code. Owed: `start`, `run-until`, `inspect` and `probe` on a live VM.
   - Left on Python, with why:
     - `land --direct`: the integrator's push path, its call.
-    - `checkpoint`: needs the low-level VM ops (capture/restore through the Router), not
-      `smoke_one_boot`. 27 runs ever, 0 in 14 days.
     - `prune` / `retention`: a delete tool under the maintenance interlock. Its `--trim`
       plan is `trim.py`.
     - `artifact-store`: its handlers sit on ~1600 lines of `tools/artifact_*.py` and
       `rust_storage_report.py` (600 lines, pure Python), so it needs those libraries ported
       first.
-    - `gdb`: `gdbengine.py`, 747 lines.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
   The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact

@@ -40,7 +40,7 @@ fn expanduser(p: &str) -> PathBuf {
 
 /// `Path.expanduser().resolve()` (non-strict): absolute, symlinks resolved as far as the
 /// path exists.
-fn py_resolve(p: &str) -> PathBuf {
+pub(crate) fn py_resolve(p: &str) -> PathBuf {
     let expanded = expanduser(p);
     let abs = if expanded.is_absolute() {
         expanded
@@ -67,12 +67,30 @@ fn inside(path: &Path, root: &Path) -> bool {
     path == root || path.starts_with(root)
 }
 
+/// `QemuVM(get_arch_config(variant), work_dir)`'s request: the native arch config, with its
+/// timeouts as overrides read as UP timeouts, owned by this process. The caller adds the
+/// backend, windows config and the launch options.
+pub(crate) fn arch_request(repo: &Path, variant: &str, work: &Path, env: &Environment) -> Result<Value> {
+    let td = tempfile::Builder::new().prefix("vibeos-config-").tempdir()?;
+    let mut vms = crate::vm::VmManager::default();
+    let cfg = vms.handle(repo, &json!({"op": "vm_arch_config",
+        "kwargs": {"arch": variant, "work_dir": td.path(), "env": env}}))?;
+    let keys = ["boot_marker", "boot_timeout", "qmp_timeout", "min_boot_bytes",
+                "desktop_settle_seconds", "hang_silence_seconds", "required_milestones"];
+    let overrides: serde_json::Map<String, Value> = keys.iter().map(|k| ((*k).to_owned(), cfg[*k].clone())).collect();
+    Ok(json!({
+        "arch": variant, "work_dir": work, "env": env, "memory": cfg["memory"],
+        "temp_disk": cfg.get("temp_disk").cloned().unwrap_or(json!(true)), "overrides": overrides,
+        "timeout_is_up": true, "owner_pid": std::process::id(),
+    }))
+}
+
 /// One VM in an in-process manager: Python's `QemuVM` over its native session.
-struct Vm {
+pub(crate) struct Vm {
     repo: PathBuf,
     vms: crate::vm::VmManager,
     id: u64,
-    handles: Value,
+    pub(crate) handles: Value,
     backend: String,
     work_dir: PathBuf,
     arch: String,
@@ -80,7 +98,7 @@ struct Vm {
 }
 
 impl Vm {
-    fn create(repo: &Path, request: Value, backend: &str, work_dir: &Path, arch: &str) -> Result<Self> {
+    pub(crate) fn create(repo: &Path, request: Value, backend: &str, work_dir: &Path, arch: &str) -> Result<Self> {
         let mut vms = crate::vm::VmManager::default();
         let created = vms.handle(repo, &json!({"op": "vm_create", "kwargs": request}))?;
         Ok(Self {
@@ -95,7 +113,7 @@ impl Vm {
         })
     }
 
-    fn call(&mut self, op: &str, mut kwargs: Value) -> Result<Value> {
+    pub(crate) fn call(&mut self, op: &str, mut kwargs: Value) -> Result<Value> {
         if !kwargs.is_object() {
             kwargs = json!({});
         }
@@ -103,7 +121,7 @@ impl Vm {
         self.vms.handle(&self.repo, &json!({"op": format!("vm_{op}"), "kwargs": kwargs}))
     }
 
-    fn start(&mut self) -> Result<()> {
+    pub(crate) fn start(&mut self) -> Result<()> {
         self.handles = self.call("start", json!({}))?;
         Ok(())
     }
@@ -116,7 +134,7 @@ impl Vm {
         self.handles["staging"].as_str().filter(|s| !s.is_empty()).map_or_else(|| self.work_dir.clone(), PathBuf::from)
     }
 
-    fn stop(&mut self) -> Result<()> {
+    pub(crate) fn stop(&mut self) -> Result<()> {
         if self.stopped {
             return Ok(());
         }
@@ -408,22 +426,13 @@ fn body(repo: &Path, env: &Environment, args: &Value, run: &mut Run, vm: &mut Op
         let mut vm_env = env.clone();
         vm_env.insert("VIBEOS_QEMU_SMP".into(), smp.to_string());
         vm_env.insert("VIBEOS_TEST_PYTHON".into(), python.clone());
-        // ArchConfig(): the native arch config, then QemuVM's request around it.
-        let td = tempfile::Builder::new().prefix("vibeos-config-").tempdir()?;
-        let mut vms = crate::vm::VmManager::default();
-        let cfg = vms.handle(repo, &json!({"op": "vm_arch_config",
-            "kwargs": {"arch": variant, "work_dir": td.path(), "env": vm_env}}))?;
-        let keys = ["boot_marker", "boot_timeout", "qmp_timeout", "min_boot_bytes",
-                    "desktop_settle_seconds", "hang_silence_seconds", "required_milestones"];
-        let overrides: serde_json::Map<String, Value> = keys.iter().map(|k| ((*k).to_owned(), cfg[*k].clone())).collect();
-        let request = json!({
-            "arch": variant, "work_dir": work, "env": vm_env, "memory": cfg["memory"],
-            "temp_disk": cfg.get("temp_disk").cloned().unwrap_or(json!(true)), "overrides": overrides,
-            "backend": backend, "windows": windows, "gdb": false, "gdb_wait": false,
-            "serial_log": run.dir.join("serial.log"), "timeout_is_up": true,
-            "owner_pid": std::process::id(), "serial_file": false,
-            "capture_restrict_network": true, "retain_staging": false,
-        });
+        let mut request = arch_request(repo, &variant, &work, &vm_env)?;
+        for (k, v) in [("backend", json!(backend)), ("windows", windows.clone()), ("gdb", json!(false)),
+                       ("gdb_wait", json!(false)), ("serial_log", json!(run.dir.join("serial.log"))),
+                       ("serial_file", json!(false)), ("capture_restrict_network", json!(true)),
+                       ("retain_staging", json!(false))] {
+            request[k] = v;
+        }
         let v = vm.insert(Vm::create(repo, request, &backend, &work, &variant)?);
         v.start()?;
         let outcome = v.call("checkpoint_watch", json!({"until": until, "fail": fail_on, "timeout": timeout,

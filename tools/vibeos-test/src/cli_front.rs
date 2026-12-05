@@ -1986,6 +1986,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "debug" => crate::cli_misc::debug(repo, args),
         "winref" => crate::cli_winref::winref(repo, &env, args),
         "checkpoint" => crate::cli_checkpoint::checkpoint(repo, &env, args),
+        "gdb" => crate::cli_gdb::gdb(repo, &env, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
