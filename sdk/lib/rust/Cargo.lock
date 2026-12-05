@@ -6011,6 +6011,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "msi-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "msiexec-cargo"
 version = "0.1.0"
 dependencies = [

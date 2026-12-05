@@ -32,7 +32,7 @@ unsafe extern "C" fn PrintDiskInfo(szDisk: LPTSTR) {
     szRootPath[0] = *szDisk.add(0);
     szDrive[0] = _totupper(szRootPath[0]);
 
-    if !GetVolumeInformation(
+    if GetVolumeInformation(
         addr_of_mut!(szRootPath) as LPTSTR,
         addr_of_mut!(szVolume) as LPTSTR,
         64,
@@ -41,7 +41,7 @@ unsafe extern "C" fn PrintDiskInfo(szDisk: LPTSTR) {
         core::ptr::null_mut(),
         core::ptr::null_mut(),
         0,
-    ) != 0
+    ) == 0
     {
         LoadString(
             (CMD_ModuleHandle).cast(),

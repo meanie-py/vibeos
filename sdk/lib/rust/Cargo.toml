@@ -1425,6 +1425,7 @@ members = [
     "msxml3-rust",
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
+    "msi-rust",
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",

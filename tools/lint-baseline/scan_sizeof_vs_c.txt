@@ -1,5 +1,6 @@
 sdk/lib/rust/dbgk-rust/src/dbgkobj.rs:1520: sizeof-vs-c NtDebugContinue: Rust sizes DEBUG_EVENT where the C (ntoskrnl/dbgk/dbgkobj.c:1665) sizes CLIENT_ID
 sdk/lib/rust/iphlpapi-rust/src/iphlpapi/ipstats_reactos.rs:550: sizeof-vs-c getRouteTable: Rust sizes RouteTable where the C (dll/win32/iphlpapi/ipstats_reactos.c:534) sizes IPRouteEntry
+sdk/lib/rust/msi-rust/src/msi/table.rs:1150: sizeof-vs-c msi_create_table: Rust sizes column_info_tag where the C (dll/win32/msi/table.c:707) sizes column_info
 sdk/lib/rust/ntoskrnl-rust/src/ARM3/section.rs:1603: sizeof-vs-c MmCreateArm3Section: Rust sizes DDK_MMPTE where the C (ntoskrnl/mm/ARM3/section.c:2146) sizes SECTION
 sdk/lib/rust/oleaut32-rust/src/olepropframe.rs:246: sizeof-vs-c OleCreatePropertyFrameIndirect: Rust sizes DialogTemplate, PROPSHEETHEADERW where the C (dll/win32/oleaut32/olepropframe.c:153) sizes LOGFONTW, PROPSHEETPAGEW
 sdk/lib/rust/pciidex-legacy-rust/src/pdo.rs:1164: sizeof-vs-c PciIdeXPdoQueryResourceRequirements: Rust sizes IO_RESOURCE_REQUIREMENTS_LIST where the C (drivers/storage/ide/pciidex/pdo.c:456) sizes IO_RESOURCE_DESCRIPTOR

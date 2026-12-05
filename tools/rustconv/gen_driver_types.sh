@@ -11086,7 +11086,9 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]wintrust\.h'
                       --allowlist-file '.*[/\\]winver\.h'
-                      --allowlist-file '.*msi[/\\].*\.h' )
+                      --allowlist-file '.*msi[/\\].*\.h'
+                      --allowlist-file '.*[/\\]processthreadsapi\.h'
+                      --allowlist-file '.*[/\\]wininet\.h' )
         ;;
       # island types_1 — 2 TU(s):
       # automation.c custom.c
@@ -11119,7 +11121,9 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winreg\.h'
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]winver\.h'
-                      --allowlist-file '.*msi[/\\].*\.h' )
+                      --allowlist-file '.*msi[/\\].*\.h'
+                      --allowlist-file '.*[/\\]processthreadsapi\.h'
+                      --allowlist-file '.*[/\\]wininet\.h' )
         ;;
       # island types_2 — 1 TU(s):
       # package.c
@@ -11156,7 +11160,9 @@ case "$DRIVER" in
                       --allowlist-file '.*[/\\]winreg\.h'
                       --allowlist-file '.*[/\\]winsvc\.h'
                       --allowlist-file '.*[/\\]winver\.h'
-                      --allowlist-file '.*msi[/\\].*\.h' )
+                      --allowlist-file '.*msi[/\\].*\.h'
+                      --allowlist-file '.*[/\\]activscp\.h'
+                      --allowlist-file '.*[/\\]processthreadsapi\.h' )
         ;;
     esac
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
@@ -11172,6 +11178,24 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -DMSIRUNMODE=MSIRUNMODE_T -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES -DNTOS_MODE_USER )
     OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/msi-rust/src}"
     ;;
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh msi
+  #   TYPES_STEM=types_1 gen_driver_types.sh msi-types_1
+  #   TYPES_STEM=types_2 gen_driver_types.sh msi-types_2
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
+
+  # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
+  # generate one pass per group — all into the same crate:
+  #   gen_driver_types.sh msi
+  #   TYPES_STEM=types_1 gen_driver_types.sh msi-types_1
+  #   TYPES_STEM=types_2 gen_driver_types.sh msi-types_2
+  # Then dispatch them from the crate: one `mod <stem>;` per island, and each
+  # translated module imports from the island its own C include set belongs to
+  # (names legitimately overlap between islands — never glob both into scope).
 
   # MULTI-ISLAND: these TUs do NOT share one legal include set (§9.108), so
   # generate one pass per group — all into the same crate:
