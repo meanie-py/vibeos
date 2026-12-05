@@ -144,24 +144,19 @@ AAAA. adns 1.0 is read only for observable behaviour that callers depend on.
 - **Still owed:** the guest lookup through netstack (QEMU slirp DNS 10.0.2.3, probe `dnsq`
   in hostapps), and smoke x3 after the cutover.
 
-## RESUME HERE (2026-12-04)
+## RESUME HERE (2026-12-04, cutover)
 
-Done and green, in `~/vibeos-rust-staging/` (not yet in the tree):
-- `dns-wire/` (crate: parser, `resolve.rs` policy, `testkit.rs`, tests);
-- `dns-wire-difftest/` (crate: build.rs, `fixtures/harness.c`, `src/grade.rs`);
-- `dnsapi-resolver/` (`resolver.rs`, the Winsock transport; `query_block.rs`, the
-  `Query_Main` replacement plus `resolve_error_status`; `probe/dnsq.c` and its Windows output).
+Cut over in fsaudit-2 (see the merge request for the sha). dns-wire and dns-wire-difftest are
+in `sdk/lib/rust`; dnsapi-rust resolves through `resolver.rs`; adns is out of the build
+(`translate: retired`) and stays on disk as the difftest's oracle. `adns.rs` was deleted with
+user approval. The guest probe (hostapps `dnsq`, amd64 `20261204-135403-wCR7FG`) through QEMU's
+DNS: NXDOMAIN 9003, NODATA 9501, real names resolve, invalid names 123.
 
-Landed separately: the adns `writev` fix (`d82d4703d15`). The RNG is in the roadmap's Known
-bugs.
-
-Next: the cutover.
-1. Move both crates into `sdk/lib/rust/` and add them to the workspace.
-2. The gen_driver_types.sh `dnsapi` profile: winsock2.h/ws2tcpip.h + winerror.h's DNS
-   statuses in place of adns.h, and regenerate the island.
-3. resolver.rs into dnsapi-rust; query.rs's A branch from query_block.rs; drop the adns
-   externs from prelude.rs.
-4. dnsapi's CMake: drop `adns` and link bcrypt.
-5. vendor.yaml: adns `translate: retired`. Its source stays on disk as the difftest's
-   oracle, outside every build.
-6. hostapps `dnsq` in the guest, then check, check-tooling, smoke x3, merge request.
+Owed:
+- ~~The empty name~~ DONE: DnsQuery_W no longer refuses it, so Query_Main answers with the
+  local host, as Windows does (guest `20261204-145345-rZRmXk`: `empty ok a_records>0=1`).
+- NXDOMAIN and NODATA statuses are the documented ones; measure them on a networked winref.
+- AAAA, if dnsapi ever resolves it (RFC 3596).
+- DONE: the stale vendor/adns rc include paths (dnsrslvr, mswsock, netid, wsock32 cells,
+  inherited from dnsapi's old interface) are removed; the four amd64 DLLs relinked
+  byte-identical.

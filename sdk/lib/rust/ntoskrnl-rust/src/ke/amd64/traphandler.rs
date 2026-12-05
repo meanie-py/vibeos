@@ -168,6 +168,34 @@ pub unsafe extern "system" fn NtSyscallFailure() -> NTSTATUS {
     (*(*PsGetCurrentThread()).TrapFrame).Rax as NTSTATUS
 }
 
+/// What a win32k system call returns when converting the thread to a GUI thread failed
+/// (trap.S `KiConvertToGuiThreadFailed`, after PsConvertToGuiThread returned an error).
+///
+/// DIVERGES from ReactOS, which returned STATUS_NO_MEMORY for every service. Measured on
+/// Windows 11 (tools/winref-probes/w32map.c; umkm SystemCall.c:227/:237 pin it): the
+/// value is per service. NT reads a signed byte that win32k keeps right after its service
+/// table, at Base + Limit entries (napi.h lays ours out the same way): a value <= 0 is
+/// returned sign-extended (0 for most NtUser calls, -1 for a few), a positive one means
+/// STATUS_INVALID_SYSTEM_SERVICE, as does a number past the table's limit.
+#[no_mangle]
+pub unsafe extern "C" fn KiGuiConversionFailureStatus() -> NTSTATUS {
+    let TrapFrame = (*PsGetCurrentThread()).TrapFrame;
+    let ServiceNumber = ((*TrapFrame).Rax as ULONG) & SERVICE_NUMBER_MASK;
+    let Win32k = core::ptr::addr_of!(crate::ke::procobj::KeServiceDescriptorTableShadow)
+        as PKSERVICE_TABLE_DESCRIPTOR;
+    let Win32k = Win32k.add(WIN32K_SERVICE_INDEX as usize);
+    if (*Win32k).Base.is_null() || ServiceNumber >= (*Win32k).Limit {
+        return STATUS_INVALID_SYSTEM_SERVICE;
+    }
+    let FailureValues = (*Win32k).Base.add((*Win32k).Limit as usize) as *const i8;
+    let Value = *FailureValues.add(ServiceNumber as usize);
+    if Value <= 0 {
+        Value as NTSTATUS
+    } else {
+        STATUS_INVALID_SYSTEM_SERVICE
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn KiSystemCallHandler(TrapFrame: PKTRAP_FRAME) -> PVOID {
     let mut DescriptorTable: PKSERVICE_TABLE_DESCRIPTOR;

@@ -970,7 +970,7 @@ case "$DRIVER" in
     ;;
   dnsapi)
     # USERMODE DNS client API DLL (dll/win32/dnsapi) — DnsQuery/DnsRecordList*/DnsNameCompare/
-    # DnsExtractRecords + the adns-backed resolver. USERMODE=1: blocklist ntdll-sys, re-export
+    # DnsExtractRecords + the stub resolver (dns-wire, which replaced adns 2026-12). USERMODE=1: blocklist ntdll-sys, re-export
     # the NT base types so they keep ONE identity with the modules.
     #
     # Type surface: windns.h (DNS_RECORD/DNS_STATUS/DNS_RRSET/IP4_ARRAY/DNS_HEADER/DNS_WIRE_*),
@@ -984,14 +984,14 @@ case "$DRIVER" in
     USERMODE=1
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/dnsapi"
-    WRAPPER_INC=$'#include <windef.h>\n#include <winbase.h>\n#include <winnls.h>\n#include <windns.h>\n#include <reactos/windns_undoc.h>\n#define NTOS_MODE_USER\n#include <ndk/rtlfuncs.h>\n#include <adns.h>\n#include <dnsrslvr_c.h>\n#include <wine/debug.h>'
+    WRAPPER_INC=$'#include <windef.h>\n#include <winbase.h>\n#include <winnls.h>\n#include <windns.h>\n#include <reactos/windns_undoc.h>\n#define NTOS_MODE_USER\n#include <ndk/rtlfuncs.h>\n#include <winsock2.h>\n#include <dnsrslvr_c.h>\n#include <wine/debug.h>'
     ALLOW_FILES=( --allowlist-file '.*[/\\]windns\.h' --allowlist-file '.*[/\\]windns_undoc\.h'
-                  --allowlist-file '.*[/\\]adns\.h' --allowlist-file '.*[/\\]dnsrslvr_c\.h'
+                  --allowlist-file '.*[/\\]winsock2\.h' --allowlist-file '.*[/\\]ws2def\.h'
+                  --allowlist-file '.*[/\\]dnsrslvr_c\.h'
                   --allowlist-file '.*dnsapi[/\\].*\.h' )
-    EXTRA_INC=( -I"${SRC}/dll/win32/dnsapi" -I"${SRC}/build-i386/dll/win32/dnsapi"
-                -I"${SRC}/vendor/adns/src" -I"${SRC}/vendor/adns/adns_win32" )
+    EXTRA_INC=( -I"${SRC}/dll/win32/dnsapi" -I"${SRC}/build-i386/dll/win32/dnsapi" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400
-               -DUNICODE -D_UNICODE -DNTOS_MODE_USER -DADNS_JGAA_WIN32 -D_CRT_NO_POSIX_ERROR_CODES )
+               -DUNICODE -D_UNICODE -DNTOS_MODE_USER -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   dhcpcsvc)
     # USERMODE DHCP client service DLL (base/services/dhcpcsvc — loaded by services.exe). The

@@ -1,0 +1,24 @@
+# kbdimage-difftest's harness (shared build.rs and tests/diff.rs) in a 32-bit process, on i386
+# layout DLLs: the PE32 path of KbdBuildImage and 4-byte pointer slots in KbdRebaseTables only
+# exist where usize is 32-bit, and cargo builds one crate for one target per invocation.
+[package]
+name = "kbdimage32-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "../kbdimage-difftest/build.rs"
+
+[package.metadata.difftest]
+target = "i686-unknown-linux-gnu"
+
+[dependencies]
+win32k_sys = { package = "kbdimage-difftest-w32k", path = "../kbdimage-difftest/shim-w32k" }
+ntkrnl_sys = { package = "kbdimage-difftest-ntk", path = "../kbdimage-difftest/shim-ntk" }
+
+[build-dependencies]
+cc = "1"
+
+[[test]]
+name = "diff"
+path = "../kbdimage-difftest/tests/diff.rs"
+harness = false

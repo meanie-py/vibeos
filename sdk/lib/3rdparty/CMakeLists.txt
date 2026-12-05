@@ -1,5 +1,6 @@
 
-add_subdirectory(${REACTOS_SOURCE_DIR}/vendor/adns adns)
+# vendor/adns is retired (vendor.yaml): dnsapi resolves in Rust, and the tree is kept only as
+# dns-wire-difftest's host oracle.
 add_subdirectory(${REACTOS_SOURCE_DIR}/vendor/freetype freetype)
 add_subdirectory(${REACTOS_SOURCE_DIR}/vendor/libmpg123 libmpg123)
 add_subdirectory(${REACTOS_SOURCE_DIR}/vendor/libsamplerate libsamplerate)

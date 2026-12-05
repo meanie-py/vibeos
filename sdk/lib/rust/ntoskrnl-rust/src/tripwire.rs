@@ -75,6 +75,9 @@
 //!                       For A/B-ing a JIT option per boot.
 //!   KEYEDWAKE=1         release-to-run time of keyed-event waiters (ex-rust
 //!                       keyedevt.rs), one line per 64 wakes in a process.
+//!   OBDENY=1            explain every object-open access denial (ob-rust
+//!                       ObCheckObjectAccess): type, wanted/granted access, the token's
+//!                       user and restricted SIDs, and the object's owner and DACL ACEs.
 //!   IRPTRACE=1          remember the last 4096 IRP init/complete/free events (IRP,
 //!                       thread, six unwound callers); a BUGCHECK 0x44 then prints that
 //!                       address's history, so the FIRST completer is named too.
@@ -121,6 +124,9 @@ pub static mut VibeSvcTraceArmed: u8 = 0;
 /// KEYEDWAKE: read by ex-rust keyedevt.rs at every keyed-event release and wake.
 #[no_mangle]
 pub static mut VibeKeyedWakeArmed: u8 = 0;
+/// OBDENY: read by ob-rust obsecure.rs on an ObCheckObjectAccess denial.
+#[no_mangle]
+pub static mut VibeObDenyArmed: u8 = 0;
 /// IRPTRACE: read by iomgr-rust irp.rs at every IofCompleteRequest.
 #[no_mangle]
 pub static mut VibeIrpTraceArmed: u8 = 0;
@@ -449,6 +455,11 @@ unsafe fn apply_token(tok: &[u8]) {
         if val == b"1" {
             crate::ARM3::census::MEMCENSUS_ARMED.store(true, core::sync::atomic::Ordering::Relaxed);
             DbgPrint(b"[TRIPWIRE] memory census armed: a [MEMCENSUS] line at every process teardown\n\0".as_ptr());
+        }
+    } else if let Some(val) = token_val(tok, b"OBDENY") {
+        if val == b"1" {
+            VibeObDenyArmed = 1;
+            DbgPrint(b"[TRIPWIRE] object access denials explained: [OBDENY] lines\n\0".as_ptr());
         }
     } else if let Some(val) = token_val(tok, b"IRPTRACE") {
         if val == b"1" {

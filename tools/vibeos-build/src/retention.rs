@@ -63,9 +63,30 @@ pub fn owner_refusal(dir: &Path, repo: &Path) -> Option<String> {
 /// separate marker, not an [`INTERLOCK_PROTOCOL`] bump, because it adds a lock on top of
 /// protocol 1 and changes nothing a full prune or scheduled retention relies on: a lane
 /// without it is still fully compatible with them and only ever pruned the global way.
-pub fn worktree_locks(maintenance: &str, main: &str) -> bool {
+pub fn worktree_locks(maintenance: &str, main: &str, front: Option<&str>) -> bool {
     let declared = Regex::new(r"(?m)^WORKTREE_LOCKS = 1\s*$").unwrap();
-    declared.is_match(maintenance) && main.contains("with maintenance.activity(REPO):")
+    declared.is_match(maintenance) && doors_take_lock(Some(main), front)
+}
+
+/// Whether EVERY door a lane's CLI has takes the activity lock for its commands, and it has
+/// at least one. The Python door declares it with `with maintenance.activity(REPO):` in
+/// `__main__.py`; the native door (`vibeos-test/src/cli_front.rs`) with
+/// `pub const ACTIVITY_INTERLOCK: u32 = 1;`. Both are checked because `vibeos-cli` routes
+/// some commands to each: a native door from before it took the lock (2026-12-03) runs its
+/// commands unlocked however correct the Python door is, and once the Python door is
+/// retired the native declaration is the only one left. An absent or empty file is no door.
+pub fn doors_take_lock(main: Option<&str>, front: Option<&str>) -> bool {
+    // The declaration, or the door's own `fn activity(hostlock, repo)`: a lane that took
+    // the lock natively before the declaration existed (2026-12-03 onward) still honors it.
+    let native = Regex::new(
+        r"(?m)^pub const ACTIVITY_INTERLOCK: u32 = 1;\s*$|^fn activity\(hostlock: &Path, repo: &Path\)",
+    )
+    .unwrap();
+    let main = main.filter(|m| !m.trim().is_empty());
+    let front = front.filter(|f| !f.trim().is_empty());
+    (main.is_some() || front.is_some())
+        && main.is_none_or(|m| m.contains("with maintenance.activity(REPO):"))
+        && front.is_none_or(|f| native.is_match(f))
 }
 
 /// The interlock protocol a lane's `maintenance.py` implements: the one it declares, or 1
@@ -89,9 +110,7 @@ pub fn incompatible(reference: &[u8], lanes: &[Value]) -> Vec<String> {
         .iter()
         .filter(|lane| {
             let code = lane["maintenance"].as_str().map(str::as_bytes);
-            let takes_lock = lane["main"]
-                .as_str()
-                .is_some_and(|m| m.contains("with maintenance.activity(REPO):"));
+            let takes_lock = doors_take_lock(lane["main"].as_str(), lane["front"].as_str());
             let agrees =
                 code.is_some_and(|c| c == reference || (want.is_some() && protocol_of(c) == want));
             !(takes_lock && agrees)
@@ -166,7 +185,11 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             Path::new(text("dir")),
             Path::new(text("repo"))
         ))),
-        "retention_worktree_locks" => Ok(json!(worktree_locks(text("maintenance"), text("main")))),
+        "retention_worktree_locks" => Ok(json!(worktree_locks(
+            text("maintenance"),
+            text("main"),
+            a["front"].as_str()
+        ))),
         "retention_protocol_of" => Ok(json!(protocol_of(text("text").as_bytes()))),
         "retention_incompatible" => Ok(json!(incompatible(
             text("reference").as_bytes(),
@@ -213,14 +236,37 @@ mod tests {
         let main = "    with maintenance.activity(REPO):\n";
         assert!(worktree_locks(
             "INTERLOCK_PROTOCOL = 1\nWORKTREE_LOCKS = 1\n",
-            main
+            main,
+            None
         ));
-        assert!(!worktree_locks("INTERLOCK_PROTOCOL = 1\n", main));
+        assert!(!worktree_locks("INTERLOCK_PROTOCOL = 1\n", main, None));
         assert!(!worktree_locks(
             "WORKTREE_LOCKS = 1\n",
-            "return _dispatch(args)\n"
+            "return _dispatch(args)\n",
+            None
         ));
-        assert!(!worktree_locks("# WORKTREE_LOCKS = 1\n", main));
+        assert!(!worktree_locks("# WORKTREE_LOCKS = 1\n", main, None));
+    }
+
+    #[test]
+    fn every_door_a_lane_has_must_take_the_lock() {
+        let py = "    with maintenance.activity(REPO):\n";
+        let native = "/// doc\npub const ACTIVITY_INTERLOCK: u32 = 1;\n";
+        let old_native = "pub const NATIVE: &[&str] = &[\"ps\"];\n";
+        assert!(doors_take_lock(Some(py), None), "a Python-only lane");
+        assert!(doors_take_lock(Some(py), Some(native)), "both doors declare");
+        assert!(doors_take_lock(None, Some(native)), "Python door retired");
+        assert!(doors_take_lock(Some(""), Some(native)), "an empty file is no door");
+        assert!(!doors_take_lock(Some(py), Some(old_native)), "a native door from before the lock");
+        let pre_declaration = "fn activity(hostlock: &Path, repo: &Path) -> Result<Vec<fs::File>> {\n";
+        assert!(doors_take_lock(Some(py), Some(pre_declaration)), "locked before the declaration");
+        assert!(!doors_take_lock(Some("pass"), Some(native)), "a Python door without it");
+        assert!(!doors_take_lock(None, None), "no CLI at all");
+        let lanes = [
+            json!({"path": "/both", "maintenance": "INTERLOCK_PROTOCOL = 1\n", "main": py, "front": native}),
+            json!({"path": "/old-native", "maintenance": "INTERLOCK_PROTOCOL = 1\n", "main": py, "front": old_native}),
+        ];
+        assert_eq!(incompatible(b"INTERLOCK_PROTOCOL = 1\n", &lanes), ["/old-native"]);
     }
 
     #[test]
