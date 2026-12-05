@@ -1813,18 +1813,6 @@ suite found the second one when the C and Rust sizes disagreed, and the disagree
 flipped direction on the next boot. **When a C/Rust diff flips direction between runs, look
 for uninitialized memory in BOTH**: dump raw bytes, not the decoded value.
 
-## LLVM folds: ud2, captures(none), and the CGU lottery
-
-> **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
-> toolchains** (LLVM 21.1.3+: volatile stores block `readnone captures(none)`; plain out-writes
-> deduce fold-proof `writeonly initializes(...)`). A post-opt IR audit of the amd64 kernel found
-> **zero live folds**. Layout-robustness is proven empirically: `VIBEOS_LAYOUT_CANARY=1`
-> (451 symbols relocated) booted 5/5, where the 2026-06 tree deterministically 0x50'd. The
-> **ABI-mismatch → ud2 cascade above is toolchain-independent and fully live.** Keep
-> `tools/audit-captures.sh <arch>` in the loop after every rustc/LLVM bump; the entries below
-> matter the day a bump regresses it.
-
-
 ### `memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies BACKWARDS
 **Symptom.** A setter that silently does nothing: the value written never arrives, and the
 CALLER's input is overwritten with the old value instead. riched20's WM_SETFONT and
@@ -1837,6 +1825,18 @@ arguments were `&raw mut`, so nothing in the types objected.
 **Fix.** Swap to `(src, dst, n)`, and spell the source `&raw const` so the direction is
 visible. Names do not reliably flag this: the swapped pair was `fmt`/`mod_0`, not
 `dst`/`src`. A real guard has to compare each site with the C call it came from (owed).
+
+## LLVM folds: ud2, captures(none), and the CGU lottery
+
+> **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
+> toolchains** (LLVM 21.1.3+: volatile stores block `readnone captures(none)`; plain out-writes
+> deduce fold-proof `writeonly initializes(...)`). A post-opt IR audit of the amd64 kernel found
+> **zero live folds**. Layout-robustness is proven empirically: `VIBEOS_LAYOUT_CANARY=1`
+> (451 symbols relocated) booted 5/5, where the 2026-06 tree deterministically 0x50'd. The
+> **ABI-mismatch → ud2 cascade above is toolchain-independent and fully live.** Keep
+> `tools/audit-captures.sh <arch>` in the loop after every rustc/LLVM bump; the entries below
+> matter the day a bump regresses it.
+
 ### Triage order for any named-function `ud2` `[§9.103]`
 1. `scan_ir_mismatch` the crate — CC/signature mismatch is the overwhelming majority.
 2. Then the **provable-null-deref fold**, which survives every CC fix and is *not* a mismatch:
