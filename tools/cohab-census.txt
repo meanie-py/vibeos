@@ -1250,6 +1250,20 @@ dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/li
 dll/win32/dbghelp/CMakeLists.txt	1	# elf_module.c
 dll/win32/dbghelp/CMakeLists.txt	1	# macho_module.c
 dll/win32/dcomp/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/dcomp-rust/src/dcomp/device.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# api.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/api_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ClassNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ClassNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceView.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceView_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/MainWindow.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/MainWindow_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/Node.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/Node_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceTypeNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceTypeNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/RootNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/RootNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/advprop.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/advprop_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/devprblm.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/devprblm_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwpage.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwpage_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwresource.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwresource_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/misc.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/misc_cpp_h.rs)
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c context.c memory.c names.c query.c record.c rpc.c stubs.c → dnsapi-rust
 dll/win32/dnsapi/CMakeLists.txt	1	# context.c
@@ -2374,6 +2388,10 @@ drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# resource.cpp # replaced by 
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/filter.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# kmixer.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/kmixer.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/pin.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# businterface.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/businterface_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# fdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/fdo_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# hdaudbus.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/hdaudbus_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# pdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/pdo_cpp_h.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# control.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/control.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# deviface.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/deviface.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# entry.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/entry.rs)

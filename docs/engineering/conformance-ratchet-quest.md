@@ -146,10 +146,16 @@ M5 next, in order:
    `~/vibeos-rust-staging/conformance-m5/umcb_guards_removed.patch`; both are back). :255
    (`PostContext.Rax = 2`) was sweep-context flakiness, absent when umkm runs alone.
    **FIXED on amd64 (2026-12-04):** win32k calls co_IntClientThreadSetup there and both
-   guards are gone, so :231/:240 pass (the VEH runs, twice). Still owed on amd64: :227/:237,
-   `PostContext.Rax = c0000017`. A failed conversion returns STATUS_NO_MEMORY, hardcoded in
-   trap.S `KiConvertToGuiThreadFailed`, where Windows returns SUCCESS for 0x1000 and
-   INVALID_SYSTEM_SERVICE for 0x1FFF. Find what Windows' failure path returns; don't guess.
+   guards are gone, so :231/:240 pass (the VEH runs, twice). **:227/:237 FIXED the same day,
+   by measuring Windows, not guessing.** tools/winref-probes/w32map.c on real Windows 11
+   (26300): a failed GUI conversion never sticks (every win32k call retries it, the VEH runs
+   each time) and the call returns a PER-SERVICE value regardless of the callback's status:
+   0 for 785 services, STATUS_INVALID_SYSTEM_SERVICE for 677, -1 for 39 (output in
+   tools/winref-probes/). That is NT's signed-byte table after win32k's service table. ReactOS
+   returned STATUS_NO_MEMORY for all. Now: win32ss/w32ksvcfail.h (616 names measured, 127
+   ReactOS-era names take their family's dominant value), laid out after Win32kSSDT by napi.h,
+   read by traphandler.rs KiGuiConversionFailureStatus from trap.S's callout-failed path.
+   umkm SystemCall 452/452 (one run; it joins the baseline with item 2's 3-sweep widening).
    **arm64 still skips the call (owed).** Two arm64 bugs on the way are fixed: the syscall
    path never published Thread->TrapFrame before GUI conversion, so KiUserModeCallout
    copied from NULL (BUGCHECK 0xE0525354); and KeUserModeCallback's argument copy needs a
@@ -167,6 +173,13 @@ M5 next, in order:
    StatusWord 0x20 / ST=1.0 left by something that runs in the thread before its first capture
    (the zeroed save area IS fxrstor'd). Marked `count-varies:` + `assert?` :216/:230 meanwhile.
 5. i386/arm64, then decide gate stage vs nightly (a full amd64 sweep is ~28 min incl. ntdll).
+- Owed (control-plane, 2026-12-04): **regression coverage for the hardware-RNG seed path.**
+  The default smoke CPUs have no hardware RNG (x86 passes no `-cpu`, so qemu64/qemu32; arm64 is
+  cortex-a72), so every gate boot seeds ksecdd's DRBG (0cf7675ff68) from jitter alone
+  (`[KSEC-RNG] seeded: hw=0`). RDSEED/RDRAND and RNDR were proven once by hand
+  (`VIBEOS_QEMU_EXTRA_ARGS="-cpu max"`, `--cpu neoverse-v1`: hw=64). Give one smoke lane per arch
+  (or the net lane) an RNG-capable CPU, and fail it on `hw=0`, or attach virtio-rng once
+  ksecdd reads it.
 - Owed lint: `raw_user_access` follows raw copy primitives in Nt* syscalls, but not a plain
   `*(Buffer as ..)` in a handler reached through a table (sysinfo's CALL_QS), which is how the
   SSI_ faults hid.

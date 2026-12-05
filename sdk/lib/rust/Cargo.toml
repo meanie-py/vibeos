@@ -1426,6 +1426,8 @@ members = [
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
     "wbemprox-rust",
+    "devmgr-rust",
+    "hdaudbus-rust",
 ]
 resolver = "2"
 

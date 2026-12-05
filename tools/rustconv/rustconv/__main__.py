@@ -4908,12 +4908,17 @@ def cmd_translate(args):
         # distinct Rust types for one C++ class, silently incompatible across the two halves.
         # cpp_com mode sidesteps this by skipping the preamble outright; the free half needs
         # the rest of it, so drop just the duplicated items.
-        if preamble_rust.strip() and local_raii_uses:
-            preamble_rust, deduped = strip_top_level_items(preamble_rust, set(local_raii_uses))
+        # Same for a cppapp unit's `typedef struct TAG {..} N, *PN;`: cpp_classes.rs lays out
+        # TAG and aliases N/PN to it, so the model's `pub struct N` is a second layout.
+        owned = set(local_raii_uses)
+        if app_model is not None:
+            owned |= set(cpp_app.typedef_struct_aliases(app_model))
+        if preamble_rust.strip() and owned:
+            preamble_rust, deduped = strip_top_level_items(preamble_rust, owned)
             if deduped:
                 print(
                     f"  [preamble] dropped {len(deduped)} re-declaration(s) of "
-                    f"--local-raii type(s): {', '.join(sorted(set(deduped)))}",
+                    f"type(s) the crate already owns: {', '.join(sorted(set(deduped)))}",
                     file=sys.stderr,
                 )
 

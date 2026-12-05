@@ -667,26 +667,20 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   rtl-difftest grades the converters and size walks on real 932 tables; `dbcs932` PASSes
   (amd64 `20261204-170837-dPW8ME`: `表.TXT`, `テスト~1.TXT`, both open by short name).
 
-- **gdi32 winetest `font`, wine_vdmx: `tmHeight` reads 116 or 0 for one font, where 39 is
-  expected. Suspected uninitialized read, UNPROVEN (OPEN, CRT lane, recorded BEFORE the FreeType
-  2.14.3 swap so that this is the before-evidence; 2026-12-04).** `font.c:3917` loads the test's
-  own VDMX font and checks `NEWTEXTMETRIC.tmHeight`; `:3920` checks `tmAveCharWidth` (47 when
-  the height is 116, 1 when it is 0). Values across every fontgrade run so far, all on FreeType
-  2.10.4:
-  - **116:** i386 and amd64 at 918f1dd75ca (`ft-baseline/before.try1`) and at 56502adf127
-    (`before.try2`). In those runs gdi32_apitest's AddFontResourceEx and four others crashed
-    before gdi32_winetest ran.
-  - **0:** arm64 at 56502adf127 (`before.try2`), and i386, amd64 and arm64 at 0c2f6314f20
-    (`before`), where those five subtests run to completion first.
-  - Serial logs are under `~/vibeos-rust-staging/ft-baseline/<run>/run-<arch>/payload/`. The
-    `before` smoke dirs are `/tmp/vibeos-cli/20261204-092137-VeIpjP-smoke-i386`,
-    `-094415-40Yf19-smoke-amd64` and `-092152-MggE43-smoke-arm64`.
-  So the value follows the arch and the prior font state (AddFontResourceEx adds and removes
-  fonts), not run-to-run chance. No same-tree repeat has been taken yet. Neither 116 nor 0 is a
-  height FreeType could legitimately compute for that font, so the next step is to find who
-  fills `tmHeight` on this path in win32k-rust `freetype.rs`. Re-read this entry against the
-  2.14.3 runs: if the values move, it is FreeType's input; if they do not, it is ours.
-
+- **gdi32 winetest `font`, wine_vdmx: `tmHeight` is 0 where 39 is expected, every run, and
+  not FreeType's doing (OPEN, CRT lane; re-graded 2026-12-04).** `font.c:3917` loads the test's
+  own VDMX font and checks `NEWTEXTMETRIC.tmHeight` (`:3920`, `tmAveCharWidth`, fails with it).
+  - **Deterministic, not an uninitialized read.** That was the first reading and it was wrong. On
+    one unchanged tree the value is 0 in all six runs (`~/vibeos-rust-staging/ft-baseline/before2/run-<arch>-{A,B}`,
+    i386/amd64/arm64, 7c5f8889098). The 116 seen in earlier runs (`before.try1`, `before.try2`) came from
+    PRIOR FONT STATE: in those runs five gdi32_apitest subtests, AddFontResourceEx among them,
+    crashed before gdi32_winetest ran, so the font table it saw was different. 116 is as wrong
+    as 0.
+  - **Not FreeType's input either.** Still 0 on all six runs after the 2.14.3 bump
+    (`ft-baseline/after/run-<arch>-{A,B}`, d82b724a354), whose shipped ftfd.dll was checked to
+    carry 2.14.3 code. A value the library bump cannot move is computed on our side.
+  - **Next:** find what fills `tmHeight` on the EnumFonts -> NEWTEXTMETRIC path in win32k-rust
+    `freetype.rs` (the VDMX/yMax ascent+descent path), and diff it against the C it came from.
 - **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
   by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
   (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on
@@ -786,19 +780,16 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
   link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
-- **The system RNG is not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
-  (OPEN, found 2026-12-04 by research while scoping adns; routed by control-plane).**
-  advapi32-rust `SystemFunction036` (`RtlGenRandom`, `misc/sysfunc.rs`) is the inherited
-  ReactOS body: it seeds `RtlRandom` (a Lehmer LCG) from `QueryPerformanceCounter` XOR a call
-  counter, then emits three bytes per LCG step. bcrypt's `BCryptGenRandom`
-  (`dll/win32/bcrypt/bcrypt_main.c`, the system-preferred-RNG path) just calls
-  `RtlGenRandom`. So every consumer that Windows promises a CSPRNG (CNG, CryptGenRandom,
-  schannel's TLS randoms, and dnsapi's DNS query IDs and source ports from the adns
-  replacement) gets output that is predictable given a coarse timestamp.
-  - Not a regression: it is upstream ReactOS behaviour. Nothing fails, so no test catches it.
-  - Owed: a real CSPRNG behind `RtlGenRandom` and `BCryptGenRandom`, the way Windows does it
-    (ksecdd's `SystemPrng`, seeded from the kernel's entropy pool and RDRAND/RNDR where the
-    CPU has them). dnsapi already asks bcrypt, so it improves with no change on its side.
+- **The system RNG was not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
+  (FIXED 2026-12-04 by conformance, 0cf7675ff68, landed in batch 262 / master
+  b120b850ab8; found the same day by research while scoping adns).** `RtlGenRandom`
+  (advapi32 `SystemFunction036`) was an `RtlRandom` LCG reseeded from QPC, and ksecdd's was a
+  31-bit LCG, so CNG, CryptGenRandom, rand_s, schannel and dnsapi's query IDs and source
+  ports were predictable from one 32-bit seed. Now ksecdd runs a ChaCha20 DRBG with fast key
+  erasure, seeded from RDSEED/RDRAND or arm64 RNDR plus timer jitter, and `RtlGenRandom` asks
+  KsecDD by `IOCTL_KSEC_RANDOM_FILL_BUFFER`, as Windows does, failing rather than falling back.
+  Graded by RFC 8439 known answers on the host (`tools/test_ksec_drbg.py`). Batch 262's gate
+  (`20261204-222234-iUWEw3`) ran smoke:net with dnsapi's resolver drawing from it.
 
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
@@ -1281,7 +1272,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would double-complete AcceptEx's parked `FCB2->AcceptIrp`), so a completion landing between
   `IoCancelIrp`'s claim and its completed-IRP check could still raise 0x48. cancelstorm x3 with
   IRPTRACE (20261204-112143-mmDe9A): 0 bugchecks, and 1-2 afd "IRP cancellation race" warnings a
-  run, which are the race now handled. Class sweep: no other interlocked-named Rust routine is a
+  run, which are the race now handled. Soak with the post-marker watch live (lint-rs's
+  `25260616833`, so a bugcheck after PASS now fails the boot): `farm --payload cancelstorm --polite`,
+  17/17 boots clean, 0 failures (`20261204-181616-w9V7Es-farm-all`, branch at master + `c589a3fc64b`;
+  stopped by its 240-minute cap, not a failure). The pre-fix rate was 4 of 6. Class sweep: no other interlocked-named Rust routine is a
   plain store; `interlocked-plain-store` (vibeos-lint) now gates the shape. Possibly related,
   untested: the amd64-bios `-smp 2` USBSTOR_Cancel 0x19, since `IoCancelIrp` is the claim side of
   every driver's cancel.
@@ -4361,7 +4355,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   failure that matters.
   ALSO SURFACED BY THIS: we now ship **two zlibs** — the vendored C one (1.3.2) and
   `zlib-rs` 0.6.3 via `libz-rs-sys`. Possibly deliberate, never recorded.
-- **Stale vendored trees: Mbed TLS DONE; FreeType and libtirpc still behind; adns being retired.
+- **Stale vendored trees: Mbed TLS and FreeType DONE; libtirpc RETIRED; adns being retired.
   UNOWNED** (2026-09-20, re-verified against the tree 2026-12-04). Read
   `tools/vendored.py --emit`'s BEHIND UPSTREAM section, not this line: it is generated
   from `vendor.yaml`, and this entry went stale the day it was written.
@@ -4370,15 +4364,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   three phases. Re-checked 2026-12-04: `build_info.h` says 3.6.7, the schannel glue
   uses no `*_ret` or `*_internal.h` API, and `schannel-tls-difftest` (a real TLS 1.2
   handshake through the genuine backend) passes 5/5.
+  ~~FreeType 2.10.4 -> 2.14.3~~: BUMPED 2026-12-04 by the CRT lane (d82b724a354): a re-derived
+  port of the fifteen `__REACTOS__` files, graded before and after on all three arches by smoke
+  plus the fontgrade payload (gdi32/uxtheme apitests and winetests, 101 subtests) against a
+  measured noise floor, with no change outside it, and no glyph change in the screenshots.
+  `docs/engineering/freetype-2.14-plan.md` has the account.
   **adns is being RETIRED, not bumped** (user decision 2026-12-04): every adns with the 2017
   parser fixes (1.5.2+) is GPLv3+, and dnsapi links it statically, so dnsapi gets a Rust stub
   resolver instead (OWNED by research, `docs/engineering/dns-resolver-plan.md`). Until it
   lands, 1.0 stays live; its `adns_writev` leak of uninitialized stack onto every TCP query
-  is fixed in place (`d82d4703d15`). Still open, in order of exposure: **libtirpc 0.2.1 -> 1.3.8** (RPC wire
-  parser; a re-port, ~3650 lines of SSPI delta) and **FreeType 2.10.4 -> 2.14.3** (OWNED by the CRT lane since
-  2026-12-04, `docs/engineering/freetype-2.14-plan.md`; boot path, so smoke covers it; NOT exposed to CVE-2020-15999, `FT_CONFIG_OPTION_USE_PNG` is
-  undefined so `pngshim.c` compiles to nothing; the rest of its CVEs are in the
-  sfnt/cff/type1 parsers we build). libxml2 is one minor line behind by policy (needs
+  is fixed in place (`d82d4703d15`). ~~libtirpc 0.2.1 -> 1.3.8~~: RETIRED with its only consumer, the
+  ms-nfs41-client stack (`cad8926996c`, upstream-sync). libxml2 is one minor line behind by policy (needs
   kernel32's import lib at `VERSION 600`); Mesa 2.6 is frozen on purpose.
 
 - **A deterministic failure was classified `CONFORMANCE_FLAKE`, and the wrong LABEL cost
