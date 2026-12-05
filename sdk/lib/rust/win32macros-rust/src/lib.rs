@@ -1646,6 +1646,21 @@ pub unsafe fn tolowerW(c: u16) -> u16 {
     unsafe { towlower(c) }
 }
 
+/// `<wchar.h>` `wmemchr`: clang expands it as a builtin, so no CRT this tree links exports it
+/// (the C DLLs import none). A Rust `extern` declaration links to nothing: windowscodecs'
+/// did, and the DLL failed to link on every arch. Shared since its second copy (crypt32).
+#[inline]
+pub unsafe fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16 {
+    let mut i = 0;
+    while i < n {
+        if unsafe { *s.add(i) } == c {
+            return unsafe { s.add(i) } as *mut u16;
+        }
+        i += 1;
+    }
+    core::ptr::null_mut()
+}
+
 /// `ctype.h:664` — `#define iswalpha(_c) (iswctype(_c,_ALPHA))`. `wint_t` is `u16`.
 #[inline]
 pub unsafe fn iswalpha(c: u16) -> i32 {

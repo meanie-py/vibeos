@@ -56,8 +56,6 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 // The CRT wide char: 16-bit unsigned on every Windows target (MSVC and mingw alike).
 pub type wchar_t = u16;
 extern "C" {
-    // sdk/include/crt/wchar.h:2505 -- `wchar_t* __cdecl wmemchr(const wchar_t*, wchar_t, size_t)`.
-    pub fn wmemchr(s: *const wchar_t, c: wchar_t, n: usize) -> *mut wchar_t;
     // setjmp trampolines, dll/win32/windowscodecs/rust_setjmp_shim.c. The C frame owns the jmp_buf;
     // the Rust body runs as the callback. Return 0: body ran, its HRESULT is in *hr. Return 1: the
     // library longjmp'd out, so the caller runs the C's error path.
@@ -325,7 +323,6 @@ extern "C" {
     pub fn png_read_info(png_ptr: *mut c_void, info_ptr: *mut c_void); // user32-rust/src/windows/cursoricon.rs // gen:3b1f678f5e48
     pub fn png_set_gray_to_rgb(png_ptr: *mut c_void); // user32-rust/src/windows/cursoricon.rs // gen:2032f5c07bec
     pub fn png_set_read_fn(png_ptr: *mut c_void, io_ptr: *mut c_void, read_data_fn: png_rw_ptr); // user32-rust/src/windows/cursoricon.rs // gen:b36189296df7
-    pub fn powf(x: f32, y: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:31d5752c31bc
     pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
     #[link_name = "_snwprintf"]
     pub fn swprintf(s: *mut u16, n: usize, fmt: *const u16, ...) -> c_int; // comdlg32-rust/src/prelude.rs // gen:190a2356c9e8
@@ -453,6 +450,24 @@ pub use crate::windowscodecs::main::get_pixelformat_bpp;
 pub use crate::windowscodecs::wincodecs_common::stream_getsize;
 pub use crate::windowscodecs::stream::stream_initialize_from_filehandle;
 pub use crate::windowscodecs::wincodecs_common::stream_read;
+// wincodecs_common.h DEFINES these (not just declares them); its one includer is
+// wincodecs_common.c, and rustconv translated only that TU's own definitions, so the flip
+// dropped them and the DLL failed to link on every arch. Ported into wincodecs_common.rs.
+pub use crate::windowscodecs::wincodecs_common::{
+    copy_pixels, decoder_copy_pixels, decoder_destroy, decoder_get_color_context,
+    decoder_get_frame_info, decoder_get_metadata_blocks, decoder_initialize, encoder_commit_file,
+    encoder_commit_frame, encoder_create_frame, encoder_destroy, encoder_get_supported_format,
+    encoder_initialize, encoder_write_lines, read_png_chunk, reverse_bgr8,
+};
+// <wchar.h> wmemchr: no CRT this tree links exports it.
+pub use win32macros_rust::wmemchr;
+// math.h makes powf an inline over pow on i386, where msvcrt exports no powf (it linked on
+// 64-bit only). extern "C": i686 builds without SSE, and the Rust ABI refuses an f32 there.
+#[inline(always)]
+pub unsafe extern "C" fn powf(x: f32, y: f32) -> f32 {
+    unsafe extern "C" { fn pow(x: f64, y: f64) -> f64; }
+    unsafe { pow(x as f64, y as f64) as f32 }
+}
 pub use crate::windowscodecs::wincodecs_common::stream_seek;
 pub use crate::windowscodecs::wincodecs_common::stream_write;
 pub use crate::windowscodecs::wincodecs_common::write_source;
@@ -570,63 +585,6 @@ extern "C" {
         sample: uint16_t,
     ) -> ::core::ffi::c_int; // libtiff.c
     pub fn __wine_dbg_get_channel_flags(channel: *mut __wine_debug_channel) -> ::core::ffi::c_uchar; // imgfactory.c
-    pub fn copy_pixels(
-        bpp: UINT,
-        srcbuffer: *const BYTE,
-        srcwidth: UINT,
-        srcheight: UINT,
-        srcstride: INT,
-        rc: *const WICRect,
-        dststride: UINT,
-        dstbuffersize: UINT,
-        dstbuffer: *mut BYTE,
-    ) -> HRESULT; // bmpdecode.c
-    pub fn decoder_copy_pixels(
-        This: *mut decoder,
-        frame: UINT,
-        prc: *const WICRect,
-        stride: UINT,
-        buffersize: UINT,
-        buffer: *mut BYTE,
-    ) -> HRESULT; // decoder.c
-    pub fn decoder_destroy(This: *mut decoder); // decoder.c
-    pub fn decoder_get_color_context(
-        This: *mut decoder,
-        frame: UINT,
-        num: UINT,
-        data: *mut *mut BYTE,
-        datasize: *mut DWORD,
-    ) -> HRESULT; // decoder.c
-    pub fn decoder_get_frame_info(This: *mut decoder, frame: UINT, info: *mut decoder_frame)
-        -> HRESULT; // decoder.c
-    pub fn decoder_get_metadata_blocks(
-        This: *mut decoder,
-        frame: UINT,
-        count: *mut UINT,
-        blocks: *mut *mut decoder_block,
-    ) -> HRESULT; // decoder.c
-    pub fn decoder_initialize(
-        This: *mut decoder,
-        stream: *mut IStream,
-        st: *mut decoder_stat,
-    ) -> HRESULT; // decoder.c
-    pub fn encoder_commit_file(This: *mut encoder) -> HRESULT; // encoder.c
-    pub fn encoder_commit_frame(This: *mut encoder) -> HRESULT; // encoder.c
-    pub fn encoder_create_frame(This: *mut encoder, frame: *const encoder_frame) -> HRESULT; // encoder.c
-    pub fn encoder_destroy(This: *mut encoder); // encoder.c
-    pub fn encoder_get_supported_format(
-        This: *mut encoder,
-        pixel_format: *mut GUID,
-        bpp: *mut DWORD,
-        indexed: *mut BOOL,
-    ) -> HRESULT; // encoder.c
-    pub fn encoder_initialize(This: *mut encoder, stream: *mut IStream) -> HRESULT; // encoder.c
-    pub fn encoder_write_lines(
-        This: *mut encoder,
-        data: *mut BYTE,
-        line_count: DWORD,
-        stride: DWORD,
-    ) -> HRESULT; // encoder.c
     pub fn jpeg_CreateCompress(cinfo: j_compress_ptr, version: ::core::ffi::c_int, structsize: size_t); // libjpeg.c
     pub fn jpeg_CreateDecompress(
         cinfo: j_decompress_ptr,
@@ -752,13 +710,6 @@ extern "C" {
     pub fn png_write_end(png_ptr: png_structrp, info_ptr: png_inforp); // libpng.c
     pub fn png_write_info(png_ptr: png_structrp, info_ptr: png_const_inforp); // libpng.c
     pub fn png_write_rows(png_ptr: png_structrp, row: png_bytepp, num_rows: png_uint_32); // libpng.c
-    pub fn read_png_chunk(
-        stream: *mut IStream,
-        type_0: *mut BYTE,
-        data: *mut *mut BYTE,
-        data_size: *mut ULONG,
-    ) -> HRESULT; // libpng.c
-    pub fn reverse_bgr8(bytesperpixel: UINT, bits: LPBYTE, width: UINT, height: UINT, stride: INT); // bmpdecode.c
     pub fn ros_dbg_log(
         cls: __wine_debug_class,
         ch: *mut __wine_debug_channel,
