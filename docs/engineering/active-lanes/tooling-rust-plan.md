@@ -487,7 +487,28 @@ reserved `vibeos-cli: exit=N` last line.
   The gate's builds run `./vibeos-cli build` (gate_child.rs:486), so routing `build` flips
   them too. Parity must therefore also cover their flags: --no-check, --artifact-store
   [-verify], --no-wow64-stage, --reconcile-sticky, --keep-going and --kmtests.
-- After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
+- The rest, ordered by USE. Usage inventory, from the fleet's outcome ledger
+  (`<fleet root>/vibeos-ledger.jsonl`, one row per finalized run, 2026-12-05): of the
+  commands still on the Python door, `difftest` dominates (2587 runs, 118 in the last 14
+  days), then `pi5-boot` 135 / `pi4-boot` 47 (+ doctor), `install-smoke` 55, `stress` 50
+  (0 in 14 days), the `winref-*` family ~85, `rr`/`checkpoint-*` ~40, `host-clock` and
+  `windows-cleanup` 4 each. Re-run the count before choosing; don't trust this line.
+  - `difftest`: door DONE, unrouted (e391b384ac2, `cli_difftest.rs`). Parity on a tree
+    with no build-amd64 (32 stages, every drift check red), `--only rtl-difftest` and both
+    refusals: IDENTICAL modulo durations and the panicking thread id rustc prints. Owed:
+    a green tree (needs build-amd64).
+  - `pi4`/`pi5`: door DONE, unrouted (e0559e96133). payload_stamp and debug_owner were
+    already native (cli_controller.rs). Every subcommand was a native `bench_` op;
+    `run_controller` grew a `bench` family through the Router. Parity on the read-only
+    surface (status, `lease show`, doctor incl. summary stages, `stage --freeldr-ini`,
+    `pi5 serial status`, usage refusals): IDENTICAL, bar a live Pico USB counter that
+    ticked between runs. Owed: `boot` and `stage` (they write the medium: the Pi 4's USB
+    stick is disposable, the Pi 5's SD card is NOT).
+  - `install-smoke`: door DONE, unrouted (9d4a8fb6ac6). Refusal parity IDENTICAL; a real
+    install's parity owed.
+  - `stress` next: a real port (QEMU pinning, knob env, Python `_one_boot`), not a facade.
+  Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
+  The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
   `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
