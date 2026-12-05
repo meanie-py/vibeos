@@ -4096,7 +4096,9 @@ def test_a_cfg_gated_copy_is_vouched_for_only_by_the_targets_that_compile_it():
         b"    }\n"
         b"}\n"
         b'#[cfg(not(target_arch = "x86"))]\n'
-        b'unsafe extern "C" fn F(s: *mut S) {\n'
+        b'unsafe extern "C" fn F(\n'
+        b"    s: *mut S,\n"
+        b") {\n"
         b"    match (*s).b {\n"
         b"        X => {}\n"
         b"    }\n"

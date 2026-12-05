@@ -7289,7 +7289,10 @@ def compiled_on(data: bytes, offset: int, analysed: Sequence[str]) -> set[str]:
     text = data[:offset].decode("utf-8", "replace")
     lines = text.split("\n")
     i = len(lines) - 1
-    while i >= 0 and not (lines[i][:1].strip() and not lines[i].startswith(("}", "#", "//"))):
+    # An item HEAD, by keyword: a multi-line signature's `) -> NTSTATUS {` also sits in
+    # column 0 (rhub.cpp's UcxClassifyRootHubRequest), and is not where its attributes are.
+    item = re.compile(r"(?:pub\b|unsafe\b|extern\b|fn\b|impl\b|static\b|const\b|mod\b)")
+    while i >= 0 and not item.match(lines[i]):
         i -= 1
     every = set(analysed)
     if i < 0:
