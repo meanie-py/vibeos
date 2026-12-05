@@ -24,7 +24,7 @@ every translation unit. The `DC_UnlockDc` (218) vs `DC_LockDc` (143)
 asymmetry — objects acquired via handle-validation paths, not 1:1
 textual Lock — is exactly the per-site shape this records.
 
-CLI: `python -m rustconv gdi-locks [path] [--json] [--write-sidecars]
+Removed CLI (2026-12-05, never run): `rustconv gdi-locks [path] [--json] [--write-sidecars]
       [--oracle]`  (mirrors `callout-annotate`).
 """
 
