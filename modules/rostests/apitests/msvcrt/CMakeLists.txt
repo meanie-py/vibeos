@@ -60,7 +60,7 @@ list(APPEND SOURCE_CRT_TESTS
 )
 
 # fpcontrol's tables carry native control-word expectations for x86, x64 and arm32 only, and it
-# reads the x86 control word directly; testlist.c registers it on x64 alone. Not built on arm64
+# reads the x86 control word directly; the suite registers it on x64 alone. Not built on arm64
 # until it has arm64 (FPCR) expectations: inventing them would test nothing.
 if(NOT ARCH STREQUAL "arm64")
     list(APPEND SOURCE_CRT_TESTS ../crt/fpcontrol.c)
