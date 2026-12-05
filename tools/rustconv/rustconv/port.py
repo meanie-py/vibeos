@@ -2947,6 +2947,15 @@ def _body_less_cell(cml: str, target: str) -> str | None:
     return None
 
 
+def _cell_has_body(cml: str, target: str) -> bool:
+    """`target` is a cargo cell that already links a body crate (or is not body-less at all,
+    so there is no shims list for the flip to edit)."""
+    m = re.search(rf"^add_cargo_module\(\s*{re.escape(target)}\b[^)]*\)", cml, re.M | re.S)
+    if m is None:
+        return False
+    return "BODY_CRATE" in m.group(0) or _body_less_cell(cml, target) is None
+
+
 def _flip_cell_cmake(cml: str, state: dict) -> str:
     """The body-less flip, cmake half: the TUs leave the shims list, the cell names its
     BODY_CRATE (what gcc.cmake's DEPENDS closure and the cell generator both read). The
@@ -2989,18 +2998,22 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
     # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)^\s*\)",
-        cml,
-        re.M | re.S,
-    )
-    # Whole live lines only (the flip exploded the list one source per line): a flipped TU
-    # is `# buffer.c  # replaced by Rust (..)`.
-    live = [
-        f"{module_rel}/{ln.strip()}"
-        for ln in (shims.group(1).splitlines() if shims else [])
-        if re.fullmatch(r"\s*[\w./-]+\.(?:c|cpp)\s*", ln)
-    ]
+    # Line by line to the list's OWN closing `)`: each flipped TU's comment ends in a `(...rs)`
+    # of its own, and the `)` may close the last source's line (quartz: `quartz_strmif_p.c)`).
+    head = re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M)
+    body: list[str] = []
+    if head is not None:
+        for ln in cml[head.end() :].splitlines():
+            if ln.lstrip().startswith("#"):
+                continue
+            body.append(ln.split(")")[0])
+            if ")" in ln:
+                break
+    # Whole live lines only (the flip exploded the list one source per line). A GENERATED
+    # source (`${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c`) stays, under the module-relative
+    # name the compile db gives it.
+    src = re.compile(r"\s*(?:\$\{CMAKE_CURRENT_BINARY_DIR\}/)?([\w./-]+\.(?:c|cpp))\s*")
+    live = [f"{module_rel}/{m.group(1)}" for ln in body if (m := src.fullmatch(ln))]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
@@ -3153,8 +3166,18 @@ def stage_flip(stem: str) -> None:
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
+    # A BODY-LESS cell (`<target>_shims` holding the C, no BODY_CRATE: dsound, quartz) is
+    # exactly what `_flip_cell_cmake` exists for; only a cell that already has a body is done.
     target = state.get("target") or state["stem"]
-    if re.search(rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()):
+    cell_crate = _body_less_cell(cml.read_text(), target)
+    build_rs = REPO / "sdk" / "lib" / "rust" / (cell_crate or "-") / "build.rs"
+    # BODY_CRATE written but build.rs not yet repointed is an interrupted flip: finish it.
+    interrupted = (
+        cell_crate is not None
+        and build_rs.is_file()
+        and f'.rust_staticlib("{state["crate"]}")' not in build_rs.read_text()
+    )
+    if _cell_has_body(cml.read_text(), target) and not interrupted:
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )

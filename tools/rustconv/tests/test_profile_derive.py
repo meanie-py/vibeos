@@ -2200,3 +2200,15 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
     assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
+
+
+def test_flip_refuses_only_a_cell_that_already_has_a_body() -> None:
+    """wined3d (BODY_CRATE already there) is done; quartz (body-less shims) is the body-less
+    flip's job, and the refusal used to shadow it."""
+    from rustconv.port import _cell_has_body
+
+    shims = "add_library(quartz_shims OBJECT main.c)\n"
+    cell = "add_cargo_module(quartz quartz-cargo quartz.dll\n    KIND win32dll{}\n)\n"
+    assert not _cell_has_body(shims + cell.format(""), "quartz")
+    assert _cell_has_body(shims + cell.format("\n    BODY_CRATE quartz-rust"), "quartz")
+    assert not _cell_has_body("add_library(quartz MODULE main.c)\n", "quartz")
