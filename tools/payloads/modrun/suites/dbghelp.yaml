@@ -1,0 +1,27 @@
+# dbghelp (dll/win32/dbghelp -> dbghelp-rust). Wine's own dbghelp suite is one file (live-target
+# enumeration), so this drives what it cannot reach:
+#   - SymInitialize with and without invading the process;
+#   - SymLoadModuleEx on kernel32/ntdll/msvcrt and the probe itself, with the module info and a
+#     digest of every symbol each yields;
+#   - SymFromName -> SymFromAddr round trips checked against GetProcAddress (a forwarded export
+#     and a missing one included), plus line lookup;
+#   - the search path, unload and cleanup twice, UnDecorateSymbolName;
+#   - StackWalk64 over a fixed call chain;
+#   - a minidump of the probe read back through MiniDumpReadDumpStream.
+# The round trips are the guard for the arm64 symbol-index truncation fixed with the port.
+# One probe (probes/dbghelp.c), staged twice: as dbghelp_c.exe it loads the pre-flip C
+# (dbghelp_c.dll, from c_oracle.cmake) beside it, under any other name the system dbghelp.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dbghelp
+variants:
+  c: '%SystemRoot%\bin\modrun\dbghelp_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dbghelp_probe.exe'
+ninja: [dbghelp_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dbghelp-{arch}.exe', dest: bin/modrun/dbghelp_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dbghelp-{arch}.exe', dest: bin/modrun/dbghelp_probe.exe}
+  - {src: 'build-{arch}/dll/win32/dbghelp/dbghelp_c.dll', dest: bin/modrun/dbghelp_c.dll}
+cases:
+  - id: logic
+    expect: ['init 1', 'stack frames', 'minidump write 1', 'probe done']
+    timeout: 300

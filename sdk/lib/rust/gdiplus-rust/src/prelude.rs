@@ -62,16 +62,55 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 // ================= CRT ========================================================================
 // NEVER hand-write memcpy/memset/memmove/memcmp in Rust: LLVM folds any byte-copy loop back into
 // a call to the function itself → infinite self-recursion → silent hang. Import them (AGENTS.md).
+// sdk/include/crt/math.h makes these float functions `__CRT_INLINE` wrappers over the double
+// ones on every arch, so the C imports none of them (and i386 msvcrt exports none).
+#[inline(always)]
+pub unsafe fn ceilf(x: f32) -> f32 {
+    unsafe extern "C" { fn ceil(x: f64) -> f64; }
+    unsafe { ceil(x as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn cosf(x: f32) -> f32 {
+    unsafe extern "C" { fn cos(x: f64) -> f64; }
+    unsafe { cos(x as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn floorf(x: f32) -> f32 {
+    unsafe extern "C" { fn floor(x: f64) -> f64; }
+    unsafe { floor(x as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn fmodf(x: f32, y: f32) -> f32 {
+    unsafe extern "C" { fn fmod(x: f64, y: f64) -> f64; }
+    unsafe { fmod(x as f64, y as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn hypotf(x: f32, y: f32) -> f32 {
+    unsafe extern "C" { fn _hypot(x: f64, y: f64) -> f64; }
+    unsafe { _hypot(x as f64, y as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn powf(x: f32, y: f32) -> f32 {
+    unsafe extern "C" { fn pow(x: f64, y: f64) -> f64; }
+    unsafe { pow(x as f64, y as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn sinf(x: f32) -> f32 {
+    unsafe extern "C" { fn sin(x: f64) -> f64; }
+    unsafe { sin(x as f64) as f32 }
+}
+#[inline(always)]
+pub unsafe fn sqrtf(x: f32) -> f32 {
+    unsafe extern "C" { fn sqrt(x: f64) -> f64; }
+    unsafe { sqrt(x as f64) as f32 }
+}
+
 extern "C" {
     pub fn memcpy(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
     pub fn memset(dest: *mut c_void, c: c_int, n: usize) -> *mut c_void;
     pub fn memmove(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
     pub fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> c_int;
-    // <math.h>/<float.h> functions the C calls, resolved from the CRT like memcpy. Signatures
-    // are the C prototypes (float/double overloads as the C names them).
-    pub fn sinf(x: f32) -> f32;
-    pub fn cosf(x: f32) -> f32;
-    pub fn hypotf(x: f32, y: f32) -> f32;
+    // <float.h>/<math.h> functions the C calls that msvcrt really exports.
     pub fn fminf(x: f32, y: f32) -> f32;
     pub fn fmaxf(x: f32, y: f32) -> f32;
     pub fn fmin(x: f64, y: f64) -> f64;
@@ -431,19 +470,14 @@ extern "C" {
     pub fn atan(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:0fd416a7f094
     pub fn atan2(y: f64, x: f64) -> f64; // atan2-rust/src/lib.rs // gen:fb3152175afe
     pub fn ceil(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:312c7ed869fa
-    pub fn ceilf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:6c352946af0a
     pub fn cos(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:dc973bb6d849
     pub fn exp(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:70e3d16f1ed2
     pub fn fabs(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:e1ed7df7f860
-    pub fn floorf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:4861ed19fff3
-    pub fn fmodf(x: f32, y: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:948e5e419ec5
     pub fn free(p: *mut c_void); // activeds-rust/src/prelude.rs // gen:0ad441c3c230
     pub fn malloc(size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:86a212c6fd14
-    pub fn powf(x: f32, y: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:31d5752c31bc
     pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
     pub fn sin(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:bb7374f0a882
     pub fn sqrt(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:c7f92507f753
-    pub fn sqrtf(x: f32) -> f32; // cnt-rust/src/cabi/math.rs // gen:dc284b279d22
     pub fn tan(x: f64) -> f64; // calc-rust/src/prelude.rs // gen:48662f9e6476
 }
 extern "system" {
@@ -1073,3 +1107,10 @@ extern "system" {
     pub fn TryAcquireSRWLockExclusive(lock: *mut SRWLOCK) -> BOOLEAN;
     pub fn ReleaseSRWLockExclusive(lock: *mut SRWLOCK);
 }
+
+// ==== port resolve: INITGUID storage (generated) ====
+#[no_mangle]
+pub static ImageFormatEMF: GUID = GUID { Data1: 0xb96b3cac, Data2: 0x728, Data3: 0x11d3, Data4: [0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e] };
+#[no_mangle]
+pub static ImageFormatWMF: GUID = GUID { Data1: 0xb96b3cad, Data2: 0x728, Data3: 0x11d3, Data4: [0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e] };
+// ==== end INITGUID storage ====

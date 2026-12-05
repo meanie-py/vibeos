@@ -1886,9 +1886,13 @@ def set_expand_macros(stem: str, tus: list[str]) -> list[str]:
 
 
 # Literal suffixes allowed: ntddstor.h writes GUID_DEVINTERFACE_STORAGEPORT's Data1 `0x2accfe60L`.
+# Each field is a C integer literal in EITHER base: gdiplusimaging.h writes Data4 as
+# `0x9d, 0x7b, 0, 0, 0xf8, ..`, and a hex-only pattern found no value for ImageFormatEMF/WMF,
+# so port resolve refused their storage and gdiplus failed to link on every arch.
+_GUID_NUM = r"(?:0[xX][0-9A-Fa-f]+|\d+)[uUlL]*"
 _DEFINE_GUID_RE = re.compile(
-    r"^\s*DEFINE_GUID\(\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,"
-    r"\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,((?:\s*0x[0-9A-Fa-f]+[uUlL]*\s*,?){8})\)",
+    rf"^\s*DEFINE_GUID\(\s*(\w+)\s*,\s*({_GUID_NUM})\s*,\s*({_GUID_NUM})\s*,"
+    rf"\s*({_GUID_NUM})\s*,((?:\s*{_GUID_NUM}\s*,?){{8}})\)",
     re.M,
 )
 GUID_BEGIN = "// ==== port resolve: INITGUID storage (generated) ===="
@@ -2017,6 +2021,11 @@ def drop_guid_library_copies(path: Path, defined: set[str]) -> list[str]:
     return dropped
 
 
+def _guid_num(lit: str) -> str:
+    """A DEFINE_GUID field as a Rust literal: the C suffix dropped, the base kept."""
+    return re.sub(r"[uUlL]+$", "", lit.strip())
+
+
 def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]:
     """Every DEFINE_GUID value `files` give `name` (or a `#define` alias spelling it)."""
     values: set[tuple[str, str, str, str]] = set()
@@ -2030,8 +2039,9 @@ def _guid_values(name: str, files: list[Path]) -> set[tuple[str, str, str, str]]
         )
         for m in _DEFINE_GUID_RE.finditer(text):
             if m.group(1) in spelled:
-                d4 = ", ".join(re.findall(r"0x[0-9A-Fa-f]+", m.group(5)))
-                values.add((m.group(2), m.group(3), m.group(4), d4))
+                d4 = ", ".join(_guid_num(x) for x in re.findall(_GUID_NUM, m.group(5)))
+                d1, d2, d3 = (_guid_num(m.group(k)) for k in (2, 3, 4))
+                values.add((d1, d2, d3, d4))
     return values
 
 

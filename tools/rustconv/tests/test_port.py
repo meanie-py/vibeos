@@ -2786,3 +2786,19 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert not port._unit_stale(state, tu)
     (tmp_path / tu).write_text("int f(void) { return 2; }\n")
     assert port._unit_stale(state, tu)
+
+
+
+def test_guid_values_reads_decimal_fields(tmp_path):
+    """gdiplusimaging.h spells Data4 bytes as bare `0`: a hex-only pattern found no value, so
+    ImageFormatEMF/WMF got no storage and gdiplus failed to link."""
+    h = tmp_path / "g.h"
+    h.write_text(
+        "DEFINE_GUID(ImageFormatEMF,       0xb96b3cac, 0x728, 0x11d3, "
+        "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e);\n"
+        "DEFINE_GUID(IID_X, 0x1UL, 2, 0x3, 0x4, 5, 6, 7, 8, 9, 10, 11);\n"
+    )
+    assert port._guid_values("ImageFormatEMF", [h]) == {
+        ("0xb96b3cac", "0x728", "0x11d3", "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e")
+    }
+    assert port._guid_values("IID_X", [h]) == {("0x1", "2", "0x3", "0x4, 5, 6, 7, 8, 9, 10, 11")}

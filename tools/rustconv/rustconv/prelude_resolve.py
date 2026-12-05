@@ -1903,6 +1903,81 @@ def _crt_inline_alias(sig: str) -> str:
     return f'    #[link_name = "{_CRT_COUNT_FORM[m.group(1)]}"]\n'
 
 
+#: <math.h>'s float functions (sdk/include/crt/math.h, the `!defined(_CRTBLD)` block) are
+#: `__CRT_INLINE` wrappers over the double ones on EVERY arch: `sinf(x)` is
+#: `(float)sin((double)x)` and `hypotf` is `_hypotf`, `(float)_hypot(..)`. The C imports none
+#: of them, and i386 msvcrt exports none of them (most are `-arch=!i386`), so an extern
+#: declaration copied from a crate that IMPLEMENTS them (cnt-rust's cabi) links on 64-bit and
+#: is an undefined symbol on i386 -- gdiplus: sinf, cosf, powf, fmodf, hypotf. Rendered as the
+#: header's own inline instead, with the double callee declared inside the body so it cannot
+#: collide with the crate's own declaration of it.
+_CRT_MATH_INLINE: dict[str, tuple[str, int]] = {
+    **{
+        f"{n}f": (n, 1)
+        for n in (
+            "acos",
+            "asin",
+            "atan",
+            "ceil",
+            "cos",
+            "cosh",
+            "exp",
+            "floor",
+            "log",
+            "log10",
+            "sin",
+            "sinh",
+            "sqrt",
+            "tan",
+            "tanh",
+        )
+    },
+    "atan2f": ("atan2", 2),
+    "fmodf": ("fmod", 2),
+    "powf": ("pow", 2),
+    "hypotf": ("_hypot", 2),
+    "_hypotf": ("_hypot", 2),
+}
+
+
+def _fn_name(text: str) -> str | None:
+    m = re.search(r"\bfn\s+(\w+)", text)
+    return m.group(1) if m else None
+
+
+#: rtlfuncs.h:3222 `#define RtlUlongByteSwap(_x) _byteswap_ulong((_x))` (and the USHORT /
+#: ULONGLONG pair): an intrinsic, never an import. dbghelp's copy came from the byteswap crate,
+#: which IMPLEMENTS it, and was an undefined symbol at link on every arch.
+_BYTESWAP_INLINE = {
+    "RtlUshortByteSwap": "u16",
+    "RtlUlongByteSwap": "u32",
+    "RtlUlonglongByteSwap": "u64",
+}
+
+
+def crt_math_inline(name: str) -> str | None:
+    """The Rust for a header inline the resolver must not declare extern: math.h's float
+    wrappers (_CRT_MATH_INLINE) and rtlfuncs.h's byte swaps (_BYTESWAP_INLINE). None otherwise."""
+    if name in _BYTESWAP_INLINE:
+        t = _BYTESWAP_INLINE[name]
+        return (
+            f"#[inline(always)]\npub fn {name}(source: {t}) -> {t} {{\n    source.swap_bytes()\n}}"
+        )
+    if name not in _CRT_MATH_INLINE:
+        return None
+    callee, arity = _CRT_MATH_INLINE[name]
+    params = ", ".join(f"{v}: f32" for v in "xy"[:arity])
+    dparams = ", ".join(f"{v}: f64" for v in "xy"[:arity])
+    args = ", ".join(f"{v} as f64" for v in "xy"[:arity])
+    return (
+        "#[inline(always)]\n"
+        f"pub unsafe fn {name}({params}) -> f32 {{\n"
+        f'    unsafe extern "C" {{ fn {callee}({dparams}) -> f64; }}\n'
+        f"    unsafe {{ {callee}({args}) as f32 }}\n"
+        "}"
+    )
+
+
 def render(copied: dict[str, Item]) -> str:
     consts = [i for i in copied.values() if i.kind in ("const", "type")]
     fns: dict[str, list[Item]] = {}
@@ -1915,7 +1990,14 @@ def render(copied: dict[str, Item]) -> str:
     out = [BEGIN]
     for i in sorted(consts, key=lambda i: i.text):
         out.append(generated_items.stamp(f"pub {i.text}{_source(i)}"))
+    header_inline = _CRT_MATH_INLINE.keys() | _BYTESWAP_INLINE.keys()
+    inline = sorted(n for n, i in copied.items() if i.kind == "fn" and n in header_inline)
+    for name in inline:
+        out.append(generated_items.stamp(crt_math_inline(name) or ""))
     for abi, items in sorted(fns.items()):
+        items = [i for i in items if not (i.kind == "fn" and _fn_name(i.text) in header_inline)]
+        if not items:
+            continue
         out.append(f"extern {abi} {{")
         for i in sorted(items, key=lambda i: i.text):
             text = (

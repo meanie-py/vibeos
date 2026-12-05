@@ -65,6 +65,11 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 // ================= CRT ========================================================================
 // NEVER hand-write memcpy/memset/memmove/memcmp in Rust: LLVM folds any byte-copy loop back into
 // a call to the function itself → infinite self-recursion → silent hang. Import them (AGENTS.md).
+// rtlfuncs.h:3222: `_byteswap_ulong`, an intrinsic, not an import.
+#[inline(always)]
+pub fn RtlUlongByteSwap(source: u32) -> u32 {
+    source.swap_bytes()
+}
 extern "C" {
     pub fn memcpy(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
     pub fn memset(dest: *mut c_void, c: c_int, n: usize) -> *mut c_void;
@@ -376,7 +381,6 @@ pub const loc_tlsrel: location_kind = location_kind_loc_tlsrel; // island enum /
 pub const loc_user: location_kind = location_kind_loc_user; // island enum // gen:af4c7a03a234
 pub type pe_file_map = image_file_map__bindgen_ty_1_pe_file_map; // island nested // gen:9b449aad2221
 extern "C" {
-    pub fn RtlUlongByteSwap(source: u32) -> u32; // byteswap/src/lib.rs // gen:4e0b04336ad8
     pub fn __iob_func() -> *mut FILE; // crt-startup-rust/src/misc.rs // gen:511d2316bdbe
     pub fn __wine_dbg_get_channel_flags(channel: *mut __wine_debug_channel) -> ::core::ffi::c_uchar; // winegdi-rust/src/types_i386.rs // gen:87d449b869a7
     pub fn _assert(message: *const i8, file: *const i8, line: u32); // comctl32-rust/src/prelude.rs // gen:babfe4f9f3dc
