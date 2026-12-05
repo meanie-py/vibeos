@@ -661,8 +661,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   pointer written over it. Stack scan (noisy) names `MiDeletePte`, `MmMakeSegmentResident` and
   `MiRosStandbyDrainRepurposed`. Tree: master 327c98ac33d plus a user-mode probe (`handsnap`).
   NOT the batch-211 Chrome 0x19 (a `Toke` overrun). Run `20261205-081606-1NnkyB-smoke-amd64`
-  (`payload/amd64-uefi_serial.log:180680`). Next: `--tripwire "SPECIALPOOL=pMrM"` on the same
-  payload to fault at the corrupting store.
+  (`payload/amd64-uefi_serial.log:180680`). One `SPECIALPOOL=pMrM` boot of the same payload,
+  routing verified, did not recur (`20261205-095657-YU6kXG`); re-arm it whenever Chrome boots.
 - **amd64 `--payload chrome`: Chrome runs time out, its crashpad handler stuck in `NtClose`
   (OPEN, graviton-spike, 2026-12-04/05).** A dump-without-crashing suspends the browser while
   crashpad writes it; the dump never finishes (0-byte .dmp), so the browser's children give up
