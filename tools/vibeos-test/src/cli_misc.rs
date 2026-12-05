@@ -677,3 +677,71 @@ pub fn cargo_swap(repo: &Path, args: &Value) -> Result<u8> {
     }
     run.finalize(repo)
 }
+
+/// The two host callbacks the native RR coordinator makes (rrcmd.py's `_execute` and
+/// `_display`).
+struct RrHost;
+
+impl crate::callback::Host for RrHost {
+    fn call(&mut self, operation: &str, a: Value) -> Result<Value> {
+        match operation {
+            "print" => {
+                let text = a["text"].as_str().unwrap_or("");
+                if a["stderr"] == true {
+                    eprintln!("{text}");
+                } else {
+                    println!("{text}");
+                    use std::io::Write;
+                    let _ = std::io::stdout().flush();
+                }
+                Ok(Value::Null)
+            }
+            // A child under its own `rr-command` run, its output replayed afterwards.
+            "rr_execute" => {
+                let cwd = PathBuf::from(a["cwd"].as_str().unwrap_or("."));
+                let mut run = Run::new("rr-command", "all")?;
+                let cp = run.command(&cwd, &json!({"argv": a["argv"], "cwd": cwd, "env": a["env"],
+                                                   "stage": "rr-child"}))?;
+                let rc = cp["returncode"].as_i64().unwrap_or(1);
+                print!("{}", cp["stdout"].as_str().unwrap_or(""));
+                eprint!("{}", cp["stderr"].as_str().unwrap_or(""));
+                let mut s = Stage::new("rr-child", if rc == 0 { "ok" } else { "fail" }, "");
+                s.exit = rc;
+                run.add(s);
+                run.finalize(&cwd)?;
+                Ok(json!(rc))
+            }
+            other => Err(Error::new(format!("rr: unexpected host callback {other}"))),
+        }
+    }
+}
+
+/// `vibeos-cli rr <verb> ...` (rrcmd.py): the coordinator is native (rr_commands.rs); this
+/// passes it the verb's options, the trace root and the environment.
+pub fn rr(repo: &Path, args: &Value) -> Result<u8> {
+    const NAMES: [&str; 17] = ["trace", "arch", "payload", "name", "smp", "build", "timeout",
+        "shift", "sample", "gdb", "break_at", "keep", "apply", "near", "count", "at", "icount"];
+    let mut options = serde_json::Map::new();
+    for name in NAMES {
+        if let Some(v) = args.get(name) {
+            options.insert(name.into(), v.clone());
+        }
+    }
+    let root = match text(args, "root") {
+        Some(r) => PathBuf::from(r),
+        None => std::env::var_os("VIBEOS_RR_ROOT")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("vibeos-rr")),
+    };
+    let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+    let request = json!({"repo": repo, "trace_root": root, "args": options, "env": env,
+                         "verb": args["rr_verb"]});
+    match crate::rr_commands::dispatch(&request, &mut RrHost) {
+        Ok(rc) => Ok(rc.as_i64().unwrap_or(0).clamp(0, 255) as u8),
+        Err(e) => {
+            eprintln!("[rr] {}", e.message);
+            Ok(2)
+        }
+    }
+}
