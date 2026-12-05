@@ -53,6 +53,15 @@ starting a piece: never price from this list.
   217 `#[no_mangle]` statics "from the built archives"), but the tool that generated it was
   never committed. So: a `tools/codegen` command that reads the GUID symbols and bytes from a
   built archive and emits the Rust statics, applied to the five libraries; no LLM involved.
+  Measured on libuuid.a (2026-12-05): 2,837 GUID symbols, byte-identical across i386/amd64/
+  arm64. Most sit in their own 16-byte `.rdata$<NAME>` section, but 142 (`FOLDERID_*` and
+  similar) share one `.rdata` at offsets, so the generator must read symbol section+value, not
+  section names. Duplicates across objects are expected (COMDAT), so dedupe by name; but a name
+  with TWO VALUES must be refused, not picked. There is one today: `IID_ITfLMLattice`. The
+  hand-written `sdk/lib/uuid/ctffunc_g.c:28` copied `IID_ITfFnAdviseText`'s bytes
+  (`3527268B-7D53-...`), while `ctffunc.idl:443` and the WIDL object both say
+  `d4236675-a5bf-4570-9d42-5d6d7b02d59b`. Which one a consumer gets depends on archive member
+  order. The IDL value is right; fix the `_g.c` line when the generator lands.
 
 ## Status
 
