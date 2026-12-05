@@ -1220,7 +1220,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would double-complete AcceptEx's parked `FCB2->AcceptIrp`), so a completion landing between
   `IoCancelIrp`'s claim and its completed-IRP check could still raise 0x48. cancelstorm x3 with
   IRPTRACE (20261204-112143-mmDe9A): 0 bugchecks, and 1-2 afd "IRP cancellation race" warnings a
-  run, which are the race now handled. Class sweep: no other interlocked-named Rust routine is a
+  run, which are the race now handled. Soak with the post-marker watch live (lint-rs's
+  `25260616833`, so a bugcheck after PASS now fails the boot): `farm --payload cancelstorm --polite`,
+  17/17 boots clean, 0 failures (`20261204-181616-w9V7Es-farm-all`, branch at master + `c589a3fc64b`;
+  stopped by its 240-minute cap, not a failure). The pre-fix rate was 4 of 6. Class sweep: no other interlocked-named Rust routine is a
   plain store; `interlocked-plain-store` (vibeos-lint) now gates the shape. Possibly related,
   untested: the amd64-bios `-smp 2` USBSTOR_Cancel 0x19, since `IoCancelIrp` is the claim side of
   every driver's cancel.
