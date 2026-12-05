@@ -8301,7 +8301,7 @@ def _shared_macro_paths(crate: Path) -> dict[str, str]:
         if not re.search(rf"(?m)^{re.escape(dep)}\s*=", manifest):
             continue
         src = REPO / "sdk" / "lib" / "rust" / dep / "src"
-        for rs in sorted(src.rglob("*.rs")):
+        for rs in sorted(src.rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
             text = rs.read_text(errors="replace")
             for m in re.finditer(r"#\[macro_export\]\s*macro_rules!\s+(\w+)", text):
                 out.setdefault(m.group(1), f"{dep.replace('-', '_')}::{m.group(1)}")

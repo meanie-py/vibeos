@@ -217,7 +217,9 @@ def write_enum_consts() -> None:
         per_arch.append(found)
     # ...nor by ntkrnl-sys: a KMDF prelude globs its ddk too, and a name both globs export is
     # E0659-ambiguous at every use.
-    for f in sorted((SRC_ROOT / "sdk/lib/rust/ntkrnl-sys/src").rglob("*.rs")):
+    sys_src = SRC_ROOT / "sdk/lib/rust/ntkrnl-sys/src"
+    sys_rs = sys_src.rglob("*.rs")  # unpruned-walk: intentional (src/ only)
+    for f in sorted(sys_rs):
         defined |= set(_PUB_ITEM.findall(f.read_text()))
     common = sorted(set(per_arch[0]).intersection(*per_arch[1:]))
     bare_count: dict[str, int] = {}

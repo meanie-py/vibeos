@@ -1191,7 +1191,8 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
 def _shared_crate_macro_names(workspace: Path, ident: str) -> set[str]:
     src = workspace / ident.replace("_", "-") / "src"
     out: set[str] = set()
-    for f in sorted(src.rglob("*.rs")) if src.is_dir() else []:
+    rs = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+    for f in sorted(rs):
         out |= set(re.findall(_EXPORTED_MACRO, f.read_text(errors="replace")))
     return out
 
