@@ -38,6 +38,16 @@
 >    to collide with. Next: Chrome `--repeat` with `OBDENY=1` armed, so a recurrence prints its
 >    denial. The win32k reference trace that found the consrv leak is parked on
 >    `graviton-diag-deskref` (not for landing).
+>    OPEN (2026-12-05): Chrome's crashpad HANDLER hits a CHECK at `chrome_elf.dll+0x11d0c1` in
+>    2 of 5 `--payload chrome` boots (farm 20261204-222946-PyIdhX; also chrome-m, so not the
+>    sandbox). Disassembly: PartitionAlloc's free path, "pointer in no pool" (masks with
+>    `~0x7_FFFF_FFFF`, regular pool base 0x8_0000_0000; rbx 0x10_0000_5000 sits just past it).
+>    Stack-scan candidates put it in a thread-exit TLS callback (`LdrShutdownThread` ->
+>    `LdrpCallTlsInitializers` -> chrome_elf). Unproven: the freed pointer is in rdi, which
+>    dumpinfo now prints. Next: the pointer's origin (an OS-heap pointer handed to the CRT's
+>    shimmed free?). Two crashpad errors it logged were real and are fixed (sysinfo locking a
+>    bounced buffer for UserMode; RTL_UNLOAD_EVENT_TRACE.SizeOfImage not SIZE_T); the CHECK
+>    still fires without them (smoke 20261205-034016-9sw4hs).
 >    Next rung: a sandboxed Run S that stays green across repeats (`--repeat`), then a page
 >    over the network. Steps 4-10 landed 2026-11-28/29; labels and unenforced mitigations
 >    are NOT enforced (ACG and strict handle checks are). Temporary diagnostics that found

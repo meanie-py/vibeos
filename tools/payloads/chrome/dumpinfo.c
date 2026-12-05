@@ -113,6 +113,10 @@ static void one(const char *path)
         CONTEXT *c = (CONTEXT *)(g + e->CtxRva);
         printf("[DUMPINFO] rip=%016llx rsp=%016llx rbp=%016llx rax=%llx rbx=%llx rcx=%llx rdx=%llx r8=%llx r9=%llx\n",
                c->Rip, c->Rsp, c->Rbp, c->Rax, c->Rbx, c->Rcx, c->Rdx, c->R8, c->R9);
+        /* The rest of the GPRs: a CHECK's subject usually lives in a callee-saved register
+         * (PartitionAlloc's "pointer not in any pool" free check holds it in rdi). */
+        printf("[DUMPINFO] rsi=%llx rdi=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx\n",
+               c->Rsi, c->Rdi, c->R10, c->R11, c->R12, c->R13, c->R14, c->R15);
         for (i = 0; i < nthr; i++) {
             ULONG64 *s, k, n;
             if (thr[i].ThreadId != e->ThreadId) continue;
