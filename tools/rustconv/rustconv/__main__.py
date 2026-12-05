@@ -569,8 +569,6 @@ def header_defined_functions(scan, conditional: list | None = None) -> list[str]
     definitions whose only includer is wincodecs_common.c; the translation produced the .c's
     6 functions, the flip dropped the other 16, and the DLL failed to link on every arch
     (hand-ported). `static`/`inline` helpers are per-TU copies and stay out of it."""
-    from .scanner import scan_file as _scan
-
     found = []
     base = scan.path.parent
     for rel in _INCLUDE_LOCAL_RE.findall(scan.raw_source or ""):
@@ -578,7 +576,7 @@ def header_defined_functions(scan, conditional: list | None = None) -> list[str]
         if not header.is_file() or header == scan.path.resolve():
             continue
         try:
-            hs = _scan(header)
+            hs = scan_file(header)
             lines = header.read_text(encoding="utf-8", errors="replace").splitlines()
         except Exception:  # a header the scanner cannot read defines nothing we can see
             continue
