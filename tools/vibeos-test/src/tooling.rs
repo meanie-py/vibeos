@@ -178,6 +178,29 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     {
         host.call("tooling_provision_lint", json!({"repo":repo}))?;
     }
+    // Same for the native generator. A dozen pytest files shell out to tools/codegen under a
+    // 120 s subprocess timeout, so the first run after a vibeos-codegen change paid its cold
+    // compile inside some test's budget: three timeout reds on 2026-12-04, all 67 green warm.
+    // A failed build fails here, loudly, instead of as a misleading test timeout.
+    if checks
+        .iter()
+        .any(|c| c["label"].as_str().is_some_and(|l| l.starts_with("pytest:")))
+    {
+        let out = std::process::Command::new("bash")
+            .arg(repo.join("tools/codegen"))
+            .arg("--help")
+            .current_dir(repo)
+            .stdout(std::process::Stdio::null())
+            .output()
+            .map_err(|e| Error::new(format!("check-tooling: cannot run tools/codegen: {e}")))?;
+        if !out.status.success() {
+            return Err(Error::new(format!(
+                "check-tooling: provisioning tools/codegen failed ({}):\n{}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr)
+            )));
+        }
+    }
     let cache = a["cache"] != false;
     let before = if cache {
         json!([

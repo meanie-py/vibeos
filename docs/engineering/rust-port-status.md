@@ -2158,7 +2158,7 @@ flight is marked; in-flight lanes live in [`active-lanes/`](active-lanes/).*
   starts and runs `KiSystemStartup`** (CPU 1 parks) on the `smp-bringup` lane; M2 is pinned
   on an AP-path `ZwOpenFile(ntdll)` 0x6B. This is the pressure test that makes every Rust
   spinlock/queued-spinlock/pushlock/interlocked path run under *real* concurrency for the
-  first time (UP made them ≈ IRQL raises). Doc: `active-lanes/smp-bringup-quest.md`.
+  first time (UP made them ≈ IRQL raises). Doc: `archive/smp-bringup-quest.md`.
 - **Compile-time & RAII correctness the C never had.** IRQL/spinlock lifetimes are
   **RAII-guarded** (`ntkrnl-sys::guards` — `IrqlGuard`/`SpinLockGuard`, released on `Drop`,
   the idiomatic replacement for `__finally`); a 504-site audit found **0 leaks**. SEH
