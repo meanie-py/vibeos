@@ -806,6 +806,7 @@ pub unsafe extern "system" fn SeSetSecurityDescriptorInfoEx(
         if let Err(e) = check_relabel(SepGetSaclFromDescriptor(SecurityDescriptor)) {
             return e;
         }
+        crate::integrity::report_relabel(SepGetSaclFromDescriptor(SecurityDescriptor));
     }
     if set_sacl && set_label {
         Sacl = SepGetSaclFromDescriptor(SecurityDescriptor);
@@ -1027,13 +1028,20 @@ pub unsafe extern "system" fn SeDeassignSecurity(
 
 /// A copy of the self-relative `sd` (PagedPool, TAG_SD) whose SACL is `sacl` plus a label
 /// ACE (level, policy). Owner, group and DACL are copied unchanged.
+/// `replace` drops the SACL's existing label ACEs first; otherwise they stay ahead of the
+/// new one (and, being first, keep deciding).
 unsafe fn relabel_descriptor(
     sd: PISECURITY_DESCRIPTOR_RELATIVE,
     sacl: PACL,
     label: (ULONG, ULONG),
+    replace: bool,
 ) -> Result<PISECURITY_DESCRIPTOR_RELATIVE, NTSTATUS> {
     use crate::integrity::{merge_sacl, Keep};
-    let new_sacl = merge_sacl(&[(sacl, Keep::Labels), (sacl, Keep::Others)], Some(label), PagedPool, TAG_SD)?;
+    let new_sacl = if replace {
+        merge_sacl(&[(sacl, Keep::Others)], Some(label), PagedPool, TAG_SD)?
+    } else {
+        merge_sacl(&[(sacl, Keep::Labels), (sacl, Keep::Others)], Some(label), PagedPool, TAG_SD)?
+    };
     let _sacl_guard = PoolAllocGuard::new(new_sacl as PVOID, TAG_SD);
     let base = sd as PISECURITY_DESCRIPTOR;
     let owner = SepGetOwnerFromDescriptor(base.cast());
@@ -1075,6 +1083,34 @@ unsafe fn relabel_descriptor(
     (*new).Owner = offsets[2];
     (*new).Group = offsets[3];
     Ok(new)
+}
+
+/// A token object carries its own integrity level as its label (no-write-up), as on
+/// Windows: a Low process must be able to open its own Low token for TOKEN_ADJUST_DEFAULT,
+/// and an unlabelled token reads as Medium. ObAssignSecurity calls this for every token it
+/// inserts; `*Descriptor` is the self-relative PagedPool/TAG_SD descriptor SeAssignSecurity
+/// made, replaced in place. A token without an integrity group is left unlabelled.
+#[no_mangle]
+pub unsafe extern "system" fn SepLabelTokenDescriptor(
+    Descriptor: *mut PSECURITY_DESCRIPTOR,
+    Token: PVOID,
+) -> NTSTATUS {
+    let Some(rid) = crate::integrity::token_rid(Token as PTOKEN) else {
+        return STATUS_SUCCESS;
+    };
+    let old = *Descriptor as PISECURITY_DESCRIPTOR_RELATIVE;
+    if old.is_null() {
+        return STATUS_SUCCESS;
+    }
+    let sacl = SepGetSaclFromDescriptor(old as PISECURITY_DESCRIPTOR);
+    match relabel_descriptor(old, sacl, (rid, crate::integrity::SYSTEM_MANDATORY_LABEL_NO_WRITE_UP), true) {
+        Ok(new) => {
+            ExFreePoolWithTag(old as PVOID, TAG_SD);
+            *Descriptor = new as PSECURITY_DESCRIPTOR;
+            STATUS_SUCCESS
+        }
+        Err(e) => e,
+    }
 }
 
 #[no_mangle]
@@ -1350,7 +1386,7 @@ pub unsafe extern "system" fn SeAssignSecurityEx(
     let mut Descriptor = Descriptor;
     let sacl_now = SepGetSaclFromDescriptor(Descriptor as PISECURITY_DESCRIPTOR);
     if let Some(label) = crate::integrity::creator_label(Token, sacl_now) {
-        match relabel_descriptor(Descriptor, sacl_now, label) {
+        match relabel_descriptor(Descriptor, sacl_now, label, false) {
             Ok(d) => {
                 ExFreePoolWithTag(Descriptor as PVOID, TAG_SD);
                 Descriptor = d;

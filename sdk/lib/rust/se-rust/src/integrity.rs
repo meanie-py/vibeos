@@ -201,18 +201,103 @@ pub unsafe fn denied_for(sd: PSECURITY_DESCRIPTOR, token: PTOKEN, mapping: PGENE
     mandatory_denied(rid, obj, policy, mapping)
 }
 
-/// One debug-port line per mandatory refusal, bounded like the token-label line (a sandboxed
-/// Chrome can be refused thousands of times per boot): the first 16, then every 256th.
-pub unsafe fn report_denial(token: PTOKEN, desired: ACCESS_MASK, denied: ACCESS_MASK, refused: bool) {
-    static N: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-    let n = N.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
-    if n <= 16 || n % 256 == 0 {
+extern "system" {
+    fn PsGetCurrentProcess() -> *mut core::ffi::c_void;
+    fn PsGetProcessImageFileName(p: *mut core::ffi::c_void) -> *const u8;
+    fn PsGetCurrentProcessId() -> PVOID;
+}
+
+/// FNV-1a of the calling process's image name (at most 15 bytes, as Ps stores it).
+unsafe fn image_hash() -> u64 {
+    let (_, name) = caller();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for i in 0..15 {
+        let b = *name.add(i);
+        if b == 0 {
+            break;
+        }
+        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    h
+}
+
+/// The calling process, for a log line: (pid, image name). The name is never null.
+unsafe fn caller() -> (usize, *const u8) {
+    let name = PsGetProcessImageFileName(PsGetCurrentProcess());
+    (PsGetCurrentProcessId() as usize, if name.is_null() { b"?\0".as_ptr() } else { name })
+}
+
+/// Log a mandatory-integrity denial, bounded (a sandboxed Chrome is refused thousands of
+/// times per boot): every new shape, the first 16, then every 256th. The caller's process and
+/// the denied mask (which, with the withheld classes, names the object type) are what turn
+/// a denial into "a caller asking for too much" or "an object missing its label".
+pub unsafe fn report_denial(
+    token: PTOKEN,
+    desired: ACCESS_MASK,
+    denied: ACCESS_MASK,
+    refused: bool,
+    via_api: bool,
+    mapping: PGENERIC_MAPPING,
+) {
+    use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    // Every distinct shape (desired, withheld, refused/trimmed, path) is printed the first
+    // time it occurs, whatever the count: a sampled log hid which kinds of object were being
+    // denied, and each kind needs its own verdict (caller asks too much / object unlabelled).
+    static SEEN: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
+    let n = N.fetch_add(1, Ordering::Relaxed) + 1;
+    // The type's read/execute mapping tells apart the types that share a write class
+    // (event, section, semaphore and timer all write 0x2).
+    let (gr, gx) = if mapping.is_null() { (0, 0) } else { ((*mapping).GenericRead, (*mapping).GenericExecute) };
+    let key = ((desired as u64) << 32 | denied as u64)
+        ^ ((refused as u64) << 63)
+        ^ ((via_api as u64) << 62)
+        ^ ((gr as u64).rotate_left(17))
+        ^ ((gx as u64).rotate_left(41))
+        ^ image_hash().rotate_left(7); // per image: a probe's shape must not mask Chrome's
+    let mut new_shape = false;
+    for slot in SEEN.iter() {
+        match slot.compare_exchange(0, key, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => {
+                new_shape = true;
+                break;
+            }
+            Err(k) if k == key => break,
+            Err(_) => {}
+        }
+    }
+    if new_shape || n <= 16 || n % 256 == 0 {
+        let (pid, name) = caller();
         crate::dbg_print!(
-            b"[SE] integrity: token 0x%x %s desired 0x%x (label withholds 0x%x) [#%u]\n\0",
+            b"[SE] integrity: pid %u (%s) token 0x%x %s desired 0x%x (label withholds 0x%x; type R 0x%x X 0x%x) via %s%s [#%u]\n\0",
+            pid as u32,
+            name,
             token_rid(token).unwrap_or(0xFFFF_FFFF),
             if refused { b"REFUSED\0".as_ptr() } else { b"trimmed\0".as_ptr() },
             desired,
             denied,
+            gr,
+            gx,
+            if via_api { b"NtAccessCheck\0".as_ptr() } else { b"open\0".as_ptr() },
+            if new_shape { b" NEW-SHAPE\0".as_ptr() } else { b"\0".as_ptr() },
+            n
+        );
+    }
+}
+
+/// Log an object relabel (LABEL_SECURITY_INFORMATION set): first 16, then every 256th.
+pub unsafe fn report_relabel(new_sacl: PACL) {
+    static N: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
+    if n <= 16 || n % 256 == 0 {
+        let (pid, name) = caller();
+        let (rid, policy) = object_label(new_sacl).unwrap_or((0xFFFF_FFFF, 0));
+        crate::dbg_print!(
+            b"[SE] integrity: pid %u (%s) relabels an object to 0x%x policy 0x%x [#%u]\n\0",
+            pid as u32,
+            name,
+            rid,
+            policy,
             n
         );
     }
@@ -293,4 +378,28 @@ pub unsafe fn creator_label(token: PTOKEN, sacl: PACL) -> Option<(ULONG, ULONG)>
         return None;
     }
     Some((rid, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP))
+}
+
+extern "system" {
+    fn ObSetSecurityObjectByPointer(Object: PVOID, SecurityInformation: SECURITY_INFORMATION, SecurityDescriptor: PSECURITY_DESCRIPTOR) -> NTSTATUS;
+}
+
+/// Set a live token object's label to `rid` (no-write-up), through the ordinary
+/// set-security path, so the relabel rules apply (lowering is always allowed).
+pub unsafe fn label_token_object(token: PTOKEN, rid: ULONG) -> NTSTATUS {
+    const TAG: ULONG = u32::from_le_bytes(*b"SeIl");
+    let sacl = match merge_sacl(&[], Some((rid, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)), ntkrnl_sys::mm::PagedPool, TAG) {
+        Ok(p) => p,
+        Err(e) => return e,
+    };
+    let mut sd: SECURITY_DESCRIPTOR = core::mem::zeroed();
+    let mut st = RtlCreateSecurityDescriptor(&mut sd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION);
+    if st >= 0 {
+        st = RtlSetSaclSecurityDescriptor(&mut sd as *mut _ as PSECURITY_DESCRIPTOR, 1, sacl, 0);
+    }
+    if st >= 0 {
+        st = ObSetSecurityObjectByPointer(token as PVOID, LABEL_SECURITY_INFORMATION, &mut sd as *mut _ as PSECURITY_DESCRIPTOR);
+    }
+    ExFreePoolWithTag(sacl as PVOID, TAG);
+    st
 }

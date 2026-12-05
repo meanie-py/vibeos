@@ -451,6 +451,9 @@ unsafe fn SepAccessCheckWorker(
     Privileges: *mut PPRIVILEGE_SET,
     GrantedAccessList: PACCESS_MASK,
     AccessStatusList: PNTSTATUS,
+    // true from NtAccessCheck* (a caller asking about a token it holds), false from an
+    // object open (SeAccessCheck); only the integrity denial log reads it.
+    ViaAccessCheckApi: bool,
 ) -> BOOLEAN {
     let token = if !ClientAccessToken.is_null() { ClientAccessToken } else { PrimaryAccessToken } as PTOKEN;
     let denied = crate::integrity::denied_for(SecurityDescriptor, token, GenericMapping);
@@ -463,7 +466,7 @@ unsafe fn SepAccessCheckWorker(
             RtlMapGenericMask(&mut previous, GenericMapping);
         }
         if desired & !MAXIMUM_ALLOWED & denied & !previous != 0 {
-            crate::integrity::report_denial(token, desired, denied, true);
+            crate::integrity::report_denial(token, desired, denied, true, ViaAccessCheckApi, GenericMapping);
             if !Privileges.is_null() {
                 *Privileges = core::ptr::null_mut();
             }
@@ -484,7 +487,7 @@ unsafe fn SepAccessCheckWorker(
         for i in 0..results {
             if *AccessStatusList.add(i) >= 0 {
                 if *GrantedAccessList.add(i) & !keep != 0 {
-                    crate::integrity::report_denial(token, desired, denied, false);
+                    crate::integrity::report_denial(token, desired, denied, false, ViaAccessCheckApi, GenericMapping);
                 }
                 *GrantedAccessList.add(i) &= keep;
                 if *GrantedAccessList.add(i) == 0 {
@@ -1279,6 +1282,7 @@ unsafe fn SepAccessCheck(
             core::ptr::null_mut(),
             GrantedAccess,
             AccessStatus,
+            true,
         );
     }
 
@@ -1390,6 +1394,7 @@ pub unsafe extern "system" fn SeAccessCheck(
             Privileges,
             GrantedAccess,
             AccessStatus,
+            false,
         );
     }
 

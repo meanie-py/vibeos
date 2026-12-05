@@ -1527,6 +1527,7 @@ pub unsafe extern "system" fn NtSetInformationToken(
                     SepReleaseSid(captured_sid, previous_mode, 0u8);
 
                     let tcb = SeSinglePrivilegeCheck(SeTcbPrivilege, previous_mode) != 0;
+                    let mut relabel_to: Option<ULONG> = None;
                     SepAcquireTokenLockExclusive(token);
                     match crate::integrity::find_group((*token).UserAndGroups, (*token).UserAndGroupCount, SE_GROUP_INTEGRITY) {
                         None => status = STATUS_INVALID_PARAMETER,
@@ -1538,6 +1539,7 @@ pub unsafe extern "system" fn NtSetInformationToken(
                             } else {
                                 crate::integrity::write_label_sid((*entry).Sid, new_rid);
                                 ExAllocateLocallyUniqueId(core::ptr::addr_of_mut!((*token).ModifiedId));
+                                relabel_to = Some(new_rid);
                                 // Loud but bounded: Chrome sets Low on every sandboxed child's
                                 // tokens, over a thousand per boot, and each line costs serial time.
                                 static LABEL_SETS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
@@ -1554,6 +1556,18 @@ pub unsafe extern "system" fn NtSetInformationToken(
                         }
                     }
                     SepReleaseTokenLock(token);
+                    // The token object's own label follows its level (ObAssignSecurity labels
+                    // a token when it is inserted; this keeps it in step when the level moves).
+                    if let Some(rid) = relabel_to {
+                        let st = crate::integrity::label_token_object(token, rid);
+                        if st < 0 {
+                            crate::dbg_print!(
+                                b"[SE] ERROR: token level set to 0x%x but its object label was not updated (0x%x)\n\0",
+                                rid,
+                                st
+                            );
+                        }
+                    }
                 }
 
                 17 => {
