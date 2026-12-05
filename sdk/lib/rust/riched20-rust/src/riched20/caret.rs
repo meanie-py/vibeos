@@ -651,6 +651,15 @@ pub unsafe extern "C" fn editor_insert_oleobj(editor: *mut ME_TextEditor, reo: *
         cursor_from_char_ofs(editor, (*reo).cp, &raw mut cursor_from_ofs);
         cursor = &raw mut cursor_from_ofs;
     }
+    // VIBEOS divergence from caret.c: the C inserts the graphics run, then writes
+    // `run->reobj->obj.sizel` through create_re_object's result, which is NULL when the
+    // allocation fails -- a NULL write (the optimizer proves it and emits a trap). The object
+    // is allocated FIRST here, so out-of-memory returns E_OUTOFMEMORY with the document untouched.
+    let reobj: *mut re_object = create_re_object(reo, core::ptr::null_mut());
+    if reobj.is_null() {
+        return E_OUTOFMEMORY as HRESULT;
+    }
+
     style = style_get_insert_style(editor, cursor);
 
     if ME_IsSelection(editor) != 0 {
@@ -666,7 +675,8 @@ pub unsafe extern "C" fn editor_insert_oleobj(editor: *mut ME_TextEditor, reo: *
         MERF_GRAPHICS as i32,
     );
 
-    (*run).reobj = create_re_object(reo, run);
+    (*reobj).run = run;
+    (*run).reobj = reobj;
     (*(*run).reobj).obj.sizel = extent;
 
     prev = run;
