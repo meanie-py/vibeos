@@ -1534,3 +1534,46 @@ def test_construction_helpers_follow_an_island_typedef_name():
         "pub use self::_UCXENDPOINT_INIT__new_in_0 as UcxEndpointInit__new_in_0;",
         "pub use self::_UCXENDPOINT_INIT__zeroed as UcxEndpointInit__zeroed;",
     ]
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_placement_operator_spelled_in_typedefs_still_constructs_in_place(tmp_path):
+    """ucx01000's ucxutil.h: `inline PVOID operator new(size_t Size, PVOID Where) noexcept`
+    -- clang's type is `PVOID (size_t, PVOID) noexcept`, not `void *(..)`."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        "typedef __SIZE_TYPE__ size_t; typedef void *PVOID;\n"
+        "inline PVOID operator new(size_t Size, PVOID Where) noexcept { return Where; }\n"
+        "class Ep { public: int v; Ep() : v(0) {} };\n"
+        "PVOID ctx_of(int h);\n"
+        "Ep* adopt(int h) { Ep *c = new (ctx_of(h)) Ep(); return c; }\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    by = {f.name: f.lowered for f in ex.model.functions}
+    assert "Ep *c = Ep__new_in_0((ctx_of(h)) as *mut Ep);" in by["adopt"]

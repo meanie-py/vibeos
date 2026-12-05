@@ -788,8 +788,11 @@ class Lowerer:
             # `operator new(size_t, void*)`) constructs in place: a different operation, left
             # unlowered so the audit rejects it loudly instead of allocating fresh memory.
             sig = n.get("operatorNewDecl", {}).get("type", {}).get("qualType", "")
+            # `void *(size_t, void *)`, or a driver's own spelled in its typedefs
+            # (ucx01000's ucxutil.h: `PVOID operator new(size_t, PVOID) noexcept`).
+            vp = r"(?:void \*|PVOID|LPVOID)"
             if re.fullmatch(
-                r"void \*\((?:std::)?(?:size_t|unsigned (?:int|long(?: long)?)), void \*\)"
+                rf"{vp} ?\((?:std::)?(?:size_t|SIZE_T|unsigned (?:int|long(?: long)?)), {vp}\)"
                 r"(?: noexcept)?",
                 sig,
             ):
