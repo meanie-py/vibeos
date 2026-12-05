@@ -101,6 +101,21 @@ def _module_sources(module_dir: Path) -> list[Path]:
     return sorted([*_module_headers(module_dir), *tus])
 
 
+def _target_sources(state: dict, module_dir: Path) -> list[Path]:
+    """`_module_sources`, its TUs narrowed to the target's own (`state["tus"]`) plus the
+    shims port generated. A directory can hold many targets: sdk/lib/crt compiles getopt,
+    crtmath and libcntpr, and asking the compile db about crtmath's `__math_invalid.c` while
+    porting getopt is a hard MacroAuthorityError. Headers all stay: any TU may include them."""
+    tus = {(REPO / t).resolve() for t in state.get("tus", [])}
+    if not tus:
+        return _module_sources(module_dir)
+    return [
+        f
+        for f in _module_sources(module_dir)
+        if f.suffix.lower() not in (".c", *CPP_SUFFIXES) or f.resolve() in tus or pd.is_shim_tu(f)
+    ]
+
+
 def load_state(stem: str) -> dict:
     p = _state_path(stem)
     state = json.loads(p.read_text()) if p.is_file() else {"stem": stem, "stages": []}
@@ -3215,6 +3230,26 @@ def _refuse_while_this_tree_builds(stage: str) -> None:
         )
 
 
+def _target_cmake_file(module: Path, target: str) -> Path:
+    """The cmake file whose `add_library`/`add_executable`/`add_cargo_module` defines `target`:
+    the module's CMakeLists.txt, else a `.cmake` it includes. sdk/lib/crt defines getopt in
+    misc/misc.cmake, and a flip that read only CMakeLists.txt refused it as "not in the source
+    lists". Its source paths are relative to the including directory, so the TU match is
+    unchanged. No definition anywhere is CMakeLists.txt, whose refusal then names the TU."""
+    cml = module / "CMakeLists.txt"
+    head = re.compile(
+        rf"\b(?:add_library|add_executable|add_cargo_module)\(\s*{re.escape(target)}\b"
+    )
+    if head.search(cml.read_text()):
+        return cml
+    hits = [
+        f for f in sorted(module.rglob("*.cmake")) if head.search(f.read_text(errors="replace"))
+    ]
+    if len(hits) > 1:
+        raise PortError(f"flip: {target} is defined in several files: {', '.join(map(str, hits))}")
+    return hits[0] if hits else cml
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -3236,7 +3271,7 @@ def stage_flip(stem: str) -> None:
             f"flip: {stem}: no Rust for {', '.join(missing)} -- translate it (or `port data`) first"
         )
     module = REPO / state["module_dir"]
-    cml = module / "CMakeLists.txt"
+    cml = _target_cmake_file(module, state.get("target") or state["stem"])
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
@@ -8445,7 +8480,7 @@ def stage_macros(
     crate = _crate_dir(state)
     prelude = crate / "src" / "prelude.rs"
     module_dir = REPO / state["module_dir"]
-    files = _module_sources(module_dir)
+    files = _target_sources(state, module_dir)
     # A UNICODE module never compiles a `#ifndef UNICODE` arm: calc.h's
     # `#define calc_HtmlHelp calc_HtmlHelpA` / `...W` pair is one macro here, not two.
     live_if = {"UNICODE": 1, "_UNICODE": 1} if _module_is_unicode(state) else None

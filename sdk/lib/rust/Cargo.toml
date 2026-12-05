@@ -1444,6 +1444,7 @@ members = [
     "fdebug-rust",
     "wine2ros-rust",
     "tftpd-rust",
+    "getopt-rust",
 ]
 resolver = "2"
 

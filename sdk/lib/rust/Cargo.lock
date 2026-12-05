@@ -3776,6 +3776,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "getopt-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "getuname-cargo"
 version = "0.1.0"
 dependencies = [
