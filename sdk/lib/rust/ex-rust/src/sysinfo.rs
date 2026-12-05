@@ -1780,7 +1780,12 @@ unsafe extern "C" fn QSI_SystemHandleInformation(Buffer: PVOID, Size: ULONG, Req
     let mut Status = ExLockUserBuffer(
         Buffer,
         Size,
-        ExGetPreviousMode(),
+        // KernelMode, not ExGetPreviousMode(): NtQuerySystemInformation bounces a user
+        // caller's buffer through a pool copy (query_through_bounce), so this handler only
+        // ever sees kernel memory, and locking that for UserMode fails the probe with
+        // STATUS_ACCESS_VIOLATION on every user-mode call (Chrome's crashpad handler:
+        // "NtQuerySystemInformation SystemExtendedHandleInformation: 0xc0000005").
+        0, // KernelMode
         1, // IoWriteAccess
         &mut HandleInformation as *mut _ as *mut PVOID,
         &mut Mdl,
@@ -2338,13 +2343,17 @@ unsafe extern "C" fn QSI_SystemLookasideInformation(Buffer: PVOID, Size: ULONG, 
     if Remaining == 0 {
         return STATUS_INFO_LENGTH_MISMATCH;
     }
-    let PreviousMode = ExGetPreviousMode();
     let mut Info: PSYSTEM_LOOKASIDE_INFORMATION = core::ptr::null_mut();
     let mut Mdl: PMDL = core::ptr::null_mut();
     let Status = ExLockUserBuffer(
         Buffer,
         Size,
-        PreviousMode,
+        // KernelMode, not ExGetPreviousMode(): NtQuerySystemInformation bounces a user
+        // caller's buffer through a pool copy (query_through_bounce), so this handler only
+        // ever sees kernel memory, and locking that for UserMode fails the probe with
+        // STATUS_ACCESS_VIOLATION on every user-mode call (Chrome's crashpad handler:
+        // "NtQuerySystemInformation SystemExtendedHandleInformation: 0xc0000005").
+        0, // KernelMode
         1, // IoWriteAccess
         &mut Info as *mut _ as *mut PVOID,
         &mut Mdl,
@@ -2591,7 +2600,12 @@ unsafe extern "C" fn QSI_SystemExtendedHandleInformation(Buffer: PVOID, Size: UL
     let mut Status = ExLockUserBuffer(
         Buffer,
         Size,
-        ExGetPreviousMode(),
+        // KernelMode, not ExGetPreviousMode(): NtQuerySystemInformation bounces a user
+        // caller's buffer through a pool copy (query_through_bounce), so this handler only
+        // ever sees kernel memory, and locking that for UserMode fails the probe with
+        // STATUS_ACCESS_VIOLATION on every user-mode call (Chrome's crashpad handler:
+        // "NtQuerySystemInformation SystemExtendedHandleInformation: 0xc0000005").
+        0, // KernelMode
         1, // IoWriteAccess
         &mut HandleInformation as *mut _ as *mut PVOID,
         &mut Mdl,

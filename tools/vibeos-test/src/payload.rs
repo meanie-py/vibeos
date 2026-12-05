@@ -391,7 +391,8 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
             if after { format!("AFTER {marker:?}") } else { "during the run".into() }
         )));
     }
-    if let Some(problem) = sweep_problem(&out) {
+    let allow_timeouts = t["allow_timeouts"].as_bool().unwrap_or(false);
+    if let Some(problem) = sweep_problem(&out, allow_timeouts) {
         return Err(assertion(format!("--payload {name}: {problem}")));
     }
     if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
@@ -436,7 +437,11 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
 /// exist on that arch) or an empty list (`total=0`) produced no result, and passing the
 /// payload anyway is how an arm64 k32winetest run read green with nothing executed
 /// (20261106-171748-5vyvbhhu).
-fn sweep_problem(out: &str) -> Option<String> {
+/// What makes a finished sweep NOT a pass: a completion line we cannot read, an empty list,
+/// a suite that never started, or (unless the payload declares `allow_timeouts: true`) a suite
+/// the sweep had to kill for running out of time. A killed suite has no result, and the Chrome
+/// payload read as a pass through three hung Chrome runs until 2026-12-05.
+fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
     let line = out
         .lines()
         .rev()
@@ -460,6 +465,20 @@ fn sweep_problem(out: &str) -> Option<String> {
         return Some(format!(
             "{failstart} of {total} suite(s) never started, so they have no result:\n{}\n{}",
             failed.join("\n"),
+            line.trim()
+        ));
+    }
+    let timeouts = field("timeouts").unwrap_or(0);
+    if timeouts > 0 && !allow_timeouts {
+        let killed: Vec<&str> = out
+            .lines()
+            .filter(|l| l.contains("[APITEST-SWEEP] TIMEOUT"))
+            .map(str::trim)
+            .collect();
+        return Some(format!(
+            "{timeouts} of {total} suite(s) timed out and were killed, so they have no result \
+             (a payload whose suites may legitimately time out declares `allow_timeouts: true`):\n{}\n{}",
+            killed.join("\n"),
             line.trim()
         ));
     }
@@ -888,14 +907,22 @@ mod tests {
     #[test]
     fn sweep_that_started_nothing_is_not_a_pass() {
         let ok = "[APITEST:k] fiber: 180 tests executed\n[APITEST-SWEEP] done total=1 launched=0 subtests=1 failstart=0 timeouts=0\n";
-        assert_eq!(sweep_problem(ok), None);
+        assert_eq!(sweep_problem(ok, false), None);
         let failed = "[APITEST-SWEEP] launch FAILED kernel32_winetest.exe (staging to C:\\TEMP\\k.exe err=3)\n[APITEST-SWEEP] done total=1 launched=0 subtests=1 failstart=1 timeouts=0\n";
-        let p = sweep_problem(failed).unwrap();
+        let p = sweep_problem(failed, false).unwrap();
         assert!(p.contains("1 of 1 suite(s) never started") && p.contains("err=3"), "{p}");
         let empty = "[APITEST-SWEEP] done total=0 launched=0 subtests=0 failstart=0 timeouts=0\n";
-        assert!(sweep_problem(empty).unwrap().contains("empty"));
-        assert_eq!(sweep_problem("no sweep here\n"), None, "non-sweep payloads are untouched");
-        assert!(sweep_problem("[APITEST-SWEEP] done garbled\n").unwrap().contains("unparseable"));
+        assert!(sweep_problem(empty, false).unwrap().contains("empty"));
+        assert_eq!(sweep_problem("no sweep here\n", false), None, "non-sweep payloads are untouched");
+        assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", false).unwrap().contains("unparseable"));
+    }
+    #[test]
+    fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {
+        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated\n\
+                    [APITEST-SWEEP] done total=30 launched=30 subtests=30 failstart=0 timeouts=1\n";
+        let p = sweep_problem(hung, false).unwrap();
+        assert!(p.contains("1 of 30 suite(s) timed out") && p.contains("chrome.exe"), "{p}");
+        assert_eq!(sweep_problem(hung, true), None, "allow_timeouts keeps the old grading");
     }
     #[test]
     fn chatty_wall_clock_budget_and_idle_are_distinct() {

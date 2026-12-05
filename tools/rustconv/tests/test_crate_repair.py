@@ -2305,6 +2305,21 @@ def test_a_local_shadowing_a_constant_is_renamed_for_its_block():
     assert "g(AdapterType_local);" in out and "h(AdapterType);" in out
 
 
+def test_a_fresh_name_used_in_ANOTHER_function_does_not_block_the_rename():
+    # devmgr: a hand-banked InsertIntoTreeView's `DeviceNode_local` blocked the rename of
+    # RefreshDeviceList's `DeviceNode` file-wide -- E0530 left standing on every replay.
+    src = (
+        "fn other() {\n    let DeviceNode_local = 1;\n}\n"
+        "fn f() {\n    let mut DeviceNode: u32 = 0;\n    g(DeviceNode);\n}\n"
+    )
+    _, out = _one_site(src, "DeviceNode", "let bindings cannot shadow constants", "E0530", nth=1)
+    assert "let mut DeviceNode_local: u32 = 0;\n    g(DeviceNode_local);" in out
+    # Inside the block, the fresh name taken still declines (renaming would merge two locals).
+    clash = "fn f() {\n    let DeviceNode_local = 1;\n    let mut DeviceNode: u32 = 0;\n}\n"
+    _, out = _one_site(clash, "DeviceNode", "let bindings cannot shadow constants", "E0530", nth=1)
+    assert out == clash
+
+
 def test_a_local_shadowing_a_glob_static_is_renamed_too():
     # taskmgr's PerfDataGetSessionId: `ULONG SessionId;` vs ntdll-sys's `static mut SessionId`.
     src = (
@@ -3604,6 +3619,52 @@ def test_an_uninferable_constant_cast_takes_the_siblings_type():
     assert [e.replacement for e in plan.edits] == ["WPARAM"]
 
 
+def test_an_uninferable_constant_cast_beside_a_cast_takes_the_cast_type():
+    # hdaudbus: `CorbBase as ULONG_PTR + (PAGE_SIZE as _)` -- the sibling is a cast, not a
+    # declared name, and its type is the one it was cast to.
+    from rustconv.crate_repair import RULE_CONST_OPERAND
+
+    src = b"fn f() {\n    let r = (b as ULONG_PTR + (PAGE_SIZE as _)) as P;\n}\n"
+    at = src.index(b"_)")
+    diag = _diag(
+        "type annotations needed",
+        code="E0282",
+        spans=[_span("src/a.rs", at, at + 1, is_primary=True, label="cannot infer type")],
+    )
+    plan = propose_edits(
+        [diag],
+        _reader({"src/a.rs": src}),
+        target="amd64",
+        rules=[RULE_CONST_OPERAND],
+        constants={"PAGE_SIZE": 4096},
+    )
+    assert [e.replacement for e in plan.edits] == ["ULONG_PTR"]
+
+
+def test_a_widening_blamed_on_the_crates_own_macro_value_casts_the_invocation():
+    # hdaudbus: `ULONG x = GLOBAL_CAP_INPUT_STREAMS(ushort)` -- rustc blames the macro body,
+    # which is the macro's whole value; C converts it at each use.
+    from rustconv.crate_repair import RULE_NUMERIC_CAST
+
+    prelude = (
+        b"macro_rules! CAP {\n    ($c:expr $(,)?) => {\n        ((($c) >> 8) & 15)\n    };\n}\n"
+    )
+    body = b"fn f(v: u16) {\n    let mut x: ULONG = 0;\n    x = CAP!(v);\n}\n"
+    b0 = prelude.index(b"(((")
+    b1 = prelude.index(b"15)") + 3
+    c0 = body.index(b"CAP!(v)")
+    c1 = c0 + len(b"CAP!(v)")
+    span = _span("src/prelude.rs", b0, b1, is_primary=True, label="expected `u32`, found `u16`")
+    span["expansion"] = {"span": _span("src/m.rs", c0, c1), "macro_decl_name": "CAP!"}
+    plan = propose_edits(
+        [_diag("mismatched types", code="E0308", spans=[span])],
+        _reader({"src/prelude.rs": prelude, "src/m.rs": body}),
+        target="amd64",
+        rules=[RULE_NUMERIC_CAST],
+    )
+    assert [(e.file_name, e.replacement) for e in plan.edits] == [("src/m.rs", "(CAP!(v)) as u32")]
+
+
 def test_a_guid_comparison_is_is_equal_guid():
     """cleanmgr: `*riid == IID_IUnknown` -- C++'s guiddef.h operator==, i.e. IsEqualGUID."""
     from rustconv.crate_repair import RULE_OBJECT_DEREF
@@ -4000,8 +4061,15 @@ def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
                 dict(
                     inner,
                     is_primary=True,
-                    expansion={"span": {"file_name": "m.rs", "byte_start": lo, "byte_end": hi,
-                                        "line_start": 1, "column_start": lo + 1}},
+                    expansion={
+                        "span": {
+                            "file_name": "m.rs",
+                            "byte_start": lo,
+                            "byte_end": hi,
+                            "line_start": 1,
+                            "column_start": lo + 1,
+                        }
+                    },
                 )
             ],
         }

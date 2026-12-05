@@ -7,6 +7,8 @@ inhlist-*.exe
 ppid-*.exe
 uilang-*.exe
 pipeattr-*.exe
+kbdload-*.exe
+kbdload32-*.exe
 w11mach-*.exe
 w11mach32-*.exe
 dnsq-*.exe

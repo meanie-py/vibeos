@@ -24,6 +24,62 @@ pub fn keep_going(args: &Value) -> Vec<String> {
     }
 }
 const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcodes"];
+/// Re-run the SysWOW64 closure that wow64cpu's CMakeLists computed at configure time and
+/// recorded in `wow64-closure.snapshot` (argv, then the result, both `@SRC@`-relative). It
+/// reads build-i386's binaries, which are not configure inputs, so an i386 rebuild that
+/// changes an import or a LoadLibrary literal would otherwise leave this livecd staging the
+/// old set (batch 257). Rewriting the snapshot, a configure dependency, re-configures; it is
+/// rewritten only when the result differs, or when the closure now fails, so that the
+/// re-configure's own FATAL names the missing module.
+fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
+    let path = b.dir.join("wow64-closure.snapshot");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        // Said, not silent: a gate's restage follows a deferred configure, which records
+        // no snapshot, and an absent stage line there read as a missing check.
+        return b.stage(
+            "wow64-closure",
+            "skip",
+            "no snapshot: the last configure staged no SysWOW64 set (deferred, or no guests); this configure records one",
+            0,
+            json!([]),
+        );
+    };
+    let (head, body) = text.split_once('\n').unwrap_or((text.as_str(), ""));
+    let Some(argv) = head.strip_prefix("argv\t") else {
+        return Err(Error::new(format!("{}: no argv line", path.display())));
+    };
+    let src = format!("{}/", b.repo.display());
+    let argv: Vec<String> = argv.split('\t').map(|a| a.replace("@SRC@/", &src)).collect();
+    let out = std::process::Command::new("python3")
+        .args(&argv)
+        .current_dir(b.repo)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| Error::new(format!("wow64-closure: {e}")))?;
+    let now = String::from_utf8_lossy(&out.stdout).trim().replace(&src, "@SRC@/");
+    let was = body.trim();
+    if out.status.success() && now == was {
+        let n = now.lines().count();
+        return b.stage("wow64-closure", "ok", format!("unchanged ({n} modules)"), 0, json!([]));
+    }
+    let mut salient = vec![];
+    let detail = if out.status.success() {
+        let old: std::collections::BTreeSet<&str> = was.lines().collect();
+        let new: std::collections::BTreeSet<&str> = now.lines().collect();
+        let name = |l: &&str| l.split('\t').next().unwrap_or("").to_owned();
+        salient.extend(new.difference(&old).map(|l| format!("+ {}", name(l))));
+        salient.extend(old.difference(&new).map(|l| format!("- {}", name(l))));
+        "build-i386 changed the SysWOW64 closure since configure; re-configuring".to_owned()
+    } else {
+        salient.push(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        "the SysWOW64 closure no longer resolves; re-configuring to report it".to_owned()
+    };
+    std::fs::write(&path, format!("{head}\n{now}\n# re-run by build: {}\n", if out.status.success() { "changed" } else { "failed" }))
+        .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
+    salient.truncate(12);
+    b.stage("wow64-closure", "warn", detail, 0, json!(salient))
+}
+
 struct Build<'a> {
     host: &'a mut dyn Host,
     repo: &'a Path,
@@ -293,6 +349,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if b.arch == "amd64" {
             deferred = strings(&r);
         }
+    }
+    if b.arch == "amd64" && !headers && args["no_wow64_stage"] != true {
+        wow64_closure_check(&mut b)?;
     }
     if b.arch == "arm64" && !headers && b.mechanism("refresh_cpu", json!({}))? != true {
         return b.finish();

@@ -44,6 +44,8 @@ fn declared_modules_inner(
         let pattern = match *kind {
             "LibraryPath" | "HelperDllName" | "AutodialDLL" => format!(r#""{}",0x00000000,"([^"]+)""#, kind),
             "Drivers32" => r#"(?m)^HKLM,"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32","[^"]+",0x00000000,"([^"]+)""#.to_string(),
+            // user32's LoadKeyboardLayout opens the file a KLID's "Layout File" names.
+            "KeyboardLayouts" => r#"(?m)^HKLM,"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\[0-9A-Fa-f]+","Layout File",0x00000000,"([^"]+)""#.to_string(),
             "PackedCatalogItem" => r#""PackedCatalogItem",0x00000001,\\\n([0-9A-Fa-f, \\\n]+)"#.to_string(),
             _ => return Err(format!("wow64-closure: unknown INF declaration kind: {kind}")),
         };
@@ -445,10 +447,26 @@ impl Walker<'_> {
             )),
             "msafd.dll" => Some(("media/inf/nettcpip.inf", &["HelperDllName"])),
             "winmm.dll" => Some(("boot/bootdata/hivesft.inf", &["Drivers32"])),
+            // A layout DLL's name is built at runtime from the registry, so no import or
+            // string literal reaches it; without this edge a 32-bit LoadKeyboardLayout
+            // found only the layouts something else happened to name (kbdus, kbdjpn's
+            // redirect targets) and failed the rest with ERROR_MOD_NOT_FOUND.
+            "user32.dll" => Some(("boot/bootdata/hivesys.inf", &["KeyboardLayouts"])),
             _ => None,
         };
         if let Some((inf, kinds)) = spec {
             for (target, decl) in declared_modules_inner(self.root, inf, kinds)? {
+                // A KLID whose layout is not built (upstream's hivesys names kbdhu1, kbdmon and
+                // kbdbukx, which no build list has) fails LoadKeyboardLayout natively too, and
+                // nothing binds to it, so it cannot half-bind anything: skip it, by name.
+                if kinds == ["KeyboardLayouts"] && !self.index.contains_key(&target) {
+                    // Reported through `dynamic`, which the facade prints: this native side's
+                    // stderr does not reach the build log.
+                    self.dynamic
+                        .entry(target.clone())
+                        .or_insert_with(|| format!("{decl}; NOT BUILT, not staged, fails natively too"));
+                    continue;
+                }
                 self.dynamic
                     .entry(target.clone())
                     .or_insert_with(|| decl.clone());
@@ -716,6 +734,20 @@ mod tests {
         let d = declared_modules_inner(tmp.path(), "drivers.inf", &["Drivers32"]).unwrap();
         assert_eq!(d.len(), 1);
         assert!(d.contains_key("midimap.dll"));
+    }
+
+    #[test]
+    fn keyboard_layout_files_are_declared_modules() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join("hivesys.inf"),
+            "HKLM,\"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\00000407\",\"Layout File\",0x00000000,\"kbdgr.dll\"\n\
+             HKLM,\"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\00000407\",\"Layout Text\",0x00000000,\"German\"\n\
+             ;HKLM,\"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\0000041C\",\"Layout File\",0x00000000,\"gone.dll\"\n",
+        )
+        .unwrap();
+        let d = declared_modules_inner(tmp.path(), "hivesys.inf", &["KeyboardLayouts"]).unwrap();
+        assert_eq!(d.keys().cloned().collect::<Vec<_>>(), vec!["kbdgr.dll".to_string()]);
     }
     #[test]
     fn delay_descriptor_shape_and_literals() {

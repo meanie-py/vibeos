@@ -1140,15 +1140,24 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
     # ...and a name the prelude already IMPORTS from somewhere else (a sibling module's own
     # `heap_alloc`, re-exported by the cross-TU block): a second named import is E0252.
     shared_idents = {ident for ident, _d, _p in SHARED_CRATES}
+    imported: set[str] = set()
     for m in re.finditer(r"^\s*pub use ([\w:]+?)::(?:\{([^}]*)\}|(\w+));", text, re.M):
         if m.group(1).split("::")[0] in shared_idents:
             continue
-        own.update(n.strip().split(" as ")[-1] for n in (m.group(2) or m.group(3)).split(","))
+        imported.update(n.strip().split(" as ")[-1] for n in (m.group(2) or m.group(3)).split(","))
+    imported.discard("")
     own.discard("")
     changed: list[str] = []
     manifest = (crate_dir / "Cargo.toml").read_text()
     kernel = bool(re.search(r"^ntkrnl-sys\s*=", manifest, re.M))
     for (ident, module), names in shared_provides(workspace).items():
+        # An import of a VALUE (a sibling module's fn) does not collide with a shared MACRO of
+        # the same name -- different namespaces. Counting it did: ucx01000's exports unit
+        # defined a no-op `fn UNREFERENCED_PARAMETER`, the cross-TU block imported it, and
+        # this then dropped win32macros' macro, so every later translation had no macro to
+        # call and wrote the no-op fn again.
+        macros = _shared_crate_macro_names(workspace, ident)
+        blocked = own | (imported - macros)
         if kernel and ident in USERMODE_SHARED:
             continue
         if not kernel and ident in KERNEL_SHARED:
@@ -1156,10 +1165,10 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
         if (
             ident in OPT_IN_SHARED
             and not re.search(rf"^{re.escape(ident.replace('_', '-'))}\s*=", manifest, re.M)
-            and not _crate_calls(crate_dir, names - own)
+            and not _crate_calls(crate_dir, names - blocked)
         ):
             continue
-        keep = sorted(names - own)
+        keep = sorted(names - blocked)
         path = f"{ident}::{module}" if module else ident
         line_re = re.compile(rf"^pub use {re.escape(path)}::\{{[^}}]*\}};$", re.M)
         m = line_re.search(text)
@@ -1177,6 +1186,15 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
     if changed:
         prelude.write_text(text)
     return changed
+
+
+def _shared_crate_macro_names(workspace: Path, ident: str) -> set[str]:
+    src = workspace / ident.replace("_", "-") / "src"
+    out: set[str] = set()
+    rs = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+    for f in sorted(rs):
+        out |= set(re.findall(_EXPORTED_MACRO, f.read_text(errors="replace")))
+    return out
 
 
 def _ensure_dependency(manifest: Path, dep: str) -> None:
@@ -1228,7 +1246,14 @@ def defined_outside_siblings(prelude: Path) -> set[str]:
     m = re.search(re.escape(SIBLING_BEGIN) + r".*?" + re.escape(SIBLING_END), text, re.S)
     if m:
         text = text[: m.start()] + text[m.end() :]
-    return {d.group("name") for d in _DEF.finditer(text)}
+    names = {d.group("name") for d in _DEF.finditer(text)}
+    # A NAMED re-export collides the same way (E0252): cppapp's block names every
+    # cpp_classes item, and devmgr's `HARDWARE_PAGE_DATA` -- imported from cpp_classes once
+    # while an unported macro made it read as a value -- stayed imported twice.
+    for use in re.finditer(r"^\s*pub use [\w:]+::\{([^}]*)\}\s*;", text, re.M):
+        names |= {n.strip() for n in use.group(1).split(",") if re.fullmatch(r"\s*\w+\s*", n)}
+    names |= set(re.findall(r"^\s*pub use [\w:]+::(\w+)\s*;", text, re.M))
+    return names
 
 
 def promote_pub(path: Path, name: str) -> bool:

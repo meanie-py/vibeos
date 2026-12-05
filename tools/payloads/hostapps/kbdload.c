@@ -7,8 +7,7 @@
  * kbdload.win11.txt.
  * Expected differences from the reference: 00000411 follows i8042prt\Parameters "LayerDriver
  * JPN", which is kbd101.dll on the US-keyboard host the reference came from and kbd106.dll
- * in our hivesys.inf, so the guest types '@' unshifted. 0000041C fails until kbdal gets its
- * dead-key table (roadmap).
+ * in our hivesys.inf, so the guest types '@' unshifted.
  * A layout the session did not already have is unloaded again, so running this on a real
  * desktop leaves its input switcher as it was.
  *   kbdload.exe
@@ -58,6 +57,8 @@ int main(void)
 {
     static const wchar_t *klids[] = { L"00000409", L"00000411", L"00000412", L"0000041C", L"00000407" };
     unsigned i;
+    /* Unbuffered, so a crash part-way through still shows how far it got. */
+    setvbuf(stdout, NULL, _IONBF, 0);
     nbefore = GetKeyboardLayoutList(64, before);
     for (i = 0; i < sizeof(klids) / sizeof(klids[0]); i++)
         probe(klids[i]);

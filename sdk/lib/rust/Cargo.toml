@@ -858,6 +858,10 @@ members = [
     "msvcrt-difftest",
     "msvcrt-scanf-difftest",
     "msvcrt-seh-difftest",
+    # win32k's keyboard layout loader (kbdimage.rs) vs the genuine upstream C, on layout DLLs
+    # linked from dll/keyboard; the 32 twin runs the same harness in an i686 process.
+    "kbdimage-difftest",
+    "kbdimage32-difftest",
     "compress",
     "crc32",
     "encode",
@@ -1424,6 +1428,8 @@ members = [
     "usp10-rust",
     "comdlg32-rust",
     "riched20-rust",
+    "devmgr-rust",
+    "hdaudbus-rust",
 ]
 resolver = "2"
 

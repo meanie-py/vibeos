@@ -13,46 +13,119 @@ extern "system" {
     fn MD4Final(ctx: *mut MD4_CTX);
 }
 
-// ---- file-scope preamble (translated) ----
-// @c2rust file-scope data (compiler-exact tables/statics)
-static mut KsecRandomSeed: ULONG = 0x62b409a1 as ULONG;
+// ---- the system DRBG (DIVERGES from random.c; see drbg.rs) ----
+//
+// The C's KsecGenRandom is RtlRandomEx over a tick-count seed: a 31-bit LCG whose whole
+// future follows from one output word, and it backed every key and nonce the system made
+// (RtlGenRandom, BCryptGenRandom, CryptGenRandom, rand_s, schannel). It is now a ChaCha20
+// DRBG (drbg.rs) seeded from the CPU's hardware generator, timer jitter and
+// KsecGatherEntropyData, reseeded after RESEED_BYTES of output or RESEED_AGE of time.
+
+static mut KsecDrbg: crate::drbg::ChaChaDrbg = crate::drbg::ChaChaDrbg::new();
+static mut KsecDrbgLock: usize = 0; // KSPIN_LOCK is ULONG_PTR; the guard takes *mut usize
+static mut KsecLastReseed: u64 = 0;
+static mut KsecDrbgAnnounced: bool = false;
+
+const RESEED_BYTES: u64 = 1 << 20;
+/// Five minutes, in the 100 ns units of KeQueryInterruptTime.
+const RESEED_AGE: u64 = 5 * 60 * 10_000_000;
+
+/// Gather fresh seed material and absorb it. The cheap sources (hardware RNG, jitter,
+/// counters) are always taken; KsecGatherEntropyData queries system information, which
+/// needs PASSIVE_LEVEL, so it is added only there.
+unsafe fn KsecReseedDrbg(now: u64) {
+    let mut fast = [0u8; 64 + 128 + 24];
+    let hw = crate::entropy::hardware(&mut fast[..64]);
+    crate::entropy::jitter(&mut fast[64..192]);
+    fast[192..200].copy_from_slice(&crate::entropy::counter().to_le_bytes());
+    fast[200..208].copy_from_slice(&now.to_le_bytes());
+    fast[208..216].copy_from_slice(&(hw as u64).to_le_bytes());
+
+    let mut state: KSEC_ENTROPY_DATA = core::mem::zeroed();
+    let passive = ntkrnl_sys::ke::KeGetCurrentIrql() == 0;
+    if passive {
+        // A failing query just leaves the rest of the zeroed snapshot; the sources above
+        // are still absorbed.
+        let _ = KsecGatherEntropyData(core::ptr::addr_of_mut!(state));
+    }
+    let state_bytes = core::slice::from_raw_parts(
+        core::ptr::addr_of!(state) as *const u8,
+        core::mem::size_of::<KSEC_ENTROPY_DATA>(),
+    );
+
+    let mut announce = false;
+    let mut first_probe: u64 = 0;
+    {
+        let _lock = ntkrnl_sys::guards::SpinLockGuard::acquire(core::ptr::addr_of_mut!(KsecDrbgLock));
+        let drbg = &mut *core::ptr::addr_of_mut!(KsecDrbg);
+        drbg.reseed(&fast);
+        if passive {
+            drbg.reseed(state_bytes);
+        }
+        KsecLastReseed = now;
+        if !KsecDrbgAnnounced {
+            KsecDrbgAnnounced = true;
+            // One throwaway draw, logged so a guest check can compare boots (they must
+            // differ) and test it against the LCG. Fast key erasure means it says nothing
+            // about any byte handed out later.
+            let mut probe = [0u8; 8];
+            drbg.generate(&mut probe);
+            first_probe = u64::from_le_bytes(probe);
+            announce = true;
+        }
+    }
+    if announce {
+        extern "C" {
+            fn DbgPrint(Format: *const u8, ...) -> u32;
+        }
+        DbgPrint(
+            b"[KSEC-RNG] seeded: hw=%u passive=%u probe=%08x%08x\n\0".as_ptr(),
+            hw as u32,
+            passive as u32,
+            (first_probe >> 32) as u32,
+            first_probe as u32,
+        );
+    }
+    core::ptr::write_volatile(&mut fast, [0u8; 64 + 128 + 24]);
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn KsecGenRandom(
     Buffer: PVOID,
-    mut Length: SIZE_T,
+    Length: SIZE_T,
 ) -> NTSTATUS {
-
-    let mut TickCount: LARGE_INTEGER = core::mem::zeroed();
-    let mut i: ULONG;
-    let RandomValue: ULONG;
-    let P: PULONG;
-
-    /* Try to generate a more random seed */
-    KeQueryTickCount(core::ptr::addr_of_mut!(TickCount) as *mut i64);
-    KsecRandomSeed ^= _rotl(
-        TickCount.u.LowPart as u32,
-        (KsecRandomSeed % 23) as i32,
-    ) as ULONG;
-
-    P = Buffer as PULONG;
-    i = 0;
-    while (i as usize) < (Length as usize) / core::mem::size_of::<ULONG>() {
-        *P.offset(i as isize) = RtlRandomEx(core::ptr::addr_of_mut!(KsecRandomSeed));
-        i = i.wrapping_add(1);
+    if Length == 0 {
+        return STATUS_SUCCESS;
+    }
+    if Buffer.is_null() {
+        return STATUS_INVALID_PARAMETER;
     }
 
-    Length &= (core::mem::size_of::<ULONG>() - 1) as SIZE_T;
-    if Length > 0 {
-        RandomValue = RtlRandomEx(core::ptr::addr_of_mut!(KsecRandomSeed));
-        RtlCopyMemory(
-            P.offset(i as isize) as PVOID,
-            core::ptr::addr_of!(RandomValue) as PVOID,
-            Length as _,
-        );
+    let now = ntkrnl_sys::ke::KeQueryInterruptTime();
+    let stale = {
+        let _lock = ntkrnl_sys::guards::SpinLockGuard::acquire(core::ptr::addr_of_mut!(KsecDrbgLock));
+        let drbg = &*core::ptr::addr_of!(KsecDrbg);
+        !drbg.seeded || drbg.since_reseed >= RESEED_BYTES || now.wrapping_sub(KsecLastReseed) >= RESEED_AGE
+    };
+    if stale {
+        KsecReseedDrbg(now);
     }
 
-    return STATUS_SUCCESS;
+    // Take a 32-byte child key under the lock, then fill the caller's buffer from a
+    // private generator outside it, so a large request never holds DISPATCH_LEVEL for
+    // its whole length. The child key is erased with the private generator.
+    let mut child = [0u8; 32];
+    {
+        let _lock = ntkrnl_sys::guards::SpinLockGuard::acquire(core::ptr::addr_of_mut!(KsecDrbgLock));
+        (*core::ptr::addr_of_mut!(KsecDrbg)).generate(&mut child);
+    }
+    let mut local = crate::drbg::ChaChaDrbg::new();
+    local.reseed(&child);
+    core::ptr::write_volatile(&mut child, [0u8; 32]);
+    local.generate(core::slice::from_raw_parts_mut(Buffer as *mut u8, Length as usize));
+    core::ptr::write_volatile(&mut local, crate::drbg::ChaChaDrbg::new());
+
+    STATUS_SUCCESS
 }
 
 #[no_mangle]

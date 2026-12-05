@@ -381,7 +381,7 @@ def _content_changed_at() -> tuple[float, str] | None:
     paths = [f"sdk/lib/rust/{c}" for c in _archive_source_crates()]
     try:
         committed = subprocess.run(
-            ["git", "-C", str(REPO), "log", "-1", "--format=%ct", "--", *paths],
+            ["git", "-C", str(REPO), "log", "-1", "--first-parent", "--format=%ct", "--", *paths],
             capture_output=True,
             text=True,
             timeout=60,

@@ -415,6 +415,11 @@ pub fn finalize(a: &Value) -> Result<Value> {
             .ok_or("run extra must be an object")?
             .clone(),
     );
+    // Which front door served the run. The two write identical summaries by design, so
+    // without this "the first native-smoke gate" is an inference no artifact can settle.
+    if let Some(door) = state.get("door").filter(|d| !d.is_null()) {
+        summary["door"] = door.clone();
+    }
     pretty(&dir.join("summary.json"), &summary)?;
     if !matches!(text(&state, "verdict", "OK"), "OK" | "WARN") {
         if let Some(farm) = a["farm"].as_str() {

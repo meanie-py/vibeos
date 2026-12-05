@@ -72,28 +72,30 @@ fn head_lines(text: &str, n: usize) -> Vec<String> {
 /// The content check, by the vibeos-lint binary built from this checkout.
 /// VIBEOS_LINT_BIN names a binary instead (a check from a tree whose own vibeos-lint
 /// predates `--diff-check`, or a pinned copy).
+/// The content check, with how its binary was obtained: provisioning REBUILDS vibeos-lint
+/// when a merged tip changed its sources, which took 6 of 261's 7.4-minute --continue and
+/// was invisible (every stage said 0.0 s). The gate's own check then reuses that build.
 fn content_check(repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
+    let started = std::time::Instant::now();
+    let wall = std::time::SystemTime::now();
+    let (runner, how) = lint_binary(repo)?;
+    let provision = started.elapsed().as_secs_f64();
+    let rebuilt = how == "provisioned"
+        && fs::metadata(&runner).and_then(|m| m.modified()).is_ok_and(|t| t >= wall);
+    let checked = std::time::Instant::now();
+    let mut v = run_check(&runner, repo, range, patch_tree)?;
+    v["_lint"] = json!({"binary": runner, "how": how, "rebuilt": rebuilt,
+                        "provision_seconds": provision, "check_seconds": checked.elapsed().as_secs_f64()});
+    Ok(v)
+}
+fn lint_binary(repo: &Path) -> Result<(String, &'static str)> {
     if let Some(bin) = std::env::var_os("VIBEOS_LINT_BIN") {
-        return run_check(&bin.to_string_lossy(), repo, range, patch_tree);
+        return Ok((bin.to_string_lossy().into_owned(), "VIBEOS_LINT_BIN"));
     }
-    let env: vibeos_build::build_policy::Environment = std::env::vars().collect();
-    let python = crate::cli_controller::python(repo, &env);
-    let out = Command::new(&python)
-        .args(["-c", "import sys\nfrom pathlib import Path\nfrom tests.qemu.cli.rustlints import ensure\nprint(ensure(Path(sys.argv[1])))\n"])
-        .arg(repo)
-        .current_dir(repo)
-        .env("PYTHONPATH", repo)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Error::new(format!("vibeos-lint provisioning: {e}")))?;
-    if !out.status.success() {
-        return Err(Error::new(format!(
-            "vibeos-lint provisioning failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    let runner = String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or("").to_owned();
-    run_check(&runner, repo, range, patch_tree)
+    // The same build, under the same key, as rustlints.ensure (cli_check::lint_binary).
+    let runner = crate::cli_check::lint_binary(repo)
+        .map_err(|e| Error::new(format!("vibeos-lint provisioning failed: {}", e.message)))?;
+    Ok((runner.display().to_string(), "provisioned"))
 }
 fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
     let out = Command::new(runner)
@@ -116,6 +118,19 @@ fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -
 /// Content-check findings as stages: anything that must not merge fails; what a human
 /// should look at (from_raw_parts, vendored paths) warns.
 fn content_stages(run: &mut Run, c: &Value) {
+    let lint = &c["_lint"];
+    let provision = lint["provision_seconds"].as_f64().unwrap_or(0.0);
+    let mut stage = Stage::new(
+        "lint-binary",
+        "ok",
+        if lint["rebuilt"] == true {
+            format!("REBUILT vibeos-lint ({provision:.0}s): a merged tip changed its sources; the gate's check reuses it")
+        } else {
+            format!("{} ({provision:.1}s)", lint["how"].as_str().unwrap_or("?"))
+        },
+    );
+    stage.seconds = provision;
+    run.add(stage);
     let mut bad: Vec<String> = c["findings"]
         .as_array()
         .into_iter()
@@ -124,11 +139,13 @@ fn content_stages(run: &mut Run, c: &Value) {
         .collect();
     bad.extend(strs(&c["deleted_rs"]).into_iter().map(|p| format!("deleted .rs (paid translation): {p}")));
     bad.extend(strs(&c["stale_patches"]));
-    if bad.is_empty() {
-        run.add(Stage::new("content", "ok", "no nightly, markers, mem bodies, deleted .rs or stale patches"));
+    let mut stage = if bad.is_empty() {
+        Stage::new("content", "ok", "no nightly, markers, mem bodies, deleted .rs or stale patches")
     } else {
-        run.add(Stage::new("content", "fail", format!("{} finding(s)", bad.len())).salient(head_lines(&bad.join("\n"), 12)));
-    }
+        Stage::new("content", "fail", format!("{} finding(s)", bad.len())).salient(head_lines(&bad.join("\n"), 12))
+    };
+    stage.seconds = lint["check_seconds"].as_f64().unwrap_or(0.0);
+    run.add(stage);
     let raw = c["from_raw_parts_added"].as_u64().unwrap_or(0);
     let vendored = strs(&c["vendored"]);
     if raw > 0 || !vendored.is_empty() {
@@ -220,15 +237,76 @@ fn state_path(repo: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(dir.trim()).join("vibeos-batch.json"))
 }
 
+/// After a stopped merge was resolved and committed: every file that conflicted or was
+/// replayed, diffed against each side into `resolved-<tip>.diff`, and the lines a side
+/// ADDED since the merge base (non-blank, counted with multiplicity) that HEAD no longer
+/// has. A legitimate resolution can drop lines (two sides adding the same entry), hence
+/// the explicit --accept-drops; a silent loss is what this exists to stop.
+fn review_resolution(repo: &Path, dir: &Path, outcome: &Value) -> Result<Value> {
+    use std::collections::HashMap;
+    let tip = outcome["tip"].as_str().unwrap_or("");
+    let ours = match outcome["ours"].as_str() {
+        Some(o) => o.to_owned(),
+        None => git_ok(repo, &["rev-parse", "HEAD^1"])?.trim().to_owned(), // older state file
+    };
+    let base = git_ok(repo, &["merge-base", &ours, tip])?.trim().to_owned();
+    let mut files: Vec<String> = strs(&outcome["conflicts"]);
+    for l in strs(&outcome["rerere"]) {
+        if let Some(f) = l.split('\'').nth(1) {
+            if !files.iter().any(|x| x == f) {
+                files.push(f.to_owned());
+            }
+        }
+    }
+    let short = &tip[..tip.len().min(12)];
+    let mut text = String::new();
+    let mut dropped = Vec::new();
+    for f in &files {
+        let result = git(repo, &["show", &format!("HEAD:{f}")])?.1;
+        let mut have: HashMap<&str, usize> = HashMap::new();
+        for l in result.lines().filter(|l| !l.trim().is_empty()) {
+            *have.entry(l).or_default() += 1;
+        }
+        for (side, name) in [(ours.as_str(), "ours"), (tip, "tip")] {
+            text.push_str(&format!("### {f}: resolution vs {name} ({})\n", &side[..side.len().min(12)]));
+            text.push_str(&git(repo, &["diff", side, "HEAD", "--", f])?.1);
+            let added = git(repo, &["diff", "-U0", &base, side, "--", f])?.1;
+            let mut need: HashMap<&str, usize> = HashMap::new();
+            for l in added.lines().filter(|l| l.starts_with('+') && !l.starts_with("+++")) {
+                let l = &l[1..];
+                if !l.trim().is_empty() {
+                    *need.entry(l).or_default() += 1;
+                }
+            }
+            let mut lost: Vec<(&str, usize)> = need
+                .into_iter()
+                .filter_map(|(l, n)| {
+                    let h = have.get(l).copied().unwrap_or(0);
+                    (n > h).then_some((l, n - h))
+                })
+                .collect();
+            lost.sort();
+            for (l, n) in lost {
+                let times = if n > 1 { format!(" (x{n})") } else { String::new() };
+                dropped.push(format!("{f} [{name}]{times}: {l}"));
+            }
+        }
+    }
+    let path = dir.join(format!("resolved-{short}.diff"));
+    fs::write(&path, &text)?;
+    Ok(json!({"files": files, "diff": path, "dropped": dropped}))
+}
+
 pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
     let path = state_path(repo)?;
     let resume = args.iter().any(|a| a == "--continue");
+    let accept_drops = args.iter().any(|a| a == "--accept-drops");
     let mut branch = "integration".to_owned();
     let mut tips = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--continue" => {}
+            "--continue" | "--accept-drops" => {}
             "--branch" => branch = it.next().ok_or("--branch needs a name")?.clone(),
             s if !s.starts_with('-') => tips.push(s.to_owned()),
             other => return Err(Error::new(format!("batch assemble: unexpected {other:?}"))),
@@ -254,7 +332,27 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
             run.extra["batch"] = state;
             return run.finalize(repo);
         }
+        // The resolution is a human's edit and markers are only the crudest check: on 259
+        // a roadmap entry's body was detached from its header, --continue accepted it, and
+        // rerere then shared the bad postimage. Show the resolution against each side, and
+        // refuse a result that LOST a line either side added (as a multiset).
         let mut state = state;
+        let review = review_resolution(repo, &run.dir, &state["outcomes"][next])?;
+        state["outcomes"][next]["review"] = review.clone();
+        let dropped = review["dropped"].as_array().map_or(0, Vec::len);
+        let diff = review["diff"].as_str().unwrap_or("").to_owned();
+        run.add(Stage::new("resolution", "ok", format!("vs each side: {diff}")));
+        if dropped > 0 {
+            let salient: Vec<String> = review["dropped"].as_array().into_iter().flatten()
+                .filter_map(|v| v.as_str().map(str::to_owned)).take(20).collect();
+            if !accept_drops {
+                run.add(Stage::new("dropped-lines", "fail", format!("{dropped} line(s) a side added are not in the result; fix the resolution and amend, or --continue --accept-drops if dropping them is the resolution")).salient(salient));
+                run.extra["batch"] = state;
+                return run.finalize(repo);
+            }
+            run.add(Stage::new("dropped-lines", "warn", format!("{dropped} line(s) dropped, accepted with --accept-drops")).salient(salient));
+            state["outcomes"][next]["accepted_drops"] = json!(dropped);
+        }
         state["outcomes"][next]["resolved_by"] = json!(git_ok(repo, &["rev-parse", "HEAD"])?.trim());
         state["next"] = json!(next + 1);
         let total = state["tips"].as_array().map_or(0, Vec::len);
@@ -290,7 +388,10 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
     while next < tips.len() {
         let tip = &tips[next];
         let short = &tip[..tip.len().min(12)];
+        state["outcomes"][next]["ours"] = json!(git_ok(repo, &["rev-parse", "HEAD"])?.trim());
+        let merge_started = std::time::Instant::now();
         let (rc, out, err) = git(repo, &["merge", "--no-edit", tip])?;
+        let merge_seconds = merge_started.elapsed().as_secs_f64();
         let text = format!("{out}{err}");
         run.log(&text, Some(&format!("git merge {short}")))?;
         let replayed = rerere_lines(&text);
@@ -300,7 +401,9 @@ pub fn assemble(repo: &Path, args: &[String]) -> Result<u8> {
         state["outcomes"][next]["conflicts"] = json!(unmerged);
         if rc == 0 && replayed.is_empty() {
             state["outcomes"][next]["outcome"] = json!("clean");
-            run.add(Stage::new(&format!("merge:{short}"), "ok", "clean"));
+            let mut stage = Stage::new(&format!("merge:{short}"), "ok", "clean");
+            stage.seconds = merge_seconds;
+            run.add(stage);
             next += 1;
             state["next"] = json!(next);
             continue;

@@ -157,6 +157,6 @@ Owed:
   local host, as Windows does (guest `20261204-145345-rZRmXk`: `empty ok a_records>0=1`).
 - NXDOMAIN and NODATA statuses are the documented ones; measure them on a networked winref.
 - AAAA, if dnsapi ever resolves it (RFC 3596).
-- dnsrslvr-cargo and mswsock-cargo still list vendor/adns in their generated rc include
-  paths (inherited from dnsapi's old interface). Harmless, since the directories exist;
-  they go when those cells are next regenerated.
+- DONE: the stale vendor/adns rc include paths (dnsrslvr, mswsock, netid, wsock32 cells,
+  inherited from dnsapi's old interface) are removed; the four amd64 DLLs relinked
+  byte-identical.

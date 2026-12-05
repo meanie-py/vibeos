@@ -934,6 +934,17 @@ macro_rules! RTL_CONSTANT_STRING {
     }};
 }
 
+/// `ntdef.h` — `DECLARE_CONST_UNICODE_STRING(name, L"..")` declares a `const UNICODE_STRING`
+/// over a static buffer. A translation writes it as an expression,
+/// `let KeyName = DECLARE_CONST_UNICODE_STRING!(KeyName, BUF.as_ptr());`, so this is
+/// `RTL_CONSTANT_STRING` of the source -- the name is the `let`'s, not the macro's.
+#[macro_export]
+macro_rules! DECLARE_CONST_UNICODE_STRING {
+    ($name:ident, $s:expr $(,)?) => {
+        $crate::RTL_CONSTANT_STRING!($s)
+    };
+}
+
 /// `basetsd.h` — `UlongToPtr(ul)` = `(PVOID)(ULONG_PTR)(ul)`: zero-extended, never sign-extended.
 #[macro_export]
 macro_rules! UlongToPtr {

@@ -191,8 +191,10 @@ impl Transport for WinsockTransport<'_> {
         }
         let n = u16::from_be_bytes(len) as usize;
         // The reply lives on the process heap: up to 64 KiB is too much for the stack.
+        // Zeroed, because the `&mut [u8]` below must not cover uninitialised bytes, even
+        // though recv_exact writes them before anything reads them.
         let heap = unsafe { RtlGetProcessHeap() };
-        let p = unsafe { RtlAllocateHeap(heap, 0, TCP_MAX) } as *mut u8;
+        let p = unsafe { RtlAllocateHeap(heap, HEAP_ZERO_MEMORY, TCP_MAX) } as *mut u8;
         if p.is_null() {
             return Exchange::NetError;
         }

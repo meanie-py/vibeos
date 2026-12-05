@@ -40,6 +40,26 @@ extern "system" {
     fn ScrollWindowEx( hWnd: HWND, dx: i32, dy: i32, prcScroll: *const RECT, prcClip: *const RECT, hrgnUpdate: HRGN, prcUpdate: *mut RECT, flags: UINT, ) -> i32;
 }
 extern "system" {
+    fn NtUserSetInformationThread(ThreadHandle: HANDLE, ThreadInformationClass: u32, ThreadInformation: *const core::ffi::c_void, ThreadInformationLength: ULONG) -> NTSTATUS;
+}
+
+/// The input thread's exit: leave the desktop, THEN close the duplicated handle to it.
+/// The C calls CloseDesktop while the handle is still this thread's desktop, which
+/// NtUserCloseDesktop refuses (ERROR_BUSY), as Windows' CloseDesktop does for a desktop
+/// "in use by any thread in the calling process". So every input thread leaked its
+/// duplicate, and with it a reference that kept the desktop alive after its creator's
+/// last close: Chrome's per-renderer alternate desktop outlived every renderer.
+unsafe fn GuiInputThreadReleaseDesktop(hDesk: HDESK) {
+    NtUserSetInformationThread(
+        NtCurrentThread(),
+        _USERTHREADINFOCLASS_UserThreadRestoreDesktop as u32,
+        core::ptr::null(),
+        0,
+    );
+    CloseDesktop(hDesk);
+}
+
+extern "system" {
     fn SendNotifyMessageW(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) -> BOOL;
     fn CopyIcon(hIcon: HICON) -> HICON;
     fn SelectPalette(hdc: HDC, hpal: HPALETTE, bForceBkgd: BOOL) -> HPALETTE;
@@ -305,7 +325,7 @@ pub unsafe extern "system" fn GuiConsoleInputThread(Param: PVOID) -> ULONG {
                             core::mem::size_of::<DESKTOP_CONSOLE_THREAD>() as ULONG,
                         );
 
-                        CloseDesktop(DesktopConsoleThreadInfo.DesktopHandle);
+                        GuiInputThreadReleaseDesktop(DesktopConsoleThreadInfo.DesktopHandle);
 
                         if !pcsrt.is_null() {
                             CsrDereferenceThread(pcsrt);
@@ -333,7 +353,7 @@ pub unsafe extern "system" fn GuiConsoleInputThread(Param: PVOID) -> ULONG {
         core::mem::size_of::<DESKTOP_CONSOLE_THREAD>() as ULONG,
     );
 
-    CloseDesktop(DesktopConsoleThreadInfo.DesktopHandle);
+    GuiInputThreadReleaseDesktop(DesktopConsoleThreadInfo.DesktopHandle);
 
     if !pcsrt.is_null() {
         CsrDereferenceThread(pcsrt);

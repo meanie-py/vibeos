@@ -998,6 +998,17 @@ dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_linuxinput.c # replaced by R
 dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
 dll/directx/wine/dinput/CMakeLists.txt	1	# keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
 dll/directx/wine/dinput/CMakeLists.txt	1	# mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/config.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/config.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/data_formats.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/data_formats/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/device.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/device.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/dinput_main.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/dinput_main.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/effect_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/effect_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linux.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linux/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
 dll/directx/wine/dmime/CMakeLists.txt	1	# performance.c drives its message pump with a CONDITION_VARIABLE.
 dll/directx/wine/dpnet/CMakeLists.txt	1	# dpnet_main.c guards its one-time init with InitOnceExecuteOnce.
 dll/directx/wine/dsound/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/dsound-rust/src/dsound/buffer.rs)
@@ -1259,6 +1270,20 @@ dll/win32/cryptnet/CMakeLists.txt	1	# cryptnet_main.c # replaced by Rust (sdk/li
 dll/win32/dbghelp/CMakeLists.txt	1	# elf_module.c
 dll/win32/dbghelp/CMakeLists.txt	1	# macho_module.c
 dll/win32/dcomp/CMakeLists.txt	1	# device.c # replaced by Rust (sdk/lib/rust/dcomp-rust/src/dcomp/device.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# api.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/api_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ClassNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ClassNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/DeviceView.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/DeviceView_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/MainWindow.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/MainWindow_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/Node.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/Node_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/ResourceTypeNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/ResourceTypeNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# devmgmt/RootNode.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/RootNode_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/advprop.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/advprop_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/devprblm.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/devprblm_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwpage.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwpage_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/hwresource.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/hwresource_cpp_h.rs)
+dll/win32/devmgr/CMakeLists.txt	1	# properties/misc.cpp # replaced by Rust (sdk/lib/rust/devmgr-rust/src/devmgr/misc_cpp_h.rs)
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c
 dll/win32/dnsapi/CMakeLists.txt	1	# adns.c context.c memory.c names.c query.c record.c rpc.c stubs.c → dnsapi-rust
 dll/win32/dnsapi/CMakeLists.txt	1	# context.c
@@ -2414,6 +2439,10 @@ drivers/wdm/audio/backpln/portcls/CMakeLists.txt	1	# resource.cpp # replaced by 
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/filter.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# kmixer.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/kmixer.rs)
 drivers/wdm/audio/filters/kmixer/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/kmixer-rust/src/kmixer/pin.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# businterface.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/businterface_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# fdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/fdo_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# hdaudbus.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/hdaudbus_cpp_h.rs)
+drivers/wdm/audio/hdaudbus/CMakeLists.txt	1	# pdo.cpp # replaced by Rust (sdk/lib/rust/hdaudbus-rust/src/hdaudbus/pdo_cpp_h.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# control.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/control.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# deviface.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/deviface.rs)
 drivers/wdm/audio/legacy/wdmaud/CMakeLists.txt	1	# entry.c # replaced by Rust (sdk/lib/rust/wdmaud-rust/src/wdmaud/entry.rs)

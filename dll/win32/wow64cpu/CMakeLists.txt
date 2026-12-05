@@ -142,6 +142,8 @@ foreach(_f ${_wow64_extras})
         message(STATUS "WOW64 E4: optional ${_f} missing — not staged; the nine ladder guests are unaffected")
     endif()
 endforeach()
+# No staging, no snapshot: `build`'s closure check skips a build that stages nothing.
+file(REMOVE ${CMAKE_BINARY_DIR}/wow64-closure.snapshot)
 if(_wow64_guest_ok)
     # The closure runs at CONFIGURE time, so ninja has no idea it exists: editing
     # wow64-closure.py or the INF it derives dynamic edges from would leave the
@@ -150,8 +152,8 @@ if(_wow64_guest_ok)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
                  ${REACTOS_SOURCE_DIR}/tools/fex/wow64-closure.py
                  ${REACTOS_SOURCE_DIR}/media/inf/nettcpip.inf)
-    execute_process(
-        COMMAND python3 ${REACTOS_SOURCE_DIR}/tools/fex/wow64-closure.py
+    set(_wow64_closure_args
+                ${REACTOS_SOURCE_DIR}/tools/fex/wow64-closure.py
                 --build-dir ${REACTOS_SOURCE_DIR}/build-i386
                 --include-prestaged --no-strip
                 # Follow LoadLibrary targets named inside staged libraries too
@@ -167,7 +169,9 @@ if(_wow64_guest_ok)
                 # is currently a no-op (measured: same 64 modules), which is the point
                 # — it costs nothing and stops depending on luck.
                 ${_wow64_ladder}
-                ${_wow64_extras_present}
+                ${_wow64_extras_present})
+    execute_process(
+        COMMAND python3 ${_wow64_closure_args}
         OUTPUT_VARIABLE _wow64_closure
         ERROR_VARIABLE _wow64_closure_err
         RESULT_VARIABLE _wow64_closure_rc)
@@ -175,6 +179,20 @@ if(_wow64_guest_ok)
         message(FATAL_ERROR "WOW64 E4: SysWOW64 import closure INCOMPLETE — refusing to stage a partial set (a half-bound module crashes at first call). Build the missing i386 module first.\n${_wow64_closure_err}")
     endif()
     string(STRIP "${_wow64_closure}" _wow64_closure)
+    # The closure is a CONFIGURE-time snapshot of build-i386, and an i386 rebuild does
+    # not re-run configure: a DLL that gains an import or a LoadLibrary literal (257:
+    # kbdjpn.dll naming five kbd DLLs) left this livecd staging the old set. Depending on
+    # all ~180 staged modules would re-configure (~100 s) after nearly every i386 build;
+    # instead record the argv and result here, `vibeos-cli build --arch amd64` re-runs it
+    # (~2 s) before ninja and rewrites this file only when the result differs, and the
+    # rewrite is what re-configures. Paths are @SRC@-relative so the check is
+    # independent of the canonical mount. A raw `ninja` skips that check: re-run cmake.
+    set(_wow64_snapshot ${CMAKE_BINARY_DIR}/wow64-closure.snapshot)
+    string(REPLACE ";" "\t" _wow64_snap_argv "${_wow64_closure_args}")
+    string(REPLACE "${REACTOS_SOURCE_DIR}/" "@SRC@/" _wow64_snap_argv "${_wow64_snap_argv}")
+    string(REPLACE "${REACTOS_SOURCE_DIR}/" "@SRC@/" _wow64_snap_body "${_wow64_closure}")
+    file(WRITE ${_wow64_snapshot} "argv\t${_wow64_snap_argv}\n${_wow64_snap_body}\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_wow64_snapshot})
     string(REPLACE "\n" ";" _wow64_lines "${_wow64_closure}")
     list(LENGTH _wow64_lines _wow64_n)
     message(STATUS "WOW64 E4: staging ${_wow64_n} i386 SysWOW64 modules + hello32/gui32 onto livecd")

@@ -9983,11 +9983,11 @@ pub type FT_Bitmap = FT_Bitmap_;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FT_Outline_ {
-    pub n_contours: ::core::ffi::c_short,
-    pub n_points: ::core::ffi::c_short,
+    pub n_contours: ::core::ffi::c_ushort,
+    pub n_points: ::core::ffi::c_ushort,
     pub points: *mut FT_Vector,
-    pub tags: *mut ::core::ffi::c_char,
-    pub contours: *mut ::core::ffi::c_short,
+    pub tags: *mut ::core::ffi::c_uchar,
+    pub contours: *mut ::core::ffi::c_ushort,
     pub flags: ::core::ffi::c_int,
 }
 pub type FT_Outline = FT_Outline_;
@@ -9996,6 +9996,7 @@ pub const FT_Glyph_Format__FT_GLYPH_FORMAT_COMPOSITE: FT_Glyph_Format_ = 1668246
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_BITMAP: FT_Glyph_Format_ = 1651078259;
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_OUTLINE: FT_Glyph_Format_ = 1869968492;
 pub const FT_Glyph_Format__FT_GLYPH_FORMAT_PLOTTER: FT_Glyph_Format_ = 1886154612;
+pub const FT_Glyph_Format__FT_GLYPH_FORMAT_SVG: FT_Glyph_Format_ = 1398163232;
 pub type FT_Glyph_Format_ = ::core::ffi::c_uint;
 pub use self::FT_Glyph_Format_ as FT_Glyph_Format;
 pub type FT_String = ::core::ffi::c_char;

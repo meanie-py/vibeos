@@ -15,8 +15,8 @@ registry), never left to rot in an archived doc.
 | `native-batch` (control-plane) | [control-plane-native.md](control-plane-native.md) — plain-C base tools/apps on Haiku *(cargo-drive waves 1–12 and the artifact store since 10-12; owed list in the doc; translation Wave J awaits approval)* |
 | `fex-arm` | [fex-bringup-plan.md](fex-bringup-plan.md), [wow64-plan.md](wow64-plan.md) |
 | `conformance-ratchet` | [../conformance-ratchet-quest.md](../conformance-ratchet-quest.md) *(paused 2026-10-12; resume from its last progress-log entry)* |
-| `smp-bringup` | [smp-bringup-quest.md](smp-bringup-quest.md) |
-| `msvcrt-homebrew` | [native-base-translation.md](native-base-translation.md) — native ReactOS base not covered by other lanes *(A′ audio 2026-10-16; batch H — reactos.exe, blue, ndisuio, netio, rtl8139, tdi, tzlib — 2026-10-17; next: tdihelpers shared crate, audio difftests)* · CRT: [msvcrt-from-pieces-plan.md](msvcrt-from-pieces-plan.md) |
+| `smp-bringup` | (quest closed 2026-12-05; lane continues on SMP stability) [archived quest](../archive/smp-bringup-quest.md) |
+| `msvcrt-homebrew` | [native-base-translation.md](native-base-translation.md) — native ReactOS base not covered by other lanes *(A′ audio 2026-10-16; batch H — reactos.exe, blue, ndisuio, netio, rtl8139, tdi, tzlib — 2026-10-17; next: tdihelpers shared crate, audio difftests)* · CRT: [msvcrt-from-pieces-plan.md](msvcrt-from-pieces-plan.md) · FreeType: [../freetype-2.14-plan.md](../freetype-2.14-plan.md) · next: [core-residue-tail-plan.md](core-residue-tail-plan.md) |
 | `qemu-perf` | [qemu-perf-plan.md](qemu-perf-plan.md) *(QEMU execution layer: windows-host backend, TCG-vs-WHPX, boot concurrency)* |
 | `cpp-cluster` | [cpp-cluster-plan.md](cpp-cluster-plan.md) *(C++ apps via `port cppapp`; paused 2026-10-12, next is rapps)* |
 | `research` / `win11-flip` | [research-win11.md](research-win11.md) — **RESUME HERE** (parked 2026-11-01) · [../modern-windows-compat-roadmap.md](../modern-windows-compat-roadmap.md) — the API surface left after the NT 10.0 flip (landed `558865d4c44`) · [../winref.md](../winref.md) — the Windows 11 reference VM · older: [x64-primary-plan.md](x64-primary-plan.md) |
@@ -33,7 +33,7 @@ registry), never left to rot in an archived doc.
   leftover item's new owner).
 - `i386-apic-hal` (Phase A landed 2026-07-16 — APIC is now the i386 default HAL, legacy
   PIC behind `--hal-pic`; doc graduated to [../i386-apic-hal-plan.md](../i386-apic-hal-plan.md);
-  Phase B lives on in [smp-bringup-quest.md](smp-bringup-quest.md)).
+  Phase B lives on in [smp-bringup-quest.md](../archive/smp-bringup-quest.md)).
 - `stable-toolchain` (program landed 2026-07-12 — tree is on pinned stable; the one
   sanctioned nightly cell is the i386 kernel's `-Z build-std` softfloat, which retires with
   the wow64 lane. Doc graduated to [../stable-toolchain-plan.md](../stable-toolchain-plan.md)).

@@ -630,24 +630,28 @@ trees:
     name: FreeType
     translate: keep
     staleness: >
-      AUDITED 2026-09-20, CORRECTED 2026-12-04: ours is 2.10.4 (2020-10), not the 2.10.0
-      first recorded; current upstream 2.14.3, about five years and a dozen-plus CVEs
-      behind. The bump is planned in docs/engineering/freetype-2.14-plan.md. NOT, however, exposed to the headline one:
-      CVE-2020-15999 (the sbix embedded-PNG heap overflow, fixed in 2.10.4, exploited in the
-      wild as a Chrome 0-day) lives in Load_SBit_Png, and we do not build it.
-      FT_CONFIG_OPTION_USE_PNG is left commented out in include/freetype/config/ftoption.h
-      and our CMakeLists never defines it, so src/sfnt/pngshim.c compiles to `typedef int
-      _pngshim_dummy;` and the ttsbit.c call sites are inside #ifdef
-      FT_CONFIG_OPTION_USE_PNG. Checked in the tree, not inferred from the version.
-      Uncompressed colour bitmaps ARE still supported, so do not read this as 'sbix is off'.
-      The remaining CVEs are in the sfnt/cff/type1 parsers we DO build, so a bump is still
-      wanted — just not an emergency. Unlike libtiff this is on the boot path (desktop font
-      rendering), which makes a bump riskier and, usefully, actually covered by the smoke
-      suite.
+      CURRENT as of 2026-12-04: 2.14.3, upstream's latest release, bumped from 2.10.4
+      (2020-10) per docs/engineering/freetype-2.14-plan.md. That closes the dozen-plus CVEs
+      2.10.4 carried in the sfnt/cff/type1 parsers we build. CVE-2020-15999 (sbix PNG) was
+      never reachable here and still is not: FT_CONFIG_OPTION_USE_PNG stays off, as do
+      FT_CONFIG_OPTION_SVG, HarfBuzz and FT_DEBUG_LOGGING. 2.14's SDF and SVG renderers are
+      kept out of the module list (config/ftmodule.h) and src/sdf, src/svg are not vendored,
+      so the kernel-mode surface did not grow. On the boot path (desktop font rendering), so
+      a bump is graded by smoke plus the fontgrade payload (gdi32/uxtheme apitests and
+      winetests), before and after, on all three arches.
     upstream: https://freetype.org/
     license: GPL-2.0-only  # ELECTED from FreeType's FTL-or-GPL dual grant
     license_file: COPYING  # the repo's own GPL-2.0 text; see review
-    modified: yes  # 15 files vs 2.10.4, ALL __REACTOS__-guarded; see patch
+    license_extra:
+      BSL-1.0: >-
+        include/dlg/{dlg,output}.h and src/dlg/dlg.c (three files, new in the 2.14.3 drop)
+        are nyorain's dlg logging library under the Boost Software License 1.0, which
+        FreeType vendors for FT_DEBUG_LOGGING. 0% ours. No BSL code is in any binary we
+        ship: CMakeLists.txt does not compile src/dlg/dlgwrap.c (the only file that includes
+        dlg.c, and only under FT_DEBUG_LOGGING), and ftdebug.h includes dlg.h only under
+        that same option, which stays off. The files are in the tree, though, and their
+        grant is theirs, not FreeType's.
+    modified: yes  # 15 files vs 2.14.3, ALL __REACTOS__-guarded; see patch
     patch: vendor-patches/freetype.patch
     version:
       file: vendor/freetype/include/freetype/freetype.h
@@ -657,6 +661,20 @@ trees:
         - '#define FREETYPE_PATCH\s+(\d+)'
       join: "."
     review: >
+      BUMPED TO 2.14.3 2026-12-04 (freetype-2.14.3.tar.xz, sha256 in the patch header).
+      Pristine 2.14.3 + vendor-patches/freetype.patch round-trips byte-for-byte over
+      builds/, include/ and src/; FIFTEEN files, every change inside __REACTOS__, and each
+      file with __REACTOS__ undefined is byte-identical to pristine. Every patched file was
+      re-derived for 2.14.3 rather than fuzz-applied, counting each allocating function's
+      exits (the plan has the per-file account). The file set is upstream's, minus the same
+      chaff as before and minus src/sdf, src/svg. Public-header ABI change (bindgen, all
+      three targets): FT_Outline counts and contours go short -> ushort and tags char ->
+      uchar, FT_Span.x short -> ushort, FT_Data.length and the CID byte counts FT_Int ->
+      FT_UInt, PS_FontInfoRec.italic_angle FT_Long -> FT_Fixed; struct sizes unchanged.
+      win32k-sys and ftfd-rust islands regenerated; the consumers' 23 outline-walk reads all
+      widen `as i32`. EVERYTHING BELOW describes 2.10.4 and is kept as history: the
+      aflatin2.c bug it mentions left with the file.
+
       RE-DIFFED 2026-12-04 AGAINST THE TREE'S REAL BASE, pristine 2.10.4
       (freetype-2.10.4.tar.xz, sha256
       86a854d8905b19698bbc8f23b860bc104246ce4854dcea8e3b0fb21284f75784). The 2026-09-20

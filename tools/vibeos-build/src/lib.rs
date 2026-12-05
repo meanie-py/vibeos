@@ -117,6 +117,7 @@ pub mod link_guard;
 pub mod manifest_api;
 pub mod media_manifest;
 pub mod ninja;
+pub mod ops;
 pub mod process;
 pub mod sdk_api;
 pub mod sdk_recipe;

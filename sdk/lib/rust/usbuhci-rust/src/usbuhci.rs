@@ -1982,6 +1982,19 @@ pub unsafe extern "system" fn UhciAbortNonIsoTransfer(
         IsHeadTD = TRUE as BOOLEAN;
     }
 
+    // Diverges from the C (usbuhci.c:1727-1746), which lets an abort COMPLETE the transfer.
+    // When every TD already finished in hardware (between the last poll and this abort),
+    // UhciProcessDoneNonIsoTD below drives PendingTds to 0 and calls UsbPortCompleteTransfer,
+    // so usbport's QueueDoneTransfer moves the transfer to DoneTransferList INSIDE the abort.
+    // usbport's DmaEndpointPaused then RemoveEntryList()s it, now off the done list and
+    // without DoneTransferSpinLock, onto CancelList. The transfer is completed twice, and the
+    // endpoint's TransferList is cross-linked into the done ring, so a later
+    // DmaEndpointActive walk never finds its head (amd64-bios -smp 2 HANG_TIMEOUT,
+    // 2026-12-05). An aborted transfer is usbport's to complete (via CancelList); the
+    // miniport only reclaims TDs and reports the length. A guard reference keeps PendingTds
+    // above 0 for the whole loop.
+    (*UhciTransfer).PendingTds = (*UhciTransfer).PendingTds.wrapping_add(1);
+
     while !TD.is_null() && (*TD).__bindgen_anon_1.UhciTransfer == UhciTransfer {
         if (*TD).HwTD.ControlStatus.__bindgen_anon_1.Status() as i32 & (UHCI_TD_STS_ACTIVE as i32) != 0 {
             if (*TD).Flags & UHCI_HCD_TD_FLAG_DATA_BUFFER != 0 {
@@ -1999,6 +2012,9 @@ pub unsafe extern "system" fn UhciAbortNonIsoTransfer(
 
         TD = (*TD).NextHcdTD as PUHCI_HCD_TD;
     }
+
+    // Drop the guard without completing (see above).
+    (*UhciTransfer).PendingTds = (*UhciTransfer).PendingTds.wrapping_sub(1);
 
     UhciFixDataToggle(UhciExtension, UhciEndpoint, TD, DataToggle);
 

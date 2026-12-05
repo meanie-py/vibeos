@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -120,6 +121,10 @@ def _record(state: dict, stage: str, started: float, **result) -> None:
             **result,
         }
     )
+    _save_state(state)
+
+
+def _save_state(state: dict) -> None:
     p = _state_path(state["stem"])
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
@@ -895,8 +900,14 @@ def _resolve_island_types(state: dict, names: set[str]) -> set[str]:
             print(f"resolve: type {n} is ATL's ({ref.name}) -- atl_rust/cppapp, not the island")
             continue
         rx = pd._hdr_regex(ref.name)
-        if rx in dp.allow_files and rx in extra:
-            continue  # already there: the island does not define it for another reason
+        if rx in extra:
+            # Recorded on an earlier round, so every stage_derive since has allowlisted it,
+            # and the type is STILL undefined: bindgen does not emit it (devmgr's `VOID` is
+            # winnt.h's `#define VOID void`). Checking `dp.allow_files` here never fired --
+            # this `derive()` does not apply the recorded headers -- so each resolve re-derived
+            # and re-islanded (~4 min) for VOID, forever.
+            print(f"resolve: type {n} is still undefined with {ref.name} islanded; hand-port it")
+            continue
         extra[rx] = f"defines {n} (resolve: a type the module reaches via {ref.includers[0]})"
         added.add(n)
     if not added:
@@ -1585,7 +1596,7 @@ def _local_raii_args(tu: Path) -> list[str]:
     ]
 
 
-def stage_cppapp(stem: str) -> None:
+def stage_cppapp(stem: str, own: list[str] | None = None) -> None:
     """Render a C++ module's classes and lower every body into synthetic headers, $0.
 
     The module's `.cpp` TUs stop being translation units: each body file becomes one
@@ -1598,6 +1609,15 @@ def stage_cppapp(stem: str) -> None:
     state = load_state(stem)
     started = time.time()
     module_dir = REPO / state["module_dir"]
+    # cppapp wires its output into the scaffolded crate (lib.rs, the island's types_*.rs);
+    # run before those exist, it wrote cpp_classes.rs and then died on a bare
+    # FileNotFoundError (hdaudbus, straight after derive).
+    for need, stage in (("src/lib.rs", "scaffold <module dir>"), ("src/types_i386.rs", "island")):
+        if not (_crate_dir(state) / need).is_file():
+            raise PortError(
+                f"{stem}: {_crate_dir(state).name}/{need} does not exist yet; "
+                f"fix: rustconv port {stage}, then port cppapp {stem}"
+            )
     # The stored list keeps its order (unit names and banks are keyed by it), but a C++ TU
     # the module gained since joins it: mmc_new's CActionWnd.cpp (upstream 88da81d9b8b)
     # reached `tus` on re-derive and was never modelled, because the first run's list won.
@@ -1610,7 +1630,20 @@ def stage_cppapp(stem: str) -> None:
         raise PortError(f"{stem}: no C++ TU to model")
     out = _cppapp_dir(stem)
     out.mkdir(parents=True, exist_ok=True)
-    model = cpp_model.extract(REPO, module_dir, [REPO / t for t in cpp_tus], cache_dir=out)
+    # `--own`: headers outside the module dir whose C++ the module owns (remembered).
+    if own is not None:
+        missing = [h for h in own if not (REPO / h).is_file()]
+        if missing:
+            raise PortError(f"{stem}: --own: no such file: {', '.join(missing)}")
+        state["cpp_own"] = sorted(set(own) | set(state.get("cpp_own", [])))
+        _save_state(state)  # remembered even when this run fails further on
+    model = cpp_model.extract(
+        REPO,
+        module_dir,
+        [REPO / t for t in cpp_tus],
+        cache_dir=out,
+        own=tuple(REPO / h for h in state.get("cpp_own", [])),
+    )
     unplaced = [
         f"{c.name}::{m.name}: {u}"
         for c in model.classes.values()
@@ -1649,6 +1682,7 @@ def stage_cppapp(stem: str) -> None:
         hand_methods=hand_methods,
         hand_names=hand_names,
         substrate=substrate,
+        kernel=state.get("usermode") is False,
     )
     (crate_src / "cpp_classes.rs").write_text(generated)
 
@@ -2978,9 +3012,7 @@ def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
         return False
     names = {Path(tu).name for tu in state.get("tus", [])}
     live = {
-        Path(tok).name
-        for ln in shims.group(1).splitlines()
-        for tok in ln.split("#", 1)[0].split()
+        Path(tok).name for ln in shims.group(1).splitlines() for tok in ln.split("#", 1)[0].split()
     }
     return bool(names & live)
 
@@ -3048,7 +3080,23 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
-    if state.get("usermode", True) and _crate_uses_float(crate):
+    if state.get("usermode", True) is False:
+        # A kernel body, as beep-cargo and the other 55 kernel cells build theirs: the
+        # standard target (no nightly build-std), and on i386 no SSE -- kernel code may not
+        # touch the FPU/SSE state it never saved.
+        head = (
+            "    // cmake built a kernel body with these RUSTFLAGS: i386 kernel code has no SSE.\n"
+            "    let body_rustflags = match arch.as_str() {\n"
+            '        "x86" => Some("-C target-feature=-sse,-sse2"),\n'
+            "        _ => None,\n"
+            "    };\n"
+            "    let mut link = Linker::new(target_json);\n"
+            "    if let Some(flags) = body_rustflags {\n"
+            "        link = link.rust_build_rustflags(flags);\n"
+            "    }\n"
+            "    link\n"
+        )
+    elif state.get("usermode", True) and _crate_uses_float(crate):
         head = (
             "    // The body passes floats by value: i386 user code needs SSE (see oleaut32).\n"
             "    let body_rustflags = match arch.as_str() {\n"
@@ -3063,14 +3111,31 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         )
     else:
         head = "    Linker::new(target_json)\n"
+    user_target = "        .rust_user_target()\n" if state.get("usermode", True) is False else ""
     out = out.replace(
-        "    Linker::new(target_json)\n", head + f'        .rust_staticlib("{crate}")\n', 1
+        "    Linker::new(target_json)\n",
+        head + f'        .rust_staticlib("{crate}")\n' + user_target,
+        1,
     )
     out = re.sub(
         r'(=> &\[)((?:"[^"]*", )*?)"body", ',
         lambda m: m.group(1) + '"body", ' + m.group(2),
         out,
     )
+    # A cell generated body-less has no `"body"` in its link order at all, and reactos-link
+    # links the Rust archive only where that item stands: without it hdaudbus's flip linked
+    # the stub and nothing else. Front of the list, where the generator puts a Rust body.
+    block = re.search(
+        r"let link_order: &\[&str\] = match arch\.as_str\(\) \{.*?\n    \};", out, re.S
+    )
+    if block is not None:
+        fixed = re.sub(
+            r'^(\s*"\w+" => &\[)(?![^\]\n]*"body")',
+            r'\1"body", ',
+            block.group(0),
+            flags=re.M,
+        )
+        out = out[: block.start()] + fixed + out[block.end() :]
     return out
 
 
@@ -3195,9 +3260,12 @@ def stage_flip(stem: str) -> None:
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
-    # wined3d's shims held only the stub; a cell whose `<target>_shims` still COMPILES
-    # translated TUs (usp10, converted body-less before it was translated) is exactly the
-    # layout `_flip_cell_cmake` exists for, and refusing it left the C linked.
+    # A BODY-LESS cell (its C in a `<target>_shims` OBJECT library, dsound's shape and every
+    # cargo-linked driver's: hdaudbus, ucx01000, and usp10 converted before it was translated)
+    # is what the `_flip_cell_cmake` path below is for; refusing it made that path
+    # unreachable. But only while its shims still COMPILE a translated TU: wined3d's shape,
+    # shims holding just the stub, has nothing left to flip, and rewriting it is the 11-08
+    # unconfigurable-tree incident. `_cell_compiles_translated_tus` implies `_body_less_cell`.
     target = state.get("target") or state["stem"]
     if re.search(
         rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()
@@ -5698,6 +5766,12 @@ def stage_integrate(stem: str) -> None:
     # After assembly: a method bank (`Class::Method`) lives inside its `impl`.
     if _hand_dir(stem).is_dir():
         apply_hand(stem)
+    from . import wdf_contexts
+
+    if wdf_contexts.is_kmdf_crate(crate):
+        ctx = wdf_contexts.declarations(_module_sources(REPO / state["module_dir"]))
+        if wdf_contexts.wire(crate, stem, ctx):
+            print(f"integrate: {len(ctx)} WDF context type(s) -> {stem}/wdf_contexts.rs")
     ptr_types, decls = _pointer_decls(state)
     ptr_targets = pointer_depth.pointer_targets(_island_texts(crate))
     depth_fixed: list[str] = []
@@ -6787,7 +6861,13 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         found_here = prelude_resolve.sibling_definitions(names - set(siblings), modules_dir)
         wired = 0
         header_consts: set[str] = set()
+        # A name the prelude already imports by name (cppapp's cpp_classes list) is not this
+        # block's to wire: a second `pub use` of it is E0252. ucx01000 got UcxEndpoint,
+        # UcxRootHub and UcxUsbDevice twice -- the stale check above only sees OLD imports.
+        outside = prelude_resolve.defined_outside_siblings(prelude)
         for name, defs in sorted(found_here.items()):
+            if name in outside:
+                continue
             mods = sorted({m for m, _ in defs})
             if len(mods) != 1:
                 if _header_const_redeclared(name, mods, modules_dir, state):
@@ -7477,6 +7557,12 @@ def _resolve_externs(state: dict, prelude: Path, names: set[str]) -> set[str]:
     lost = sorted(f"{n} -> {t}" for n, t in sdk_alias.items() if n not in sigs)
     if lost:
         print(f"resolve: SDK alias target declared nowhere, hand-declare it: {', '.join(lost)}")
+    # A name no TU's prototype declared was dropped here without a word. devmgr's `wcschr`:
+    # its .cpp TUs see the C++ const-overload set, which c2rust extracts nothing from, and
+    # the tree's copies disagree on the width of `c` -- so nothing ever declared it.
+    unfound = sorted(todo - set(sigs) - set(sdk_alias.values()))
+    if unfound:
+        print(f"resolve: no TU's prototype declares these, hand-declare them: {', '.join(unfound)}")
     if failed:
         # Loud: writing the block from the TUs that DID preprocess drops every declaration the
         # others owed. After msutb's flip left only a C stub to borrow flags from, this wrote
@@ -8309,6 +8395,21 @@ _CONST_ITEM = re.compile(
 )
 
 
+def _shared_macro_paths(crate: Path) -> dict[str, str]:
+    """Exported macro name -> full path, for each shared crate this crate depends on."""
+    manifest = (crate / "Cargo.toml").read_text() if (crate / "Cargo.toml").is_file() else ""
+    out: dict[str, str] = {}
+    for dep in ("win32macros-rust", "kmdf-sys", "ntkrnl-sys"):
+        if not re.search(rf"(?m)^{re.escape(dep)}\s*=", manifest):
+            continue
+        src = REPO / "sdk" / "lib" / "rust" / dep / "src"
+        for rs in sorted(src.rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+            text = rs.read_text(errors="replace")
+            for m in re.finditer(r"#\[macro_export\]\s*macro_rules!\s+(\w+)", text):
+                out.setdefault(m.group(1), f"{dep.replace('-', '_')}::{m.group(1)}")
+    return out
+
+
 def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -> None:
     """SDK header macros the crate CALLS, lowered from the TUs' own preprocessor ($0).
 
@@ -8350,6 +8451,10 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
     com = sdk_macros.com_wrappers(crate / "src", (called | had["fn"]) - hand)
     wanted -= set(com)
     lowered, refused = sdk_macros.lower_for_crate(REPO, tus, crate / "src", wanted)
+    forwards = sdk_macros.forwarding_macros(REPO, tus, set(refused), _shared_macro_paths(crate))
+    for name, text in forwards.items():
+        lowered[name] = text
+        refused.pop(name, None)
     items, item_refused = sdk_macros.object_items(
         REPO, tus, crate / "src", want_values - hand, want_types - hand
     )
@@ -8458,12 +8563,15 @@ def stage_macros(
     live_if = {"UNICODE": 1, "_UNICODE": 1} if _module_is_unicode(state) else None
     defs, ambiguous = local_macros.module_macros(files, REPO, live_if)
     # The text scan above settles only the arms `live_if` names; ask the compiler for the rest.
-    live = macro_authority.live_defines(REPO, [f for f in files if f.suffix.lower() == ".c"])
+    # Every compiled TU, C++ too: devmgr's only `.c` was integrate's rust_varargs_shim.c, which
+    # never enters precomp.h, so its DYNAMIC_FIELD_OFFSET read as compiled out and was dropped.
+    compiled = [f for f in files if f.suffix.lower() in (".c", *pd.CPP_SUFFIXES)]
+    live = macro_authority.live_defines(REPO, compiled)
     if live is not None:
         compiled_out = _compiled_out(
             {n: (REPO / m.where.rsplit(":", 1)[0]).resolve() for n, m in defs.items()},
             live,
-            [f.resolve() for f in files if f.suffix.lower() == ".c"],
+            [f.resolve() for f in compiled],
         )
         for n in compiled_out:
             del defs[n]
@@ -8872,6 +8980,11 @@ def _hand_covered(stem: str) -> set[str]:
         out.add(name)
         if name.endswith("_v"):
             out.add(name[:-2])
+        if "::" in name:
+            # A cppapp METHOD is banked `Class::m` but its synthetic unit names it `Class__m`:
+            # devmgr's CDeviceView::RefreshThread, whose C changed under its purchase, failed
+            # every replay (rc=2) though its hand bank replaces it anyway.
+            out.add(name.replace("::", "__"))
     return out
 
 
@@ -9186,7 +9299,9 @@ def hand_span(text: str, name: str, *, where: str) -> tuple[int, int]:
             if close is None:
                 continue
             fm = re.search(
-                rf"(?m)^[ \t]*(?:pub[ \t]+)?(?:unsafe[ \t]+)?fn[ \t]+{re.escape(meth)}\s*[<(]",
+                # `extern "system"` too: devmgr's CDeviceView::RefreshThread is a thread proc.
+                rf"(?m)^[ \t]*(?:pub[ \t]+)?(?:unsafe[ \t]+)?(?:extern[ \t]+\"[^\"]*\"[ \t]+)?"
+                rf"fn[ \t]+{re.escape(meth)}\s*[<(]",
                 text[m.end() : close],
             )
             if fm is None:
@@ -9299,7 +9414,12 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
         # A hand item over a body the translate SKIPPED (`skip_fn`) has nothing in the file to
         # replace: it goes in like an added item. wscript's print_resource_v, whose bought body
         # was cscript's and no longer replays, is the case.
-        if h["name"] in skipped or (h["name"].endswith("_v") and h["name"][:-2] in skipped):
+        # (A cppapp method is banked `Class::m` and skipped as its synthetic-unit `Class__m`.)
+        if (
+            h["name"] in skipped
+            or h["name"].replace("::", "__") in skipped
+            or (h["name"].endswith("_v") and h["name"][:-2] in skipped)
+        ):
             h["added"] = True
         if early_only and not (h["name"] == "*" or h.get("added")):
             continue
@@ -9323,8 +9443,10 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
             try:
                 lo, hi = hand_span(text, h["name"], where="")
             except PortError:
-                # An added item has nothing of its own in a replayed file: append it.
-                path.write_text(text.rstrip("\n") + "\n\n" + h["text"] + "\n")
+                # An added item has nothing of its own in a replayed file: append it -- a
+                # METHOD into its class's `impl` (devmgr's CDeviceView::RefreshThread, whose
+                # bought body no longer replays); a top-level copy would not be the method.
+                path.write_text(_insert_added(text, h["name"], h["text"]))
                 applied += 1
                 continue
             if text[lo:hi] != h["text"]:
@@ -9343,6 +9465,22 @@ def apply_hand(stem: str, early_only: bool = False) -> int:
     if applied:
         print(f"hand: {applied} hand-written function(s) applied")
     return applied
+
+
+def _insert_added(text: str, name: str, item: str) -> str:
+    """`text` with an added hand item in place: a `Class::m` method at the end of the file's
+    first `impl Class { .. }` (or in an `impl` of its own), anything else at the end."""
+    from . import crate_fix as cf
+
+    if "::" in name:
+        cls = name.split("::", 1)[0]
+        m = re.search(rf"(?m)^impl\s+{re.escape(cls)}\s*\{{", text)
+        close = cf._matching_brace(text, m.end() - 1) if m else None
+        if m is not None and close is not None:
+            head = text[:close].rstrip("\n")
+            return head + "\n" + item.rstrip("\n") + "\n" + text[close:]
+        item = f"impl {cls} {{\n{item.rstrip()}\n}}"
+    return text.rstrip("\n") + "\n\n" + item + "\n"
 
 
 # --------------------------------------------------------------------------------------
@@ -9928,6 +10066,33 @@ def stage_status(stem: str) -> None:
             usd[st["stage"]] = usd.get(st["stage"], 0.0) + st["usd"]
     by_stage = ", ".join(f"{k} ${v:.2f}" for k, v in sorted(usd.items()))
     print(f"spent ${sum(usd.values()):.2f} ({by_stage or 'nothing'})")
+    owed = owed_stages(state)
+    if owed:
+        print(f"next, in order ($0): {', '.join(f'port {s} {stem}' for s in owed)}")
+
+
+#: The $0 stages every translation needs after it, in the order they must run.
+_AFTER_TRANSLATE = ("translate", "integrate", "resolve", "macros")
+
+
+def owed_stages(state: dict) -> list[str]:
+    """The stages a module still owes, from its own ledger rather than a recipe remembered.
+
+    devmgr ran cppapp before resolve, then resolve with no integrate and no macros, and met
+    1300 errors the skipped stages exist to remove (39 SDK macros, the `NAME(` -> `NAME!(`
+    call sites). The chain starts at translate: resolve's own re-derive/re-island does not
+    make a bought translation stale."""
+    order = [s["stage"] for s in state.get("stages", [])]
+    last = {name: i for i, name in enumerate(order)}
+    owed: list[str] = []
+    if state.get("cpp_tus") and "cppapp" not in last:
+        owed.append("cppapp")
+    if "translate" not in last:
+        return owed
+    for prev, stage in itertools.pairwise(_AFTER_TRANSLATE):
+        if (owed and owed[-1] == prev) or last.get(stage, -1) < last[prev]:
+            owed.append(stage)
+    return owed
 
 
 def _module(arg: str) -> Path:
@@ -10020,7 +10185,7 @@ def _main(args) -> int:
         elif args.port_stage == "island":
             stage_island(args.stem)
         elif args.port_stage == "cppapp":
-            stage_cppapp(args.stem)
+            stage_cppapp(args.stem, args.own)
         elif args.port_stage == "scaffold":
             stage_scaffold(_module(args.module), args.target)
         elif args.port_stage == "translate":
@@ -10189,9 +10354,17 @@ def add_parser(sub) -> None:
     q.add_argument(
         "--rendered", action="store_true", help="print rustc's full message for each error"
     )
-    stages.add_parser(
+    q = stages.add_parser(
         "cppapp", help="a C++ module: render its classes, lower its bodies to synthetic units ($0)"
-    ).add_argument("stem")
+    )
+    q.add_argument("stem")
+    q.add_argument(
+        "--own",
+        nargs="+",
+        metavar="HEADER",
+        help="repo-relative headers outside the module dir whose C++ (classes, templates, "
+        "inline bodies) the module owns; remembered in the port state",
+    )
     stages.add_parser(
         "oracle", help="the pre-flip C as <target>_c, for modrun's runtime diff (c_oracle)"
     ).add_argument("stem")

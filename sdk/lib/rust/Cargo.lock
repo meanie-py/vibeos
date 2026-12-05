@@ -2527,8 +2527,21 @@ dependencies = [
 name = "devmgr-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
+]
+
+[[package]]
+name = "devmgr-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -2571,7 +2584,7 @@ dependencies = [
 name = "dinput8-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -3812,6 +3825,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdaudbus-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "ntkrnl-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "hdwwiz-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4481,6 +4505,32 @@ dependencies = [
  "hid-sys",
  "ntkrnl-sys",
  "panic-common",
+]
+
+[[package]]
+name = "kbdimage-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "kbdimage-difftest-ntk",
+ "kbdimage-difftest-w32k",
+]
+
+[[package]]
+name = "kbdimage-difftest-ntk"
+version = "0.1.0"
+
+[[package]]
+name = "kbdimage-difftest-w32k"
+version = "0.1.0"
+
+[[package]]
+name = "kbdimage32-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "kbdimage-difftest-ntk",
+ "kbdimage-difftest-w32k",
 ]
 
 [[package]]

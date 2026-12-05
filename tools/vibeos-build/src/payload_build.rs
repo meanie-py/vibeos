@@ -789,7 +789,16 @@ fn payload_hives(build: &Path, name: &str, inf: &Path) -> Result<Vec<(String, Pa
         .rsplit_once("&& ")
         .map(|x| x.1)
         .ok_or_else(|| err(format!("payload {name:?}: unexpected mkhive command: {line}")))?;
-    let mut args: Vec<String> = cmd.split_whitespace().map(str::to_owned).collect();
+    // build.ninja spells every path under the canonical root (the per-build bind mount of
+    // this worktree), which only exists while a build step runs: arm64's ramdisk re-stage
+    // stages media outside it. Point the paths at this worktree; a no-op inside the mount.
+    let worktree = build
+        .parent()
+        .ok_or_else(|| err(format!("payload {name:?}: build dir {} has no parent", build.display())))?;
+    let canon = format!("{}/", crate::artifact_config::CANONICAL_ROOT);
+    let real = format!("{}/", worktree.display());
+    let mut args: Vec<String> =
+        cmd.split_whitespace().map(|a| a.replace(&canon, &real)).collect();
     let out_dir = build.join("payload-hives").join(name);
     fs::create_dir_all(&out_dir).map_err(err)?;
     let d = args

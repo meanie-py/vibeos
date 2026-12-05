@@ -241,10 +241,13 @@ fn summarize(file: &SourceFile, t: &Tree) -> HashMap<String, Summary> {
         let mut nodes = Vec::new();
         walk(body, &mut nodes);
         let mut sm = Summary::default();
-        // Python's call graph edges are textual call tokens within each function
-        // body (including macro/textual calls), rather than only call_expression
-        // nodes. Keep that distinction for the two bounded propagation rings.
-        sm.calls = call_tokens(txt(body, s));
+        // Call graph edges are textual call tokens within each function body (so
+        // macro/textual calls count), rather than only call_expression nodes, but
+        // never tokens inside COMMENTS. The legacy Python walk kept those, and prose
+        // like "naming the transfer (as Windows' usbport does…)" then became an
+        // edge to an unrelated crate's waiting `fn transfer`, marking usbport's
+        // QueueDoneTransfer may-sleep and flagging two spinlock-held callers.
+        sm.calls = call_tokens(&crate::modules::strip_comments(txt(body, s)));
         let mut held = HashSet::new();
         let mut lowered = HashSet::new();
         let mut returns = HashSet::new();
@@ -319,7 +322,10 @@ fn summarize(file: &SourceFile, t: &Tree) -> HashMap<String, Summary> {
 }
 fn build_summaries(files: &[&SourceFile]) -> Result<(Sums, Vec<HashSet<String>>), String> {
     let mut sums = Sums::default();
-    let calls: Vec<_> = files.iter().map(|f| call_tokens(&f.text)).collect();
+    let calls: Vec<_> = files
+        .iter()
+        .map(|f| call_tokens(&crate::modules::strip_comments(&f.text)))
+        .collect();
     // Wrapper facts are direct-only, so only syntax-parse files with a textual
     // raise/lower builtin token. Cache each parsed file for the sleep rings and
     // eventual findings pass.
@@ -625,12 +631,18 @@ mod tests {
         }
     }
     #[test]
-    fn sleep_edges_are_the_legacy_textual_body_tokens() {
+    fn sleep_edges_are_textual_body_tokens_outside_comments() {
         let f = file(
             "sdk/lib/rust/comments.rs",
-            "fn Caller(){ /* KeWaitForSingleObject() */ }",
+            "fn Commented(){ /* KeWaitForSingleObject() */ // KeDelayExecutionThread(\n }\n\
+             fn Prose(){ // naming the transfer (as Windows' usbport does)\n }\n\
+             fn transfer(){ KeWaitForSingleObject(); }\n\
+             fn Textual(){ wait_mac!(KeWaitForSingleObject(x)); }",
         );
         let (sums, _) = build_summaries(&[&f]).unwrap();
-        assert!(sums.sleep.contains("Caller"));
+        assert!(!sums.sleep.contains("Commented"));
+        assert!(!sums.sleep.contains("Prose"));
+        assert!(sums.sleep.contains("transfer"));
+        assert!(sums.sleep.contains("Textual"));
     }
 }
