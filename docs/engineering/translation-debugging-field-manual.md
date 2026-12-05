@@ -1020,6 +1020,10 @@ bash reads a script AS IT RUNS, and parallel `port derive`/`resolve` of other mo
 appending arms to it, so the run resumed mid-line after i386 and never reached amd64/arm64 or
 the normalization. `port island` now runs a snapshot copy. Never cast the callback to paper over
 it -- re-island, and `normalize_island_abi.py --stem types <crate>` dry-runs the count.
+That snapshot came too late for six islands already committed: mshta, msconfig, label,
+acgenral, more and ping had 13,790 slots literal, found 2026-12-05. `check` now runs
+`scan_island_abi_normalized`, which reproduces the fixer's dry run file for file (baseline
+EMPTY), so a skipped normalization fails at submit and cannot ship. Its fix line is the `--apply`.
 
 Census of the remaining exposure, so it is not re-derived: ~500 transmute-shaped callback
 installs survive, led by dxg-rust (92), win32k-rust `ntddraw_dxeng` (42), cdfs `cdinit` (33),
@@ -6194,6 +6198,15 @@ it rescues was being dropped: a body that already extracts is already banked und
 text, and rewriting its signature re-bills it. `STDAPI_(t)` / `STDMETHODIMP_(t)` are still
 open for that reason — they extract today with an EMPTY return type, and all 51 uses are C++
 COM methods whose signatures come from the interface anyway.
+
+The guard only works when the target has a `.spec`. `--target winspool` named no directory
+under `dll/win32`, `dll` or `sdk/lib`, so it resolved to a module that does not exist, with no
+spec. AddPrinterW and OpenPrinterW, both exported, were then dropped with only the "legacy
+behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, as
+`rustconv port` does. The gate also reports WHERE each dropped body sits
+(`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
+path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
+lost function, and a header with C++ content that drops one hard-fails.
 
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
