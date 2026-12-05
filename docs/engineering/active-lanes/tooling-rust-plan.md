@@ -506,7 +506,17 @@ reserved `vibeos-cli: exit=N` last line.
     stick is disposable, the Pi 5's SD card is NOT).
   - `install-smoke`: door DONE, unrouted (9d4a8fb6ac6). Refusal parity IDENTICAL; a real
     install's parity owed.
-  - `stress` next: a real port (QEMU pinning, knob env, Python `_one_boot`), not a facade.
+  - `stress`: door DONE, unrouted (872691f0db2), a real port: each boot is
+    `smoke_one_boot` through the Router in-process, with the profile's knobs in the boot's
+    request env (config.rs reads them from there, not the process env). Two Python-door bugs
+    are NOT reproduced. (1) Its pinner matched QEMUs by Python's pid, but the VMs belonged
+    to the native server (uid `vibeos-<server pid>-`, vm.rs:669), so `starved-smp` could
+    never apply. (2) A bad `--profile`/`--sample-pcs` raised `SystemExit("<reason>")`, which
+    `_cli_exit_code` turns into exit 1 with the reason swallowed. Parity: the stale-media
+    refusal IDENTICAL; real boots owed. Its first draft read `stale` off the staleness
+    record, but in Python that is a PROPERTY (`not fresh or media_missing`). So the stale
+    tree booted 15 times and preserved 13 bogus LAUNCH_FAIL dirs into the flake farm
+    (removed). Check a Python dataclass for @property before porting a field read.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
   The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
