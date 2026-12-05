@@ -338,6 +338,46 @@ def test_unresolved_include_can_be_demoted_to_a_finding(tmp_path):
     assert any("nowhere_at_all.h" in u.name for u in dp.closure.unresolved)
 
 
+def test_vendor_include_roots_from_the_root_cmakelists_are_searched(tmp_path):
+    """`<d3dkmthk.h>` lives in vendor/libdxg/include, a root every TU gets from the root
+    CMakeLists' VENDOR_INCLUDE_ROOTS; without it all of win32k failed the closure."""
+    root = _basic_module(tmp_path)
+    _write(root / "CMakeLists.txt", "set(VENDOR_INCLUDE_ROOTS\n    vendor/libx/include)\n")
+    _write(root / "vendor/libx/include/vend.h", "#define VEND 1\n")
+    _write(_mod(tmp_path) / "helper.c", "#include <vend.h>\nint helper(void){return VEND;}\n")
+    dp = derive(_mod(tmp_path), root)
+    assert "vend.h" not in {u.name for u in dp.closure.unresolved}
+
+
+def test_a_focus_tu_is_not_blocked_by_a_siblings_unresolved_include(tmp_path):
+    """user32's flipped cursoricon.c includes png.h; that says nothing about input.c."""
+    root = _basic_module(tmp_path)
+    _write(
+        _mod(tmp_path) / "helper.c", "#include <nowhere_at_all.h>\nint helper(void){return 0;}\n"
+    )
+    with pytest.raises(ProfileDeriveError):
+        derive(_mod(tmp_path), root)
+    main = (_mod(tmp_path) / "main.c").resolve()
+    dp = derive(_mod(tmp_path), root, focus=main)
+    rel_main = main.relative_to(root.resolve()).as_posix()
+    assert not [f for f in dp.blocking_errors(rel_main) if f.code == "UNRESOLVED_INCLUDE"]
+    assert [f for f in dp.deferred_errors(rel_main) if f.code == "UNRESOLVED_INCLUDE"]
+    helper = (_mod(tmp_path) / "helper.c").resolve()
+    with pytest.raises(ProfileDeriveError):
+        derive(_mod(tmp_path), root, focus=helper)
+
+
+def test_a_kept_on_disk_entry_shared_from_elsewhere_resolves_against_the_repo(tmp_path):
+    """user32 keeps `win32ss/user/rtl/image.c`, repo-relative, beside module-relative ones."""
+    from rustconv.profile_derive import _KEPT_ON_DISK, _kept_on_disk
+
+    root = _basic_module(tmp_path)
+    _write(root / "win32ss/user/rtl/image.c", "int x;\n")
+    text = f"{_KEPT_ON_DISK}\n# main.c — replaced by Rust\n# win32ss/user/rtl/image.c — replaced\n"
+    kept = _kept_on_disk(text, _mod(tmp_path), root)
+    assert kept == ["main.c", str(root / "win32ss/user/rtl/image.c")]
+
+
 def test_unresolved_include_inside_a_conditional_does_not_block(tmp_path):
     """`#ifdef _MAC #include <rpcmac.h>` is a dead platform arm, not a broken search path."""
     root = _basic_module(tmp_path)

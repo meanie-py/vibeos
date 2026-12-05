@@ -5704,6 +5704,33 @@ validates a closed SET of constants, so it is clean on all three of wkssvc/brows
 says nothing about any of the above. "The free checks are green" is not evidence a re-roll
 would be safe, and it is not evidence one is needed either.
 
+### A hand bank older than `c_sha` puts back the OLD C's semantics, by name
+
+**Symptom.** After an upstream sync re-buys a function for its changed C, the next `port
+replay` or `integrate` ships the previous body anyway. It compiles and boots; it simply
+implements the old C. storport's `PortSendReportLuns` came back with its pre-0375a3de742
+signature over the body bought for the new four-argument one. diskpart's `SelectVolume` went a
+month without upstream's `select volume <letter>` because its October bank kept being reapplied.
+
+**Cause.** `apply_hand` matches banks to functions by `file:name`. A bank captured before
+banks recorded `c_sha` (the hash of the C definition the hand port was written against) has
+nothing to compare against, so it was applied blind. A purchase newer than the bank looks like
+evidence but is not proof: all 25 such pairs in the first fleet scan (cicero, mspaint) were
+cppapp re-render re-buys with byte-identical C++.
+
+**Fix.** Settle it from git, not from purchases. `_legacy_verdict` hashes the definition in OUR
+mainline tree at the bank's capture time (its mtime) and compares that with now. Use
+`rev-list -1 --first-parent --before=T HEAD` with NO path filter, then `git show rev:path`:
+path-limited `--before` returns a merged upstream commit's own copy, and history simplification
+drops the merge that brought the change in. For a cppapp synthetic unit, the check is that no
+mainline commit since capture touched the module's sources. `apply_hand` pins what it proves,
+refuses what it proves changed, and only falls back to the newer-purchase evidence when it
+cannot decide. `port hand --pin <stem>` pins a module on its own and keeps each bank's mtime. A
+refused bank needs the C change ported by hand, then `port hand <stem> <file>:<fn>` to
+re-capture it. The fleet pin on 2026-12-04 left 10 changed and about 540 unprovable (no C
+definition, sources changed since capture, or banked on a lane before the C reached mainline).
+The latter are still guarded only by the purchase check.
+
 ### A "stuck sampler" is almost always a harness bug wearing the model's clothes
 
 **Symptom.** A TU will not assemble. One or two functions in it fail the deterministic audit
@@ -13923,6 +13950,16 @@ vCPU stalls for two ticks, one pass drives the zeroed countdown negative and the
 VM: walk the list and look for an entry whose fields are all still zero except the ones the
 walker writes. When a C "create" helper links the object it returns, check whether anything
 walks that list on another thread.
+Second instance (2026-12-04), an IRP: usbstor's `USBSTOR_QueueAddIrp` linked the IRP onto
+`IrpListHead`, dropped `IrpListLock`, then set `USBSTOR_Cancel`. The other CPU could pop, run,
+complete and free the IRP inside that gap, so the cancel-routine swap wrote into freed pool.
+Seen as amd64-bios `-smp 2` 0x19/3 on a NonPagedPool free list whose first entry's Blink was
+`USBSTOR_Cancel`: the freed IRP had been re-split, which put a free LIST_ENTRY's Blink exactly at
+the old IRP+0x68. A function address in a pool link means a late store through a stale pointer;
+find whose field sits at that offset once the block is re-split. And symbolicate the kernel that
+BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the UP image for
+it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
+--serial` picks the image from the boot's `[FLDR]` line.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a

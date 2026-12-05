@@ -23,7 +23,6 @@ members = [
     "ufat-cargo",
     "glu32-cargo",
     "libtiff-cargo",
-    "libtirpc-cargo",
     "dbghelp-cargo",
     "rapps_com-cargo",
     "filebrowser-cargo",

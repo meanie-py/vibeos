@@ -187,8 +187,6 @@ pub unsafe extern "C" fn format_main(argc: INT, argv: *mut PWSTR) -> EXIT_CODE {
     'done: {
         i = 1;
         while i < argc {
-            ConPrintf(StdOut, RUSTCONV_WSTR_4BA5D7E4F16E.as_ptr(), *argv.offset(i as isize));
-
             if HasPrefix(*argv.offset(i as isize), RUSTCONV_WSTR_87CD16C3737E.as_ptr().cast_mut(), &mut pszSuffix) != 0 {
                 pszFileSystem = pszSuffix;
             } else if HasPrefix(*argv.offset(i as isize), RUSTCONV_WSTR_425B5122855E.as_ptr().cast_mut(), &mut pszSuffix) != 0 {

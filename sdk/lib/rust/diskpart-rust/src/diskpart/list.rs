@@ -359,9 +359,14 @@ pub unsafe extern "C" fn ListPartition(argc: INT, argv: *mut PWSTR) -> EXIT_CODE
 #[no_mangle]
 pub unsafe extern "C" fn PrintVolume(VolumeEntry: PVOLENTRY) {
     let mut szVolumeTypeBuffer: [u16; 30] = [0; 30];
+    let mut szStatusBuffer: [u16; 16] = [0; 16];
     let mut szInfoBuffer: [u16; 16] = [0; 16];
     let mut szSizeBuffer: [u16; 8] = [0; 8];
     let mut nVolumeType: i32;
+
+    if (*VolumeEntry).VolumeType != VOLUME_TYPE_PARTITION {
+        UpdateVolumeInfo(VolumeEntry);
+    }
 
     match (*VolumeEntry).VolumeType as u32 {
         VOLUME_TYPE_CDROM => {
@@ -385,16 +390,29 @@ pub unsafe extern "C" fn PrintVolume(VolumeEntry: PVOLENTRY) {
         (ARRAYSIZE!(szVolumeTypeBuffer)) as i32,
     );
 
+    // The C's default arm assigns nVolumeType where it means nVolumeStatus, leaving the status
+    // ID uninitialized for UNUSABLE and any unknown value; here it is the UNUSABLE string.
+    let nVolumeStatus: u32 = match (*VolumeEntry).VolumeStatus {
+        VOLUME_STATUS_HEALTHY => IDS_STATUS_VOLUME_HEALTHY,
+        VOLUME_STATUS_FAILED => IDS_STATUS_VOLUME_FAILED,
+        VOLUME_STATUS_NO_MEDIA => IDS_STATUS_VOLUME_NO_MEDIA,
+        VOLUME_STATUS_REBUILD => IDS_STATUS_VOLUME_REBUILD,
+        _ => IDS_STATUS_VOLUME_UNUSABLE,
+    };
+
+    LoadStringW(
+        GetModuleHandle(core::ptr::null_mut()),
+        nVolumeStatus,
+        szStatusBuffer.as_mut_ptr(),
+        (ARRAYSIZE!(szStatusBuffer)) as i32,
+    );
+
     PrintSize(
         (*VolumeEntry).Size.QuadPart,
         szSizeBuffer.as_mut_ptr(),
         ARRAYSIZE!(szSizeBuffer),
     );
 
-    // Upstream (ac1ab9e3043..208bb7f59f9) renamed these to the volume-specific IDs and added a
-    // Status column fed by VOLENTRY.VolumeStatus. That field is only set by the partlist.c /
-    // UpdateVolumeInfo half of the rework, which is not ported yet, so the column stays empty
-    // here rather than reporting a zeroed status as "Healthy" for every volume.
     szInfoBuffer[0] = UNICODE_NULL;
     if (*VolumeEntry).IsSystem != 0 {
         LoadStringW(
@@ -434,7 +452,7 @@ pub unsafe extern "C" fn PrintVolume(VolumeEntry: PVOLENTRY) {
         },
         szVolumeTypeBuffer.as_mut_ptr(),
         szSizeBuffer.as_mut_ptr(),
-        RUSTCONV_WSTR_96A296D224F2.as_ptr(),
+        szStatusBuffer.as_mut_ptr(),
         szInfoBuffer.as_mut_ptr(),
     );
 }

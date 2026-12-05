@@ -695,36 +695,75 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   and ideally baseline the i386 and arm64 apitest runs as amd64 does.
 
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
-  link (OPEN, rare, owner: smp-bringup; first seen 2026-12-04, batch 251).**
+  link (FIXED BY READING, 2026-12-04, smp-bringup; upstream usbstor race; seen once, never
+  reproduced; first seen in batch 251, which did not cause it).**
   `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after
   the desktop marker while WOW64 DLLs were mapping. Gate `20261204-092925-JlgoQD`,
-  `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. NOT a
-  KNOWN_FLAKE: a new signature, with no 0x19 on amd64 in `flake-report`'s 14-day window.
-  - Rate on that exact media: 1 failure in 15 boots (6 uniprocessor `20261204-095916-VNeXKN`,
-    8 at `--smp 2` `20261204-101118-h1VQlg`, all green): 1 in 9 at -smp 2. A rare race, not
-    deterministic.
-  - Measured: raised by `ex-rust/src/pool/expool.rs` `exp_check_pool_links` as
-    `(list_head, decode(Flink->Blink), decode(Blink->Flink))`. The decode only clears bit 0.
-    P3 = `USBSTOR_Cancel+0`, a function address. P2 = `NonPagedPoolDescriptor+0x1f8` =
-    `ListHeads[27]`, an ordinary non-paged free list (smp-bringup, `vibeos-cli sym --serial`
-    against ntkrnlmp.exe rebuilt at the code-identical `686ce05be01`). An earlier reading here
-    put P2 "inside `KdbBreakPoints`": that read the UP `ntoskrnl.exe`, but the -smp 2 boot
-    loaded `ntkrnlmp.exe` (serial `[FLDR] load ...\system32\ntkrnlmp.exe`), whose `.data`
-    sits 0x6300 higher. The bugcheck printer labels the MP kernel "ntoskrnl.exe"; symbolicate
-    through `sym --serial`, never a hand `--module ntoskrnl.exe` or `llvm-nm`.
-  - Not yet fitted: a CancelRoutine store into a freed IRP lands at IRP+0x68, not at the free
-    block's back-link (IRP+8), so "IoSetCancelRoutine after free" is a hypothesis.
-  - Hypothesis (rpi-bringup, untested): iomgr's `IoSetCancelRoutine` was a plain store, so
-    `IoCancelIrp` and a driver's atomic clear could both own the routine and `USBSTOR_Cancel`
-    run on an IRP usbstor was completing. Made atomic in `c589a3fc64b` (batch 254, on master
-    `275740fb268`). Testing it needs ~40 clean `smoke --arch amd64-bios --smp 2` boots to beat
-    the 1-in-9 base rate; not run yet (needs the user's OK for a soak).
-  - Suspects (the batch did not touch `usbstor-rust` or the pool): the upstream USB3 sync under
-    usbstor, `065abb35f5e`, `2ea06c370f3` (usbd `hubsup.rs` now allocates in DllInitialize),
-    `1d6743ccd19`, `ba678be3865` (HID LED output reports). Next tool: rpi-bringup's IRP
-    lookaside bypass into tagged pool + `--tripwire SPECIALPOOL=<IRP tag>`, under `farm` (which
-    boots BIOS for `--arches amd64-bios` only from fex's `82724942c79`, batch 255).
+  `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. Rate on that
+  media: 1 in 15 boots, 1 in 9 at `--smp 2` (`20261204-095916-VNeXKN`, `20261204-101118-h1VQlg`).
+  - Symbolicated with `vibeos-cli sym --serial` against ntkrnlmp rebuilt at `686ce05be01`, which
+    differs from the booted tree `1f0b16db413` only in this file. An earlier reading put P2
+    "inside `KdbBreakPoints`". It came from the UP `ntoskrnl.exe`, but the -smp 2 boot loaded
+    `ntkrnlmp.exe` (`[FLDR] load ...\system32\ntkrnlmp.exe`), whose `.data` sits 0x6300 higher.
+    The bugcheck printer labels the MP kernel "ntoskrnl.exe"; never resolve that label by hand.
+    P2 = `NonPagedPoolDescriptor+0x1f8` = **ListHeads[27]**, the free list for 28-unit blocks
+    (432 data bytes). Corroborated by the stack's own `+0x2E0168` (descriptor+0) and `+0x2E01B0`
+    (descriptor+0x48 = ListHeads[0]). Raised in `exp_allocate_pool_unaligned` (expool.rs:1196)
+    under `NtOpenFile → IopCreateFile → ObOpenObjectByName → IopQueryAttributesFile`, an
+    innocent allocator. P3 = `USBSTOR_Cancel+0` is the first free entry's Blink.
+  - Root, by reading: `USBSTOR_QueueAddIrp` (C `queue.c:99-117`, ported verbatim) linked the IRP
+    onto `IrpListHead`, released `IrpListLock`, and only then took the cancel lock and called
+    `IoSetCancelRoutine(Irp, USBSTOR_Cancel)`. On SMP the active SRB completes on the other
+    CPU inside that gap: `USBSTOR_QueueNextRequest` pops the IRP, starts it, and it completes
+    and is freed. The swap then writes `USBSTOR_Cancel` into freed pool at IRP+0x68. The
+    offset fits once the freed IRP's memory is re-split: a 5-unit (0x50) allocation at the old
+    IRP leaves a free remainder whose header is at IRP+0x50, LIST_ENTRY at IRP+0x60, and Blink
+    at exactly IRP+0x68. A 3-stack amd64 IRP is 0x1A8 bytes, the same 28-unit class.
+  - Fix: the cancel routine is set and ActiveSrb claimed BEFORE the IRP is linked, under the
+    cancel lock and then `IrpListLock` (the order `USBSTOR_Cancel` takes them). Unproven: the
+    bug was seen once, and only by its pool symptom, never at the store. rpi-bringup's atomic
+    iomgr `IoSetCancelRoutine` (`c589a3fc64b`, a different mechanism) is on master too, so any
+    soak tests the two together. A tripwire that faults
+    at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
+
+- **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
+  by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
+  Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
+  `__REACTOS__` in xdk and ndk `pstypes.h`. ps-rust registers those as ValidAccessMask
+  (psmgr.rs `*_ALL_ACCESS_NT6`). The win32k-sys island predated that until its 2026-12-04 regen,
+  so it still agreed with 0x1F03FF/0x1F0FFF constants written into atapi, kd, netstack, po, sdhc,
+  se, vioblk, rtl-strings, smss and taskmgr.
+  - Harmless today: those callers request a subset of the rights the C requests.
+  - Fix per site, from the header its C actually takes:
+    - kernel-mode (xdk/ndk with `__REACTOS__`): NT6.
+    - user-mode psdk `winnt_old.h` at 0x502: stays NT5. taskmgr's value is right, so baseline it permanently with that reason.
+    - ntoskrnl-rust `ke/census.rs`: Rust-original and deliberately NT5 (its comment says why).
+  - Then drop each line from the baseline.
+
+- **kbdal.dll (Albanian) is refused by the layout loader (OPEN, owner: upstream-sync; 2026-12-04,
+  found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612), which
+  our kbdlayouts-rust port copies faithfully, has `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0
+  = - 6` but no dead-key table (`pDeadKey` NULL). The new loader rejects that, correctly, in both
+  the C and the Rust ("The layout uses WCH_LGTR/WCH_DEAD without the table"), so loading 0000041C
+  fails. The old loader accepted it, and the dead keys had nothing to compose with.
+  - Fix: author kbdal's dead-key table (as Windows' kbdal: caron, circumflex, breve, ring,
+    ogonek, ...) in kbdlayouts-rust, and send it upstream. Do not drop the check.
+
+- **WOW64: `LoadKeyboardLayout` from a 32-bit process returns NULL (OPEN, owner: upstream-sync;
+  2026-12-04, found by inspection, not yet reproduced).** Since 1e54e0f3914 (upstream
+  3d4a8069433's loader), user32 opens the layout file and win32k reads it as data. A 32-bit guest
+  resolves `kbdus.dll` through `GetSystemDirectoryW`, i.e. SysWOW64, where the closure stages an
+  ordinary i386 build. Then `IntVerifyKeyboardFileHandle` refuses it ("Not in system32"), and
+  `KbdBuildImage` would also refuse the i386 machine type on a 64-bit kernel. The old kernel-side
+  loader ignored the caller's file and always loaded the native one, so this used to work. The
+  logon process, which preloads layouts, is native, so boot is unaffected.
+  - Fix, as Windows does it: build SysWOW64's kbd*.dll with `BUILD_WOW6432` (64-bit pointer
+    slots; `ndk/kbd.h` already supports it, aab6b59c01f), and have `KbdBuildImage` on a 64-bit
+    kernel also accept an I386/HDR32 image whose slots are 64-bit, with the SysWOW64 directory
+    allowed beside system32. Alternatively, the wow64 thunk could re-resolve the native file.
+- **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
+  link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
 - **The system RNG is not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
   (OPEN, found 2026-12-04 by research while scoping adns; routed by control-plane).**
   advapi32-rust `SystemFunction036` (`RtlGenRandom`, `misc/sysfunc.rs`) is the inherited

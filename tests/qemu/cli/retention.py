@@ -54,6 +54,7 @@ def verify_fleet(repo: Path, *, require_quiet: bool = True) -> None:
             "path": str(wt),
             "maintenance": read(wt / "tests/qemu/cli/maintenance.py"),
             "main": read(wt / "tests/qemu/cli/__main__.py"),
+            "front": read(wt / "tools/vibeos-test/src/cli_front.rs"),
         }
         for wt in worktrees
     ]

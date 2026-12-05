@@ -678,11 +678,122 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     b.finish()
 }
+/// Answers, in this session, the `build_fact` kinds whose Python handler was only a
+/// facade over a native operation, and passes every other call to the Python host.
+/// Each one used to cost a callback round trip into Python and a second native
+/// session. Kinds a Python test fakes by monkeypatching (canon `is_canonical`,
+/// `available`, `toolchain`, `carried`, `wrap`; cachecfg; hostjobs; the build policy,
+/// whose dir tests inject) stay with the host so the fakes keep working.
+pub struct NativeFacts<'a> {
+    pub inner: &'a mut dyn Host,
+    pub repo: &'a Path,
+    pub build: PathBuf,
+    pub arch: String,
+    pub env: Value,
+}
+impl NativeFacts<'_> {
+    fn answer(&self, kind: &str, a: &Value) -> Option<Result<Value>> {
+        let canon = |op: &str, extra: Value| {
+            let mut kw = json!({"env": self.env});
+            for (k, v) in extra.as_object().into_iter().flatten() {
+                kw[k] = v.clone();
+            }
+            crate::cli_canon::dispatch(self.repo, &json!({"op": op, "kwargs": kw}))
+        };
+        let provenance = |op: &str, kw: Value| {
+            let mut kw = kw;
+            kw["env"] = self.env.clone();
+            let store = self.env["VIBEOS_ARTIFACT_STORE_ROOT"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or_else(|| {
+                    std::env::var_os("HOME").map(|h| {
+                        Path::new(&h).join("vibeos-artifact-store").to_string_lossy().into_owned()
+                    })
+                });
+            kw["store_root"] = json!(store);
+            crate::provenance::dispatch(self.repo, &json!({"op": op, "kwargs": kw}))
+        };
+        Some(match kind {
+            "cache_value" => crate::build_policy::dispatch(&json!({"op":"build_policy_cmake_value",
+                "kwargs":{"build":self.build,"key":a["key"]}})),
+            "source_epoch" => crate::build_policy::dispatch(&json!({"op":"build_policy_source_date_epoch",
+                "kwargs":{"repo":self.repo}})),
+            "canon_path" => canon("cli_canon_path", json!({})),
+            "configure_cmd" => canon("cli_canon_configure",
+                json!({"arch": self.arch, "argv": if a["extra"].is_null() {json!([])} else {a["extra"].clone()}})),
+            "rust_targets" => provenance("provenance_discover_rust_targets", json!({"build_dir": self.build})),
+            "rust_archives" => provenance("provenance_discover_rust_archives", json!({"build_dir": self.build})),
+            "workspace_targets" => provenance("provenance_workspace_cargo_targets",
+                json!({"repo": self.repo, "arch": self.arch})),
+            _ => return None,
+        })
+    }
+}
+impl Host for NativeFacts<'_> {
+    fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+        if op == "build_fact" {
+            if let Some(answer) = self.answer(a["kind"].as_str().unwrap_or(""), &a["arguments"]) {
+                return answer;
+            }
+        }
+        self.inner.call(op, a)
+    }
+}
+
 pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
     match r["op"].as_str().unwrap_or("") {
-        "cli_build_locked" => locked(repo, &r["kwargs"], host),
+        "cli_build_locked" => {
+            let kw = &r["kwargs"];
+            let arch = kw["arch"].as_str().unwrap_or("").to_owned();
+            let build = kw["build_dir"]
+                .as_str()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| repo.join(format!("build-{arch}")));
+            let mut facts = NativeFacts { inner: host, repo, build, arch, env: kw["host_env"].clone() };
+            locked(repo, kw, &mut facts)
+        }
         op => Err(Error::new(format!(
             "unknown build coordinator operation {op}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod native_facts_tests {
+    use super::*;
+    struct Python(Vec<String>);
+    impl Host for Python {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            self.0.push(format!("{op}:{}", a["kind"].as_str().unwrap_or("")));
+            Ok(json!("python"))
+        }
+    }
+    #[test]
+    fn facade_facts_are_answered_here_and_faked_ones_still_reach_python() {
+        let d = std::env::temp_dir().join(format!("native-facts-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("CMakeCache.txt"), "VIBEOS_X:STRING=seven\n").unwrap();
+        let mut py = Python(Vec::new());
+        let mut f = NativeFacts {
+            inner: &mut py,
+            repo: Path::new("/nonexistent-repo"),
+            build: d.clone(),
+            arch: "i386".into(),
+            env: json!({"VIBEOS_CANON_ROOT": "/tmp/canon-test"}),
+        };
+        let fact = |kind: &str, a: Value| json!({"kind": kind, "arguments": a});
+        assert_eq!(f.call("build_fact", fact("cache_value", json!({"key":"VIBEOS_X"}))).unwrap(), "seven");
+        assert!(f.call("build_fact", fact("canon_path", json!({}))).unwrap().is_string());
+        // Kinds Python tests fake by monkeypatching keep going to Python.
+        for kind in ["canonical", "available", "toolchain", "carried", "wrap", "policy", "cache_enabled"] {
+            assert_eq!(f.call("build_fact", fact(kind, json!({}))).unwrap(), "python");
+        }
+        assert_eq!(f.call("stage", json!({})).unwrap(), "python");
+        drop(f);
+        assert_eq!(py.0.len(), 8, "{:?}", py.0);
+        assert!(!py.0.iter().any(|c| c == "build_fact:cache_value" || c == "build_fact:canon_path"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
