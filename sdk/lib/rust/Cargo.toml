@@ -1427,6 +1427,7 @@ members = [
     "shlwapi_shims-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "ucx01000-rust",
 ]
 resolver = "2"
 
