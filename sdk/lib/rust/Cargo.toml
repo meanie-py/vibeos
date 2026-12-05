@@ -1427,6 +1427,7 @@ members = [
     "shlwapi_shims-rust",
     "quartz-rust",
     "usp10-rust",
+    "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
 ]

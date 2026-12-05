@@ -2021,6 +2021,20 @@ dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/
 dll/win32/version/CMakeLists.txt	1	# version.c — replaced by Rust (sdk/lib/rust/version-rust); cohab-linked
+dll/win32/wbemprox/CMakeLists.txt	1	# builtin.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/builtin.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# class.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/class.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/guid.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/main.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# process.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/process.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# qualifier.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/qualifier.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# query.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/query.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# reg.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/reg.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# security.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/security.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# service.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/service.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# services.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/services.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# sysrestore.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/sysrestore.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# table.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/table.rs)
+dll/win32/wbemprox/CMakeLists.txt	1	# wbemlocator.c # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/wbemprox/wbemlocator.rs)
 dll/win32/wdmaud.drv/CMakeLists.txt	1	# legacy.c # replaced by Rust (sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/legacy.rs)
 dll/win32/wdmaud.drv/CMakeLists.txt	1	# mixer.c # replaced by Rust (sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/mixer.rs)
 dll/win32/wdmaud.drv/CMakeLists.txt	1	# mmixer.c # replaced by Rust (sdk/lib/rust/wdmaud_drv-rust/src/wdmaud_drv/mmixer.rs)

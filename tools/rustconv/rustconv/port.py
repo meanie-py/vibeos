@@ -3027,6 +3027,39 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     return text[:at] + f"\n{kind.group(1)}BODY_CRATE {crate}" + text[at:]
 
 
+def _live_shim_sources(cml: str, target: str) -> list[str]:
+    """The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
+
+    The flip explodes the list one source per line and comments each flipped TU as
+    `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
+    list's end is the first NON-comment line that closes it, which is either a bare `)` or
+    the last source with the paren attached: wbemprox's ends
+    `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
+    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
+    generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
+    """
+    lines = cml.splitlines()
+    head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
+    if start is None:
+        return []
+    m = head.match(lines[start])
+    body = [m.group(1) if m else "", *lines[start + 1 :]]
+    out: list[str] = []
+    for ln in body:
+        code = ln.strip()
+        if code.startswith("#"):
+            continue
+        closes = code.endswith(")")
+        for item in code.rstrip(")").split():
+            item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
+            if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+                out.append(item)
+        if closes:
+            break
+    return out
+
+
 def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     """The body-less flip, cell half: link the Rust archive, compile only what the shims list
     still holds, and give a float-passing user crate SSE on i386 (calc-cargo's
@@ -3040,23 +3073,7 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
-    # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    # Line by line to the list's OWN closing `)`: each flipped TU's comment ends in a `(...rs)`
-    # of its own, and the `)` may close the last source's line (quartz: `quartz_strmif_p.c)`).
-    head = re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M)
-    body: list[str] = []
-    if head is not None:
-        for ln in cml[head.end() :].splitlines():
-            if ln.lstrip().startswith("#"):
-                continue
-            body.append(ln.split(")")[0])
-            if ")" in ln:
-                break
-    # Whole live lines only (the flip exploded the list one source per line). A GENERATED
-    # source (`${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c`) stays, under the module-relative
-    # name the compile db gives it.
-    src = re.compile(r"\s*(?:\$\{CMAKE_CURRENT_BINARY_DIR\}/)?([\w./-]+\.(?:c|cpp))\s*")
-    live = [f"{module_rel}/{m.group(1)}" for ln in body if (m := src.fullmatch(ln))]
+    live = [f"{module_rel}/{src}" for src in _live_shim_sources(cml, target)]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
@@ -5414,6 +5431,48 @@ def _con_stream_values(path: Path) -> int:
     return n
 
 
+_RAW_WIDE_LITERAL = re.compile(
+    r"&raw\s+const\s+(?P<e>::core::mem::transmute::<\s*\[u8;\s*\d+\],\s*"
+    r'\[[\w:]+;\s*\d+\],?\s*>\(\s*\*b"(?:[^"\\]|\\.)*",?\s*\))'
+)
+
+
+def _raw_wide_literal_consts(path: Path) -> int:
+    """`&raw const transmute::<[u8; N], [u16; M]>(*b"..")` -> a const block.
+
+    The rewrite is `const { &unsafe { transmute::<..>(..) } }`.
+
+    c2rust spells a wide string literal as the transmute of a byte string, and takes its
+    address with `&raw const`. That address is of a TEMPORARY (E0745): wbemprox's 53 class
+    names in its `static mut` table initializers. A reference in a const block's final value
+    is promoted to 'static, the transmute of a literal is const, and `&[u16; M]` casts to
+    `*const u16` as before. Only the literal shape is matched, so nothing non-const moves."""
+    text = path.read_text()
+    new, n = _RAW_WIDE_LITERAL.subn(lambda m: f"const {{ &unsafe {{ {m['e']} }} }}", text)
+    if n:
+        path.write_text(new)
+    return n
+
+
+_ARRAY_SIZE_OF_SEALED_PTR = re.compile(
+    r"ARRAY_SIZE!\((RUSTCONV_(?:C2R_)?WSTR_[0-9A-F]+)\.as_ptr\(\)\)"
+)
+
+
+def _array_size_of_sealed_literal(path: Path) -> int:
+    """`ARRAY_SIZE!(RUSTCONV_WSTR_X.as_ptr())` -> `ARRAY_SIZE!(RUSTCONV_WSTR_X)`.
+
+    C's `ARRAY_SIZE(L"__CLASS")` counts the literal's elements, NUL included. The sealed
+    literal is a `[u16; N]` static and every other use of it is a pointer, so the `.as_ptr()`
+    the integrator adds landed inside the macro too, which has no `.len()` on a raw pointer
+    (wbemprox's build_signature_table_name, E0599 x5). The array itself is the C's operand."""
+    text = path.read_text()
+    new, n = _ARRAY_SIZE_OF_SEALED_PTR.subn(r"ARRAY_SIZE!(\1)", text)
+    if n:
+        path.write_text(new)
+    return n
+
+
 def _c2rust_prelude_fields(path: Path) -> int:
     """`.Option_0` -> `.Option`: c2rust renames a C member that collides with a Rust prelude
     name, bindgen keeps it. regedit's IO_RESOURCE_DESCRIPTOR reads came back as
@@ -5906,6 +5965,14 @@ def stage_integrate(stem: str) -> None:
         if cs:
             changed += 1
             print(f"integrate: {path.stem}: {cs} conutils stream address-of(s) -> the stream")
+        az = _array_size_of_sealed_literal(path)
+        if az:
+            changed += 1
+            print(f"integrate: {path.stem}: {az} ARRAY_SIZE of a sealed wide literal's pointer")
+        wl = _raw_wide_literal_consts(path)
+        if wl:
+            changed += 1
+            print(f"integrate: {path.stem}: {wl} c2rust wide literal address(es) -> const block")
         pf = _c2rust_prelude_fields(path)
         if pf:
             changed += 1

@@ -2247,3 +2247,55 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
     assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
+
+
+def test_a_self_referencing_list_variable_expands_without_recursing_forever():
+    # msi: set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_) stores its own reference in a list.
+    from rustconv.profile_derive import _expand
+
+    out = _expand("${IDL_FLAGS}", {"IDL_FLAGS": ["${IDL_FLAGS}", "--prefix-server=s_"]})
+    assert "--prefix-server=s_" in out
+
+
+def test_a_merged_define_lands_just_before_what_it_configures_not_ahead_of_other_tus():
+    # rpcrt4: rpc_transport.c then unix_func.c. _INC_WINDOWS (a faked windows.h guard) must
+    # not precede ws2tcpip.h, whose winsock2.h then skips windows.h.
+    from rustconv.profile_derive import merge_prologue
+
+    merged: list[str] = []
+    merge_prologue(
+        merged,
+        [
+            '#include "ntstatus.h"',
+            "#define WIN32_NO_STATUS",
+            '#include "ws2tcpip.h"',
+            '#include "windef.h"',
+        ],
+    )
+    merge_prologue(
+        merged,
+        [
+            "#define WIN32_NO_STATUS",
+            "#define _INC_WINDOWS",
+            "#include <windef.h>",
+            "#include <winsock2.h>",
+        ],
+    )
+    assert merged.index("#define _INC_WINDOWS") > merged.index('#include "ws2tcpip.h"')
+    assert merged.index("#define _INC_WINDOWS") < merged.index('#include "windef.h"')
+
+
+def test_wrapper_lines_survive_bash_ansi_c_quoting():
+    # wbemprox's builtin.c: an apostrophe in a comment ended WRAPPER_INC=$'...' early.
+    import subprocess
+
+    from rustconv.profile_derive import ansi_c_quoted_lines
+
+    lines = ['#include "devpkey.h" /* Wine\'s setupapi.h pulls it in */', "#define X a\\b"]
+    out = subprocess.run(
+        ["bash", "-c", f"W=$'{ansi_c_quoted_lines(lines)}'; printf '%s' \"$W\""],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out.split("\n") == lines

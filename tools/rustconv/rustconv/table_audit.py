@@ -190,10 +190,21 @@ def _strip_comments(s: str) -> str:
     """
 
     def _blank(m: re.Match[str]) -> str:
-        return re.sub(r"[^\n]", " ", m.group(0))  # keep the newlines, drop the text
+        text = m.group(0)
+        if not text.startswith("/"):
+            return text  # a string or char literal: its "//" or "/*" is data
+        return re.sub(r"[^\n]", " ", text)  # keep the newlines, drop the text
 
-    s = re.sub(r"/\*.*?\*/", _blank, s, flags=re.S)
-    return re.sub(r"//[^\n]*", _blank, s)
+    # Literals are matched FIRST so a comment opener inside one is skipped: wbemprox's
+    # builtin.c has { L"http://winehq.org", ... }, and blanking from that "//" ate the
+    # row's closing brace, so parse_c_tables raised "unbalanced initializer" and the
+    # whole TU's translate run died after paying for its bodies.
+    return _COMMENT_OR_LITERAL_RE.sub(_blank, s)
+
+
+_COMMENT_OR_LITERAL_RE = re.compile(
+    r'"(?:\\.|[^"\\\n])*"' r"|'(?:\\.|[^'\\\n])*'" r"|/\*.*?\*/|//[^\n]*", re.S
+)
 
 
 def _split_elements(body: str) -> list[str]:
