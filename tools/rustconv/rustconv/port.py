@@ -5310,7 +5310,9 @@ _RAW_WIDE_LITERAL = re.compile(
 
 
 def _raw_wide_literal_consts(path: Path) -> int:
-    """`&raw const transmute::<[u8; N], [u16; M]>(*b"..")` -> `const { &unsafe { transmute::<..>(..) } }`.
+    """`&raw const transmute::<[u8; N], [u16; M]>(*b"..")` -> a const block.
+
+    The rewrite is `const { &unsafe { transmute::<..>(..) } }`.
 
     c2rust spells a wide string literal as the transmute of a byte string, and takes its
     address with `&raw const`. That address is of a TEMPORARY (E0745): wbemprox's 53 class
@@ -5324,7 +5326,9 @@ def _raw_wide_literal_consts(path: Path) -> int:
     return n
 
 
-_ARRAY_SIZE_OF_SEALED_PTR = re.compile(r"ARRAY_SIZE!\((RUSTCONV_(?:C2R_)?WSTR_[0-9A-F]+)\.as_ptr\(\)\)")
+_ARRAY_SIZE_OF_SEALED_PTR = re.compile(
+    r"ARRAY_SIZE!\((RUSTCONV_(?:C2R_)?WSTR_[0-9A-F]+)\.as_ptr\(\)\)"
+)
 
 
 def _array_size_of_sealed_literal(path: Path) -> int:
