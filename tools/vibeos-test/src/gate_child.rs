@@ -29,6 +29,18 @@ pub fn last_words(text: &str, limit: usize) -> String {
         .map(|s| s.chars().take(limit).collect())
         .unwrap_or_else(|| "(no output at all)".into())
 }
+/// The `door` of the run whose rendered summary is `stdout` (its `full log:  <dir>/full.log`
+/// line names the run dir), for a child that writes outside the gate's root.
+fn run_door(stdout: &str) -> Value {
+    stdout
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix("full log:"))
+        .and_then(|p| Path::new(p.trim()).parent().map(|d| d.join("summary.json")))
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .map_or(Value::Null, |v| v["door"].clone())
+}
 pub fn summary(root: &Path) -> Value {
     let mut hits = fs::read_dir(root)
         .into_iter()
@@ -193,7 +205,7 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         );
     }
     Ok(
-        json!({"arch":arch,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":said}),
+        json!({"arch":arch,"verdict":verdict,"classification":class,"ok":matches!(verdict,"OK"|"WARN"),"retryable":gate_run::retryable(class,&summary),"hang_kind":summary["hang_kind"],"wedge_confirmed":summary["wedge_confirmed"]==true,"census_stuck":summary.get("census_stuck").cloned().unwrap_or(json!(0)),"exit":rc,"seconds":seconds,"run_dir":summary.get("_dir").cloned().unwrap_or(json!(root)),"flake_rate":summary["flake_rate"],"screenshot":summary["screenshot"],"salient":said,"door":summary["door"]}),
     )
 }
 /// Where the gate masters the arm64 FEX media, repo-relative. Plain `qemu/{boot,ramdisk}.img`
@@ -520,7 +532,7 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let start = Instant::now();
     let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":format!("build:{arch}{}",if restage{":restage"}else{""}),"env":env}))?;
     Ok(
-        json!({"arch":arch,"ok":cp["returncode"]==0,"exit":cp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&cp,"stdout",""))}),
+        json!({"arch":arch,"ok":cp["returncode"]==0,"exit":cp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&cp,"stdout","")),"door":run_door(s(&cp,"stdout",""))}),
     )
 }
 pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -593,7 +605,7 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )
     }
     Ok(
-        json!({"arch":arch,"ok":cp["returncode"]==0&&inventory&&cls!="SCANNER_ERROR","seconds":start.elapsed().as_secs_f64(),"salient":sal,"exit":cp["returncode"],"classification":cls}),
+        json!({"arch":arch,"ok":cp["returncode"]==0&&inventory&&cls!="SCANNER_ERROR","seconds":start.elapsed().as_secs_f64(),"salient":sal,"exit":cp["returncode"],"classification":cls,"door":summary(&root)["door"]}),
     )
 }
 pub fn cohab(_repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -869,5 +881,18 @@ mod fex_ladder_tests {
             FEX_MEDIA_DIR
         );
         assert_eq!(r["arch"], "arm64-fex");
+    }
+}
+
+#[cfg(test)]
+mod run_door_tests {
+    use super::*;
+    #[test]
+    fn a_build_lane_reads_the_door_from_the_run_its_stdout_names() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("summary.json"), r#"{"door":"native"}"#).unwrap();
+        let out = format!("build i386 OK\nfull log:  {}\nexit 0\n", dir.path().join("full.log").display());
+        assert_eq!(run_door(&out), json!("native"));
+        assert_eq!(run_door("no run dir here\n"), Value::Null);
     }
 }

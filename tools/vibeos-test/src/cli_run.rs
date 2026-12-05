@@ -153,7 +153,7 @@ impl Run {
     pub fn state(&self) -> Value {
         json!({"command": self.command, "arch": self.arch, "verdict": self.verdict,
                "classification": self.classification, "stages": self.stages,
-               "extra": self.extra})
+               "extra": self.extra, "door": "native"})
     }
 
     /// Write summary.json, append the outcome ledger (best effort, as in Python: telemetry
