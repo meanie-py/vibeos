@@ -1,0 +1,693 @@
+//! `vibeos-cli prune` and `vibeos-cli retention` in the native front door
+//! (`tests/qemu/cli/prune.py`, `retention.py`, `trim.py`'s adapter).
+//!
+//! Every decision was already native (prune.rs: liveness, the protection gates, sizes, the
+//! budget; trim.rs: the planner and the deleter; run_retention.rs: the run window;
+//! retention.rs: owner, kill switch, policy, units, fleet compatibility). What moves here is
+//! the maintenance lock, the printout, and the delete loop, which rechecks the kill switch
+//! and live QEMUs/builds before EVERY directory.
+//!
+//! The interlock protocol is still declared by tests/qemu/cli/maintenance.py, the reference
+//! scheduled retention compares every lane against; that file stays.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use vibeos_build::{build_policy::Environment, Error, Result};
+
+use crate::cli_front::{flock_nb, hostlock_dir, py_json_indent, worktree_lock};
+
+const UNIT: &str = "vibeos-retention";
+
+fn err(m: impl Into<String>) -> Error {
+    Error::new(m.into())
+}
+
+/// A refusal the command prints as `<PREFIX>_REFUSED: msg` and exits 2 on
+/// (`maintenance.MaintenanceError` / `ValueError` / `OSError` in the Python).
+fn refused(m: impl Into<String>) -> Error {
+    err(m).with_kind("Refused")
+}
+
+fn op(repo: &Path, name: &str, kwargs: Value) -> Result<Value> {
+    vibeos_build::ops::api(repo, &json!({"op": name, "kwargs": kwargs}))
+}
+
+/// `prune._call`: a native "maintenance" error is a refusal.
+fn prune_op(repo: &Path, name: &str, kwargs: Value) -> Result<Value> {
+    op(repo, &format!("prune_{name}"), kwargs).map_err(|e| {
+        if e.kind.as_deref() == Some("maintenance") { refused(e.message) } else { e }
+    })
+}
+
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// `prune._fmt`.
+fn fmt_size(n: u64) -> String {
+    let g = n as f64 / 1024f64.powi(3);
+    if g >= 0.1 { format!("{g:6.1} G") } else { format!("{:6.0} M", n as f64 / 1024f64.powi(2)) }
+}
+
+/// Python's `format(x, "g")`.
+fn py_g(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return if x.is_nan() { "nan".into() } else if x.is_infinite() { if x > 0.0 { "inf".into() } else { "-inf".into() } } else { "0".into() };
+    }
+    let sci = format!("{x:.5e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let strip = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s };
+    if (-4..6).contains(&exp) {
+        strip(format!("{x:.*}", (5 - exp).max(0) as usize))
+    } else {
+        format!("{}e{}{:02}", strip(mantissa.to_owned()), if exp < 0 { '-' } else { '+' }, exp.abs())
+    }
+}
+
+/// `str(OSError)` for an error about `path`.
+fn py_oserror(e: &std::io::Error, path: &Path) -> String {
+    match e.raw_os_error() {
+        Some(code) => {
+            // SAFETY: strerror returns a static NUL-terminated string.
+            let msg = unsafe { std::ffi::CStr::from_ptr(libc::strerror(code)) }.to_string_lossy().into_owned();
+            format!("[Errno {code}] {msg}: '{}'", path.display())
+        }
+        None => e.to_string(),
+    }
+}
+
+fn read(path: &Path) -> Option<String> {
+    std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+fn resolve(p: &Path) -> PathBuf {
+    vibeos_build::prune::resolve(p)
+}
+
+fn name(p: &Path) -> String {
+    p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())
+}
+
+fn paths(v: &Value) -> Vec<PathBuf> {
+    v.as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect()
+}
+
+struct Fleet<'a> {
+    repo: &'a Path,
+    env: &'a Environment,
+    hostlock: PathBuf,
+}
+
+impl Fleet<'_> {
+    fn git_worktrees(&self) -> Result<Vec<PathBuf>> {
+        Ok(paths(&prune_op(self.repo, "git_worktrees", json!({"repo": self.repo}))?))
+    }
+
+    fn live_qemu(&self, worktrees: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        Ok(paths(&prune_op(self.repo, "live_qemu", json!({"worktrees": worktrees}))?))
+    }
+
+    fn active_builds(&self, worktrees: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let canonical = op(self.repo, "cli_canon_path", json!({"env": self.env}))?;
+        Ok(paths(&prune_op(self.repo, "active_builds", json!({"worktrees": worktrees, "canonical": canonical}))?))
+    }
+
+    fn kill_switch(&self) -> bool {
+        self.hostlock.join("maintenance-disabled").exists()
+    }
+
+    /// `maintenance.check_owner`.
+    fn check_owner(&self) -> Result<()> {
+        let refusal = op(self.repo, "retention_owner_refusal", json!({"dir": self.hostlock, "repo": resolve(self.repo)}))?;
+        match refusal.as_str() {
+            Some(r) if !r.is_empty() => Err(refused(r)),
+            _ => Ok(()),
+        }
+    }
+
+    /// `maintenance.activity(repo, exclusive=..., targets=...)` for cleanup.
+    fn cleanup_lock(&self, exclusive: bool, targets: &[PathBuf]) -> Result<Vec<std::fs::File>> {
+        std::fs::create_dir_all(&self.hostlock)?;
+        let busy = |e: Error| if e.kind.as_deref() == Some("Busy") || e.message.contains("in progress") { refused(e.message) } else { e };
+        let mut held = vec![flock_nb(&self.hostlock.join("maintenance.lock"),
+            if exclusive { libc::LOCK_EX } else { libc::LOCK_SH },
+            "fleet activity/cleanup in progress; retry after it completes").map_err(busy)?];
+        for wt in targets {
+            held.push(flock_nb(&worktree_lock(&self.hostlock, wt), libc::LOCK_EX,
+                &format!("activity in progress in {}; retry after it completes", name(wt))).map_err(busy)?);
+        }
+        if exclusive || !targets.is_empty() {
+            self.check_owner()?;
+        }
+        Ok(held)
+    }
+
+    /// `prune._select`.
+    fn select(worktrees: Vec<PathBuf>, only: &[String]) -> Result<Vec<PathBuf>> {
+        if only.is_empty() {
+            return Ok(worktrees);
+        }
+        let names: std::collections::BTreeMap<String, PathBuf> = worktrees.iter().map(|w| (name(w), w.clone())).collect();
+        let mut unknown: Vec<&String> = only.iter().filter(|n| !names.contains_key(*n)).collect();
+        unknown.sort();
+        unknown.dedup();
+        if !unknown.is_empty() {
+            let have: Vec<&String> = names.keys().collect();
+            return Err(refused(format!("--only names no worktree: {} (have: {})",
+                unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
+                have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+        }
+        Ok(only.iter().map(|n| names[n].clone()).collect())
+    }
+
+    /// `retention.verify_fleet`: every lane's CLI honours the interlock; optionally a quiet
+    /// fleet; and the controls live outside every worktree.
+    fn verify_fleet(&self, require_quiet: bool) -> Result<()> {
+        let worktrees = self.git_worktrees()?;
+        if worktrees.is_empty() {
+            return Err(refused("cannot enumerate fleet for maintenance cutover"));
+        }
+        let ref_path = self.repo.join("tests/qemu/cli/maintenance.py");
+        let reference = std::fs::read(&ref_path).map_err(|e| refused(py_oserror(&e, &ref_path)))?;
+        let lanes: Vec<Value> = worktrees.iter().map(|wt| json!({
+            "path": wt,
+            "maintenance": read(&wt.join("tests/qemu/cli/maintenance.py")),
+            "main": read(&wt.join("tests/qemu/cli/__main__.py")),
+            "front": read(&wt.join("tools/vibeos-test/src/cli_front.rs")),
+        })).collect();
+        let reference = String::from_utf8_lossy(&reference).into_owned();
+        let bad = op(self.repo, "retention_incompatible", json!({"reference": reference, "lanes": lanes}))?;
+        let bad: Vec<&str> = bad.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if !bad.is_empty() {
+            return Err(refused(format!("update maintenance admission before cutover: {}", bad.join(", "))));
+        }
+        if require_quiet && (!self.live_qemu(&worktrees)?.is_empty() || !self.active_builds(&worktrees)?.is_empty()) {
+            return Err(refused("raw/legacy build or QEMU remains active; retry cutover when idle"));
+        }
+        let control = resolve(&self.hostlock);
+        if worktrees.iter().any(|wt| control.starts_with(resolve(wt))) {
+            return Err(refused("maintenance controls must be outside every worktree"));
+        }
+        Ok(())
+    }
+}
+
+struct Opts {
+    apply: bool,
+    allow_self: bool,
+    include_integration: bool,
+    retain_gib: Option<f64>,
+    min_free_gib: Option<f64>,
+    idle_hours: f64,
+    only: Vec<String>,
+}
+
+/// `prune._prune`: plan, print, and (with apply) delete the eligible trees.
+fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
+    let all = f.git_worktrees()?;
+    if all.is_empty() {
+        println!("prune: no git worktrees found");
+        return Ok(1);
+    }
+    let worktrees = Fleet::select(all, &o.only)?;
+    if o.apply {
+        let control = resolve(&f.hostlock);
+        if worktrees.iter().any(|wt| control.starts_with(resolve(wt))) {
+            return Err(refused("host maintenance controls must be outside all worktrees"));
+        }
+    }
+    let free = match o.min_free_gib {
+        None => Value::Null,
+        Some(_) => json!(vibeos_build::diskspace::free_bytes(f.repo)?),
+    };
+    let plan = prune_op(f.repo, "plan", json!({
+        "repo": f.repo, "worktrees": worktrees, "live": f.live_qemu(&worktrees)?,
+        "active": f.active_builds(&worktrees)?, "now": now(), "allow_self": o.allow_self,
+        "include_integration": o.include_integration, "idle_hours": o.idle_hours,
+        "retain_gib": o.retain_gib, "min_free_gib": o.min_free_gib, "free_bytes": free,
+    }));
+    let plan = match plan {
+        Ok(p) => p,
+        Err(e) if e.kind.as_deref() == Some("budget") => {
+            println!("PRUNE_REFUSED: {}", e.message);
+            return Ok(2);
+        }
+        Err(e) => return Err(e),
+    };
+    struct Cand { worktree: PathBuf, dirs: Vec<(PathBuf, u64)>, eligible: bool, skip: String }
+    let candidates: Vec<Cand> = plan["candidates"].as_array().into_iter().flatten().map(|c| Cand {
+        worktree: PathBuf::from(c["worktree"].as_str().unwrap_or("")),
+        dirs: c["dirs"].as_array().into_iter().flatten()
+            .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect(),
+        eligible: c["eligible"] == true,
+        skip: c["skip_reason"].as_str().unwrap_or("None").to_owned(),
+    }).collect();
+    let total = |c: &Cand| c.dirs.iter().map(|(_, s)| s).sum::<u64>();
+    let reclaim: u64 = candidates.iter().filter(|c| c.eligible).map(total).sum();
+    let held: u64 = candidates.iter().filter(|c| !c.eligible).map(total).sum();
+    let header = if o.apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
+    println!("vibeos-cli prune — {header}\n");
+    for c in &candidates {
+        let (mark, note) = if c.eligible { ("PRUNE ", String::new()) } else { ("keep  ", format!("  ({})", c.skip)) };
+        println!("  {mark} {}  {}{note}", fmt_size(total(c)), name(&c.worktree));
+    }
+    println!();
+    println!("  reclaimable: {}   held (in use/recent): {}", fmt_size(reclaim), fmt_size(held));
+    if let Some(budget) = plan["budget"].as_f64() {
+        if held as f64 > budget * 1024f64.powi(3) {
+            println!("  budget cannot be met: protected outputs exceed it; protection takes precedence");
+        }
+    }
+    if !o.apply {
+        println!("\n  → re-run with --apply to delete the PRUNE rows.");
+        return Ok(0);
+    }
+    let (mut freed, mut failures) = (0u64, 0u32);
+    for c in candidates.iter().filter(|c| c.eligible) {
+        for (d, sz) in &c.dirs {
+            f.check_owner()?; // the kill switch, rechecked for every directory
+            // Never follow an ancestor symlink outside the selected worktree.
+            let rel = d.strip_prefix(&c.worktree).map_err(|_| refused(format!("symlinked output path: {}", d.display())))?;
+            if resolve(d) != resolve(&c.worktree).join(rel) {
+                return Err(refused(format!("symlinked output path: {}", d.display())));
+            }
+            // Raw/legacy activity visible at deletion time.
+            if !f.live_qemu(&worktrees)?.is_empty() || !f.active_builds(&worktrees)?.is_empty() {
+                return Err(refused("live QEMU/build detected; nothing further removed"));
+            }
+            match std::fs::remove_dir_all(d) {
+                Ok(()) => {
+                    freed += sz;
+                    println!("  removed {}", d.display());
+                }
+                Err(e) => {
+                    failures += 1;
+                    println!("  FAILED {}: {}", d.display(), py_oserror(&e, d));
+                }
+            }
+        }
+    }
+    println!("\n  freed {}.", fmt_size(freed));
+    Ok(u8::from(failures > 0))
+}
+
+/// `prune --runs`: CLI run dirs past the retention window.
+fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
+    let root = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").cloned().unwrap_or_else(|| "/tmp/vibeos-cli".into()));
+    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
+        Ok(p) => p,
+        Err(e) => {
+            println!("PRUNE_REFUSED: {}", e.message);
+            return Ok(2);
+        }
+    };
+    let header = if apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
+    println!("vibeos-cli prune --runs — {header}  ({}, older than {}d)\n", root.display(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
+    let delete: Vec<(PathBuf, u64)> = plan["delete"].as_array().into_iter().flatten()
+        .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect();
+    for k in plan["kept"].as_array().into_iter().flatten() {
+        println!("  keep   {}  {:5} runs  ({})", fmt_size(k[2].as_u64().unwrap_or(0)), k[1].as_u64().unwrap_or(0), k[0].as_str().unwrap_or(""));
+    }
+    let mark = if apply { "PRUNE " } else { "would " };
+    println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
+    if !apply {
+        println!("\n  → re-run with --apply to delete.");
+        return Ok(0);
+    }
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (d, sz) in &delete {
+        // rechecked per run, so a kill switch stops it mid-way
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return Ok(2);
+        }
+        if d.is_symlink() || d.parent() != Some(root.as_path()) {
+            failures += 1;
+            println!("  FAILED {}: not a run dir directly under {}", d.display(), root.display());
+            continue;
+        }
+        match std::fs::remove_dir_all(d) {
+            Ok(()) => freed += sz,
+            Err(e) => {
+                failures += 1;
+                println!("  FAILED {}: {}", d.display(), py_oserror(&e, d));
+            }
+        }
+    }
+    println!("\n  freed {} ({} runs).", fmt_size(freed), delete.len() - failures);
+    Ok(u8::from(failures > 0))
+}
+
+/// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
+fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> {
+    let worktrees = Fleet::select(f.git_worktrees()?, only)?;
+    if worktrees.is_empty() {
+        println!("prune: no git worktrees found");
+        return Ok(1);
+    }
+    let idle = if idle_hours == 0.0 { 24.0 } else { idle_hours };
+    if !idle.is_finite() || idle < 1.0 {
+        println!("PRUNE_REFUSED: --trim needs --idle-hours >= 1");
+        return Ok(2);
+    }
+    let header = if apply { "TRIMMING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
+    println!("vibeos-cli prune --trim — {header}  (untouched >= {}h)\n", py_g(idle));
+    let total = |p: &Value| p["paths"].as_array().into_iter().flatten().map(|x| x[1].as_u64().unwrap_or(0)).sum::<u64>();
+    let n = |p: &Value, k: &str| p[k].as_u64().unwrap_or(0);
+    let mut plans: Vec<(PathBuf, Value)> = Vec::new();
+    for wt in &worktrees {
+        plans.push((wt.clone(), op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle}))?));
+    }
+    plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
+    for (wt, p) in &plans {
+        if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
+            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches)",
+                fmt_size(total(p)), name(wt), n(p, "superseded_units"), n(p, "adhoc_dirs"), n(p, "dead_targets"),
+                n(p, "retired_dirs"), n(p, "idle_caches"));
+        }
+    }
+    // The rustconv port staging root is shared by every lane, so it is outside any --only.
+    if only.is_empty() {
+        let root = f.env.get("RUSTCONV_PORT_STATE").map_or_else(
+            || PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join("vibeos-rust-staging/port"), PathBuf::from);
+        let staging = op(f.repo, "trim_plan_port_staging", json!({"root": root, "now": now(), "idle_hours": idle}))?;
+        if staging["paths"].as_array().is_some_and(|a| !a.is_empty()) {
+            println!("  {}  {}  ({} idle port cargo targets)", fmt_size(total(&staging)), root.display(), n(&staging, "adhoc_dirs"));
+            plans.push((root, staging));
+        }
+    }
+    println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum()));
+    if !apply {
+        println!("\n  → re-run with --apply to delete.");
+        return Ok(0);
+    }
+    if f.kill_switch() {
+        println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+        return Ok(2);
+    }
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (wt, p) in &plans {
+        let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
+            "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches")});
+        let r = op(f.repo, "trim_apply", json!({"root": wt, "plan": plan}))?;
+        for line in r["failures"].as_array().into_iter().flatten() {
+            println!("  FAILED {}", line.as_str().unwrap_or(""));
+        }
+        for profile in r["busy"].as_array().into_iter().flatten() {
+            println!("  SKIPPED {}: a cargo build holds it", profile.as_str().unwrap_or(""));
+        }
+        freed += r["freed"].as_u64().unwrap_or(0);
+        failures += r["failures"].as_array().map_or(0, Vec::len);
+    }
+    println!("  freed {}.", fmt_size(freed));
+    Ok(u8::from(failures > 0))
+}
+
+/// `--pin-owner` / `--unpin-owner`: arm or disarm --apply for this checkout.
+fn pin(f: &Fleet, unpin: bool) -> Result<u8> {
+    let pin = f.hostlock.join("maintenance-owner");
+    let me = resolve(f.repo).display().to_string();
+    let current = read(&pin).unwrap_or_default().trim().to_owned();
+    if unpin {
+        if current.is_empty() {
+            println!("prune: no owner is pinned ({})", pin.display());
+            return Ok(0);
+        }
+        if current != me {
+            println!("PRUNE_REFUSED: the pin belongs to {current}; unpin it from there");
+            return Ok(2);
+        }
+        std::fs::remove_file(&pin)?;
+        println!("prune: unpinned {me}");
+        return Ok(0);
+    }
+    if !current.is_empty() && current != me {
+        println!("PRUNE_REFUSED: {current} already owns cleanup; unpin it from there first");
+        return Ok(2);
+    }
+    // A quiet fleet is NOT required: --only prunes closed lanes while live ones work.
+    if let Err(e) = f.verify_fleet(false) {
+        println!("PRUNE_REFUSED: {}", e.message); // ValueError, native ones included
+        return Ok(2);
+    }
+    std::fs::create_dir_all(&f.hostlock)?;
+    std::fs::write(&pin, format!("{me}\n"))?;
+    println!("prune: pinned {me} as cleanup owner ({}); `--unpin-owner` releases it", pin.display());
+    if f.kill_switch() {
+        println!("  note: the maintenance-disabled kill switch is present, so --apply still refuses");
+    }
+    Ok(0)
+}
+
+/// `prune._lock_targets`: the --only worktrees when each runs a CLI holding its own
+/// worktree lock; otherwise none (lock the whole host).
+fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
+    if only.is_empty() {
+        return Ok(Vec::new());
+    }
+    let names: std::collections::BTreeMap<String, PathBuf> = f.git_worktrees()?.into_iter().map(|w| (name(&w), w)).collect();
+    let targets: Vec<PathBuf> = only.iter().filter_map(|n| names.get(n).cloned()).collect();
+    if targets.len() != only.len() {
+        return Ok(Vec::new()); // the prune names the unknown worktree
+    }
+    let mut legacy = Vec::new();
+    for wt in &targets {
+        let text = |rel: &str| read(&wt.join(rel)).unwrap_or_default();
+        let ok = op(f.repo, "retention_worktree_locks", json!({"maintenance": text("tests/qemu/cli/maintenance.py"),
+            "main": text("tests/qemu/cli/__main__.py"), "front": text("tools/vibeos-test/src/cli_front.rs")}))?;
+        if ok != true {
+            legacy.push(name(wt));
+        }
+    }
+    if !legacy.is_empty() {
+        println!("prune: {} predate per-worktree locks (merge master there to fix); locking the whole host instead, \
+                  so every running command blocks this", legacy.join(", "));
+        return Ok(Vec::new());
+    }
+    Ok(targets)
+}
+
+/// `prune._unhonoured`: a selector the requested mode cannot honour is refused, never widened.
+fn unhonoured(args: &Value) -> Option<String> {
+    let mode = ["pin_owner", "unpin_owner", "runs", "trim"].into_iter().find(|m| args[*m] == true)?;
+    let flag = format!("--{}", mode.replace('_', "-"));
+    if args["only"].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
+        return Some(format!("--only selects worktrees, and {flag} does not act on worktrees"));
+    }
+    for knob in ["retain_gib", "min_free_gib"] {
+        if !args[knob].is_null() && matches!(mode, "trim" | "runs") {
+            return Some(format!("--{} is a full-prune budget; {flag} has none", knob.replace('_', "-")));
+        }
+    }
+    None
+}
+
+/// `vibeos-cli prune`.
+pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    if let Some(r) = unhonoured(args) {
+        println!("PRUNE_REFUSED: {r}");
+        return Ok(2);
+    }
+    let only: Vec<String> = args["only"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+    let apply = args["apply"] == true;
+    let result = (|| -> Result<u8> {
+        if args["pin_owner"] == true || args["unpin_owner"] == true {
+            return pin(&f, args["unpin_owner"] == true);
+        }
+        if args["runs"] == true {
+            return runs(&f, apply, args["max_age_days"].as_f64());
+        }
+        if args["trim"] == true {
+            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only);
+        }
+        let o = Opts {
+            apply,
+            allow_self: args["self"] == true,
+            include_integration: args["include_integration"] == true,
+            retain_gib: args["retain_gib"].as_f64(),
+            min_free_gib: args["min_free_gib"].as_f64(),
+            idle_hours: args["idle_hours"].as_f64().unwrap_or(0.0),
+            only: only.clone(),
+        };
+        if !apply {
+            return full_prune(&f, &o);
+        }
+        let targets = lock_targets(&f, &only)?;
+        // A full prune needs the host lock exclusive; `--only` lanes that hold their own
+        // worktree locks need only those. --wait-minutes polls for the quiet moment.
+        let wait = args["wait_minutes"].as_f64().unwrap_or(0.0);
+        let deadline = Instant::now() + Duration::from_secs_f64((60.0 * wait).max(0.0));
+        loop {
+            match f.cleanup_lock(targets.is_empty(), &targets) {
+                Ok(_held) => return full_prune(&f, &o),
+                Err(e) if e.message.contains("in progress") && Instant::now() < deadline => {}
+                Err(e) => return Err(e),
+            }
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    })();
+    match result {
+        Err(e) if e.kind.as_deref() == Some("Refused") => {
+            println!("PRUNE_REFUSED: {}", e.message);
+            Ok(2)
+        }
+        other => other,
+    }
+}
+
+/// `subprocess.run(argv, check=True)`.
+fn systemctl(args: &[&str]) -> Result<()> {
+    let mut argv = vec!["systemctl"];
+    argv.extend(args);
+    let status = std::process::Command::new(argv[0]).args(&argv[1..]).status()
+        .map_err(|e| refused(py_oserror(&e, Path::new(argv[0]))))?;
+    if !status.success() {
+        let list = format!("[{}]", argv.iter().map(|a| format!("'{a}'")).collect::<Vec<_>>().join(", "));
+        let how = match status.code() {
+            Some(c) => format!("returned non-zero exit status {c}."),
+            None => {
+                use std::os::unix::process::ExitStatusExt;
+                format!("died with <Signals.{}: {}>.", "SIG", status.signal().unwrap_or(0))
+            }
+        };
+        return Err(refused(format!("Command '{list}' {how}")));
+    }
+    Ok(())
+}
+
+fn read_policy(f: &Fleet) -> Result<Value> {
+    let path = f.hostlock.join("retention.json");
+    let text = std::fs::read(&path).map_err(|e| refused(py_oserror(&e, &path)))?;
+    op(f.repo, "retention_read_policy", json!({"text": String::from_utf8_lossy(&text), "owner": resolve(f.repo)}))
+        .map_err(|e| refused(e.message)) // NativeError is a ValueError: every one is a refusal
+}
+
+fn enable(f: &Fleet, args: &Value) -> Result<()> {
+    let root = &f.hostlock;
+    std::fs::create_dir_all(root)?;
+    let _lock = flock_nb(&root.join("maintenance.lock"), libc::LOCK_EX,
+        "fleet activity in progress; retry activation after it completes").map_err(|e| refused(e.message))?;
+    let policy = root.join("retention.json");
+    let configured = policy.exists();
+    if configured {
+        read_policy(f)?; // only the current owner can reconfigure/re-enable
+    }
+    if root.join("maintenance-disabled").exists() && !configured {
+        return Err(refused("maintenance-disabled kill switch is present"));
+    }
+    f.verify_fleet(true)?;
+    let me = resolve(f.repo).display().to_string();
+    let owner = root.join("maintenance-owner");
+    if owner.exists() && read(&owner).unwrap_or_default().trim() != me {
+        return Err(refused("another checkout owns maintenance; refusing to replace it"));
+    }
+    let value = crate::cli_winref::ordered_json(&[
+        ("version", json!(1)), ("owner", json!(me)), ("retain_gib", args["retain_gib"].clone()),
+        ("min_free_gib", args["min_free_gib"].clone()), ("idle_hours", args["idle_hours"].clone()),
+    ]);
+    let units = op(f.repo, "retention_units", json!({"repo": me}))?;
+    let units: Vec<String> = units.as_array().into_iter().flatten().filter_map(|u| u.as_str().map(str::to_owned)).collect();
+    let unit_root = PathBuf::from(f.env.get("HOME").cloned().unwrap_or_default()).join(".config/systemd/user");
+    std::fs::create_dir_all(&unit_root)?;
+    let unit_paths = [unit_root.join(format!("{UNIT}.service")), unit_root.join(format!("{UNIT}.timer"))];
+    for (path, expected) in unit_paths.iter().zip(&units) {
+        if path.exists() && (!configured || read(path).as_deref() != Some(expected.as_str())) {
+            return Err(refused(format!("retention unit is not owned by this configuration: {}", path.display())));
+        }
+    }
+    let mut controls = vec![policy.clone(), owner.clone(), root.join("maintenance-disabled")];
+    controls.extend(unit_paths.iter().cloned());
+    let previous: Vec<(PathBuf, Option<Vec<u8>>)> = controls.iter().map(|p| (p.clone(), std::fs::read(p).ok())).collect();
+    let attempt = (|| -> Result<()> {
+        std::fs::write(&policy, format!("{value}\n"))?;
+        read_policy(f)?;
+        std::fs::write(&owner, format!("{me}\n"))?;
+        let _ = std::fs::remove_file(root.join("maintenance-disabled"));
+        for (path, text) in unit_paths.iter().zip(&units) {
+            std::fs::write(path, text)?;
+        }
+        systemctl(&["--user", "daemon-reload"])?;
+        systemctl(&["--user", "enable", "--now", &format!("{UNIT}.timer")])
+    })();
+    if attempt.is_err() {
+        // The service also requires this policy, so restoring it prevents any new deletion
+        // even if systemd partially enabled the timer.
+        for (path, content) in previous {
+            let _ = match content {
+                None => std::fs::remove_file(&path),
+                Some(c) => std::fs::write(&path, c),
+            };
+        }
+    }
+    attempt?;
+    println!("Retention enabled from {}; policy: {}", f.repo.display(), policy.display());
+    Ok(())
+}
+
+/// `vibeos-cli retention`.
+pub fn retention(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let f = Fleet { repo, env, hostlock: hostlock_dir(env) };
+    let result = (|| -> Result<u8> {
+        if args["enable"] == true {
+            enable(&f, args)?;
+            return Ok(0);
+        }
+        if args["disable"] == true {
+            read_policy(&f)?; // refuse a different lane's maintenance configuration
+            // Global switch first: an already-running prune checks it between dirs.
+            std::fs::create_dir_all(&f.hostlock)?;
+            std::fs::OpenOptions::new().create(true).append(true).open(f.hostlock.join("maintenance-disabled"))?;
+            systemctl(&["--user", "disable", "--now", &format!("{UNIT}.timer")])?;
+            println!("Retention disabled; maintenance-disabled also stops manual prune.");
+            return Ok(0);
+        }
+        let policy = read_policy(&f)?;
+        if args["run"] != true {
+            println!("{}", py_json_indent(&policy));
+            return Ok(0);
+        }
+        let _held = f.cleanup_lock(true, &[])?;
+        f.verify_fleet(true)?; // a newly created legacy lane must stop scheduled deletion
+        full_prune(&f, &Opts {
+            apply: true,
+            allow_self: true,
+            include_integration: true,
+            retain_gib: policy["retain_gib"].as_f64(),
+            min_free_gib: policy["min_free_gib"].as_f64(),
+            idle_hours: policy["idle_hours"].as_f64().unwrap_or(0.0),
+            only: Vec::new(),
+        })
+    })();
+    match result {
+        // OSError, ValueError (NativeError is one), SubprocessError, MaintenanceError: all.
+        Err(e) => {
+            println!("RETENTION_REFUSED: {}", e.message);
+            Ok(2)
+        }
+        Ok(rc) => Ok(rc),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn python_number_formats() {
+        for (x, s) in [(14.0, "14"), (0.5, "0.5"), (24.0, "24"), (1e-5, "1e-05"), (1234567.0, "1.23457e+06"), (2.25, "2.25")] {
+            assert_eq!(py_g(x), s);
+        }
+        assert_eq!(fmt_size(0), "     0 M");
+        assert_eq!(fmt_size(3 * 1024 * 1024 * 1024), "   3.0 G");
+    }
+    #[test]
+    fn a_mode_refuses_a_selector_it_cannot_honour() {
+        assert_eq!(unhonoured(&json!({"trim": true, "only": ["a"]})), None);
+        assert!(unhonoured(&json!({"runs": true, "only": ["a"]})).unwrap().contains("--runs does not act"));
+        assert!(unhonoured(&json!({"trim": true, "retain_gib": 5.0})).unwrap().starts_with("--retain-gib"));
+        assert_eq!(unhonoured(&json!({"retain_gib": 5.0})), None);
+    }
+}

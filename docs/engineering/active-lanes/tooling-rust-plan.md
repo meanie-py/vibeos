@@ -558,6 +558,17 @@ reserved `vibeos-cli: exit=N` last line.
     and `stop` IDENTICAL, manifest bytes included. Python dies with a traceback on an
     unknown run or a bash-toolkit manifest; the native door prints that message and exits
     with the same code. Owed: `start`, `run-until`, `inspect` and `probe` on a live VM.
+  - `prune` + `retention` (`cli_prune.rs`): only the glue moved (lock, printout, delete loop).
+    Every decision was already native in prune.rs, trim.rs, run_retention.rs and retention.rs.
+    `retention` skips the command's shared activity lease, as `__main__` exempts it, because
+    `--run` takes the host lock exclusive. maintenance.py stays: it is the protocol reference
+    scheduled retention compares every lane against. Parity ran against scratch
+    VIBEOS_HOSTLOCK_DIR / VIBEOS_ARTIFACT_ROOT / HOME. 18 cases IDENTICAL in stdout, exit
+    code and resulting file tree: every refusal, `--runs` dry and `--apply` (2 runs
+    deleted, same survivors), `--pin-owner`, `--unpin-owner`, `--apply` with no owner,
+    `retention` show and no-policy, `--disable` (failing systemctl), `--enable` (busy
+    fleet) and `--run` (no owner). A full prune or trim `--apply` was never run against the
+    real fleet.
   - Left on Python, with why:
     - `land --direct`: the integrator's push path, its call.
     - `prune` / `retention`: a delete tool under the maintenance interlock. Its `--trim`

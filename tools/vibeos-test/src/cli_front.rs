@@ -1408,7 +1408,7 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 }
 
 /// Take one flock without waiting; `busy` is the refusal when someone else holds it.
-fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
+pub(crate) fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
     use std::os::unix::io::AsRawFd;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -1425,7 +1425,7 @@ fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
 }
 
 /// This worktree's activity lock, named for the tree and keyed by its resolved path.
-fn worktree_lock(hostlock: &Path, repo: &Path) -> PathBuf {
+pub(crate) fn worktree_lock(hostlock: &Path, repo: &Path) -> PathBuf {
     use sha2::Digest;
     let resolved = repo.canonicalize().unwrap_or_else(|_| repo.to_owned());
     let key = format!(
@@ -1928,7 +1928,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
     }
     let args = &parsed["arguments"];
     let cmd = args["cmd"].as_str().unwrap_or("");
-    let _activity = if UNLOCKED.contains(&cmd) {
+    // `retention` takes the host lock EXCLUSIVE itself (`--run`), as `__main__` exempts it.
+    let _activity = if UNLOCKED.contains(&cmd) || cmd == "retention" {
         Vec::new()
     } else {
         match activity(&hostlock_dir(&env), repo) {
@@ -1987,6 +1988,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "winref" => crate::cli_winref::winref(repo, &env, args),
         "checkpoint" => crate::cli_checkpoint::checkpoint(repo, &env, args),
         "gdb" => crate::cli_gdb::gdb(repo, &env, args),
+        "prune" => crate::cli_prune::prune(repo, &env, args),
+        "retention" => crate::cli_prune::retention(repo, &env, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
