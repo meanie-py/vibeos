@@ -59,6 +59,7 @@ pub mod cli_build_door;
 pub mod cli_check;
 pub mod cli_difftest;
 pub mod cli_misc;
+pub mod cli_winref;
 pub mod cli_stress;
 pub mod cli_controller;
 pub mod cli_front;
