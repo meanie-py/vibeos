@@ -297,3 +297,14 @@ macro_rules! NT_ASSERT {
     ($e:expr $(,)?) => { $crate::ASSERT!($e) };
     ($e:expr, $msg:expr $(,)?) => { $crate::ASSERT!($e, $msg) };
 }
+
+/// C `NT_ASSERTMSG(Msg, Exp)` -- note the C's argument order, message FIRST. A translation
+/// passes the message either as the C literal itself or as a NUL-terminated pointer
+/// (`b"..\0".as_ptr() as *const i8`); both reach `nt_assertmsg!` as a C string.
+#[macro_export]
+macro_rules! NT_ASSERTMSG {
+    ($msg:literal, $e:expr $(,)?) => {
+        $crate::nt_assertmsg!(concat!($msg, "\0").as_ptr() as *const i8, $e)
+    };
+    ($msg:expr, $e:expr $(,)?) => { $crate::nt_assertmsg!($msg, $e) };
+}

@@ -439,7 +439,11 @@ def _gate_unextracted(scan, allow_partial: bool, target=None):
     surface + stop, let the caller opt into the partial explicitly."""
     if not scan.unextracted:
         return
-    is_cpp = scan.path.suffix.lower() in (".cpp", ".cxx", ".cc")
+    # The scanner's own C++ suffix list: cppapp's synthetic units are `.hpp`, and reading them
+    # as `.c` dropped ucx01000's UcxXrbFromUrb with a warning and translated the other 3.
+    from .scanner import _CPP_SUFFIXES
+
+    is_cpp = scan.path.suffix.lower() in _CPP_SUFFIXES
     n = len(scan.unextracted)
     total = len(scan.functions) + n
     print(

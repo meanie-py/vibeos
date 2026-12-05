@@ -1725,7 +1725,7 @@ pub type PFN_WDFDRIVERISVERSIONAVAILABLE = ::core::option::Option<
     ) -> BOOLEAN,
 >;
 pub type EVT_WDF_DEVICE_PROCESS_QUERY_INTERFACE_REQUEST = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         Device: WDFDEVICE,
         InterfaceType: LPGUID,
         ExposedInterface: PINTERFACE,
@@ -1914,7 +1914,7 @@ pub type EVT_WDF_CHILD_LIST_SCAN_FOR_CHILDREN =
     ::core::option::Option<unsafe extern "system" fn(ChildList: WDFCHILDLIST)>;
 pub type PFN_WDF_CHILD_LIST_SCAN_FOR_CHILDREN = EVT_WDF_CHILD_LIST_SCAN_FOR_CHILDREN;
 pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COPY = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         ChildList: WDFCHILDLIST,
         SourceIdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
         DestinationIdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
@@ -1923,7 +1923,7 @@ pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COPY = ::core::option::Op
 pub type PFN_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COPY =
     EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COPY;
 pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_DUPLICATE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         ChildList: WDFCHILDLIST,
         SourceIdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
         DestinationIdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
@@ -1932,7 +1932,7 @@ pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_DUPLICATE = ::core::optio
 pub type PFN_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_DUPLICATE =
     EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_DUPLICATE;
 pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COMPARE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         ChildList: WDFCHILDLIST,
         FirstIdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
         SecondIdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
@@ -1941,7 +1941,7 @@ pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COMPARE = ::core::option:
 pub type PFN_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COMPARE =
     EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_COMPARE;
 pub type EVT_WDF_CHILD_LIST_IDENTIFICATION_DESCRIPTION_CLEANUP = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         ChildList: WDFCHILDLIST,
         IdentificationDescription: PWDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER,
     ),
@@ -1957,7 +1957,7 @@ pub type EVT_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_COPY = ::core::option::Option<
 >;
 pub type PFN_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_COPY = EVT_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_COPY;
 pub type EVT_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_DUPLICATE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         ChildList: WDFCHILDLIST,
         SourceAddressDescription: PWDF_CHILD_ADDRESS_DESCRIPTION_HEADER,
         DestinationAddressDescription: PWDF_CHILD_ADDRESS_DESCRIPTION_HEADER,
@@ -1966,7 +1966,7 @@ pub type EVT_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_DUPLICATE = ::core::option::Opti
 pub type PFN_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_DUPLICATE =
     EVT_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_DUPLICATE;
 pub type EVT_WDF_CHILD_LIST_ADDRESS_DESCRIPTION_CLEANUP = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         ChildList: WDFCHILDLIST,
         AddressDescription: PWDF_CHILD_ADDRESS_DESCRIPTION_HEADER,
     ),
@@ -2896,17 +2896,17 @@ pub type WDF_DEVICE_POWER_POLICY_NOTIFICATION_DATA = _WDF_DEVICE_POWER_POLICY_NO
 pub type PCWDF_DEVICE_POWER_POLICY_NOTIFICATION_DATA =
     *const WDF_DEVICE_POWER_POLICY_NOTIFICATION_DATA;
 pub type EVT_WDF_DEVICE_PNP_STATE_CHANGE_NOTIFICATION = ::core::option::Option<
-    unsafe extern "C" fn(Device: WDFDEVICE, NotificationData: PCWDF_DEVICE_PNP_NOTIFICATION_DATA),
+    unsafe extern "system" fn(Device: WDFDEVICE, NotificationData: PCWDF_DEVICE_PNP_NOTIFICATION_DATA),
 >;
 pub type PFN_WDF_DEVICE_PNP_STATE_CHANGE_NOTIFICATION =
     EVT_WDF_DEVICE_PNP_STATE_CHANGE_NOTIFICATION;
 pub type EVT_WDF_DEVICE_POWER_STATE_CHANGE_NOTIFICATION = ::core::option::Option<
-    unsafe extern "C" fn(Device: WDFDEVICE, NotificationData: PCWDF_DEVICE_POWER_NOTIFICATION_DATA),
+    unsafe extern "system" fn(Device: WDFDEVICE, NotificationData: PCWDF_DEVICE_POWER_NOTIFICATION_DATA),
 >;
 pub type PFN_WDF_DEVICE_POWER_STATE_CHANGE_NOTIFICATION =
     EVT_WDF_DEVICE_POWER_STATE_CHANGE_NOTIFICATION;
 pub type EVT_WDF_DEVICE_POWER_POLICY_STATE_CHANGE_NOTIFICATION = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         Device: WDFDEVICE,
         NotificationData: PCWDF_DEVICE_POWER_POLICY_NOTIFICATION_DATA,
     ),
@@ -2918,7 +2918,7 @@ pub type EVT_WDF_DEVICE_D0_ENTRY = ::core::option::Option<
 >;
 pub type PFN_WDF_DEVICE_D0_ENTRY = EVT_WDF_DEVICE_D0_ENTRY;
 pub type EVT_WDF_DEVICE_D0_ENTRY_POST_INTERRUPTS_ENABLED = ::core::option::Option<
-    unsafe extern "C" fn(Device: WDFDEVICE, PreviousState: WDF_POWER_DEVICE_STATE) -> NTSTATUS,
+    unsafe extern "system" fn(Device: WDFDEVICE, PreviousState: WDF_POWER_DEVICE_STATE) -> NTSTATUS,
 >;
 pub type PFN_WDF_DEVICE_D0_ENTRY_POST_INTERRUPTS_ENABLED =
     EVT_WDF_DEVICE_D0_ENTRY_POST_INTERRUPTS_ENABLED;
@@ -2927,7 +2927,7 @@ pub type EVT_WDF_DEVICE_D0_EXIT = ::core::option::Option<
 >;
 pub type PFN_WDF_DEVICE_D0_EXIT = EVT_WDF_DEVICE_D0_EXIT;
 pub type EVT_WDF_DEVICE_D0_EXIT_PRE_INTERRUPTS_DISABLED = ::core::option::Option<
-    unsafe extern "C" fn(Device: WDFDEVICE, TargetState: WDF_POWER_DEVICE_STATE) -> NTSTATUS,
+    unsafe extern "system" fn(Device: WDFDEVICE, TargetState: WDF_POWER_DEVICE_STATE) -> NTSTATUS,
 >;
 pub type PFN_WDF_DEVICE_D0_EXIT_PRE_INTERRUPTS_DISABLED =
     EVT_WDF_DEVICE_D0_EXIT_PRE_INTERRUPTS_DISABLED;
@@ -3161,11 +3161,11 @@ pub type EVT_WDF_IO_IN_CALLER_CONTEXT =
     ::core::option::Option<unsafe extern "system" fn(Device: WDFDEVICE, Request: WDFREQUEST)>;
 pub type PFN_WDF_IO_IN_CALLER_CONTEXT = EVT_WDF_IO_IN_CALLER_CONTEXT;
 pub type EVT_WDFDEVICE_WDM_POST_PO_FX_REGISTER_DEVICE =
-    ::core::option::Option<unsafe extern "C" fn(Device: WDFDEVICE, PoHandle: POHANDLE) -> NTSTATUS>;
+    ::core::option::Option<unsafe extern "system" fn(Device: WDFDEVICE, PoHandle: POHANDLE) -> NTSTATUS>;
 pub type PFN_WDFDEVICE_WDM_POST_PO_FX_REGISTER_DEVICE =
     EVT_WDFDEVICE_WDM_POST_PO_FX_REGISTER_DEVICE;
 pub type EVT_WDFDEVICE_WDM_PRE_PO_FX_UNREGISTER_DEVICE =
-    ::core::option::Option<unsafe extern "C" fn(Device: WDFDEVICE, PoHandle: POHANDLE)>;
+    ::core::option::Option<unsafe extern "system" fn(Device: WDFDEVICE, PoHandle: POHANDLE)>;
 pub type PFN_WDFDEVICE_WDM_PRE_PO_FX_UNREGISTER_DEVICE =
     EVT_WDFDEVICE_WDM_PRE_PO_FX_UNREGISTER_DEVICE;
 #[repr(C)]
@@ -5065,7 +5065,7 @@ pub const _WDF_IO_FORWARD_PROGRESS_RESERVED_POLICY_WdfIoForwardProgressReservedP
 pub type _WDF_IO_FORWARD_PROGRESS_RESERVED_POLICY = ::core::ffi::c_uint;
 pub use self::_WDF_IO_FORWARD_PROGRESS_RESERVED_POLICY as WDF_IO_FORWARD_PROGRESS_RESERVED_POLICY;
 pub type EVT_WDF_IO_ALLOCATE_RESOURCES_FOR_RESERVED_REQUEST =
-    ::core::option::Option<unsafe extern "C" fn(Queue: WDFQUEUE, Request: WDFREQUEST) -> NTSTATUS>;
+    ::core::option::Option<unsafe extern "system" fn(Queue: WDFQUEUE, Request: WDFREQUEST) -> NTSTATUS>;
 pub type PFN_WDF_IO_ALLOCATE_RESOURCES_FOR_RESERVED_REQUEST =
     EVT_WDF_IO_ALLOCATE_RESOURCES_FOR_RESERVED_REQUEST;
 pub type EVT_WDF_IO_ALLOCATE_REQUEST_RESOURCES =
@@ -5967,7 +5967,7 @@ pub type EVT_WDF_PROGRAM_DMA = ::core::option::Option<
 >;
 pub type PFN_WDF_PROGRAM_DMA = EVT_WDF_PROGRAM_DMA;
 pub type EVT_WDF_DMA_TRANSACTION_CONFIGURE_DMA_CHANNEL = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         DmaTransaction: WDFDMATRANSACTION,
         Device: WDFDEVICE,
         Context: PVOID,
@@ -5979,7 +5979,7 @@ pub type EVT_WDF_DMA_TRANSACTION_CONFIGURE_DMA_CHANNEL = ::core::option::Option<
 pub type PFN_WDF_DMA_TRANSACTION_CONFIGURE_DMA_CHANNEL =
     EVT_WDF_DMA_TRANSACTION_CONFIGURE_DMA_CHANNEL;
 pub type EVT_WDF_DMA_TRANSACTION_DMA_TRANSFER_COMPLETE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         Transaction: WDFDMATRANSACTION,
         Device: WDFDEVICE,
         Context: WDFCONTEXT,

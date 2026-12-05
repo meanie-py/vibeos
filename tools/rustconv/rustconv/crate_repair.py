@@ -99,6 +99,9 @@ RULE_OBJECT_DEREF = "object_deref"
 RULE_CONST_RECEIVER = "cpp_const_receiver"
 RULE_CONST_VTBL_ADDR = "const_vtbl_addr"
 RULE_ZERO_FILL_LEN = "zero_fill_array_len"
+RULE_ASSOC_FN_CALL = "assoc_fn_method_call"
+RULE_FN_DEF_ABI = "fn_definition_abi"
+RULE_UNQUALIFIED_ASSOC = "unqualified_assoc_call"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
 #: ``RULE_NUMERIC_CAST`` fire on the same E0308 int->int shape, and the alias is the better
@@ -158,6 +161,11 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_CONST_RECEIVER,
     RULE_CONST_VTBL_ADDR,
     RULE_ZERO_FILL_LEN,
+    RULE_ASSOC_FN_CALL,
+    # Before RULE_SOME_FN_ITEM would matter: rustc offers no `Some(f)` while the ABIs differ,
+    # so the definition is fixed first and the wrap follows on the next pass.
+    RULE_FN_DEF_ABI,
+    RULE_UNQUALIFIED_ASSOC,
 )
 #: Rules driven by source + a generated declaration (rustc cannot see these: an out-of-bounds
 #: index on a bindgen ``[T; 1]`` flexible-array member is a RUNTIME panic, and the
@@ -1012,6 +1020,14 @@ class _Ctx:
     #: from ``harvest_alias_scope``. A declared alias missing from a file's set is not in scope
     #: there. Names the crate never declares (glob-reachable from a -sys island) are absent.
     alias_scope: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    #: ``fn name -> (file as diagnostics spell it, ...)`` for every fn THIS crate defines:
+    #: where ``RULE_FN_DEF_ABI`` finds a callback's definition. Empty disables that rule.
+    fn_defs: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    #: ``fn name -> ((owning type, (param type, ...)), ...)`` for every ASSOCIATED fn (no
+    #: ``self``) in THIS crate's inherent impls, and ``type -> Deref target`` (a cppapp class's
+    #: base): the authority for ``RULE_UNQUALIFIED_ASSOC``. Empty disables that rule.
+    assoc_fns: Mapping[str, tuple[tuple[str, tuple[str, ...]], ...]] = field(default_factory=dict)
+    deref_bases: Mapping[str, str] = field(default_factory=dict)
 
 
 def _is_own(ctx: _Ctx, file_name: str) -> bool:
@@ -4918,6 +4934,460 @@ _RE_FOUND_TYPE = re.compile(
 )
 
 
+_RE_FN_PTR_EXPECTED = re.compile(
+    r'expected (?:enum `Option<|fn pointer `)unsafe extern "(?P<abi>\w+)" fn(?P<sig>\(.*?)>?`'
+)
+_RE_FN_ITEM_FOUND = re.compile(
+    r'found fn item `unsafe (?:extern "(?P<abi>\w+)" )?fn(?P<sig>\(.*?) \{(?P<path>[^`]*)\}`'
+)
+
+
+def _local_fn_defs(crate_dir: Path, own_prefix: str) -> dict[str, tuple[str, ...]]:
+    out: dict[str, list[str]] = {}
+    for path in sorted((crate_dir / "src").rglob("*.rs")):
+        rel = own_prefix + path.relative_to(crate_dir).as_posix()
+        for name in set(
+            re.findall(r"\bfn\s+([A-Za-z_]\w*)\s*[<(]", path.read_text(errors="replace"))
+        ):
+            out.setdefault(name, []).append(rel)
+    return {k: tuple(v) for k, v in out.items()}
+
+
+_RE_INHERENT_IMPL = re.compile(rb"(?m)^impl(?:<[^>\n]*>)?\s+([A-Za-z_]\w*)\s*\{")
+_RE_DEREF_IMPL = re.compile(
+    r"impl\s+(?:core|std)::ops::Deref\s+for\s+(\w+)\s*\{\s*type\s+Target\s*=\s*(\w+)\s*;"
+)
+_RE_ASSOC_HEAD = re.compile(rb"\bfn\s+([A-Za-z_]\w*)\s*\(")
+
+
+def _block_end(masked: bytes, open_brace: int) -> int:
+    """Offset just past the `}` matching the `{` at ``open_brace`` (len if unbalanced)."""
+    depth = 0
+    for i in range(open_brace, len(masked)):
+        c = masked[i]
+        if c == 0x7B:
+            depth += 1
+        elif c == 0x7D:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(masked)
+
+
+def _paren_end(masked: bytes, open_paren: int) -> int:
+    depth = 0
+    for i in range(open_paren, len(masked)):
+        c = masked[i]
+        if c == 0x28:
+            depth += 1
+        elif c == 0x29:
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _split_top(text: str) -> list[str]:
+    out, depth, cur = [], 0, []
+    for ch in text:
+        if ch in "([{<":
+            depth += 1
+        elif ch in ")]}>":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    if "".join(cur).strip():
+        out.append("".join(cur).strip())
+    return out
+
+
+def _inherent_impls(data: bytes) -> list[tuple[str, int, int]]:
+    """``(type, body start, body end)`` of each top-level inherent ``impl T {``."""
+    masked = _mask_lexical(data)
+    out = []
+    for m in _RE_INHERENT_IMPL.finditer(masked):
+        brace = m.end() - 1
+        out.append((m.group(1).decode(), brace, _block_end(masked, brace)))
+    return out
+
+
+def _local_assoc_fns(
+    crate_dir: Path,
+) -> tuple[dict[str, tuple[tuple[str, tuple[str, ...]], ...]], dict[str, str]]:
+    fns: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
+    bases: dict[str, str] = {}
+    for path in sorted((crate_dir / "src").rglob("*.rs")):
+        data = path.read_bytes()
+        masked = _mask_lexical(data)
+        text = data.decode("utf-8", "replace")
+        for b in _RE_DEREF_IMPL.finditer(text):
+            bases.setdefault(b.group(1), b.group(2))
+        for owner, start, end in _inherent_impls(data):
+            for m in _RE_ASSOC_HEAD.finditer(masked, start, end):
+                close = _paren_end(masked, m.end() - 1)
+                if close < 0:
+                    continue
+                params = _split_top(data[m.end() : close].decode("utf-8", "replace"))
+                if params and re.match(
+                    r"^(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?(?:mut\s+)?self\b", params[0]
+                ):
+                    continue
+                types = tuple(" ".join(p.split(":", 1)[1].split()) for p in params if ":" in p)
+                entry = (owner, types)
+                if entry not in fns.setdefault(m.group(1).decode(), []):
+                    fns[m.group(1).decode()].append(entry)
+    return {k: tuple(v) for k, v in fns.items()}, bases
+
+
+def _single_arg_type(data: bytes, start: int, end: int) -> str | None:
+    """The static type of the ONE argument of the call whose name spans ``start:end``: an
+    `x as T` cast's T, or the declared type of an identifier (a parameter or `let`)."""
+    masked = _mask_lexical(data)
+    open_paren = end + (len(data[end:]) - len(data[end:].lstrip()))
+    close = _paren_end(masked, open_paren)
+    if close < 0:
+        return None
+    args = _split_top(data[open_paren + 1 : close].decode("utf-8", "replace"))
+    if len(args) != 1:
+        return None
+    arg = args[0]
+    cast = re.search(r"\bas\s+([A-Za-z_]\w*)\s*$", arg)
+    if cast is not None:
+        return cast.group(1)
+    if not re.fullmatch(r"[A-Za-z_]\w*", arg):
+        return None
+    decls = list(
+        re.finditer(
+            rf"(?:\blet\s+(?:mut\s+)?|[(,]\s*){re.escape(arg)}\s*:\s*([A-Za-z_][\w:]*)\s*[,)=;]",
+            data[:start].decode("utf-8", "replace"),
+        )
+    )
+    return decls[-1].group(1).split("::")[-1] if decls else None
+
+
+def _unqualified_assoc_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``F(args)`` that names no free fn but an ASSOCIATED fn of a class -> ``Class::F(args)``.
+
+    C++ looks an unqualified call up in the enclosing class and then its bases first
+    (smengine's ``return SmHandled();`` inside a state handler, ``FromHandle(h)`` inside
+    UcxPipe); Rust resolves a bare name only at module scope (E0425). Inside ``impl T`` the
+    class chain is walked T, then its Deref base, as the C++ lookup does. In a FREE fn the C
+    named the class (``UcxUsbDevice::FromHandle(Hub)``) and the translation dropped it, so
+    there the owner must be UNIQUE among same-named associated fns by its one parameter's
+    type, read off the argument (``x as UCXUSBDEVICE``, or the declared type of a parameter
+    or `let`). Anything else -- five FromHandle overloads and an argument of unknown type --
+    is declined.
+    """
+    if not ctx.assoc_fns or (diagnostic.get("code") or {}).get("code") != "E0425":
+        return [], [], False
+    m = re.search(
+        r"cannot find function(?:, tuple struct or tuple variant)? `(\w+)`",
+        str(diagnostic.get("message") or ""),
+    )
+    if m is None or m.group(1) not in ctx.assoc_fns:
+        return [], [], False
+    name = m.group(1)
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    if not _is_own(ctx, file_name):
+        return [], [], False
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    if data[start:end] != name.encode() or not re.match(rb"\s*\(", data[end:]):
+        return [], [], False
+    if start and data[start - 1 : start] in (b":", b"."):
+        return [], [], False
+    cands = ctx.assoc_fns[name]
+    skip = Skipped(
+        RULE_UNQUALIFIED_ASSOC,
+        "owner_not_unique",
+        file_name,
+        data[:start].count(b"\n") + 1,
+        f"`{name}`",
+    )
+    arg_ty = _single_arg_type(data, start, end)
+    by_type = (
+        {o for o, params in cands if len(params) == 1 and params[0].split("::")[-1] == arg_ty}
+        if arg_ty is not None
+        else set()
+    )
+    owner = None
+    for ty, b0, b1 in _inherent_impls(data):
+        if b0 < start < b1:
+            seen: set[str] = set()
+            t: str | None = ty
+            while t is not None and t not in seen:
+                seen.add(t)
+                own = [p for o, p in cands if o == t]
+                # The class chain owns the call only if its overload TAKES the argument: a
+                # type that fits another class instead means the C named that class and the
+                # translation dropped it (pipe.h's `UcxPipe::FromHandle(Handle)->Endpoint`
+                # inside UcxEndpoint, whose own FromHandle takes a UCXENDPOINT).
+                if own and (arg_ty is None or not by_type or t in by_type):
+                    owner = t
+                    break
+                t = ctx.deref_bases.get(t)
+            break
+    if owner is None:
+        if len(by_type) != 1:
+            return [], [skip], False
+        owner = next(iter(by_type))
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=start,
+                replacement=f"{owner}::",
+                rule=RULE_UNQUALIFIED_ASSOC,
+                authority=(
+                    f"rustc E0425: `{name}` is no free fn; it is an associated fn of `{owner}`, "
+                    "which the C++ unqualified lookup (class chain, or the argument's type) names"
+                ),
+                original="",
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _x86_cfg_pair(data: bytes, heads: list[re.Match]) -> list[tuple[int, int]] | None:
+    """The `extern` spans of a `cfg(target_arch = "x86")` stdcall definition and its
+    `cfg(not(target_arch = "x86"))` C twin, or None if the two heads are anything else."""
+    seen: dict[str, tuple[int, int]] = {}
+    for m in heads:
+        if not m.group("ext"):
+            return None
+        st, en = m.start("ext"), m.end("ext")
+        written = re.search(rb'"(\w+)"', data[st:en])
+        abi = written.group(1).decode() if written else ""
+        line_start = data.rfind(b"\n", 0, m.start()) + 1
+        attrs = re.search(rb"((?:[ \t]*#\[[^\n]*\]\s*\n)+)\Z", data[:line_start])
+        cfg = attrs.group(1).decode("utf-8", "replace") if attrs else ""
+        if re.search(r'cfg\(\s*not\(\s*target_arch\s*=\s*"x86"\s*\)\s*\)', cfg):
+            if abi not in ("C", "system"):
+                return None
+            seen["other"] = (st, en)
+        elif re.search(r'cfg\(\s*target_arch\s*=\s*"x86"\s*\)', cfg):
+            if abi not in ("stdcall", "system"):
+                return None
+            seen["x86"] = (st, en)
+        else:
+            return None
+    if set(seen) != {"x86", "other"}:
+        return None
+    return [seen["x86"], seen["other"]]
+
+
+def _fn_def_abi_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """A callback DEFINED without the calling convention its pointer type carries.
+
+    ucx01000's ``static VOID NTAPI UcxCollectEndpointsForReset(..)`` came back ``extern "C"``,
+    and ``UcxController::ResetMachinePassiveRoutine`` (declared through the NTAPI typedef
+    UCXHUB_WORKITEM_ROUTINE) as a plain Rust fn. Passed to an ``extern "system"`` slot, that is
+    a stdcall caller of a cdecl callee on i386 -- a stack imbalance on every call -- and rustc
+    rejects it as a type mismatch. When the two signatures are identical apart from the ABI,
+    the pointer type is the authority (it is the C typedef the callee was written against),
+    so the DEFINITION takes its ABI; ``RULE_SOME_FN_ITEM`` then wraps the use.
+    """
+    if not ctx.fn_defs or (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    text = json.dumps(diagnostic)
+    if "found fn item" not in text:
+        return [], [], False
+    notes = " ".join(str(c.get("message") or "") for c in diagnostic.get("children") or [])
+    notes = " ".join(notes.split())
+    want, got = _RE_FN_PTR_EXPECTED.search(notes), _RE_FN_ITEM_FOUND.search(notes)
+    if want is None or got is None or want.group("sig") != got.group("sig"):
+        return [], [], False
+    abi, have = want.group("abi"), got.group("abi") or "Rust"
+    if abi == have:
+        return [], [], False
+    if have == "system" and abi != "stdcall":
+        # `system` is the portable spelling. A 64-bit slot asking for a literal `C` means its
+        # island was never normalized (normalize_island_abi.py), and "fixing" the definition
+        # would break i386, where the same slot is stdcall: ucx01000's two query-interface
+        # callbacks flip-flopped C <-> system between passes until kmdf-sys was normalized.
+        return (
+            [],
+            [Skipped(RULE_FN_DEF_ABI, "slot_not_normalized", "", 0, f"`{got.group('path')}`")],
+            False,
+        )
+    path = got.group("path")
+    name = path.rsplit("::", 1)[-1]
+    span = next((sp for sp in diagnostic.get("spans") or [] if sp.get("is_primary")), None)
+    files = list(ctx.fn_defs.get(name, ()))
+    head = path.split("::", 1)[0] if "::" in path else ""
+    if head and span is not None:
+        # `hostreset_cpp_h::<impl UcxController>::F`: the module rustc names is the file.
+        mod_file = str(Path(str(span.get("file_name") or "")).parent / f"{head}.rs")
+        files = [f for f in files if f == mod_file]
+    skip = Skipped(RULE_FN_DEF_ABI, "definition_not_unique", str(files), 0, f"`{name}`")
+    if len(files) != 1:
+        return [], [skip], False
+    data = load(files[0])
+    if data is None:
+        return [], [], False
+    masked = _mask_lexical(data)
+    heads = list(
+        re.finditer(
+            # `masked` blanks a string literal quotes and all: `extern` then spaces.
+            rb"\bunsafe\s+(?P<ext>extern\s+(?:\"[^\"\n]*\"\s*)?)?fn\s+"
+            + re.escape(name.encode())
+            + rb"\s*\(",
+            masked,
+        )
+    )
+    if len(heads) == 2 and abi == "system":
+        pair = _x86_cfg_pair(data, heads)
+        if pair is not None:
+            # The translator's NTAPI shape: `#[cfg(target_arch = "x86")] extern "stdcall"` +
+            # `#[cfg(not(..))] extern "C"`. Each half is the right ABI for its arch, and each
+            # is a different TYPE from an `extern "system"` slot on every arch -- 194 such
+            # declines on ucx01000. `system` IS stdcall on x86 and C elsewhere, so spelling
+            # both halves `system` changes no ABI anywhere; every target proposes the same two
+            # edits.
+            return (
+                [
+                    Edit(
+                        file_name=files[0],
+                        byte_start=st,
+                        byte_end=en,
+                        replacement='extern "system" ',
+                        rule=RULE_FN_DEF_ABI,
+                        authority=(
+                            f"rustc E0308: `{name}`, a cfg(x86) stdcall / cfg(not x86) C pair, "
+                            'is passed where an `extern "system"` slot is wanted'
+                        ),
+                        original=data[st:en].decode("utf-8", "replace"),
+                        line=data[:st].count(b"\n") + 1,
+                        column=0,
+                        targets=(ctx.target,),
+                    )
+                    for st, en in pair
+                ],
+                [],
+                True,
+            )
+    if len(heads) != 1:
+        return [], [skip], False
+    m = heads[0]
+    if m.group("ext"):
+        start, end = m.start("ext"), m.end("ext")
+        original = data[start:end].decode("utf-8", "replace")
+    else:
+        start = end = m.start() + len(b"unsafe ")
+        original = ""
+    return (
+        [
+            Edit(
+                file_name=files[0],
+                byte_start=start,
+                byte_end=end,
+                replacement=f'extern "{abi}" ',
+                rule=RULE_FN_DEF_ABI,
+                authority=(
+                    f'rustc E0308: `{name}` is passed where an `extern "{abi}"` fn pointer of '
+                    f"the identical signature is wanted; it was defined `{have}`"
+                ),
+                original=original,
+                line=data[:start].count(b"\n") + 1,
+                column=0,
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+_RE_MODULE_PREFIX = re.compile(r"^(?:(?:crate|self|super|[a-z_][a-z0-9_]*)::)+(?=[A-Z_])")
+
+
+def _assoc_fn_call_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """``obj.f(args)`` where ``f`` is an associated function (no ``self``) -> ``Type::f(args)``.
+
+    C++ calls a STATIC member through an object or unqualified from a member function
+    (smengine's ``SmTransition(&Target)`` inside a state handler); the lowered unit spells it
+    ``Machine::SmTransition``, but a translation can still write ``(*this_).__base0.
+    SmTransition(..)`` -- 55 sites on ucx01000. rustc E0599 says "this is an associated
+    function, not a method" and offers the rewrite MachineApplicable; its type path is
+    module-qualified from rustc's view (``cpp_classes::X``), which does not resolve from a
+    sibling module, so it is cut to the bare type the prelude imports. Receiver side effects
+    are dropped with the receiver, as C++ evaluates none for a static call either.
+    """
+    if (diagnostic.get("code") or {}).get("code") != "E0599":
+        return [], [], False
+    if "associated function, not a method" not in json.dumps(diagnostic):
+        return [], [], False
+    for child in diagnostic.get("children") or []:
+        if "associated function syntax" not in str(child.get("message") or ""):
+            continue
+        for sp in child.get("spans") or []:
+            rep = sp.get("suggested_replacement")
+            applicability = sp.get("suggestion_applicability")
+            if rep is None or applicability not in ("MachineApplicable", "HasPlaceholders"):
+                continue
+            file_name = str(sp.get("file_name") or "")
+            data = load(file_name)
+            if data is None:
+                return [], [], False
+            start, end = int(sp.get("byte_start") or 0), int(sp.get("byte_end") or 0)
+            original = data[start:end].decode("utf-8", "replace")
+            bare = _RE_MODULE_PREFIX.sub("", str(rep))
+            if applicability == "HasPlaceholders":
+                # rustc elides arguments it could not reprint (`Type::f(_)`); the TYPE PATH is
+                # still its answer, and the arguments are the call's own, kept verbatim.
+                head = re.match(r"(?P<path>[\w:]+::(?P<f>\w+))\(", bare)
+                tail = (
+                    re.search(rf"\.\s*{re.escape(head.group('f'))}\s*(\(.*\))\Z", original, re.S)
+                    if head
+                    else None
+                )
+                if head is None or tail is None:
+                    continue
+                bare = head.group("path") + tail.group(1)
+            return (
+                [
+                    Edit(
+                        file_name=file_name,
+                        byte_start=start,
+                        byte_end=end,
+                        replacement=bare,
+                        rule=RULE_ASSOC_FN_CALL,
+                        authority=(
+                            "rustc E0599: an associated function called as a method; its "
+                            "MachineApplicable rewrite, module prefix cut to the imported type"
+                        ),
+                        original=original,
+                        line=int(sp.get("line_start") or 0),
+                        column=int(sp.get("column_start") or 0),
+                        targets=(ctx.target,),
+                    )
+                ],
+                [],
+                True,
+            )
+    return [], [], False
+
+
 def _macro_call_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -6370,6 +6840,9 @@ _RULE_TABLE: dict[
     RULE_SHADOWED_CONST: _shadowed_const_rule,
     RULE_SIZEOF_CONST: _sizeof_const_rule,
     RULE_ZERO_FILL_LEN: _zero_fill_len_rule,
+    RULE_ASSOC_FN_CALL: _assoc_fn_call_rule,
+    RULE_FN_DEF_ABI: _fn_def_abi_rule,
+    RULE_UNQUALIFIED_ASSOC: _unqualified_assoc_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
     RULE_TRANSMUTE_SOURCE_ABI: _transmute_source_abi_rule,
     RULE_VARIADIC_PROMOTION: _variadic_promotion_rule,
@@ -6423,6 +6896,9 @@ def propose_edits(
     own_prefix: str = "",
     field_types: Mapping[str, frozenset[str]] | None = None,
     alias_scope: Mapping[str, frozenset[str]] | None = None,
+    fn_defs: Mapping[str, tuple[str, ...]] | None = None,
+    assoc_fns: Mapping[str, tuple[tuple[str, tuple[str, ...]], ...]] | None = None,
+    deref_bases: Mapping[str, str] | None = None,
 ) -> RepairPlan:
     """PURE: parsed rustc diagnostics -> proposed edits, declined sites, and residual RED.
 
@@ -6444,6 +6920,9 @@ def propose_edits(
         own_prefix=own_prefix,
         field_types=field_types or {},
         alias_scope=alias_scope or {},
+        fn_defs=fn_defs or {},
+        assoc_fns=assoc_fns or {},
+        deref_bases=deref_bases or {},
     )
     cache: dict[str, bytes | None] = {}
 
@@ -7918,6 +8397,10 @@ def repair_crate(
             own_prefix = resolved_dir.resolve().relative_to(root.resolve()).as_posix() + "/"
         except ValueError:
             own_prefix = ""
+        fn_defs = _local_fn_defs(resolved_dir, own_prefix) if RULE_FN_DEF_ABI in rules else {}
+        assoc_fns, deref_bases = (
+            _local_assoc_fns(resolved_dir) if RULE_UNQUALIFIED_ASSOC in rules else ({}, {})
+        )
         plans = {
             target: propose_edits(
                 run.diagnostics,
@@ -7931,6 +8414,9 @@ def repair_crate(
                 constants=constants,
                 own_prefix=own_prefix,
                 field_types=field_types,
+                fn_defs=fn_defs,
+                assoc_fns=assoc_fns,
+                deref_bases=deref_bases,
             )
             for target, run in runs.items()
         }
