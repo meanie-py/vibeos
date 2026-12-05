@@ -1367,10 +1367,14 @@ def _unseal_worker(
     order_findings: list[str] = []
     try:
         calls = call_seals.get(dep.name)
-        if calls is not None:
-            require_argument_facts(rust, calls)
-            rust = unseal_calls(rust, calls, dead_omissions=dead_omissions)
         facts = fact_seals.get(dep.name)
+        if calls is not None:
+            require_argument_facts(
+                rust,
+                calls,
+                {f.placeholder: f.original for f in facts.facts} if facts is not None else None,
+            )
+            rust = unseal_calls(rust, calls, dead_omissions=dead_omissions)
         if facts is not None:
             rust = canonicalize_hresult_predicates(rust)
             rust = unseal_facts(
