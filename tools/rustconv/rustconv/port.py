@@ -2994,9 +2994,7 @@ def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
         return False
     names = {Path(tu).name for tu in state.get("tus", [])}
     live = {
-        Path(tok).name
-        for ln in shims.group(1).splitlines()
-        for tok in ln.split("#", 1)[0].split()
+        Path(tok).name for ln in shims.group(1).splitlines() for tok in ln.split("#", 1)[0].split()
     }
     return bool(names & live)
 
