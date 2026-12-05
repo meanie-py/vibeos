@@ -825,6 +825,15 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     never completes. usbport completes aborted transfers via `CancelList` (the miniport
     contract). Unproven: one PC sample, no list memory. On a recurrence, follow
     `Endpoint->TransferList`'s Flinks; reaching `&FdoExtension->DoneTransferList` confirms it.
+  - Audit of the other miniports (2026-12-05, a call-graph reach from each `AbortTransfer` to
+    its completion site, which re-finds UHCI's path): **OHCI** reaches `OHCI_ProcessDoneTD` but
+    passes `IsPortComplete = FALSE`, and completion is gated on it. Upstream OHCI honours the
+    contract UHCI broke. **EHCI** and **xHCI** aborts cannot reach completion at all.
+  - Tripwire for anything the reading missed: usbport sets `TRANSFER_FLAG_IN_MINIPORT_ABORT`
+    (0x40, `usbport.h`) across its one `AbortTransfer` call. `USBPORT_QueueDoneTransfer`
+    bugchecks `BUGCODE_USB_DRIVER (3, Transfer, Endpoint, 0)` if it sees the flag, which is
+    Windows usbport's response to a miniport contract violation. That faults at the
+    completion, naming the transfer, instead of minutes later as a DPC hang.
 - **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
