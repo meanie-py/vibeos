@@ -654,6 +654,26 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
+  research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
+  boot shows the "Please wait... Installing devices" box and its taskbar button, with only
+  the tray clock redrawing. Yet `EnumWindows` on WinSta0\Default finds no such window, and the
+  probe's own dialog is visible and foreground at the moment of the shot (amd64
+  `20261204-225733-0rUki3`, i386 `20261204-234809-WyqMXz`). arm64 captures are live. Either
+  the box's region is never invalidated or redrawn after it is destroyed, or the x86
+  capture path reads a stale surface. Owed: tell those apart by painting on the screen DC,
+  as the fontsel probe now does, on x86.
+- **A visible topmost dialog from a Startup-launched process never reaches the screen (OPEN,
+  found 2026-12-05 by research, `fontsel` on arm64).** `CreateDialogIndirectParamW`, then
+  `SetWindowPos(HWND_TOPMOST)`, `ShowWindow` twice and `SetForegroundWindow`: the dialog
+  reports visible, not iconic, at (232,200)-(568,371), and was foreground at first. But the
+  screenshot shows Notepad, inactive, drawn over it, and by the shot the foreground had moved
+  to another window (`20261205-001759-JHRnRp`). Owed: z-order and foreground handling in
+  win32k for TOPMOST popups.
+- **`WM_PRINT` with PRF_NONCLIENT|PRF_CHILDREN draws only a blank client background (OPEN,
+  found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
+  area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of
+  the shot). Owed: `DefWindowProc`/`DefDlgProc` WM_PRINT, and the PRF_CHILDREN walk.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
