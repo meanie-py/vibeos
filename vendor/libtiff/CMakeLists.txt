@@ -33,8 +33,9 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
             -Wno-unused-but-set-variable
             -Wno-array-parameter)
 endif()
-set(LIBTIFF_REUSED
-    ${CMAKE_BINARY_DIR}/sdk/lib/crt/libgetopt.a)
+# getopt is Rust now (an INTERFACE library over getopt-rust + its varargs shim, both reached
+# through build.rs's engine list): depend on the targets, not on a libgetopt.a nothing builds.
+set(LIBTIFF_REUSED rust_getopt_rust getopt_varargs)
 add_cargo_module(libtiff libtiff-cargo libtiff.dll
     KIND win32dll
     DESTINATION reactos/system32
