@@ -178,16 +178,21 @@ def blockers(repo: Path) -> list[str]:
             continue
         # Both front doors: Python's `-m tests.qemu.cli` and the native `vibeos-test ... cli`.
         native_door = bool(cmd) and cmd[0].endswith(b"vibeos-test") and b"cli" in cmd
-        if b"tests.qemu.cli" in cmd or native_door or comm in {
-            "ninja",
-            "cargo",
-            "rustc",
-            "clang",
-            "clang++",
-            "ld.lld",
-            "cmake",
-            "make",
-        }:
+        if (
+            b"tests.qemu.cli" in cmd
+            or native_door
+            or comm
+            in {
+                "ninja",
+                "cargo",
+                "rustc",
+                "clang",
+                "clang++",
+                "ld.lld",
+                "cmake",
+                "make",
+            }
+        ):
             reasons.append(f"drain artifact process: pid={p.name} ({comm})")
     return reasons
 
