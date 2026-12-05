@@ -322,6 +322,11 @@ int main(int argc, char **argv)
     report("CreateWindowStation(NULL name, Chrome's masks, DACL of current)", ws != NULL);
     HDESK desk = NULL;
     WCHAR path[256], *child_desktop = NULL;
+    /* Per process, as Chrome names it (sbox_alternate_desktop_0x<pid>): the sweep runs this
+     * probe twice (an enumeration pass, then again with its output on the serial), and as SYSTEM
+     * the "new" station is the services' own, so a fixed name would meet the first pass's desktop. */
+    WCHAR dname[64];
+    _snwprintf(dname, 64, L"sbox_alternate_desktop_0x%08lX", GetCurrentProcessId());
     if (!ws)
         goto tokens;
     WCHAR wsname[128] = L"";
@@ -332,11 +337,41 @@ int main(int argc, char **argv)
     /* window.cc CreateAltDesktop: the desktop is created in the new station. */
     SECURITY_ATTRIBUTES dsa = { sizeof dsa, dacl_of(cur_desk), FALSE };
     report("SetProcessWindowStation(new)", SetProcessWindowStation(ws));
-    desk = CreateDesktopW(L"sbox_alternate_desktop_probe", NULL, NULL, 0,
+    /* Does the name already exist in this station? As SYSTEM the "new" station is the services'
+     * own, so a desktop from an earlier creator may still be there, and CreateDesktop then OPENS
+     * it against its own DACL instead of creating one with ours. */
+    {
+        HDESK pre = OpenDesktopW(dname, 0, FALSE, READ_CONTROL);
+        printf("[DESKPROBE] before create: OpenDesktop(%ls, READ_CONTROL) %s (err=%lu)\n", dname,
+               pre ? "opened" : (GetLastError() == ERROR_FILE_NOT_FOUND ? "absent" : "FAILED"), pre ? 0 : GetLastError());
+        if (pre) {
+            show_dacl("pre-existing desktop", pre);
+            CloseDesktop(pre);
+        }
+    }
+    desk = CreateDesktopW(dname, NULL, NULL, 0,
                                 DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS | READ_CONTROL | WRITE_DAC
                                     | WRITE_OWNER,
                                 &dsa);
-    report("CreateDesktop(sbox_alternate_desktop_probe, DACL of current)", desk != NULL);
+    report("CreateDesktop(alternate, DACL of current)", desk != NULL);
+    /* Control for the last-close check below: a desktop no child ever runs on. If THIS one
+     * survives its only close, desktop close itself leaks; if only the alternate does, the
+     * reference is one a child took when it connected to it. */
+    {
+        WCHAR cname[64];
+        _snwprintf(cname, 64, L"sbox_control_desktop_0x%08lX", GetCurrentProcessId());
+        HDESK ctl = CreateDesktopW(cname, NULL, NULL, 0, DESKTOP_READOBJECTS | READ_CONTROL, &dsa);
+        report("CreateDesktop(control, never used)", ctl != NULL);
+        if (ctl) {
+            CloseDesktop(ctl);
+            HDESK again = OpenDesktopW(cname, 0, FALSE, READ_CONTROL);
+            DWORD e = again ? 0 : GetLastError();
+            printf("[DESKPROBE] control after its only close: %s (err=%lu)\n", again ? "STILL THERE" : "gone", e);
+            report("control desktop freed on its only close", again == NULL && e == ERROR_FILE_NOT_FOUND);
+            if (again)
+                CloseDesktop(again);
+        }
+    }
     report("SetProcessWindowStation(back)", SetProcessWindowStation(cur_ws));
     if (!desk)
         goto tokens;
@@ -347,7 +382,7 @@ int main(int argc, char **argv)
     show_dacl("alternate winsta", ws);
     show_dacl("alternate desktop", desk);
 
-    _snwprintf(path, 256, L"%s\\sbox_alternate_desktop_probe", wsname);
+    _snwprintf(path, 256, L"%s\\%s", wsname, dname);
     child_desktop = path;
 
 tokens:
@@ -370,6 +405,23 @@ tokens:
         child("B", init, NULL, child_desktop);
     if (lock && init_imp)
         child("C", lock, init_imp, child_desktop);
+
+    /* A desktop dies with its last handle. Every child on it has exited, so once ours is closed
+     * the name must be gone from the station; a desktop that outlives this is a leaked
+     * reference, and the next creator of that name meets its DACL instead of making its own. */
+    if (desk) {
+        report("CloseDesktop(alternate)", CloseDesktop(desk));
+        if (SetProcessWindowStation(ws)) {
+            HDESK again = OpenDesktopW(dname, 0, FALSE, READ_CONTROL);
+            DWORD e = again ? 0 : GetLastError();
+            printf("[DESKPROBE] after last close: OpenDesktop(alternate) %s (err=%lu)\n",
+                   again ? "STILL THERE" : "gone", e);
+            report("alternate desktop freed on its last close", again == NULL && e == ERROR_FILE_NOT_FOUND);
+            if (again)
+                CloseDesktop(again);
+            SetProcessWindowStation(cur_ws);
+        }
+    }
 
 done:
     printf("[DESKPROBE] done VERDICT=%s\n", fails ? "FAIL" : "PASS");
