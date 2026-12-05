@@ -1614,21 +1614,17 @@ fn py_repr(s: &str) -> String {
 }
 
 /// The parser tags an argparse `type=Path` value `{"path": s}`, which the Python door's
-/// `__main__` turns back into a `Path`. Every native door reads it with `.as_str()`, so it
+/// `__main__` decodes (recursively) back into a `Path`. Every native door reads it with `.as_str()`, so it
 /// arrives here as its plain string: tagged, `gate --artifact-store X` passed gate's null
 /// check and then dropped the store, and `build --artifact-store-verify --artifact-store X`
 /// refused for want of one.
 fn untag_paths(args: &Value) -> Value {
-    match args.as_object() {
-        Some(map) => Value::Object(
-            map.iter()
-                .map(|(k, v)| {
-                    let tagged = v.as_object().filter(|o| o.len() == 1).and_then(|o| o.get("path"));
-                    (k.clone(), tagged.cloned().unwrap_or_else(|| v.clone()))
-                })
-                .collect(),
-        ),
-        None => args.clone(),
+    match args {
+        Value::Object(map) if map.len() == 1 && map.get("path").is_some_and(Value::is_string) => map["path"].clone(),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), untag_paths(v))).collect()),
+        // `action="append"` of Paths (`plan --worktree`, `inventory --build-root`).
+        Value::Array(items) => Value::Array(items.iter().map(untag_paths).collect()),
+        other => other.clone(),
     }
 }
 
@@ -1735,6 +1731,8 @@ mod tests {
         assert_eq!(out["fn"], json!({"callable": "x:y"}));
         assert_eq!(out["kept"], json!({"path": "/a", "other": 1}));
         assert_eq!(out["arches"], json!(["i386"]));
+        let listed = untag_paths(&json!({"worktree": [{"path": "/a"}, {"path": "/b"}]}));
+        assert_eq!(listed["worktree"], json!(["/a", "/b"]));
     }
 
     #[test]
