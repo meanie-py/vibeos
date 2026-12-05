@@ -7935,8 +7935,12 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
             continue
         for name, text in agreed.items():
             items.setdefault(name, (text, Path(tu).name))
-        for name in differs:
-            print(f"resolve: local type {name} differs across arches in {tu}; hand-port it")
+        for name, packed in differs.items():
+            gated = _arch_gated_type(name, packed)
+            if gated is None:
+                print(f"resolve: local type {name} differs across arches in {tu}; hand-port it")
+            else:
+                items.setdefault(name, (gated, Path(tu).name))
     prelude_resolve.write_local_types(prelude, items)
     # The island's OTHER structs still name the stub (usetup's search struct has
     # `File: PCFFILE` -> the island's `_CFFILE`), so the stub itself must go: it is replaced
@@ -7964,6 +7968,36 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
         for name, mods in sorted(dropped.items()):
             print(f"resolve: {name}: the model's own definition dropped from {', '.join(mods)}")
     return set(items)
+
+
+_ARCH_CFG = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+
+
+def _arch_gated_type(name: str, packed: str) -> str | None:
+    """One cfg-gated module per distinct per-arch text of a local type, glob re-exported.
+
+    jscript.c's `JScript` embeds `IActiveScriptParse`, a _WIN64 alias for the 32/64 COM
+    interface, so c2rust's text honestly differs between i386 and the 64-bit arches. That
+    used to stop at "hand-port it", though each arch's exact layout was already in hand. A
+    module (not a bare `#[cfg]`) because one text can hold several items. None unless all
+    three arches were transpiled: a missing arch would leave that target without the type.
+    """
+    per_arch = dict(part.split(":", 1) for part in packed.split("\0") if ":" in part)
+    if set(per_arch) != set(_ARCH_CFG):
+        return None
+    groups: dict[str, list[str]] = {}
+    for arch in sorted(per_arch):
+        groups.setdefault(per_arch[arch], []).append(arch)
+    out = []
+    for text, arches in groups.items():
+        cfg = ", ".join(f'target_arch = "{_ARCH_CFG[a]}"' for a in arches)
+        mod = f"__{name.strip('_').lower()}_{'_'.join(arches)}"
+        body = "\n".join(f"    {ln}" if ln else "" for ln in text.splitlines())
+        out.append(
+            f"#[cfg(any({cfg}))]\nmod {mod} {{\n    use super::*;\n{body}\n}}\n"
+            f"#[cfg(any({cfg}))]\npub use {mod}::*;"
+        )
+    return "\n".join(out)
 
 
 _ANON_NAME = re.compile(r"\bC2RustUnnamed\w*")
