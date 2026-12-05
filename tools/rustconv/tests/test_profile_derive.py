@@ -2247,3 +2247,20 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
     assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
+
+
+def test_token_pasted_xmacro_enumerators_are_owned():
+    """uxtheme: schemadef.h's TM_PROP(value, prefix, name, type) is `prefix##_##name =
+    (value),`, so tmschema.h's `TM_PROP(203, TMT, BOOL, BOOL)` makes TMT_BOOL, which no
+    header spells. All 24 TMT_* case labels were reported UNOWNED and blocked the module."""
+    from rustconv.profile_derive import pasted_enumerators
+
+    root = Path(__file__).resolve().parents[3] / "sdk/include/psdk"
+    got = pasted_enumerators(
+        [root / "schemadef.h", root / "tmschema.h"],
+        frozenset({"TMT_BOOL", "TMT_COLOR", "BT_IMAGEFILE", "NOT_A_THING"}),
+    )
+    owned = got[root / "tmschema.h"]
+    assert owned["TMT_BOOL"] == ("enum", "203")
+    assert owned["TMT_COLOR"] == ("enum", "204")
+    assert "NOT_A_THING" not in owned
