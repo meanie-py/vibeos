@@ -65,42 +65,42 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 // sdk/include/crt/math.h makes these float functions `__CRT_INLINE` wrappers over the double
 // ones on every arch, so the C imports none of them (and i386 msvcrt exports none).
 #[inline(always)]
-pub unsafe fn ceilf(x: f32) -> f32 {
+pub unsafe extern "C" fn ceilf(x: f32) -> f32 {
     unsafe extern "C" { fn ceil(x: f64) -> f64; }
     unsafe { ceil(x as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn cosf(x: f32) -> f32 {
+pub unsafe extern "C" fn cosf(x: f32) -> f32 {
     unsafe extern "C" { fn cos(x: f64) -> f64; }
     unsafe { cos(x as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn floorf(x: f32) -> f32 {
+pub unsafe extern "C" fn floorf(x: f32) -> f32 {
     unsafe extern "C" { fn floor(x: f64) -> f64; }
     unsafe { floor(x as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn fmodf(x: f32, y: f32) -> f32 {
+pub unsafe extern "C" fn fmodf(x: f32, y: f32) -> f32 {
     unsafe extern "C" { fn fmod(x: f64, y: f64) -> f64; }
     unsafe { fmod(x as f64, y as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn hypotf(x: f32, y: f32) -> f32 {
+pub unsafe extern "C" fn hypotf(x: f32, y: f32) -> f32 {
     unsafe extern "C" { fn _hypot(x: f64, y: f64) -> f64; }
     unsafe { _hypot(x as f64, y as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn powf(x: f32, y: f32) -> f32 {
+pub unsafe extern "C" fn powf(x: f32, y: f32) -> f32 {
     unsafe extern "C" { fn pow(x: f64, y: f64) -> f64; }
     unsafe { pow(x as f64, y as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn sinf(x: f32) -> f32 {
+pub unsafe extern "C" fn sinf(x: f32) -> f32 {
     unsafe extern "C" { fn sin(x: f64) -> f64; }
     unsafe { sin(x as f64) as f32 }
 }
 #[inline(always)]
-pub unsafe fn sqrtf(x: f32) -> f32 {
+pub unsafe extern "C" fn sqrtf(x: f32) -> f32 {
     unsafe extern "C" { fn sqrt(x: f64) -> f64; }
     unsafe { sqrt(x as f64) as f32 }
 }
@@ -971,7 +971,8 @@ pub use crate::{GET_BE_DWORD, GET_BE_WORD, IsEqualCLSID, IsEqualIID, PropVariant
 // dll/win32/gdiplus/gdiplus_private.h:164: header-inline `deg2rad`
 #[allow(dead_code)]
 #[inline]
-pub unsafe fn deg2rad(degrees: REAL) -> REAL {
+// extern "C": i686 builds without SSE, and rustc refuses an f32 through the Rust ABI there.
+pub unsafe extern "C" fn deg2rad(degrees: REAL) -> REAL {
     // C: `M_PI * degrees / 180.0` is evaluated in double (M_PI is a double) and converted to REAL on return.
     ((M_PI * (degrees as f64)) / 180.0) as REAL
 }

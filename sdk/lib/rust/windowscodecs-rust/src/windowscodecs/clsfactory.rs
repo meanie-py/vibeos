@@ -1,27 +1,12 @@
 use crate::windowscodecs::bmpdecode::BmpDecoder_CreateInstance;
 use crate::windowscodecs::bmpencode::BmpEncoder_CreateInstance;
 use crate::prelude::*;
+// guid.c owns CLSID_WineTgaDecoder (DECLSPEC_SELECTANY in C, so a second copy merged at link).
+use crate::windowscodecs::guid::CLSID_WineTgaDecoder;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-#[no_mangle]
-pub static mut CLSID_WineTgaDecoder: GUID = _GUID {
-    Data1: 0xb11fc79a as ::core::ffi::c_uint,
-    Data2: 0x67cc as ::core::ffi::c_ushort,
-    Data3: 0x43e6 as ::core::ffi::c_ushort,
-    Data4: [
-        0xa9 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xce as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xe3 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xd5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x49 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x45 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xd3 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x4 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
-
 static mut wic_classes: [classinfo; 31] = unsafe {
     [
         classinfo {

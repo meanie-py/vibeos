@@ -1,106 +1,12 @@
 use crate::prelude::*;
+// uuid.c's IID_IMIL* DEFINE_GUIDs are also in guid.c: initguid storage is DECLSPEC_SELECTANY in
+// C, so the duplicates merge at link; a #[no_mangle] static does not, so guid.rs owns them.
+#[allow(unused_imports)]
+pub use crate::windowscodecs::guid::{
+    IID_IMILBitmap, IID_IMILBitmapLock, IID_IMILBitmapScaler, IID_IMILBitmapSource,
+    IID_IMILFormatConverter, IID_IMILPalette,
+};
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-#[no_mangle]
-pub static mut IID_IMILBitmap: GUID = _GUID {
-    Data1: 0xb1784d3f as ::core::ffi::c_uint,
-    Data2: 0x8115 as ::core::ffi::c_ushort,
-    Data3: 0x4763 as ::core::ffi::c_ushort,
-    Data4: [
-        0x13 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xaa as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x32 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xed as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xdb as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x68 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x29 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x4a as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
-
-#[no_mangle]
-pub static mut IID_IMILBitmapSource: GUID = _GUID {
-    Data1: 0x7543696a as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0xbc8d as ::core::ffi::c_ushort,
-    Data3: 0x46b0 as ::core::ffi::c_ushort,
-    Data4: [
-        0x5f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x81 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x8d as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x95 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x72 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x89 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x72 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xbe as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
-
-#[no_mangle]
-pub static mut IID_IMILBitmapLock: GUID = _GUID {
-    Data1: 0xa67b2b53 as ::core::ffi::c_uint,
-    Data2: 0x8fa1 as ::core::ffi::c_ushort,
-    Data3: 0x4155 as ::core::ffi::c_ushort,
-    Data4: [
-        0x8f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x64 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xc as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x24 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x7a as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x8f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x84 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xcd as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
-
-#[no_mangle]
-pub static mut IID_IMILBitmapScaler: GUID = _GUID {
-    Data1: 0xa767b0f0 as ::core::ffi::c_uint,
-    Data2: 0x1c8c as ::core::ffi::c_ushort,
-    Data3: 0x4aef as ::core::ffi::c_ushort,
-    Data4: [
-        0x56 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x8f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xad as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xf9 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x6d as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xcf as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xd5 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xcb as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
-
-#[no_mangle]
-pub static mut IID_IMILFormatConverter: GUID = _GUID {
-    Data1: 0x7e2a746f as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0x25c5 as ::core::ffi::c_ushort,
-    Data3: 0x4851 as ::core::ffi::c_ushort,
-    Data4: [
-        0xb3 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xaf as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x44 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x3b as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x79 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x63 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x9e as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xc0 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
-
-#[no_mangle]
-pub static mut IID_IMILPalette: GUID = _GUID {
-    Data1: 0xca8e206f as ::core::ffi::c_uint,
-    Data2: 0xf22c as ::core::ffi::c_ushort,
-    Data3: 0x4af7 as ::core::ffi::c_ushort,
-    Data4: [
-        0x6f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xba as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x7b as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xed as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x5e as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xb1 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xc9 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x2f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};

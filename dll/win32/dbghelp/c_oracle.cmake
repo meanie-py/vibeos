@@ -2,7 +2,9 @@
 # CMakeLists changes. The module's pre-flip C as dbghelp_c, dbghelphost_c:
 # the runtime oracle the Rust is diffed against (tools/payloads/modrun). Built only
 # on request (`ninja <target>_c`), never shipped.
-set(SOURCE_C_ORACLE
+set(SOURCE_C_ORACLE)
+if(NOT CMAKE_CROSSCOMPILING)
+list(APPEND SOURCE_C_ORACLE
     compat.c
     dbghelp.c
     dwarf.c
@@ -14,7 +16,16 @@ set(SOURCE_C_ORACLE
     storage.c
     symbol.c
     type.c
+)
+if(ARCH STREQUAL "i386")
+list(APPEND SOURCE_C_ORACLE
     cpu_i386.c
+)
+endif()
+add_library(dbghelphost_c EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE})
+target_link_libraries(dbghelphost_c PRIVATE host_includes)
+else()
+list(APPEND SOURCE_C_ORACLE
     coff.c
     cpu_arm.c
     cpu_arm64.c
@@ -39,10 +50,6 @@ set(SOURCE_C_ORACLE
     type.c
     precomp.h
 )
-if(NOT CMAKE_CROSSCOMPILING)
-add_library(dbghelphost_c EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE})
-target_link_libraries(dbghelphost_c PRIVATE host_includes)
-else()
 add_library(dbghelp_c MODULE EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} version.rc ${CMAKE_CURRENT_BINARY_DIR}/dbghelp_stubs.c ${CMAKE_CURRENT_BINARY_DIR}/dbghelp.def)
 set_module_type(dbghelp_c win32dll)
 target_link_libraries(dbghelp_c wine ${PSEH_LIB} oldnames)

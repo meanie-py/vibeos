@@ -780,7 +780,8 @@ def test_math_h_float_inlines_render_as_wrappers_not_externs():
         "sin": Item("fn", "fn sin(x: f64) -> f64;", "C", "calc-rust/src/prelude.rs"),
     }
     out = render(copied)
-    assert "pub unsafe fn sinf(x: f32) -> f32" in out
+    # extern "C": the i686 cells build -sse,-sse2, where the Rust ABI refuses an f32.
+    assert 'pub unsafe extern "C" fn sinf(x: f32) -> f32' in out
     assert "unsafe { sin(x as f64) as f32 }" in out
     assert "unsafe { _hypot(x as f64, y as f64) as f32 }" in out
     assert "pub fn sin(x: f64) -> f64;" in out

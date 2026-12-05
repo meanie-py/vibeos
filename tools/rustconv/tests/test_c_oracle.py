@@ -339,3 +339,29 @@ target_link_libraries(msctf uuid wine cicero)
     # A library the module defines itself is its own business, oracled or not.
     own = cml + "add_library(cicero STATIC x.c)\n"
     assert "cicero_c" not in co.generate(own, foreign=frozenset({"cicero"}))
+
+
+def test_a_list_built_in_both_branches_stays_in_its_branch():
+    """dbghelp appends its host sources (compat.c) to SOURCE under `if(NOT
+    CMAKE_CROSSCOMPILING)` and its DLL sources under `else()`. Hoisted, the lists were
+    concatenated and dbghelp_c compiled the host-only compat.c."""
+    cml = """if(NOT CMAKE_CROSSCOMPILING)
+    list(APPEND SOURCE
+        compat.c
+        # dbghelp.c  # replaced by Rust (sdk/lib/rust/x-rust/src/dbghelp.rs)
+    )
+    add_library(dbghelphost ${SOURCE})
+else()
+    list(APPEND SOURCE
+        # dbghelp.c  # replaced by Rust (sdk/lib/rust/x-rust/src/dbghelp.rs)
+        # msc.c  # replaced by Rust (sdk/lib/rust/x-rust/src/msc.rs)
+    )
+    add_library(dbghelp MODULE ${SOURCE})
+endif()
+"""
+    out = co.generate(cml)
+    host, dll = out.split("else()")
+    assert "compat.c" in host
+    assert "compat.c" not in dll
+    assert "msc.c" in dll and "msc.c" not in host
+    assert "set(SOURCE_C_ORACLE)" in out
