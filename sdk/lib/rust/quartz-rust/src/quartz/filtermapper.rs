@@ -618,6 +618,11 @@ unsafe extern "system" fn FilterMapper3_UnregisterFilter(
         );
     }
 
+    // Diverges from the C AS BUILT, on purpose. ReactOS's winerror.h makes HRESULT_FROM_WIN32
+    // a macro that evaluates its argument up to three times (Wine's is an inline function):
+    // the C deletes the key, sees 0, then calls RegDeleteKeyW AGAIN for the `: (HRESULT)(x)`
+    // arm and returns the raw ERROR_FILE_NOT_FOUND, 2 -- the winetests' filtermapper.c:424/446
+    // `Got hr 0x2`. This macro binds its argument once, so a successful delete is S_OK.
     return HRESULT_FROM_WIN32!(RegDeleteKeyW(
         HKEY_CLASSES_ROOT as HKEY,
         core::ptr::addr_of_mut!(keypath) as *mut WCHAR as LPCWSTR,
