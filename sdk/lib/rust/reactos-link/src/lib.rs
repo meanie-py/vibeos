@@ -2164,7 +2164,7 @@ impl Linker {
         let workspace = self.repo_root.join("sdk/lib/rust");
         // The artifact is what the crate's manifest declares: a crate that is ONLY an rlib (the
         // GUID data libraries: data with no code, so no panic handler, no core, nothing but
-        // its own objects in the archive) is linked as that rlib, which is an ordinary ar
+        // its own objects in the archive) is linked as that rlib's bytes, an ordinary ar
         // archive. A staticlib would carry a panic handler that wins some other module's
         // `rust_begin_unwind` (it did: rshell.dll's became an infinite loop).
         let rlib_only = !staticlib
@@ -2533,6 +2533,17 @@ impl Linker {
         }
         // Read the matching depfile while the shard remains locked too.
         cargo_deps::watch(&a.with_extension("d"), &a, &workspace);
+        // An rlib-only crate links under an `.a` name: link_guard's shell-less filter drops
+        // every `*.rlib` argument as rustc's own input, so a GUID rlib passed as itself vanished
+        // from rshell.dll's link (every IID undefined). Same bytes: an rlib is an ar archive.
+        let a = if rlib_only {
+            let copy = a.with_extension("a");
+            std::fs::copy(&a, &copy)
+                .unwrap_or_else(|e| panic!("{} -> {}: {e}", a.display(), copy.display()));
+            copy
+        } else {
+            a
+        };
         match shared {
             Some(storage) => {
                 let request = format!("{crate_name}|{features:?}|{default_features}|{kernel}|{staticlib}|{configuration}");
