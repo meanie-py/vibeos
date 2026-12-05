@@ -2607,6 +2607,70 @@ def test_flip_refuses_a_target_already_converted_to_a_cargo_cell(tmp_path, monke
         port.stage_flip("d3dwine")
 
 
+def _stub_only_cell(tmp_path, monkeypatch, build_rs: str, crate: str) -> None:
+    """wined3d's converted shape: shims hold only the stub, the cell names its body."""
+    mod = tmp_path / "m"
+    mod.mkdir()
+    (mod / "CMakeLists.txt").write_text(
+        "add_library(d3dwine_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)\n"
+        "add_cargo_module(d3dwine d3dwine-cargo d3dwine.dll\n    KIND win32dll\n"
+        "    BODY_CRATE d3dwine-rust\n    DESTINATION x)\n"
+    )
+    cell = tmp_path / "sdk/lib/rust/d3dwine-cargo"
+    cell.mkdir(parents=True)
+    (cell / "build.rs").write_text(build_rs)
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_refuse_while_this_tree_builds", lambda what: None)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: mod / "a.rs")
+    (mod / "a.rs").write_text("")
+    monkeypatch.setattr(
+        port,
+        "load_state",
+        lambda stem: {
+            "stem": stem,
+            "target": "d3dwine",
+            "crate": crate,
+            "module_dir": "m",
+            "tus": ["m/a.c"],
+        },
+    )
+
+
+def test_flip_refuses_a_stub_only_cell_whose_build_rs_links_a_body(tmp_path, monkeypatch):
+    # The interrupted-flip exception must not open wined3d's refusal: a re-port under ANOTHER
+    # crate name finds a build.rs linking d3dwine-rust, which is a finished flip, not a
+    # half-done one.
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .rust_staticlib("d3dwine-rust")\n',
+        crate="wined3d-rust",
+    )
+    with pytest.raises(port.PortError, match="already a cargo cell"):
+        port.stage_flip("d3dwine")
+
+
+def test_flip_resumes_when_build_rs_links_no_body_yet(tmp_path, monkeypatch):
+    # quartz: the CMake half flipped, build.rs still compiles the C and links no Rust body.
+    # stage_flip goes past the refusal (it then reaches flip_cmake; stop it there).
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .c_from_compile_db("d3dwine_shims", &[])\n',
+        crate="d3dwine-rust",
+    )
+
+    class Reached(Exception):
+        pass
+
+    def stop(*a, **k):
+        raise Reached
+
+    monkeypatch.setattr(port, "flip_cmake", stop)
+    with pytest.raises(Reached):
+        port.stage_flip("d3dwine")
+
+
 def test_flip_takes_a_cell_whose_shims_still_compile_translated_tus():
     # usp10 was converted body-less BEFORE it was translated: its cell's shims list every
     # TU live, which is `_flip_cell_cmake`'s job -- the converted-cell refusal must not fire.

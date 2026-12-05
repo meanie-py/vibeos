@@ -3251,13 +3251,15 @@ def stage_flip(stem: str) -> None:
     target = state.get("target") or state["stem"]
     # ...or an INTERRUPTED body-less flip: the CMake half wrote BODY_CRATE and took the TUs out
     # of the shims, but build.rs was never repointed (quartz, 2026-12-05: the build.rs half
-    # refused a shims line it could not parse). Re-running must finish it, not refuse it.
+    # refused a shims line it could not parse). Re-running must finish it, not refuse it. The
+    # signature is a build.rs linking NO Rust body at all -- not merely not THIS crate, which a
+    # re-port under another crate name would satisfy and walk straight past wined3d's refusal.
     cell_crate = _body_less_cell(cml.read_text(), target)
     build_rs = REPO / "sdk" / "lib" / "rust" / (cell_crate or "-") / "build.rs"
     interrupted = (
         cell_crate is not None
         and build_rs.is_file()
-        and f'.rust_staticlib("{state["crate"]}")' not in build_rs.read_text()
+        and ".rust_staticlib(" not in build_rs.read_text()
     )
     if (
         re.search(rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text())
