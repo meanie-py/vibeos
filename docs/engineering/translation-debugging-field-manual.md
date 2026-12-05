@@ -13153,6 +13153,17 @@ and the module's `#define COLUMN_TYPE 1` lives in a .cpp the island never sees.
 **Fix:** automatic: a name the module's own sources `#define` is never copied from another
 crate; clang evaluates it from the module's TUs.
 
+### `time()` copied from another crate as `i64` reads garbage on i386
+**Symptom:** i386-only: a time, seed or install date with a garbage high half; on a fresh
+port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone.
+**Cause:** `time` (and `difftime`, `localtime`, `mktime`…) is a `__CRT_INLINE` in crt/time.h
+over `_time32`/`_time64`, so no island declares it, and `port resolve` copied finger's
+`fn time(*mut i64) -> i64` into tftpd. msvcrt.spec maps `-arch=win32 time` to `_time32`:
+a 32-bit return, so the `i64` reads EDX. finger, syssetup and winmine shipped it that way.
+**Fix:** declare it over the island's `time_t` (`fn time(t: *mut time_t) -> time_t`), or
+where the island has no `time_t`, cfg it per arch (`i32` on x86, `i64` elsewhere). Any
+msvcrt.spec `-arch=win32 X(..) X32` pair is the same class.
+
 ### C++'s implicit `this` → interface conversion came back as the object pointer
 **Symptom:** a COM consumer calls slot N of the wrong vtable: netshell's folder view called
 `IShellFolder::EnumObjects` and landed in `IPersistFolder2::Initialize`; or E0308 `expected

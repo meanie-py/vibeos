@@ -96,6 +96,27 @@ pub use crate::tftpd::cpp_classes::{_bindgen_ty_2, acknowledgement__delete, ackn
 // ==== end port cppapp ====
 
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
+pub const AF_INET: u32 = 2; // dnsapi-rust/src/types_amd64.rs // gen:ebef48e13cd0
+pub const INADDR_NONE: u32 = 4294967295; // arp-rust/src/prelude.rs // gen:6b734d3626b5
+pub const IPPROTO_UDP: u32 = 17; // ftp-rust/src/types_amd64.rs // gen:b90c704540af
+pub const SIO_GET_INTERFACE_LIST: DWORD = 0x4004_747F; // wshtcpip-rust/src/prelude.rs // gen:554fc7fb8b7e
+pub const SOCK_DGRAM: u32 = 2; // dnsapi-rust/src/types_amd64.rs // gen:34b614f45664
+pub const UCHAR_MAX: u32 = 255; // calc-rust/src/prelude.rs // gen:5affa3c400e9
+pub const UINT_MAX: u32 = 4294967295; // comctl32-rust/src/prelude.rs // gen:1b06153cd4a1
+pub const USHRT_MAX: u32 = 65535; // calc-rust/src/prelude.rs // gen:bd2e945a04d2
+extern "C" {
+    pub fn localtime(sourceTime: *const time_t) -> *mut tm; // ipconfig-rust/src/prelude.rs // gen:3e51cfa50e29
+    // time() is a header inline over _time32/_time64 (crt/time.h), so the island has no
+    // prototype; msvcrt exports `time` as _time32 on win32, _time64 on win64: time_t either way.
+    pub fn time(t: *mut time_t) -> time_t;
+}
+extern "system" {
+    pub fn CloseHandle(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:4a43278b42fd
+    pub fn GetLastError() -> DWORD; // aclui-rust/src/types_i386.rs // gen:50e246193424
+    pub fn SetEvent(arg1: HANDLE) -> BOOL; // aclui-rust/src/types_i386.rs // gen:198f85e2baee
+    pub fn Sleep(arg1: DWORD); // aclui-rust/src/types_i386.rs // gen:7db6e72c3950
+    pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs // gen:0d4f240a125e
+}
 // ==== end port resolve ====
 pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
 pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
@@ -108,4 +129,44 @@ pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FU
 // ==== end port local types ====
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
+extern "system" {
+    pub fn CreateEventA( lpEventAttributes: LPSECURITY_ATTRIBUTES, bManualReset: BOOL, bInitialState: BOOL, lpName: LPCSTR, ) -> HANDLE; // aclui-rust/src/types_i386.rs
+    pub fn CreateServiceA( arg1: SC_HANDLE, arg2: LPCSTR, arg3: LPCSTR, arg4: DWORD, arg5: DWORD, arg6: DWORD, arg7: DWORD, arg8: LPCSTR, arg9: LPCSTR, arg10: PDWORD, arg11: LPCSTR, arg12: LPCSTR, arg13: LPCSTR, ) -> SC_HANDLE; // setupapi-rust/src/types_i386.rs
+    pub fn FormatMessageA( dwFlags: DWORD, lpSource: LPCVOID, dwMessageId: DWORD, dwLanguageId: DWORD, lpBuffer: LPSTR, nSize: DWORD, Arguments: *mut va_list, ) -> DWORD; // aclui-rust/src/types_i386.rs
+    pub fn GetModuleFileNameA(hModule: HINSTANCE, lpFilename: LPSTR, nSize: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs
+    pub fn GetVersionExA(arg1: LPOSVERSIONINFOA) -> BOOL; // aclui-rust/src/types_i386.rs
+    pub fn OpenSCManagerA(arg1: LPCSTR, arg2: LPCSTR, arg3: DWORD) -> SC_HANDLE; // setupapi-rust/src/types_i386.rs
+    pub fn OpenServiceA(arg1: SC_HANDLE, arg2: LPCSTR, arg3: DWORD) -> SC_HANDLE; // setupapi-rust/src/types_i386.rs
+    pub fn RegisterServiceCtrlHandlerA( arg1: LPCSTR, arg2: LPHANDLER_FUNCTION, ) -> SERVICE_STATUS_HANDLE; // setupapi-rust/src/types_i386.rs
+    pub fn StartServiceA( hService: SC_HANDLE, dwNumServiceArgs: DWORD, lpServiceArgVectors: *mut LPCSTR, ) -> BOOL; // setupapi-rust/src/types_i386.rs
+    pub fn StartServiceCtrlDispatcherA(arg1: *const SERVICE_TABLE_ENTRYA) -> BOOL; // setupapi-rust/src/types_i386.rs
+    pub fn WSASocketA( af: ::core::ffi::c_int, type_: ::core::ffi::c_int, protocol: ::core::ffi::c_int, lpProtocolInfo: LPWSAPROTOCOL_INFOA, g: ::core::ffi::c_uint, dwFlags: DWORD, ) -> SOCKET; // tracert-rust/src/types_i386.rs
+    pub fn WritePrivateProfileStringA( arg1: LPCSTR, arg2: LPCSTR, arg3: LPCSTR, arg4: LPCSTR, ) -> BOOL; // aclui-rust/src/types_i386.rs
+    pub fn inet_addr(cp: *const ::core::ffi::c_char) -> ::core::ffi::c_ulong; // netshell-rust/src/types_i386.rs
+    pub fn lstrcmpiA(arg1: LPCSTR, arg2: LPCSTR) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs
+}
+pub use crate::prelude::CreateEventA as CreateEvent; // sdk alias
+pub use crate::prelude::CreateServiceA as CreateService; // sdk alias
+pub use crate::prelude::FormatMessageA as FormatMessage; // sdk alias
+pub use crate::prelude::GetModuleFileNameA as GetModuleFileName; // sdk alias
+pub use crate::prelude::GetVersionExA as GetVersionEx; // sdk alias
+pub use crate::prelude::OpenSCManagerA as OpenSCManager; // sdk alias
+pub use crate::prelude::OpenServiceA as OpenService; // sdk alias
+pub use crate::prelude::RegisterServiceCtrlHandlerA as RegisterServiceCtrlHandler; // sdk alias
+pub use crate::prelude::StartServiceA as StartService; // sdk alias
+pub use crate::prelude::StartServiceCtrlDispatcherA as StartServiceCtrlDispatcher; // sdk alias
+pub use crate::prelude::WSASocketA as WSASocket; // sdk alias
+pub use crate::prelude::WritePrivateProfileStringA as WritePrivateProfileString; // sdk alias
+pub use crate::prelude::lstrcmpiA as lstrcmpi; // sdk alias
+pub use crate::prelude::inet_addr as my_inet_addr; // sdk alias
 // ==== end port externs ====
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! FD_ISSET { ($p0:expr, $p1:expr $(,)?) => { __WSAFDIsSet((($p0) as SOCKET), (($p1) as *mut fd_set)) }; } // gen:40c8cdc6a7a8
+#[macro_export] macro_rules! TEXT { ($p0:expr $(,)?) => { $p0 }; } // gen:78f8145474d2
+pub const INVALID_SOCKET: SOCKET = (((!0)) as SOCKET); // gen:ad0dd9680c36
+pub type MYBYTE = c_uchar; // gen:b692b3ad31dc
+pub type MYDWORD = c_uint; // gen:fa516b5237d5
+pub type MYWORD = c_ushort; // gen:946cec084132
+pub use crate::{FD_ISSET, TEXT};
+// ==== end SDK header macros ====

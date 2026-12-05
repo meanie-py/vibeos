@@ -19,6 +19,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 pub mod tftpd {
     pub mod cpp_classes; // generated: rustconv port cppapp
     pub mod tftpd_h_h;
+    pub mod tftpd_cpp_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

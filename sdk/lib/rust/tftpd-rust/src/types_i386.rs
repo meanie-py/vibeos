@@ -57,8 +57,131 @@ impl<T> ::core::cmp::PartialEq for __BindgenUnionField<T> {
     }
 }
 impl<T> ::core::cmp::Eq for __BindgenUnionField<T> {}
+pub const BUFSIZ: u32 = 512;
+pub const _NSTREAM_: u32 = 512;
+pub const _IOB_ENTRIES: u32 = 20;
+pub const EOF: i32 = -1;
+pub const _P_tmpdir: &[u8; 2] = b"\\\0";
+pub const _wP_tmpdir: &[u8; 2] = b"\\\0";
+pub const SEEK_CUR: u32 = 1;
+pub const SEEK_END: u32 = 2;
+pub const SEEK_SET: u32 = 0;
+pub const STDIN_FILENO: u32 = 0;
+pub const STDOUT_FILENO: u32 = 1;
+pub const STDERR_FILENO: u32 = 2;
+pub const FILENAME_MAX: u32 = 260;
+pub const FOPEN_MAX: u32 = 20;
+pub const _SYS_OPEN: u32 = 20;
+pub const TMP_MAX: u32 = 32767;
+pub const _IOREAD: u32 = 1;
+pub const _IOWRT: u32 = 2;
+pub const _IOFBF: u32 = 0;
+pub const _IOLBF: u32 = 64;
+pub const _IONBF: u32 = 4;
+pub const _IOMYBUF: u32 = 8;
+pub const _IOEOF: u32 = 16;
+pub const _IOERR: u32 = 32;
+pub const _IOSTRG: u32 = 64;
+pub const _IORW: u32 = 128;
+pub const _USERBUF: u32 = 256;
+pub const _TWO_DIGIT_EXPONENT: u32 = 1;
+pub const P_tmpdir: &[u8; 2] = b"\\\0";
+pub const SYS_OPEN: u32 = 20;
 pub const INCL_WINSOCK_API_PROTOTYPES: u32 = 1;
 pub const INCL_WINSOCK_API_TYPEDEFS: u32 = 0;
+pub const _NLSCMPERROR: u32 = 2147483647;
+pub const EPERM: u32 = 1;
+pub const ENOENT: u32 = 2;
+pub const ESRCH: u32 = 3;
+pub const EINTR: u32 = 4;
+pub const EIO: u32 = 5;
+pub const ENXIO: u32 = 6;
+pub const E2BIG: u32 = 7;
+pub const ENOEXEC: u32 = 8;
+pub const EBADF: u32 = 9;
+pub const ECHILD: u32 = 10;
+pub const EAGAIN: u32 = 11;
+pub const ENOMEM: u32 = 12;
+pub const EACCES: u32 = 13;
+pub const EFAULT: u32 = 14;
+pub const EBUSY: u32 = 16;
+pub const EEXIST: u32 = 17;
+pub const EXDEV: u32 = 18;
+pub const ENODEV: u32 = 19;
+pub const ENOTDIR: u32 = 20;
+pub const EISDIR: u32 = 21;
+pub const ENFILE: u32 = 23;
+pub const EMFILE: u32 = 24;
+pub const ENOTTY: u32 = 25;
+pub const EFBIG: u32 = 27;
+pub const ENOSPC: u32 = 28;
+pub const ESPIPE: u32 = 29;
+pub const EROFS: u32 = 30;
+pub const EMLINK: u32 = 31;
+pub const EPIPE: u32 = 32;
+pub const EDOM: u32 = 33;
+pub const EDEADLK: u32 = 36;
+pub const ENAMETOOLONG: u32 = 38;
+pub const ENOLCK: u32 = 39;
+pub const ENOSYS: u32 = 40;
+pub const ENOTEMPTY: u32 = 41;
+pub const EINVAL: u32 = 22;
+pub const ERANGE: u32 = 34;
+pub const EILSEQ: u32 = 42;
+pub const STRUNCATE: u32 = 80;
+pub const EDEADLOCK: u32 = 36;
+pub const EWOULDBLOCK: u32 = 140;
+pub const EAFNOSUPPORT: u32 = 9901;
+pub const EADDRINUSE: u32 = 9902;
+pub const EADDRNOTAVAIL: u32 = 9903;
+pub const EISCONN: u32 = 9904;
+pub const EBADMSG: u32 = 9905;
+pub const ECONNABORTED: u32 = 9906;
+pub const EALREADY: u32 = 9907;
+pub const ECONNREFUSED: u32 = 9908;
+pub const ECONNRESET: u32 = 9909;
+pub const EDESTADDRREQ: u32 = 9910;
+pub const EHOSTUNREACH: u32 = 9911;
+pub const EIDRM: u32 = 9912;
+pub const EMSGSIZE: u32 = 9913;
+pub const ENETDOWN: u32 = 9914;
+pub const ENETRESET: u32 = 9915;
+pub const ENETUNREACH: u32 = 9916;
+pub const ENOBUFS: u32 = 9917;
+pub const ENOLINK: u32 = 9918;
+pub const ENODATA: u32 = 9919;
+pub const ENOMSG: u32 = 9920;
+pub const ENOPROTOOPT: u32 = 9921;
+pub const ENOSR: u32 = 9922;
+pub const ENOTSOCK: u32 = 9923;
+pub const ENOSTR: u32 = 9924;
+pub const ENOTCONN: u32 = 9925;
+pub const ENOTSUP: u32 = 9926;
+pub const ECANCELED: u32 = 9927;
+pub const EINPROGRESS: u32 = 9928;
+pub const EOPNOTSUPP: u32 = 9929;
+pub const EPROTO: u32 = 9932;
+pub const EPROTONOSUPPORT: u32 = 9933;
+pub const ETIME: u32 = 9935;
+pub const ETXTBSY: u32 = 9936;
+pub const ETIMEDOUT: u32 = 9938;
+pub const ELOOP: u32 = 9939;
+pub const EOVERFLOW: u32 = 9940;
+pub const EPROTOTYPE: u32 = 9941;
+pub const _HEAP_MAXREQ: u32 = 4294967264;
+pub const _HEAPEMPTY: i32 = -1;
+pub const _HEAPOK: i32 = -2;
+pub const _HEAPBADBEGIN: i32 = -3;
+pub const _HEAPBADNODE: i32 = -4;
+pub const _HEAPEND: i32 = -5;
+pub const _HEAPBADPTR: i32 = -6;
+pub const _FREEENTRY: u32 = 0;
+pub const _USEDENTRY: u32 = 1;
+pub const _MAX_WAIT_MALLOC_CRT: u32 = 60000;
+pub const _ALLOCA_S_THRESHOLD: u32 = 1024;
+pub const _ALLOCA_S_STACK_MARKER: u32 = 52428;
+pub const _ALLOCA_S_HEAP_MARKER: u32 = 56797;
+pub const _ALLOCA_S_MARKER_SIZE: u32 = 8;
 pub const SERVICES_ACTIVE_DATABASEA: &[u8; 15] = b"ServicesActive\0";
 pub const SERVICES_ACTIVE_DATABASEW: &[u16; 15] = &[0x0053, 0x0065, 0x0072, 0x0076, 0x0069, 0x0063, 0x0065, 0x0073, 0x0041, 0x0063, 0x0074, 0x0069, 0x0076, 0x0065, 0x0000]; // L"ServicesActive"
 pub const SERVICES_FAILED_DATABASEA: &[u8; 15] = b"ServicesFailed\0";
@@ -148,6 +271,22 @@ pub const SERVICE_NOTIFY_DELETE_PENDING: u32 = 512;
 pub const SERVICES_ACTIVE_DATABASE: &[u8; 15] = b"ServicesActive\0";
 pub const SERVICES_FAILED_DATABASE: &[u8; 15] = b"ServicesFailed\0";
 pub const SC_GROUP_IDENTIFIER: u8 = 43u8;
+pub const EXIT_SUCCESS: u32 = 0;
+pub const EXIT_FAILURE: u32 = 1;
+pub const RAND_MAX: u32 = 32767;
+pub const _MAX_PATH: u32 = 260;
+pub const _MAX_DRIVE: u32 = 3;
+pub const _MAX_DIR: u32 = 256;
+pub const _MAX_FNAME: u32 = 256;
+pub const _MAX_EXT: u32 = 256;
+pub const _OUT_TO_DEFAULT: u32 = 0;
+pub const _OUT_TO_STDERR: u32 = 1;
+pub const _OUT_TO_MSGBOX: u32 = 2;
+pub const _REPORT_ERRMODE: u32 = 3;
+pub const _WRITE_ABORT_MSG: u32 = 1;
+pub const _CALL_REPORTFAULT: u32 = 2;
+pub const _MAX_ENV: u32 = 32767;
+pub const _CVTBUFSIZE: u32 = 349;
 pub const FD_SETSIZE: u32 = 64;
 pub const SOMAXCONN: u32 = 2147483647;
 pub const MSG_OOB: u32 = 1;
@@ -328,6 +467,119 @@ pub const WSA_WAIT_EVENT_0: u32 = 0;
 pub const WSA_WAIT_IO_COMPLETION: u32 = 192;
 pub const WSA_WAIT_TIMEOUT: u32 = 258;
 pub const WSA_INFINITE: u32 = 4294967295;
+pub const _P_WAIT: u32 = 0;
+pub const _P_NOWAIT: u32 = 1;
+pub const _OLD_P_OVERLAY: u32 = 2;
+pub const _P_NOWAITO: u32 = 3;
+pub const _P_DETACH: u32 = 4;
+pub const _P_OVERLAY: u32 = 2;
+pub const _WAIT_CHILD: u32 = 0;
+pub const _WAIT_GRANDCHILD: u32 = 1;
+pub const P_WAIT: u32 = 0;
+pub const P_NOWAIT: u32 = 1;
+pub const P_OVERLAY: u32 = 2;
+pub const OLD_P_OVERLAY: u32 = 2;
+pub const P_NOWAITO: u32 = 3;
+pub const P_DETACH: u32 = 4;
+pub const WAIT_CHILD: u32 = 0;
+pub const WAIT_GRANDCHILD: u32 = 1;
+pub const CLOCKS_PER_SEC: u32 = 1000;
+pub const CLK_TCK: u32 = 1000;
+pub const IFF_UP: u32 = 1;
+pub const IFF_BROADCAST: u32 = 2;
+pub const IFF_LOOPBACK: u32 = 4;
+pub const IFF_POINTTOPOINT: u32 = 8;
+pub const IFF_MULTICAST: u32 = 16;
+pub const IP_OPTIONS: u32 = 1;
+pub const IP_HDRINCL: u32 = 2;
+pub const IP_TOS: u32 = 3;
+pub const IP_TTL: u32 = 4;
+pub const IP_MULTICAST_IF: u32 = 9;
+pub const IP_MULTICAST_TTL: u32 = 10;
+pub const IP_MULTICAST_LOOP: u32 = 11;
+pub const IP_ADD_MEMBERSHIP: u32 = 12;
+pub const IP_DROP_MEMBERSHIP: u32 = 13;
+pub const IP_DONTFRAGMENT: u32 = 14;
+pub const IP_ADD_SOURCE_MEMBERSHIP: u32 = 15;
+pub const IP_DROP_SOURCE_MEMBERSHIP: u32 = 16;
+pub const IP_BLOCK_SOURCE: u32 = 17;
+pub const IP_UNBLOCK_SOURCE: u32 = 18;
+pub const IP_PKTINFO: u32 = 19;
+pub const IP_HOPLIMIT: u32 = 21;
+pub const IP_RECEIVE_BROADCAST: u32 = 22;
+pub const IP_RECVIF: u32 = 24;
+pub const IP_RECVDSTADDR: u32 = 25;
+pub const IP_IFLIST: u32 = 28;
+pub const IP_ADD_IFLIST: u32 = 29;
+pub const IP_DEL_IFLIST: u32 = 30;
+pub const IP_UNICAST_IF: u32 = 31;
+pub const IP_RTHDR: u32 = 32;
+pub const IP_RECVRTHDR: u32 = 38;
+pub const IP_TCLASS: u32 = 39;
+pub const IP_RECVTCLASS: u32 = 40;
+pub const IP_ORIGINAL_ARRIVAL_IF: u32 = 47;
+pub const IP_UNSPECIFIED_TYPE_OF_SERVICE: i32 = -1;
+pub const MCAST_JOIN_GROUP: u32 = 41;
+pub const MCAST_LEAVE_GROUP: u32 = 42;
+pub const MCAST_BLOCK_SOURCE: u32 = 43;
+pub const MCAST_UNBLOCK_SOURCE: u32 = 44;
+pub const MCAST_JOIN_SOURCE_GROUP: u32 = 45;
+pub const MCAST_LEAVE_SOURCE_GROUP: u32 = 46;
+pub const IPV6_HOPOPTS: u32 = 1;
+pub const IPV6_HDRINCL: u32 = 2;
+pub const IPV6_UNICAST_HOPS: u32 = 4;
+pub const IPV6_MULTICAST_IF: u32 = 9;
+pub const IPV6_MULTICAST_HOPS: u32 = 10;
+pub const IPV6_MULTICAST_LOOP: u32 = 11;
+pub const IPV6_ADD_MEMBERSHIP: u32 = 12;
+pub const IPV6_JOIN_GROUP: u32 = 12;
+pub const IPV6_DROP_MEMBERSHIP: u32 = 13;
+pub const IPV6_LEAVE_GROUP: u32 = 13;
+pub const IPV6_DONTFRAG: u32 = 14;
+pub const IPV6_PKTINFO: u32 = 19;
+pub const IPV6_HOPLIMIT: u32 = 21;
+pub const IPV6_PROTECTION_LEVEL: u32 = 23;
+pub const IPV6_RECVIF: u32 = 24;
+pub const IPV6_RECVDSTADDR: u32 = 25;
+pub const IPV6_CHECKSUM: u32 = 26;
+pub const IPV6_V6ONLY: u32 = 27;
+pub const IPV6_IFLIST: u32 = 28;
+pub const IPV6_ADD_IFLIST: u32 = 29;
+pub const IPV6_DEL_IFLIST: u32 = 30;
+pub const IPV6_UNICAST_IF: u32 = 31;
+pub const IPV6_RTHDR: u32 = 32;
+pub const IPV6_RECVRTHDR: u32 = 38;
+pub const IPV6_TCLASS: u32 = 39;
+pub const IPV6_RECVTCLASS: u32 = 40;
+pub const IP_UNSPECIFIED_HOP_LIMIT: i32 = -1;
+pub const IP_PROTECTION_LEVEL: u32 = 23;
+pub const PROTECTION_LEVEL_UNRESTRICTED: u32 = 10;
+pub const PROTECTION_LEVEL_EDGERESTRICTED: u32 = 20;
+pub const PROTECTION_LEVEL_RESTRICTED: u32 = 30;
+pub const PROTECTION_LEVEL_DEFAULT: u32 = 20;
+pub const INET_ADDRSTRLEN: u32 = 22;
+pub const INET6_ADDRSTRLEN: u32 = 65;
+pub const TCP_OFFLOAD_NO_PREFERENCE: u32 = 0;
+pub const TCP_OFFLOAD_NOT_PREFERRED: u32 = 1;
+pub const TCP_OFFLOAD_PREFERRED: u32 = 2;
+pub const TCP_EXPEDITED_1122: u32 = 2;
+pub const TCP_KEEPALIVE: u32 = 3;
+pub const TCP_MAXSEG: u32 = 4;
+pub const TCP_MAXRT: u32 = 5;
+pub const TCP_STDURG: u32 = 6;
+pub const TCP_NOURG: u32 = 7;
+pub const TCP_ATMARK: u32 = 8;
+pub const TCP_NOSYNRETRIES: u32 = 9;
+pub const TCP_TIMESTAMPS: u32 = 10;
+pub const TCP_OFFLOAD_PREFERENCE: u32 = 11;
+pub const TCP_CONGESTION_ALGORITHM: u32 = 12;
+pub const TCP_DELAY_FIN_ACK: u32 = 13;
+pub const IN6ADDR_LINKLOCALPREFIX_LENGTH: u32 = 64;
+pub const IN6ADDR_MULTICASTPREFIX_LENGTH: u32 = 8;
+pub const IN6ADDR_SOLICITEDNODEMULTICASTPREFIX_LENGTH: u32 = 104;
+pub const IN6ADDR_V4MAPPEDPREFIX_LENGTH: u32 = 96;
+pub const IN6ADDR_6TO4PREFIX_LENGTH: u32 = 16;
+pub const IN6ADDR_TEREDOPREFIX_LENGTH: u32 = 32;
 pub const UDP_NOCHECKSUM: u32 = 1;
 pub const UDP_CHECKSUM_COVERAGE: u32 = 20;
 pub const EAI_AGAIN: u32 = 11002;
@@ -342,6 +594,1331 @@ pub const EAI_SOCKTYPE: u32 = 10044;
 pub const EAI_IPSECPOLICY: u32 = 11033;
 pub const GAI_STRERROR_BUFFER_SIZE: u32 = 1024;
 pub const MAX_SERVERS: u32 = 8;
+pub type off_t = ::core::ffi::c_long;
+pub type off64_t = ::core::ffi::c_longlong;
+unsafe extern "C" {
+    pub fn __iob_func() -> *mut FILE;
+}
+unsafe extern "C" {
+    pub static mut _iob: [FILE; 0usize];
+}
+unsafe extern "C" {
+    pub fn __p__commode() -> *mut ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub static mut _commode: ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _filbuf(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _flsbuf(_Ch: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fsopen(
+        _Filename: *const ::core::ffi::c_char,
+        _Mode: *const ::core::ffi::c_char,
+        _ShFlag: ::core::ffi::c_int,
+    ) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn clearerr(_File: *mut FILE);
+}
+unsafe extern "C" {
+    pub fn fclose(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fcloseall() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fdopen(_FileHandle: ::core::ffi::c_int, _Mode: *const ::core::ffi::c_char)
+        -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn feof(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn ferror(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fflush(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fgetc(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fgetchar() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fgetpos(_File: *mut FILE, _Pos: *mut fpos_t) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fgets(
+        _Buf: *mut ::core::ffi::c_char,
+        _MaxCount: ::core::ffi::c_int,
+        _File: *mut FILE,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _fileno(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _tempnam(
+        _DirName: *const ::core::ffi::c_char,
+        _FilePrefix: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _flushall() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fopen(
+        _Filename: *const ::core::ffi::c_char,
+        _Mode: *const ::core::ffi::c_char,
+    ) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn fprintf(
+        _File: *mut FILE,
+        _Format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fputc(_Ch: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fputchar(_Ch: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fputs(_Str: *const ::core::ffi::c_char, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fread(
+        _DstBuf: *mut ::core::ffi::c_void,
+        _ElementSize: usize,
+        _Count: usize,
+        _File: *mut FILE,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn freopen(
+        _Filename: *const ::core::ffi::c_char,
+        _Mode: *const ::core::ffi::c_char,
+        _File: *mut FILE,
+    ) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn fscanf(_File: *mut FILE, _Format: *const ::core::ffi::c_char, ...)
+        -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fsetpos(_File: *mut FILE, _Pos: *const fpos_t) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fseek(
+        _File: *mut FILE,
+        _Offset: ::core::ffi::c_long,
+        _Origin: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn ftell(_File: *mut FILE) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _fseeki64(
+        _File: *mut FILE,
+        _Offset: ::core::ffi::c_longlong,
+        _Origin: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _ftelli64(_File: *mut FILE) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn fwrite(
+        _Str: *const ::core::ffi::c_void,
+        _Size: usize,
+        _Count: usize,
+        _File: *mut FILE,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn getc(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn getchar() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _getmaxstdio() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn gets(_Buffer: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _getw(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn perror(_ErrMsg: *const ::core::ffi::c_char);
+}
+unsafe extern "C" {
+    pub fn _pclose(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _popen(
+        _Command: *const ::core::ffi::c_char,
+        _Mode: *const ::core::ffi::c_char,
+    ) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn printf(_Format: *const ::core::ffi::c_char, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn putc(_Ch: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn putchar(_Ch: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn puts(_Str: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _putw(_Word: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn remove(_Filename: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn rename(
+        _OldFilename: *const ::core::ffi::c_char,
+        _NewFilename: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _unlink(_Filename: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn unlink(_Filename: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn rewind(_File: *mut FILE);
+}
+unsafe extern "C" {
+    pub fn _rmtmp() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn scanf(_Format: *const ::core::ffi::c_char, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn setbuf(_File: *mut FILE, _Buffer: *mut ::core::ffi::c_char);
+}
+unsafe extern "C" {
+    pub fn _setmaxstdio(_Max: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_output_format(_Format: ::core::ffi::c_uint) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn _get_output_format() -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn setvbuf(
+        _File: *mut FILE,
+        _Buf: *mut ::core::ffi::c_char,
+        _Mode: ::core::ffi::c_int,
+        _Size: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _scprintf(_Format: *const ::core::ffi::c_char, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn sscanf(
+        _Src: *const ::core::ffi::c_char,
+        _Format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _snscanf(
+        _Src: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn tmpfile() -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn tmpnam(_Buffer: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn ungetc(_Ch: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vfprintf(
+        _File: *mut FILE,
+        _Format: *const ::core::ffi::c_char,
+        _ArgList: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vprintf(_Format: *const ::core::ffi::c_char, _ArgList: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vsnprintf(
+        _DstBuf: *mut ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Format: *const ::core::ffi::c_char,
+        _ArgList: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _snprintf(
+        _Dest: *mut ::core::ffi::c_char,
+        _Count: usize,
+        _Format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _vsnprintf(
+        _Dest: *mut ::core::ffi::c_char,
+        _Count: usize,
+        _Format: *const ::core::ffi::c_char,
+        _Args: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn sprintf(
+        _Dest: *mut ::core::ffi::c_char,
+        _Format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vsprintf(
+        _Dest: *mut ::core::ffi::c_char,
+        _Format: *const ::core::ffi::c_char,
+        _Args: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn snprintf(
+        s: *mut ::core::ffi::c_char,
+        n: usize,
+        format: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vscanf(Format: *const ::core::ffi::c_char, argp: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vfscanf(
+        fp: *mut FILE,
+        Format: *const ::core::ffi::c_char,
+        argp: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vsscanf(
+        _Str: *const ::core::ffi::c_char,
+        Format: *const ::core::ffi::c_char,
+        argp: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _vscprintf(_Format: *const ::core::ffi::c_char, _ArgList: va_list)
+        -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_printf_count_output(_Value: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _get_printf_count_output() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wfsopen(
+        _Filename: *const u16,
+        _Mode: *const u16,
+        _ShFlag: ::core::ffi::c_int,
+    ) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn fgetwc(_File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn _fgetwchar() -> wint_t;
+}
+unsafe extern "C" {
+    pub fn fputwc(_Ch: u16, _File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn _fputwchar(_Ch: u16) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn getwc(_File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn putwc(_Ch: u16, _File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn ungetwc(_Ch: wint_t, _File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn fgetws(_Dst: *mut u16, _SizeInWords: ::core::ffi::c_int, _File: *mut FILE) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn fputws(_Str: *const u16, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _getws(_String: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _putws(_Str: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fwprintf(_File: *mut FILE, _Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wprintf(_Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _scwprintf(_Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vfwprintf(
+        _File: *mut FILE,
+        _Format: *const u16,
+        _ArgList: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vwprintf(_Format: *const u16, _ArgList: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _swprintf_c(
+        _DstBuf: *mut u16,
+        _SizeInWords: usize,
+        _Format: *const u16,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _vswprintf_c(
+        _DstBuf: *mut u16,
+        _SizeInWords: usize,
+        _Format: *const u16,
+        _ArgList: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _snwprintf(
+        _Dest: *mut u16,
+        _Count: usize,
+        _Format: *const u16,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _vsnwprintf(
+        _Dest: *mut u16,
+        _Count: usize,
+        _Format: *const u16,
+        _Args: va_list,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn snwprintf(s: *mut u16, n: usize, format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vwscanf(arg1: *const u16, arg2: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vfwscanf(arg1: *mut FILE, arg2: *const u16, arg3: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn vswscanf(arg1: *const u16, arg2: *const u16, arg3: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _swprintf(_Dest: *mut u16, _Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _vswprintf(_Dest: *mut u16, _Format: *const u16, _Args: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wtempnam(_Directory: *const u16, _FilePrefix: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _vscwprintf(_Format: *const u16, _ArgList: va_list) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fwscanf(_File: *mut FILE, _Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn swscanf(_Src: *const u16, _Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _snwscanf(
+        _Src: *const u16,
+        _MaxCount: usize,
+        _Format: *const u16,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wscanf(_Format: *const u16, ...) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wfdopen(_FileHandle: ::core::ffi::c_int, _Mode: *const u16) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn _wfopen(_Filename: *const u16, _Mode: *const u16) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn _wfreopen(_Filename: *const u16, _Mode: *const u16, _OldFile: *mut FILE) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn _wperror(_ErrMsg: *const u16);
+}
+unsafe extern "C" {
+    pub fn _wpopen(_Command: *const u16, _Mode: *const u16) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn _wremove(_Filename: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wtmpnam(_Buffer: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _fgetwc_nolock(_File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn _fputwc_nolock(_Ch: u16, _File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn _ungetwc_nolock(_Ch: wint_t, _File: *mut FILE) -> wint_t;
+}
+unsafe extern "C" {
+    pub fn _lock_file(_File: *mut FILE);
+}
+unsafe extern "C" {
+    pub fn _unlock_file(_File: *mut FILE);
+}
+unsafe extern "C" {
+    pub fn _fclose_nolock(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fflush_nolock(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _fread_nolock(
+        _DstBuf: *mut ::core::ffi::c_void,
+        _ElementSize: usize,
+        _Count: usize,
+        _File: *mut FILE,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _fseek_nolock(
+        _File: *mut FILE,
+        _Offset: ::core::ffi::c_long,
+        _Origin: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _ftell_nolock(_File: *mut FILE) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _fseeki64_nolock(
+        _File: *mut FILE,
+        _Offset: ::core::ffi::c_longlong,
+        _Origin: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _ftelli64_nolock(_File: *mut FILE) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _fwrite_nolock(
+        _DstBuf: *const ::core::ffi::c_void,
+        _Size: usize,
+        _Count: usize,
+        _File: *mut FILE,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _ungetc_nolock(_Ch: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn tempnam(
+        _Directory: *const ::core::ffi::c_char,
+        _FilePrefix: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn fcloseall() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fdopen(
+        _FileHandle: ::core::ffi::c_int,
+        _Format: *const ::core::ffi::c_char,
+    ) -> *mut FILE;
+}
+unsafe extern "C" {
+    pub fn fgetchar() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fileno(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn flushall() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn fputchar(_Ch: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn getw(_File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn putw(_Ch: ::core::ffi::c_int, _File: *mut FILE) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn rmtmp() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _memccpy(
+        _Dst: *mut ::core::ffi::c_void,
+        _Src: *const ::core::ffi::c_void,
+        _Val: ::core::ffi::c_int,
+        _MaxCount: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn memchr(
+        _Buf: *const ::core::ffi::c_void,
+        _Val: ::core::ffi::c_int,
+        _MaxCount: usize,
+    ) -> *const ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _memicmp(
+        _Buf1: *const ::core::ffi::c_void,
+        _Buf2: *const ::core::ffi::c_void,
+        _Size: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _memicmp_l(
+        _Buf1: *const ::core::ffi::c_void,
+        _Buf2: *const ::core::ffi::c_void,
+        _Size: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn memcmp(
+        _Buf1: *const ::core::ffi::c_void,
+        _Buf2: *const ::core::ffi::c_void,
+        _Size: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn memset(
+        _Dst: *mut ::core::ffi::c_void,
+        _Val: ::core::ffi::c_int,
+        _Size: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn memccpy(
+        _Dst: *mut ::core::ffi::c_void,
+        _Src: *const ::core::ffi::c_void,
+        _Val: ::core::ffi::c_int,
+        _Size: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn memicmp(
+        _Buf1: *const ::core::ffi::c_void,
+        _Buf2: *const ::core::ffi::c_void,
+        _Size: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strset(
+        _Str: *mut ::core::ffi::c_char,
+        _Val: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strcpy(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strcat(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strcmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn strlen(_Str: *const ::core::ffi::c_char) -> usize;
+}
+unsafe extern "C" {
+    pub fn strnlen(_Str: *const ::core::ffi::c_char, _MaxCount: usize) -> usize;
+}
+unsafe extern "C" {
+    pub fn memmove(
+        _Dst: *mut ::core::ffi::c_void,
+        _Src: *const ::core::ffi::c_void,
+        _MaxCount: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _strdup(_Src: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strchr(
+        _Str: *const ::core::ffi::c_char,
+        _Val: ::core::ffi::c_int,
+    ) -> *const ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _stricmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strcmpi(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _stricmp_l(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn strcoll(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strcoll_l(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _stricoll(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _stricoll_l(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strncoll(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strncoll_l(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strnicoll(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strnicoll_l(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn strcspn(_Str: *const ::core::ffi::c_char, _Control: *const ::core::ffi::c_char)
+        -> usize;
+}
+unsafe extern "C" {
+    pub fn _strerror(_ErrMsg: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strerror(arg1: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _strlwr(_String: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strlwr_l(
+        _String: *mut ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strncat(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const ::core::ffi::c_char,
+        _Count: usize,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strncmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strnicmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _strnicmp_l(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn strncpy(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const ::core::ffi::c_char,
+        _Count: usize,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _strnset(
+        _Str: *mut ::core::ffi::c_char,
+        _Val: ::core::ffi::c_int,
+        _MaxCount: usize,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strpbrk(
+        _Str: *const ::core::ffi::c_char,
+        _Control: *const ::core::ffi::c_char,
+    ) -> *const ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strrchr(
+        _Str: *const ::core::ffi::c_char,
+        _Ch: ::core::ffi::c_int,
+    ) -> *const ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _strrev(_Str: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strspn(_Str: *const ::core::ffi::c_char, _Control: *const ::core::ffi::c_char) -> usize;
+}
+unsafe extern "C" {
+    pub fn strstr(
+        _Str: *const ::core::ffi::c_char,
+        _SubStr: *const ::core::ffi::c_char,
+    ) -> *const ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strtok(
+        _Str: *mut ::core::ffi::c_char,
+        _Delim: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _strupr(_String: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _strupr_l(
+        _String: *mut ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strxfrm(
+        _Dst: *mut ::core::ffi::c_char,
+        _Src: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _strxfrm_l(
+        _Dst: *mut ::core::ffi::c_char,
+        _Src: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _strset_s(
+        _Dst: *mut ::core::ffi::c_char,
+        _DstSize: usize,
+        _Value: ::core::ffi::c_int,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strerror_s(
+        _Buf: *mut ::core::ffi::c_char,
+        _SizeInBytes: usize,
+        _ErrMsg: *const ::core::ffi::c_char,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strlwr_s(_Str: *mut ::core::ffi::c_char, _Size: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strlwr_s_l(_Str: *mut ::core::ffi::c_char, _Size: usize, _Locale: _locale_t)
+        -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strnset_s(
+        _Str: *mut ::core::ffi::c_char,
+        _Size: usize,
+        _Val: ::core::ffi::c_int,
+        _MaxCount: usize,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strupr_s(_Str: *mut ::core::ffi::c_char, _Size: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strupr_s_l(_Str: *mut ::core::ffi::c_char, _Size: usize, _Locale: _locale_t)
+        -> errno_t;
+}
+unsafe extern "C" {
+    pub fn strcpy_s(
+        _Dst: *mut ::core::ffi::c_char,
+        _Size: usize,
+        _Src: *const ::core::ffi::c_char,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn strcat_s(
+        _Dst: *mut ::core::ffi::c_char,
+        _Size: usize,
+        _Src: *const ::core::ffi::c_char,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn strdup(_Src: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strcmpi(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn stricmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn strlwr(_Str: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strnicmp(
+        _Str1: *const ::core::ffi::c_char,
+        _Str: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn strnset(
+        _Str: *mut ::core::ffi::c_char,
+        _Val: ::core::ffi::c_int,
+        _MaxCount: usize,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strrev(_Str: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strset(
+        _Str: *mut ::core::ffi::c_char,
+        _Val: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn strupr(_Str: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _wcsdup(_Str: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcscat(_Dest: *mut u16, _Source: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcschr(_Str: *const u16, _Ch: u16) -> *const u16;
+}
+unsafe extern "C" {
+    pub fn wcscmp(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wcscpy(_Dest: *mut u16, _Source: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcscspn(_Str: *const u16, _Control: *const u16) -> usize;
+}
+unsafe extern "C" {
+    pub fn wcsncat(_Dest: *mut u16, _Source: *const u16, _Count: usize) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcslen(_Str: *const u16) -> usize;
+}
+unsafe extern "C" {
+    pub fn wcsnlen(_Src: *const u16, _MaxCount: usize) -> usize;
+}
+unsafe extern "C" {
+    pub fn wcsncmp(_Str1: *const u16, _Str2: *const u16, _MaxCount: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wcsncpy(_Dest: *mut u16, _Source: *const u16, _Count: usize) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcspbrk(_Str: *const u16, _Control: *const u16) -> *const u16;
+}
+unsafe extern "C" {
+    pub fn wcsrchr(_Str: *const u16, _Ch: u16) -> *const u16;
+}
+unsafe extern "C" {
+    pub fn wcsspn(_Str: *const u16, _Control: *const u16) -> usize;
+}
+unsafe extern "C" {
+    pub fn wcsstr(_Str: *const u16, _SubStr: *const u16) -> *const u16;
+}
+unsafe extern "C" {
+    pub fn wcstok(_Str: *mut u16, _Delim: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcserror(_ErrNum: ::core::ffi::c_int) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn __wcserror(_Str: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcsicmp(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsicmp_l(
+        _Str1: *const u16,
+        _Str2: *const u16,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsnicmp(_Str1: *const u16, _Str2: *const u16, _MaxCount: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsnicmp_l(
+        _Str1: *const u16,
+        _Str2: *const u16,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsnset(_Str: *mut u16, _Val: u16, _MaxCount: usize) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcsrev(_Str: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcsset(_Str: *mut u16, _Val: u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcslwr(_String: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcslwr_l(_String: *mut u16, _Locale: _locale_t) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcsupr(_String: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wcsupr_l(_String: *mut u16, _Locale: _locale_t) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsxfrm(_Dst: *mut u16, _Src: *const u16, _MaxCount: usize) -> usize;
+}
+unsafe extern "C" {
+    pub fn _wcsxfrm_l(
+        _Dst: *mut u16,
+        _Src: *const u16,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn wcscoll(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcscoll_l(
+        _Str1: *const u16,
+        _Str2: *const u16,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsicoll(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsicoll_l(
+        _Str1: *const u16,
+        _Str2: *const u16,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsncoll(_Str1: *const u16, _Str2: *const u16, _MaxCount: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsncoll_l(
+        _Str1: *const u16,
+        _Str2: *const u16,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsnicoll(_Str1: *const u16, _Str2: *const u16, _MaxCount: usize)
+        -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wcsnicoll_l(
+        _Str1: *const u16,
+        _Str2: *const u16,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wcscat_s(Dest: *mut u16, SizeInWords: usize, _Source: *const u16) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn wcscpy_s(Dest: *mut u16, SizeInWords: usize, _Source: *const u16) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn wcsnlen_s(_Src: *mut *mut u16, _MaxCount: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn wcsncpy_s(
+        _Dst: *mut u16,
+        _DstSizeInChars: usize,
+        _Src: *const u16,
+        _MaxCount: usize,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcserror_s(_Buf: *mut u16, _SizeInWords: usize, _ErrNum: ::core::ffi::c_int)
+        -> errno_t;
+}
+unsafe extern "C" {
+    pub fn __wcserror_s(_Buffer: *mut u16, _SizeInWords: usize, _ErrMsg: *const u16) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcsnset_s(
+        _Dst: *mut u16,
+        _DstSizeInWords: usize,
+        _Val: u16,
+        _MaxCount: usize,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcsset_s(_Str: *mut u16, _SizeInWords: usize, _Val: u16) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcslwr_s(_Str: *mut u16, _SizeInWords: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcslwr_s_l(_Str: *mut u16, _SizeInWords: usize, _Locale: _locale_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcsupr_s(_Str: *mut u16, _Size: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wcsupr_s_l(_Str: *mut u16, _Size: usize, _Locale: _locale_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn wcsdup(_Str: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsicmp(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wcsnicmp(_Str1: *const u16, _Str2: *const u16, _MaxCount: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wcsnset(_Str: *mut u16, _Val: u16, _MaxCount: usize) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsrev(_Str: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsset(_Str: *mut u16, _Val: u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcslwr(_Str: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsupr(_Str: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsicoll(_Str1: *const u16, _Str2: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _errno() -> *mut ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_errno(_Value: ::core::ffi::c_int) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_errno(_Value: *mut ::core::ffi::c_int) -> errno_t;
+}
+pub const __elast1: ::core::ffi::c_int = 104;
+pub const __elast2: ::core::ffi::c_int = 105;
+unsafe extern "C" {
+    pub static mut _amblksiz: ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn calloc(_NumOfElements: usize, _SizeOfElements: usize) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn free(_Memory: *mut ::core::ffi::c_void);
+}
+unsafe extern "C" {
+    pub fn malloc(_Size: usize) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn realloc(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _recalloc(
+        _Memory: *mut ::core::ffi::c_void,
+        _Count: usize,
+        _Size: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _aligned_offset_malloc(
+        _Size: usize,
+        _Alignment: usize,
+        _Offset: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _aligned_realloc(
+        _Memory: *mut ::core::ffi::c_void,
+        _Size: usize,
+        _Alignment: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _aligned_recalloc(
+        _Memory: *mut ::core::ffi::c_void,
+        _Count: usize,
+        _Size: usize,
+        _Alignment: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _aligned_offset_realloc(
+        _Memory: *mut ::core::ffi::c_void,
+        _Size: usize,
+        _Alignment: usize,
+        _Offset: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _aligned_offset_recalloc(
+        _Memory: *mut ::core::ffi::c_void,
+        _Count: usize,
+        _Size: usize,
+        _Alignment: usize,
+        _Offset: usize,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _resetstkoflw() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_malloc_crt_max_wait(_NewValue: ::core::ffi::c_ulong) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _expand(_Memory: *mut ::core::ffi::c_void, _NewSize: usize) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn _msize(_Memory: *mut ::core::ffi::c_void) -> usize;
+}
+unsafe extern "C" {
+    pub fn _get_sbh_threshold() -> usize;
+}
+unsafe extern "C" {
+    pub fn _set_sbh_threshold(_NewValue: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_amblksiz(_Value: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_amblksiz(_Value: *mut usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _heapadd(_Memory: *mut ::core::ffi::c_void, _Size: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _heapchk() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _heapmin() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _heapset(_Fill: ::core::ffi::c_uint) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _heapwalk(_EntryInfo: *mut _HEAPINFO) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _heapused(_Used: *mut usize, _Commit: *mut usize) -> usize;
+}
+unsafe extern "C" {
+    pub fn _get_heap_handle() -> isize;
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _SERVICE_PRESHUTDOWN_INFO {
@@ -963,6 +2540,827 @@ pub type SERVICE_NOTIFY_2 = SERVICE_NOTIFY_2A;
 pub type PSERVICE_NOTIFY_2 = PSERVICE_NOTIFY_2A;
 pub type SERVICE_NOTIFY = SERVICE_NOTIFYA;
 pub type PSERVICE_NOTIFY = PSERVICE_NOTIFYA;
+pub type _onexit_t = ::core::option::Option<unsafe extern "C" fn() -> ::core::ffi::c_int>;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _div_t {
+    pub quot: ::core::ffi::c_int,
+    pub rem: ::core::ffi::c_int,
+}
+pub type div_t = _div_t;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _ldiv_t {
+    pub quot: ::core::ffi::c_long,
+    pub rem: ::core::ffi::c_long,
+}
+pub type ldiv_t = _ldiv_t;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LDOUBLE {
+    pub ld: [::core::ffi::c_uchar; 10usize],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _CRT_DOUBLE {
+    pub x: f64,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _CRT_FLOAT {
+    pub f: f32,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LONGDOUBLE {
+    pub x: f64,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _LDBL12 {
+    pub ld12: [::core::ffi::c_uchar; 12usize],
+}
+pub type _purecall_handler = ::core::option::Option<unsafe extern "C" fn()>;
+unsafe extern "C" {
+    pub fn _set_purecall_handler(_Handler: _purecall_handler) -> _purecall_handler;
+}
+unsafe extern "C" {
+    pub fn _get_purecall_handler() -> _purecall_handler;
+}
+pub type _invalid_parameter_handler = ::core::option::Option<
+    unsafe extern "C" fn(
+        arg1: *const u16,
+        arg2: *const u16,
+        arg3: *const u16,
+        arg4: ::core::ffi::c_uint,
+        arg5: usize,
+    ),
+>;
+unsafe extern "C" {
+    pub fn _set_invalid_parameter_handler(
+        _Handler: _invalid_parameter_handler,
+    ) -> _invalid_parameter_handler;
+}
+unsafe extern "C" {
+    pub fn _get_invalid_parameter_handler() -> _invalid_parameter_handler;
+}
+unsafe extern "C" {
+    pub fn __doserrno() -> *mut ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _set_doserrno(_Value: ::core::ffi::c_ulong) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_doserrno(_Value: *mut ::core::ffi::c_ulong) -> errno_t;
+}
+unsafe extern "C" {
+    pub static mut _sys_errlist: [*mut ::core::ffi::c_char; 0usize];
+}
+unsafe extern "C" {
+    pub static mut _sys_nerr: ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn __p___argc() -> *mut ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn __p___argv() -> *mut *mut *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn __p___wargv() -> *mut *mut *mut u16;
+}
+unsafe extern "C" {
+    pub fn __p__environ() -> *mut *mut *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn __p__wenviron() -> *mut *mut *mut u16;
+}
+unsafe extern "C" {
+    pub fn __p__pgmptr() -> *mut *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn __p__wpgmptr() -> *mut *mut u16;
+}
+unsafe extern "C" {
+    pub static mut __argc: ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub static mut __argv: *mut *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub static mut __wargv: *mut *mut u16;
+}
+unsafe extern "C" {
+    pub static mut _environ: *mut *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub static mut _wenviron: *mut *mut u16;
+}
+unsafe extern "C" {
+    pub static mut _pgmptr: *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub static mut _wpgmptr: *mut u16;
+}
+unsafe extern "C" {
+    pub fn _get_environ(arg1: *mut *mut *mut ::core::ffi::c_char) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_wenviron(arg1: *mut *mut *mut u16) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_pgmptr(_Value: *mut *mut ::core::ffi::c_char) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_wpgmptr(_Value: *mut *mut u16) -> errno_t;
+}
+unsafe extern "C" {
+    pub static mut _fmode: ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_fmode(_Mode: ::core::ffi::c_int) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_fmode(_PMode: *mut ::core::ffi::c_int) -> errno_t;
+}
+unsafe extern "C" {
+    pub static mut _osplatform: ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub static mut _osver: ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub static mut _winver: ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub static mut _winmajor: ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub static mut _winminor: ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn _get_osplatform(_Value: *mut ::core::ffi::c_uint) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_osver(_Value: *mut ::core::ffi::c_uint) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_winver(_Value: *mut ::core::ffi::c_uint) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_winmajor(_Value: *mut ::core::ffi::c_uint) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_winminor(_Value: *mut ::core::ffi::c_uint) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn exit(_Code: ::core::ffi::c_int) -> !;
+}
+unsafe extern "C" {
+    pub fn _exit(_Code: ::core::ffi::c_int) -> !;
+}
+unsafe extern "C" {
+    pub fn abort() -> !;
+}
+unsafe extern "C" {
+    pub fn _set_abort_behavior(
+        _Flags: ::core::ffi::c_uint,
+        _Mask: ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn abs(_X: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn labs(_X: ::core::ffi::c_long) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn atexit(arg1: ::core::option::Option<unsafe extern "C" fn()>) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn atof(_String: *const ::core::ffi::c_char) -> f64;
+}
+unsafe extern "C" {
+    pub fn _atof_l(_String: *const ::core::ffi::c_char, _Locale: _locale_t) -> f64;
+}
+unsafe extern "C" {
+    pub fn atoi(_Str: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _atoi_l(_Str: *const ::core::ffi::c_char, _Locale: _locale_t) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn atol(_Str: *const ::core::ffi::c_char) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _atol_l(_Str: *const ::core::ffi::c_char, _Locale: _locale_t) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn bsearch(
+        _Key: *const ::core::ffi::c_void,
+        _Base: *const ::core::ffi::c_void,
+        _NumOfElements: usize,
+        _SizeOfElements: usize,
+        _PtFuncCompare: ::core::option::Option<
+            unsafe extern "C" fn(
+                arg1: *const ::core::ffi::c_void,
+                arg2: *const ::core::ffi::c_void,
+            ) -> ::core::ffi::c_int,
+        >,
+    ) -> *mut ::core::ffi::c_void;
+}
+unsafe extern "C" {
+    pub fn qsort(
+        _Base: *mut ::core::ffi::c_void,
+        _NumOfElements: usize,
+        _SizeOfElements: usize,
+        _PtFuncCompare: ::core::option::Option<
+            unsafe extern "C" fn(
+                arg1: *const ::core::ffi::c_void,
+                arg2: *const ::core::ffi::c_void,
+            ) -> ::core::ffi::c_int,
+        >,
+    );
+}
+unsafe extern "C" {
+    pub fn div(_Numerator: ::core::ffi::c_int, _Denominator: ::core::ffi::c_int) -> div_t;
+}
+unsafe extern "C" {
+    pub fn getenv(_VarName: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _itoa(
+        _Value: ::core::ffi::c_int,
+        _Dest: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _i64toa(
+        _Val: ::core::ffi::c_longlong,
+        _DstBuf: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _ui64toa(
+        _Val: ::core::ffi::c_ulonglong,
+        _DstBuf: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _atoi64(_String: *const ::core::ffi::c_char) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _atoi64_l(
+        _String: *const ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _strtoi64(
+        _String: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _strtoi64_l(
+        _String: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _strtoui64(
+        _String: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_ulonglong;
+}
+unsafe extern "C" {
+    pub fn _strtoui64_l(
+        _String: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_ulonglong;
+}
+unsafe extern "C" {
+    pub fn ldiv(_Numerator: ::core::ffi::c_long, _Denominator: ::core::ffi::c_long) -> ldiv_t;
+}
+unsafe extern "C" {
+    pub fn _ltoa(
+        _Value: ::core::ffi::c_long,
+        _Dest: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn mblen(_Ch: *const ::core::ffi::c_char, _MaxCount: usize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _mblen_l(
+        _Ch: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _mbstrlen(_Str: *const ::core::ffi::c_char) -> usize;
+}
+unsafe extern "C" {
+    pub fn _mbstrlen_l(_Str: *const ::core::ffi::c_char, _Locale: _locale_t) -> usize;
+}
+unsafe extern "C" {
+    pub fn _mbstrnlen(_Str: *const ::core::ffi::c_char, _MaxCount: usize) -> usize;
+}
+unsafe extern "C" {
+    pub fn _mbstrnlen_l(
+        _Str: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn mbtowc(
+        _DstCh: *mut u16,
+        _SrcCh: *const ::core::ffi::c_char,
+        _SrcSizeInBytes: usize,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _mbtowc_l(
+        _DstCh: *mut u16,
+        _SrcCh: *const ::core::ffi::c_char,
+        _SrcSizeInBytes: usize,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn mbstowcs(
+        _Dest: *mut u16,
+        _Source: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _mbstowcs_l(
+        _Dest: *mut u16,
+        _Source: *const ::core::ffi::c_char,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn rand() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _set_error_mode(_Mode: ::core::ffi::c_int) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn srand(_Seed: ::core::ffi::c_uint);
+}
+unsafe extern "C" {
+    pub fn strtod(_Str: *const ::core::ffi::c_char, _EndPtr: *mut *mut ::core::ffi::c_char) -> f64;
+}
+unsafe extern "C" {
+    pub fn strtof(nptr: *const ::core::ffi::c_char, endptr: *mut *mut ::core::ffi::c_char) -> f32;
+}
+unsafe extern "C" {
+    pub fn strtold(arg1: *const ::core::ffi::c_char, arg2: *mut *mut ::core::ffi::c_char) -> f64;
+}
+unsafe extern "C" {
+    pub fn _strtod_l(
+        _Str: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> f64;
+}
+unsafe extern "C" {
+    pub fn strtol(
+        _Str: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _strtol_l(
+        _Str: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn strtoul(
+        _Str: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _strtoul_l(
+        _Str: *const ::core::ffi::c_char,
+        _EndPtr: *mut *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn system(_Command: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _ultoa(
+        _Value: ::core::ffi::c_ulong,
+        _Dest: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn wctomb(_MbCh: *mut ::core::ffi::c_char, _WCh: u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wctomb_l(
+        _MbCh: *mut ::core::ffi::c_char,
+        _WCh: u16,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn wcstombs(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const u16,
+        _MaxCount: usize,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _wcstombs_l(
+        _Dest: *mut ::core::ffi::c_char,
+        _Source: *const u16,
+        _MaxCount: usize,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _itow(
+        _Value: ::core::ffi::c_int,
+        _Dest: *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _ltow(
+        _Value: ::core::ffi::c_long,
+        _Dest: *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _ultow(
+        _Value: ::core::ffi::c_ulong,
+        _Dest: *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcstod(_Str: *const u16, _EndPtr: *mut *mut u16) -> f64;
+}
+unsafe extern "C" {
+    pub fn wcstof(nptr: *const u16, endptr: *mut *mut u16) -> f32;
+}
+unsafe extern "C" {
+    pub fn wcstold(arg1: *const u16, arg2: *mut *mut u16) -> f64;
+}
+unsafe extern "C" {
+    pub fn _wcstod_l(_Str: *const u16, _EndPtr: *mut *mut u16, _Locale: _locale_t) -> f64;
+}
+unsafe extern "C" {
+    pub fn wcstol(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _wcstol_l(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn wcstoul(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _wcstoul_l(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _wgetenv(_VarName: *const u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wsystem(_Command: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wtof(_Str: *const u16) -> f64;
+}
+unsafe extern "C" {
+    pub fn _wtof_l(_Str: *const u16, _Locale: _locale_t) -> f64;
+}
+unsafe extern "C" {
+    pub fn _wtoi(_Str: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wtoi_l(_Str: *const u16, _Locale: _locale_t) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wtol(_Str: *const u16) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _wtol_l(_Str: *const u16, _Locale: _locale_t) -> ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub fn _i64tow(
+        _Val: ::core::ffi::c_longlong,
+        _DstBuf: *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _ui64tow(
+        _Val: ::core::ffi::c_ulonglong,
+        _DstBuf: *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wtoi64(_Str: *const u16) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _wtoi64_l(_Str: *const u16, _Locale: _locale_t) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _wcstoi64(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _wcstoi64_l(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn _wcstoui64(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_ulonglong;
+}
+unsafe extern "C" {
+    pub fn _wcstoui64_l(
+        _Str: *const u16,
+        _EndPtr: *mut *mut u16,
+        _Radix: ::core::ffi::c_int,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_ulonglong;
+}
+unsafe extern "C" {
+    pub fn _fullpath(
+        _FullPath: *mut ::core::ffi::c_char,
+        _Path: *const ::core::ffi::c_char,
+        _SizeInBytes: usize,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _ecvt(
+        _Val: f64,
+        _NumOfDigits: ::core::ffi::c_int,
+        _PtDec: *mut ::core::ffi::c_int,
+        _PtSign: *mut ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _fcvt(
+        _Val: f64,
+        _NumOfDec: ::core::ffi::c_int,
+        _PtDec: *mut ::core::ffi::c_int,
+        _PtSign: *mut ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _gcvt(
+        _Val: f64,
+        _NumOfDigits: ::core::ffi::c_int,
+        _DstBuf: *mut ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _atodbl(_Result: *mut _CRT_DOUBLE, _Str: *mut ::core::ffi::c_char)
+        -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _atoldbl(_Result: *mut _LDOUBLE, _Str: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _atoflt(_Result: *mut _CRT_FLOAT, _Str: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _atodbl_l(
+        _Result: *mut _CRT_DOUBLE,
+        _Str: *mut ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _atoldbl_l(
+        _Result: *mut _LDOUBLE,
+        _Str: *mut ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _atoflt_l(
+        _Result: *mut _CRT_FLOAT,
+        _Str: *mut ::core::ffi::c_char,
+        _Locale: _locale_t,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _lrotl(_Val: ::core::ffi::c_ulong, _Shift: ::core::ffi::c_int) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _lrotr(_Val: ::core::ffi::c_ulong, _Shift: ::core::ffi::c_int) -> ::core::ffi::c_ulong;
+}
+unsafe extern "C" {
+    pub fn _makepath(
+        _Path: *mut ::core::ffi::c_char,
+        _Drive: *const ::core::ffi::c_char,
+        _Dir: *const ::core::ffi::c_char,
+        _Filename: *const ::core::ffi::c_char,
+        _Ext: *const ::core::ffi::c_char,
+    );
+}
+unsafe extern "C" {
+    pub fn _onexit(_Func: _onexit_t) -> _onexit_t;
+}
+unsafe extern "C" {
+    pub fn _putenv(_EnvString: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _searchenv(
+        _Filename: *const ::core::ffi::c_char,
+        _EnvVar: *const ::core::ffi::c_char,
+        _ResultPath: *mut ::core::ffi::c_char,
+    );
+}
+unsafe extern "C" {
+    pub fn _splitpath(
+        _FullPath: *const ::core::ffi::c_char,
+        _Drive: *mut ::core::ffi::c_char,
+        _Dir: *mut ::core::ffi::c_char,
+        _Filename: *mut ::core::ffi::c_char,
+        _Ext: *mut ::core::ffi::c_char,
+    );
+}
+unsafe extern "C" {
+    pub fn _swab(
+        _Buf1: *mut ::core::ffi::c_char,
+        _Buf2: *mut ::core::ffi::c_char,
+        _SizeInBytes: ::core::ffi::c_int,
+    );
+}
+unsafe extern "C" {
+    pub fn _wfullpath(_FullPath: *mut u16, _Path: *const u16, _SizeInWords: usize) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wmakepath(
+        _ResultPath: *mut u16,
+        _Drive: *const u16,
+        _Dir: *const u16,
+        _Filename: *const u16,
+        _Ext: *const u16,
+    );
+}
+unsafe extern "C" {
+    pub fn _wputenv(_EnvString: *const u16) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _wsearchenv(_Filename: *const u16, _EnvVar: *const u16, _ResultPath: *mut u16);
+}
+unsafe extern "C" {
+    pub fn _wsplitpath(
+        _FullPath: *const u16,
+        _Drive: *mut u16,
+        _Dir: *mut u16,
+        _Filename: *mut u16,
+        _Ext: *mut u16,
+    );
+}
+unsafe extern "C" {
+    pub fn _beep(_Frequency: ::core::ffi::c_uint, _Duration: ::core::ffi::c_uint);
+}
+unsafe extern "C" {
+    pub fn _seterrormode(_Mode: ::core::ffi::c_int);
+}
+unsafe extern "C" {
+    pub fn _sleep(_Duration: ::core::ffi::c_ulong);
+}
+unsafe extern "C" {
+    pub fn ecvt(
+        _Val: f64,
+        _NumOfDigits: ::core::ffi::c_int,
+        _PtDec: *mut ::core::ffi::c_int,
+        _PtSign: *mut ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn fcvt(
+        _Val: f64,
+        _NumOfDec: ::core::ffi::c_int,
+        _PtDec: *mut ::core::ffi::c_int,
+        _PtSign: *mut ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn gcvt(
+        _Val: f64,
+        _NumOfDigits: ::core::ffi::c_int,
+        _DstBuf: *mut ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn itoa(
+        _Val: ::core::ffi::c_int,
+        _DstBuf: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn ltoa(
+        _Val: ::core::ffi::c_long,
+        _DstBuf: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn putenv(_EnvString: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn swab(
+        _Buf1: *mut ::core::ffi::c_char,
+        _Buf2: *mut ::core::ffi::c_char,
+        _SizeInBytes: ::core::ffi::c_int,
+    );
+}
+unsafe extern "C" {
+    pub fn ultoa(
+        _Val: ::core::ffi::c_ulong,
+        _Dstbuf: *mut ::core::ffi::c_char,
+        _Radix: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn onexit(_Func: _onexit_t) -> _onexit_t;
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct lldiv_t {
+    pub quot: ::core::ffi::c_longlong,
+    pub rem: ::core::ffi::c_longlong,
+}
+unsafe extern "C" {
+    pub fn lldiv(arg1: ::core::ffi::c_longlong, arg2: ::core::ffi::c_longlong) -> lldiv_t;
+}
+unsafe extern "C" {
+    pub fn strtoll(
+        arg1: *const ::core::ffi::c_char,
+        arg2: *mut *mut ::core::ffi::c_char,
+        arg3: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_longlong;
+}
+unsafe extern "C" {
+    pub fn strtoull(
+        arg1: *const ::core::ffi::c_char,
+        arg2: *mut *mut ::core::ffi::c_char,
+        arg3: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_ulonglong;
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagBLOB {
@@ -976,6 +3374,7 @@ pub type u_short = ::core::ffi::c_ushort;
 pub type u_int = ::core::ffi::c_uint;
 pub type u_long = ::core::ffi::c_ulong;
 pub type u_int64 = ::core::ffi::c_ulonglong;
+pub type ADDRESS_FAMILY = USHORT;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct sockaddr {
@@ -1019,12 +3418,124 @@ pub type SOCKADDR_STORAGE_XP = sockaddr_storage_xp;
 pub type SOCKADDR_STORAGE = SOCKADDR_STORAGE_XP;
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct SCOPE_ID {
+    pub __bindgen_anon_1: SCOPE_ID__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union SCOPE_ID__bindgen_ty_1 {
+    pub __bindgen_anon_1: SCOPE_ID__bindgen_ty_1__bindgen_ty_1,
+    pub c2rust_unnamed: SCOPE_ID__bindgen_ty_1__bindgen_ty_1,
+    pub Value: ULONG,
+}
+impl core::ops::Deref for SCOPE_ID__bindgen_ty_1 {
+    type Target = SCOPE_ID__bindgen_ty_1__bindgen_ty_1;
+    #[inline] fn deref(&self) -> &SCOPE_ID__bindgen_ty_1__bindgen_ty_1 { unsafe { &self.c2rust_unnamed } }
+}
+impl core::ops::DerefMut for SCOPE_ID__bindgen_ty_1 {
+    #[inline] fn deref_mut(&mut self) -> &mut SCOPE_ID__bindgen_ty_1__bindgen_ty_1 { unsafe { &mut self.c2rust_unnamed } }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct SCOPE_ID__bindgen_ty_1__bindgen_ty_1 {
+    pub _bindgen_align: [u32; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
+}
+impl SCOPE_ID__bindgen_ty_1__bindgen_ty_1 {
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Zone(&self) -> ULONG {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<0usize, 28u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Zone(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<0usize, 28u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Zone_raw(this: *const Self) -> ULONG {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                0usize,
+                28u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Zone_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<0usize, 28u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn Level(&self) -> ULONG {
+        unsafe { ::core::mem::transmute(self._bitfield_1.get_const::<28usize, 4u8>() as u32) }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn set_Level(&mut self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            self._bitfield_1.set_const::<28usize, 4u8>(val as u64)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn Level_raw(this: *const Self) -> ULONG {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get_const::<
+                28usize,
+                4u8,
+            >(::core::ptr::addr_of!((*this)._bitfield_1))
+                as u32)
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub unsafe fn set_Level_raw(this: *mut Self, val: ULONG) {
+        unsafe {
+            let val: u32 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set_const::<28usize, 4u8>(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
+                val as u64,
+            )
+        }
+    }
+    #[inline]
+    #[allow(unnecessary_transmutes)]
+    pub fn new_bitfield_1(Zone: ULONG, Level: ULONG) -> __BindgenBitfieldUnit<[u8; 4usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
+        __bindgen_bitfield_unit.set_const::<0usize, 28u8>({
+            let Zone: u32 = unsafe { ::core::mem::transmute(Zone) };
+            Zone as u64
+        });
+        __bindgen_bitfield_unit.set_const::<28usize, 4u8>({
+            let Level: u32 = unsafe { ::core::mem::transmute(Level) };
+            Level as u64
+        });
+        __bindgen_bitfield_unit
+    }
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct sockaddr_in {
     pub sin_family: ::core::ffi::c_short,
     pub sin_port: USHORT,
     pub sin_addr: IN_ADDR,
     pub sin_zero: [CHAR; 8usize],
 }
+pub type SOCKADDR_IN = sockaddr_in;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _WSABUF {
@@ -2209,10 +4720,888 @@ pub type LPPROTOENT = *mut protoent;
 pub type TIMEVAL = timeval;
 pub type PTIMEVAL = *mut timeval;
 pub type LPTIMEVAL = *mut timeval;
+unsafe extern "C" {
+    pub fn _beginthread(
+        _StartAddress: ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::core::ffi::c_void)>,
+        _StackSize: ::core::ffi::c_uint,
+        _ArgList: *mut ::core::ffi::c_void,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _endthread();
+}
+unsafe extern "C" {
+    pub fn _beginthreadex(
+        _Security: *mut ::core::ffi::c_void,
+        _StackSize: ::core::ffi::c_uint,
+        _StartAddress: ::core::option::Option<
+            unsafe extern "stdcall" fn(arg1: *mut ::core::ffi::c_void) -> ::core::ffi::c_uint,
+        >,
+        _ArgList: *mut ::core::ffi::c_void,
+        _InitFlag: ::core::ffi::c_uint,
+        _ThrdAddr: *mut ::core::ffi::c_uint,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _endthreadex(_Retval: ::core::ffi::c_uint);
+}
+unsafe extern "C" {
+    pub fn _cexit();
+}
+unsafe extern "C" {
+    pub fn _c_exit();
+}
+unsafe extern "C" {
+    pub fn _getpid() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _cwait(
+        _TermStat: *mut ::core::ffi::c_int,
+        _ProcHandle: isize,
+        _Action: ::core::ffi::c_int,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execl(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execle(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execlp(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execlpe(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execv(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execve(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+        _Env: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execvp(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _execvpe(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+        _Env: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnl(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnle(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnlp(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnlpe(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnv(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnve(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+        _Env: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnvp(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _spawnvpe(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *const ::core::ffi::c_char,
+        _Env: *const *const ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexecl(_Filename: *const u16, _ArgList: *const u16, ...) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexecle(_Filename: *const u16, _ArgList: *const u16, ...) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexeclp(_Filename: *const u16, _ArgList: *const u16, ...) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexeclpe(_Filename: *const u16, _ArgList: *const u16, ...) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexecv(_Filename: *const u16, _ArgList: *const *const u16) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexecve(
+        _Filename: *const u16,
+        _ArgList: *const *const u16,
+        _Env: *const *const u16,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexecvp(_Filename: *const u16, _ArgList: *const *const u16) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wexecvpe(
+        _Filename: *const u16,
+        _ArgList: *const *const u16,
+        _Env: *const *const u16,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnl(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const u16,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnle(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const u16,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnlp(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const u16,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnlpe(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const u16,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnv(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const *const u16,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnve(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const *const u16,
+        _Env: *const *const u16,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnvp(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const *const u16,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn _wspawnvpe(
+        _Mode: ::core::ffi::c_int,
+        _Filename: *const u16,
+        _ArgList: *const *const u16,
+        _Env: *const *const u16,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn __security_init_cookie();
+}
+unsafe extern "fastcall" {
+    pub fn __security_check_cookie(_StackCookie: usize);
+}
+unsafe extern "C" {
+    pub fn __report_gsfailure() -> !;
+}
+unsafe extern "C" {
+    pub static mut __security_cookie: usize;
+}
+unsafe extern "C" {
+    pub fn _loaddll(_Filename: *mut ::core::ffi::c_char) -> isize;
+}
+unsafe extern "C" {
+    pub fn _unloaddll(_Handle: isize) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn _getdllprocaddr(
+        _Handle: isize,
+        _ProcedureName: *mut ::core::ffi::c_char,
+        _Ordinal: isize,
+    ) -> ::core::option::Option<
+        unsafe extern "C" fn(
+            _Handle: isize,
+            _ProcedureName: *mut ::core::ffi::c_char,
+            _Ordinal: isize,
+        ) -> ::core::ffi::c_int,
+    >;
+}
+unsafe extern "C" {
+    pub fn cwait(
+        _TermStat: *mut ::core::ffi::c_int,
+        _ProcHandle: isize,
+        _Action: ::core::ffi::c_int,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn execl(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execle(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execlp(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execlpe(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn spawnl(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn spawnle(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn spawnlp(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn spawnlpe(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const ::core::ffi::c_char,
+        ...
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn getpid() -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execv(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execve(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+        _Env: *const *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execvp(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn execvpe(
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+        _Env: *const *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub fn spawnv(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn spawnve(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+        _Env: *const *mut ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn spawnvp(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+    ) -> isize;
+}
+unsafe extern "C" {
+    pub fn spawnvpe(
+        arg1: ::core::ffi::c_int,
+        _Filename: *const ::core::ffi::c_char,
+        _ArgList: *const *mut ::core::ffi::c_char,
+        _Env: *const *mut ::core::ffi::c_char,
+    ) -> isize;
+}
+pub type clock_t = ::core::ffi::c_long;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct tm {
+    pub tm_sec: ::core::ffi::c_int,
+    pub tm_min: ::core::ffi::c_int,
+    pub tm_hour: ::core::ffi::c_int,
+    pub tm_mday: ::core::ffi::c_int,
+    pub tm_mon: ::core::ffi::c_int,
+    pub tm_year: ::core::ffi::c_int,
+    pub tm_wday: ::core::ffi::c_int,
+    pub tm_yday: ::core::ffi::c_int,
+    pub tm_isdst: ::core::ffi::c_int,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct timespec {
+    pub tv_sec: time_t,
+    pub tv_nsec: ::core::ffi::c_long,
+}
+unsafe extern "C" {
+    pub static mut _daylight: ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub static mut _dstbias: ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub static mut _timezone: ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub static mut _tzname: [*mut ::core::ffi::c_char; 2usize];
+}
+unsafe extern "C" {
+    pub fn _get_daylight(_Daylight: *mut ::core::ffi::c_int) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_dstbias(_Daylight_savings_bias: *mut ::core::ffi::c_long) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_timezone(_Timezone: *mut ::core::ffi::c_long) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _get_tzname(
+        _ReturnValue: *mut usize,
+        _Buffer: *mut ::core::ffi::c_char,
+        _SizeInBytes: usize,
+        _Index: ::core::ffi::c_int,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn asctime(_Tm: *const tm) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _ctime32(_Time: *const __time32_t) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn clock() -> clock_t;
+}
+unsafe extern "C" {
+    pub fn _difftime32(_Time1: __time32_t, _Time2: __time32_t) -> f64;
+}
+unsafe extern "C" {
+    pub fn _gmtime32(_Time: *const __time32_t) -> *mut tm;
+}
+unsafe extern "C" {
+    pub fn _localtime32(_Time: *const __time32_t) -> *mut tm;
+}
+unsafe extern "C" {
+    pub fn strftime(
+        _Buf: *mut ::core::ffi::c_char,
+        _SizeInBytes: usize,
+        _Format: *const ::core::ffi::c_char,
+        _Tm: *const tm,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _strftime_l(
+        _Buf: *mut ::core::ffi::c_char,
+        _Max_size: usize,
+        _Format: *const ::core::ffi::c_char,
+        _Tm: *const tm,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _strdate(_Buffer: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _strtime(_Buffer: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _time32(_Time: *mut __time32_t) -> __time32_t;
+}
+unsafe extern "C" {
+    pub fn _mktime32(_Tm: *mut tm) -> __time32_t;
+}
+unsafe extern "C" {
+    pub fn _mkgmtime32(_Tm: *mut tm) -> __time32_t;
+}
+unsafe extern "C" {
+    pub fn _tzset();
+}
+unsafe extern "C" {
+    pub fn _getsystime(_Tm: *mut tm) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn _setsystime(_Tm: *mut tm, _MilliSec: ::core::ffi::c_uint) -> ::core::ffi::c_uint;
+}
+unsafe extern "C" {
+    pub fn asctime_s(
+        _Buf: *mut ::core::ffi::c_char,
+        _SizeInBytes: usize,
+        _Tm: *const tm,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _ctime32_s(
+        _Buf: *mut ::core::ffi::c_char,
+        _SizeInBytes: usize,
+        _Time: *const __time32_t,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _gmtime32_s(_Tm: *mut tm, _Time: *const __time32_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _localtime32_s(_Tm: *mut tm, _Time: *const __time32_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strdate_s(_Buf: *mut ::core::ffi::c_char, _SizeInBytes: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _strtime_s(_Buf: *mut ::core::ffi::c_char, _SizeInBytes: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _difftime64(_Time1: __time64_t, _Time2: __time64_t) -> f64;
+}
+unsafe extern "C" {
+    pub fn _ctime64(_Time: *const __time64_t) -> *mut ::core::ffi::c_char;
+}
+unsafe extern "C" {
+    pub fn _gmtime64(_Time: *const __time64_t) -> *mut tm;
+}
+unsafe extern "C" {
+    pub fn _localtime64(_Time: *const __time64_t) -> *mut tm;
+}
+unsafe extern "C" {
+    pub fn _mktime64(_Tm: *mut tm) -> __time64_t;
+}
+unsafe extern "C" {
+    pub fn _mkgmtime64(_Tm: *mut tm) -> __time64_t;
+}
+unsafe extern "C" {
+    pub fn _time64(_Time: *mut __time64_t) -> __time64_t;
+}
+unsafe extern "C" {
+    pub fn _ctime64_s(
+        _Buf: *mut ::core::ffi::c_char,
+        _SizeInBytes: usize,
+        _Time: *const __time64_t,
+    ) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _gmtime64_s(_Tm: *mut tm, _Time: *const __time64_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _localtime64_s(_Tm: *mut tm, _Time: *const __time64_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wasctime(_Tm: *const tm) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wctime32(_Time: *const __time32_t) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn wcsftime(
+        _Buf: *mut u16,
+        _SizeInWords: usize,
+        _Format: *const u16,
+        _Tm: *const tm,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _wcsftime_l(
+        _Buf: *mut u16,
+        _SizeInWords: usize,
+        _Format: *const u16,
+        _Tm: *const tm,
+        _Locale: _locale_t,
+    ) -> usize;
+}
+unsafe extern "C" {
+    pub fn _wstrdate(_Buffer: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wstrtime(_Buffer: *mut u16) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wasctime_s(_Buf: *mut u16, _SizeInWords: usize, _Tm: *const tm) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wctime32_s(_Buf: *mut u16, _SizeInWords: usize, _Time: *const __time32_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wstrdate_s(_Buf: *mut u16, _SizeInWords: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wstrtime_s(_Buf: *mut u16, _SizeInWords: usize) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn _wctime64(_Time: *const __time64_t) -> *mut u16;
+}
+unsafe extern "C" {
+    pub fn _wctime64_s(_Buf: *mut u16, _SizeInWords: usize, _Time: *const __time64_t) -> errno_t;
+}
+unsafe extern "C" {
+    pub fn localtime_r(_Time: *const time_t, arg1: *mut tm) -> *mut tm;
+}
+unsafe extern "C" {
+    pub static mut daylight: ::core::ffi::c_int;
+}
+unsafe extern "C" {
+    pub static mut timezone: ::core::ffi::c_long;
+}
+unsafe extern "C" {
+    pub static mut tzname: [*mut ::core::ffi::c_char; 2usize];
+}
+unsafe extern "C" {
+    pub fn tzset();
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct sockaddr_in6_old {
+    pub sin6_family: SHORT,
+    pub sin6_port: USHORT,
+    pub sin6_flowinfo: ULONG,
+    pub sin6_addr: IN6_ADDR,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union sockaddr_gen {
+    pub Address: sockaddr,
+    pub AddressIn: sockaddr_in,
+    pub AddressIn6: sockaddr_in6_old,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _INTERFACE_INFO {
+    pub iiFlags: ULONG,
+    pub iiAddress: sockaddr_gen,
+    pub iiBroadcastAddress: sockaddr_gen,
+    pub iiNetmask: sockaddr_gen,
+}
+pub type INTERFACE_INFO = _INTERFACE_INFO;
+pub type LPINTERFACE_INFO = *mut _INTERFACE_INFO;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _INTERFACE_INFO_EX {
+    pub iiFlags: ULONG,
+    pub iiAddress: SOCKET_ADDRESS,
+    pub iiBroadcastAddress: SOCKET_ADDRESS,
+    pub iiNetmask: SOCKET_ADDRESS,
+}
+pub type INTERFACE_INFO_EX = _INTERFACE_INFO_EX;
+pub type LPINTERFACE_INFO_EX = *mut _INTERFACE_INFO_EX;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct sockaddr_in6 {
+    pub sin6_family: ADDRESS_FAMILY,
+    pub sin6_port: USHORT,
+    pub sin6_flowinfo: ULONG,
+    pub sin6_addr: IN6_ADDR,
+    pub __bindgen_anon_1: sockaddr_in6__bindgen_ty_1,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union sockaddr_in6__bindgen_ty_1 {
+    pub sin6_scope_id: ULONG,
+    pub sin6_scope_struct: SCOPE_ID,
+}
+pub type SOCKADDR_IN6_LH = sockaddr_in6;
+pub type PSOCKADDR_IN6_LH = *mut sockaddr_in6;
+pub type LPSOCKADDR_IN6_LH = *mut sockaddr_in6;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct sockaddr_in6_w2ksp1 {
+    pub sin6_family: ::core::ffi::c_short,
+    pub sin6_port: USHORT,
+    pub sin6_flowinfo: ULONG,
+    pub sin6_addr: in6_addr,
+    pub sin6_scope_id: ULONG,
+}
+pub type SOCKADDR_IN6_W2KSP1 = sockaddr_in6_w2ksp1;
+pub type PSOCKADDR_IN6_W2KSP1 = *mut sockaddr_in6_w2ksp1;
+pub type LPSOCKADDR_IN6_W2KSP1 = *mut sockaddr_in6_w2ksp1;
+pub type SOCKADDR_IN6 = SOCKADDR_IN6_W2KSP1;
+pub type PSOCKADDR_IN6 = *mut SOCKADDR_IN6_W2KSP1;
+pub type LPSOCKADDR_IN6 = *mut SOCKADDR_IN6_W2KSP1;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union _SOCKADDR_INET {
+    pub Ipv4: SOCKADDR_IN,
+    pub Ipv6: SOCKADDR_IN6,
+    pub si_family: ADDRESS_FAMILY,
+}
+pub type SOCKADDR_INET = _SOCKADDR_INET;
+pub type PSOCKADDR_INET = *mut _SOCKADDR_INET;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _sockaddr_in6_pair {
+    pub SourceAddress: PSOCKADDR_IN6,
+    pub DestinationAddress: PSOCKADDR_IN6,
+}
+pub type SOCKADDR_IN6_PAIR = _sockaddr_in6_pair;
+pub type PSOCKADDR_IN6_PAIR = *mut _sockaddr_in6_pair;
+unsafe extern "C" {
+    pub static scopeid_unspecified: SCOPE_ID;
+}
+unsafe extern "C" {
+    pub static in4addr_any: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_loopback: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_broadcast: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_allnodesonlink: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_allroutersonlink: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_alligmpv3routersonlink: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_allteredohostsonlink: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_linklocalprefix: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in4addr_multicastprefix: IN_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_any: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_loopback: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_allnodesonnode: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_allnodesonlink: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_allroutersonlink: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_allmldv2routersonlink: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_teredoinitiallinklocaladdress: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_linklocalprefix: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_multicastprefix: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_solicitednodemulticastprefix: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_v4mappedprefix: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_6to4prefix: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_teredoprefix: IN6_ADDR;
+}
+unsafe extern "C" {
+    pub static in6addr_teredoprefix_old: IN6_ADDR;
+}
 pub const _MULTICAST_MODE_TYPE_MCAST_INCLUDE: _MULTICAST_MODE_TYPE = 0;
 pub const _MULTICAST_MODE_TYPE_MCAST_EXCLUDE: _MULTICAST_MODE_TYPE = 1;
 pub type _MULTICAST_MODE_TYPE = ::core::ffi::c_uint;
 pub use self::_MULTICAST_MODE_TYPE as MULTICAST_MODE_TYPE;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct ip_mreq {
+    pub imr_multiaddr: IN_ADDR,
+    pub imr_interface: IN_ADDR,
+}
+pub type IP_MREQ = ip_mreq;
+pub type PIP_MREQ = *mut ip_mreq;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct ip_mreq_source {
+    pub imr_multiaddr: IN_ADDR,
+    pub imr_sourceaddr: IN_ADDR,
+    pub imr_interface: IN_ADDR,
+}
+pub type IP_MREQ_SOURCE = ip_mreq_source;
+pub type PIP_MREQ_SOURCE = *mut ip_mreq_source;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct ip_msfilter {
+    pub imsf_multiaddr: IN_ADDR,
+    pub imsf_interface: IN_ADDR,
+    pub imsf_fmode: MULTICAST_MODE_TYPE,
+    pub imsf_numsrc: ULONG,
+    pub imsf_slist: [IN_ADDR; 1usize],
+}
+pub type IP_MSFILTER = ip_msfilter;
+pub type PIP_MSFILTER = *mut ip_msfilter;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct ipv6_mreq {
+    pub ipv6mr_multiaddr: IN6_ADDR,
+    pub ipv6mr_interface: ULONG,
+}
+pub type IPV6_MREQ = ipv6_mreq;
+pub type PIPV6_MREQ = *mut ipv6_mreq;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct group_req {
+    pub gr_interface: ULONG,
+    pub gr_group: SOCKADDR_STORAGE,
+}
+pub type GROUP_REQ = group_req;
+pub type PGROUP_REQ = *mut group_req;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct group_source_req {
+    pub gsr_interface: ULONG,
+    pub gsr_group: SOCKADDR_STORAGE,
+    pub gsr_source: SOCKADDR_STORAGE,
+}
+pub type GROUP_SOURCE_REQ = group_source_req;
+pub type PGROUP_SOURCE_REQ = *mut group_source_req;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct group_filter {
+    pub gf_interface: ULONG,
+    pub gf_group: SOCKADDR_STORAGE,
+    pub gf_fmode: MULTICAST_MODE_TYPE,
+    pub gf_numsrc: ULONG,
+    pub gf_slist: [SOCKADDR_STORAGE; 1usize],
+}
+pub type GROUP_FILTER = group_filter;
+pub type PGROUP_FILTER = *mut group_filter;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct in_pktinfo {
+    pub ipi_addr: IN_ADDR,
+    pub ipi_ifindex: ULONG,
+}
+pub type IN_PKTINFO = in_pktinfo;
+pub type PIN_PKTINFO = *mut in_pktinfo;
+unsafe extern "C" {
+    pub fn c_assert() -> *mut [::core::ffi::c_char; 1usize];
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct in6_pktinfo {
+    pub ipi6_addr: IN6_ADDR,
+    pub ipi6_ifindex: ULONG,
+}
+pub type IN6_PKTINFO = in6_pktinfo;
+pub type PIN6_PKTINFO = *mut in6_pktinfo;
 pub type ADDRINFOT = ADDRINFOA;
 pub type PADDRINFOT = *mut ADDRINFOA;
 pub type ADDRINFO = ADDRINFOA;

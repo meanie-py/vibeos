@@ -55,6 +55,16 @@ def control_flow_findings(c_body: str, rust: str) -> list[str]:
                 "`continue` runs the condition; use `loop { 'body: { .. break 'body; .. } "
                 "if !(c) { break; } }`"
             )
+    # A run-once `do { .. } while (0)` (C idiom, and dowhile_lower's output) just ENDS; its
+    # `0` is not a test. tftpd's processRequest came back with `if !(0 != 0) { break 'outer; }`
+    # after it -- always true, so the service handled one request and stopped.
+    if re.search(r"\bwhile\s*\(\s*0\s*\)", c_body):
+        const = _RS_CONST_FALSE_TEST.search(code)
+        if const:
+            out.append(
+                f"`{const.group(0).strip()}` tests a do-while(0)'s constant condition; a run-once "
+                "`do { .. } while (0)` just ends (`loop { ..; break; }`), it tests nothing"
+            )
     out += _bitor_case_patterns(c_body, rust)
     out += invented_flag_assignments(c_body, code)
     labels = {m.group(1) for m in _C_LABEL.finditer(c_body)} - _NOT_LABELS
@@ -64,6 +74,12 @@ def control_flow_findings(c_body: str, rust: str) -> list[str]:
     return out
 
 
+# A LABELED exit on the constant: a plain `break` there ends the do-while(0) itself and is
+# harmless (storport's ioctl.rs, aclayers' vmhorizon.rs); `break 'outer` leaves a loop it
+# never belonged to.
+_RS_CONST_FALSE_TEST = re.compile(
+    r"\bif\s+!\s*\(\s*(?:0\s*!=\s*0|0|false)\s*\)\s*\{\s*break\s+'\w+\s*;"
+)
 _C_COMMENT_OR_STRING = re.compile(
     r"//[^\n]*|/\*.*?\*/|L?\"(?:\\.|[^\"\\])*\"|L?'(?:\\.|[^'\\])'", re.S
 )

@@ -11250,7 +11250,12 @@ case "$DRIVER" in
     ALLOW_FILES=( --allowlist-file '.*[/\\]iphlpapi\.h' --allowlist-file '.*[/\\]winsock2\.h'
                   --allowlist-file '.*[/\\]winsvc\.h'
                   --allowlist-file '.*[/\\]ws2tcpip\.h'
-                  --allowlist-file '.*tftpd[/\\].*\.h' )
+                  --allowlist-file '.*tftpd[/\\].*\.h'
+                  --allowlist-file '.*[/\\]ws2ipdef\.h'
+                  --allowlist-file '.*[/\\]stdio\.h' --allowlist-file '.*[/\\]string\.h'
+                  --allowlist-file '.*[/\\]stdlib\.h' --allowlist-file '.*[/\\]time\.h'
+                  --allowlist-file '.*[/\\]process\.h' --allowlist-file '.*[/\\]errno\.h'
+                  --allowlist-file '.*[/\\]malloc\.h' )
     EXTRA_INC=( -I"${SRC}/base/services/tftpd" -I"${SRC}/build-i386/base/services/tftpd" )
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.

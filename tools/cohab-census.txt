@@ -456,6 +456,7 @@ base/services/telnetd/CMakeLists.txt	1	# NOT TRANSLATED, deliberately: syslog.c 
 base/services/telnetd/CMakeLists.txt	1	# dhcp/tree.c, which DID get translated before anyone checked the build's file set.)
 base/services/telnetd/CMakeLists.txt	1	# serviceentry.c (→ telnetd-rust src/telnetd/serviceentry.rs — ServiceMain + control handler)
 base/services/telnetd/CMakeLists.txt	1	# telnetd.c (→ telnetd-rust src/telnetd/telnetd.rs — main, listener, negotiation, pipe pumps)
+base/services/tftpd/CMakeLists.txt	1	# tftpd.cpp # replaced by Rust (sdk/lib/rust/tftpd-rust/src/tftpd/tftpd_cpp_h.rs)
 base/services/umpnpmgr/CMakeLists.txt	1	# event.c
 base/services/umpnpmgr/CMakeLists.txt	1	# event.c install.c rpcserver.c umpnpmgr.c → umpnpmgr-rust
 base/services/umpnpmgr/CMakeLists.txt	1	# install.c
