@@ -1,5 +1,14 @@
 # SMP Bring-up — boot `-smp 2` to desktop and make our locks real
 
+> **ARCHIVED 2026-12-05.** CLOSED: the quest's goal (boot `-smp 2` to the desktop on all three
+> arches, with real locks) landed long ago, and its last weekend's assignments are done: the
+> boot-path three cargo cells, the unlocked-list sweep and its locks (PnP event queue, ks
+> swenum, wdmaud, mmixer), `scan_guid_alias_vs_c`, and the amd64-bios 0x19 (usbstor) and UHCI
+> abort-hang roots. The lane `smp-bringup` CONTINUES on SMP stability; it has no quest doc.
+> Open SMP signatures live in `docs/product/vibeos-roadmap.md` "Known bugs & flakes". The
+> owed non-bug items below moved to the roadmap's Check-back ledger. Kept as the as-built
+> record and debugging history.
+
 **Status: QUEST (2026-07-10, lane `smp-bringup`, worktree
 `~/Projects/os-playground/vibeos-smp`). Handoff doc — read fully before starting.**
 

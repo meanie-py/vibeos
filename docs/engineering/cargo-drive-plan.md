@@ -672,7 +672,7 @@ extends it from the boot spine to every fully-Rust module.
      - CRT: msvcrt, ucrtbase, crtdll, msvcrt20, msvcrt40 (msvcrt-from-pieces-plan.md).
        Done 2026-12-04 (above).
      - smp-bringup, its last weekend: kernel32_vista, installfreeldr, lfbbvid
-       (smp-bringup-quest.md).
+       (archive/smp-bringup-quest.md). Done 2026-12-04, landed in batch 253.
      - CRT, after its five: setuplib, setuplib_probe, audio_test, fdebug, skiplist_test.
        Done 2026-12-04 (above).
        Nothing in this configuration builds them, so there is no cmake link to prove

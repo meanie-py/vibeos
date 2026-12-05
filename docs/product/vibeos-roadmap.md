@@ -549,6 +549,9 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   task — matters for harnesses that reboot the guest (conformance crash-recovery). Not yet done.
 
 ### Owed work (moved from closed docs)
+- [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
+  install-smoke needs a two-disk virtio/NVMe layout; arm64 AP-local vtimer arming (the M5c
+  tail); `KiSwapProcess` does a full-TLB flush (ASIDs would localize it). None is a bug.
 - [ ] **Input unification migration** *(input-architecture, roadmap §10a)*: USB HID as the
   default smoke input transport ×3 arches; retire `arm64input` + `i8042prt` (or demote to
   explicit fallback). The usbxhci gap is closed: USB HID is the Pi 4's keyboard and mouse
@@ -780,10 +783,48 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     cancel lock and then `IrpListLock` (the order `USBSTOR_Cancel` takes them). Unproven: the
     bug was seen once, and only by its pool symptom, never at the store. rpi-bringup's atomic
     iomgr `IoSetCancelRoutine` (`c589a3fc64b`, a different mechanism) is on master too, so any
-    soak tests the two together. A tripwire that faults
+    soak tests the two together.
+  - Measured, 2026-12-05. **Unfixed** (fex, 480-min polite farm, amd64-bios `--smp 2`, media
+    `db6ef976a4b`): 261 boots, 2 usbstor hits, i.e. ~0.8%. The 1-in-9 above was one hit in 9 boots.
+    The hits were boot 149, this exact signature, and boot 123,
+    `0x0A (0, 2, 1, usbstor+0x22D82)`, inside `USBSTOR_Cancel` (+0x62), then a recursive 0xC2.
+    Boot 123 is read as the same root from the other side: a cancel routine running on an IRP
+    already completed and freed. That reading is inferred. upstream-sync also hit it once at
+    `e7809115acc` (gate `20261204-165851-5ZNvCI`, P2 `0x6E0460`, a tree without the fix).
+    **Fixed** (fex, same soak shape, no tripwire, media `243e58860c2`,
+    `20261204-234651-LAUiB7-farm-all`): 237 boots, 236 ok, **0 usbstor 0x19/0x0A**, 0
+    BUGCHECKs. The one failure was the UHCI abort hang (next entry). 0/237 against 2/261 fits
+    the fix working but is not decisive: P(0 in 237 | unfixed 2/261) ≈ 0.16. The zero-byte
+    0x19 (boot 47 below) did not recur either. With a 1/261 base rate, that clears nothing. smp-bringup's own
+    `farm --boots 40 --smp 2 --tripwire IRPTRACE=1 --polite` at `947b1047868` (`20261204-161636-qyKNU1`):
+    40/40 clean. That is not rate evidence, since the tripwire changes timing, but nothing fired.
+  - Separate, unattributed: fex's boot 47, `0x19 (3, X, X, X with byte 5 zeroed)`, a single zero
+    byte in a freed Flink, raised from `ExFreePoolWithTag ← MmDeleteRmap ← MmFreeSectionPage`.
+    It is not usbstor's signature. If it recurs on the fixed build, it is its own bug: arm
+    `SPECIALPOOL=*`. A tripwire that faults
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
+- **amd64-bios -smp 2: HANG_TIMEOUT in usbport's `USBPORT_DmaEndpointActive` TransferList walk
+  (FIXED BY READING, 2026-12-05, smp-bringup; upstream usbuhci; seen once, in fex's post-fix
+  soak, boot 86).** After `[WIN32K] shell ready`, explorer never ran. There were 409
+  `DPC routine > 1 sec` lines, where a healthy boot has 2-4. CPU#0 was in
+  `USBPORT_DmaEndpointActive` (endpoint.rs:1801) with Entry not the list head, and CPU#1 was idle.
+  Evidence: `/home/curi/vibeos-flake-farm/fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`.
+  - Root, by reading: usbport's `DmaEndpointPaused` (under EndpointSpinLock) calls the
+    miniport's `AbortTransfer` on a submitted transfer. It then `RemoveEntryList`s it onto
+    `CancelList` and continues the walk through its Flink. `UhciAbortNonIsoTransfer` (C
+    `usbuhci.c:1727-1746`, ported verbatim) runs `UhciProcessDoneNonIsoTD` on every non-ACTIVE
+    TD. When ALL of them had finished in hardware since the last poll, `PendingTds` hits 0 and
+    the abort COMPLETES the transfer: `QueueDoneTransfer` moves it to `DoneTransferList`.
+    usbport then unlinks it from the DONE list (without `DoneTransferSpinLock`, racing
+    `TransferFlushDpc`) onto `CancelList`. It is completed twice, and the endpoint's
+    `TransferList` is cross-linked into the done ring, so the next Active walk never finds its
+    head. EHCI's abort never completes (only its poll does), so this is UHCI-only.
+  - Fix: a guard reference on `UhciTransfer->PendingTds` across the abort loop, so an abort
+    never completes. usbport completes aborted transfers via `CancelList` (the miniport
+    contract). Unproven: one PC sample, no list memory. On a recurrence, follow
+    `Endpoint->TransferList`'s Flinks; reaching `&FdoExtension->DoneTransferList` confirms it.
 - **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
@@ -828,8 +869,6 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     guest's 4-byte array. user32's CliImmInitializeHotKeys heap-allocates that array on every
     load and unload, so the second load overran a heap block. Now marshalled.
 
-- **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
-  link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
 - **The system RNG was not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
   (FIXED 2026-12-04 by conformance, 0cf7675ff68, landed in batch 262 / master
   b120b850ab8; found the same day by research while scoping adns).** `RtlGenRandom`
