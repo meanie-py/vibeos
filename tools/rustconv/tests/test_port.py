@@ -2732,7 +2732,7 @@ def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):
     f = tmp_path / "b.rs"
     f.write_text(
         "static mut T: [t; 1] = [t { name: &raw const ::core::mem::transmute::<\n"
-        "    [u8; 6],\n    [::core::ffi::c_ushort; 3],\n>(\n    *b\"A\\0\\\"\\0\\0\\0\",\n)"
+        '    [u8; 6],\n    [::core::ffi::c_ushort; 3],\n>(\n    *b"A\\0\\"\\0\\0\\0",\n)'
         " as *const WCHAR }];\n"
     )
     assert _raw_wide_literal_consts(f) == 1
@@ -2749,3 +2749,22 @@ def test_array_size_of_a_sealed_literal_counts_the_array_not_its_pointer(tmp_pat
     f.write_text("let n = ARRAY_SIZE!(RUSTCONV_WSTR_9CF50532822D.as_ptr()) as usize;\n")
     assert _array_size_of_sealed_literal(f) == 1
     assert f.read_text() == "let n = ARRAY_SIZE!(RUSTCONV_WSTR_9CF50532822D) as usize;\n"
+
+
+def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
+    # wbemprox: the list closes on `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)`, after 14
+    # `# x.c  # replaced by Rust (..rs)` comments that also end in `)`.
+    from rustconv.port import _live_shim_sources
+
+    cml = (
+        "add_library(wbemprox_shims OBJECT\n"
+        "    # builtin.c  # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/builtin.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)\n"
+        "target_link_libraries(wbemprox_shims PRIVATE uuid)\n"
+    )
+    assert _live_shim_sources(cml, "wbemprox") == ["rust_cohab_stub.c", "wql.tab.c"]
+    one_line = "add_library(x_shims OBJECT a.c b.c)\nadd_library(y OBJECT c.c)\n"
+    assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
+    bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
+    assert _live_shim_sources(bare, "x") == ["s.c"]

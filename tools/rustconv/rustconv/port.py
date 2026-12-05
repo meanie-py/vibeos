@@ -3009,6 +3009,39 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     return text[:at] + f"\n{kind.group(1)}BODY_CRATE {crate}" + text[at:]
 
 
+def _live_shim_sources(cml: str, target: str) -> list[str]:
+    """The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
+
+    The flip explodes the list one source per line and comments each flipped TU as
+    `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
+    list's end is the first NON-comment line that closes it, which is either a bare `)` or
+    the last source with the paren attached: wbemprox's ends
+    `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
+    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
+    generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
+    """
+    lines = cml.splitlines()
+    head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
+    if start is None:
+        return []
+    m = head.match(lines[start])
+    body = [m.group(1) if m else "", *lines[start + 1 :]]
+    out: list[str] = []
+    for ln in body:
+        code = ln.strip()
+        if code.startswith("#"):
+            continue
+        closes = code.endswith(")")
+        for item in code.rstrip(")").split():
+            item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
+            if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+                out.append(item)
+        if closes:
+            break
+    return out
+
+
 def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     """The body-less flip, cell half: link the Rust archive, compile only what the shims list
     still holds, and give a float-passing user crate SSE on i386 (calc-cargo's
@@ -3022,19 +3055,7 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
-    # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)^\s*\)",
-        cml,
-        re.M | re.S,
-    )
-    # Whole live lines only (the flip exploded the list one source per line): a flipped TU
-    # is `# buffer.c  # replaced by Rust (..)`.
-    live = [
-        f"{module_rel}/{ln.strip()}"
-        for ln in (shims.group(1).splitlines() if shims else [])
-        if re.fullmatch(r"\s*[\w./-]+\.(?:c|cpp)\s*", ln)
-    ]
+    live = [f"{module_rel}/{src}" for src in _live_shim_sources(cml, target)]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
