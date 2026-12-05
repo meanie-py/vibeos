@@ -1,8 +1,12 @@
 # apitest conformance baseline — parse_apitest_serial.py format
 # M5's first slice (2026-12-04): ntdll_apitest only, amd64. Seeded from one sweep of
 # `characterize.py --arch amd64 --rounds 1 --only ntdll_apitest.exe --ignore-quarantine`;
-# two more sweeps were byte-identical (140 rows, every assert), so nothing here is
-# marked `assert?` or `count-varies:`. Not a gate stage yet. Compare a run with
+# two more sweeps were byte-identical (140 rows, every assert). The `assert?` and
+# `count-varies:` marks were added later, each on a measured flip: NtCreateThread's x87
+# state, and NtQueryInformationProcess :169/:166, the UserTime/KernelTime "values must have
+# increased" checks. Those need a clock tick charged to that mode between two reads;
+# :166 failed once in a full sweep on a loaded host (2026-12-04) and passed in 3 runs alone
+# right after. Not a gate stage yet. Compare a run with
 #   python tools/conformance/parse_apitest_serial.py <serial.log> --baseline <this file>
 # (exit 1 on any regression; a pre-fix serial reports NtCreateThread FAIL-EXIT -> CRASH).
 ntdll_apitest.exe DllLoadNotification OK pass=0 fail=0 skip=1 exit=0
@@ -87,6 +91,7 @@ ntdll_apitest.exe NtQueryInformationProcess FAIL-EXIT pass=180 fail=8 skip=33 ex
     assert NtQueryInformationProcess.c:625
     assert probelib.c:131
     assert? NtQueryInformationProcess.c:169
+    assert? NtQueryInformationProcess.c:166
 ntdll_apitest.exe NtQueryInformationThread FAIL-EXIT pass=167 fail=118 skip=5 exit=118
     assert NtQueryInformationThread.c:192
     assert NtQueryInformationThread.c:193

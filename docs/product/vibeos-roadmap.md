@@ -654,6 +654,19 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
+  949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
+  `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
+  on 932 `表.txt` became `表.TX`, a 20-byte name was judged legal 8.3, and neither opened
+  (amd64 `20261204-161232-2lahTM`). Fixed in rtl-strings:
+  - the converters size through the `Rtl*Size` macros' table walks (OEM twins added);
+  - `RtlGenerate8dot3Name` budgets name, extension and checksum prefix in OEM bytes;
+  - `RtlIsNameLegalDOS8Dot3` treats a lead+trail pair as one character, so a `\` trail
+    byte is not "illegal";
+  - `RtlUpcaseUnicodeToMultiByteN` got its multibyte branch (the C's is `ASSERT(FALSE)`).
+  rtl-difftest grades the converters and size walks on real 932 tables; `dbcs932` PASSes
+  (amd64 `20261204-170837-dPW8ME`: `表.TXT`, `テスト~1.TXT`, both open by short name).
+
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` is 0 where 39 is expected, every run, and
   not FreeType's doing (OPEN, CRT lane; re-graded 2026-12-04).** `font.c:3917` loads the test's
   own VDMX font and checks `NEWTEXTMETRIC.tmHeight` (`:3920`, `tmAveCharWidth`, fails with it).
@@ -689,87 +702,94 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   and ideally baseline the i386 and arm64 apitest runs as amd64 does.
 
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
-  link (OPEN, rare, owner: smp-bringup; first seen 2026-12-04, batch 251).**
+  link (FIXED BY READING, 2026-12-04, smp-bringup; upstream usbstor race; seen once, never
+  reproduced; first seen in batch 251, which did not cause it).**
+  `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after
+  the desktop marker while WOW64 DLLs were mapping. Gate `20261204-092925-JlgoQD`,
+  `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. Rate on that
+  media: 1 in 15 boots, 1 in 9 at `--smp 2` (`20261204-095916-VNeXKN`, `20261204-101118-h1VQlg`).
+  - Symbolicated with `vibeos-cli sym --serial` against ntkrnlmp rebuilt at `686ce05be01`, which
+    differs from the booted tree `1f0b16db413` only in this file. An earlier reading put P2
+    "inside `KdbBreakPoints`". It came from the UP `ntoskrnl.exe`, but the -smp 2 boot loaded
+    `ntkrnlmp.exe` (`[FLDR] load ...\system32\ntkrnlmp.exe`), whose `.data` sits 0x6300 higher.
+    The bugcheck printer labels the MP kernel "ntoskrnl.exe"; never resolve that label by hand.
+    P2 = `NonPagedPoolDescriptor+0x1f8` = **ListHeads[27]**, the free list for 28-unit blocks
+    (432 data bytes). Corroborated by the stack's own `+0x2E0168` (descriptor+0) and `+0x2E01B0`
+    (descriptor+0x48 = ListHeads[0]). Raised in `exp_allocate_pool_unaligned` (expool.rs:1196)
+    under `NtOpenFile → IopCreateFile → ObOpenObjectByName → IopQueryAttributesFile`, an
+    innocent allocator. P3 = `USBSTOR_Cancel+0` is the first free entry's Blink.
+  - Root, by reading: `USBSTOR_QueueAddIrp` (C `queue.c:99-117`, ported verbatim) linked the IRP
+    onto `IrpListHead`, released `IrpListLock`, and only then took the cancel lock and called
+    `IoSetCancelRoutine(Irp, USBSTOR_Cancel)`. On SMP the active SRB completes on the other
+    CPU inside that gap: `USBSTOR_QueueNextRequest` pops the IRP, starts it, and it completes
+    and is freed. The swap then writes `USBSTOR_Cancel` into freed pool at IRP+0x68. The
+    offset fits once the freed IRP's memory is re-split: a 5-unit (0x50) allocation at the old
+    IRP leaves a free remainder whose header is at IRP+0x50, LIST_ENTRY at IRP+0x60, and Blink
+    at exactly IRP+0x68. A 3-stack amd64 IRP is 0x1A8 bytes, the same 28-unit class.
+  - Fix: the cancel routine is set and ActiveSrb claimed BEFORE the IRP is linked, under the
+    cancel lock and then `IrpListLock` (the order `USBSTOR_Cancel` takes them). Unproven: the
+    bug was seen once, and only by its pool symptom, never at the store. rpi-bringup's atomic
+    iomgr `IoSetCancelRoutine` (`c589a3fc64b`, a different mechanism) is on master too, so any
+    soak tests the two together. A tripwire that faults
+    at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
+
 
 - **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under
   `__REACTOS__` in xdk and ndk `pstypes.h`. ps-rust registers those as ValidAccessMask
-  (psmgr.rs `*_ALL_ACCESS_NT6`). The win32k-sys island predated that until its 2026-12-04 regen,
+  (psmgr.rs `*_ALL_ACCESS_NT6`). The win32k-sys island, the last one still saying NT5, predated that until its regen in 780414ff18b (2026-12-04),
   so it still agreed with 0x1F03FF/0x1F0FFF constants written into atapi, kd, netstack, po, sdhc,
   se, vioblk, rtl-strings, smss and taskmgr.
   - Harmless today: those callers request a subset of the rights the C requests.
   - Fix per site, from the header its C actually takes:
     - kernel-mode (xdk/ndk with `__REACTOS__`): NT6.
-    - user-mode psdk `winnt_old.h` at 0x502: stays NT5. taskmgr's value is right, so baseline it permanently with that reason.
+    - user-mode psdk `winnt_old.h` at 0x502: stays NT5. taskmgr's value is right: clang with `-D_WIN32_WINNT=0x502 -D__REACTOS__` gives 0x1F0FFF/0x1F03FF through `winnt_old.h`, which ignores `__REACTOS__`. Baseline it permanently with that reason.
     - ntoskrnl-rust `ke/census.rs`: Rust-original and deliberately NT5 (its comment says why).
   - Then drop each line from the baseline.
+  - Regenerate the driver `types_<arch>.rs` islands generated before the sync in the same change.
+    atapi, e1000, kmixer, mmixer, pciidex, sptilib, sysaudio, wdfldr and wdmaud still say NT5,
+    possibly more (CRT lane, 2026-12-04). Fixing the literals alone turns
+    `scan_const_vs_own_island` red.
 
-- **kbdal.dll (Albanian) is refused by the layout loader (OPEN, owner: upstream-sync; 2026-12-04,
-  found by `tests/host/kbdimage`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612), which
-  our kbdlayouts-rust port copies faithfully, has `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0
-  = - 6` but no dead-key table (`pDeadKey` NULL). The new loader rejects that, correctly, in both
-  the C and the Rust ("The layout uses WCH_LGTR/WCH_DEAD without the table"), so loading 0000041C
-  fails. The old loader accepted it, and the dead keys had nothing to compose with.
-  - Fix: author kbdal's dead-key table (as Windows' kbdal: caron, circumflex, breve, ring,
-    ogonek, ...) in kbdlayouts-rust, and send it upstream. Do not drop the check.
+- **kbdal.dll (Albanian) was refused by the layout loader (FIXED 2026-12-04, upstream-sync;
+  found by `kbdimage-difftest`).** Upstream's `dll/keyboard/kbdal/kbdal.c` (539b424a612) has
+  `WCH_DEAD` in the AltGr column of `2 3 4 5 8 9 0 = - 6` but no dead-key table, so the new
+  loader rejected it ("The layout uses WCH_LGTR/WCH_DEAD without the table"). Those keys are
+  the Central European set that kbdycl.c also declares. kbdal.c now carries kbdycl's dead-key
+  names and DEADTRANS rows, minus kbdycl's extra U+201A key, and kbdlayouts-rust is
+  regenerated from it (`python -m rustconv.kbd_layouts --only kbdal`). The loader check
+  stays. The C change is upstreamable as-is. hostapps' kbdload checks that the layout loads
+  and maps keys like Windows 11; nothing yet checks the compositions against Windows.
 
-- **WOW64: `LoadKeyboardLayout` from a 32-bit process returns NULL (OPEN, owner: upstream-sync;
-  2026-12-04, found by inspection, not yet reproduced).** Since 1e54e0f3914 (upstream
-  3d4a8069433's loader), user32 opens the layout file and win32k reads it as data. A 32-bit guest
-  resolves `kbdus.dll` through `GetSystemDirectoryW`, i.e. SysWOW64, where the closure stages an
-  ordinary i386 build. Then `IntVerifyKeyboardFileHandle` refuses it ("Not in system32"), and
-  `KbdBuildImage` would also refuse the i386 machine type on a 64-bit kernel. The old kernel-side
-  loader ignored the caller's file and always loaded the native one, so this used to work. The
-  logon process, which preloads layouts, is native, so boot is unaffected.
-  - Fix, as Windows does it: build SysWOW64's kbd*.dll with `BUILD_WOW6432` (64-bit pointer
-    slots; `ndk/kbd.h` already supports it, aab6b59c01f), and have `KbdBuildImage` on a 64-bit
-    kernel also accept an I386/HDR32 image whose slots are 64-bit, with the SysWOW64 directory
-    allowed beside system32. Alternatively, the wow64 thunk could re-resolve the native file.
+- **WOW64: `LoadKeyboardLayout` from a 32-bit process returned NULL (FIXED 2026-12-04,
+  upstream-sync; proven by hostapps' `kbdload32`, whose output now equals the native probe's
+  and `kbdload.win11.txt` but for the two expected lines).** Three gaps, all exposed by upstream
+  3d4a8069433's loader, where user32 opens the layout file and win32k reads it as data:
+  - The SysWOW64 closure staged no layouts beyond those something happened to import, so
+    most loads failed with 126. `payload_closure.rs` now follows hivesys' `Layout File`
+    values from user32.dll, staging all 121 built layouts. kbdhu1, kbdmon and kbdbukx are
+    declared there but not built, so it reports them and stages nothing for them.
+  - win32k accepts only native images in system32, so the guest's SysWOW64 file was refused.
+    The thunk (`Wow64pKbdNativeFile`) swaps in `system32\<same name>`. It takes the native
+    `offTable` from that DLL's KbdLayerDescriptor, which this native layer can call. The
+    kernel's checks stay strict.
+  - `NtUserGetKeyboardLayoutList` went through flat, so win32k wrote 8-byte HKLs into the
+    guest's 4-byte array. user32's CliImmInitializeHotKeys heap-allocates that array on every
+    load and unload, so the second load overran a heap block. Now marshalled.
+
 - **amd64-bios -smp 2: BUGCHECK 0x19 BAD_POOL_HEADER, P1=3, with `USBSTOR_Cancel` in a pool
   link (OPEN, rare, owner: smp-bringup since 2026-12-04, handed over by upstream-sync; first seen 2026-12-04, batch 251).**
-  `*** BUGCHECK: 0x19 (3, ntoskrnl+0x2E0360, usbstor.sys+0x22D20, ntoskrnl+0x2E0360)`, after
-  the desktop marker while WOW64 DLLs were mapping. Gate `20261204-092925-JlgoQD`,
-  `smoke-amd64-bios-a1/20261204-095240-Qf9ow4-smoke-amd64-bios/serial.log:2538`. NOT a
-  KNOWN_FLAKE: a new signature, with no 0x19 on amd64 in `flake-report`'s 14-day window.
-  - Rate on that exact media: 1 failure in 15 boots (6 uniprocessor `20261204-095916-VNeXKN`,
-    8 at `--smp 2` `20261204-101118-h1VQlg`, all green): 1 in 9 at -smp 2. A rare race, not
-    deterministic.
-  - Measured: raised by `ex-rust/src/pool/expool.rs` `exp_check_pool_links` as
-    `(list_head, decode(Flink->Blink), decode(Blink->Flink))`. The decode only clears bit 0.
-    P3 = `USBSTOR_Cancel+0`, a function address. P2 = `NonPagedPoolDescriptor+0x1f8` =
-    `ListHeads[27]`, an ordinary non-paged free list (smp-bringup, `vibeos-cli sym --serial`
-    against ntkrnlmp.exe rebuilt at the code-identical `686ce05be01`). An earlier reading here
-    put P2 "inside `KdbBreakPoints`": that read the UP `ntoskrnl.exe`, but the -smp 2 boot
-    loaded `ntkrnlmp.exe` (serial `[FLDR] load ...\system32\ntkrnlmp.exe`), whose `.data`
-    sits 0x6300 higher. The bugcheck printer labels the MP kernel "ntoskrnl.exe"; symbolicate
-    through `sym --serial`, never a hand `--module ntoskrnl.exe` or `llvm-nm`.
-  - Not yet fitted: a CancelRoutine store into a freed IRP lands at IRP+0x68, not at the free
-    block's back-link (IRP+8), so "IoSetCancelRoutine after free" is a hypothesis.
-  - Hypothesis (rpi-bringup, untested): iomgr's `IoSetCancelRoutine` was a plain store, so
-    `IoCancelIrp` and a driver's atomic clear could both own the routine and `USBSTOR_Cancel`
-    run on an IRP usbstor was completing. Made atomic in `c589a3fc64b` (batch 254, on master
-    `275740fb268`). Testing it needs ~40 clean `smoke --arch amd64-bios --smp 2` boots to beat
-    the 1-in-9 base rate; not run yet (needs the user's OK for a soak).
-  - Suspects (the batch did not touch `usbstor-rust` or the pool): the upstream USB3 sync under
-    usbstor, `065abb35f5e`, `2ea06c370f3` (usbd `hubsup.rs` now allocates in DllInitialize),
-    `1d6743ccd19`, `ba678be3865` (HID LED output reports). Next tool: rpi-bringup's IRP
-    lookaside bypass into tagged pool + `--tripwire SPECIALPOOL=<IRP tag>`, under `farm` (which
-    boots BIOS for `--arches amd64-bios` only from fex's `82724942c79`, batch 255).
-
-- **The system RNG is not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
-  (OPEN, found 2026-12-04 by research while scoping adns; routed by control-plane).**
-  advapi32-rust `SystemFunction036` (`RtlGenRandom`, `misc/sysfunc.rs`) is the inherited
-  ReactOS body: it seeds `RtlRandom` (a Lehmer LCG) from `QueryPerformanceCounter` XOR a call
-  counter, then emits three bytes per LCG step. bcrypt's `BCryptGenRandom`
-  (`dll/win32/bcrypt/bcrypt_main.c`, the system-preferred-RNG path) just calls
-  `RtlGenRandom`. So every consumer that Windows promises a CSPRNG (CNG, CryptGenRandom,
-  schannel's TLS randoms, and dnsapi's DNS query IDs and source ports from the adns
-  replacement) gets output that is predictable given a coarse timestamp.
-  - Not a regression: it is upstream ReactOS behaviour. Nothing fails, so no test catches it.
-  - Owed: a real CSPRNG behind `RtlGenRandom` and `BCryptGenRandom`, the way Windows does it
-    (ksecdd's `SystemPrng`, seeded from the kernel's entropy pool and RDRAND/RNDR where the
-    CPU has them). dnsapi already asks bcrypt, so it improves with no change on its side.
+- **The system RNG was not cryptographic: RtlGenRandom, and BCryptGenRandom on top of it
+  (FIXED 2026-12-04 by conformance, 0cf7675ff68, landed in batch 262 / master
+  b120b850ab8; found the same day by research while scoping adns).** `RtlGenRandom`
+  (advapi32 `SystemFunction036`) was an `RtlRandom` LCG reseeded from QPC, and ksecdd's was a
+  31-bit LCG, so CNG, CryptGenRandom, rand_s, schannel and dnsapi's query IDs and source
+  ports were predictable from one 32-bit seed. Now ksecdd runs a ChaCha20 DRBG with fast key
+  erasure, seeded from RDSEED/RDRAND or arm64 RNDR plus timer jitter, and `RtlGenRandom` asks
+  KsecDD by `IOCTL_KSEC_RANDOM_FILL_BUFFER`, as Windows does, failing rather than falling back.
+  Graded by RFC 8439 known answers on the host (`tools/test_ksec_drbg.py`). Batch 262's gate
+  (`20261204-222234-iUWEw3`) ran smoke:net with dnsapi's resolver drawing from it.
 
 - **Cargo cell link: the post-build trim deletes units a sibling arch's cargo still needs,
   and cargo then drops `release/<bin>.d` (FIXED 2026-12-04, lint-rs, `ecae2c620a7` batch
@@ -1252,7 +1272,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   would double-complete AcceptEx's parked `FCB2->AcceptIrp`), so a completion landing between
   `IoCancelIrp`'s claim and its completed-IRP check could still raise 0x48. cancelstorm x3 with
   IRPTRACE (20261204-112143-mmDe9A): 0 bugchecks, and 1-2 afd "IRP cancellation race" warnings a
-  run, which are the race now handled. Class sweep: no other interlocked-named Rust routine is a
+  run, which are the race now handled. Soak with the post-marker watch live (lint-rs's
+  `25260616833`, so a bugcheck after PASS now fails the boot): `farm --payload cancelstorm --polite`,
+  17/17 boots clean, 0 failures (`20261204-181616-w9V7Es-farm-all`, branch at master + `c589a3fc64b`;
+  stopped by its 240-minute cap, not a failure). The pre-fix rate was 4 of 6. Class sweep: no other interlocked-named Rust routine is a
   plain store; `interlocked-plain-store` (vibeos-lint) now gates the shape. Possibly related,
   untested: the amd64-bios `-smp 2` USBSTOR_Cancel 0x19, since `IoCancelIrp` is the claim side of
   every driver's cancel.

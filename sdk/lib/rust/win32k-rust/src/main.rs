@@ -696,11 +696,19 @@ pub unsafe extern "system" fn InitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     /* Last things to do only if we are not a SYSTEM or CSRSS thread */
     if (*ptiCurrent).TIF_flags & (TIF_SYSTEMTHREAD | TIF_CSRSSTHREAD) == 0 {
-        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-        {
-            // skip_client_thread_setup
-        }
-        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        // As the C does, on i386 and amd64. amd64 used to skip this callback (a June
+        // DUMMY_PSEH workaround: "a user-mode exception in the callback is unrecoverable
+        // without SEH"). Kernel SEH is real now, and the exception is the point: a process
+        // that converts to GUI without user32 faults in KiUserCallbackDispatcher, in USER
+        // mode, and its handlers decide (umkm_apitest SystemCall.c:231/:240).
+        //
+        // arm64 STILL SKIPS IT (owed): making the call there gets user32's DllMain to return
+        // FALSE (STATUS_DLL_INIT_FAILED) in the first GUI process, then win32k's
+        // IntGetDesktopObjectHandle hands ObOpenObjectByPointer a NULL object, BUGCHECK 0x1E
+        // (FAR -0x20), 3/3 boots. Two arm64 bugs on the way there are fixed (the syscall
+        // path now publishes Thread->TrapFrame for GUI conversion; KeUserModeCallback skips
+        // a zero-length copy). Evidence: conformance-ratchet-quest.md, 2026-12-04.
+        #[cfg(not(target_arch = "aarch64"))]
         {
             Status = co_IntClientThreadSetup();
             if !NT_SUCCESS(Status) {

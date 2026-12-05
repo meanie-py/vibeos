@@ -124,7 +124,6 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
     Irp: PIRP,
 ) -> BOOLEAN {
     let mut OldDriverCancel: PDRIVER_CANCEL;
-    let mut OldLevel: KIRQL = 0;
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
     let IrpListFreeze: BOOLEAN;
     let SrbProcessing: BOOLEAN;
@@ -137,19 +136,33 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
 
     IoMarkIrpPending(Irp);
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK,
-        core::ptr::addr_of_mut!(OldLevel),
-    );
+    // Diverges from the C, which links the IRP onto IrpListHead, drops IrpListLock, and only
+    // THEN takes the cancel lock and sets USBSTOR_Cancel. On SMP the active SRB can complete on
+    // another CPU inside that gap: USBSTOR_QueueNextRequest pops this IRP, starts it, and it
+    // completes and is freed, so the IoSetCancelRoutine below swapped USBSTOR_Cancel into freed
+    // pool at IRP+0x68. Caught on amd64-bios -smp 2 as BUGCHECK 0x19/3 on a NonPagedPool free
+    // list whose first entry's Blink was USBSTOR_Cancel: the freed IRP's memory had been
+    // re-split so a free block's LIST_ENTRY sat at IRP+0x60. Here the cancel routine is set,
+    // and ActiveSrb claimed, BEFORE the IRP is visible to anyone, under both locks, in the
+    // order USBSTOR_Cancel takes them (cancel lock, then IrpListLock).
+    IoAcquireCancelSpinLock(core::ptr::addr_of_mut!((*Irp).CancelIrql));
+    KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK);
 
     SrbProcessing = ((*FDODeviceExtension).IrpPendingCount != 0) as BOOLEAN;
 
     if SrbProcessing != 0 {
+        // ASSERT(FDODeviceExtension->ActiveSrb != NULL);
+        OldDriverCancel = IoSetCancelRoutine(Irp, core::mem::transmute::<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP), PDRIVER_CANCEL>(USBSTOR_Cancel));
+
         // add irp to queue
         InsertTailList(
             core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListHead),
             core::ptr::addr_of_mut!((*Irp).Tail.Overlay.__bindgen_anon_2.ListEntry),
         );
+    } else {
+        // ASSERT(FDODeviceExtension->ActiveSrb == NULL);
+        (*FDODeviceExtension).ActiveSrb = Request;
+        OldDriverCancel = IoSetCancelRoutine(Irp, core::mem::transmute::<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP), PDRIVER_CANCEL>(USBSTOR_CancelIo));
     }
 
     (*FDODeviceExtension).IrpPendingCount =
@@ -161,26 +174,10 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
     IrpListFreeze =
         (((*FDODeviceExtension).Flags as u32 & USBSTOR_FDO_FLAGS_IRP_LIST_FREEZE) != 0) as BOOLEAN;
 
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK,
-        OldLevel,
-    );
+    KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK);
 
-    // synchronize with cancellations by holding the cancel lock
-    IoAcquireCancelSpinLock(core::ptr::addr_of_mut!((*Irp).CancelIrql));
-
-    if SrbProcessing != 0 {
-        // ASSERT(FDODeviceExtension->ActiveSrb != NULL);
-
-        OldDriverCancel = IoSetCancelRoutine(Irp, core::mem::transmute::<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP), PDRIVER_CANCEL>(USBSTOR_Cancel));
-    } else {
-        // ASSERT(FDODeviceExtension->ActiveSrb == NULL);
-
-        (*FDODeviceExtension).ActiveSrb = Request;
-        OldDriverCancel = IoSetCancelRoutine(Irp, core::mem::transmute::<unsafe extern "system" fn(PDEVICE_OBJECT, PIRP), PDRIVER_CANCEL>(USBSTOR_CancelIo));
-    }
-
-    // check if the irp has already been cancelled
+    // check if the irp has already been cancelled (the routine takes IrpListLock itself and
+    // releases the cancel lock we still hold)
     if (*Irp).Cancel as i32 != 0 && OldDriverCancel.is_none() {
         // cancel irp
         (*Irp).CancelRoutine.expect("non-null function pointer")(DeviceObject, Irp);

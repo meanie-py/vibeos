@@ -19,6 +19,13 @@ use vibeos_build::{
     Error, Result,
 };
 
+/// This door takes the maintenance activity lock (interlock protocol 1, with the worktree
+/// lock) for every command outside UNLOCKED: see [`activity`]. Retention and `prune --only`
+/// read this exact line from each lane's checkout (`retention::doors_take_lock`), the way
+/// they read `with maintenance.activity(REPO):` in the Python `__main__.py`; a lane whose
+/// native door lacks it is refused, since commands routed here would run unlocked.
+pub const ACTIVITY_INTERLOCK: u32 = 1;
+
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
 pub const NATIVE: &[&str] = &[
     "host-status",
@@ -33,6 +40,8 @@ pub const NATIVE: &[&str] = &[
     "flake-report",
     "farm",
     "fex-cache",
+    // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
+    "gate",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",

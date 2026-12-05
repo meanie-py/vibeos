@@ -289,6 +289,14 @@ Progress (2026-11-08), `build`'s 27 helpers down to 11:
   `binary_lints`, `source_lints`, `stamp` and `staleness` (provenance).
 - The facts behind the mechanisms are next: about 25 `build_fact` kinds, mostly `canon`,
   `provenance` and the payload compiler.
+  - 2026-12-04: seven pure facades are answered in-session (`cli_build::NativeFacts`):
+    cache_value, source_epoch, canon_path, configure_cmd, rust_targets, rust_archives,
+    workspace_targets. Kinds Python tests monkeypatch stay with the host.
+  - Deferred, with the reason: the ladder facts need `ladder._config()`, which is the
+    LADDER/STAGED_LADDER/GUEST_SOURCE tables. Moving them to a shared data file would
+    drop their design-history comments and collide with the fex lane, which edits them
+    weekly; the native gate already fetches them once per run. Revisit when `build` is
+    otherwise free of Python, and keep the comments (a `why` per entry) when it moves.
 
 Progress (2026-12-03): the front door exists, and its first command runs with no Python.
 `vibeos-cli` sends the commands listed in `vibeos-test/src/cli_front.rs` `NATIVE` to
@@ -311,9 +319,14 @@ reserved `vibeos-cli: exit=N` last line.
 - The door now takes the maintenance activity lock (shared `maintenance.lock` plus this
   worktree's lock, the same files and modes as `maintenance.activity`). On contention it
   refuses with the same `DISK_ADMISSION_FAIL: maintenance:` line and exit 2. A test pins
-  its UNLOCKED set to `maintenance.py`'s. Retention's interlock check is still satisfied,
-  because the protocol is unchanged and the Python `__main__` still declares it. Before
-  the Python door is retired, retention must learn to read the native declaration.
+  its UNLOCKED set to `maintenance.py`'s. Retention now reads BOTH doors
+  (`retention::doors_take_lock`, 2026-12-04): a lane takes the lock when every door it has
+  declares it — `with maintenance.activity(REPO):` in `__main__.py`, and
+  `pub const ACTIVITY_INTERLOCK: u32 = 1;` (or, before that line existed, the door's own
+  `fn activity(hostlock, repo)`) in `cli_front.rs`. That closed a gap as well: a lane whose
+  native door predated the lock passed on its Python door alone while running the routed
+  commands unlocked. Surveyed on the live fleet that day: no lane refused. Retiring the
+  Python door no longer needs a retention change.
 - The door now takes disk admission, as `__main__._dispatch` does. `build` (DEFERRED)
   only gets the fail-fast `refuse_if_hopeless`. A `REQUESTS` kind holds a lease for the
   whole command (`diskspace.rs` `reserve`/`claim_lease`), and the file protocol is the
@@ -422,6 +435,21 @@ have an explicit external-API reason.
 chosen ordering. Inventory its boundaries before defining batches. Preserve paid
 responses, replay/recovery, seals, audits and spend controls. Offline fixtures and
 existing artifacts are the initial oracles; paid retranslations are not tests.
+
+**A re-architecture, not a port (user, 2026-12-04).** rustconv is in scope, but it comes
+after every other item here, and it is NOT a line-for-line port: design the pipeline
+fresh and cut most of it. It has grown since the Opus 4.5 era (~116K lines of Python in
+`tools/rustconv/rustconv/`, 142 modules, plus ~45K lines of tests), and the user doubts
+most of it is still live. Static import reachability does not settle that: `__main__`
+imports almost everything for some subcommand (93% of lines are reachable, and only 22
+modules, 7.4K lines, are not), and some "unreachable" modules are run as
+`python -m rustconv.<x>` by docs and tools. So the first step is a USAGE inventory:
+which subcommands and flags the lanes have actually run since the cutover to
+deterministic-first stages (shell history in lane plans, `.responses/` manifests, the cost
+ledger, docs and tools that invoke it). Then keep only the live paths plus what the
+protocol requires: seals, the resume cache, audits, spend controls, `profile_derive`,
+`crate-repair`, `port`. Paid artifacts in `.responses/` must stay replayable through
+whatever replaces it.
 
 ## Delivery discipline
 

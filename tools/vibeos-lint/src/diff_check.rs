@@ -107,8 +107,12 @@ pub fn scan_diff(diff: &str) -> (Vec<Value>, usize) {
     (out, raw_parts)
 }
 
-/// The content check over `range` (e.g. `origin/master...<sha>`), as JSON.
-pub fn check(root: &Path, range: &str) -> Result<Value, String> {
+/// The content check over `range` (e.g. `origin/master...<sha>`), as JSON. Vendored patches
+/// are tested against `patch_tree` when given (a tree or commit), else the range's tip. A
+/// tip behind master carries master's since-fixed staleness in its own tree, so the batch
+/// tool passes the MERGE RESULT: what would actually land (257's freetype/zlib/libjpeg
+/// "stale" patches were fixed on master, and stale only in the tip's old tree).
+pub fn check(root: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value, String> {
     let diff = git(root, &["diff", "--no-color", "--no-ext-diff", "-U0", range])?;
     let (findings, raw_parts) = scan_diff(&diff);
     let status = git(root, &["diff", "--no-color", "--name-status", "--no-renames", range])?;
@@ -124,18 +128,19 @@ pub fn check(root: &Path, range: &str) -> Result<Value, String> {
         }
     }
     let tip = range.rsplit("..").next().unwrap_or(range).trim_start_matches('.');
+    let tested = patch_tree.unwrap_or(if tip.is_empty() { "HEAD" } else { tip });
     let patches = if vendored.is_empty() {
         Vec::new()
     } else {
-        vendor_patches_at(root, if tip.is_empty() { "HEAD" } else { tip })?
+        vendor_patches_at(root, tested)?
     };
     let clean = findings.is_empty() && deleted_rs.is_empty() && patches.is_empty();
     Ok(json!({"range": range, "clean": clean, "findings": findings,
               "from_raw_parts_added": raw_parts, "deleted_rs": deleted_rs,
-              "vendored": vendored, "stale_patches": patches}))
+              "vendored": vendored, "stale_patches": patches, "patch_tree": tested}))
 }
 
-/// `vendor_patch_fresh` against the tip's own vendored trees, from an archive of the tip.
+/// `vendor_patch_fresh` against `tip`'s vendored trees (any tree-ish), from an archive of it.
 fn vendor_patches_at(root: &Path, tip: &str) -> Result<Vec<String>, String> {
     let dir = std::env::temp_dir().join(format!("diff-check-{}-{tip}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -160,6 +165,7 @@ fn vendor_patches_at(root: &Path, tip: &str) -> Result<Vec<String>, String> {
             Command::new("git")
                 .current_dir(root)
                 .args(["cat-file", "-e", &format!("{tip}:{p}")])
+                .stderr(std::process::Stdio::null())
                 .status()
                 .is_ok_and(|s| s.success())
         });
