@@ -2727,16 +2727,27 @@ def _object_deref_rule(
         return [], [], False
     span, file_name, data, _masked, start, end = got
     text = data[start:end].decode("utf-8", "replace")
+    # rustc's span can include one pair of parentheses around the deref: `(*(*x).m)`.
+    wrapped = re.fullmatch(r"\((\s*\*.*)\)", text, re.S)
+    if wrapped is not None and _paren_end(text.encode(), 0) == len(text.encode()) - 1:
+        start, end = start + 1, end - 1
+        text = wrapped.group(1)
     star = re.fullmatch(r"\*\s*([A-Za-z_][\w.]*)", text)
-    if star is None:
+    operand = star.group(1) if star else None
+    if operand is None:
+        # One parenthesised operand: ucx01000's `(*(*(*this_).m_Controller)).m_X` for C++'s
+        # `m_Controller->m_X`, a pointer member dereferenced twice. Whole and balanced only.
+        paren = re.fullmatch(r"\*\s*(\(.*\))", text, re.S)
+        if (
+            paren is not None
+            and _paren_end(paren.group(1).encode(), 0) == len(paren.group(1).encode()) - 1
+        ):
+            operand = paren.group(1)
+    if operand is None:
         return [], [], False
     note = "rustc E0614: the operand is the class object itself, not a pointer to it"
     return (
-        [
-            _simple_edit(
-                RULE_OBJECT_DEREF, file_name, data, start, end, star.group(1), note, span, ctx
-            )
-        ],
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, operand, note, span, ctx)],
         [],
         True,
     )
@@ -4717,7 +4728,9 @@ def _const_vtbl_addr_rule(
         data,
         lo,
         hi,
-        f"core::ptr::addr_of!({m.group(1)}) as _",
+        # Already cast (`.. as PGUID`): a second `as _` in front of it cannot be inferred.
+        f"core::ptr::addr_of!({m.group(1)})"
+        + ("" if re.match(rb"\s*as\s", data[hi : hi + 8]) else " as _"),
         "a C `const GUID` passed by address; nothing writes through it"
         if guid
         else "a C `static const` vtable stored into lpVtbl; nothing writes through it",
@@ -5641,11 +5654,21 @@ def _shadowed_const_rule(
     (`::Name`, `Name::`) and struct-literal keys (`{ Name: ..`) are other namespaces and stay.
     Mentions BEFORE the `let` are still the constant, as in C. setuplib: arcname, filesup.
     """
-    if (diagnostic.get("code") or {}).get("code") != "E0530":
+    code = (diagnostic.get("code") or {}).get("code")
+    # A TYPED `let` reports E0308 instead, with rustc's note that the name "is interpreted as
+    # a constant, not a new binding": ucx01000's `let Isoch: *mut _URB_ISOCH_TRANSFER = ..`
+    # against cppapp's `pub const Isoch: UcxUrbHandler` (C++'s unscoped enumerator). Only a
+    # `let` position is taken below; a match ARM with that note is match_scrutinee's.
+    typed_let = code == "E0308" and "is interpreted as a constant, not a new binding" in (
+        json.dumps(diagnostic)
+    )
+    if code != "E0530" and not typed_let:
         return [], [], False
     # Statics too: taskmgr's `ULONG SessionId;` local met ntdll-sys's glob-imported
     # `static mut SessionId` -- same C scoping, same rename.
-    if not re.search(r"cannot shadow (?:constants|statics)", str(diagnostic.get("message") or "")):
+    if not typed_let and not re.search(
+        r"cannot shadow (?:constants|statics)", str(diagnostic.get("message") or "")
+    ):
         return [], [], False
     span = _primary(diagnostic)
     file_name = str((span or {}).get("file_name") or "")
@@ -5658,6 +5681,8 @@ def _shadowed_const_rule(
     if not re.fullmatch(r"[A-Za-z_]\w*", name) or _in_macro_definition(masked, start):
         return [], [], False
     head = masked[max(0, start - 24) : start]
+    if typed_let and not re.search(rb"\blet\s+(?:mut\s+)?$", head):
+        return [], [], False  # an arm, not a binding
     if re.search(rb"\blet\s+(?:mut\s+)?$", head):
         opening = _enclosing_brace(masked, start)
     elif re.search(rb"[(,]\s*(?:mut\s+)?$", head) and masked[end:].lstrip().startswith(b":"):
@@ -6478,6 +6503,9 @@ def _some_fn_item_cast(
     Only a bare path cast straight to `Option<..fn..>`; if the ABIs still differ, the E0308 that
     follows is fn_definition_abi's (ucx01000: four WDF/KSTART callbacks)."""
     msg = str(diagnostic.get("message") or "")
+    void = re.search(r"non-primitive cast: `\*(mut|const) c_void` as `Option<[^`]*\bfn\(", msg)
+    if void is not None:
+        return _void_to_fn_pointer(diagnostic, load, ctx, void.group(1))
     if not re.search(r"non-primitive cast: `[^`]*\bfn\([^`]*\{[^`]+\}` as `Option<", msg):
         return [], [], False
     span = next((x for x in diagnostic.get("spans") or [] if x.get("is_primary")), None)
@@ -6490,7 +6518,8 @@ def _some_fn_item_cast(
     lo, hi = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
     text = data[lo:hi].decode("utf-8", "replace")
     # `as _` too: the message has already proven the inferred target is the Option.
-    m = re.fullmatch(r"\s*([A-Za-z_][\w:]*)\s+as\s+(?:Option<.*>|_)\s*", text, re.S)
+    # Or a type ALIAS of it (`as PKSTART_ROUTINE`): the message names the resolved Option.
+    m = re.fullmatch(r"\s*([A-Za-z_][\w:]*)\s+as\s+(?:Option<.*>|_|[A-Za-z_][\w:]*)\s*", text, re.S)
     if m is None or _in_macro_definition(_mask_lexical(data), lo):
         return [], [], False
     edit = _simple_edit(
@@ -6501,6 +6530,39 @@ def _some_fn_item_cast(
         hi,
         f"Some({m.group(1)})",
         "rustc E0605: a function cast to an Option<fn> slot; C's implicit &f is Some(f)",
+        span,
+        ctx,
+    )
+    return [edit], [], True
+
+
+def _void_to_fn_pointer(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx, mutability: str
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """C's `(PFN_X)p` on a `PVOID`: `p as PFN_X` is not a legal Rust cast when bindgen types
+    PFN_X `Option<unsafe extern fn>`, but the two have the same size and null is `None`, so
+    `transmute::<*mut c_void, PFN_X>(p)` is the C conversion exactly. ucx01000 keeps three
+    HCD callbacks in `Reserved` PVOID slots of its config structs."""
+    span = next((x for x in diagnostic.get("spans") or [] if x.get("is_primary")), None)
+    if span is None or span.get("expansion"):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    lo, hi = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    text = data[lo:hi].decode("utf-8", "replace")
+    m = re.fullmatch(r"(?s)\s*(.+?)\s+as\s+([A-Za-z_][\w:]*|Option<.*>)\s*", text)
+    if m is None or " as " in m.group(1) or _in_macro_definition(_mask_lexical(data), lo):
+        return [], [], False
+    edit = _simple_edit(
+        RULE_SOME_FN_ITEM,
+        file_name,
+        data,
+        lo,
+        hi,
+        f"core::mem::transmute::<*{mutability} core::ffi::c_void, {m.group(2)}>({m.group(1)})",
+        "rustc E0605: C's (PFN)pvoid cast; Option<fn> is pointer-sized with null as None",
         span,
         ctx,
     )

@@ -4139,6 +4139,13 @@ def test_a_const_guid_passed_by_address_borrows_it_shared():
         src, d = site(name)
         edits, _, handled = _const_vtbl_addr_rule(d, lambda f, src=src: src, ctx)
         assert handled and [e.replacement for e in edits] == [f"core::ptr::addr_of!({name}) as _"]
+    # Already cast by the translation: no second `as _` in front of it (E0282).
+    cast = b"    f(core::ptr::addr_of_mut!(GUID_X) as PGUID);\n"
+    lo = cast.index(b"core")
+    d2 = dict(site("GUID_X")[1])
+    d2["spans"] = [dict(d2["spans"][0], byte_start=lo, byte_end=cast.index(b") as") + 1)]
+    edits, _, _ = _const_vtbl_addr_rule(d2, lambda f: cast, ctx)
+    assert [e.replacement for e in edits] == ["core::ptr::addr_of!(GUID_X)"]
     # Any other immutable static stays a loud E0596.
     src, d = site("g_Table")
     assert _const_vtbl_addr_rule(d, lambda f: src, ctx) == ([], [], False)
@@ -4173,10 +4180,101 @@ def test_a_function_cast_to_an_option_slot_is_wrapped_in_some():
     ctx = _Ctx(target="i386", width=32)
     edits, _, handled = _some_fn_item_rule(d, lambda f: src, ctx)
     assert handled and [e.replacement for e in edits] == ["Some(UcxController::EvtDestroy)"]
+    alias = b"    f(UcxController::WorkerThreadRoutine as PKSTART_ROUTINE);\n"
+    d["spans"][0]["byte_start"] = alias.index(b"Ucx")
+    d["spans"][0]["byte_end"] = alias.index(b");")
+    edits, _, handled = _some_fn_item_rule(d, lambda f: alias, ctx)
+    assert handled and [e.replacement for e in edits] == [
+        "Some(UcxController::WorkerThreadRoutine)"
+    ]
+    d["spans"][0]["byte_start"] = lo
     inferred = b"    a.EvtDestroyCallback = UcxController::EvtDestroy as _;\n"
     d["spans"][0]["byte_end"] = inferred.index(b";")
     edits, _, handled = _some_fn_item_rule(d, lambda f: inferred, ctx)
     assert handled and [e.replacement for e in edits] == ["Some(UcxController::EvtDestroy)"]
-    # A pointer cast to an Option<fn> is not a fn item: left to a human.
-    d["message"] = 'non-primitive cast: `*mut c_void` as `Option<unsafe extern "system" fn()>`'
+    # A pointer cast to a non-fn Option is neither a fn item nor a fn pointer: left alone.
+    d["message"] = "non-primitive cast: `*mut c_void` as `Option<NonNull<u8>>`"
     assert _some_fn_item_rule(d, lambda f: src, ctx) == ([], [], False)
+
+
+def test_a_typed_let_named_like_a_constant_is_renamed_like_e0530():
+    """ucx01000: `let Isoch: *mut _URB_ISOCH_TRANSFER = ..` beside `pub const Isoch`."""
+    from rustconv.crate_repair import _shadowed_const_rule, _Ctx
+
+    src = (
+        b"fn f(u: *mut U) {\n"
+        b"    let Isoch: *mut T = core::ptr::addr_of_mut!((*u).x);\n"
+        b"    let n = (*Isoch).N;\n"
+        b"}\n"
+    )
+    at = src.index(b"Isoch")
+
+    def diag(lo: int) -> dict:
+        return {
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + 5,
+                    "line_start": 2,
+                    "column_start": 9,
+                    "is_primary": True,
+                }
+            ],
+            "children": [{"message": "`Isoch` is interpreted as a constant, not a new binding"}],
+        }
+
+    ctx = _Ctx(target="amd64", width=64)
+    edits, _, handled = _shadowed_const_rule(diag(at), lambda f: src, ctx)
+    assert handled and {e.replacement for e in edits} == {"Isoch_local"}
+    assert len(edits) == 2
+    arm = b"    match x {\n        Isoch => {}\n    }\n"
+    assert _shadowed_const_rule(diag(arm.index(b"Isoch")), lambda f: arm, ctx)[2] is False
+
+
+def test_a_pointer_member_dereferenced_twice_loses_the_outer_star():
+    """ucx01000: `(*(*(*this_).m_Controller)).m_X` for C++'s `m_Controller->m_X`."""
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    src = b"fn f() { (*(*(*this_).m_Controller)).m_X = 1; }"
+    lo = src.index(b"(*(*(*this_)")  # rustc's span includes the outer parentheses
+    hi = src.index(b")).m_X") + 2
+    d = _diag(
+        message="type `cpp_classes::UcxController` cannot be dereferenced",
+        code="E0614",
+        spans=[_span("src/a.rs", lo, hi, is_primary=True)],
+    )
+    plan = propose_edits([d], _reader({"src/a.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF])
+    (e,) = plan.edits
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"fn f() { ((*(*this_).m_Controller)).m_X = 1; }"
+    )
+
+
+def test_a_pvoid_cast_to_a_function_pointer_is_a_transmute():
+    """ucx01000: `(*Callbacks).Reserved1 as PFN_UCX_HCD_ENDPOINT_ENABLE_FORWARD_PROGRESS`."""
+    from rustconv.crate_repair import _some_fn_item_rule, _Ctx
+
+    src = b"    (*t).F = (*c).Reserved1 as PFN_X;\n"
+    lo = src.index(b"(*c)")
+    d = {
+        "code": {"code": "E0605"},
+        "message": 'non-primitive cast: `*mut c_void` as `Option<unsafe extern "system" '
+        "fn(*mut UCXENDPOINT__, u32) -> i32>`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": src.index(b";"),
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    edits, _, handled = _some_fn_item_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    assert handled and [e.replacement for e in edits] == [
+        "core::mem::transmute::<*mut core::ffi::c_void, PFN_X>((*c).Reserved1)"
+    ]

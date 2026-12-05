@@ -5729,6 +5729,9 @@ def stage_integrate(stem: str) -> None:
         ctx = wdf_contexts.declarations(_module_sources(REPO / state["module_dir"]))
         if wdf_contexts.wire(crate, stem, ctx):
             print(f"integrate: {len(ctx)} WDF context type(s) -> {stem}/wdf_contexts.rs")
+        swept = wdf_contexts.sweep(crate, stem, ctx)
+        if swept:
+            print(f"integrate: translated WDF type-info copies dropped from {', '.join(swept)}")
     ptr_types, decls = _pointer_decls(state)
     ptr_targets = pointer_depth.pointer_targets(_island_texts(crate))
     depth_fixed: list[str] = []
