@@ -1,12 +1,15 @@
-//! kbdimage differential harness: the genuine kbdlayout.c loader (kbdref.c) vs the shipping
-//! win32k-rust/src/kbdimage.rs (compiled unmodified via #[path]) on real layout DLLs.
+//! kbdimage differential harness: the genuine kbdlayout.c loader (kbdref.c, built by build.rs)
+//! vs the shipping win32k-rust/src/kbdimage.rs (compiled unmodified via #[path]) on real layout
+//! DLLs that build.rs links from dll/keyboard. Args (optional): DLL paths instead of the fixtures.
+//! Env: MUTANTS=<n> random mutants per stage (default 300), DIAG=1 prints each Rust ERR's format,
+//! ROOT=<hex> rebases one root and reports it.
 //!   1. KbdBuildImage on the file and on seeded header/body mutations: null-ness, cbImage, info, bytes.
 //!   2. KbdRebaseTables at EVERY pointer-aligned candidate root in .data (each a fresh copy):
 //!      verdict + resulting buffer, with in-buffer pointers normalised to (offset | tag).
 //!   3. For each accepted root: mutated .data copies (1-4 random byte flips) rebased at that root.
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_variables, unused_mut, non_upper_case_globals)]
 macro_rules! ERR { ($f:literal $(, $a:expr)* $(,)?) => { if std::env::var_os("DIAG").is_some() { eprint!("  ERR: {}", $f); } }; }
-#[path = "KBDIMAGE_RS"]
+#[path = "../../win32k-rust/src/kbdimage.rs"]
 mod kbdimage;
 use kbdimage::*;
 use win32k_sys::win32k::{KBDTABLES, PKBDTABLES, PKBDNLSTABLES};
@@ -90,17 +93,28 @@ unsafe fn build_pair(f: &mut [u8]) -> Option<String> {
 fn main() {
     let mut bad = 0usize; let mut rng = Rng(0x6b62_6469_6d67);
     let mutants: usize = std::env::var("MUTANTS").ok().and_then(|s| s.parse().ok()).unwrap_or(300);
+    let paths: Vec<String> = {
+        let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
+        if !args.is_empty() { args } else {
+            let mut v: Vec<String> = std::fs::read_dir(env!("KBDIMAGE_FIXTURES")).unwrap()
+                .map(|e| e.unwrap().path().display().to_string()).filter(|p| p.ends_with(".dll")).collect();
+            v.sort();
+            v
+        }
+    };
+    let mut graded = 0usize;
+    let mut accepted_files = 0usize;
     if let Ok(r) = std::env::var("ROOT") {
         let root = usize::from_str_radix(r.trim_start_matches("0x"), 16).unwrap();
-        for path in std::env::args().skip(1) { unsafe {
+        for path in &paths { unsafe {
             let (data, info) = take_data(&std::fs::read(&path).unwrap()).unwrap();
             let (ok, e) = rebase_pair(&data, &info, root, 0);
             println!("{path} root 0x{root:x}: accepted={ok} {}", e.unwrap_or_default());
         } }
         return;
     }
-    for path in std::env::args().skip(1) {
-        let file = std::fs::read(&path).unwrap();
+    for path in &paths {
+        let file = std::fs::read(path).unwrap();
         let mut fails = Vec::new();
         unsafe {
             // 1. build, original + header/body mutations
@@ -175,6 +189,8 @@ fn main() {
                     if let (_, Some(e)) = rebase_pair(&m, &info, root, 0) { fails.push(format!("data-mutant {e}")); }
                 }
             }
+            graded += 1 + mutants + cands + swept + retargets + ranges + mruns;
+            if !accepted.is_empty() { accepted_files += 1; }
             println!("{}: {} roots tried, {} accepted {:x?}, {} mutated rebases, {} build mutants: {}",
                 path.rsplit('/').next().unwrap(), cands, accepted.len(), accepted, mruns, mutants,
                 if fails.is_empty() { "AGREE".to_string() } else { format!("{} MISMATCH", fails.len()) });
@@ -182,5 +198,17 @@ fn main() {
             bad += fails.len();
         }
     }
-    std::process::exit(if bad == 0 { 0 } else { 1 });
+    // A run that accepted no image at all grades only rejection paths: treat it as broken
+    // fixtures, not a pass (the sweep and retarget stages need an accepted root).
+    if accepted_files == 0 {
+        println!("kbdimage-difftest: no fixture was accepted by either side; the fixtures are broken");
+        std::process::exit(1);
+    }
+    println!("kbdimage-difftest: Rust == genuine kbdlayout.c loader ({} images, {} with an accepted root)", paths.len(), accepted_files);
+    if bad == 0 {
+        println!("\ndifftest result: ok. {graded} passed; 0 failed");
+        std::process::exit(0);
+    }
+    println!("\ndifftest result: FAILED. {} passed; {bad} failed", graded.saturating_sub(bad));
+    std::process::exit(1);
 }
