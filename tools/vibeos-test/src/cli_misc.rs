@@ -745,3 +745,55 @@ pub fn rr(repo: &Path, args: &Value) -> Result<u8> {
         }
     }
 }
+
+/// `vibeos-cli debug diff A B`: the normalized serial diff between two runs, surfacing
+/// arch-unique lines.
+fn debug_diff(repo: &Path, args: &Value) -> u8 {
+    let serial_of = |id: &str| {
+        let p = repo.join("qemu/runs").join(id).join("serial.log");
+        match std::fs::read(&p) {
+            Ok(b) if p.is_file() => String::from_utf8_lossy(&b).into_owned(),
+            _ => {
+                println!("no serial.log for run {id} at {}", p.display());
+                String::new()
+            }
+        }
+    };
+    let (a, b) = (args["run_a"].as_str().unwrap_or(""), args["run_b"].as_str().unwrap_or(""));
+    let (only_a, only_b) = crate::debugcmd::diff(&serial_of(a), &serial_of(b));
+    for (id, only) in [(a, &only_a), (b, &only_b)] {
+        println!("=== only in {id} ({}) ===", only.len());
+        for line in only.iter().take(60) {
+            println!("  {}", line.chars().take(160).collect::<String>());
+        }
+    }
+    0
+}
+
+/// `vibeos-cli debug <verb> ...` (debugcmd.py): run the qemu/ shell tool the native plan
+/// names for the verb. `start` pins the VM's owner to the session that outlives the CLI.
+pub fn debug(repo: &Path, args: &Value) -> Result<u8> {
+    let verb = args["verb"].as_str().unwrap_or("");
+    if verb == "diff" {
+        return Ok(debug_diff(repo, args));
+    }
+    let Some(tool) = crate::debugcmd::verb_tool(verb) else {
+        println!("unknown debug verb: {verb}");
+        return Ok(2);
+    };
+    let script = repo.join("qemu").join(tool);
+    if !script.is_file() {
+        println!("shell tool not found: {}", script.display());
+        return Ok(127);
+    }
+    let mut cmd = Command::new("bash");
+    cmd.arg(&script).args(strings(&args["rest"])).current_dir(repo);
+    if verb == "start" && std::env::var("VIBEOS_QEMU_OWNER_PID").map_or(true, |v| v.is_empty()) {
+        // SAFETY: getppid has no preconditions.
+        let parent = unsafe { libc::getppid() } as i64;
+        let owner = crate::debugcmd::session_owner(Path::new("/proc"), parent);
+        cmd.env("VIBEOS_QEMU_OWNER_PID", owner.to_string());
+    }
+    let s = cmd.status()?;
+    Ok(status(s).clamp(0, 255) as u8)
+}
