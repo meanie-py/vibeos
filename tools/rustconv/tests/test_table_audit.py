@@ -266,3 +266,15 @@ def test_a_count_explained_by_an_undecidable_arm_is_not_a_divergence(tmp_path):
     # Dropping the arm does not excuse an unrelated loss.
     (d,) = audit_tables(c, "static t: [u8; 1] = [1];")
     assert d.kind == "count"
+
+
+def test_a_comment_opener_inside_a_string_literal_is_data(tmp_path):
+    # wbemprox builtin.c: L"http://winehq.org" ate the row's closing brace.
+    from rustconv.table_audit import parse_c_tables
+
+    c = tmp_path / "t.c"
+    c.write_text(
+        'static const struct r data_qfe[] =\n{\n    { L"http://winehq.org", L"x" },\n'
+        '    { L"a/*b", L"c" },\n};\n'
+    )
+    assert len(parse_c_tables(c)["data_qfe"]) == 2
