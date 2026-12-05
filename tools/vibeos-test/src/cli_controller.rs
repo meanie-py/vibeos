@@ -87,13 +87,13 @@ pub fn request_options(repo: &Path, args: &Value, env: &Environment, run: &Run) 
     )
 }
 
-struct Bindings<'a> {
-    repo: &'a Path,
-    run: Option<Run>,
+pub(crate) struct Bindings<'a> {
+    pub(crate) repo: &'a Path,
+    pub(crate) run: Option<Run>,
 }
 
 impl Bindings<'_> {
-    fn run(&mut self) -> Result<&mut Run> {
+    pub(crate) fn run(&mut self) -> Result<&mut Run> {
         self.run
             .as_mut()
             .ok_or_else(|| Error::new("native operation after its run was finalized"))

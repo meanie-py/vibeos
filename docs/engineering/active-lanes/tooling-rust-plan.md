@@ -433,9 +433,60 @@ reserved `vibeos-cli: exit=N` last line.
   ORDER and carried comments. `rules::registry()` now holds both (the 812 comment lines
   moved onto the registrations, the order verified equal), and `source_lint_specs` reads
   `--list-rules`: one list for both doors. Step 2 is the native door itself: the planner
-  (`check_plan`) and verdicts are native already; still Python are the concurrent runner,
+  (`check_plan`) and verdicts are native already; still Python were the concurrent runner,
   `refresh_stale_configures`, the binary/drift guards and `write_baselines`.
+  Step 2 (2026-12-05): all of that is `vibeos-test/src/cli_check.rs`, and `check` is routed
+  with `VIBEOS_CHECK_DOOR=python` as the fallback (the gate's `check --strict --scope`
+  partitions go through it too). The lint binary's provisioning key is byte-identical to
+  `rustlints.ensure`'s: across 16 alternating runs neither door rebuilt the other's
+  `.cache/vibeos-lint` binary. Parity, both doors on one tree (61edaf4ff73), summary.json
+  compared field by field minus timings/run paths, stdout minus the duration: IDENTICAL
+  in every case -
+  - plain, `--strict --arch amd64`
+    (172 stages), `--strict --scope source-early` (8), `source-deferred` (156),
+    `--scope arch --arch amd64` (11), `--only` three rules;
+  - red: a planted `#![feature]` (scan_nightly_surface 1 new), as `--only` and as a full
+    check; the refusals `--only nosuchrule` and `--scope arch` without `--arch` (rc 2,
+    same lines);
+  - `--update-baseline scan_nightly_surface` on that red tree: same stdout, the written
+    baseline byte-identical;
+  - stale configures (root CMakeLists.txt touched before each door): both refreshed
+    build-amd64/arm64/i386 under the build-dir lock, same stages
+    (`20261205-004130-n4CpIl` / `004227-kMQdNh`).
 - Next: `build`, which claims its budget inside the command (deferred admission).
+  Survey (2026-12-05): going native WHOLE needs no test-seam rewrite. A door in
+  vibeos-test drives the vibeos-build controller with its own Host (as smoke's `Bindings`
+  does) and answers every fact natively; the Python door and the tests that monkeypatch
+  its facts stay as the fallback. All 21 `build_fact` kinds in `build_mechanisms.py` are
+  1-15 line wrappers over an existing native op (canon `is_canonical/available/toolchain/
+  carried/configure/path/wrap`, ladder `guests_to_refresh/refresh_blocker/
+  x64_refresh_deferred` with ladder.rs's default tables, which test_ladder now holds
+  equal to Python's, `build_policy_*`, `cache_make/enabled`, provenance `discover_*`/
+  `workspace_cargo_targets`), as are the helpers classify, cohab_rels, stamp, staleness
+  and prune. source_lints/binary_lints are `cli_check`. Real work left: the payload facts
+  (payload_build.rs), store_gc and retire_build_refs (tools/artifact_runtime), the
+  failure hook, and the entry phase (`build_entry_bindings.py`).
+  The door's whole Host interface (grep of `cli_build*.rs`): run ops (print/stage/log/
+  get_run/set_run/finalize/command/env, as smoke's Bindings), `build_arguments`,
+  `build_entry_fact` (canon_available, fex_prerequisites, toolchain, broker, store_gc),
+  `build_resources_open/close` (hostlock.build_lock = buildpolicy.session + the BLOCKING
+  build-dir lock, whose WAIT/ACQUIRED lines reach stdout + require_admission + host-jobs
+  ensure), `build_source_acquire` (the i386 dir read lock for amd64 SysWOW64 staging),
+  `build_reservation_open/close` (diskspace.reserve over the native disk_* ops),
+  `build_locked` (in the Python door a SECOND native session; natively a direct call),
+  `build_supervised` + `build_supervisor_open/close/record` (tools/artifact_runtime, itself
+  a native session), `build_fact`, `build_helper`, `build_external`. Steps: (1) the door
+  with the run ops + facts + helpers, Python-free; (2) the lock/admission/reservation
+  trio; (3) the supervisor; (4) parity on warm, --clean, --headers-only, a red build
+  (CARGO_CHECK_FAIL), arm64's restage and amd64's SysWOW64 hold, plus the gate's builds.
+  Steps 1-3 are DONE, unrouted (76bc5cfd2db, `tools/test-infra cli build`): the door is
+  `vibeos-test/src/cli_build_door.rs`, answering every callback in-process. Facts and
+  helpers go through the SAME native op the Python facade calls (build-infra's router is now
+  `vibeos_build::ops::api`), with the facade's argument defaults. A nested supervised build
+  gets its own locks, reservation and supervisor, as Python's fresh `EntryBindings` does.
+  The gate's builds run `./vibeos-cli build` (gate_child.rs:486), so routing `build` flips
+  them too. Parity must therefore also cover their flags: --no-check, --artifact-store
+  [-verify], --no-wow64-stage, --reconcile-sticky, --keep-going and --kmtests.
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
