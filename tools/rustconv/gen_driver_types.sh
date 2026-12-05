@@ -11105,6 +11105,7 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]ucxclass\.h'
                   --allowlist-file '.*[/\\]ucxcontroller\.h'
                   --allowlist-file '.*[/\\]ucxfuncenum\.h'
+                  --allowlist-file '.*[/\\]wdfldr\.h'
                   --allowlist-file '.*[/\\]usb100\.h'
                   --allowlist-file '.*[/\\]usb\.h'
                   --allowlist-file '.*[/\\]usbbusif\.h'

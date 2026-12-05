@@ -841,7 +841,7 @@ def _hide_offsetof(expansion: str) -> tuple[str, dict[str, str]]:
     offsets: dict[str, str] = {}
 
     def _offsetof(m: re.Match) -> str:
-        ty, first = m.group(1), m.group(2).split(".")[0].strip()
+        ty, first = str(m.group(1)), str(m.group(2)).split(".")[0].strip()
         named = _STRUCT_FIELDS.get(_TYPE_ALIASES.get(ty, ty))
         if named is not None and first not in named:
             # REPARSE_DATA_BUFFER's GenericReparseBuffer sits in an anonymous union bindgen
@@ -1303,6 +1303,11 @@ def object_items(
                 continue
             while node.kind == "comma" and len(node.kids) == 1:
                 node = node.kids[0]
+            if node.kind == "sizeof_type":
+                # `#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)` (ucx01000's
+                # hostctl.h): no integer fact can own a size, so the skip below lost it.
+                out[n] = f"pub const {n}: usize = {emit(node)};"
+                continue
             if node.kind != "cast" or node.ctype[0] == "()":
                 continue  # an integer constant: resolve's facts own it
             # A pointer-typed constant built only from numbers and casts (RT_GROUP_ICON =

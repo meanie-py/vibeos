@@ -419,3 +419,27 @@ def test_a_macro_defined_as_one_call_to_a_shared_macro_forwards_to_it(monkeypatc
     assert list(out) == ["SM_BREAK"]
     assert "ntkrnl_sys::NT_ASSERTMSG!($p0, FALSE)" in out["SM_BREAK"]
     assert "($p0:expr $(,)?)" in out["SM_BREAK"]
+
+
+def test_an_object_macro_that_is_a_sizeof_becomes_a_usize_const(monkeypatch, tmp_path):
+    """ucx01000's hostctl.h: `#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)`."""
+    dump = "#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)\n"
+    monkeypatch.setattr(sdk_macros, "compile_argv", lambda _r, arch, _s: [arch])
+    monkeypatch.setattr(sdk_macros, "_dump", lambda argv: dump)
+    monkeypatch.setattr(
+        sdk_macros,
+        "_preprocess",
+        lambda argv, src, probe: probe.replace(
+            " UCX_CONFIG_SIZE_V4 ", " sizeof(UCX_CONTROLLER_CONFIG) "
+        ),
+    )
+    monkeypatch.setattr(sdk_macros, "island_types", lambda _src: {"UCX_CONTROLLER_CONFIG"})
+    out, refused = sdk_macros.object_items(
+        tmp_path, [tmp_path / "hostctl.cpp"], tmp_path, {"UCX_CONFIG_SIZE_V4"}, set()
+    )
+    assert refused == {}
+    assert out == {
+        "UCX_CONFIG_SIZE_V4": (
+            "pub const UCX_CONFIG_SIZE_V4: usize = core::mem::size_of::<UCX_CONTROLLER_CONFIG>();"
+        )
+    }

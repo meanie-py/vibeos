@@ -547,6 +547,19 @@ _ENUM_BODY_RE = re.compile(
 _ENUMERATOR_RE = re.compile(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?==|,|$)")
 
 
+_PROTOTYPE_RE = re.compile(
+    r"(?m)^[ \t]*(?:NTAPI|WINAPI|NTSYSAPI|NTKERNELAPI|FASTCALL|__stdcall|__cdecl)[ \t]*\n"
+    r"[ \t]*([A-Za-z_]\w*)\s*\([^;{]*\)\s*;"
+)
+
+
+def _prototype_declarations(text: str) -> set[str]:
+    """The functions a header DECLARES (not defines), in the house style that puts the
+    convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
+    which ucx01000 calls and which reached the island only as its argument TYPE."""
+    return set(_PROTOTYPE_RE.findall(_COMMENT_RE.sub(" ", text)))
+
+
 def _enumerator_declarations(text: str) -> set[str]:
     """The enumerators a header declares: `typedef enum _UCXFUNCENUM { UcxIoDeviceControlTableIndex
     = 0, .. }`. Preprocessor lines inside the body are dropped first."""
@@ -3139,6 +3152,13 @@ def sys_crate_consts(
     return out
 
 
+def _own_island_aliases(prelude: Path) -> set[str]:
+    """Prelude consts resolve generated from the crate's OWN island (`// island enum`)."""
+    if not prelude.is_file():
+        return set()
+    return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
+
+
 def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
@@ -3844,7 +3864,16 @@ def derive(
         [*tus, *(p for p, r in closure.headers.items() if r.kind == "module")]
     )
     module_idents -= sys_crate_items(repo_root, module.is_usermode, arch, sys_crate)
-    module_idents -= set(sys_consts)
+    # ...but not a name the prelude provides only by aliasing THIS crate's own island
+    # (resolve's `pub const X = _ENUM_X; // island enum`): the island is what this derive
+    # decides, so counting it made every re-derive drop the header that put X there
+    # (ucx01000's ucxfuncenum.h went in, then out again, after one island regen).
+    own_island = _own_island_aliases(
+        repo_root / "sdk/lib/rust" / f"{module.crate_stem}-rust" / "src" / "prelude.rs"
+    )
+    module_idents -= {
+        n for n, src in sys_consts.items() if not (src == "prelude" and n in own_island)
+    }
     declared_by: dict[str, list[Path]] = {}
     for path, ref in closure.headers.items():
         if ref.kind in ("crt", "toolchain", "module"):
@@ -3853,7 +3882,12 @@ def derive(
         # ...and an ENUMERATOR: ucx01000's exports.cpp indexes its class function table by
         # ucxfuncenum.h's `UcxControllerCreateTableIndex`, reached only through ucxclass.h,
         # so the island lacked all of them (E0425 at every table slot).
-        for name in (_guid_declarations(text) | _enumerator_declarations(text)) & module_idents:
+        declared = (
+            _guid_declarations(text)
+            | _enumerator_declarations(text)
+            | _prototype_declarations(text)
+        )
+        for name in declared & module_idents:
             declared_by.setdefault(name, []).append(path)
     for name, paths in sorted(declared_by.items()):
         refs = [closure.headers[p] for p in paths]

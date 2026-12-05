@@ -193,7 +193,7 @@ from .response_cache import (
     require_no_namespace_rebuy,
 )
 from .response_cache import _hash as _response_body_hash
-from .scanner import print_scan_result, scan_file
+from .scanner import _CPP_SUFFIXES, print_scan_result, scan_file
 from .seh_classifier import classify_directory, classify_file, print_classification, to_json
 from .shim_generator import check_shims, generate_shims
 from .sink import (
@@ -441,8 +441,6 @@ def _gate_unextracted(scan, allow_partial: bool, target=None):
         return
     # The scanner's own C++ suffix list: cppapp's synthetic units are `.hpp`, and reading them
     # as `.c` dropped ucx01000's UcxXrbFromUrb with a warning and translated the other 3.
-    from .scanner import _CPP_SUFFIXES
-
     is_cpp = scan.path.suffix.lower() in _CPP_SUFFIXES
     n = len(scan.unextracted)
     total = len(scan.functions) + n

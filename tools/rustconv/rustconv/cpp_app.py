@@ -2497,8 +2497,9 @@ def _static_member_init(
         elem_ty = arr.group(1)
         items = [e for e in _brace_items(b.group(1))]
         rendered = [_struct_literal(cls, elem_ty, e, model, fields, consts) for e in items]
-        if None not in rendered:
-            return "[" + ", ".join(rendered) + "]"
+        whole = [r for r in rendered if r is not None]
+        if len(whole) == len(rendered):
+            return "[" + ", ".join(whole) + "]"
     if b is not None:
         lit = _struct_literal(cls, ty, v, model, fields, consts)
         if lit is not None:
