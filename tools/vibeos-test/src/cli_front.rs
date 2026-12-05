@@ -118,6 +118,150 @@ fn mirror(text: &str, policy_dir: &Path, hostlock_dir: &Path) {
     );
 }
 
+/// True when `argv` is a vibeos-cli front-door process, of either door: the Python one
+/// (`python -m tests.qemu.cli ...`) or the native one (`vibeos-test ... cli <cmd>`).
+fn is_cli_process(argv: &[&[u8]]) -> bool {
+    let python = argv.iter().any(|a| *a == b"tests.qemu.cli");
+    let native = argv.first().is_some_and(|a0| a0.ends_with(b"vibeos-test"))
+        && argv.iter().any(|a| *a == b"cli");
+    python || native
+}
+
+/// `buildpolicy.blockers`: HARD cutover blockers only, live work a capacity change would
+/// race. The Python door matched front-door processes by `tests.qemu.cli` in the command
+/// line, which no native-door process carries, so once smoke went native a running smoke
+/// was invisible to it; both doors now match both.
+fn policy_blockers() -> Vec<String> {
+    const TOOLS: [&str; 8] = ["ninja", "cargo", "rustc", "clang", "clang++", "ld.lld", "cmake", "make"];
+    let me = std::process::id().to_string();
+    let mut reasons = Vec::new();
+    for e in fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.bytes().all(|b| b.is_ascii_digit()) || name == me {
+            continue;
+        }
+        let (Ok(cmd), Ok(comm)) = (fs::read(e.path().join("cmdline")), fs::read_to_string(e.path().join("comm"))) else {
+            continue;
+        };
+        let argv: Vec<&[u8]> = cmd.split(|b| *b == 0).collect();
+        let comm = comm.trim();
+        if is_cli_process(&argv) || TOOLS.contains(&comm) {
+            reasons.push(format!("drain artifact process: pid={name} ({comm})"));
+        }
+    }
+    reasons
+}
+
+/// `buildpolicy.stale_worktrees`: worktrees whose tooling predates the durable policy.
+/// ADVISORY, reported so the staleness stays visible.
+fn stale_worktrees(repo: &Path) -> Result<Vec<String>> {
+    let out = std::process::Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(repo)
+        .output()?;
+    if !out.status.success() {
+        return Err(Error::new(format!(
+            "git worktree list exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .filter(|tree| {
+            !fs::read_to_string(Path::new(tree).join("tests/qemu/cli/hostlock.py"))
+                .is_ok_and(|s| s.contains("HOST_POLICY_VERSION = 2"))
+        })
+        .map(str::to_owned)
+        .collect())
+}
+
+fn flock_fd(file: &fs::File, mode: libc::c_int) -> bool {
+    use std::os::fd::AsRawFd;
+    // SAFETY: flock on a descriptor we own for the duration of the call.
+    unsafe { libc::flock(file.as_raw_fd(), mode) == 0 }
+}
+
+/// `buildpolicy.activate`: cut the host over to the trial capacity (or roll back), only
+/// with no CPU client active or queued and no blocking process.
+fn policy_activate(root: &Path, hostlock_dir: &Path, rollback: bool) -> Result<()> {
+    let refuse = |m: &str| Error::new(m.to_owned());
+    fs::create_dir_all(root)?;
+    let lock = fs::OpenOptions::new().read(true).append(true).create(true).open(root.join("build-policy.lock"))?;
+    let mut slots = Vec::new();
+    let busy = "policy cutover refused: active or queued CPU clients";
+    if !flock_fd(&lock, libc::LOCK_EX | libc::LOCK_NB) {
+        return Err(refuse(busy));
+    }
+    for e in fs::read_dir(root)?.flatten() {
+        if e.file_name().to_string_lossy().starts_with("cpuheavy-") {
+            let held = fs::OpenOptions::new().read(true).append(true).create(true).open(e.path())?;
+            if !flock_fd(&held, libc::LOCK_EX | libc::LOCK_NB) {
+                return Err(refuse(busy));
+            }
+            slots.push(held);
+        }
+    }
+    let reasons = policy_blockers();
+    if !reasons.is_empty() {
+        return Err(refuse(&format!("policy cutover refused:\n{}", reasons.join("\n"))));
+    }
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let value = build_policy::dispatch(&json!({"op": "build_policy_trial",
+        "kwargs": {"rollback": rollback, "cpus": cpus}}))?;
+    let mut text = py_json_indent(&value);
+    text.push('\n');
+    let result = replace(root, &root.join(POLICY_NAME), &text, "tmp");
+    if result.is_ok() {
+        mirror(&text, root, hostlock_dir);
+    }
+    drop(slots);
+    result.map_err(Error::from)
+}
+
+/// `vibeos-cli host-policy [--pause|--resume] [--apply|--rollback]`: preview or change the
+/// host build policy; always ends with the JSON status Python printed.
+fn host_policy(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) -> Result<u8> {
+    let root = policy_dir;
+    if args["pause"] == true || args["resume"] == true {
+        fs::create_dir_all(root)?;
+        let control = fs::OpenOptions::new().read(true).append(true).create(true)
+            .open(root.join("build-policy-control.lock"))?;
+        flock_fd(&control, libc::LOCK_EX);
+        let paused = root.join("build-policy.paused");
+        if args["pause"] == true {
+            fs::OpenOptions::new().create(true).append(true).open(&paused)?;
+        } else if let Err(e) = fs::remove_file(&paused) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(e.into());
+            }
+        }
+    }
+    if args["apply"] == true || args["rollback"] == true {
+        if let Err(e) = policy_activate(root, &hostlock_dir(env), args["rollback"] == true) {
+            println!("BUILD_POLICY_REFUSED: {}", e.message);
+            return Ok(1);
+        }
+    }
+    let active = build_policy::dispatch(&json!({"op": "build_policy_read", "kwargs": {"root": root}}))?;
+    let trial = build_policy::dispatch(&json!({"op": "build_policy_constants", "kwargs": {}}))?["trial"].clone();
+    // Python's dict order, which serde's sorted maps do not keep at the top level.
+    let fields = [
+        ("active", active),
+        ("trial", trial),
+        ("paused", json!(root.join("build-policy.paused").exists())),
+        ("blockers", json!(policy_blockers())),
+        ("stale_worktrees", json!(stale_worktrees(repo)?)),
+    ];
+    let body: Vec<String> = fields
+        .iter()
+        .map(|(k, v)| format!("  \"{k}\": {}", py_json_indent(v).replace('\n', "\n  ")))
+        .collect();
+    println!("{{\n{}\n}}", body.join(",\n"));
+    Ok(0)
+}
+
 fn replace(dir: &Path, target: &Path, text: &str, suffix: &str) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     let temp = dir.join(format!("{POLICY_NAME}.{}.{suffix}", std::process::id()));
@@ -1835,6 +1979,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "build-bench" => crate::cli_misc::build_bench(repo, args),
         "sym" => crate::cli_misc::sym(repo, args),
         "repro" => crate::cli_misc::repro(repo, args),
+        "host-policy" => host_policy(repo, &env, &policy_dir, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
@@ -1865,6 +2010,15 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn policy_blockers_see_both_front_doors_by_exact_argv() {
+        let a = |v: &[&'static str]| v.iter().map(|s| s.as_bytes()).collect::<Vec<&[u8]>>();
+        assert!(is_cli_process(&a(&["python3", "-m", "tests.qemu.cli", "smoke"])));
+        assert!(is_cli_process(&a(&["/x/.cache/vt-target/release/vibeos-test", "--root", "/r", "cli", "smoke"])));
+        assert!(!is_cli_process(&a(&["grep", "tests.qemu.cli.foo"])));
+        assert!(!is_cli_process(&a(&["vibeos-test", "serve"])));
+    }
+
     use super::*;
 
     #[test]
