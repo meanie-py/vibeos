@@ -207,7 +207,7 @@ from .spec_parser import parse_spec
 from .stitcher import stitch_file
 from .table_audit import audit_tables
 from .trace_catalog import generate_catalog, print_catalog
-from .vtbl_gen import find_vtbl_tables
+from .vtbl_gen import VtblResolveError, find_vtbl_tables
 from .wide_seal import (
     WideSealError,
     render_wide_statics,
@@ -3234,6 +3234,25 @@ def cmd_translate(args):
                     file=sys.stderr,
                 )
             print(f"  [substrate] {derived.module.name}: profile audit passed", file=sys.stderr)
+            # The COM vtbl tables are generated AFTER every body is bought, and an
+            # unresolvable slot order refuses there -- with the money already spent. winhttp's
+            # request.c paid $0.22 for 139 bodies and then refused on IWinHttpRequestVtbl
+            # (widl-generated, so only the module's island has it). Resolve them now, with
+            # the same inputs the generation stage uses, so the refusal costs nothing.
+            _pre_dir = rustconv_target.output_crate / "src"
+            try:
+                find_vtbl_tables(
+                    c_file,
+                    rust_sources=sorted(_pre_dir.glob("types*.rs")) if _pre_dir.is_dir() else [],
+                    c_headers=sorted(c_file.parent.glob("*.h")),
+                )
+            except VtblResolveError as e:
+                raise ValueError(
+                    f"{c_file.name}: refusing BEFORE payment -- its COM vtbl tables cannot be "
+                    f"generated, so the bodies could not be assembled:\n{e}\n  Derive the "
+                    "module's island first (profile_derive --emit profile -> "
+                    "gen_driver_types.sh), then re-run."
+                ) from e
         named = {n.strip() for n in (getattr(args, "fn", None) or "").split(",") if n.strip()}
         if c_file.suffix.lower() == ".c" and not getattr(args, "reassemble", False):
             shipping = _already_translated(
