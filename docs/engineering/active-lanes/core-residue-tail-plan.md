@@ -41,6 +41,20 @@ starting a piece: never price from this list.
    - **NOT ours: strmbase.** It goes with quartz, which upstream-sync translates as part of
      DirectX (control-plane, 2026-12-04).
 
+## Decisions
+
+- **`sdk/include/ndk/tests`: EXCLUDED (2026-12-05).** Every line is a `C_ASSERT_FIELD`
+  (NDK struct offsets against each Windows release); `ndk_tests` links into nothing and emits
+  no code. Rust gets these layouts by bindgen from the same headers. `port_audit.py` now has a
+  "Header layout asserts" excluded rule (2,624 lines out of the core count).
+- **GUID data libraries: TRANSLATE AS DATA, by generator, $0 (2026-12-05).** uuid (186 cargo
+  cells link `engine:uuid`), dxguid, strmiids, mfuuid, dmoguids are `DEFINE_GUID`/WIDL `_i.c`
+  tables with no code. The precedent is `guids-rust` (8e61fee3e68: wdmguid/poguid/ioevent ->
+  217 `#[no_mangle]` statics "from the built archives"), but the tool that generated it was
+  never committed. So: a `tools/codegen` command that reads the GUID symbols and bytes from a
+  built archive and emits the Rust statics, applied to the five libraries; no LLM involved.
+
 ## Status
 
-Not started (2026-12-04). Spend so far: $0.
+2026-12-05: the two classification decisions above are made. Next: the GUID generator, then
+the per-piece queue. Spend so far: $0.
