@@ -199,3 +199,106 @@ print(f"declared subcommands: {len(declared)}; port subcommands: {len(port_subs)
 print(f"{'entry':40} {'all':>5} {'30d':>5} {'last':>10} {'repo refs':>9}  lanes")
 for r in rows: print(f"{r[0]:40} {r[1]:5} {r[2]:5} {r[3]:>10} {r[5]:9}  {r[4][:60]}")
 ```
+
+## Cut list for the 30 never-run entries (proposal, 2026-12-05: NOTHING deleted)
+
+The 30 never-run entries checked against the code, not only the transcripts. Method: the
+module import graph of `tools/rustconv/rustconv`, plus each `cmd_*` function's transitive
+names in `__main__`. Reachability starts from every entry that HAS run, plus `port`.
+Import-level reachability is an upper bound, so "reachable" means "a live path imports it",
+not "a live path calls it". Each entry falls in one of four groups:
+
+1. **Not real entries (3), so no cut.**
+   - `port:port` is a parser artifact.
+   - `mod:difftest_contract` implements `difftest-contract` (64 runs).
+   - `mod:verify_abi` is a library: `abi_map` imports it, and live `postprocess` imports
+     `abi_map`.
+2. **CLI wrapper only (14 subcommands, ~530 lines of `cmd_*` plus their parsers).** Every
+   backing module is imported by a live path, so the cut is the argparse entry and the
+   `cmd_*` function. The modules stay.
+   - The entries: batch, callout-annotate, extern-audit, gdi-locks, pp, probe-migrate,
+     seh-belt, seh-llm-lower, seh-rewrite, shims, skeleton-check, split-apply,
+     trace-catalog, user-locks.
+   - `batch` and `seh-llm-lower` are PAID entry points that have never been called, which
+     is the best reason to cut them.
+   - No build step, CMake file or script calls any of them; the only mentions are in docs
+     and `.claude/memory`.
+3. **Whole modules with no live importer and no paid artifact (3 modules, 1553 lines).**
+   - `migrate_guards` and `migrate_guards_ts`: the archived tooling-consolidation plan
+     already calls them orphaned.
+   - `fix_constants`: its docstring documents a `verify-constants` subcommand that no
+     longer exists. Its only caller is `tests/test_verify_constants_ctlcode.py`, which
+     would go with it.
+4. **KEEP unless the user decides otherwise: the replay path of PAID artifacts (10 modules,
+   2888 lines).**
+   - The modules: pilot, pilot_anchor, pilot_base64, pilot_txt2nls, pilot_repair,
+     cohort_runner, cost_ledger, anchor_candidate, anchor_lower, anchor_survey.
+   - They are the speedrun host-pilot cluster. `pilot_repair` and `cohort_runner` replay
+     purchases pinned under
+     `vibeos-rustconv-speedrun/tools/rustconv/.responses/host-pilots/` (7 files, 168K).
+     Deleting them would leave those purchases unreplayable.
+   - The alternative is to move them into an `archive/` subpackage that is still
+     importable, which keeps replay and shrinks the live surface. That needs the owner's
+     OK.
+
+## Redesign evidence map: where the fixes land (first pass, 2026-12-05)
+
+The 80 non-merge commits touching `tools/rustconv/rustconv` since 2026-11-01, bucketed by
+subject keyword. A commit can fall in several buckets. Subjects only: reading the commit
+bodies is the next step.
+
+| bucket | commits | representative |
+|---|---|---|
+| C++ (cppapp) | 18 | 978df86de0b COM base vptr at offset 0; 4607b924bc2 replay keeps added methods |
+| flip / integration writes | 17 | 89a0938df49 re-port into a flipped TU; d0759b5649a oracle vs uncommitted flip |
+| islands / ABI / layout | 15 | 8b3daeffe79 stop resolve's re-island loop; b0809088753 C++-declared vtables |
+| profile_derive / cmake / live macros | 12 | 6e393ce8cf4 the host arm of CMAKE_CROSSCOMPILING is dead |
+| replay / banks / staleness | 12 | 13a40a91e0c a hand bank judged by git history; 9f640d377d4 changed-C staleness |
+| crate-repair / casts | 8 | 1c4b2871112 casts route to a local's alias |
+| oracle / difftest | 5 | f1bf35be5f5 an oracle links another module's oracle |
+| sealing | 4 | e381c6a1a3f the call seal sees file-scope #defines (false reject) |
+
+What the map said from subjects alone: the weak joints are the deterministic STATE around the
+LLM call, with 49 of 80 subjects keyword-matching four state buckets. That was a hypothesis.
+
+### Second pass: commit bodies (2026-12-05)
+
+Every body was read, and classified with categories derived from the bodies, not from the four
+buckets above. Per-commit table and method: `rustconv-fix-root-causes.md`.
+- 88 commits (one a duplicate patch of `d3df2505ec3`). Most bodies fix several unrelated things,
+  so the unit is the DEFECT: **176 defects in 78 commits**.
+- **Origin: 125 deterministic, 33 LLM, 13 LLM-from-bad-input** (an unlowered construct the model
+  then papered over), 4 unclear, 1 the C itself. Deterministic outnumbers model-caused about
+  2.7 to 1.
+- The two fail differently. LLM defects are runtime logic errors, found by grading against the C
+  (difftest, Wine suites). Deterministic defects are mostly refusals, link/configure breaks,
+  error floods and silent reverts. The few that shipped crashes did so in bulk: a repair
+  overwrote a correct sizeof (`680b8c05a67`), a postprocess dropped an SEH marker so the handler
+  always ran (`c9d955c4b81`, 11 crypt32 encoders), wrong vptr layout (`978df86de0b`), stale
+  hand banks resurrected (`c68995d2668`), a regex deleted 30 paid bodies per run (`d3df2505ec3`).
+- **66 of 176 (a floor: counted only when the body names both sides) are one fact computed in two
+  places that disagreed.** The facts re-derived inconsistently by 3+ commits, each a candidate
+  for a single owner the rest of the pipeline queries:
+
+  | fact | commits | re-derived by |
+  |---|---|---|
+  | module source list / target / flip state | 14 | profile_derive, c_oracle, port flip, `__main__.resolve_target`, macro_authority, c2rust_anchor, module_is_unicode, vs CMake + cargo_cell_gen |
+  | type / constant definitions | 12 | bindgen island, c2rust output, model re-declarations, cppapp `cpp_classes.rs`, prelude_resolve consensus, atl_rust |
+  | authoritative body copy | 10 | apply_hand (by name), translate bank (by text), replay (`Class__m` vs `Class::m`), C vs C++ staleness, prelude_resolve overwriting hand edits |
+  | live `#if` arm | 10 | dead_regions, call_seal, live_arm_audit, two profile_derive audits, port macros, verify_c_signatures, vtbl_gen; the model too, as cppapp leaves `#if` unresolved |
+  | calling convention | 8 | the model, i386 island copies in all-arch preludes, normalize_island_abi, several repair rules, integrate |
+  | island header/define set | 6 | profile_derive vs `gen_driver_types.sh` arms, a copied `VENDOR_INCLUDE_ROOTS`, prelude aliases, resolve's re-island guard |
+  | macro ownership | 5 | sdk_macros, fact_seal/clang facts, prelude_resolve, win32macros-rust, the kernel prelude |
+  | sizeof pointer vs pointee | 3 | the model, pointer_depth / sizeof_restore |
+
+- Sealing: one permuted sealed constant got through (`c9d955c4b81`); the seal falsely rejected
+  correct output twice (`580a92d3c97`, `4d58390ea1f`, 9 bodies).
+
+What this changes from the first pass: the hypothesis holds on DIRECTION and widens on scope.
+Liveness (`#if` arms) and island ownership are confirmed; bank staleness generalizes to "which
+copy is authoritative"; flip half-writes are one part of a larger "build graph view" problem
+(22 defects). Calling convention and macro ownership are additional single-owner candidates.
+The LLM's own error rate is real (33 + 13) but is already caught by the graders; the
+deterministic state is where defects ship silently and in bulk. Redesign order follows the
+table: a build-graph oracle (from CMake/cargo, not re-parsed) first, then one liveness
+evaluator, then one body-authority store keyed by content.
