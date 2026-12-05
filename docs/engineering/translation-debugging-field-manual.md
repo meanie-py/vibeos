@@ -1832,6 +1832,19 @@ suite found the second one when the C and Rust sizes disagreed, and the disagree
 flipped direction on the next boot. **When a C/Rust diff flips direction between runs, look
 for uninitialized memory in BOTH**: dump raw bytes, not the decoded value.
 
+### `memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies BACKWARDS
+**Symptom.** A setter that silently does nothing: the value written never arrives, and the
+CALLER's input is overwritten with the old value instead. riched20's WM_SETFONT and
+EM_SETCHARFORMAT never changed the face (Wine: "Sent: Marlett, Returned: System", 623
+Rust-only failures on amd64).
+**Cause.** `CopyMemory`/`memcpy` take the destination first, and
+`core::ptr::copy_nonoverlapping` takes the SOURCE first. riched20's `COPY_STYLE_ITEM_MEMCPY`
+(`CopyMemory(fmt.member, mod->member, ..)`) was translated with the C order kept. Both
+arguments were `&raw mut`, so nothing in the types objected.
+**Fix.** Swap to `(src, dst, n)`, and spell the source `&raw const` so the direction is
+visible. Names do not reliably flag this: the swapped pair was `fmt`/`mod_0`, not
+`dst`/`src`. A real guard has to compare each site with the C call it came from (owed).
+
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
 > **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
@@ -2148,6 +2161,23 @@ that way into its first guest run (0x109 on i386, 0xA on amd64, the first time i
 **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize it in place at its
 final address and pass `&mut E` from then on. `tools/scan_init_then_move.py` gates both shapes
 at zero.
+
+
+### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
+**Symptom.** An access violation at address 0 inside an inlined list walk whose C source
+plainly checks for NULL. riched20 on i386 faulted at `editor_ensure_visible+0x23` in every
+test process (WM_SETTEXT, before the first wrap). The loop in the disassembly
+(`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test at all.
+**Cause.** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In
+C, NULL is fine there: the result is a near-NULL pointer that the caller computes eagerly and
+dereferences only once rows exist. The Rust `addr_of_mut!((*item).member.row)` on NULL is UB.
+LLVM therefore takes `item` as non-null, and the inlined `ME_FindItemBack`'s
+`while (di != NULL)` exit becomes dead and is deleted.
+**Fix.** `if item.is_null() { return null_mut(); }` before forming the place. This is the
+same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field
+projection is never "just an address" in Rust. `scan_place_over_nullable` gates the
+`p = f(..); return place-of((*p).f)` shape. Allocators and constructors are skipped, because
+the C writes through those unchecked too.
 
 ## bindgen, struct layout & literal width
 
@@ -6222,6 +6252,18 @@ behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, 
 (`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
 path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
 lost function, and a header with C++ content that drops one hard-fails.
+
+A body the gate never SEES is lost the same way. The scanner reads only the TU's own text, so a
+module-local header that DEFINES external functions is invisible to both extraction and this
+gate. windowscodecs' wincodecs_common.h defines 16 (the decoder_*/encoder_* thunks,
+copy_pixels, read_png_chunk, reverse_bgr8) for its one includer, wincodecs_common.c. Translate
+produced the .c's 6 functions, the flip dropped the 16, and the DLL failed to link on every
+arch. `_gate_header_definitions` (beside `_gate_unextracted`, same `--allow-partial` contract)
+now hard-fails on them. Per-TU copies (`static`/`inline`), prototypes, macro bodies and SAL
+annotations don't count, and a definition under an `#if` is listed without failing. A tree
+census flags exactly this class: the CRT's tcs*.h family (strcat.c IS tcscat.h), text.h,
+conutils_noros.h, dxg_driver.h, schannel_mbedtls_lazyload.h and wincodecs_common.h. Translate
+the header too, or hand-write those functions.
 
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 

@@ -65,6 +65,10 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
         .unwrap()
     });
     re.captures_iter(&code)
+        // The `*REF` accessors (V_UNKNOWNREF, V_DISPATCHREF, V_BSTRREF, V_BYREF ..) read the
+        // VT_BYREF slot, whose VALUE is already the pointer-to-slot: riched20's
+        // `(IDataObject **)V_UNKNOWNREF( v )` casts it unchanged, with no `&` in the C.
+        .filter(|c| !c.get(1).unwrap().as_str().ends_with("REF"))
         .filter(|c| {
             // Already the address form: `addr_of_mut!(V_X!(..)) as *mut *mut ..` is fine.
             let before = code[..c.get(0).unwrap().start()].trim_end();
@@ -91,7 +95,7 @@ mod tests {
     }
     #[test]
     fn _variant_outptr_good() {
-        let text = "unsafe fn f(v: *mut VARIANT) {\n    AccessibleObjectFromWindow(h, 0, &IID_IDispatch,\n        core::ptr::addr_of_mut!(V_DISPATCH!(v)) as *mut *mut core::ffi::c_void);\n    let p = V_DISPATCH!(v) as *mut IDispatch; // a value read: one level, fine\n    // V_DISPATCH!(v) as *mut *mut c_void in a comment is not code\n}\n";
+        let text = "unsafe fn f(v: *mut VARIANT) {\n    AccessibleObjectFromWindow(h, 0, &IID_IDispatch,\n        core::ptr::addr_of_mut!(V_DISPATCH!(v)) as *mut *mut core::ffi::c_void);\n    let p = V_DISPATCH!(v) as *mut IDispatch; // a value read: one level, fine\n    // V_DISPATCH!(v) as *mut *mut c_void in a comment is not code\n    data_out = V_UNKNOWNREF!(v) as *mut *mut IDataObject; // BYREF slot: already the address\n}\n";
         assert!(scan_text(text).is_empty());
     }
 }

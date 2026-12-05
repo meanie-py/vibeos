@@ -733,6 +733,7 @@ members = [
     "netapi32-rust",
     "iphlpapi-rust",
     "jscript-rust",
+    "mshtml-rust",
     "dnsapi-rust",
     "dhcpcsvc-rust",
     # Tier-2 network services (base/services/*). dnsrslvr + wkssvc are the SERVER halves of the

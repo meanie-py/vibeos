@@ -140,10 +140,12 @@ unsafe fn WinLdrPortInitialize(
         );
     }
 
-    if CpDoesPortExist(PortAddress) != 0 || CpDoesPortExist(PortAddress) != 0 {
-        if (TerminalConnected != 0 && !Port[(PortNumber - 1) as usize].Address.is_null())
-            || Port[(PortNumber - 1) as usize].Address.is_null()
-        {
+    // headless.c: `if (CpDoesPortExist(PortAddress))` -- probed ONCE (this was `|| ` the same
+    // probe again), then `!!TerminalConnected == (Port[..].Address != NULL)`: a boolean
+    // EQUALITY. The translation read it as `(T && addr) || !addr`, which also initialized a
+    // never-initialized port when the terminal was already connected.
+    if CpDoesPortExist(PortAddress) != 0 {
+        if (TerminalConnected != 0) == !Port[(PortNumber - 1) as usize].Address.is_null() {
             CpInitialize(
                 core::ptr::addr_of_mut!(Port[(PortNumber - 1) as usize]),
                 PortAddress,

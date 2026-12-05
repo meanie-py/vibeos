@@ -4459,6 +4459,7 @@ dependencies = [
 name = "jscript-rust"
 version = "0.1.0"
 dependencies = [
+ "com-sys",
  "panic-common",
 ]
 
@@ -6020,6 +6021,14 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "mshtml-rust"
+version = "0.1.0"
+dependencies = [
+ "com-sys",
+ "panic-common",
 ]
 
 [[package]]

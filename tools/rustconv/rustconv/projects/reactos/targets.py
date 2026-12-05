@@ -1843,8 +1843,15 @@ def _resolve_output_crate(name: str, override: str | None = None) -> tuple[Path,
         return crate, True
 
     conventional = RUST_DIR / f"{name}-rust"
-    if conventional.is_dir():
+    if (conventional / "Cargo.toml").is_file():
         return conventional, True
+    if conventional.is_dir():
+        # A NEW module's first `translate` assembles src/<name>/<file>.rs into the
+        # conventional dir but writes no Cargo.toml (that is the scaffold step's job). The
+        # dir is still a new module's, so the second file must resolve exactly as the
+        # first did -- not refuse with "no Cargo.toml". winmm/winhttp/uxtheme each bought
+        # file 1 and then refused files 2..N for this reason.
+        return conventional, False
 
     # No conventional crate. Is there an unconventionally-named one for this DLL?
     candidates = sorted(

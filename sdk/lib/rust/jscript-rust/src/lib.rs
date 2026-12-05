@@ -2,6 +2,7 @@
 //! Original source: dll/win32/jscript/decode.c. Other JScript units remain C.
 #![no_std]
 
+pub mod prelude;
 mod decode;
 
 #[panic_handler]

@@ -641,7 +641,11 @@ def stage_derive(
                 f"derive: {stem}: --replace-crate refused: {module_dir}/CMakeLists.txt never "
                 f"names {dp.crate_name}, so that crate is not this module's predecessor"
             )
-    elif crate_dir.is_dir() and load_state(stem).get("crate") != dp.crate_name:
+    elif (
+        crate_dir.is_dir()
+        and load_state(stem).get("crate") != dp.crate_name
+        and not _translate_started_crate(crate_dir, dp.crate_name, dp.module.compiled_tus)
+    ):
         raise SystemExit(
             f"derive: {stem}: crate {dp.crate_name} already exists and is not this module's "
             f"({crate_dir.relative_to(REPO)}); give it its own name with `port derive --stem`"
@@ -783,6 +787,23 @@ def _target_args(state: dict) -> list[str]:
 
 def _crate_dir(state: dict) -> Path:
     return REPO / "sdk" / "lib" / "rust" / state["crate"]
+
+
+def _translate_started_crate(crate_dir: Path, crate_name: str, tus) -> bool:
+    """True when *crate_dir* is only what `translate` assembles for THIS module before any
+    scaffold: no Cargo.toml, and every file is ``src/<stem>/<tu>.rs`` for one of the module's
+    own compiled TUs. winhttp, winmm and uxtheme were bought translate-first and derive then
+    called their crates "not this module's". Anything else (a real crate, or a file that is
+    not one of our TUs) is still someone else's.
+    """
+    if (crate_dir / "Cargo.toml").exists():
+        return False
+    stem_dir = crate_dir / "src" / crate_name.removesuffix("-rust")
+    ours = {Path(t).stem for t in tus}
+    files = [f for f in crate_dir.rglob("*") if f.is_file()]
+    return bool(files) and all(
+        f.parent == stem_dir and f.suffix == ".rs" and f.stem in ours for f in files
+    )
 
 
 def _write_gen_arm(arm: str, stem: str) -> bool:
@@ -1026,6 +1047,37 @@ def drop_impossible_copy(island: str) -> str:
             attrs = re.sub(r"#\[derive\(\s*,?\s*\)\]\s*", "", attrs)
             attrs = re.sub(r"\(\s*,\s*", "(", attrs).replace(", )", ")")
             island = island[: m.start("attrs")] + attrs + island[m.end("attrs") :]
+
+
+def _unintegrated_modules(state: dict) -> list[Path]:
+    """Translated modules still lacking `use crate::prelude::*;`: `port integrate` never ran
+    on them (a translate-first crate, bought before the prelude existed, or a skipped stage)."""
+    out = []
+    for tu in state.get("tus", []):
+        path = _tu_output(state, tu)
+        if path.is_file() and "use crate::prelude::*" not in path.read_text(errors="replace"):
+            out.append(path)
+    return out
+
+
+def _ensure_integrated(stem: str) -> None:
+    """Run the FULL `port integrate` when resolve finds modules it never touched.
+
+    uxtheme and winhttp were bought before their crate had a prelude, so translate's own
+    integrate step was a no-op and `port integrate` was skipped by hand: every module kept
+    `use ntdll_sys::nt::*;`, never saw the island (uxtheme: 4978 errors), and resolve could
+    only print "the module does not see it" per name. A bare import swap is not enough --
+    integrate also applies the hand bank, pointer-depth and sizeof restoration -- so the
+    whole stage runs, loudly, instead of resolving on top of unintegrated modules."""
+    missing = _unintegrated_modules(load_state(stem))
+    if not missing:
+        return
+    names = ", ".join(p.name for p in missing)
+    print(
+        f"resolve: {len(missing)} module(s) never integrated ({names}): "
+        f"running `port integrate {stem}` first"
+    )
+    stage_integrate(stem)
 
 
 def stage_scaffold(module_dir: Path, target: str | None) -> None:
@@ -6607,6 +6659,7 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     by a reviewer: OK/Apply on its settings page never saved.
     """
     workspace = REPO / "sdk" / "lib" / "rust"
+    _ensure_integrated(stem)
     seen: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
     # long switch needs several; the loop stops as soon as a round uncovers nothing new.
