@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:c:wine_dll_canunload", "engine:c:dxguid", "engine:uuid", "import:ddraw", "import:d3dxof", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:c:wine_dll_canunload", "engine:c:dxguid", "engine:uuid", "import:ddraw", "import:d3dxof", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:c:wine_dll_canunload", "engine:c:dxguid", "engine:uuid", "import:ddraw", "import:d3dxof", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86" => &["engine:wine", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "import:ddraw", "import:d3dxof", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "import:ddraw", "import:d3dxof", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "import:ddraw", "import:d3dxof", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
         _ => unreachable!(),
     };
 

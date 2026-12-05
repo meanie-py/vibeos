@@ -1,0 +1,15 @@
+# dxguid-rust: sdk/lib/dxguid (a GUID data library) as Rust. src/defs.rs is generated from the built C
+# archive by `tools/codegen guid-lib dxguid/dxguid_c --per-object`; never edit it by hand. Linked
+# wherever the C libuuid-style archive was: reactos-link's `engine:dxguid` and cmake's `dxguid` target.
+# The workspace profile gives this package codegen-units above its GUID count, so the archive
+# has one member per GUID like the C one (see guidlib::Layout::PerObject).
+[package]
+name = "dxguid-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }

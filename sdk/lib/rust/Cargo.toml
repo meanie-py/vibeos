@@ -916,6 +916,11 @@ members = [
     "processr-rust",
     "csq-rust",
     "guids-rust",
+    "uuid-rust",
+    "dxguid-rust",
+    "strmiids-rust",
+    "mfuuid-rust",
+    "dmoguids-rust",
     "setjmp-rust",
     "setjmp-rt",
     "pseh-rust",
@@ -1519,6 +1524,23 @@ debug = 1
 # completes the migration. Note ntkrnl-sys's KD_DEFAULT_LOG_BUFFER_SIZE follows
 # debug_assertions (the C's DBG value, 0x8000). overflow-checks defaults to FOLLOWING
 # debug-assertions and must stay off: the C has no overflow traps.
+# GUID data libraries: one codegen unit (so one archive member) per GUID, as the C archives
+# have, so a reference pulls in one GUID and not the library (guidlib::Layout::PerObject).
+[profile.release.package.uuid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.dxguid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.strmiids-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.mfuuid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.dmoguids-rust]
+codegen-units = 4096
+debug = 0
 [profile.release.package.cmboot-rust]
 debug-assertions = true
 overflow-checks = false

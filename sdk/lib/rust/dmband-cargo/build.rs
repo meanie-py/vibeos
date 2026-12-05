@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/directx/wine/dmband/dmband_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:c:dxguid", "engine:uuid", "engine:oldnames", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "x86_64" => &["dll/directx/wine/dmband/dmband_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:c:dxguid", "engine:uuid", "engine:oldnames", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "aarch64" => &["dll/directx/wine/dmband/dmband_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:c:dxguid", "engine:uuid", "engine:oldnames", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86" => &["dll/directx/wine/dmband/dmband_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86_64" => &["dll/directx/wine/dmband/dmband_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "aarch64" => &["dll/directx/wine/dmband/dmband_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:dxguid", "engine:uuid", "engine:oldnames", "import:ole32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
         _ => unreachable!(),
     };
 

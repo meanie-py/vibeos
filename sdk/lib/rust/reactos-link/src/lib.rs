@@ -2712,16 +2712,23 @@ impl Linker {
     /// - `chkstk`: the stack probe, sdk/lib/crt's `chkstk` target (one `.s` per arch).
     /// - `pseh`: sdk/lib/pseh's `pseh` target: `dummy.c` (the two `_SEH2_Volatile*`
     ///   globals `pseh2.h` reads), plus the i386 SEH runtime asm.
-    /// - `wine`, `conutils`, `uuid`: those cmake targets' C (`replay_target`). They
-    ///   read headers cmake generates (psdk/xdk), and uuid's `*_i.c` are widl output,
-    ///   so the cell's CMakeLists orders it after those targets (`uuid_sources`).
+    /// - `wine`, `conutils`: those cmake targets' C (`replay_target`). They read headers
+    ///   cmake generates (psdk/xdk).
+    /// - `uuid`, `dxguid`, `strmiids`, `mfuuid`, `dmoguids`: the GUID data libraries, Rust
+    ///   crates generated from the C by `tools/codegen guid-lib` (one archive member per
+    ///   GUID, as the C archives had).
     /// - `c:<target>`: any other cmake C target, the same way.
     /// - `conutils_rust`, `delayimp_rust`, ...: the crate cmake's custom command built
     ///   into that archive, built as a sibling (`rust_lib`) with the same flags.
     fn engine_lib(&self, name: &str, clang: &Path, ar: &Path) -> PathBuf {
         let i386 = self.arch.name == "i386";
         match name {
-            "wine" | "conutils" | "uuid" => self.replay_target(name, ar),
+            "wine" | "conutils" => self.replay_target(name, ar),
+            "uuid" => self.engine_crate("uuid-rust", &[], true),
+            "dxguid" => self.engine_crate("dxguid-rust", &[], true),
+            "strmiids" => self.engine_crate("strmiids-rust", &[], true),
+            "mfuuid" => self.engine_crate("mfuuid-rust", &[], true),
+            "dmoguids" => self.engine_crate("dmoguids-rust", &[], true),
             // The `rust_staticlib_variant` crates (and the hand-rolled custom commands
             // that do the same): `cargo build -p <crate>` with these features and the
             // user-mode flags, which on i386 are the `-sse,-sse2` .cargo/config.toml

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:c:win32ksys", "engine:c:dxguid", "engine:atan2_rust", "engine:pseh", "body", "import:user32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:crate:winegdi-rust::TRUE"],
-        "x86_64" => &["engine:wine", "engine:c:win32ksys", "engine:c:dxguid", "engine:atan2_rust", "engine:pseh", "body", "import:user32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:winegdi-rust::TRUE"],
-        "aarch64" => &["engine:wine", "engine:c:win32ksys", "engine:c:dxguid", "engine:atan2_rust", "engine:pseh", "body", "import:user32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:crate:winegdi-rust::TRUE"],
+        "x86" => &["engine:wine", "engine:c:win32ksys", "engine:dxguid", "engine:atan2_rust", "engine:pseh", "body", "import:user32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:crate:winegdi-rust::TRUE"],
+        "x86_64" => &["engine:wine", "engine:c:win32ksys", "engine:dxguid", "engine:atan2_rust", "engine:pseh", "body", "import:user32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:crate:winegdi-rust::TRUE"],
+        "aarch64" => &["engine:wine", "engine:c:win32ksys", "engine:dxguid", "engine:atan2_rust", "engine:pseh", "body", "import:user32", "import:advapi32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:crate:winegdi-rust::TRUE"],
         _ => unreachable!(),
     };
 

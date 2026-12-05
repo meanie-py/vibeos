@@ -1,4 +1,5 @@
-//! `tools/codegen guid-lib LIB... [--out FILE | --check FILE | --dump] [--root DIR] [--arches A,B,C]`:
+//! `tools/codegen guid-lib LIB|DIR/TARGET... (--out FILE | --check FILE | --dump) [--per-object]
+//! [--members SUBSTR] [--root DIR] [--arches A,B,C]`:
 //! Rust statics for GUID data libraries, read from their built archives
 //! (`build-<arch>/sdk/lib/<LIB>/lib<LIB>.a`; see vibeos_codegen::guidlib).
 //!
@@ -8,7 +9,7 @@
 //! in a source, never something to choose between. `--check FILE` exits 1 when FILE is not
 //! what would be generated, and 2 (never a pass) when an archive is missing.
 use std::path::PathBuf;
-use vibeos_codegen::guidlib::{archive_guids, format_guid, render, GuidMap};
+use vibeos_codegen::guidlib::{archive_guids, format_guid, render, GuidMap, Layout};
 
 pub const NAMES: &[&str] = &["guid-lib"];
 
@@ -44,6 +45,8 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
     let (mut libs, mut out, mut check, mut dump) = (Vec::new(), None, None, false);
+    let mut layout = Layout::Flat;
+    let mut members: Option<String> = None;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -60,6 +63,8 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             "--out" => out = Some(PathBuf::from(it.next().ok_or("--out requires FILE")?)),
             "--check" => check = Some(PathBuf::from(it.next().ok_or("--check requires FILE")?)),
             "--dump" => dump = true,
+            "--per-object" => layout = Layout::PerObject,
+            "--members" => members = Some(it.next().ok_or("--members requires SUBSTR")?),
             s if s.starts_with('-') => return Err(format!("unexpected guid-lib argument: {s}")),
             lib => libs.push(lib.to_string()),
         }
@@ -71,17 +76,21 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     for arch in &arches {
         let mut merged = GuidMap::new();
         for lib in &libs {
-            let a = root.join(format!("build-{arch}/sdk/lib/{lib}/lib{lib}.a"));
+            // `DIR/TARGET` reads the C reference target TARGET in sdk/lib/DIR (uuid/uuid_c, once
+            // the `uuid` target is the Rust archive); a bare LIB is sdk/lib/LIB/libLIB.a.
+            let (dir, target) = lib.split_once('/').unwrap_or((lib, lib));
+            let a = root.join(format!("build-{arch}/sdk/lib/{dir}/lib{target}.a"));
             if !a.is_file() {
                 return Err(format!(
-                    "{} is missing, so {arch} cannot be judged: fix: ./vibeos-cli build --arch {arch}",
+                    "{} is missing, so {arch} cannot be judged: fix: (cd build-{arch} && bash \
+                     ../tools/canon-run.sh ninja {target})",
                     a.display()
                 ));
             }
             union(
                 &mut merged,
                 lib,
-                archive_guids(&a).map_err(|e| format!("{arch}: {e}"))?,
+                archive_guids(&a, members.as_deref()).map_err(|e| format!("{arch}: {e}"))?,
             )?;
         }
         per_arch.push((arch.clone(), merged));
@@ -105,7 +114,12 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
         }
     }
     let lib_list = libs.join(", ");
-    let text = render(&lib_list, first, &format!("agree on {}", arches.join("/")));
+    let text = render(
+        &lib_list,
+        first,
+        &format!("agree on {}", arches.join("/")),
+        layout,
+    );
     if dump {
         for (name, g) in first {
             println!("{name} {}", format_guid(&g.bytes));
