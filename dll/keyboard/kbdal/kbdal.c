@@ -360,6 +360,124 @@ ROSDATA VSC_LPWSTR extended_key_names[] = {
   { 0, NULL }
 };
 
+ROSDATA DEADKEY_LPWSTR dead_key_names[] = {
+    L"\x02c7"	L"HACEK",
+    L"\x02d8"	L"BREVE",
+    L"\x00b0"	L"RING",
+    L"\x02db"	L"OGONEK",
+    L"\x02d9"	L"DOT",
+    L"\x00b4"	L"ACUTE",
+    L"\x02dd"	L"DOUBLE ACUTE",
+    L"^"	    L"CIRCUMFLEX",
+    L"\x00a8"	L"UMLAUT",
+    L"\x00b8"	L"CEDILLA",
+    NULL
+};
+
+#define DEADTRANS(ch, accent, comp, flags) MAKELONG(ch, accent), comp, flags
+
+/* The AltGr dead keys above (caron, circumflex, breve, ring, dot, acute, double acute,
+ * cedilla, diaeresis, ogonek) are the Central European set; the compositions are
+ * kbdycl's, which declares the same keys. Without this table the layout loader rejects
+ * the layout (WCH_DEAD with no dead-key table). */
+ROSDATA DEADKEY dead_key[] = {
+   { DEADTRANS(L'I', L'^',   0x00ce, 0x0000) },
+   { DEADTRANS(L'i', L'^',   0x00ee, 0x0000) },
+   { DEADTRANS(L'O', L'^',   0x00d4, 0x0000) },
+   { DEADTRANS(L'o', L'^',   0x00f4, 0x0000) },
+   { DEADTRANS(L'A', L'^',   0x00c2, 0x0000) },
+   { DEADTRANS(L'a', L'^',   0x00e2, 0x0000) },
+   { DEADTRANS(L' ', L'^',   L'^',   0x0000) },
+
+   { DEADTRANS(L'A', 0x02d8, 0x0102, 0x0000) },
+   { DEADTRANS(L'a', 0x02d8, 0x0103, 0x0000) },
+   { DEADTRANS(L' ', 0x02d8, 0x02d8, 0x0000) },
+
+   { DEADTRANS(L'U', 0x00b0, 0x016e, 0x0000) },
+   { DEADTRANS(L'u', 0x00b0, 0x016f, 0x0000) },
+   { DEADTRANS(L' ', 0x00b0, 0x00b0, 0x0000) },
+
+   { DEADTRANS(L'Z', 0x02d9, 0x017b, 0x0000) },
+   { DEADTRANS(L'z', 0x02d9, 0x017c, 0x0000) },
+   { DEADTRANS(L' ', 0x02d9, 0x02d9, 0x0000) },
+
+   { DEADTRANS(L'A', 0x00b4, 0x00c1, 0x0000) },
+   { DEADTRANS(L'a', 0x00b4, 0x00e1, 0x0000) },
+   { DEADTRANS(L'C', 0x00b4, 0x0106, 0x0000) },
+   { DEADTRANS(L'c', 0x00b4, 0x0107, 0x0000) },
+   { DEADTRANS(L'E', 0x00b4, 0x00c9, 0x0000) },
+   { DEADTRANS(L'e', 0x00b4, 0x00e9, 0x0000) },
+   { DEADTRANS(L'I', 0x00b4, 0x00cd, 0x0000) },
+   { DEADTRANS(L'i', 0x00b4, 0x00ed, 0x0000) },
+   { DEADTRANS(L'L', 0x00b4, 0x0139, 0x0000) },
+   { DEADTRANS(L'l', 0x00b4, 0x013a, 0x0000) },
+   { DEADTRANS(L'N', 0x00b4, 0x0143, 0x0000) },
+   { DEADTRANS(L'n', 0x00b4, 0x0144, 0x0000) },
+   { DEADTRANS(L'O', 0x00b4, 0x00d3, 0x0000) },
+   { DEADTRANS(L'o', 0x00b4, 0x00f3, 0x0000) },
+   { DEADTRANS(L'R', 0x00b4, 0x0154, 0x0000) },
+   { DEADTRANS(L'r', 0x00b4, 0x0155, 0x0000) },
+   { DEADTRANS(L'S', 0x00b4, 0x015a, 0x0000) },
+   { DEADTRANS(L's', 0x00b4, 0x015b, 0x0000) },
+   { DEADTRANS(L'U', 0x00b4, 0x00da, 0x0000) },
+   { DEADTRANS(L'u', 0x00b4, 0x00fa, 0x0000) },
+   { DEADTRANS(L'Y', 0x00b4, 0x00dd, 0x0000) },
+   { DEADTRANS(L'y', 0x00b4, 0x00fd, 0x0000) },
+   { DEADTRANS(L'Z', 0x00b4, 0x0179, 0x0000) },
+   { DEADTRANS(L'z', 0x00b4, 0x017a, 0x0000) },
+   { DEADTRANS(L' ', 0x00b4, 0x00b4, 0x0000) },
+
+   { DEADTRANS(L'U', 0x02dd, 0x0170, 0x0000) },
+   { DEADTRANS(L'u', 0x02dd, 0x0171, 0x0000) },
+   { DEADTRANS(L'O', 0x02dd, 0x0150, 0x0000) },
+   { DEADTRANS(L'o', 0x02dd, 0x0151, 0x0000) },
+   { DEADTRANS(L' ', 0x02dd, 0x02dd, 0x0000) },
+
+   { DEADTRANS(L'C', 0x00b8, 0x00c7, 0x0000) },
+   { DEADTRANS(L'c', 0x00b8, 0x00e7, 0x0000) },
+   { DEADTRANS(L'S', 0x00b8, 0x015e, 0x0000) },
+   { DEADTRANS(L's', 0x00b8, 0x015f, 0x0000) },
+   { DEADTRANS(L' ', 0x00b8, 0x00b8, 0x0000) },
+
+   { DEADTRANS(L'c', 0x02c7, 0x010d, 0x0000) },
+   { DEADTRANS(L'C', 0x02c7, 0x010c, 0x0000) },
+   { DEADTRANS(L'd', 0x02c7, 0x010f, 0x0000) },
+   { DEADTRANS(L'D', 0x02c7, 0x010e, 0x0000) },
+   { DEADTRANS(L'e', 0x02c7, 0x011b, 0x0000) },
+   { DEADTRANS(L'E', 0x02c7, 0x011a, 0x0000) },
+   { DEADTRANS(L'l', 0x02c7, 0x013e, 0x0000) },
+   { DEADTRANS(L'L', 0x02c7, 0x013d, 0x0000) },
+   { DEADTRANS(L'n', 0x02c7, 0x0148, 0x0000) },
+   { DEADTRANS(L'N', 0x02c7, 0x0147, 0x0000) },
+   { DEADTRANS(L'r', 0x02c7, 0x0159, 0x0000) },
+   { DEADTRANS(L'R', 0x02c7, 0x0158, 0x0000) },
+   { DEADTRANS(L's', 0x02c7, 0x0161, 0x0000) },
+   { DEADTRANS(L'S', 0x02c7, 0x0160, 0x0000) },
+   { DEADTRANS(L't', 0x02c7, 0x0165, 0x0000) },
+   { DEADTRANS(L'T', 0x02c7, 0x0164, 0x0000) },
+   { DEADTRANS(L'z', 0x02c7, 0x017e, 0x0000) },
+   { DEADTRANS(L'Z', 0x02c7, 0x017d, 0x0000) },
+   { DEADTRANS(L' ', 0x02c7, 0x02c7, 0x0000) },
+
+   { DEADTRANS(L'E', 0x02db, 0x0118, 0x0000) },
+   { DEADTRANS(L'e', 0x02db, 0x0119, 0x0000) },
+   { DEADTRANS(L'A', 0x02db, 0x0104, 0x0000) },
+   { DEADTRANS(L'a', 0x02db, 0x0105, 0x0000) },
+   { DEADTRANS(L' ', 0x02db, 0x02db, 0x0000) },
+
+   { DEADTRANS(L'E', 0x00a8, 0x00cb, 0x0000) },
+   { DEADTRANS(L'e', 0x00a8, 0x00eb, 0x0000) },
+   { DEADTRANS(L'U', 0x00a8, 0x00dc, 0x0000) },
+   { DEADTRANS(L'u', 0x00a8, 0x00fc, 0x0000) },
+   { DEADTRANS(L'O', 0x00a8, 0x00d6, 0x0000) },
+   { DEADTRANS(L'o', 0x00a8, 0x00f6, 0x0000) },
+   { DEADTRANS(L'A', 0x00a8, 0x00c4, 0x0000) },
+   { DEADTRANS(L'a', 0x00a8, 0x00e4, 0x0000) },
+   { DEADTRANS(L' ', 0x00a8, 0x00a8, 0x0000) },
+
+   {0, 0}
+};
+
 /* Finally, the master table */
 ROSDATA KBDTABLES keyboard_layout_table = {
   /* modifier assignments */
@@ -369,12 +487,12 @@ ROSDATA KBDTABLES keyboard_layout_table = {
   vk_to_wchar_master_table,
 
   /* diacritical marks */
-  NULL,
+  dead_key,
 
   /* Key names */
   (VSC_LPWSTR *)key_names,
   (VSC_LPWSTR *)extended_key_names,
-  NULL, /* Dead key names */
+  dead_key_names, /* Dead key names */
 
   /* scan code to virtual key maps */
   scancode_to_vk,

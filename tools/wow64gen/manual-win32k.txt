@@ -50,6 +50,12 @@ NtUserGetClassName
 # GetKeyboardLayoutName (in/out).
 NtUserRegisterWindowMessage
 NtUserGetKeyboardLayoutName
+# NtUserGetKeyboardLayoutList(ULONG nBuff, HKL *pHklBuff) writes pointer-sized HKLs:
+# flat, a 32-bit caller's nBuff*4 buffer took nBuff*8 bytes. user32's
+# CliImmInitializeHotKeys heap-allocates exactly that on every LoadKeyboardLayout
+# and UnloadKeyboardLayout, so the second layout a WOW64 process loaded overran
+# its heap block (RtlAllocateHeap AV on the next allocation).
+NtUserGetKeyboardLayoutList
 # E8: regedit/comctl32 class teardown. NtUserUnregisterClass(PUNICODE_STRING
 # ClassNameOrAtom, HINSTANCE, PCLSMENUNAME) is typed flat (ptr ptr ptr), so the
 # auto-thunk fed 64-bit win32k the guest's 8-byte US32 as a 16-byte US64 ->

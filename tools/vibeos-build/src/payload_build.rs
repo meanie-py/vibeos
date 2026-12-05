@@ -749,7 +749,83 @@ pub fn media_manifest(root: &Path, output: &Path, env: &Value) -> Result<Value> 
             output.display()
         ))
     })?;
-    manifest(root, &selected, &captures[2])
+    let mut out = manifest(root, &selected, &captures[2])?;
+    let build = Path::new(&captures[1]);
+    for name in &selected {
+        let spec = payload_spec::load(root, name)?;
+        if let Some(inf) = spec.get("hive_inf").and_then(Value::as_str) {
+            let map = out.as_object_mut().ok_or_else(|| err("payload manifest is not a mapping"))?;
+            for (dest, src) in payload_hives(build, name, &root.join(inf))? {
+                if map.contains_key(&dest) {
+                    return Err(err(format!("dest collision on {dest:?}: payload {name:?}'s hive_inf")));
+                }
+                map.insert(dest, json!(src));
+            }
+        }
+    }
+    Ok(out)
+}
+/// The livecd hives with a payload's `hive_inf` applied last, so a payload can boot on
+/// different registry settings (an OEM code page, a service start type) without touching
+/// the stock image. It replays the build's OWN mkhive command from build.ninja, with its
+/// own output directory and the payload's INF appended, so the base INF list is never
+/// restated here and the result cannot drift from the stock hives it extends. A payload
+/// file replaces the stock file at the same destination (media_stage's payload_overrides).
+/// Regenerated on every staging: mkhive takes a second, and a cached hive could go stale
+/// against a changed base INF with nothing to notice.
+fn payload_hives(build: &Path, name: &str, inf: &Path) -> Result<Vec<(String, PathBuf)>> {
+    const HIVES: [&str; 5] = ["system", "software", "default", "sam", "security"];
+    if !inf.is_file() {
+        return Err(err(format!("payload {name:?}: hive_inf {} is missing", inf.display())));
+    }
+    let ninja = fs::read_to_string(build.join("build.ninja")).map_err(|e| {
+        err(format!("payload {name:?}: hive_inf needs {}: {e}", build.join("build.ninja").display()))
+    })?;
+    let line = ninja
+        .lines()
+        .find(|l| l.contains("mkhive -h:SYSTEM,SOFTWARE,DEFAULT,SAM,SECURITY "))
+        .ok_or_else(|| err(format!("payload {name:?}: no livecd mkhive command in build.ninja")))?;
+    let cmd = line
+        .rsplit_once("&& ")
+        .map(|x| x.1)
+        .ok_or_else(|| err(format!("payload {name:?}: unexpected mkhive command: {line}")))?;
+    // build.ninja spells every path under the canonical root (the per-build bind mount of
+    // this worktree), which only exists while a build step runs: arm64's ramdisk re-stage
+    // stages media outside it. Point the paths at this worktree; a no-op inside the mount.
+    let worktree = build
+        .parent()
+        .ok_or_else(|| err(format!("payload {name:?}: build dir {} has no parent", build.display())))?;
+    let canon = format!("{}/", crate::artifact_config::CANONICAL_ROOT);
+    let real = format!("{}/", worktree.display());
+    let mut args: Vec<String> =
+        cmd.split_whitespace().map(|a| a.replace(&canon, &real)).collect();
+    let out_dir = build.join("payload-hives").join(name);
+    fs::create_dir_all(&out_dir).map_err(err)?;
+    let d = args
+        .iter_mut()
+        .find(|a| a.starts_with("-d:"))
+        .ok_or_else(|| err(format!("payload {name:?}: mkhive command has no -d: {cmd}")))?;
+    *d = format!("-d:{}", out_dir.display());
+    args.push(inf.display().to_string());
+    let status = std::process::Command::new(&args[0])
+        .args(&args[1..])
+        .current_dir(build)
+        .status()
+        .map_err(|e| err(format!("payload {name:?}: cannot run {}: {e}", args[0])))?;
+    if !status.success() {
+        return Err(err(format!("payload {name:?}: mkhive failed ({status}) applying {}", inf.display())));
+    }
+    HIVES
+        .iter()
+        .map(|h| {
+            let p = out_dir.join(h);
+            if p.is_file() {
+                Ok((format!("reactos/system32/config/{h}"), p))
+            } else {
+                Err(err(format!("payload {name:?}: mkhive wrote no {}", p.display())))
+            }
+        })
+        .collect()
 }
 pub fn dispatch(root: &Path, req: &Value) -> Result<Value> {
     let op = field(req, "op")?

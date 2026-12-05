@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 615 auto, 125 manual. Identical for amd64 and arm64 (the generator
+//! Count: 614 auto, 126 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -2750,12 +2750,7 @@ unsafe extern "C" fn wow64_thunk_NtUserGetInternalWindowPos(a: *mut u32) -> i32 
     NtUserGetInternalWindowPos(ptr(a, 0), ptr(a, 1), ptr(a, 2))
 }
 
-unsafe extern "system" {
-    fn NtUserGetKeyboardLayoutList(_: usize, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetKeyboardLayoutList(a: *mut u32) -> i32 {
-    NtUserGetKeyboardLayoutList(long(a, 0), ptr(a, 1))
-}
+// NtUserGetKeyboardLayoutList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtUserGetKeyboardLayoutName: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -5010,7 +5005,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserGetImeHotKey".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetImeHotKey), Slots: 4 }, // [408]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetImeInfoEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetImeInfoEx), Slots: 2 }, // [409]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetInternalWindowPos".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetInternalWindowPos), Slots: 3 }, // [410]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetKeyboardLayoutList".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetKeyboardLayoutList), Slots: 2 }, // [411]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetKeyboardLayoutList".as_ptr(), Thunk: None, Slots: 2 }, // [411] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetKeyboardLayoutName".as_ptr(), Thunk: None, Slots: 1 }, // [412] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetKeyboardState".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetKeyboardState), Slots: 1 }, // [413]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetKeyNameText".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetKeyNameText), Slots: 3 }, // [414]

@@ -176,6 +176,7 @@ def _lock_targets(args, repo: Path) -> list[Path]:
             {
                 "maintenance": _read(wt / "tests/qemu/cli/maintenance.py"),
                 "main": _read(wt / "tests/qemu/cli/__main__.py"),
+                "front": _read(wt / "tools/vibeos-test/src/cli_front.rs"),
             },
         )
     ]

@@ -86,7 +86,7 @@ add_subdirectory(propsys)
 add_subdirectory(psapi)
 add_subdirectory(qedit)
 add_subdirectory(qmgr)
-# add_subdirectory(quartz) #OpenGL 2.0+ Required
+add_subdirectory(quartz) # vmr9 tests want GL 2.0+: they skip or fail without it, the rest grade quartz
 add_subdirectory(rasapi32)
 add_subdirectory(reg)
 add_subdirectory(regedit)

@@ -829,6 +829,24 @@ fn module_at(serial: &str, addr: u64) -> Option<(String, u64)> {
         .last()
         .map(|(name, base, _)| (name, base))
 }
+/// Whether the kernel that booted is ntkrnlmp, when the evidence says: `--image`'s name, an
+/// explicit `ntkrnlmp.exe` module, or the boot's `[FLDR] load ...\<kernel>.exe` line (the last
+/// one wins: a serial can hold more than one boot). `ntoskrnl.exe` as a module proves nothing,
+/// since that is the bugcheck printer's label for both kernels.
+fn kernel_is_mp(module: Option<&str>, image: Option<&Path>, serial: Option<&str>) -> Option<bool> {
+    if let Some(i) = image {
+        return Some(i.to_string_lossy().to_ascii_lowercase().contains("ntkrnlmp"));
+    }
+    if module.is_some_and(|m| m.eq_ignore_ascii_case("ntkrnlmp.exe")) {
+        return Some(true);
+    }
+    let t = serial?;
+    if let Some(c) = re(r"(?i)\[FLDR\] load \S*[\\/](ntkrnlmp|ntoskrnl)\.exe").captures_iter(t).last() {
+        return Some(c[1].eq_ignore_ascii_case("ntkrnlmp"));
+    }
+    // A serial without the loader line (older boots): the old test, which is only a hint.
+    Some(t.contains("ntkrnlmp.exe"))
+}
 /// SizeOfImage from a PE's optional header (same offset in PE32 and PE32+).
 fn pe_size_of_image(path: &Path) -> Option<u64> {
     let b = fs::read(path).ok()?;
@@ -888,15 +906,22 @@ pub fn kernel_resolve(
         Ok(i) => i,
         Err(e) => return format!("{addr:#x} -> ({e})"),
     };
-    let mp = module.is_some_and(|m| m.eq_ignore_ascii_case("ntkrnlmp.exe"))
-        || image.is_some_and(|i| {
-            i.to_string_lossy()
-                .to_ascii_lowercase()
-                .contains("ntkrnlmp")
-        })
-        || serial_text
-            .as_deref()
-            .is_some_and(|t| t.contains("ntkrnlmp.exe"));
+    // UP or MP. The bugcheck printer labels BOTH kernels "ntoskrnl.exe" (the loader's name for
+    // the kernel module), so `--module ntoskrnl.exe` says nothing about which one booted.
+    // Taking it literally read the UP image for an -smp 2 boot, whose `.data` sits 0x6300
+    // lower, and put a NonPagedPool free-list head "inside KdbBreakPoints" (amd64-bios 0x19,
+    // 2026-12-04). Decide from evidence, in order: the image itself, an explicit
+    // `ntkrnlmp.exe`, the boot's `[FLDR] load` line. With none of those, refuse when both
+    // kernels exist instead of guessing UP.
+    let Some(mp) = kernel_is_mp(module, image, serial_text.as_deref()).or_else(|| {
+        let up = repo.join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe")).exists();
+        let mp = repo.join(format!("build-{arch}/ntoskrnl/ntkrnlmp/ntkrnlmp.exe")).exists();
+        (up != mp).then_some(mp)
+    }) else {
+        return format!(
+            "{addr:#x} -> (which kernel booted? a bugcheck labels the MP kernel \"ntoskrnl.exe\" too: pass --serial <that boot's serial log>, --module ntkrnlmp.exe, or --image)"
+        );
+    };
     let shown = if offset {
         format!("{}+{addr:#x}", module.unwrap_or("kernel"))
     } else {
@@ -1024,24 +1049,31 @@ pub fn symbolicate_cpu_state(
     serial: &str,
 ) -> Vec<String> {
     let reloc = kernel_relocation(arch, serial);
+    // A hung CPU is as often in a driver as in the kernel: a 2026-12-05 amd64-bios hang sat
+    // in usbport.sys and HAL and printed "no symbol ... outside any function" for both,
+    // with the boot's own [MODBASE] lines naming the module one regex away.
+    let resolve = |p: &str| match hex(p.trim_start_matches("0x"))
+        .and_then(|addr| module_at(serial, addr).map(|m| (addr, m)))
+        .filter(|(_, (name, _))| !is_kernel_image(name))
+    {
+        Some((addr, (name, base))) => format!(
+            "{p} = {}",
+            symbol_resolve(repo, arch, addr - base, Some(&name), true)
+        ),
+        None => resolve_addr(repo, arch, p, mp, reloc.as_deref())
+            .unwrap_or(format!("{p} -> (unresolved)")),
+    };
     let mut out = Vec::new();
     for (cpu, pc) in cpu_pcs(state) {
-        let p = format!("0x{pc}");
-        out.push(format!(
-            "CPU#{cpu} {}",
-            resolve_addr(repo, arch, &p, mp, reloc.as_deref())
-                .unwrap_or(format!("{p} -> (unresolved)"))
-        ));
+        out.push(format!("CPU#{cpu} {}", resolve(&format!("0x{pc}"))));
     }
     for (cpu, depth, ret) in cpu_frames(state) {
-        let p = format!("0x{ret}");
-        out.push(format!(
-            "CPU#{cpu}   #{depth} {}",
-            resolve_addr(repo, arch, &p, mp, reloc.as_deref())
-                .unwrap_or(format!("{p} -> (unresolved)"))
-        ));
+        out.push(format!("CPU#{cpu}   #{depth} {}", resolve(&format!("0x{ret}"))));
     }
     out
+}
+fn is_kernel_image(name: &str) -> bool {
+    matches!(name.to_ascii_lowercase().as_str(), "ntoskrnl.exe" | "ntkrnlmp.exe")
 }
 pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
     let a = args(request);
@@ -1164,6 +1196,21 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_kernel_label_alone_does_not_pick_the_up_image() {
+        let mp_boot = "[FLDR] load multi(0)disk(0)rdisk(0)partition(1)\\reactos\\system32\\ntkrnlmp.exe\n";
+        let up_boot = "[FLDR] load /reactos/system32/ntoskrnl.exe\n";
+        // The bugcheck's "ntoskrnl.exe" label must not override what the loader loaded.
+        assert_eq!(kernel_is_mp(Some("ntoskrnl.exe"), None, Some(mp_boot)), Some(true));
+        assert_eq!(kernel_is_mp(Some("ntoskrnl.exe"), None, Some(up_boot)), Some(false));
+        // No evidence: undecided (the caller refuses when both kernels exist).
+        assert_eq!(kernel_is_mp(Some("ntoskrnl.exe"), None, None), None);
+        assert_eq!(kernel_is_mp(Some("ntkrnlmp.exe"), None, None), Some(true));
+        assert_eq!(kernel_is_mp(None, Some(Path::new("/x/ntkrnlmp/ntkrnlmp.exe")), Some(up_boot)), Some(true));
+        // The last boot in a serial wins.
+        assert_eq!(kernel_is_mp(None, None, Some(&format!("{up_boot}{mp_boot}"))), Some(true));
+    }
+
     #[test]
     fn fatal_precedence_and_post_marker_checks() {
         let c = known_flakes();
@@ -1298,6 +1345,20 @@ mod tests {
             Some(("win32k.sys".into(), 0xfffff88075600000))
         );
         assert_eq!(module_at(log, 0xfffff88090000000), None);
+    }
+    #[test]
+    fn a_hung_cpu_in_a_driver_is_resolved_against_that_driver() {
+        // The 2026-12-05 amd64-bios hang: CPU#0 in usbport.sys, the kernel not involved.
+        let serial = "[MODBASE] ntoskrnl.exe base=fffff80000400000 size=416000\n\
+                      [MODBASE] usbport.sys base=fffff80000bc5000 size=60000\n";
+        let state = "CPU#0\nRAX=0 RIP=fffff80000bfa677 RFL=00000202\n";
+        let root = tempfile::tempdir().unwrap();
+        let out = symbolicate_cpu_state(root.path(), "amd64", state, true, serial);
+        // No index in an empty repo, but the lookup went to usbport at RVA 0x35677,
+        // not to the kernel's "outside any function".
+        assert_eq!(out.len(), 1);
+        assert!(out[0].starts_with("CPU#0 0xfffff80000bfa677 = 0x35677 "), "{}", out[0]);
+        assert!(!out[0].contains("outside any function"), "{}", out[0]);
     }
     #[test]
     fn sym_routes_kernel_addresses_and_declines_without_a_base() {

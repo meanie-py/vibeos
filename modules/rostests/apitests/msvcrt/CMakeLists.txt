@@ -7,7 +7,6 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_ID STREQUAL "Clang")
 endif()
 
 list(APPEND SOURCE_CRT_TESTS
-    ../crt/fpcontrol.c
     ../crt/_finite.c
     ../crt/_isnan.c
     ../crt/_mbsnbcat.c
@@ -59,6 +58,13 @@ list(APPEND SOURCE_CRT_TESTS
     ../crt/wcstoul.c
     ../crt/wctomb.c
 )
+
+# fpcontrol's tables carry native control-word expectations for x86, x64 and arm32 only, and it
+# reads the x86 control word directly; the suite registers it on x64 alone. Not built on arm64
+# until it has arm64 (FPCR) expectations: inventing them would test nothing.
+if(NOT ARCH STREQUAL "arm64")
+    list(APPEND SOURCE_CRT_TESTS ../crt/fpcontrol.c)
+endif()
 
 if(ARCH STREQUAL "i386")
     list(APPEND SOURCE_CRT_TESTS

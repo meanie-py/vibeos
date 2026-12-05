@@ -1,0 +1,10 @@
+; dbcs932 payload: boot on the Japanese code pages, so the DBCS branches of cdfs and fastfat
+; (FsRtlIsLeadDbcsCharacter, RtlOemStringToCountedUnicodeSize) actually run. Applied after the
+; stock livecd INFs by the payload's `hive_inf` (payload_build.rs payload_hives), so these
+; values win and nothing else changes. c_932.nls is on every arch's media.
+[Version]
+Signature = "$Windows NT$"
+
+[AddReg]
+HKLM,"SYSTEM\CurrentControlSet\Control\Nls\CodePage","ACP",0x00000000,"932"
+HKLM,"SYSTEM\CurrentControlSet\Control\Nls\CodePage","OEMCP",0x00000000,"932"

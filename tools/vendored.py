@@ -193,7 +193,9 @@ class Tree:
         self.staleness: str | None = raw.get("staleness")
         #: Whether we mean to OWN this code eventually: `planned` (translate it, and
         #: promote it to `ours:` when the work starts), `keep` (stay vendored and bump
-        #: it from upstream), or `undecided`. Not `no`: YAML reads a bare `no` as false.
+        #: it from upstream), `undecided`, or `retired` (replaced by code of our own and
+        #: built by nothing; the source stays only as a test oracle, e.g. adns for
+        #: dns-wire-difftest). Not `no`: YAML reads a bare `no` as false.
         #: The owner's call, per tree. A `planned` tree stays OUT of the translation
         #: denominator until someone actually starts, so the progress figure never counts
         #: intent as work. `translate_note` carries
@@ -1199,7 +1201,7 @@ def crates_rows(repo: Path) -> list[tuple[str, str, str, bool]]:
 
 
 #: The values `translate:` may take; see Tree.translate.
-TRANSLATE_VALUES = ("planned", "keep", "undecided")
+TRANSLATE_VALUES = ("planned", "keep", "undecided", "retired")
 
 
 def check(reg: Registry) -> list[str]:

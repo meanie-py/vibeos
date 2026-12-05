@@ -1,1 +1,0 @@
-sdk/lib/rust/iomgr-rust/src/irp.rs:299: IoSetCancelRoutine is a plain store, not an atomic one: two CPUs can both see the old value (use an Atomic*, compare_exchange/swap, or the ntkrnl_sys atomic implementation)

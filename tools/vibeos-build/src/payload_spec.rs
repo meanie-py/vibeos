@@ -84,6 +84,15 @@ pub fn validate(name: &str, spec: &Value) -> Result<()> {
             return Err(err("invalid root"));
         }
     }
+    if let Some(h) = spec.get("hive_inf") {
+        let h = h
+            .as_str()
+            .ok_or_else(|| err("`hive_inf` must be a path string"))?;
+        let own = format!("tools/payloads/{name}/");
+        if !h.starts_with(&own) || h.contains("..") || !h.ends_with(".inf") {
+            return Err(err("`hive_inf` must be an .inf inside the payload's own directory"));
+        }
+    }
     if let Some(sets) = spec.get("guest_sets") {
         for g in sets
             .as_array()
@@ -148,5 +157,15 @@ mod tests {
             &json!({"name":"x","binaries":[],"binaries_from":"a.py"})
         )
         .is_ok());
+    }
+    #[test]
+    fn hive_inf_must_be_the_payloads_own_inf() {
+        let spec = |h: &str| json!({"name":"x","binaries":[{"src":"a","dest":"b"}],"hive_inf":h});
+        assert!(validate("x", &spec("tools/payloads/x/x.inf")).is_ok());
+        // Another payload's, the stock tree's, an escape and a non-INF are all refused.
+        for bad in ["tools/payloads/y/y.inf", "boot/bootdata/hivesys.inf", "tools/payloads/x/../y/y.inf", "tools/payloads/x/x.txt"] {
+            assert!(validate("x", &spec(bad)).is_err(), "{bad}");
+        }
+        assert!(validate("x", &json!({"name":"x","binaries":[{"src":"a","dest":"b"}],"hive_inf":3})).is_err());
     }
 }

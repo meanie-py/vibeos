@@ -1,0 +1,11 @@
+# winref 20261204-104521-Y7gWZt: Windows 11, OFFLINE VM (no DNS servers), so every wire query says 9852. The last line's 87 is BYPASS_CACHE combined with NO_WIRE_QUERY.
+dnsq
+  nxdomain               status=9852
+  nodata                 status=9852
+  exists                 status=9852
+  exists, absolute       status=9852
+  double dot             status=123
+  empty                  ok a_records>0=1
+  label 64               status=123
+  nxdomain, no wire      status=87
+dnsq done
