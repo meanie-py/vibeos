@@ -1,3 +1,10 @@
+# Disable builtins, because we want to test the exports, not the compiler's builtins. Without
+# this, clang on arm64 lowers round()/roundf() to an inline FRINTA, which quiets signalling
+# NaNs, and the round test failed against code ucrtbase never ran (the exe imported no round).
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    add_compile_options(-fno-builtin)
+endif()
+
 
 # A UCRT program needs UCRT headers. With sdk/include/ucrt gone (06f8e54c951) this
 # test quietly fell back to the msvcrt-flavoured sdk/include/crt: `stdout` became

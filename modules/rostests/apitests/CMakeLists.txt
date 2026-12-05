@@ -37,17 +37,15 @@ add_subdirectory(localspl)
 add_subdirectory(mountmgr)
 add_subdirectory(msgina)
 add_subdirectory(mspatcha)
-# Not on arm64: these four have never built there (x86-only intrinsics, CONTEXT flags,
-# the setjmp helper assembly, XState, and msvcrt/ucrtbase exporting _isnanf only on x86_64). Each
-# is owed in docs/product/vibeos-roadmap.md, under "The apitest corpus BUILD is ungated on
-# i386 and arm64". The gate does not build this corpus on arm64, so nothing else would notice.
-if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(msvcrt)
-    add_subdirectory(msvcrt)
-endif()
+# Not on arm64: ntdll and umkm have never built there (x86-only intrinsics, CONTEXT flags,
+# XState). Each is owed in docs/product/vibeos-roadmap.md, under "The apitest corpus BUILD is
+# ungated on i386 and arm64". The gate does not build this corpus on arm64, so nothing else
+# would notice. msvcrt and ucrtbase build there since the float exports went non-x86 wide.
+add_subdirectory(msvcrt)
 add_subdirectory(netapi32)
 add_subdirectory(netshell)
 add_subdirectory(npfs)
-if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(msvcrt)
+if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(netapi32)
     add_subdirectory(ntdll)
 endif()
 add_subdirectory(ole32)
@@ -65,10 +63,8 @@ add_subdirectory(shell32)
 add_subdirectory(shlwapi)
 add_subdirectory(spoolss)
 add_subdirectory(psapi)
-if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(msvcrt)
-    add_subdirectory(ucrtbase)
-endif()
-if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(msvcrt)
+add_subdirectory(ucrtbase)
+if(NOT ARCH STREQUAL "arm64") # see the note above add_subdirectory(netapi32)
     add_subdirectory(umkm)
 endif()
 add_subdirectory(user32)

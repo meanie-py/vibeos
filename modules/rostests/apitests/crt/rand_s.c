@@ -15,19 +15,36 @@ errno_t __cdecl rand_s(_Out_ unsigned int* _RandomValue);
 typedef int __cdecl rand_s_t(unsigned int*);
 rand_s_t *p_rand_s;
 
+/* A timing printout only, never asserted on. x86 has a cycle counter intrinsic; elsewhere
+ * (arm64) the performance counter is the portable equivalent, in ticks. */
+static unsigned long long read_counter(void)
+{
+#if defined(_M_IX86) || defined(_M_AMD64)
+    return __rdtsc();
+#else
+    LARGE_INTEGER li;
+    QueryPerformanceCounter(&li);
+    return (unsigned long long)li.QuadPart;
+#endif
+}
+
 void test_rand_s_performance(void)
 {
     unsigned long long start, end;
     unsigned int val;
     int i;
 
-    start = __rdtsc();
+    start = read_counter();
     for (i = 0; i < 10000; i++)
     {
         p_rand_s(&val);
     }
-    end = __rdtsc();
+    end = read_counter();
+#if defined(_M_IX86) || defined(_M_AMD64)
     printf("rand_s took %I64u cycles\n", end - start);
+#else
+    printf("rand_s took %I64u performance-counter ticks\n", end - start);
+#endif
 }
 
 START_TEST(rand_s)

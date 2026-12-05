@@ -1,0 +1,1 @@
+# crtgrade skips nothing: an arch-to-arch comparison wants every subtest on both sides.

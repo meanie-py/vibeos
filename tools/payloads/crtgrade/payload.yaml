@@ -1,0 +1,26 @@
+# crtgrade -- the msvcrt and ucrtbase apitests under the apitest sweep runner, on any arch.
+#
+# The CRT is all Rust now, and smoke only proves the boot path reached explorer. These two
+# suites grade the exports themselves: math, string, locale, data exports, setjmp, rand_s.
+# They are the first CRT grade on arm64, where neither suite built until the float exports
+# (_isnanf/_nextafterf/_scalbf) went non-x86 wide. Compare an arch against another, or a
+# tree against its parent, by the [APITEST:...] lines (tools/payloads/fontgrade/summarize.py
+# reads them).
+name: crtgrade
+description: msvcrt + ucrtbase apitests, piped-stdout sweep autostart
+
+build_hint: 'bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --apitests'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/crtgrade/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/crtgrade/skip.txt
+    dest: bin/apitest-skip.txt
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
