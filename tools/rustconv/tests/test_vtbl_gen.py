@@ -462,3 +462,29 @@ def test_a_dll_private_vtbl_struct_in_the_tu_itself_resolves(tmp_path):
         ("AddRef", "v_addref"),
         ("Begin", "v_begin"),
     ]
+
+
+def test_a_tu_macro_alias_for_a_vtbl_type_resolves_per_pointer_width(tmp_path):
+    # jscript.c: `#define IActiveScriptParseVtbl IActiveScriptParse64Vtbl` under _WIN64,
+    # the 32 one otherwise (activscp.idl's IActiveScriptParse is a cpp_quote alias). No header
+    # declares the alias name, so the resolver refused the whole TU before payment.
+    from rustconv.vtbl_gen import render_vtbl_tables, vtbl_aliases
+
+    rs = tmp_path / "types.rs"
+    rs.write_text(
+        'pub struct P32Vtbl {\n    pub Parse: Option<unsafe extern "system" fn(x: u32)>,\n}\n'
+        'pub struct P64Vtbl {\n    pub Parse: Option<unsafe extern "system" fn(x: u64)>,\n}\n'
+    )
+    c = tmp_path / "jscript.c"
+    c.write_text(
+        "#ifdef _WIN64\n#define PVtbl P64Vtbl\n#else\n#define PVtbl P32Vtbl\n#endif\n"
+        "static HRESULT WINAPI parse(void *x) { return 0; }\n"
+        "static const PVtbl ParseVtbl = {\n    parse,\n};\n"
+    )
+    aliases = vtbl_aliases(c.read_text())
+    assert aliases["PVtbl"].target("amd64") == "P64Vtbl"
+    assert aliases["PVtbl"].target("i386") == "P32Vtbl"
+    out = render_vtbl_tables(c, arch="arm64", rust_sources=[rs], c_headers=[])
+    assert '#[cfg(target_pointer_width = "64")]\npub type PVtbl = P64Vtbl;' in out
+    assert '#[cfg(target_pointer_width = "32")]\npub type PVtbl = P32Vtbl;' in out
+    assert "pub static ParseVtbl: PVtbl = PVtbl {\n    Parse: Some(parse)," in out
