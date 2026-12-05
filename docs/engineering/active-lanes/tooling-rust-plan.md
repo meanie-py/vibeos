@@ -399,6 +399,13 @@ reserved `vibeos-cli: exit=N` last line.
     environment (the key includes PYTHONPATH). Verdict-neutral.
   Routing it is the wrapper's case line plus `cli_front.rs` NATIVE, on the integrator's
   word.
+- `check` (in progress, next by usage after smoke). Step 1 (2026-12-04): every source rule
+  was already native, so the 1,750-line Python spec table in `lints.py` only fixed stage
+  ORDER and carried comments. `rules::registry()` now holds both (the 812 comment lines
+  moved onto the registrations, the order verified equal), and `source_lint_specs` reads
+  `--list-rules`: one list for both doors. Step 2 is the native door itself: the planner
+  (`check_plan`) and verdicts are native already; still Python are the concurrent runner,
+  `refresh_stale_configures`, the binary/drift guards and `write_baselines`.
 - Next: `build`, which claims its budget inside the command (deferred admission).
 - After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
