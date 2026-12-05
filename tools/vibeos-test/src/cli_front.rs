@@ -1828,6 +1828,7 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
         "difftest" => crate::cli_difftest::difftest(repo, &env, args),
         "install-smoke" => install_smoke(repo, &env, args),
+        "stress" => crate::cli_stress::stress(repo, &env, args),
         "pi4" => pi(repo, &env, args, "pi4"),
         "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
