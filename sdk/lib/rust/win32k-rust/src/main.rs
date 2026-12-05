@@ -26,7 +26,9 @@ extern "C" {
     fn co_MsqInsertMouseMessage(msg: *mut MSG, flags: u32, extra: usize, hook: u32);
 }
 extern "C" {
-    static Win32kSSDT: [usize; 0];
+    // napi.h's W32K_SERVICE_TABLE: the service table (offset 0, what C calls Win32kSSDT),
+    // then the per-service failed-conversion bytes the kernel reads at Base + Limit.
+    static Win32kServiceTable: [usize; 0];
     static Win32kSSPT: [u8; 0];
     static Win32kNumberOfSysCalls: ULONG;
 }
@@ -900,7 +902,7 @@ pub unsafe extern "system" fn DriverEntry(
     let mut GlobalUserHeapBase: PVOID = core::ptr::null_mut();
 
     let Result = KeAddSystemServiceTable(
-        Win32kSSDT.as_ptr() as *mut _,
+        Win32kServiceTable.as_ptr() as *mut _,
         core::ptr::null_mut(),
         Win32kNumberOfSysCalls,
         Win32kSSPT.as_ptr() as *mut _,
