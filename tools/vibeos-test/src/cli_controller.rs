@@ -65,8 +65,13 @@ pub(crate) fn python(repo: &Path, env: &Environment) -> String {
 }
 
 /// `request_options`: the parsed arguments, environment, layered CLI config, Python and
-/// arch configs, plus the run dir.
-pub fn request_options(repo: &Path, args: &Value, env: &Environment, run: &Run) -> Result<Value> {
+/// arch configs, plus the run dir when there is a run.
+pub fn request_options(
+    repo: &Path,
+    args: &Value,
+    env: &Environment,
+    run: Option<&Run>,
+) -> Result<Value> {
     let values: serde_json::Map<String, Value> = args
         .as_object()
         .into_iter()
@@ -81,10 +86,12 @@ pub fn request_options(repo: &Path, args: &Value, env: &Environment, run: &Run) 
     for arch in ARCHES {
         cfgs.insert(arch.into(), arch_build(arch)?);
     }
-    Ok(
-        json!({"args": values, "env": env, "cli": cli, "python": python(repo, env),
-              "cfgs": cfgs, "run_dir": run.dir}),
-    )
+    let mut options = json!({"args": values, "env": env, "cli": cli, "python": python(repo, env),
+                             "cfgs": cfgs});
+    if let Some(run) = run {
+        options["run_dir"] = json!(run.dir);
+    }
+    Ok(options)
 }
 
 pub(crate) struct Bindings<'a> {
@@ -284,6 +291,20 @@ pub fn failure_reasons(rounds: &Value) -> (String, Vec<String>) {
     (classification, reasons)
 }
 
+/// One request through the Router the server answers Python with, over this process's own
+/// VM manager, with `bindings` answering its callbacks (`native_run_call` when it has no run).
+pub(crate) fn routed(repo: &Path, request: &Value, bindings: &mut Bindings<'_>) -> Result<Value> {
+    let mut vms = crate::vm::VmManager::default();
+    let mut router = crate::router::Router {
+        root: repo,
+        vms: &mut vms,
+        owner: std::process::id(),
+        callbacks: bindings,
+    };
+    let op = request["op"].as_str().ok_or("routed request requires op")?;
+    crate::callback::Host::call(&mut router, op, request["kwargs"].clone())
+}
+
 /// `run_controller`: own a Run, hand the controller its request and these callbacks, and
 /// finalize the run here when the controller did not, naming WHY a nonzero exit failed.
 pub fn run_controller(
@@ -296,7 +317,7 @@ pub fn run_controller(
     extra: Value,
 ) -> Result<u8> {
     let run = Run::new(command, arch)?;
-    let mut options = request_options(repo, args, env, &run)?;
+    let mut options = request_options(repo, args, env, Some(&run))?;
     for (k, v) in extra.as_object().into_iter().flatten() {
         options[k] = v.clone();
     }
@@ -320,6 +341,8 @@ pub fn run_controller(
             };
             crate::smoke_run::dispatch(repo, &request, &mut router)?
         }
+        // The Pi benches' doctor and boot, through the Router as the server routes `bench_`.
+        "bench" => routed(repo, &request, &mut bindings)?,
         other => return Err(Error::new(format!("no native controller family `{other}`"))),
     };
     let code = match &result {
