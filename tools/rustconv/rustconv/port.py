@@ -511,6 +511,17 @@ def _switch_facts_all_arches(
     return sorted(names)
 
 
+def _switch_enums(dp: pd.DerivedProfile) -> list[str]:
+    """Case-label enum members the island (or -sys crate) carries only PREFIXED."""
+    return sorted(
+        m.group(1)
+        for f in dp.findings
+        if f.code == "SWITCH_CONST_ENUM_PREFIXED"
+        for m in [re.search(r"`(\w+)`", f.detail)]
+        if m
+    )
+
+
 def _seed_switch_facts(state: dict, prelude: Path) -> None:
     names = state.get("switch_facts", [])
     if not names or not prelude.is_file():
@@ -695,13 +706,7 @@ def stage_derive(
         tus=[str(p.relative_to(REPO)) for p in kept],
         usermode=dp.module.is_usermode,
         switch_facts=_switch_facts_all_arches(dp, module_dir, target, stem),
-        switch_enums=sorted(
-            m.group(1)
-            for f in dp.findings
-            if f.code == "SWITCH_CONST_ENUM_PREFIXED"
-            for m in [re.search(r"`(\w+)`", f.detail)]
-            if m
-        ),
+        switch_enums=_switch_enums(dp),
         real_unions=prior["real_unions"],
         **({"functions": prior["functions"]} if "functions" in prior else {}),
         **({"island_block": prior["island_block"]} if "island_block" in prior else {}),
@@ -1086,7 +1091,21 @@ def stage_scaffold(module_dir: Path, target: str | None) -> None:
     state = load_state(dp.module.crate_stem)
     kept: list[Path] = []
     tus = [REPO / t for t in state.get("tus", [])] or None
+    usermode = bool(state.get("usermode", dp.module.is_usermode))
+    sys_before = pd.resolve_sys_crate(REPO, state["crate"].removesuffix("-rust"), usermode)
     written = pd.scaffold_crate(dp, _crate_dir(state), force=False, kept=kept, tus=tus)
+    # derive measures case-label constants against the crate's DECLARED -sys. Over a
+    # `--replace-crate` predecessor that is the OLD crate's: jscript-rust depended on com-sys
+    # (VARENUM_VT_* lives there), so derive filed every VT_* under switch_enums and seeded no
+    # facts -- then scaffold wrote an ntdll-sys crate and translate's audit refused dispex.c
+    # and jscript.c on 34 SWITCH_CONST_IN_BASE_HEADER errors. Re-measure on the new substrate.
+    sys_after = pd.resolve_sys_crate(REPO, state["crate"].removesuffix("-rust"), usermode)
+    if sys_after != sys_before:
+        print(f"scaffold: -sys crate {sys_before} -> {sys_after}; re-deriving switch facts")
+        module_dir = REPO / state["module_dir"]
+        fresh = derive(module_dir, target, stem=state["stem"])
+        state["switch_facts"] = _switch_facts_all_arches(fresh, module_dir, target, state["stem"])
+        state["switch_enums"] = _switch_enums(fresh)
     member = add_workspace_member(state["crate"])
     _seed_switch_facts(state, _crate_dir(state) / "src" / "prelude.rs")
     _record(state, "scaffold", started, written=len(written), kept=len(kept), member_added=member)
