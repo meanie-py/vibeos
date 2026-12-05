@@ -373,3 +373,10 @@ def test_a_bare_literal_beyond_int_is_cs_unsigned_int():
     out = low("((0xFFFF0000|((__rcv_p0__)<<8))|(__rcv_p1__))")
     assert "0xFFFF0000u32" in out
     assert "0xFFu32" not in low("(0xFF)")
+
+
+def test_floating_casts_lower_to_rust_floats():
+    # gdiplus `#define isnan(x) _isnan(x)`: the argument conversion came out `as double`.
+    assert "as f64" in low("((double)(__rcv_p0__))")
+    assert "as f32" in low("((float)(__rcv_p0__))")
+    assert "double" not in low("((double)(__rcv_p0__))")

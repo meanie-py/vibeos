@@ -1,0 +1,29 @@
+# Wine's windowscodecs (WIC) conformance suite, run by the apitest sweep runner.
+#
+# windowscodecs's 34 C TUs are Rust (windowscodecs-rust, 2026-12-05); smoke reaches none of its
+# codecs (bmp/gif/ico/jpeg/png/tiff/dds/wmp), converters, palettes or metadata handlers.
+# Wine's own suite (bitmap .. wmpformat) is the oracle. Before/after: payload
+# `windowscodecswinetestc` runs the same list against the pre-flip C, REGISTERED first
+# because the suite reaches the codecs through CoCreateInstance. Diff the [APITEST:...] lines.
+name: windowscodecswinetest
+description: Wine windowscodecs conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests windowscodecs && bash tools/payloads/windowscodecswinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/windowscodecswinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/windowscodecswinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/windowscodecswinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/windowscodecs/windowscodecs_winetest.exe
+    dest: bin/windowscodecs_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

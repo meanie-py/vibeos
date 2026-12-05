@@ -45,12 +45,39 @@ if(NOT (NOT CMAKE_CROSSCOMPILING))
     #       macho_module.c
     # The C still compiled, in an OBJECT library whose compile the cargo link replays.
     # How cmake compiled the target's sources, now on the OBJECT libraries.
-    add_library(dbghelp_shims OBJECT coff.c cpu_arm.c cpu_arm64.c cpu_i386.c cpu_x86_64.c dbghelp.c dwarf.c image.c inflate.c minidump.c module.c msc.c path.c pe_module.c rosstubs.c rsym.c source.c stabs.c stack.c storage.c symbol.c type.c)
+    add_library(dbghelp_shims OBJECT
+        # coff.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/coff.rs)
+        # cpu_arm.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_arm.rs)
+        # cpu_arm64.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_arm64.rs)
+        # cpu_i386.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_i386.rs)
+        # cpu_x86_64.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/cpu_x86_64.rs)
+        # dbghelp.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/dbghelp.rs)
+        # dwarf.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/dwarf.rs)
+        # image.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/image.rs)
+        # inflate.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/inflate.rs)
+        # minidump.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/minidump.rs)
+        # module.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/module.rs)
+        # msc.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/msc.rs)
+        # path.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/path.rs)
+        # pe_module.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/pe_module.rs)
+        # rosstubs.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/rosstubs.rs)
+        # rsym.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/rsym.rs)
+        # source.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/source.rs)
+        # stabs.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/stabs.rs)
+        # stack.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/stack.rs)
+        # storage.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/storage.rs)
+        # symbol.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/symbol.rs)
+        # type.c  # replaced by Rust (sdk/lib/rust/dbghelp-rust/src/dbghelp/type.rs)
+        rust_cohab_stub.c
+        )
     target_link_libraries(dbghelp_shims PRIVATE wine oldnames libpsapi libmsvcrt libkernel32 libntdll)
     set_wine_module_fixme(dbghelp_shims) # CORE-5743: No ARRAY_SIZE macro
     add_cargo_module(dbghelp dbghelp-cargo dbghelp.dll
         KIND win32dll
+        BODY_CRATE dbghelp-rust
         DESTINATION reactos/system32
         DELAY_IMPORTS
         EXTRA_DEPENDS dbghelp_shims psdk)
 endif()
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

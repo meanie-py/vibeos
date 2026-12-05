@@ -398,7 +398,9 @@ struct module
     unsigned                    sorttab_size;
     struct symt_ht**            addr_sorttab;
     struct hash_table           ht_symbols;
-#ifdef __x86_64__
+/* VIBEOS: _WIN64, not __x86_64__: symbol indices must not truncate 64-bit pointers on arm64
+ * (symt_index2ptr already meant __arm64__, which clang never defines for aarch64-mingw). */
+#ifdef _WIN64
     struct hash_table           ht_symaddr;
 #endif
 

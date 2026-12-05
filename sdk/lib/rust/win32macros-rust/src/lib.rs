@@ -616,7 +616,8 @@ macro_rules! FIELD_OFFSET {
     // `FIELD_OFFSET(DEVICE_RELATIONS, Objects[Count])` -- the size of a variable-length
     // struct holding `Count` elements. `offset_of!` refuses an index, so add the element
     // stride by hand: offsetof(field) + index * sizeof(element), as clang folds it.
-    ($t:ty, $($f:ident).+ [ $idx:expr ]) => {{
+    // `$(,)?`: rustfmt splits a long call and leaves a trailing comma (dbghelp cpu_i386).
+    ($t:ty, $($f:ident).+ [ $idx:expr ] $(,)?) => {{
         const fn __elem<T, const N: usize>(_: *const [T; N]) -> usize {
             core::mem::size_of::<T>()
         }

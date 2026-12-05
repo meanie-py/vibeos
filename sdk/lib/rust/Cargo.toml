@@ -1424,6 +1424,9 @@ members = [
     "usp10-rust",
     "comdlg32-rust",
     "riched20-rust",
+    "dbghelp-rust",
+    "windowscodecs-rust",
+    "gdiplus-rust",
 ]
 resolver = "2"
 
