@@ -641,7 +641,11 @@ def stage_derive(
                 f"derive: {stem}: --replace-crate refused: {module_dir}/CMakeLists.txt never "
                 f"names {dp.crate_name}, so that crate is not this module's predecessor"
             )
-    elif crate_dir.is_dir() and load_state(stem).get("crate") != dp.crate_name:
+    elif (
+        crate_dir.is_dir()
+        and load_state(stem).get("crate") != dp.crate_name
+        and not _translate_started_crate(crate_dir, dp.crate_name, dp.module.compiled_tus)
+    ):
         raise SystemExit(
             f"derive: {stem}: crate {dp.crate_name} already exists and is not this module's "
             f"({crate_dir.relative_to(REPO)}); give it its own name with `port derive --stem`"
@@ -783,6 +787,23 @@ def _target_args(state: dict) -> list[str]:
 
 def _crate_dir(state: dict) -> Path:
     return REPO / "sdk" / "lib" / "rust" / state["crate"]
+
+
+def _translate_started_crate(crate_dir: Path, crate_name: str, tus) -> bool:
+    """True when *crate_dir* is only what `translate` assembles for THIS module before any
+    scaffold: no Cargo.toml, and every file is ``src/<stem>/<tu>.rs`` for one of the module's
+    own compiled TUs. winhttp, winmm and uxtheme were bought translate-first and derive then
+    called their crates "not this module's". Anything else (a real crate, or a file that is
+    not one of our TUs) is still someone else's.
+    """
+    if (crate_dir / "Cargo.toml").exists():
+        return False
+    stem_dir = crate_dir / "src" / crate_name.removesuffix("-rust")
+    ours = {Path(t).stem for t in tus}
+    files = [f for f in crate_dir.rglob("*") if f.is_file()]
+    return bool(files) and all(
+        f.parent == stem_dir and f.suffix == ".rs" and f.stem in ours for f in files
+    )
 
 
 def _write_gen_arm(arm: str, stem: str) -> bool:

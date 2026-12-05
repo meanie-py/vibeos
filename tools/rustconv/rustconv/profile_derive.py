@@ -2008,7 +2008,13 @@ def _foreign_build_flags(
 
         if grep(_DEFINE_DIRECTIVE_RE.format(macro)):
             continue
-        if grep(_FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"):
+        # An autoconf feature macro has exactly one source, wine's config.h, which this tree
+        # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
+        # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
+        # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
+        if macro.startswith("HAVE_") or grep(
+            _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"
+        ):
             out.add(macro)
     return frozenset(out)
 

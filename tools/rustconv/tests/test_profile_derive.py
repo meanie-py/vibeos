@@ -2302,3 +2302,23 @@ def test_translate_sys_crate_outranks_the_on_disk_guess():
     assert dp.module.sys_crate == "ntdll-sys"
     hits = [f.detail for f in dp.findings if f.code == "SWITCH_CONST_IN_BASE_HEADER"]
     assert any("`VT_" in d and "(ntdll-sys)" in d for d in hits), hits
+
+
+def test_autoconf_have_macro_config_h_never_mentions_is_off(tmp_path):
+    """winhttp's session.c guards <CoreServices/CoreServices.h> with
+    HAVE_CORESERVICES_CORESERVICES_H, which config.h neither defines nor #undefs; the island
+    wrapper asked for the macOS header."""
+    import subprocess
+
+    from rustconv.profile_derive import _foreign_build_flags
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    tu = tmp_path / "a.c"
+    tu.write_text(
+        "#ifdef HAVE_FROB_H\n#include <frob.h>\n#endif\n#ifdef KEEP_ME\n#include <x.h>\n#endif\n"
+        "#include <windef.h>\nint f(void);\n"
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "add", "a.c"], check=True)
+    out = _foreign_build_flags([tu], tmp_path, set())
+    assert "HAVE_FROB_H" in out
+    assert "KEEP_ME" not in out
