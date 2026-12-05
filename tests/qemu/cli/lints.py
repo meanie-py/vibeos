@@ -1255,6 +1255,10 @@ def source_lint_specs(repo: Path) -> list[tuple]:
     # rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
     # whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
     specs.append(("scan_guid_alias_vs_c", ["MISSING"], "stdout"))
+    # HRESULT_FROM_WIN32 must evaluate its argument once (native Rust rule,
+    # tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
+    # __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
+    specs.append(("scan_hresult_multi_eval", ["MISSING"], "stdout"))
     # A ==/!= against a different named constant than the C twin's (native Rust rule,
     # tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
     # compared the store type with E_INVALIDARG for StoreTypeCollection.

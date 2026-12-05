@@ -10366,8 +10366,13 @@ times (Wine's is an inline function), so `HRESULT_FROM_WIN32(RegDeleteKeyW(..))`
 key, then calls again for the `: (HRESULT)(x)` arm and returns the raw `2`. Our Rust macro binds
 `x` once. **Before calling an unexplained "Rust better than the C" a fix, grep the C for a
 side-effecting argument to a function-like macro on that path** -- an improvement you cannot
-name is as likely a divergence. `grep -n 'HRESULT_FROM_WIN32([A-Za-z_]*(' ` finds this one;
-`GetLastError()` arguments are harmless (idempotent).
+name is as likely a divergence. Fixed at the root on 2026-12-05: winerror.h's
+`HRESULT_FROM_WIN32` evaluates once under `__REACTOS__` too (the constant-context
+`__HRESULT_FROM_WIN32` macro stays for case labels and the error `#define`s), and
+`scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C, and a Rust
+`macro_rules! HRESULT_FROM_WIN32` lowering that repeats its argument (fltmc and w32time each
+had one). Other function-like SDK macros still multi-evaluate the way C does; the general
+check is still to grep the C path for a side-effecting argument before crediting the Rust.
 
 **Second instance, worse: the C said `FIXME` and the port kept it as the contract.** Upstream's
 portable `math/arm64/{log10,pow}.c` are placeholders — `log10` divides by ten in a loop and adds

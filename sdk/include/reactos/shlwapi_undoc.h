@@ -542,7 +542,7 @@ SHWindowsPolicyGetValue(
     _Out_opt_ PVOID pvValue,
     _Out_opt_ PDWORD pcbValue);
 
-#define E_DATATYPE_MISMATCH HRESULT_FROM_WIN32(ERROR_DATATYPE_MISMATCH)
+#define E_DATATYPE_MISMATCH __HRESULT_FROM_WIN32(ERROR_DATATYPE_MISMATCH)
 
 static inline BOOL
 PathIsAbsolute(_In_ PCWSTR pszPath)

@@ -84,6 +84,7 @@ pub mod raising_probes;
 pub mod store_on_failure;
 
 pub mod arg_side_effects;
+pub mod hresult_multi_eval;
 pub mod assert_polarity;
 pub mod case_bitor_pattern;
 pub mod octal_literals;
@@ -259,6 +260,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(octal_literals::OctalLiterals),
         Box::new(case_bitor_pattern::CaseBitorPattern),
         Box::new(arg_side_effects::ArgSideEffects),
+        Box::new(hresult_multi_eval::HresultMultiEval),
         Box::new(assert_polarity::AssertPolarity),
         Box::new(raw_user_access::RawUserAccess),
         Box::new(safe_probe_deref::SafeProbeDeref),
