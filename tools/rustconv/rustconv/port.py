@@ -1049,33 +1049,35 @@ def drop_impossible_copy(island: str) -> str:
             island = island[: m.start("attrs")] + attrs + island[m.end("attrs") :]
 
 
-def _integrate_pre_prelude_modules(state: dict) -> list[Path]:
-    """Land modules translated BEFORE the crate had a prelude onto it.
-
-    The assembler integrates each file at translate time (substrate glob -> `use
-    crate::prelude::*;`, prelude-provided extern decls dropped), but only into a crate that
-    already has a src/prelude.rs. A translate-first crate (winhttp, uxtheme: bought before
-    `port derive` could run) therefore kept `use ntdll_sys::nt::*;` in every module, and the
-    island was invisible: uxtheme resolved to ~5000 errors, and `resolve` could only say
-    "the module does not see it". Integrated at the start of `resolve`, which runs after
-    scaffold and island, so the prelude and the island both exist by then.
-    """
-    out: list[Path] = []
-    from .crate_integrate import integrate_path
-
-    crate = _crate_dir(state)
+def _unintegrated_modules(state: dict) -> list[Path]:
+    """Translated modules still lacking `use crate::prelude::*;`: `port integrate` never ran
+    on them (a translate-first crate, bought before the prelude existed, or a skipped stage)."""
+    out = []
     for tu in state.get("tus", []):
         path = _tu_output(state, tu)
-        if not path.is_file() or "use crate::prelude::*" in path.read_text(errors="replace"):
-            continue
-        report = integrate_path(path, crate)
-        out.append(path)
-        print(
-            f"resolve: integrated {path.name} onto the prelude "
-            f"({len(report.dropped_provided)} extern decl(s) the prelude provides dropped, "
-            f"{len(report.kept_unprovided)} kept)"
-        )
+        if path.is_file() and "use crate::prelude::*" not in path.read_text(errors="replace"):
+            out.append(path)
     return out
+
+
+def _ensure_integrated(stem: str) -> None:
+    """Run the FULL `port integrate` when resolve finds modules it never touched.
+
+    uxtheme and winhttp were bought before their crate had a prelude, so translate's own
+    integrate step was a no-op and `port integrate` was skipped by hand: every module kept
+    `use ntdll_sys::nt::*;`, never saw the island (uxtheme: 4978 errors), and resolve could
+    only print "the module does not see it" per name. A bare import swap is not enough --
+    integrate also applies the hand bank, pointer-depth and sizeof restoration -- so the
+    whole stage runs, loudly, instead of resolving on top of unintegrated modules."""
+    missing = _unintegrated_modules(load_state(stem))
+    if not missing:
+        return
+    names = ", ".join(p.name for p in missing)
+    print(
+        f"resolve: {len(missing)} module(s) never integrated ({names}): "
+        f"running `port integrate {stem}` first"
+    )
+    stage_integrate(stem)
 
 
 def stage_scaffold(module_dir: Path, target: str | None) -> None:
@@ -6630,7 +6632,7 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     by a reviewer: OK/Apply on its settings page never saved.
     """
     workspace = REPO / "sdk" / "lib" / "rust"
-    _integrate_pre_prelude_modules(load_state(stem))
+    _ensure_integrated(stem)
     seen: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
     # long switch needs several; the loop stops as soon as a round uncovers nothing new.
