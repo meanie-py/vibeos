@@ -466,7 +466,7 @@ impl Door<'_> {
                 let order = crate::cli_check::registry_order(&runner)?;
                 let specs = crate::cli_check::source_specs(&repo, &order, &python);
                 let run = self.bindings.run()?;
-                crate::cli_check::source_lints(run, &repo, &env, &specs, false, None, None, &python)?;
+                crate::cli_check::source_lints(run, &repo, &env, &specs, false, None, None, &python, false)?;
                 Ok(Value::Null)
             }
             "stamp" => {
