@@ -303,14 +303,17 @@ class TestArityIsFatal:
     """A mis-zipped vtbl dispatches calls to the WRONG method — silent, and far
     worse than a build break. Never pad, never truncate: raise."""
 
-    def test_too_few_initializers_raises(self, tmp_path: Path):
+    def test_too_few_initializers_are_cs_zero_fill(self, tmp_path: Path, capsys):
+        """A short positional table is C's own rule, not a mis-zip: the compiler fills the
+        leading slots in order and zeroes the rest (d3drm's frame2 table: 76 of 84). The
+        Rust does the same, and says so."""
         c = tmp_path / "short.c"
         c.write_text(C_ARITY_SHORT)
-        with pytest.raises(VtblArityError) as e:
-            find_vtbl_tables(c)
-        msg = str(e.value)
-        assert "Foo_Vtbl" in msg and "IUnknownVtbl" in msg
-        assert "2 initializer(s)" in msg and "3 field(s)" in msg
+        (table,) = find_vtbl_tables(c)
+        by_field = {s.field: s for s in table.slots}
+        assert [s.field for s in table.slots] == ["QueryInterface", "AddRef", "Release"]
+        assert not by_field["AddRef"].is_null and by_field["Release"].is_null
+        assert "emitted NULL: Release" in capsys.readouterr().err
 
     def test_too_many_initializers_raises(self, tmp_path: Path):
         c = tmp_path / "long.c"

@@ -50,6 +50,7 @@ Public API:
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -521,8 +522,12 @@ def find_vtbl_tables(
             inits = _initializer_values(val_node, src)
             line = node.start_point[0] + 1
 
-            # ARITY: a mis-zipped vtbl dispatches to the WRONG method. Fatal.
-            if len(inits) != len(fields):
+            # ARITY: a mis-zipped vtbl dispatches to the WRONG method. Fatal when the C has MORE
+            # initializers than slots (ill-formed). FEWER is C's own rule, not a guess: the
+            # members no initializer reaches are zero -- a NULL method. d3drm's frame2 table
+            # fills 76 of IDirect3DRMFrame2's 84 slots and leaves SetBox..Save NULL; refusing it
+            # cost frame.c its whole translation. Those slots are emitted NULL below.
+            if len(inits) > len(fields):
                 raise VtblArityError(
                     f"{c_path.name}:{line}: vtbl table '{table_name}' of type "
                     f"'{type_name}' has {len(inits)} initializer(s) but the struct "
@@ -554,6 +559,24 @@ def find_vtbl_tables(
                         is_option=f.is_option,
                     )
                 )
+            covered = {s.field for s in slots}
+            zero = [f.name for f in fields if f.name not in covered]
+            if zero:
+                print(
+                    f"vtbl: {c_path.name}:{line}: '{table_name}' initializes {len(slots)} of "
+                    f"{len(fields)} slots; C zero-fills the rest, emitted NULL: {', '.join(zero)}",
+                    file=sys.stderr,
+                )
+            for f in fields:
+                if f.name in covered:
+                    continue
+                if not f.is_option:
+                    raise VtblArityError(
+                        f"{c_path.name}:{line}: vtbl table '{table_name}' leaves field "
+                        f"'{f.name}' to C's zero-fill, but its Rust type is not an Option, so "
+                        "a NULL cannot be written for it."
+                    )
+                slots.append(VtblSlot(field=f.name, value="NULL", is_null=True, is_option=True))
             tables.append(
                 VtblTable(
                     name=table_name,
