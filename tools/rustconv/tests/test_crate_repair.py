@@ -4552,3 +4552,30 @@ def test_an_unsigned_hex_literal_into_a_signed_slot_converts_its_bits():
     dec = b"    (*p).Status = 4294967295;\n"
     d["spans"][0]["byte_end"] = lo + 10
     assert _unsigned_hex_literal_rule(d, lambda f: dec, _Ctx(target="i386", width=32))[2] is False
+
+
+def test_a_type_taking_macro_called_as_a_generic_fn_becomes_a_macro_call():
+    """ucx01000: `WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE::<S>(addr_of_mut!(P))`."""
+    from rustconv.crate_repair import _Ctx, _turbofish_macro_rule
+
+    src = b"    M_INIT::<Streams>(core::ptr::addr_of_mut!(P));\n"
+    lo, hi = src.index(b"M_INIT"), src.index(b"(")
+    d = {
+        "code": {"code": "E0423"},
+        "message": "expected function, tuple struct or tuple variant, found macro `M_INIT`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": hi,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    (e,), _, ok = _turbofish_macro_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    assert ok and e.replacement == "M_INIT!(core::ptr::addr_of_mut!(P), Streams)"
+    bare = b"    M_INIT(x);\n"
+    d["spans"][0]["byte_end"] = lo + 6
+    assert _turbofish_macro_rule(d, lambda f: bare, _Ctx(target="i386", width=32))[2] is False

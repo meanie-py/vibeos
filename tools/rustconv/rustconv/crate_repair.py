@@ -102,6 +102,7 @@ RULE_ZERO_FILL_LEN = "zero_fill_array_len"
 RULE_ASSOC_FN_CALL = "assoc_fn_method_call"
 RULE_FN_DEF_ABI = "fn_definition_abi"
 RULE_UNQUALIFIED_ASSOC = "unqualified_assoc_call"
+RULE_TURBOFISH_MACRO = "turbofish_macro_call"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
 #: ``RULE_NUMERIC_CAST`` fire on the same E0308 int->int shape, and the alias is the better
@@ -3267,6 +3268,43 @@ def _system_abi_callback_rule(
 
 
 _OVERFLOW_LIT_RE = re.compile(r"literal out of range for `(?P<ty>i8|i16|i32|i64)`")
+
+
+def _turbofish_macro_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0423 `found macro M` on `M::<T>(a)`: a macro taking a TYPE argument written as a
+    generic call (ucx01000's `WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE::<UcxStaticStreams>(&P)`
+    for C's `(&P, UcxStaticStreams)`). The type goes last, as the C macro spells it."""
+    if (diagnostic.get("code") or {}).get("code") != "E0423":
+        return [], [], False
+    m = re.search(r"found macro `(\w+)`", str(diagnostic.get("message") or ""))
+    got = _primary_bytes(diagnostic, load) if m else None
+    if m is None or got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    head = re.fullmatch(
+        rf"{re.escape(m.group(1))}::<(.+)>", data[start:end].decode("utf-8", "replace"), re.S
+    )
+    if head is None or data[end : end + 1] != b"(":
+        return [], [], False
+    close = _paren_end(masked, end)
+    if close < 0:
+        return [], [], False
+    args = data[end + 1 : close].decode("utf-8", "replace").strip()
+    if not args:
+        return [], [], False
+    repl = f"{m.group(1)}!({args}, {head.group(1).strip()})"
+    note = "a type-taking macro called as a generic fn; C passes the type as the last argument"
+    return (
+        [
+            _simple_edit(
+                RULE_TURBOFISH_MACRO, file_name, data, start, close + 1, repl, note, span, ctx
+            )
+        ],
+        [],
+        True,
+    )
 
 
 def _unsigned_hex_literal_rule(
@@ -7340,6 +7378,7 @@ _RULE_TABLE: dict[
         _static_address_cast_rule,
         _system_abi_callback_rule,
         _unsigned_hex_literal_rule,
+        _turbofish_macro_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,
