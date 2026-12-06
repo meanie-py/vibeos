@@ -1992,7 +1992,34 @@ def guid_libraries(cmakelists: Path) -> list[str]:
             r"target_link_libraries\(\s*\w+([^)]*)\)", cmakelists.read_text(errors="replace")
         )
     ).split()
-    return [lib for lib in dict.fromkeys(linked) if (REPO / "sdk" / "lib" / lib).is_dir()]
+    # A library ported to Rust has no sdk/lib/<name> left, only sdk/lib/rust/<name>-rust:
+    # dx10guid did, and the filter then never saw its GUIDs -- d3d11's prelude defined
+    # IID_ID3D11Device/IID_IDXGIDevice/IID_IDXGIFactory a second time and link-guard refused
+    # the DLL on amd64 and arm64 (2026-12-06).
+    return [
+        lib
+        for lib in dict.fromkeys(linked)
+        if (REPO / "sdk" / "lib" / lib).is_dir() or _rust_guid_crate(lib) is not None
+    ]
+
+
+def _rust_guid_crate(lib: str) -> Path | None:
+    crate = REPO / "sdk" / "lib" / "rust" / f"{lib}-rust"
+    return crate if (crate / "src").is_dir() else None
+
+
+_RUST_EXPORTED_STATIC = re.compile(
+    r"#\[(?:unsafe\()?no_mangle\)?\]\s*(?:#\[[^\]]*\]\s*)*pub\s+static\s+(?:mut\s+)?(\w+)\s*:"
+)
+
+
+def rust_crate_exported_statics(crate: Path) -> set[str]:
+    """Every `#[no_mangle]` static a Rust library crate defines -- read from SOURCE, so it
+    needs no build and cannot be stale against the crate."""
+    out: set[str] = set()
+    for f in sorted((crate / "src").rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+        out |= set(_RUST_EXPORTED_STATIC.findall(f.read_text(errors="replace")))
+    return out
 
 
 def guid_library_symbols(libs: list[str]) -> set[str]:
@@ -2015,6 +2042,9 @@ def guid_library_symbols(libs: list[str]) -> set[str]:
         raise PortError("INITGUID storage: no llvm-mingw nm under .build-tools")
     out: set[str] = set()
     for lib in libs:
+        crate = _rust_guid_crate(lib)
+        if crate is not None:
+            out |= rust_crate_exported_statics(crate)
         archive = build / "sdk" / "lib" / lib / f"lib{lib}.a"
         if not archive.is_file():
             continue  # not a static library of ours (a CMake target with another output)
@@ -3371,7 +3401,16 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
-        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
+        # The cell's reactos-link clib recipes are read from each build dir's
+        # compile_commands.json, which only moves when cmake reconfigures -- so they cannot
+        # be regenerated HERE. Until they are, the shims archive still compiles every flipped
+        # .c and a smoke boots a DLL that carries both the C and the Rust (d3d10/d3d11,
+        # 2026-12-06: clib_recipes_fresh, 6 new). Build, regenerate, rebuild.
+        print(
+            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
+            "--clib-recipes, then build each arch AGAIN (the first build still compiled the "
+            "flipped C into the shims), then ./vibeos-cli gate"
+        )
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):

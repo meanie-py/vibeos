@@ -1769,6 +1769,26 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
 
 
+def test_a_guid_library_ported_to_rust_is_still_a_guid_library(tmp_path, monkeypatch):
+    # dx10guid exists only as sdk/lib/rust/dx10guid-rust: without this, d3d11's INITGUID block
+    # defined 72 GUIDs dx10guid also exports and link-guard refused d3d11.dll (2026-12-06).
+    crate = tmp_path / "sdk" / "lib" / "rust" / "dx10guid-rust" / "src"
+    crate.mkdir(parents=True)
+    (crate / "defs.rs").write_text(
+        "    #[no_mangle]\n    pub static IID_IDXGIDevice: crate::Guid = crate::Guid { data1: 1 };\n"
+        "    pub static NOT_EXPORTED: u32 = 0;\n"
+    )
+    (tmp_path / ".build-tools" / "llvm-mingw" / "bin").mkdir(parents=True)
+    (tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "x86_64-w64-mingw32-nm").touch()
+    (tmp_path / "build-amd64").mkdir()
+    cm = tmp_path / "CMakeLists.txt"
+    cm.write_text("target_link_libraries(d3d11_shims PRIVATE wine dx10guid)\n")
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    libs = port.guid_libraries(cm)
+    assert libs == ["dx10guid"]
+    assert port.guid_library_symbols(libs) == {"IID_IDXGIDevice"}
+
+
 def test_drop_guid_library_copies_cuts_only_what_a_linked_library_defines(tmp_path):
     guid = (
         "#[no_mangle]\npub static mut {n}: GUID = _GUID {{\n    Data1: 1,\n    Data2: 2,\n"

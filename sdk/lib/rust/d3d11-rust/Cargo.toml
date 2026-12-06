@@ -11,6 +11,11 @@ path = "src/lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+conutils-h = { path = "../conutils-h" }
+strsafe-rust = { path = "../strsafe-rust" }
+winelist-rust = { path = "../winelist-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
 win32macros-rust = { path = "../win32macros-rust" }
+wined3d-h = { path = "../wined3d-h" }
+winerbtree-rust = { path = "../winerbtree-rust" }

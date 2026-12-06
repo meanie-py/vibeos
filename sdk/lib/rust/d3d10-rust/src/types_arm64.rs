@@ -489,12 +489,14 @@ pub struct _RPC_VERSION {
     pub MinorVersion: ::core::ffi::c_ushort,
 }
 pub type RPC_VERSION = _RPC_VERSION;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _RPC_SYNTAX_IDENTIFIER {
     pub SyntaxGUID: GUID,
     pub SyntaxVersion: RPC_VERSION,
 }
 pub type PRPC_SYNTAX_IDENTIFIER = *mut _RPC_SYNTAX_IDENTIFIER;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _RPC_MESSAGE {
     pub Handle: RPC_BINDING_HANDLE,
@@ -513,6 +515,7 @@ pub type PRPC_MESSAGE = *mut _RPC_MESSAGE;
 pub type OLECHAR = WCHAR;
 pub type LPOLESTR = *mut OLECHAR;
 pub type LPCOLESTR = *const OLECHAR;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _COAUTHIDENTITY {
     pub User: *mut USHORT,
@@ -524,6 +527,7 @@ pub struct _COAUTHIDENTITY {
     pub Flags: ULONG,
 }
 pub type COAUTHIDENTITY = _COAUTHIDENTITY;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _COAUTHINFO {
     pub dwAuthnSvc: DWORD,
@@ -544,13 +548,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IUnknownVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IUnknown,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) -> ULONG>,
 }
@@ -566,32 +564,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IClassFactoryVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IClassFactory,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IClassFactory) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IClassFactory) -> ULONG>,
-    pub CreateInstance: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IClassFactory,
-            pUnkOuter: *mut IUnknown,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub LockServer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IClassFactory, fLock: BOOL) -> HRESULT,
-    >,
+    pub CreateInstance: ::core::option::Option< unsafe extern "system" fn( This: *mut IClassFactory, pUnkOuter: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub LockServer: ::core::option::Option< unsafe extern "system" fn(This: *mut IClassFactory, fLock: BOOL) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IClassFactory {
     pub lpVtbl: *const IClassFactoryVtbl,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _COSERVERINFO {
     pub dwReserved1: DWORD,
@@ -604,68 +588,22 @@ pub type LPMARSHAL = *mut IMarshal;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMarshalVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMarshal) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMarshal) -> ULONG>,
-    pub GetUnmarshalClass: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            riid: *const IID,
-            pv: *mut ::core::ffi::c_void,
-            dwDestContext: DWORD,
-            pvDestContext: *mut ::core::ffi::c_void,
-            mshlflags: DWORD,
-            pCid: *mut CLSID,
-        ) -> HRESULT,
-    >,
-    pub GetMarshalSizeMax: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            riid: *const IID,
-            pv: *mut ::core::ffi::c_void,
-            dwDestContext: DWORD,
-            pvDestContext: *mut ::core::ffi::c_void,
-            mshlflags: DWORD,
-            pSize: *mut DWORD,
-        ) -> HRESULT,
-    >,
-    pub MarshalInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            pStm: *mut IStream,
-            riid: *const IID,
-            pv: *mut ::core::ffi::c_void,
-            dwDestContext: DWORD,
-            pvDestContext: *mut ::core::ffi::c_void,
-            mshlflags: DWORD,
-        ) -> HRESULT,
-    >,
-    pub UnmarshalInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMarshal,
-            pStm: *mut IStream,
-            riid: *const IID,
-            ppv: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub ReleaseMarshalData: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMarshal, pStm: *mut IStream) -> HRESULT,
-    >,
-    pub DisconnectObject: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMarshal, dwReserved: DWORD) -> HRESULT,
-    >,
+    pub GetUnmarshalClass: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal, riid: *const IID, pv: *mut ::core::ffi::c_void, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, mshlflags: DWORD, pCid: *mut CLSID, ) -> HRESULT, >,
+    pub GetMarshalSizeMax: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal, riid: *const IID, pv: *mut ::core::ffi::c_void, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, mshlflags: DWORD, pSize: *mut DWORD, ) -> HRESULT, >,
+    pub MarshalInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal, pStm: *mut IStream, riid: *const IID, pv: *mut ::core::ffi::c_void, dwDestContext: DWORD, pvDestContext: *mut ::core::ffi::c_void, mshlflags: DWORD, ) -> HRESULT, >,
+    pub UnmarshalInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMarshal, pStm: *mut IStream, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub ReleaseMarshalData: ::core::option::Option< unsafe extern "system" fn(This: *mut IMarshal, pStm: *mut IStream) -> HRESULT, >,
+    pub DisconnectObject: ::core::option::Option< unsafe extern "system" fn(This: *mut IMarshal, dwReserved: DWORD) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMarshal {
     pub lpVtbl: *const IMarshalVtbl,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagMULTI_QI {
     pub pIID: *const IID,
@@ -677,26 +615,14 @@ pub type LPMALLOC = *mut IMalloc;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMallocVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMalloc,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMalloc, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc) -> ULONG>,
-    pub Alloc:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, cb: SIZE_T) -> LPVOID>,
-    pub Realloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID, cb: SIZE_T) -> LPVOID,
-    >,
+    pub Alloc: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, cb: SIZE_T) -> LPVOID>,
+    pub Realloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID, cb: SIZE_T) -> LPVOID, >,
     pub Free: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID)>,
-    pub GetSize:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> SIZE_T>,
-    pub DidAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> ::core::ffi::c_int,
-    >,
+    pub GetSize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> SIZE_T>,
+    pub DidAlloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> ::core::ffi::c_int, >,
     pub HeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc)>,
 }
 #[repr(C)]
@@ -708,20 +634,11 @@ pub type LPSURROGATE = *mut ISurrogate;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ISurrogateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ISurrogate,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ISurrogate, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> ULONG>,
-    pub LoadDllServer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ISurrogate, Clsid: *const CLSID) -> HRESULT,
-    >,
-    pub FreeSurrogate:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> HRESULT>,
+    pub LoadDllServer: ::core::option::Option< unsafe extern "system" fn(This: *mut ISurrogate, Clsid: *const CLSID) -> HRESULT, >,
+    pub FreeSurrogate: ::core::option::Option<unsafe extern "system" fn(This: *mut ISurrogate) -> HRESULT>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -731,30 +648,13 @@ pub struct ISurrogate {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumStringVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumString,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumString, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumString) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumString) -> ULONG>,
-    pub Next: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumString,
-            celt: ULONG,
-            rgelt: *mut LPOLESTR,
-            pceltFetched: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Skip: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumString, celt: ULONG) -> HRESULT,
-    >,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumString, celt: ULONG, rgelt: *mut LPOLESTR, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumString, celt: ULONG) -> HRESULT, >,
     pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumString) -> HRESULT>,
-    pub Clone: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumString, ppenum: *mut *mut IEnumString) -> HRESULT,
-    >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumString, ppenum: *mut *mut IEnumString) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -764,6 +664,7 @@ pub struct IEnumString {
 pub type LPSTREAM = *mut IStream;
 pub type STATSTG = tagSTATSTG;
 pub type RPCOLEDATAREP = ULONG;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagRPCOLEMESSAGE {
     pub reserved1: *mut ::core::ffi::c_void,
@@ -778,42 +679,14 @@ pub type RPCOLEMESSAGE = tagRPCOLEMESSAGE;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IRpcChannelBufferVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcChannelBuffer,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer) -> ULONG>,
-    pub GetBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcChannelBuffer,
-            pMessage: *mut RPCOLEMESSAGE,
-            riid: *const IID,
-        ) -> HRESULT,
-    >,
-    pub SendReceive: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcChannelBuffer,
-            pMessage: *mut RPCOLEMESSAGE,
-            pStatus: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub FreeBuffer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE) -> HRESULT,
-    >,
-    pub GetDestCtx: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcChannelBuffer,
-            pdwDestContext: *mut DWORD,
-            ppvDestContext: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub IsConnected:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer) -> HRESULT>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer) -> ULONG>,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE, riid: *const IID, ) -> HRESULT, >,
+    pub SendReceive: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE, pStatus: *mut ULONG, ) -> HRESULT, >,
+    pub FreeBuffer: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcChannelBuffer, pMessage: *mut RPCOLEMESSAGE) -> HRESULT, >,
+    pub GetDestCtx: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcChannelBuffer, pdwDestContext: *mut DWORD, ppvDestContext: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub IsConnected: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcChannelBuffer) -> HRESULT>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -823,39 +696,16 @@ pub struct IRpcChannelBuffer {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IRpcStubBufferVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcStubBuffer,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcStubBuffer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcStubBuffer) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcStubBuffer) -> ULONG>,
-    pub Connect: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRpcStubBuffer, pUnkServer: *mut IUnknown) -> HRESULT,
-    >,
+    pub Connect: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcStubBuffer, pUnkServer: *mut IUnknown) -> HRESULT, >,
     pub Disconnect: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcStubBuffer)>,
-    pub Invoke: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcStubBuffer,
-            _prpcmsg: *mut RPCOLEMESSAGE,
-            _pRpcChannelBuffer: *mut IRpcChannelBuffer,
-        ) -> HRESULT,
-    >,
-    pub IsIIDSupported: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRpcStubBuffer, riid: *const IID) -> *mut IRpcStubBuffer,
-    >,
+    pub Invoke: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcStubBuffer, _prpcmsg: *mut RPCOLEMESSAGE, _pRpcChannelBuffer: *mut IRpcChannelBuffer, ) -> HRESULT, >,
+    pub IsIIDSupported: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcStubBuffer, riid: *const IID) -> *mut IRpcStubBuffer, >,
     pub CountRefs: ::core::option::Option<unsafe extern "system" fn(This: *mut IRpcStubBuffer) -> ULONG>,
-    pub DebugServerQueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRpcStubBuffer,
-            ppv: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub DebugServerRelease: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRpcStubBuffer, pv: *mut ::core::ffi::c_void),
-    >,
+    pub DebugServerQueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRpcStubBuffer, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub DebugServerRelease: ::core::option::Option< unsafe extern "system" fn(This: *mut IRpcStubBuffer, pv: *mut ::core::ffi::c_void), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -865,78 +715,22 @@ pub struct IRpcStubBuffer {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IChannelHookVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IChannelHook) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IChannelHook) -> ULONG>,
-    pub ClientGetSize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            pDataSize: *mut ULONG,
-        ),
-    >,
-    pub ClientFillBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            pDataSize: *mut ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-        ),
-    >,
-    pub ClientNotify: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            cbDataSize: ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-            lDataRep: DWORD,
-            hrFault: HRESULT,
-        ),
-    >,
-    pub ServerNotify: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            cbDataSize: ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-            lDataRep: DWORD,
-        ),
-    >,
-    pub ServerGetSize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            hrFault: HRESULT,
-            pDataSize: *mut ULONG,
-        ),
-    >,
-    pub ServerFillBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IChannelHook,
-            uExtent: *const GUID,
-            riid: *const IID,
-            pDataSize: *mut ULONG,
-            pDataBuffer: *mut ::core::ffi::c_void,
-            hrFault: HRESULT,
-        ),
-    >,
+    pub ClientGetSize: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, uExtent: *const GUID, riid: *const IID, pDataSize: *mut ULONG, ), >,
+    pub ClientFillBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, uExtent: *const GUID, riid: *const IID, pDataSize: *mut ULONG, pDataBuffer: *mut ::core::ffi::c_void, ), >,
+    pub ClientNotify: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, uExtent: *const GUID, riid: *const IID, cbDataSize: ULONG, pDataBuffer: *mut ::core::ffi::c_void, lDataRep: DWORD, hrFault: HRESULT, ), >,
+    pub ServerNotify: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, uExtent: *const GUID, riid: *const IID, cbDataSize: ULONG, pDataBuffer: *mut ::core::ffi::c_void, lDataRep: DWORD, ), >,
+    pub ServerGetSize: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, uExtent: *const GUID, riid: *const IID, hrFault: HRESULT, pDataSize: *mut ULONG, ), >,
+    pub ServerFillBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IChannelHook, uExtent: *const GUID, riid: *const IID, pDataSize: *mut ULONG, pDataBuffer: *mut ::core::ffi::c_void, hrFault: HRESULT, ), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IChannelHook {
     pub lpVtbl: *const IChannelHookVtbl,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSOLE_AUTHENTICATION_SERVICE {
     pub dwAuthnSvc: DWORD,
@@ -966,54 +760,19 @@ pub type LPMALLOCSPY = *mut IMallocSpy;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMallocSpyVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMallocSpy,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMallocSpy, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy) -> ULONG>,
-    pub PreAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, cbRequest: SIZE_T) -> SIZE_T,
-    >,
-    pub PostAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pActual: LPVOID) -> LPVOID,
-    >,
-    pub PreFree: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
+    pub PreAlloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, cbRequest: SIZE_T) -> SIZE_T, >,
+    pub PostAlloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, pActual: LPVOID) -> LPVOID, >,
+    pub PreFree: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID, >,
     pub PostFree: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy, fSpyed: BOOL)>,
-    pub PreRealloc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMallocSpy,
-            pRequest: LPVOID,
-            cbRequest: SIZE_T,
-            ppNewRequest: *mut LPVOID,
-            fSpyed: BOOL,
-        ) -> SIZE_T,
-    >,
-    pub PostRealloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pActual: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PreGetSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PostGetSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, cbActual: SIZE_T, fSpyed: BOOL) -> SIZE_T,
-    >,
-    pub PreDidAlloc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID,
-    >,
-    pub PostDidAlloc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMallocSpy,
-            pRequest: LPVOID,
-            fSpyed: BOOL,
-            fActual: ::core::ffi::c_int,
-        ) -> ::core::ffi::c_int,
-    >,
+    pub PreRealloc: ::core::option::Option< unsafe extern "system" fn( This: *mut IMallocSpy, pRequest: LPVOID, cbRequest: SIZE_T, ppNewRequest: *mut LPVOID, fSpyed: BOOL, ) -> SIZE_T, >,
+    pub PostRealloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, pActual: LPVOID, fSpyed: BOOL) -> LPVOID, >,
+    pub PreGetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID, >,
+    pub PostGetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, cbActual: SIZE_T, fSpyed: BOOL) -> SIZE_T, >,
+    pub PreDidAlloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL) -> LPVOID, >,
+    pub PostDidAlloc: ::core::option::Option< unsafe extern "system" fn( This: *mut IMallocSpy, pRequest: LPVOID, fSpyed: BOOL, fActual: ::core::ffi::c_int, ) -> ::core::ffi::c_int, >,
     pub PreHeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy)>,
     pub PostHeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMallocSpy)>,
 }
@@ -1023,6 +782,7 @@ pub struct IMallocSpy {
     pub lpVtbl: *const IMallocSpyVtbl,
 }
 pub type LPBC = *mut IBindCtx;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagBIND_OPTS {
     pub cbStruct: DWORD,
@@ -1034,48 +794,19 @@ pub type BIND_OPTS = tagBIND_OPTS;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IBindCtxVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IBindCtx,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IBindCtx, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> ULONG>,
-    pub RegisterObjectBound: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT,
-    >,
-    pub RevokeObjectBound: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT,
-    >,
-    pub ReleaseBoundObjects:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> HRESULT>,
-    pub SetBindOptions: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT,
-    >,
-    pub GetBindOptions: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT,
-    >,
-    pub GetRunningObjectTable: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, pprot: *mut *mut IRunningObjectTable) -> HRESULT,
-    >,
-    pub RegisterObjectParam: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, pszKey: LPOLESTR, punk: *mut IUnknown) -> HRESULT,
-    >,
-    pub GetObjectParam: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IBindCtx,
-            pszKey: LPOLESTR,
-            ppunk: *mut *mut IUnknown,
-        ) -> HRESULT,
-    >,
-    pub EnumObjectParam: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, ppenum: *mut *mut IEnumString) -> HRESULT,
-    >,
-    pub RevokeObjectParam: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IBindCtx, pszKey: LPOLESTR) -> HRESULT,
-    >,
+    pub RegisterObjectBound: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT, >,
+    pub RevokeObjectBound: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT, >,
+    pub ReleaseBoundObjects: ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> HRESULT>,
+    pub SetBindOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT, >,
+    pub GetBindOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT, >,
+    pub GetRunningObjectTable: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pprot: *mut *mut IRunningObjectTable) -> HRESULT, >,
+    pub RegisterObjectParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pszKey: LPOLESTR, punk: *mut IUnknown) -> HRESULT, >,
+    pub GetObjectParam: ::core::option::Option< unsafe extern "system" fn( This: *mut IBindCtx, pszKey: LPOLESTR, ppunk: *mut *mut IUnknown, ) -> HRESULT, >,
+    pub EnumObjectParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, ppenum: *mut *mut IEnumString) -> HRESULT, >,
+    pub RevokeObjectParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pszKey: LPOLESTR) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1085,30 +816,13 @@ pub struct IBindCtx {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumMonikerVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumMoniker,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumMoniker) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumMoniker) -> ULONG>,
-    pub Next: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumMoniker,
-            celt: ULONG,
-            rgelt: *mut *mut IMoniker,
-            pceltFetched: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Skip: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumMoniker, celt: ULONG) -> HRESULT,
-    >,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumMoniker, celt: ULONG, rgelt: *mut *mut IMoniker, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumMoniker, celt: ULONG) -> HRESULT, >,
     pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumMoniker) -> HRESULT>,
-    pub Clone: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumMoniker, ppenum: *mut *mut IEnumMoniker) -> HRESULT,
-    >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumMoniker, ppenum: *mut *mut IEnumMoniker) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1119,62 +833,16 @@ pub type LPRUNNINGOBJECTTABLE = *mut IRunningObjectTable;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IRunningObjectTableVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRunningObjectTable) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IRunningObjectTable) -> ULONG>,
-    pub Register: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            grfFlags: DWORD,
-            punkObject: *mut IUnknown,
-            pmkObjectName: *mut IMoniker,
-            pdwRegister: *mut DWORD,
-        ) -> HRESULT,
-    >,
-    pub Revoke: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IRunningObjectTable, dwRegister: DWORD) -> HRESULT,
-    >,
-    pub IsRunning: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            pmkObjectName: *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub GetObject: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            pmkObjectName: *mut IMoniker,
-            ppunkObject: *mut *mut IUnknown,
-        ) -> HRESULT,
-    >,
-    pub NoteChangeTime: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            dwRegister: DWORD,
-            pfiletime: *mut FILETIME,
-        ) -> HRESULT,
-    >,
-    pub GetTimeOfLastChange: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            pmkObjectName: *mut IMoniker,
-            pfiletime: *mut FILETIME,
-        ) -> HRESULT,
-    >,
-    pub EnumRunning: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IRunningObjectTable,
-            ppenumMoniker: *mut *mut IEnumMoniker,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRunningObjectTable) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRunningObjectTable) -> ULONG>,
+    pub Register: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, grfFlags: DWORD, punkObject: *mut IUnknown, pmkObjectName: *mut IMoniker, pdwRegister: *mut DWORD, ) -> HRESULT, >,
+    pub Revoke: ::core::option::Option< unsafe extern "system" fn(This: *mut IRunningObjectTable, dwRegister: DWORD) -> HRESULT, >,
+    pub IsRunning: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, ) -> HRESULT, >,
+    pub GetObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, ppunkObject: *mut *mut IUnknown, ) -> HRESULT, >,
+    pub NoteChangeTime: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, dwRegister: DWORD, pfiletime: *mut FILETIME, ) -> HRESULT, >,
+    pub GetTimeOfLastChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, pfiletime: *mut FILETIME, ) -> HRESULT, >,
+    pub EnumRunning: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, ppenumMoniker: *mut *mut IEnumMoniker, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1185,130 +853,29 @@ pub type LPMONIKER = *mut IMoniker;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMonikerVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMoniker) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMoniker) -> ULONG>,
-    pub GetClassID: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pClassID: *mut CLSID) -> HRESULT,
-    >,
+    pub GetClassID: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pClassID: *mut CLSID) -> HRESULT, >,
     pub IsDirty: ::core::option::Option<unsafe extern "system" fn(This: *mut IMoniker) -> HRESULT>,
-    pub Load: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pStm: *mut IStream) -> HRESULT,
-    >,
-    pub Save: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pStm: *mut IStream, fClearDirty: BOOL) -> HRESULT,
-    >,
-    pub GetSizeMax: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pcbSize: *mut ULARGE_INTEGER) -> HRESULT,
-    >,
-    pub BindToObject: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            pmkToLeft: *mut IMoniker,
-            riidResult: *const IID,
-            ppvResult: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub BindToStorage: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            pmkToLeft: *mut IMoniker,
-            riid: *const IID,
-            ppvObj: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub Reduce: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            dwReduceHowFar: DWORD,
-            ppmkToLeft: *mut *mut IMoniker,
-            ppmkReduced: *mut *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub ComposeWith: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pmkRight: *mut IMoniker,
-            fOnlyIfNotGeneric: BOOL,
-            ppmkComposite: *mut *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub Enum: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            fForward: BOOL,
-            ppenumMoniker: *mut *mut IEnumMoniker,
-        ) -> HRESULT,
-    >,
-    pub IsEqual: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pmkOtherMoniker: *mut IMoniker) -> HRESULT,
-    >,
-    pub Hash: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pdwHash: *mut DWORD) -> HRESULT,
-    >,
-    pub IsRunning: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            pmkToLeft: *mut IMoniker,
-            pmkNewlyRunning: *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub GetTimeOfLastChange: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            pmkToLeft: *mut IMoniker,
-            pFileTime: *mut FILETIME,
-        ) -> HRESULT,
-    >,
-    pub Inverse: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, ppmk: *mut *mut IMoniker) -> HRESULT,
-    >,
-    pub CommonPrefixWith: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pmkOther: *mut IMoniker,
-            ppmkPrefix: *mut *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub RelativePathTo: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pmkOther: *mut IMoniker,
-            ppmkRelPath: *mut *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub GetDisplayName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            pmkToLeft: *mut IMoniker,
-            ppszDisplayName: *mut LPOLESTR,
-        ) -> HRESULT,
-    >,
-    pub ParseDisplayName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMoniker,
-            pbc: *mut IBindCtx,
-            pmkToLeft: *mut IMoniker,
-            pszDisplayName: LPOLESTR,
-            pchEaten: *mut ULONG,
-            ppmkOut: *mut *mut IMoniker,
-        ) -> HRESULT,
-    >,
-    pub IsSystemMoniker: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IMoniker, pdwMksys: *mut DWORD) -> HRESULT,
-    >,
+    pub Load: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pStm: *mut IStream) -> HRESULT, >,
+    pub Save: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pStm: *mut IStream, fClearDirty: BOOL) -> HRESULT, >,
+    pub GetSizeMax: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pcbSize: *mut ULARGE_INTEGER) -> HRESULT, >,
+    pub BindToObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riidResult: *const IID, ppvResult: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub BindToStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub Reduce: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, dwReduceHowFar: DWORD, ppmkToLeft: *mut *mut IMoniker, ppmkReduced: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub ComposeWith: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pmkRight: *mut IMoniker, fOnlyIfNotGeneric: BOOL, ppmkComposite: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub Enum: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, fForward: BOOL, ppenumMoniker: *mut *mut IEnumMoniker, ) -> HRESULT, >,
+    pub IsEqual: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pmkOtherMoniker: *mut IMoniker) -> HRESULT, >,
+    pub Hash: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pdwHash: *mut DWORD) -> HRESULT, >,
+    pub IsRunning: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pmkNewlyRunning: *mut IMoniker, ) -> HRESULT, >,
+    pub GetTimeOfLastChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pFileTime: *mut FILETIME, ) -> HRESULT, >,
+    pub Inverse: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, ppmk: *mut *mut IMoniker) -> HRESULT, >,
+    pub CommonPrefixWith: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pmkOther: *mut IMoniker, ppmkPrefix: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub RelativePathTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pmkOther: *mut IMoniker, ppmkRelPath: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub GetDisplayName: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, ppszDisplayName: *mut LPOLESTR, ) -> HRESULT, >,
+    pub ParseDisplayName: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pszDisplayName: LPOLESTR, pchEaten: *mut ULONG, ppmkOut: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub IsSystemMoniker: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pdwMksys: *mut DWORD) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1318,30 +885,13 @@ pub struct IMoniker {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumSTATSTGVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumSTATSTG,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATSTG, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATSTG) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATSTG) -> ULONG>,
-    pub Next: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumSTATSTG,
-            celt: ULONG,
-            rgelt: *mut STATSTG,
-            pceltFetched: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Skip: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumSTATSTG, celt: ULONG) -> HRESULT,
-    >,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATSTG, celt: ULONG, rgelt: *mut STATSTG, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATSTG, celt: ULONG) -> HRESULT, >,
     pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATSTG) -> HRESULT>,
-    pub Clone: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumSTATSTG, ppenum: *mut *mut IEnumSTATSTG) -> HRESULT,
-    >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATSTG, ppenum: *mut *mut IEnumSTATSTG) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1352,119 +902,24 @@ pub type SNB = *mut *mut OLECHAR;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IStorageVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStorage) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStorage) -> ULONG>,
-    pub CreateStream: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsName: LPCOLESTR,
-            grfMode: DWORD,
-            reserved1: DWORD,
-            reserved2: DWORD,
-            ppstm: *mut *mut IStream,
-        ) -> HRESULT,
-    >,
-    pub OpenStream: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsName: LPCOLESTR,
-            reserved1: *mut ::core::ffi::c_void,
-            grfMode: DWORD,
-            reserved2: DWORD,
-            ppstm: *mut *mut IStream,
-        ) -> HRESULT,
-    >,
-    pub CreateStorage: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsName: LPCOLESTR,
-            grfMode: DWORD,
-            dwStgFmt: DWORD,
-            reserved2: DWORD,
-            ppstg: *mut *mut IStorage,
-        ) -> HRESULT,
-    >,
-    pub OpenStorage: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsName: LPCOLESTR,
-            pstgPriority: *mut IStorage,
-            grfMode: DWORD,
-            snbExclude: SNB,
-            reserved: DWORD,
-            ppstg: *mut *mut IStorage,
-        ) -> HRESULT,
-    >,
-    pub CopyTo: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            ciidExclude: DWORD,
-            rgiidExclude: *const IID,
-            snbExclude: SNB,
-            pstgDest: *mut IStorage,
-        ) -> HRESULT,
-    >,
-    pub MoveElementTo: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsName: LPCOLESTR,
-            pstgDest: *mut IStorage,
-            pwcsNewName: LPCOLESTR,
-            grfFlags: DWORD,
-        ) -> HRESULT,
-    >,
-    pub Commit: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStorage, grfCommitFlags: DWORD) -> HRESULT,
-    >,
+    pub CreateStream: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, grfMode: DWORD, reserved1: DWORD, reserved2: DWORD, ppstm: *mut *mut IStream, ) -> HRESULT, >,
+    pub OpenStream: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, reserved1: *mut ::core::ffi::c_void, grfMode: DWORD, reserved2: DWORD, ppstm: *mut *mut IStream, ) -> HRESULT, >,
+    pub CreateStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, grfMode: DWORD, dwStgFmt: DWORD, reserved2: DWORD, ppstg: *mut *mut IStorage, ) -> HRESULT, >,
+    pub OpenStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pstgPriority: *mut IStorage, grfMode: DWORD, snbExclude: SNB, reserved: DWORD, ppstg: *mut *mut IStorage, ) -> HRESULT, >,
+    pub CopyTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, ciidExclude: DWORD, rgiidExclude: *const IID, snbExclude: SNB, pstgDest: *mut IStorage, ) -> HRESULT, >,
+    pub MoveElementTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pstgDest: *mut IStorage, pwcsNewName: LPCOLESTR, grfFlags: DWORD, ) -> HRESULT, >,
+    pub Commit: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, grfCommitFlags: DWORD) -> HRESULT, >,
     pub Revert: ::core::option::Option<unsafe extern "system" fn(This: *mut IStorage) -> HRESULT>,
-    pub EnumElements: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            reserved1: DWORD,
-            reserved2: *mut ::core::ffi::c_void,
-            reserved3: DWORD,
-            ppenum: *mut *mut IEnumSTATSTG,
-        ) -> HRESULT,
-    >,
-    pub DestroyElement: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStorage, pwcsName: LPCOLESTR) -> HRESULT,
-    >,
-    pub RenameElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsOldName: LPCOLESTR,
-            pwcsNewName: LPCOLESTR,
-        ) -> HRESULT,
-    >,
-    pub SetElementTimes: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pwcsName: LPCOLESTR,
-            pctime: *const FILETIME,
-            patime: *const FILETIME,
-            pmtime: *const FILETIME,
-        ) -> HRESULT,
-    >,
-    pub SetClass: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStorage, clsid: *const CLSID) -> HRESULT,
-    >,
-    pub SetStateBits: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IStorage, grfStateBits: DWORD, grfMask: DWORD) -> HRESULT,
-    >,
-    pub Stat: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IStorage,
-            pstatstg: *mut STATSTG,
-            grfStatFlag: DWORD,
-        ) -> HRESULT,
-    >,
+    pub EnumElements: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, reserved1: DWORD, reserved2: *mut ::core::ffi::c_void, reserved3: DWORD, ppenum: *mut *mut IEnumSTATSTG, ) -> HRESULT, >,
+    pub DestroyElement: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, pwcsName: LPCOLESTR) -> HRESULT, >,
+    pub RenameElement: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsOldName: LPCOLESTR, pwcsNewName: LPCOLESTR, ) -> HRESULT, >,
+    pub SetElementTimes: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pctime: *const FILETIME, patime: *const FILETIME, pmtime: *const FILETIME, ) -> HRESULT, >,
+    pub SetClass: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, clsid: *const CLSID) -> HRESULT, >,
+    pub SetStateBits: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, grfStateBits: DWORD, grfMask: DWORD) -> HRESULT, >,
+    pub Stat: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1474,66 +929,23 @@ pub struct IStorage {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ILockBytesVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILockBytes,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ILockBytes, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ILockBytes) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ILockBytes) -> ULONG>,
-    pub ReadAt: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILockBytes,
-            ulOffset: ULARGE_INTEGER,
-            pv: *mut ::core::ffi::c_void,
-            cb: ULONG,
-            pcbRead: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub WriteAt: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILockBytes,
-            ulOffset: ULARGE_INTEGER,
-            pv: *const ::core::ffi::c_void,
-            cb: ULONG,
-            pcbWritten: *mut ULONG,
-        ) -> HRESULT,
-    >,
+    pub ReadAt: ::core::option::Option< unsafe extern "system" fn( This: *mut ILockBytes, ulOffset: ULARGE_INTEGER, pv: *mut ::core::ffi::c_void, cb: ULONG, pcbRead: *mut ULONG, ) -> HRESULT, >,
+    pub WriteAt: ::core::option::Option< unsafe extern "system" fn( This: *mut ILockBytes, ulOffset: ULARGE_INTEGER, pv: *const ::core::ffi::c_void, cb: ULONG, pcbWritten: *mut ULONG, ) -> HRESULT, >,
     pub Flush: ::core::option::Option<unsafe extern "system" fn(This: *mut ILockBytes) -> HRESULT>,
-    pub SetSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ILockBytes, cb: ULARGE_INTEGER) -> HRESULT,
-    >,
-    pub LockRegion: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILockBytes,
-            libOffset: ULARGE_INTEGER,
-            cb: ULARGE_INTEGER,
-            dwLockType: DWORD,
-        ) -> HRESULT,
-    >,
-    pub UnlockRegion: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILockBytes,
-            libOffset: ULARGE_INTEGER,
-            cb: ULARGE_INTEGER,
-            dwLockType: DWORD,
-        ) -> HRESULT,
-    >,
-    pub Stat: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ILockBytes,
-            pstatstg: *mut STATSTG,
-            grfStatFlag: DWORD,
-        ) -> HRESULT,
-    >,
+    pub SetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut ILockBytes, cb: ULARGE_INTEGER) -> HRESULT, >,
+    pub LockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut ILockBytes, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
+    pub UnlockRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut ILockBytes, libOffset: ULARGE_INTEGER, cb: ULARGE_INTEGER, dwLockType: DWORD, ) -> HRESULT, >,
+    pub Stat: ::core::option::Option< unsafe extern "system" fn( This: *mut ILockBytes, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ILockBytes {
     pub lpVtbl: *const ILockBytesVtbl,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagDVTARGETDEVICE {
     pub tdSize: DWORD,
@@ -1544,6 +956,7 @@ pub struct tagDVTARGETDEVICE {
     pub tdData: [BYTE; 1usize],
 }
 pub type DVTARGETDEVICE = tagDVTARGETDEVICE;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagFORMATETC {
     pub cfFormat: CLIPFORMAT,
@@ -1556,39 +969,20 @@ pub type FORMATETC = tagFORMATETC;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumFORMATETCVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumFORMATETC,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumFORMATETC, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumFORMATETC) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumFORMATETC) -> ULONG>,
-    pub Next: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumFORMATETC,
-            celt: ULONG,
-            rgelt: *mut FORMATETC,
-            pceltFetched: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Skip: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumFORMATETC, celt: ULONG) -> HRESULT,
-    >,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumFORMATETC, celt: ULONG, rgelt: *mut FORMATETC, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumFORMATETC, celt: ULONG) -> HRESULT, >,
     pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumFORMATETC) -> HRESULT>,
-    pub Clone: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumFORMATETC,
-            ppenum: *mut *mut IEnumFORMATETC,
-        ) -> HRESULT,
-    >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumFORMATETC, ppenum: *mut *mut IEnumFORMATETC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumFORMATETC {
     pub lpVtbl: *const IEnumFORMATETCVtbl,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSTATDATA {
     pub formatetc: FORMATETC,
@@ -1600,79 +994,48 @@ pub type STATDATA = tagSTATDATA;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumSTATDATAVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumSTATDATA,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATDATA, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATDATA) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATDATA) -> ULONG>,
-    pub Next: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IEnumSTATDATA,
-            celt: ULONG,
-            rgelt: *mut STATDATA,
-            pceltFetched: *mut ULONG,
-        ) -> HRESULT,
-    >,
-    pub Skip: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumSTATDATA, celt: ULONG) -> HRESULT,
-    >,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATDATA, celt: ULONG, rgelt: *mut STATDATA, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATDATA, celt: ULONG) -> HRESULT, >,
     pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATDATA) -> HRESULT>,
-    pub Clone: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IEnumSTATDATA, ppenum: *mut *mut IEnumSTATDATA) -> HRESULT,
-    >,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATDATA, ppenum: *mut *mut IEnumSTATDATA) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumSTATDATA {
     pub lpVtbl: *const IEnumSTATDATAVtbl,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSTGMEDIUM {
     pub tymed: DWORD,
     pub __bindgen_anon_1: tagSTGMEDIUM__bindgen_ty_1,
     pub pUnkForRelease: *mut IUnknown,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct tagSTGMEDIUM__bindgen_ty_1 {
-    pub hBitmap: __BindgenUnionField<HBITMAP>,
-    pub hMetaFilePict: __BindgenUnionField<HMETAFILEPICT>,
-    pub hEnhMetaFile: __BindgenUnionField<HENHMETAFILE>,
-    pub hGlobal: __BindgenUnionField<HGLOBAL>,
-    pub lpszFileName: __BindgenUnionField<LPOLESTR>,
-    pub pstm: __BindgenUnionField<*mut IStream>,
-    pub pstg: __BindgenUnionField<*mut IStorage>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 8usize]>,
+pub union tagSTGMEDIUM__bindgen_ty_1 {
+    pub hBitmap: HBITMAP,
+    pub hMetaFilePict: HMETAFILEPICT,
+    pub hEnhMetaFile: HENHMETAFILE,
+    pub hGlobal: HGLOBAL,
+    pub lpszFileName: LPOLESTR,
+    pub pstm: *mut IStream,
+    pub pstg: *mut IStorage,
 }
 pub type uSTGMEDIUM = tagSTGMEDIUM;
 pub type STGMEDIUM = uSTGMEDIUM;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IAdviseSinkVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IAdviseSink,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAdviseSink, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink) -> ULONG>,
-    pub OnDataChange: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IAdviseSink,
-            pFormatetc: *mut FORMATETC,
-            pStgmed: *mut STGMEDIUM,
-        ),
-    >,
-    pub OnViewChange: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IAdviseSink, dwAspect: DWORD, lindex: LONG),
-    >,
-    pub OnRename:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink, pmk: *mut IMoniker)>,
+    pub OnDataChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IAdviseSink, pFormatetc: *mut FORMATETC, pStgmed: *mut STGMEDIUM, ), >,
+    pub OnViewChange: ::core::option::Option< unsafe extern "system" fn(This: *mut IAdviseSink, dwAspect: DWORD, lindex: LONG), >,
+    pub OnRename: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink, pmk: *mut IMoniker)>,
     pub OnSave: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink)>,
     pub OnClose: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink)>,
 }
@@ -1684,72 +1047,18 @@ pub struct IAdviseSink {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDataObjectVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDataObject) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDataObject) -> ULONG>,
-    pub GetData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            pformatetcIn: *mut FORMATETC,
-            pmedium: *mut STGMEDIUM,
-        ) -> HRESULT,
-    >,
-    pub GetDataHere: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            pformatetc: *mut FORMATETC,
-            pmedium: *mut STGMEDIUM,
-        ) -> HRESULT,
-    >,
-    pub QueryGetData: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDataObject, pformatetc: *mut FORMATETC) -> HRESULT,
-    >,
-    pub GetCanonicalFormatEtc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            pformatectIn: *mut FORMATETC,
-            pformatetcOut: *mut FORMATETC,
-        ) -> HRESULT,
-    >,
-    pub SetData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            pformatetc: *mut FORMATETC,
-            pmedium: *mut STGMEDIUM,
-            fRelease: BOOL,
-        ) -> HRESULT,
-    >,
-    pub EnumFormatEtc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            dwDirection: DWORD,
-            ppenumFormatEtc: *mut *mut IEnumFORMATETC,
-        ) -> HRESULT,
-    >,
-    pub DAdvise: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            pformatetc: *mut FORMATETC,
-            advf: DWORD,
-            pAdvSink: *mut IAdviseSink,
-            pdwConnection: *mut DWORD,
-        ) -> HRESULT,
-    >,
-    pub DUnadvise: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDataObject, dwConnection: DWORD) -> HRESULT,
-    >,
-    pub EnumDAdvise: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataObject,
-            ppenumAdvise: *mut *mut IEnumSTATDATA,
-        ) -> HRESULT,
-    >,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetcIn: *mut FORMATETC, pmedium: *mut STGMEDIUM, ) -> HRESULT, >,
+    pub GetDataHere: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, pmedium: *mut STGMEDIUM, ) -> HRESULT, >,
+    pub QueryGetData: ::core::option::Option< unsafe extern "system" fn(This: *mut IDataObject, pformatetc: *mut FORMATETC) -> HRESULT, >,
+    pub GetCanonicalFormatEtc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatectIn: *mut FORMATETC, pformatetcOut: *mut FORMATETC, ) -> HRESULT, >,
+    pub SetData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, pmedium: *mut STGMEDIUM, fRelease: BOOL, ) -> HRESULT, >,
+    pub EnumFormatEtc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, dwDirection: DWORD, ppenumFormatEtc: *mut *mut IEnumFORMATETC, ) -> HRESULT, >,
+    pub DAdvise: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, advf: DWORD, pAdvSink: *mut IAdviseSink, pdwConnection: *mut DWORD, ) -> HRESULT, >,
+    pub DUnadvise: ::core::option::Option< unsafe extern "system" fn(This: *mut IDataObject, dwConnection: DWORD) -> HRESULT, >,
+    pub EnumDAdvise: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, ppenumAdvise: *mut *mut IEnumSTATDATA, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1760,43 +1069,13 @@ pub type LPDATAADVISEHOLDER = *mut IDataAdviseHolder;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDataAdviseHolderVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataAdviseHolder,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataAdviseHolder, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDataAdviseHolder) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDataAdviseHolder) -> ULONG>,
-    pub Advise: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataAdviseHolder,
-            pDataObject: *mut IDataObject,
-            pFetc: *mut FORMATETC,
-            advf: DWORD,
-            pAdvise: *mut IAdviseSink,
-            pdwConnection: *mut DWORD,
-        ) -> HRESULT,
-    >,
-    pub Unadvise: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDataAdviseHolder, dwConnection: DWORD) -> HRESULT,
-    >,
-    pub EnumAdvise: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataAdviseHolder,
-            ppenumAdvise: *mut *mut IEnumSTATDATA,
-        ) -> HRESULT,
-    >,
-    pub SendOnDataChange: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDataAdviseHolder,
-            pDataObject: *mut IDataObject,
-            dwReserved: DWORD,
-            advf: DWORD,
-        ) -> HRESULT,
-    >,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDataAdviseHolder) -> ULONG>,
+    pub Advise: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataAdviseHolder, pDataObject: *mut IDataObject, pFetc: *mut FORMATETC, advf: DWORD, pAdvise: *mut IAdviseSink, pdwConnection: *mut DWORD, ) -> HRESULT, >,
+    pub Unadvise: ::core::option::Option< unsafe extern "system" fn(This: *mut IDataAdviseHolder, dwConnection: DWORD) -> HRESULT, >,
+    pub EnumAdvise: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataAdviseHolder, ppenumAdvise: *mut *mut IEnumSTATDATA, ) -> HRESULT, >,
+    pub SendOnDataChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataAdviseHolder, pDataObject: *mut IDataObject, dwReserved: DWORD, advf: DWORD, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1804,6 +1083,7 @@ pub struct IDataAdviseHolder {
     pub lpVtbl: *const IDataAdviseHolderVtbl,
 }
 pub type LPMESSAGEFILTER = *mut IMessageFilter;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagINTERFACEINFO {
     pub pUnk: *mut IUnknown,
@@ -1814,40 +1094,12 @@ pub type LPINTERFACEINFO = *mut tagINTERFACEINFO;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMessageFilterVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMessageFilter, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMessageFilter) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMessageFilter) -> ULONG>,
-    pub HandleInComingCall: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            dwCallType: DWORD,
-            htaskCaller: HTASK,
-            dwTickCount: DWORD,
-            lpInterfaceInfo: LPINTERFACEINFO,
-        ) -> DWORD,
-    >,
-    pub RetryRejectedCall: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            htaskCallee: HTASK,
-            dwTickCount: DWORD,
-            dwRejectType: DWORD,
-        ) -> DWORD,
-    >,
-    pub MessagePending: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IMessageFilter,
-            htaskCallee: HTASK,
-            dwTickCount: DWORD,
-            dwPendingType: DWORD,
-        ) -> DWORD,
-    >,
+    pub HandleInComingCall: ::core::option::Option< unsafe extern "system" fn( This: *mut IMessageFilter, dwCallType: DWORD, htaskCaller: HTASK, dwTickCount: DWORD, lpInterfaceInfo: LPINTERFACEINFO, ) -> DWORD, >,
+    pub RetryRejectedCall: ::core::option::Option< unsafe extern "system" fn( This: *mut IMessageFilter, htaskCallee: HTASK, dwTickCount: DWORD, dwRejectType: DWORD, ) -> DWORD, >,
+    pub MessagePending: ::core::option::Option< unsafe extern "system" fn( This: *mut IMessageFilter, htaskCallee: HTASK, dwTickCount: DWORD, dwPendingType: DWORD, ) -> DWORD, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1857,36 +1109,13 @@ pub struct IMessageFilter {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IInitializeSpyVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IInitializeSpy,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInitializeSpy, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInitializeSpy) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInitializeSpy) -> ULONG>,
-    pub PreInitialize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IInitializeSpy,
-            dwCoInit: DWORD,
-            dwCurThreadAptRefs: DWORD,
-        ) -> HRESULT,
-    >,
-    pub PostInitialize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IInitializeSpy,
-            hrCoInit: HRESULT,
-            dwCoInit: DWORD,
-            dwNewThreadAptRefs: DWORD,
-        ) -> HRESULT,
-    >,
-    pub PreUninitialize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IInitializeSpy, dwCurThreadAptRefs: DWORD) -> HRESULT,
-    >,
-    pub PostUninitialize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IInitializeSpy, dwNewThreadAptRefs: DWORD) -> HRESULT,
-    >,
+    pub PreInitialize: ::core::option::Option< unsafe extern "system" fn( This: *mut IInitializeSpy, dwCoInit: DWORD, dwCurThreadAptRefs: DWORD, ) -> HRESULT, >,
+    pub PostInitialize: ::core::option::Option< unsafe extern "system" fn( This: *mut IInitializeSpy, hrCoInit: HRESULT, dwCoInit: DWORD, dwNewThreadAptRefs: DWORD, ) -> HRESULT, >,
+    pub PreUninitialize: ::core::option::Option< unsafe extern "system" fn(This: *mut IInitializeSpy, dwCurThreadAptRefs: DWORD) -> HRESULT, >,
+    pub PostUninitialize: ::core::option::Option< unsafe extern "system" fn(This: *mut IInitializeSpy, dwNewThreadAptRefs: DWORD) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1918,6 +1147,7 @@ pub const tagCOWAIT_FLAGS_COWAIT_ALERTABLE: tagCOWAIT_FLAGS = 2;
 pub const tagCOWAIT_FLAGS_COWAIT_INPUTAVAILABLE: tagCOWAIT_FLAGS = 4;
 pub type tagCOWAIT_FLAGS = ::core::ffi::c_uint;
 pub use self::tagCOWAIT_FLAGS as COWAIT_FLAGS;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSTGOPTIONS {
     pub usVersion: USHORT,
@@ -1940,20 +1170,11 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10BlobVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Blob,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Blob, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Blob) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Blob) -> ULONG>,
-    pub GetBufferPointer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Blob) -> *mut ::core::ffi::c_void,
-    >,
-    pub GetBufferSize:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Blob) -> SIZE_T>,
+    pub GetBufferPointer: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Blob) -> *mut ::core::ffi::c_void, >,
+    pub GetBufferSize: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Blob) -> SIZE_T>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1971,28 +1192,11 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3DDestructionNotifierVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3DDestructionNotifier,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3DDestructionNotifier) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3DDestructionNotifier) -> ULONG>,
-    pub RegisterDestructionCallback: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3DDestructionNotifier,
-            callback_func: PFN_DESTRUCTION_CALLBACK,
-            data: *mut ::core::ffi::c_void,
-            callback_id: *mut UINT,
-        ) -> HRESULT,
-    >,
-    pub UnregisterDestructionCallback: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3DDestructionNotifier, callback_id: UINT) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3DDestructionNotifier, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3DDestructionNotifier) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3DDestructionNotifier) -> ULONG>,
+    pub RegisterDestructionCallback: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3DDestructionNotifier, callback_func: PFN_DESTRUCTION_CALLBACK, data: *mut ::core::ffi::c_void, callback_id: *mut UINT, ) -> HRESULT, >,
+    pub UnregisterDestructionCallback: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3DDestructionNotifier, callback_id: UINT) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2009,19 +1213,8 @@ pub use self::_D3D_INCLUDE_TYPE as D3D_INCLUDE_TYPE;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3DIncludeVtbl {
-    pub Open: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3DInclude,
-            include_type: D3D_INCLUDE_TYPE,
-            filename: *const ::core::ffi::c_char,
-            parent_data: *const ::core::ffi::c_void,
-            data: *mut *const ::core::ffi::c_void,
-            bytes: *mut UINT,
-        ) -> HRESULT,
-    >,
-    pub Close: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3DInclude, data: *const ::core::ffi::c_void) -> HRESULT,
-    >,
+    pub Open: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3DInclude, include_type: D3D_INCLUDE_TYPE, filename: *const ::core::ffi::c_char, parent_data: *const ::core::ffi::c_void, data: *mut *const ::core::ffi::c_void, bytes: *mut UINT, ) -> HRESULT, >,
+    pub Close: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3DInclude, data: *const ::core::ffi::c_void) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2732,6 +1925,7 @@ pub use self::D3D_RESOURCE_RETURN_TYPE as D3D11_RESOURCE_RETURN_TYPE;
 pub use self::D3D_TESSELLATOR_DOMAIN as D3D11_TESSELLATOR_DOMAIN;
 pub use self::D3D_TESSELLATOR_OUTPUT_PRIMITIVE as D3D11_TESSELLATOR_OUTPUT_PRIMITIVE;
 pub use self::D3D_TESSELLATOR_PARTITIONING as D3D11_TESSELLATOR_PARTITIONING;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D11_SHADER_DESC {
     pub Version: UINT,
@@ -2774,6 +1968,7 @@ pub struct _D3D11_SHADER_DESC {
     pub cTextureStoreInstructions: UINT,
 }
 pub type D3D11_SHADER_DESC = _D3D11_SHADER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D11_SHADER_VARIABLE_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -2787,6 +1982,7 @@ pub struct _D3D11_SHADER_VARIABLE_DESC {
     pub SamplerSize: UINT,
 }
 pub type D3D11_SHADER_VARIABLE_DESC = _D3D11_SHADER_VARIABLE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D11_SHADER_TYPE_DESC {
     pub Class: D3D_SHADER_VARIABLE_CLASS,
@@ -2799,6 +1995,7 @@ pub struct _D3D11_SHADER_TYPE_DESC {
     pub Name: *const ::core::ffi::c_char,
 }
 pub type D3D11_SHADER_TYPE_DESC = _D3D11_SHADER_TYPE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D11_SHADER_BUFFER_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -2808,6 +2005,7 @@ pub struct _D3D11_SHADER_BUFFER_DESC {
     pub uFlags: UINT,
 }
 pub type D3D11_SHADER_BUFFER_DESC = _D3D11_SHADER_BUFFER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D11_SHADER_INPUT_BIND_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -2820,6 +2018,7 @@ pub struct _D3D11_SHADER_INPUT_BIND_DESC {
     pub NumSamples: UINT,
 }
 pub type D3D11_SHADER_INPUT_BIND_DESC = _D3D11_SHADER_INPUT_BIND_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D11_SIGNATURE_PARAMETER_DESC {
     pub SemanticName: *const ::core::ffi::c_char,
@@ -2843,66 +2042,17 @@ pub struct ID3D11ShaderReflectionType {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11ShaderReflectionTypeVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            desc: *mut D3D11_SHADER_TYPE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetMemberTypeByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            index: UINT,
-        ) -> *mut ID3D11ShaderReflectionType,
-    >,
-    pub GetMemberTypeByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D11ShaderReflectionType,
-    >,
-    pub GetMemberTypeName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            index: UINT,
-        ) -> *const ::core::ffi::c_char,
-    >,
-    pub IsEqual: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            type_: *mut ID3D11ShaderReflectionType,
-        ) -> HRESULT,
-    >,
-    pub GetSubType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-        ) -> *mut ID3D11ShaderReflectionType,
-    >,
-    pub GetBaseClass: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-        ) -> *mut ID3D11ShaderReflectionType,
-    >,
-    pub GetNumInterfaces:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflectionType) -> UINT>,
-    pub GetInterfaceByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            index: UINT,
-        ) -> *mut ID3D11ShaderReflectionType,
-    >,
-    pub IsOfType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            type_: *mut ID3D11ShaderReflectionType,
-        ) -> HRESULT,
-    >,
-    pub ImplementsInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionType,
-            base: *mut ID3D11ShaderReflectionType,
-        ) -> HRESULT,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, desc: *mut D3D11_SHADER_TYPE_DESC, ) -> HRESULT, >,
+    pub GetMemberTypeByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, index: UINT, ) -> *mut ID3D11ShaderReflectionType, >,
+    pub GetMemberTypeByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionType, >,
+    pub GetMemberTypeName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, index: UINT, ) -> *const ::core::ffi::c_char, >,
+    pub IsEqual: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, type_: *mut ID3D11ShaderReflectionType, ) -> HRESULT, >,
+    pub GetSubType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, ) -> *mut ID3D11ShaderReflectionType, >,
+    pub GetBaseClass: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, ) -> *mut ID3D11ShaderReflectionType, >,
+    pub GetNumInterfaces: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflectionType) -> UINT>,
+    pub GetInterfaceByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, index: UINT, ) -> *mut ID3D11ShaderReflectionType, >,
+    pub IsOfType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, type_: *mut ID3D11ShaderReflectionType, ) -> HRESULT, >,
+    pub ImplementsInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionType, base: *mut ID3D11ShaderReflectionType, ) -> HRESULT, >,
 }
 unsafe extern "C" {
     pub static IID_ID3D11ShaderReflectionVariable: GUID;
@@ -2915,25 +2065,10 @@ pub struct ID3D11ShaderReflectionVariable {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11ShaderReflectionVariableVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionVariable,
-            desc: *mut D3D11_SHADER_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionVariable,
-        ) -> *mut ID3D11ShaderReflectionType,
-    >,
-    pub GetBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionVariable,
-        ) -> *mut ID3D11ShaderReflectionConstantBuffer,
-    >,
-    pub GetInterfaceSlot: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D11ShaderReflectionVariable, index: UINT) -> UINT,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionVariable, desc: *mut D3D11_SHADER_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionVariable, ) -> *mut ID3D11ShaderReflectionType, >,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionVariable, ) -> *mut ID3D11ShaderReflectionConstantBuffer, >,
+    pub GetInterfaceSlot: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflectionVariable, index: UINT) -> UINT, >,
 }
 unsafe extern "C" {
     pub static IID_ID3D11ShaderReflectionConstantBuffer: GUID;
@@ -2946,24 +2081,9 @@ pub struct ID3D11ShaderReflectionConstantBuffer {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11ShaderReflectionConstantBufferVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionConstantBuffer,
-            desc: *mut D3D11_SHADER_BUFFER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVariableByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionConstantBuffer,
-            index: UINT,
-        ) -> *mut ID3D11ShaderReflectionVariable,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflectionConstantBuffer,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D11ShaderReflectionVariable,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionConstantBuffer, desc: *mut D3D11_SHADER_BUFFER_DESC, ) -> HRESULT, >,
+    pub GetVariableByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionConstantBuffer, index: UINT, ) -> *mut ID3D11ShaderReflectionVariable, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflectionConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionVariable, >,
 }
 unsafe extern "C" {
     pub static IID_ID3D11ShaderReflection: GUID;
@@ -2976,107 +2096,28 @@ pub struct ID3D11ShaderReflection {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11ShaderReflectionVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            riid: *const IID,
-            out: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> ULONG>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            desc: *mut D3D11_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetConstantBufferByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            index: UINT,
-        ) -> *mut ID3D11ShaderReflectionConstantBuffer,
-    >,
-    pub GetConstantBufferByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D11ShaderReflectionConstantBuffer,
-    >,
-    pub GetResourceBindingDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            index: UINT,
-            desc: *mut D3D11_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetInputParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            index: UINT,
-            desc: *mut D3D11_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetOutputParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            index: UINT,
-            desc: *mut D3D11_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetPatchConstantParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            index: UINT,
-            desc: *mut D3D11_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D11ShaderReflectionVariable,
-    >,
-    pub GetResourceBindingDescByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            name: *const ::core::ffi::c_char,
-            desc: *mut D3D11_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetMovInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
-    pub GetMovcInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
-    pub GetConversionInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
-    pub GetBitwiseInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
-    pub GetGSInputPrimitive: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> D3D_PRIMITIVE,
-    >,
-    pub IsSampleFrequencyShader:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> BOOL>,
-    pub GetNumInterfaceSlots:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
-    pub GetMinFeatureLevel: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            level: *mut D3D_FEATURE_LEVEL,
-        ) -> HRESULT,
-    >,
-    pub GetThreadGroupSize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ShaderReflection,
-            sizex: *mut UINT,
-            sizey: *mut UINT,
-            sizez: *mut UINT,
-        ) -> UINT,
-    >,
-    pub GetRequiresFlags:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT64>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, riid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> ULONG>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, desc: *mut D3D11_SHADER_DESC, ) -> HRESULT, >,
+    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, ) -> *mut ID3D11ShaderReflectionConstantBuffer, >,
+    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionConstantBuffer, >,
+    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetInputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetOutputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetPatchConstantParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, index: UINT, desc: *mut D3D11_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D11ShaderReflectionVariable, >,
+    pub GetResourceBindingDescByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, name: *const ::core::ffi::c_char, desc: *mut D3D11_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetMovInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
+    pub GetMovcInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
+    pub GetConversionInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
+    pub GetBitwiseInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
+    pub GetGSInputPrimitive: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> D3D_PRIMITIVE, >,
+    pub IsSampleFrequencyShader: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> BOOL>,
+    pub GetNumInterfaceSlots: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT>,
+    pub GetMinFeatureLevel: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, level: *mut D3D_FEATURE_LEVEL, ) -> HRESULT, >,
+    pub GetThreadGroupSize: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ShaderReflection, sizex: *mut UINT, sizey: *mut UINT, sizez: *mut UINT, ) -> UINT, >,
+    pub GetRequiresFlags: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ShaderReflection) -> UINT64>,
 }
 unsafe extern "C" {
     pub static IID_ID3D11ModuleInstance: GUID;
@@ -3089,97 +2130,19 @@ pub struct ID3D11ModuleInstance {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11ModuleInstanceVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            iid: *const IID,
-            out: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG>,
-    pub BindConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            srcslot: UINT,
-            dstslot: UINT,
-            dstoffset: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindConstantBufferByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            name: *const ::core::ffi::c_char,
-            dstslot: UINT,
-            dstoffset: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            srcslot: UINT,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindResourceByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            name: *const ::core::ffi::c_char,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            srcslot: UINT,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindSamplerByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            name: *const ::core::ffi::c_char,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindUnorderedAccessView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            srcslot: UINT,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindUnorderedAccessViewByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            name: *const ::core::ffi::c_char,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindResourceAsUnorderedAccessView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            srcslot: UINT,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub BindResourceAsUnorderedAccessViewByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11ModuleInstance,
-            name: *const ::core::ffi::c_char,
-            dstslot: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11ModuleInstance) -> ULONG>,
+    pub BindConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, dstoffset: UINT, ) -> HRESULT, >,
+    pub BindConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, dstoffset: UINT, ) -> HRESULT, >,
+    pub BindResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindResourceByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindSamplerByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindUnorderedAccessViewByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindResourceAsUnorderedAccessView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, srcslot: UINT, dstslot: UINT, count: UINT, ) -> HRESULT, >,
+    pub BindResourceAsUnorderedAccessViewByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11ModuleInstance, name: *const ::core::ffi::c_char, dstslot: UINT, count: UINT, ) -> HRESULT, >,
 }
 unsafe extern "C" {
     pub static IID_ID3D11Module: GUID;
@@ -3192,22 +2155,10 @@ pub struct ID3D11Module {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11ModuleVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11Module,
-            iid: *const IID,
-            out: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Module, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Module) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Module) -> ULONG>,
-    pub CreateInstance: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11Module,
-            instnamespace: *const ::core::ffi::c_char,
-            moduleinstance: *mut *mut ID3D11ModuleInstance,
-        ) -> HRESULT,
-    >,
+    pub CreateInstance: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Module, instnamespace: *const ::core::ffi::c_char, moduleinstance: *mut *mut ID3D11ModuleInstance, ) -> HRESULT, >,
 }
 unsafe extern "C" {
     pub static IID_ID3D11Linker: GUID;
@@ -3220,39 +2171,12 @@ pub struct ID3D11Linker {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D11LinkerVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11Linker,
-            iid: *const IID,
-            out: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, iid: *const IID, out: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Linker) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D11Linker) -> ULONG>,
-    pub Link: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11Linker,
-            instance: *mut ID3D11ModuleInstance,
-            instname: LPCSTR,
-            targetname: LPCSTR,
-            flags: UINT,
-            shader: *mut *mut ID3DBlob,
-            error: *mut *mut ID3DBlob,
-        ) -> HRESULT,
-    >,
-    pub UseLibrary: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11Linker,
-            libinstance: *mut ID3D11ModuleInstance,
-        ) -> HRESULT,
-    >,
-    pub AddClipPlaneFromCBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D11Linker,
-            bufferslot: UINT,
-            bufferentry: UINT,
-        ) -> HRESULT,
-    >,
+    pub Link: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, instance: *mut ID3D11ModuleInstance, instname: LPCSTR, targetname: LPCSTR, flags: UINT, shader: *mut *mut ID3DBlob, error: *mut *mut ID3DBlob, ) -> HRESULT, >,
+    pub UseLibrary: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, libinstance: *mut ID3D11ModuleInstance, ) -> HRESULT, >,
+    pub AddClipPlaneFromCBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D11Linker, bufferslot: UINT, bufferentry: UINT, ) -> HRESULT, >,
 }
 pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_PIXEL_SHADER: D3D12_SHADER_VERSION_TYPE = 0;
 pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_VERTEX_SHADER: D3D12_SHADER_VERSION_TYPE = 1;
@@ -3262,6 +2186,7 @@ pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_DOMAIN_SHADER: D3D12_SHADER_VERS
 pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_COMPUTE_SHADER: D3D12_SHADER_VERSION_TYPE = 5;
 pub const D3D12_SHADER_VERSION_TYPE_D3D12_SHVER_RESERVED0: D3D12_SHADER_VERSION_TYPE = 65520;
 pub type D3D12_SHADER_VERSION_TYPE = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_SHADER_DESC {
     pub Version: UINT,
@@ -3304,6 +2229,7 @@ pub struct _D3D12_SHADER_DESC {
     pub cTextureStoreInstructions: UINT,
 }
 pub type D3D12_SHADER_DESC = _D3D12_SHADER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_SHADER_VARIABLE_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -3317,6 +2243,7 @@ pub struct _D3D12_SHADER_VARIABLE_DESC {
     pub SamplerSize: UINT,
 }
 pub type D3D12_SHADER_VARIABLE_DESC = _D3D12_SHADER_VARIABLE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_SHADER_TYPE_DESC {
     pub Class: D3D_SHADER_VARIABLE_CLASS,
@@ -3329,6 +2256,7 @@ pub struct _D3D12_SHADER_TYPE_DESC {
     pub Name: *const ::core::ffi::c_char,
 }
 pub type D3D12_SHADER_TYPE_DESC = _D3D12_SHADER_TYPE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_SHADER_BUFFER_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -3338,6 +2266,7 @@ pub struct _D3D12_SHADER_BUFFER_DESC {
     pub uFlags: UINT,
 }
 pub type D3D12_SHADER_BUFFER_DESC = _D3D12_SHADER_BUFFER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_SHADER_INPUT_BIND_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -3352,6 +2281,7 @@ pub struct _D3D12_SHADER_INPUT_BIND_DESC {
     pub uID: UINT,
 }
 pub type D3D12_SHADER_INPUT_BIND_DESC = _D3D12_SHADER_INPUT_BIND_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_SIGNATURE_PARAMETER_DESC {
     pub SemanticName: *const ::core::ffi::c_char,
@@ -3365,6 +2295,7 @@ pub struct _D3D12_SIGNATURE_PARAMETER_DESC {
     pub MinPrecision: D3D_MIN_PRECISION,
 }
 pub type D3D12_SIGNATURE_PARAMETER_DESC = _D3D12_SIGNATURE_PARAMETER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_PARAMETER_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -3381,6 +2312,7 @@ pub struct _D3D12_PARAMETER_DESC {
     pub FirstOutComponent: UINT,
 }
 pub type D3D12_PARAMETER_DESC = _D3D12_PARAMETER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_FUNCTION_DESC {
     pub Version: UINT,
@@ -3418,6 +2350,7 @@ pub struct _D3D12_FUNCTION_DESC {
     pub Has10Level9PixelShader: BOOL,
 }
 pub type D3D12_FUNCTION_DESC = _D3D12_FUNCTION_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D12_LIBRARY_DESC {
     pub Creator: *const ::core::ffi::c_char,
@@ -3431,66 +2364,17 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12ShaderReflectionTypeVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            desc: *mut D3D12_SHADER_TYPE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetMemberTypeByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            index: UINT,
-        ) -> *mut ID3D12ShaderReflectionType,
-    >,
-    pub GetMemberTypeByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D12ShaderReflectionType,
-    >,
-    pub GetMemberTypeName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            index: UINT,
-        ) -> *const ::core::ffi::c_char,
-    >,
-    pub IsEqual: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            type_: *mut ID3D12ShaderReflectionType,
-        ) -> HRESULT,
-    >,
-    pub GetSubType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-        ) -> *mut ID3D12ShaderReflectionType,
-    >,
-    pub GetBaseClass: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-        ) -> *mut ID3D12ShaderReflectionType,
-    >,
-    pub GetNumInterfaces:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflectionType) -> UINT>,
-    pub GetInterfaceByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            index: UINT,
-        ) -> *mut ID3D12ShaderReflectionType,
-    >,
-    pub IsOfType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            type_: *mut ID3D12ShaderReflectionType,
-        ) -> HRESULT,
-    >,
-    pub ImplementsInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionType,
-            base: *mut ID3D12ShaderReflectionType,
-        ) -> HRESULT,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, desc: *mut D3D12_SHADER_TYPE_DESC, ) -> HRESULT, >,
+    pub GetMemberTypeByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, index: UINT, ) -> *mut ID3D12ShaderReflectionType, >,
+    pub GetMemberTypeByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionType, >,
+    pub GetMemberTypeName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, index: UINT, ) -> *const ::core::ffi::c_char, >,
+    pub IsEqual: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, type_: *mut ID3D12ShaderReflectionType, ) -> HRESULT, >,
+    pub GetSubType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, ) -> *mut ID3D12ShaderReflectionType, >,
+    pub GetBaseClass: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, ) -> *mut ID3D12ShaderReflectionType, >,
+    pub GetNumInterfaces: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflectionType) -> UINT>,
+    pub GetInterfaceByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, index: UINT, ) -> *mut ID3D12ShaderReflectionType, >,
+    pub IsOfType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, type_: *mut ID3D12ShaderReflectionType, ) -> HRESULT, >,
+    pub ImplementsInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionType, base: *mut ID3D12ShaderReflectionType, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3503,25 +2387,10 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12ShaderReflectionVariableVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionVariable,
-            desc: *mut D3D12_SHADER_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionVariable,
-        ) -> *mut ID3D12ShaderReflectionType,
-    >,
-    pub GetBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionVariable,
-        ) -> *mut ID3D12ShaderReflectionConstantBuffer,
-    >,
-    pub GetInterfaceSlot: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D12ShaderReflectionVariable, index: UINT) -> UINT,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionVariable, desc: *mut D3D12_SHADER_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionVariable, ) -> *mut ID3D12ShaderReflectionType, >,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionVariable, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
+    pub GetInterfaceSlot: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflectionVariable, index: UINT) -> UINT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3534,24 +2403,9 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12ShaderReflectionConstantBufferVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionConstantBuffer,
-            desc: *mut D3D12_SHADER_BUFFER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVariableByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionConstantBuffer,
-            index: UINT,
-        ) -> *mut ID3D12ShaderReflectionVariable,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflectionConstantBuffer,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D12ShaderReflectionVariable,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionConstantBuffer, desc: *mut D3D12_SHADER_BUFFER_DESC, ) -> HRESULT, >,
+    pub GetVariableByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionConstantBuffer, index: UINT, ) -> *mut ID3D12ShaderReflectionVariable, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflectionConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionVariable, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3564,107 +2418,28 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12ShaderReflectionVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> ULONG>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            desc: *mut D3D12_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetConstantBufferByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            index: UINT,
-        ) -> *mut ID3D12ShaderReflectionConstantBuffer,
-    >,
-    pub GetConstantBufferByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D12ShaderReflectionConstantBuffer,
-    >,
-    pub GetResourceBindingDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            index: UINT,
-            desc: *mut D3D12_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetInputParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            index: UINT,
-            desc: *mut D3D12_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetOutputParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            index: UINT,
-            desc: *mut D3D12_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetPatchConstantParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            index: UINT,
-            desc: *mut D3D12_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D12ShaderReflectionVariable,
-    >,
-    pub GetResourceBindingDescByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            name: *const ::core::ffi::c_char,
-            desc: *mut D3D12_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetMovInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
-    pub GetMovcInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
-    pub GetConversionInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
-    pub GetBitwiseInstructionCount:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
-    pub GetGSInputPrimitive: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> D3D_PRIMITIVE,
-    >,
-    pub IsSampleFrequencyShader:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> BOOL>,
-    pub GetNumInterfaceSlots:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
-    pub GetMinFeatureLevel: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            level: *mut D3D_FEATURE_LEVEL,
-        ) -> HRESULT,
-    >,
-    pub GetThreadGroupSize: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12ShaderReflection,
-            sizex: *mut UINT,
-            sizey: *mut UINT,
-            sizez: *mut UINT,
-        ) -> UINT,
-    >,
-    pub GetRequiresFlags:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT64>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> ULONG>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, desc: *mut D3D12_SHADER_DESC, ) -> HRESULT, >,
+    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
+    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
+    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetInputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetOutputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetPatchConstantParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, index: UINT, desc: *mut D3D12_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionVariable, >,
+    pub GetResourceBindingDescByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, name: *const ::core::ffi::c_char, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetMovInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
+    pub GetMovcInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
+    pub GetConversionInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
+    pub GetBitwiseInstructionCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
+    pub GetGSInputPrimitive: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> D3D_PRIMITIVE, >,
+    pub IsSampleFrequencyShader: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> BOOL>,
+    pub GetNumInterfaceSlots: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT>,
+    pub GetMinFeatureLevel: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, level: *mut D3D_FEATURE_LEVEL, ) -> HRESULT, >,
+    pub GetThreadGroupSize: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12ShaderReflection, sizex: *mut UINT, sizey: *mut UINT, sizez: *mut UINT, ) -> UINT, >,
+    pub GetRequiresFlags: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12ShaderReflection) -> UINT64>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3677,12 +2452,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12FunctionParameterReflectionVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionParameterReflection,
-            desc: *mut D3D12_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionParameterReflection, desc: *mut D3D12_PARAMETER_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3695,50 +2465,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12FunctionReflectionVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            desc: *mut D3D12_FUNCTION_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetConstantBufferByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            index: UINT,
-        ) -> *mut ID3D12ShaderReflectionConstantBuffer,
-    >,
-    pub GetConstantBufferByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D12ShaderReflectionConstantBuffer,
-    >,
-    pub GetResourceBindingDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            index: UINT,
-            desc: *mut D3D12_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D12ShaderReflectionVariable,
-    >,
-    pub GetResourceBindingDescByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            name: *const ::core::ffi::c_char,
-            desc: *mut D3D12_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetFunctionParameter: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12FunctionReflection,
-            index: INT,
-        ) -> *mut ID3D12FunctionParameterReflection,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, desc: *mut D3D12_FUNCTION_DESC, ) -> HRESULT, >,
+    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, index: UINT, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
+    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionConstantBuffer, >,
+    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, index: UINT, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D12ShaderReflectionVariable, >,
+    pub GetResourceBindingDescByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, name: *const ::core::ffi::c_char, desc: *mut D3D12_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetFunctionParameter: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12FunctionReflection, index: INT, ) -> *mut ID3D12FunctionParameterReflection, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3751,29 +2484,11 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D12LibraryReflectionVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12LibraryReflection,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12LibraryReflection) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12LibraryReflection) -> ULONG>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12LibraryReflection,
-            desc: *mut D3D12_LIBRARY_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetFunctionByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D12LibraryReflection,
-            index: INT,
-        ) -> *mut ID3D12FunctionReflection,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12LibraryReflection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12LibraryReflection) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D12LibraryReflection) -> ULONG>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12LibraryReflection, desc: *mut D3D12_LIBRARY_DESC, ) -> HRESULT, >,
+    pub GetFunctionByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D12LibraryReflection, index: INT, ) -> *mut ID3D12FunctionReflection, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5018,18 +3733,19 @@ pub const bwriter_comparison_type_BWRITER_COMPARISON_LT: bwriter_comparison_type
 pub const bwriter_comparison_type_BWRITER_COMPARISON_NE: bwriter_comparison_type = 5;
 pub const bwriter_comparison_type_BWRITER_COMPARISON_LE: bwriter_comparison_type = 6;
 pub type bwriter_comparison_type = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct constant {
     pub regnum: ::core::ffi::c_uint,
     pub value: [constant__bindgen_ty_1; 4usize],
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct constant__bindgen_ty_1 {
-    pub f: __BindgenUnionField<f32>,
-    pub i: __BindgenUnionField<::core::ffi::c_int>,
-    pub b: __BindgenUnionField<BOOL>,
-    pub d: __BindgenUnionField<u32>,
-    pub bindgen_union_field: u32,
+pub union constant__bindgen_ty_1 {
+    pub f: f32,
+    pub i: ::core::ffi::c_int,
+    pub b: BOOL,
+    pub d: u32,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -5046,6 +3762,7 @@ pub union shader_reg__bindgen_ty_1 {
     pub swizzle: u32,
     pub writemask: u32,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct instruction {
     pub opcode: u32,
@@ -5060,6 +3777,7 @@ pub struct instruction {
     pub predicate: shader_reg,
     pub coissue: BOOL,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct declaration {
     pub usage: u32,
@@ -5076,6 +3794,7 @@ pub struct samplerdecl {
     pub regnum: u32,
     pub mod_: u32,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct bwriter_shader {
     pub type_: shader_type,
@@ -5099,6 +3818,7 @@ pub struct bwriter_shader {
     pub num_instrs: ::core::ffi::c_uint,
     pub instr_alloc_size: ::core::ffi::c_uint,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct rel_reg {
     pub has_rel_reg: BOOL,
@@ -5116,74 +3836,18 @@ pub struct src_regs {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct asmparser_backend {
-    pub constF: ::core::option::Option<
-        unsafe extern "C" fn(This: *mut asm_parser, reg: u32, x: f32, y: f32, z: f32, w: f32),
-    >,
-    pub constI: ::core::option::Option<
-        unsafe extern "C" fn(
-            This: *mut asm_parser,
-            reg: u32,
-            x: ::core::ffi::c_int,
-            y: ::core::ffi::c_int,
-            z: ::core::ffi::c_int,
-            w: ::core::ffi::c_int,
-        ),
-    >,
-    pub constB:
-        ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser, reg: u32, x: BOOL)>,
-    pub dstreg: ::core::option::Option<
-        unsafe extern "C" fn(
-            This: *mut asm_parser,
-            instr: *mut instruction,
-            dst: *const shader_reg,
-        ),
-    >,
-    pub srcreg: ::core::option::Option<
-        unsafe extern "C" fn(
-            This: *mut asm_parser,
-            instr: *mut instruction,
-            num: ::core::ffi::c_int,
-            src: *const shader_reg,
-        ),
-    >,
-    pub predicate: ::core::option::Option<
-        unsafe extern "C" fn(This: *mut asm_parser, predicate: *const shader_reg),
-    >,
+    pub constF: ::core::option::Option< unsafe extern "C" fn(This: *mut asm_parser, reg: u32, x: f32, y: f32, z: f32, w: f32), >,
+    pub constI: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, reg: u32, x: ::core::ffi::c_int, y: ::core::ffi::c_int, z: ::core::ffi::c_int, w: ::core::ffi::c_int, ), >,
+    pub constB: ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser, reg: u32, x: BOOL)>,
+    pub dstreg: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, instr: *mut instruction, dst: *const shader_reg, ), >,
+    pub srcreg: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, instr: *mut instruction, num: ::core::ffi::c_int, src: *const shader_reg, ), >,
+    pub predicate: ::core::option::Option< unsafe extern "C" fn(This: *mut asm_parser, predicate: *const shader_reg), >,
     pub coissue: ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser)>,
-    pub dcl_output: ::core::option::Option<
-        unsafe extern "C" fn(This: *mut asm_parser, usage: u32, num: u32, reg: *const shader_reg),
-    >,
-    pub dcl_input: ::core::option::Option<
-        unsafe extern "C" fn(
-            This: *mut asm_parser,
-            usage: u32,
-            num: u32,
-            mod_: u32,
-            reg: *const shader_reg,
-        ),
-    >,
-    pub dcl_sampler: ::core::option::Option<
-        unsafe extern "C" fn(
-            This: *mut asm_parser,
-            samptype: u32,
-            mod_: u32,
-            regnum: u32,
-            line_no: ::core::ffi::c_uint,
-        ),
-    >,
+    pub dcl_output: ::core::option::Option< unsafe extern "C" fn(This: *mut asm_parser, usage: u32, num: u32, reg: *const shader_reg), >,
+    pub dcl_input: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, usage: u32, num: u32, mod_: u32, reg: *const shader_reg, ), >,
+    pub dcl_sampler: ::core::option::Option< unsafe extern "C" fn( This: *mut asm_parser, samptype: u32, mod_: u32, regnum: u32, line_no: ::core::ffi::c_uint, ), >,
     pub end: ::core::option::Option<unsafe extern "C" fn(This: *mut asm_parser)>,
-    pub instr: ::core::option::Option<
-        unsafe extern "C" fn(
-            parser: *mut asm_parser,
-            opcode: u32,
-            mod_: u32,
-            shift: u32,
-            comp: bwriter_comparison_type,
-            dst: *const shader_reg,
-            srcs: *const src_regs,
-            expectednsrcs: ::core::ffi::c_int,
-        ),
-    >,
+    pub instr: ::core::option::Option< unsafe extern "C" fn( parser: *mut asm_parser, opcode: u32, mod_: u32, shift: u32, comp: bwriter_comparison_type, dst: *const shader_reg, srcs: *const src_regs, expectednsrcs: ::core::ffi::c_int, ), >,
 }
 pub const parse_status_PARSE_SUCCESS: parse_status = 0;
 pub const parse_status_PARSE_WARN: parse_status = 1;
@@ -5461,11 +4125,13 @@ pub const bwriterdeclusage_BWRITERDECLUSAGE_FOG: bwriterdeclusage = 11;
 pub const bwriterdeclusage_BWRITERDECLUSAGE_DEPTH: bwriterdeclusage = 12;
 pub const bwriterdeclusage_BWRITERDECLUSAGE_SAMPLE: bwriterdeclusage = 13;
 pub type bwriterdeclusage = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_SAMPLE_DESC {
     pub Count: UINT,
     pub Quality: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_RATIONAL {
     pub Numerator: UINT,
@@ -5611,6 +4277,7 @@ pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_UNSPECIFIED: DXGI_MODE_SCALING = 0
 pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_CENTERED: DXGI_MODE_SCALING = 1;
 pub const DXGI_MODE_SCALING_DXGI_MODE_SCALING_STRETCHED: DXGI_MODE_SCALING = 2;
 pub type DXGI_MODE_SCALING = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_MODE_DESC {
     pub Width: UINT,
@@ -5620,6 +4287,7 @@ pub struct DXGI_MODE_DESC {
     pub ScanlineOrdering: DXGI_MODE_SCANLINE_ORDER,
     pub Scaling: DXGI_MODE_SCALING,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_GAMMA_CONTROL_CAPABILITIES {
     pub ScaleAndOffsetSupported: BOOL,
@@ -5652,6 +4320,7 @@ pub const DXGI_RESIDENCY_DXGI_RESIDENCY_FULLY_RESIDENT: DXGI_RESIDENCY = 1;
 pub const DXGI_RESIDENCY_DXGI_RESIDENCY_RESIDENT_IN_SHARED_MEMORY: DXGI_RESIDENCY = 2;
 pub const DXGI_RESIDENCY_DXGI_RESIDENCY_EVICTED_TO_DISK: DXGI_RESIDENCY = 3;
 pub type DXGI_RESIDENCY = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_SURFACE_DESC {
     pub Width: UINT,
@@ -5659,11 +4328,13 @@ pub struct DXGI_SURFACE_DESC {
     pub Format: DXGI_FORMAT,
     pub SampleDesc: DXGI_SAMPLE_DESC,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_MAPPED_RECT {
     pub Pitch: INT,
     pub pBits: *mut BYTE,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_OUTPUT_DESC {
     pub DeviceName: [WCHAR; 32usize],
@@ -5672,6 +4343,7 @@ pub struct DXGI_OUTPUT_DESC {
     pub Rotation: DXGI_MODE_ROTATION,
     pub Monitor: HMONITOR,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_FRAME_STATISTICS {
     pub PresentCount: UINT,
@@ -5680,6 +4352,7 @@ pub struct DXGI_FRAME_STATISTICS {
     pub SyncQPCTime: LARGE_INTEGER,
     pub SyncGPUTime: LARGE_INTEGER,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_ADAPTER_DESC {
     pub Description: [WCHAR; 128usize],
@@ -5709,6 +4382,7 @@ pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING: DXGI_SWAP_CHA
 pub const DXGI_SWAP_CHAIN_FLAG_DXGI_SWAP_CHAIN_FLAG_RESTRICTED_TO_ALL_HOLOGRAPHIC_DISPLAYS:
     DXGI_SWAP_CHAIN_FLAG = 4096;
 pub type DXGI_SWAP_CHAIN_FLAG = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_SWAP_CHAIN_DESC {
     pub BufferDesc: DXGI_MODE_DESC,
@@ -5720,6 +4394,7 @@ pub struct DXGI_SWAP_CHAIN_DESC {
     pub SwapEffect: DXGI_SWAP_EFFECT,
     pub Flags: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_SHARED_RESOURCE {
     pub Handle: HANDLE,
@@ -5730,45 +4405,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIObjectVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIObject,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIObject) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIObject) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIObject,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIObject,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIObject,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIObject,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIObject, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5781,54 +4424,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIDeviceSubObjectVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDeviceSubObject,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDeviceSubObject,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDeviceSubObject,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDeviceSubObject,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDeviceSubObject,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDeviceSubObject,
-            riid: *const IID,
-            device: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDeviceSubObject) -> ULONG>,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDeviceSubObject, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5841,64 +4444,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIResourceVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIResource,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIResource) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIResource) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIResource,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIResource,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIResource,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIResource,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIResource,
-            riid: *const IID,
-            device: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetSharedHandle: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIResource, pSharedHandle: *mut HANDLE) -> HRESULT,
-    >,
-    pub GetUsage: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIResource, pUsage: *mut DXGI_USAGE) -> HRESULT,
-    >,
-    pub SetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIResource, EvictionPriority: UINT) -> HRESULT,
-    >,
-    pub GetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIResource, pEvictionPriority: *mut UINT) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIResource, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetSharedHandle: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pSharedHandle: *mut HANDLE) -> HRESULT, >,
+    pub GetUsage: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pUsage: *mut DXGI_USAGE) -> HRESULT, >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, EvictionPriority: UINT) -> HRESULT, >,
+    pub GetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIResource, pEvictionPriority: *mut UINT) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5911,62 +4468,16 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIKeyedMutexVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIKeyedMutex) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIKeyedMutex) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            riid: *const IID,
-            device: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AcquireSync: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIKeyedMutex,
-            Key: UINT64,
-            dwMilliseconds: DWORD,
-        ) -> HRESULT,
-    >,
-    pub ReleaseSync: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIKeyedMutex, Key: UINT64) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AcquireSync: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIKeyedMutex, Key: UINT64, dwMilliseconds: DWORD, ) -> HRESULT, >,
+    pub ReleaseSync: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIKeyedMutex, Key: UINT64) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5979,62 +4490,16 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGISurfaceVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            riid: *const IID,
-            device: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISurface, desc: *mut DXGI_SURFACE_DESC) -> HRESULT,
-    >,
-    pub Map: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface,
-            mapped_rect: *mut DXGI_MAPPED_RECT,
-            flags: UINT,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISurface, desc: *mut DXGI_SURFACE_DESC) -> HRESULT, >,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface, mapped_rect: *mut DXGI_MAPPED_RECT, flags: UINT, ) -> HRESULT, >,
     pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface) -> HRESULT>,
 }
 #[repr(C)]
@@ -6048,69 +4513,19 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGISurface1Vtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            riid: *const IID,
-            device: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISurface1, desc: *mut DXGI_SURFACE_DESC) -> HRESULT,
-    >,
-    pub Map: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISurface1,
-            mapped_rect: *mut DXGI_MAPPED_RECT,
-            flags: UINT,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISurface1, desc: *mut DXGI_SURFACE_DESC) -> HRESULT, >,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISurface1, mapped_rect: *mut DXGI_MAPPED_RECT, flags: UINT, ) -> HRESULT, >,
     pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISurface1) -> HRESULT>,
-    pub GetDC: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISurface1, discard: BOOL, hdc: *mut HDC) -> HRESULT,
-    >,
-    pub ReleaseDC: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISurface1, dirty_rect: *mut RECT) -> HRESULT,
-    >,
+    pub GetDC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISurface1, discard: BOOL, hdc: *mut HDC) -> HRESULT, >,
+    pub ReleaseDC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISurface1, dirty_rect: *mut RECT) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6123,102 +4538,25 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIOutputVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIOutput, desc: *mut DXGI_OUTPUT_DESC) -> HRESULT,
-    >,
-    pub GetDisplayModeList: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            format: DXGI_FORMAT,
-            flags: UINT,
-            mode_count: *mut UINT,
-            desc: *mut DXGI_MODE_DESC,
-        ) -> HRESULT,
-    >,
-    pub FindClosestMatchingMode: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            mode: *const DXGI_MODE_DESC,
-            closest_match: *mut DXGI_MODE_DESC,
-            device: *mut IUnknown,
-        ) -> HRESULT,
-    >,
-    pub WaitForVBlank:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> HRESULT>,
-    pub TakeOwnership: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            device: *mut IUnknown,
-            exclusive: BOOL,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, desc: *mut DXGI_OUTPUT_DESC) -> HRESULT, >,
+    pub GetDisplayModeList: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, format: DXGI_FORMAT, flags: UINT, mode_count: *mut UINT, desc: *mut DXGI_MODE_DESC, ) -> HRESULT, >,
+    pub FindClosestMatchingMode: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, mode: *const DXGI_MODE_DESC, closest_match: *mut DXGI_MODE_DESC, device: *mut IUnknown, ) -> HRESULT, >,
+    pub WaitForVBlank: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput) -> HRESULT>,
+    pub TakeOwnership: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, device: *mut IUnknown, exclusive: BOOL, ) -> HRESULT, >,
     pub ReleaseOwnership: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIOutput)>,
-    pub GetGammaControlCapabilities: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            gamma_caps: *mut DXGI_GAMMA_CONTROL_CAPABILITIES,
-        ) -> HRESULT,
-    >,
-    pub SetGammaControl: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            gamma_control: *const DXGI_GAMMA_CONTROL,
-        ) -> HRESULT,
-    >,
-    pub GetGammaControl: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIOutput,
-            gamma_control: *mut DXGI_GAMMA_CONTROL,
-        ) -> HRESULT,
-    >,
-    pub SetDisplaySurface: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT,
-    >,
-    pub GetDisplaySurfaceData: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT,
-    >,
-    pub GetFrameStatistics: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIOutput, stats: *mut DXGI_FRAME_STATISTICS) -> HRESULT,
-    >,
+    pub GetGammaControlCapabilities: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_caps: *mut DXGI_GAMMA_CONTROL_CAPABILITIES, ) -> HRESULT, >,
+    pub SetGammaControl: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_control: *const DXGI_GAMMA_CONTROL, ) -> HRESULT, >,
+    pub GetGammaControl: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIOutput, gamma_control: *mut DXGI_GAMMA_CONTROL, ) -> HRESULT, >,
+    pub SetDisplaySurface: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT, >,
+    pub GetDisplaySurfaceData: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, surface: *mut IDXGISurface) -> HRESULT, >,
+    pub GetFrameStatistics: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIOutput, stats: *mut DXGI_FRAME_STATISTICS) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6231,62 +4569,16 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIAdapterVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub EnumOutputs: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            output_idx: UINT,
-            output: *mut *mut IDXGIOutput,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIAdapter, desc: *mut DXGI_ADAPTER_DESC) -> HRESULT,
-    >,
-    pub CheckInterfaceSupport: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter,
-            guid: *const GUID,
-            umd_version: *mut LARGE_INTEGER,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumOutputs: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, output_idx: UINT, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIAdapter, desc: *mut DXGI_ADAPTER_DESC) -> HRESULT, >,
+    pub CheckInterfaceSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter, guid: *const GUID, umd_version: *mut LARGE_INTEGER, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6299,112 +4591,24 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGISwapChainVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISwapChain) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGISwapChain) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            riid: *const IID,
-            device: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub Present: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            sync_interval: UINT,
-            flags: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            buffer_idx: UINT,
-            riid: *const IID,
-            surface: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetFullscreenState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            fullscreen: BOOL,
-            target: *mut IDXGIOutput,
-        ) -> HRESULT,
-    >,
-    pub GetFullscreenState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            fullscreen: *mut BOOL,
-            target: *mut *mut IDXGIOutput,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISwapChain, desc: *mut DXGI_SWAP_CHAIN_DESC) -> HRESULT,
-    >,
-    pub ResizeBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            buffer_count: UINT,
-            width: UINT,
-            height: UINT,
-            format: DXGI_FORMAT,
-            flags: UINT,
-        ) -> HRESULT,
-    >,
-    pub ResizeTarget: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            target_mode_desc: *const DXGI_MODE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetContainingOutput: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISwapChain, output: *mut *mut IDXGIOutput) -> HRESULT,
-    >,
-    pub GetFrameStatistics: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGISwapChain,
-            stats: *mut DXGI_FRAME_STATISTICS,
-        ) -> HRESULT,
-    >,
-    pub GetLastPresentCount: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGISwapChain, last_present_count: *mut UINT) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, riid: *const IID, device: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub Present: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, sync_interval: UINT, flags: UINT, ) -> HRESULT, >,
+    pub GetBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, buffer_idx: UINT, riid: *const IID, surface: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetFullscreenState: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, fullscreen: BOOL, target: *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetFullscreenState: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, fullscreen: *mut BOOL, target: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISwapChain, desc: *mut DXGI_SWAP_CHAIN_DESC) -> HRESULT, >,
+    pub ResizeBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, buffer_count: UINT, width: UINT, height: UINT, format: DXGI_FORMAT, flags: UINT, ) -> HRESULT, >,
+    pub ResizeTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, target_mode_desc: *const DXGI_MODE_DESC, ) -> HRESULT, >,
+    pub GetContainingOutput: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISwapChain, output: *mut *mut IDXGIOutput) -> HRESULT, >,
+    pub GetFrameStatistics: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGISwapChain, stats: *mut DXGI_FRAME_STATISTICS, ) -> HRESULT, >,
+    pub GetLastPresentCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGISwapChain, last_present_count: *mut UINT) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6417,73 +4621,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIFactoryVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub EnumAdapters: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            adapter_idx: UINT,
-            adapter: *mut *mut IDXGIAdapter,
-        ) -> HRESULT,
-    >,
-    pub MakeWindowAssociation: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIFactory, window: HWND, flags: UINT) -> HRESULT,
-    >,
-    pub GetWindowAssociation: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIFactory, window: *mut HWND) -> HRESULT,
-    >,
-    pub CreateSwapChain: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            device: *mut IUnknown,
-            desc: *mut DXGI_SWAP_CHAIN_DESC,
-            swapchain: *mut *mut IDXGISwapChain,
-        ) -> HRESULT,
-    >,
-    pub CreateSoftwareAdapter: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory,
-            swrast: HMODULE,
-            adapter: *mut *mut IDXGIAdapter,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumAdapters: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, adapter_idx: UINT, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub MakeWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory, window: HWND, flags: UINT) -> HRESULT, >,
+    pub GetWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory, window: *mut HWND) -> HRESULT, >,
+    pub CreateSwapChain: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, device: *mut IUnknown, desc: *mut DXGI_SWAP_CHAIN_DESC, swapchain: *mut *mut IDXGISwapChain, ) -> HRESULT, >,
+    pub CreateSoftwareAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory, swrast: HMODULE, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6496,72 +4645,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIDeviceVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetAdapter: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice, adapter: *mut *mut IDXGIAdapter) -> HRESULT,
-    >,
-    pub CreateSurface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            desc: *const DXGI_SURFACE_DESC,
-            surface_count: UINT,
-            usage: DXGI_USAGE,
-            shared_resource: *const DXGI_SHARED_RESOURCE,
-            surface: *mut *mut IDXGISurface,
-        ) -> HRESULT,
-    >,
-    pub QueryResourceResidency: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice,
-            resources: *const *mut IUnknown,
-            residency: *mut DXGI_RESIDENCY,
-            resource_count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetGPUThreadPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice, priority: INT) -> HRESULT,
-    >,
-    pub GetGPUThreadPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice, priority: *mut INT) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetAdapter: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, adapter: *mut *mut IDXGIAdapter) -> HRESULT, >,
+    pub CreateSurface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, desc: *const DXGI_SURFACE_DESC, surface_count: UINT, usage: DXGI_USAGE, shared_resource: *const DXGI_SHARED_RESOURCE, surface: *mut *mut IDXGISurface, ) -> HRESULT, >,
+    pub QueryResourceResidency: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice, resources: *const *mut IUnknown, residency: *mut DXGI_RESIDENCY, resource_count: UINT, ) -> HRESULT, >,
+    pub SetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, priority: INT) -> HRESULT, >,
+    pub GetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice, priority: *mut INT) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6573,6 +4668,7 @@ pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_REMOTE: DXGI_ADAPTER_FLAG = 1;
 pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_SOFTWARE: DXGI_ADAPTER_FLAG = 2;
 pub const DXGI_ADAPTER_FLAG_DXGI_ADAPTER_FLAG_FORCE_DWORD: DXGI_ADAPTER_FLAG = 4294967295;
 pub type DXGI_ADAPTER_FLAG = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_ADAPTER_DESC1 {
     pub Description: [WCHAR; 128usize],
@@ -6586,6 +4682,7 @@ pub struct DXGI_ADAPTER_DESC1 {
     pub AdapterLuid: LUID,
     pub Flags: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct DXGI_DISPLAY_COLOR_SPACE {
     pub PrimaryCoordinates: [[FLOAT; 2usize]; 8usize],
@@ -6597,65 +4694,17 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIAdapter1Vtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter1) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIAdapter1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub EnumOutputs: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            output_idx: UINT,
-            output: *mut *mut IDXGIOutput,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIAdapter1, desc: *mut DXGI_ADAPTER_DESC) -> HRESULT,
-    >,
-    pub CheckInterfaceSupport: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIAdapter1,
-            guid: *const GUID,
-            umd_version: *mut LARGE_INTEGER,
-        ) -> HRESULT,
-    >,
-    pub GetDesc1: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIAdapter1, pDesc: *mut DXGI_ADAPTER_DESC1) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumOutputs: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, output_idx: UINT, output: *mut *mut IDXGIOutput, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIAdapter1, desc: *mut DXGI_ADAPTER_DESC) -> HRESULT, >,
+    pub CheckInterfaceSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIAdapter1, guid: *const GUID, umd_version: *mut LARGE_INTEGER, ) -> HRESULT, >,
+    pub GetDesc1: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIAdapter1, pDesc: *mut DXGI_ADAPTER_DESC1) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6668,78 +4717,20 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIDevice1Vtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice1) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIDevice1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetAdapter: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice1, adapter: *mut *mut IDXGIAdapter) -> HRESULT,
-    >,
-    pub CreateSurface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            desc: *const DXGI_SURFACE_DESC,
-            surface_count: UINT,
-            usage: DXGI_USAGE,
-            shared_resource: *const DXGI_SHARED_RESOURCE,
-            surface: *mut *mut IDXGISurface,
-        ) -> HRESULT,
-    >,
-    pub QueryResourceResidency: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIDevice1,
-            resources: *const *mut IUnknown,
-            residency: *mut DXGI_RESIDENCY,
-            resource_count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetGPUThreadPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: INT) -> HRESULT,
-    >,
-    pub GetGPUThreadPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: *mut INT) -> HRESULT,
-    >,
-    pub SetMaximumFrameLatency: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice1, MaxLatency: UINT) -> HRESULT,
-    >,
-    pub GetMaximumFrameLatency: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIDevice1, pMaxLatency: *mut UINT) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetAdapter: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, adapter: *mut *mut IDXGIAdapter) -> HRESULT, >,
+    pub CreateSurface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, desc: *const DXGI_SURFACE_DESC, surface_count: UINT, usage: DXGI_USAGE, shared_resource: *const DXGI_SHARED_RESOURCE, surface: *mut *mut IDXGISurface, ) -> HRESULT, >,
+    pub QueryResourceResidency: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIDevice1, resources: *const *mut IUnknown, residency: *mut DXGI_RESIDENCY, resource_count: UINT, ) -> HRESULT, >,
+    pub SetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: INT) -> HRESULT, >,
+    pub GetGPUThreadPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, priority: *mut INT) -> HRESULT, >,
+    pub SetMaximumFrameLatency: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, MaxLatency: UINT) -> HRESULT, >,
+    pub GetMaximumFrameLatency: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIDevice1, pMaxLatency: *mut UINT) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -6752,80 +4743,19 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDXGIFactory1Vtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> ULONG>,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            guid: *const GUID,
-            data_size: UINT,
-            data: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            guid: *const GUID,
-            object: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            guid: *const GUID,
-            data_size: *mut UINT,
-            data: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub GetParent: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            riid: *const IID,
-            parent: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub EnumAdapters: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            adapter_idx: UINT,
-            adapter: *mut *mut IDXGIAdapter,
-        ) -> HRESULT,
-    >,
-    pub MakeWindowAssociation: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIFactory1, window: HWND, flags: UINT) -> HRESULT,
-    >,
-    pub GetWindowAssociation: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut IDXGIFactory1, window: *mut HWND) -> HRESULT,
-    >,
-    pub CreateSwapChain: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            device: *mut IUnknown,
-            desc: *mut DXGI_SWAP_CHAIN_DESC,
-            swapchain: *mut *mut IDXGISwapChain,
-        ) -> HRESULT,
-    >,
-    pub CreateSoftwareAdapter: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            swrast: HMODULE,
-            adapter: *mut *mut IDXGIAdapter,
-        ) -> HRESULT,
-    >,
-    pub EnumAdapters1: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut IDXGIFactory1,
-            Adapter: UINT,
-            ppAdapter: *mut *mut IDXGIAdapter1,
-        ) -> HRESULT,
-    >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, data_size: UINT, data: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, object: *const IUnknown, ) -> HRESULT, >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, guid: *const GUID, data_size: *mut UINT, data: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, riid: *const IID, parent: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub EnumAdapters: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, adapter_idx: UINT, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub MakeWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory1, window: HWND, flags: UINT) -> HRESULT, >,
+    pub GetWindowAssociation: ::core::option::Option< unsafe extern "system" fn(This: *mut IDXGIFactory1, window: *mut HWND) -> HRESULT, >,
+    pub CreateSwapChain: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, device: *mut IUnknown, desc: *mut DXGI_SWAP_CHAIN_DESC, swapchain: *mut *mut IDXGISwapChain, ) -> HRESULT, >,
+    pub CreateSoftwareAdapter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, swrast: HMODULE, adapter: *mut *mut IDXGIAdapter, ) -> HRESULT, >,
+    pub EnumAdapters1: ::core::option::Option< unsafe extern "system" fn( This: *mut IDXGIFactory1, Adapter: UINT, ppAdapter: *mut *mut IDXGIAdapter1, ) -> HRESULT, >,
     pub IsCurrent: ::core::option::Option<unsafe extern "system" fn(This: *mut IDXGIFactory1) -> BOOL>,
 }
 #[repr(C)]
@@ -6857,6 +4787,7 @@ pub const D3D10_BLEND_OP_D3D10_BLEND_OP_REV_SUBTRACT: D3D10_BLEND_OP = 3;
 pub const D3D10_BLEND_OP_D3D10_BLEND_OP_MIN: D3D10_BLEND_OP = 4;
 pub const D3D10_BLEND_OP_D3D10_BLEND_OP_MAX: D3D10_BLEND_OP = 5;
 pub type D3D10_BLEND_OP = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BLEND_DESC {
     pub AlphaToCoverageEnable: BOOL,
@@ -6898,6 +4829,7 @@ pub struct D3D10_DEPTH_STENCILOP_DESC {
     pub StencilPassOp: D3D10_STENCIL_OP,
     pub StencilFunc: D3D10_COMPARISON_FUNC,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_DEPTH_STENCIL_DESC {
     pub DepthEnable: BOOL,
@@ -6916,6 +4848,7 @@ pub const D3D10_CULL_MODE_D3D10_CULL_NONE: D3D10_CULL_MODE = 1;
 pub const D3D10_CULL_MODE_D3D10_CULL_FRONT: D3D10_CULL_MODE = 2;
 pub const D3D10_CULL_MODE_D3D10_CULL_BACK: D3D10_CULL_MODE = 3;
 pub type D3D10_CULL_MODE = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_RASTERIZER_DESC {
     pub FillMode: D3D10_FILL_MODE,
@@ -6956,6 +4889,7 @@ pub const D3D10_TEXTURE_ADDRESS_MODE_D3D10_TEXTURE_ADDRESS_BORDER: D3D10_TEXTURE
 pub const D3D10_TEXTURE_ADDRESS_MODE_D3D10_TEXTURE_ADDRESS_MIRROR_ONCE: D3D10_TEXTURE_ADDRESS_MODE =
     5;
 pub type D3D10_TEXTURE_ADDRESS_MODE = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_SAMPLER_DESC {
     pub Filter: D3D10_FILTER,
@@ -6989,6 +4923,7 @@ pub const D3D10_COUNTER_D3D10_COUNTER_POST_TRANSFORM_CACHE_HIT_RATE: D3D10_COUNT
 pub const D3D10_COUNTER_D3D10_COUNTER_TEXTURE_CACHE_HIT_RATE: D3D10_COUNTER = 17;
 pub const D3D10_COUNTER_D3D10_COUNTER_DEVICE_DEPENDENT_0: D3D10_COUNTER = 1073741824;
 pub type D3D10_COUNTER = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_COUNTER_DESC {
     pub Counter: D3D10_COUNTER,
@@ -6999,6 +4934,7 @@ pub const D3D10_COUNTER_TYPE_D3D10_COUNTER_TYPE_UINT16: D3D10_COUNTER_TYPE = 1;
 pub const D3D10_COUNTER_TYPE_D3D10_COUNTER_TYPE_UINT32: D3D10_COUNTER_TYPE = 2;
 pub const D3D10_COUNTER_TYPE_D3D10_COUNTER_TYPE_UINT64: D3D10_COUNTER_TYPE = 3;
 pub type D3D10_COUNTER_TYPE = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_COUNTER_INFO {
     pub LastDeviceDependentCounter: D3D10_COUNTER,
@@ -7024,6 +4960,7 @@ pub const D3D10_BIND_FLAG_D3D10_BIND_STREAM_OUTPUT: D3D10_BIND_FLAG = 16;
 pub const D3D10_BIND_FLAG_D3D10_BIND_RENDER_TARGET: D3D10_BIND_FLAG = 32;
 pub const D3D10_BIND_FLAG_D3D10_BIND_DEPTH_STENCIL: D3D10_BIND_FLAG = 64;
 pub type D3D10_BIND_FLAG = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BUFFER_DESC {
     pub ByteWidth: UINT,
@@ -7038,6 +4975,7 @@ pub const D3D10_MAP_D3D10_MAP_READ_WRITE: D3D10_MAP = 3;
 pub const D3D10_MAP_D3D10_MAP_WRITE_DISCARD: D3D10_MAP = 4;
 pub const D3D10_MAP_D3D10_MAP_WRITE_NO_OVERWRITE: D3D10_MAP = 5;
 pub type D3D10_MAP = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEXTURE1D_DESC {
     pub Width: UINT,
@@ -7049,6 +4987,7 @@ pub struct D3D10_TEXTURE1D_DESC {
     pub CPUAccessFlags: UINT,
     pub MiscFlags: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEXTURE2D_DESC {
     pub Width: UINT,
@@ -7062,6 +5001,7 @@ pub struct D3D10_TEXTURE2D_DESC {
     pub CPUAccessFlags: UINT,
     pub MiscFlags: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEXTURE3D_DESC {
     pub Width: UINT,
@@ -7082,50 +5022,57 @@ pub const D3D10_DSV_DIMENSION_D3D10_DSV_DIMENSION_TEXTURE2DARRAY: D3D10_DSV_DIME
 pub const D3D10_DSV_DIMENSION_D3D10_DSV_DIMENSION_TEXTURE2DMS: D3D10_DSV_DIMENSION = 5;
 pub const D3D10_DSV_DIMENSION_D3D10_DSV_DIMENSION_TEXTURE2DMSARRAY: D3D10_DSV_DIMENSION = 6;
 pub type D3D10_DSV_DIMENSION = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX1D_DSV {
     pub MipSlice: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX1D_ARRAY_DSV {
     pub MipSlice: UINT,
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2D_DSV {
     pub MipSlice: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2D_ARRAY_DSV {
     pub MipSlice: UINT,
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2DMS_DSV {
     pub UnusedField_NothingToDefine: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2DMS_ARRAY_DSV {
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_DEPTH_STENCIL_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_DSV_DIMENSION,
     pub __bindgen_anon_1: D3D10_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1 {
-    pub Texture1D: __BindgenUnionField<D3D10_TEX1D_DSV>,
-    pub Texture1DArray: __BindgenUnionField<D3D10_TEX1D_ARRAY_DSV>,
-    pub Texture2D: __BindgenUnionField<D3D10_TEX2D_DSV>,
-    pub Texture2DArray: __BindgenUnionField<D3D10_TEX2D_ARRAY_DSV>,
-    pub Texture2DMS: __BindgenUnionField<D3D10_TEX2DMS_DSV>,
-    pub Texture2DMSArray: __BindgenUnionField<D3D10_TEX2DMS_ARRAY_DSV>,
-    pub bindgen_union_field: [u32; 3usize],
+pub union D3D10_DEPTH_STENCIL_VIEW_DESC__bindgen_ty_1 {
+    pub Texture1D: D3D10_TEX1D_DSV,
+    pub Texture1DArray: D3D10_TEX1D_ARRAY_DSV,
+    pub Texture2D: D3D10_TEX2D_DSV,
+    pub Texture2DArray: D3D10_TEX2D_ARRAY_DSV,
+    pub Texture2DMS: D3D10_TEX2DMS_DSV,
+    pub Texture2DMSArray: D3D10_TEX2DMS_ARRAY_DSV,
 }
 pub const D3D10_RTV_DIMENSION_D3D10_RTV_DIMENSION_UNKNOWN: D3D10_RTV_DIMENSION = 0;
 pub const D3D10_RTV_DIMENSION_D3D10_RTV_DIMENSION_BUFFER: D3D10_RTV_DIMENSION = 1;
@@ -7137,99 +5084,111 @@ pub const D3D10_RTV_DIMENSION_D3D10_RTV_DIMENSION_TEXTURE2DMS: D3D10_RTV_DIMENSI
 pub const D3D10_RTV_DIMENSION_D3D10_RTV_DIMENSION_TEXTURE2DMSARRAY: D3D10_RTV_DIMENSION = 7;
 pub const D3D10_RTV_DIMENSION_D3D10_RTV_DIMENSION_TEXTURE3D: D3D10_RTV_DIMENSION = 8;
 pub type D3D10_RTV_DIMENSION = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BUFFER_RTV {
     pub __bindgen_anon_1: D3D10_BUFFER_RTV__bindgen_ty_1,
     pub __bindgen_anon_2: D3D10_BUFFER_RTV__bindgen_ty_2,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_BUFFER_RTV__bindgen_ty_1 {
-    pub FirstElement: __BindgenUnionField<UINT>,
-    pub ElementOffset: __BindgenUnionField<UINT>,
-    pub bindgen_union_field: u32,
+pub union D3D10_BUFFER_RTV__bindgen_ty_1 {
+    pub FirstElement: UINT,
+    pub ElementOffset: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_BUFFER_RTV__bindgen_ty_2 {
-    pub NumElements: __BindgenUnionField<UINT>,
-    pub ElementWidth: __BindgenUnionField<UINT>,
-    pub bindgen_union_field: u32,
+pub union D3D10_BUFFER_RTV__bindgen_ty_2 {
+    pub NumElements: UINT,
+    pub ElementWidth: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX1D_RTV {
     pub MipSlice: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX1D_ARRAY_RTV {
     pub MipSlice: UINT,
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2D_RTV {
     pub MipSlice: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2D_ARRAY_RTV {
     pub MipSlice: UINT,
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2DMS_RTV {
     pub UnusedField_NothingToDefine: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2DMS_ARRAY_RTV {
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX3D_RTV {
     pub MipSlice: UINT,
     pub FirstWSlice: UINT,
     pub WSize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_RENDER_TARGET_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_RTV_DIMENSION,
     pub __bindgen_anon_1: D3D10_RENDER_TARGET_VIEW_DESC__bindgen_ty_1,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_RENDER_TARGET_VIEW_DESC__bindgen_ty_1 {
-    pub Buffer: __BindgenUnionField<D3D10_BUFFER_RTV>,
-    pub Texture1D: __BindgenUnionField<D3D10_TEX1D_RTV>,
-    pub Texture1DArray: __BindgenUnionField<D3D10_TEX1D_ARRAY_RTV>,
-    pub Texture2D: __BindgenUnionField<D3D10_TEX2D_RTV>,
-    pub Texture2DArray: __BindgenUnionField<D3D10_TEX2D_ARRAY_RTV>,
-    pub Texture2DMS: __BindgenUnionField<D3D10_TEX2DMS_RTV>,
-    pub Texture2DMSArray: __BindgenUnionField<D3D10_TEX2DMS_ARRAY_RTV>,
-    pub Texture3D: __BindgenUnionField<D3D10_TEX3D_RTV>,
-    pub bindgen_union_field: [u32; 3usize],
+pub union D3D10_RENDER_TARGET_VIEW_DESC__bindgen_ty_1 {
+    pub Buffer: D3D10_BUFFER_RTV,
+    pub Texture1D: D3D10_TEX1D_RTV,
+    pub Texture1DArray: D3D10_TEX1D_ARRAY_RTV,
+    pub Texture2D: D3D10_TEX2D_RTV,
+    pub Texture2DArray: D3D10_TEX2D_ARRAY_RTV,
+    pub Texture2DMS: D3D10_TEX2DMS_RTV,
+    pub Texture2DMSArray: D3D10_TEX2DMS_ARRAY_RTV,
+    pub Texture3D: D3D10_TEX3D_RTV,
 }
 pub use self::D3D_SRV_DIMENSION as D3D10_SRV_DIMENSION;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BUFFER_SRV {
     pub __bindgen_anon_1: D3D10_BUFFER_SRV__bindgen_ty_1,
     pub __bindgen_anon_2: D3D10_BUFFER_SRV__bindgen_ty_2,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_BUFFER_SRV__bindgen_ty_1 {
-    pub FirstElement: __BindgenUnionField<UINT>,
-    pub ElementOffset: __BindgenUnionField<UINT>,
-    pub bindgen_union_field: u32,
+pub union D3D10_BUFFER_SRV__bindgen_ty_1 {
+    pub FirstElement: UINT,
+    pub ElementOffset: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_BUFFER_SRV__bindgen_ty_2 {
-    pub NumElements: __BindgenUnionField<UINT>,
-    pub ElementWidth: __BindgenUnionField<UINT>,
-    pub bindgen_union_field: u32,
+pub union D3D10_BUFFER_SRV__bindgen_ty_2 {
+    pub NumElements: UINT,
+    pub ElementWidth: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX1D_SRV {
     pub MostDetailedMip: UINT,
     pub MipLevels: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX1D_ARRAY_SRV {
     pub MostDetailedMip: UINT,
@@ -7237,11 +5196,13 @@ pub struct D3D10_TEX1D_ARRAY_SRV {
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2D_SRV {
     pub MostDetailedMip: UINT,
     pub MipLevels: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2D_ARRAY_SRV {
     pub MostDetailedMip: UINT,
@@ -7249,44 +5210,50 @@ pub struct D3D10_TEX2D_ARRAY_SRV {
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2DMS_SRV {
     pub UnusedField_NothingToDefine: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX2DMS_ARRAY_SRV {
     pub FirstArraySlice: UINT,
     pub ArraySize: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEX3D_SRV {
     pub MostDetailedMip: UINT,
     pub MipLevels: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_TEXCUBE_SRV {
     pub MostDetailedMip: UINT,
     pub MipLevels: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_SHADER_RESOURCE_VIEW_DESC {
     pub Format: DXGI_FORMAT,
     pub ViewDimension: D3D10_SRV_DIMENSION,
     pub __bindgen_anon_1: D3D10_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct D3D10_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1 {
-    pub Buffer: __BindgenUnionField<D3D10_BUFFER_SRV>,
-    pub Texture1D: __BindgenUnionField<D3D10_TEX1D_SRV>,
-    pub Texture1DArray: __BindgenUnionField<D3D10_TEX1D_ARRAY_SRV>,
-    pub Texture2D: __BindgenUnionField<D3D10_TEX2D_SRV>,
-    pub Texture2DArray: __BindgenUnionField<D3D10_TEX2D_ARRAY_SRV>,
-    pub Texture2DMS: __BindgenUnionField<D3D10_TEX2DMS_SRV>,
-    pub Texture2DMSArray: __BindgenUnionField<D3D10_TEX2DMS_ARRAY_SRV>,
-    pub Texture3D: __BindgenUnionField<D3D10_TEX3D_SRV>,
-    pub TextureCube: __BindgenUnionField<D3D10_TEXCUBE_SRV>,
-    pub bindgen_union_field: [u32; 4usize],
+pub union D3D10_SHADER_RESOURCE_VIEW_DESC__bindgen_ty_1 {
+    pub Buffer: D3D10_BUFFER_SRV,
+    pub Texture1D: D3D10_TEX1D_SRV,
+    pub Texture1DArray: D3D10_TEX1D_ARRAY_SRV,
+    pub Texture2D: D3D10_TEX2D_SRV,
+    pub Texture2DArray: D3D10_TEX2D_ARRAY_SRV,
+    pub Texture2DMS: D3D10_TEX2DMS_SRV,
+    pub Texture2DMSArray: D3D10_TEX2DMS_ARRAY_SRV,
+    pub Texture3D: D3D10_TEX3D_SRV,
+    pub TextureCube: D3D10_TEXCUBE_SRV,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_BOX {
     pub left: UINT,
@@ -7296,12 +5263,14 @@ pub struct D3D10_BOX {
     pub bottom: UINT,
     pub back: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_SUBRESOURCE_DATA {
     pub pSysMem: *const ::core::ffi::c_void,
     pub SysMemPitch: UINT,
     pub SysMemSlicePitch: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_SO_DECLARATION_ENTRY {
     pub SemanticName: *const ::core::ffi::c_char,
@@ -7313,6 +5282,7 @@ pub struct D3D10_SO_DECLARATION_ENTRY {
 pub const D3D10_INPUT_CLASSIFICATION_D3D10_INPUT_PER_VERTEX_DATA: D3D10_INPUT_CLASSIFICATION = 0;
 pub const D3D10_INPUT_CLASSIFICATION_D3D10_INPUT_PER_INSTANCE_DATA: D3D10_INPUT_CLASSIFICATION = 1;
 pub type D3D10_INPUT_CLASSIFICATION = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_INPUT_ELEMENT_DESC {
     pub SemanticName: *const ::core::ffi::c_char,
@@ -7332,6 +5302,7 @@ pub const D3D10_QUERY_D3D10_QUERY_OCCLUSION_PREDICATE: D3D10_QUERY = 5;
 pub const D3D10_QUERY_D3D10_QUERY_SO_STATISTICS: D3D10_QUERY = 6;
 pub const D3D10_QUERY_D3D10_QUERY_SO_OVERFLOW_PREDICATE: D3D10_QUERY = 7;
 pub type D3D10_QUERY = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_QUERY_DESC {
     pub Query: D3D10_QUERY,
@@ -7340,6 +5311,7 @@ pub struct D3D10_QUERY_DESC {
 pub use self::D3D_PRIMITIVE as D3D10_PRIMITIVE;
 pub use self::D3D_PRIMITIVE_TOPOLOGY as D3D10_PRIMITIVE_TOPOLOGY;
 pub type D3D10_RECT = RECT;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_VIEWPORT {
     pub TopLeftX: INT,
@@ -7349,11 +5321,13 @@ pub struct D3D10_VIEWPORT {
     pub MinDepth: FLOAT,
     pub MaxDepth: FLOAT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_MAPPED_TEXTURE2D {
     pub pData: *mut ::core::ffi::c_void,
     pub RowPitch: UINT,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_MAPPED_TEXTURE3D {
     pub pData: *mut ::core::ffi::c_void,
@@ -7431,11 +5405,13 @@ pub const D3D10_FILTER_TYPE_D3D10_FILTER_TYPE_LINEAR: D3D10_FILTER_TYPE = 1;
 pub type D3D10_FILTER_TYPE = ::core::ffi::c_uint;
 pub const D3D10_QUERY_MISC_FLAG_D3D10_QUERY_MISC_PREDICATEHINT: D3D10_QUERY_MISC_FLAG = 1;
 pub type D3D10_QUERY_MISC_FLAG = ::core::ffi::c_uint;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_QUERY_DATA_TIMESTAMP_DISJOINT {
     pub Frequency: UINT64,
     pub Disjoint: BOOL,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_QUERY_DATA_PIPELINE_STATISTICS {
     pub IAVertices: UINT64,
@@ -7447,6 +5423,7 @@ pub struct D3D10_QUERY_DATA_PIPELINE_STATISTICS {
     pub CPrimitives: UINT64,
     pub PSInvocations: UINT64,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct D3D10_QUERY_DATA_SO_STATISTICS {
     pub NumPrimitivesWritten: UINT64,
@@ -7471,42 +5448,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10DeviceChildVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DeviceChild,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DeviceChild, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DeviceChild) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DeviceChild) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10DeviceChild, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DeviceChild,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DeviceChild,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DeviceChild,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DeviceChild) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10DeviceChild, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DeviceChild, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DeviceChild, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DeviceChild, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7519,49 +5467,16 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ResourceVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Resource,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Resource, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Resource) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Resource) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Resource, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Resource,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Resource,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Resource,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Resource, rType: *mut D3D10_RESOURCE_DIMENSION),
-    >,
-    pub SetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Resource, EvictionPriority: UINT),
-    >,
-    pub GetEvictionPriority:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Resource) -> UINT>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Resource, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Resource, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Resource, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Resource, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Resource, rType: *mut D3D10_RESOURCE_DIMENSION), >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Resource, EvictionPriority: UINT), >,
+    pub GetEvictionPriority: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Resource) -> UINT>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7574,61 +5489,19 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10BufferVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Buffer,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Buffer, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Buffer) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Buffer) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Buffer, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Buffer,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Buffer,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Buffer,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Buffer, rType: *mut D3D10_RESOURCE_DIMENSION),
-    >,
-    pub SetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Buffer, EvictionPriority: UINT),
-    >,
-    pub GetEvictionPriority:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Buffer) -> UINT>,
-    pub Map: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Buffer,
-            MapType: D3D10_MAP,
-            MapFlags: UINT,
-            ppData: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Buffer, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Buffer, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Buffer, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Buffer, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Buffer, rType: *mut D3D10_RESOURCE_DIMENSION), >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Buffer, EvictionPriority: UINT), >,
+    pub GetEvictionPriority: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Buffer) -> UINT>,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Buffer, MapType: D3D10_MAP, MapFlags: UINT, ppData: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Buffer)>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Buffer, pDesc: *mut D3D10_BUFFER_DESC),
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Buffer, pDesc: *mut D3D10_BUFFER_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7641,63 +5514,19 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10Texture1DVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture1D,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture1D, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture1D) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture1D) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture1D, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture1D,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture1D,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture1D,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture1D, rType: *mut D3D10_RESOURCE_DIMENSION),
-    >,
-    pub SetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture1D, EvictionPriority: UINT),
-    >,
-    pub GetEvictionPriority:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture1D) -> UINT>,
-    pub Map: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture1D,
-            Subresource: UINT,
-            MapType: D3D10_MAP,
-            MapFlags: UINT,
-            ppData: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub Unmap:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture1D, Subresource: UINT)>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture1D, pDesc: *mut D3D10_TEXTURE1D_DESC),
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture1D, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture1D, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture1D, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture1D, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture1D, rType: *mut D3D10_RESOURCE_DIMENSION), >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture1D, EvictionPriority: UINT), >,
+    pub GetEvictionPriority: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture1D) -> UINT>,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture1D, Subresource: UINT, MapType: D3D10_MAP, MapFlags: UINT, ppData: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture1D, Subresource: UINT)>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture1D, pDesc: *mut D3D10_TEXTURE1D_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7710,63 +5539,19 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10Texture2DVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture2D,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture2D, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture2D) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture2D) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture2D, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture2D,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture2D,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture2D,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture2D, rType: *mut D3D10_RESOURCE_DIMENSION),
-    >,
-    pub SetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture2D, EvictionPriority: UINT),
-    >,
-    pub GetEvictionPriority:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture2D) -> UINT>,
-    pub Map: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture2D,
-            Subresource: UINT,
-            MapType: D3D10_MAP,
-            MapFlags: UINT,
-            pMappedTex2D: *mut D3D10_MAPPED_TEXTURE2D,
-        ) -> HRESULT,
-    >,
-    pub Unmap:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture2D, Subresource: UINT)>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture2D, pDesc: *mut D3D10_TEXTURE2D_DESC),
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture2D, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture2D, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture2D, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture2D, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture2D, rType: *mut D3D10_RESOURCE_DIMENSION), >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture2D, EvictionPriority: UINT), >,
+    pub GetEvictionPriority: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture2D) -> UINT>,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture2D, Subresource: UINT, MapType: D3D10_MAP, MapFlags: UINT, pMappedTex2D: *mut D3D10_MAPPED_TEXTURE2D, ) -> HRESULT, >,
+    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture2D, Subresource: UINT)>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture2D, pDesc: *mut D3D10_TEXTURE2D_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7779,63 +5564,19 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10Texture3DVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture3D,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture3D, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture3D) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture3D) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture3D, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture3D,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture3D,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture3D,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture3D, rType: *mut D3D10_RESOURCE_DIMENSION),
-    >,
-    pub SetEvictionPriority: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture3D, EvictionPriority: UINT),
-    >,
-    pub GetEvictionPriority:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture3D) -> UINT>,
-    pub Map: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Texture3D,
-            Subresource: UINT,
-            MapType: D3D10_MAP,
-            MapFlags: UINT,
-            pMappedTex3D: *mut D3D10_MAPPED_TEXTURE3D,
-        ) -> HRESULT,
-    >,
-    pub Unmap:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture3D, Subresource: UINT)>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Texture3D, pDesc: *mut D3D10_TEXTURE3D_DESC),
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture3D, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture3D, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture3D, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture3D, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture3D, rType: *mut D3D10_RESOURCE_DIMENSION), >,
+    pub SetEvictionPriority: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture3D, EvictionPriority: UINT), >,
+    pub GetEvictionPriority: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture3D) -> UINT>,
+    pub Map: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Texture3D, Subresource: UINT, MapType: D3D10_MAP, MapFlags: UINT, pMappedTex3D: *mut D3D10_MAPPED_TEXTURE3D, ) -> HRESULT, >,
+    pub Unmap: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Texture3D, Subresource: UINT)>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Texture3D, pDesc: *mut D3D10_TEXTURE3D_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7848,44 +5589,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ViewVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10View,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10View, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10View) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10View) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10View, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10View,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10View,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10View,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetResource: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10View, ppResource: *mut *mut ID3D10Resource),
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10View, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10View, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10View, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10View, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetResource: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10View, ppResource: *mut *mut ID3D10Resource), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7898,55 +5609,15 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10DepthStencilViewVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilView,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilView) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilView) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10DepthStencilView, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilView,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilView,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilView,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilView,
-            ppResource: *mut *mut ID3D10Resource,
-        ),
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilView,
-            pDesc: *mut D3D10_DEPTH_STENCIL_VIEW_DESC,
-        ),
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilView, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilView) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilView) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10DepthStencilView, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilView, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilView, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilView, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilView, ppResource: *mut *mut ID3D10Resource, ), >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilView, pDesc: *mut D3D10_DEPTH_STENCIL_VIEW_DESC, ), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -7959,55 +5630,15 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10RenderTargetViewVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RenderTargetView,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RenderTargetView) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RenderTargetView) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10RenderTargetView, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RenderTargetView,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RenderTargetView,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RenderTargetView,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RenderTargetView,
-            ppResource: *mut *mut ID3D10Resource,
-        ),
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RenderTargetView,
-            pDesc: *mut D3D10_RENDER_TARGET_VIEW_DESC,
-        ),
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RenderTargetView, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RenderTargetView) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RenderTargetView) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10RenderTargetView, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RenderTargetView, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RenderTargetView, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RenderTargetView, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RenderTargetView, ppResource: *mut *mut ID3D10Resource, ), >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RenderTargetView, pDesc: *mut D3D10_RENDER_TARGET_VIEW_DESC, ), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8020,55 +5651,15 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderResourceViewVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderResourceView,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderResourceView) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderResourceView) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10ShaderResourceView, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderResourceView,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderResourceView,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderResourceView,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderResourceView,
-            ppResource: *mut *mut ID3D10Resource,
-        ),
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderResourceView,
-            pDesc: *mut D3D10_SHADER_RESOURCE_VIEW_DESC,
-        ),
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderResourceView, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderResourceView) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderResourceView) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10ShaderResourceView, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderResourceView, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderResourceView, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderResourceView, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderResourceView, ppResource: *mut *mut ID3D10Resource, ), >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderResourceView, pDesc: *mut D3D10_SHADER_RESOURCE_VIEW_DESC, ), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8081,44 +5672,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10BlendStateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10BlendState,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10BlendState, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10BlendState) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10BlendState) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10BlendState, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10BlendState,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10BlendState,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10BlendState,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10BlendState, pDesc: *mut D3D10_BLEND_DESC),
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10BlendState, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10BlendState, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10BlendState, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10BlendState, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10BlendState, pDesc: *mut D3D10_BLEND_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8131,49 +5692,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10DepthStencilStateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilState,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilState) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilState) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10DepthStencilState, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilState,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilState,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilState,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10DepthStencilState,
-            pDesc: *mut D3D10_DEPTH_STENCIL_DESC,
-        ),
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilState, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilState) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10DepthStencilState) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10DepthStencilState, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilState, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilState, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilState, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10DepthStencilState, pDesc: *mut D3D10_DEPTH_STENCIL_DESC, ), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8186,43 +5712,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10GeometryShaderVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10GeometryShader,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10GeometryShader) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10GeometryShader) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10GeometryShader, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10GeometryShader,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10GeometryShader,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10GeometryShader,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10GeometryShader, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10GeometryShader) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10GeometryShader) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10GeometryShader, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10GeometryShader, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10GeometryShader, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10GeometryShader, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8235,42 +5731,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10InputLayoutVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10InputLayout,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10InputLayout, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10InputLayout) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10InputLayout) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10InputLayout, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10InputLayout,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10InputLayout,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10InputLayout,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10InputLayout) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10InputLayout, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10InputLayout, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10InputLayout, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10InputLayout, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8283,42 +5750,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10PixelShaderVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10PixelShader,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10PixelShader, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10PixelShader) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10PixelShader) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10PixelShader, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10PixelShader,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10PixelShader,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10PixelShader,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10PixelShader) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10PixelShader, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10PixelShader, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10PixelShader, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10PixelShader, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8331,46 +5769,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10RasterizerStateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RasterizerState,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RasterizerState) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RasterizerState) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10RasterizerState, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RasterizerState,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RasterizerState,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10RasterizerState,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10RasterizerState, pDesc: *mut D3D10_RASTERIZER_DESC),
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RasterizerState, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RasterizerState) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10RasterizerState) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10RasterizerState, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RasterizerState, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RasterizerState, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10RasterizerState, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10RasterizerState, pDesc: *mut D3D10_RASTERIZER_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8383,46 +5789,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10SamplerStateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10SamplerState,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10SamplerState) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10SamplerState) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10SamplerState, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10SamplerState,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10SamplerState,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10SamplerState,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10SamplerState, pDesc: *mut D3D10_SAMPLER_DESC),
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10SamplerState, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10SamplerState) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10SamplerState) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10SamplerState, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10SamplerState, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10SamplerState, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10SamplerState, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10SamplerState, pDesc: *mut D3D10_SAMPLER_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8435,43 +5809,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10VertexShaderVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10VertexShader,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10VertexShader) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10VertexShader) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10VertexShader, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10VertexShader,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10VertexShader,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10VertexShader,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10VertexShader, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10VertexShader) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10VertexShader) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10VertexShader, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10VertexShader, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10VertexShader, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10VertexShader, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8484,55 +5828,17 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10AsynchronousVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Asynchronous,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Asynchronous, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Asynchronous,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Asynchronous,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Asynchronous,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Asynchronous, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous) -> ULONG>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Asynchronous, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Asynchronous, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Asynchronous, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Asynchronous, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
     pub Begin: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous)>,
     pub End: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous)>,
-    pub GetData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Asynchronous,
-            pData: *mut ::core::ffi::c_void,
-            DataSize: UINT,
-            GetDataFlags: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetDataSize:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous) -> UINT>,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Asynchronous, pData: *mut ::core::ffi::c_void, DataSize: UINT, GetDataFlags: UINT, ) -> HRESULT, >,
+    pub GetDataSize: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Asynchronous) -> UINT>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8545,55 +5851,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10CounterVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Counter,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Counter, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Counter) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Counter) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Counter, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Counter,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Counter,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Counter,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Counter, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Counter, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Counter, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Counter, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
     pub Begin: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Counter)>,
     pub End: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Counter)>,
-    pub GetData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Counter,
-            pData: *mut ::core::ffi::c_void,
-            DataSize: UINT,
-            GetDataFlags: UINT,
-        ) -> HRESULT,
-    >,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Counter, pData: *mut ::core::ffi::c_void, DataSize: UINT, GetDataFlags: UINT, ) -> HRESULT, >,
     pub GetDataSize: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Counter) -> UINT>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Counter, pDesc: *mut D3D10_COUNTER_DESC),
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Counter, pDesc: *mut D3D10_COUNTER_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8606,55 +5875,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10QueryVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Query,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Query, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Query) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Query) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Query, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Query,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Query,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Query,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Query, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Query, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Query, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Query, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
     pub Begin: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Query)>,
     pub End: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Query)>,
-    pub GetData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Query,
-            pData: *mut ::core::ffi::c_void,
-            DataSize: UINT,
-            GetDataFlags: UINT,
-        ) -> HRESULT,
-    >,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Query, pData: *mut ::core::ffi::c_void, DataSize: UINT, GetDataFlags: UINT, ) -> HRESULT, >,
     pub GetDataSize: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Query) -> UINT>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Query, pDesc: *mut D3D10_QUERY_DESC),
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Query, pDesc: *mut D3D10_QUERY_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8667,56 +5899,18 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10PredicateVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Predicate,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Predicate, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Predicate) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Predicate) -> ULONG>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Predicate, ppDevice: *mut *mut ID3D10Device),
-    >,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Predicate,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Predicate,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Predicate,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Predicate, ppDevice: *mut *mut ID3D10Device), >,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Predicate, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Predicate, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Predicate, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
     pub Begin: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Predicate)>,
     pub End: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Predicate)>,
-    pub GetData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Predicate,
-            pData: *mut ::core::ffi::c_void,
-            DataSize: UINT,
-            GetDataFlags: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetDataSize:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Predicate) -> UINT>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Predicate, pDesc: *mut D3D10_QUERY_DESC),
-    >,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Predicate, pData: *mut ::core::ffi::c_void, DataSize: UINT, GetDataFlags: UINT, ) -> HRESULT, >,
+    pub GetDataSize: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Predicate) -> UINT>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Predicate, pDesc: *mut D3D10_QUERY_DESC), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8729,657 +5923,104 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10DeviceVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> ULONG>,
-    pub VSSetConstantBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppConstantBuffers: *const *mut ID3D10Buffer,
-        ),
-    >,
-    pub PSSetShaderResources: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumViews: UINT,
-            ppShaderResourceViews: *const *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub PSSetShader: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pPixelShader: *mut ID3D10PixelShader),
-    >,
-    pub PSSetSamplers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumSamplers: UINT,
-            ppSamplers: *const *mut ID3D10SamplerState,
-        ),
-    >,
-    pub VSSetShader: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pVertexShader: *mut ID3D10VertexShader),
-    >,
-    pub DrawIndexed: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            IndexCount: UINT,
-            StartIndexLocation: UINT,
-            BaseVertexLocation: INT,
-        ),
-    >,
-    pub Draw: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, VertexCount: UINT, StartVertexLocation: UINT),
-    >,
-    pub PSSetConstantBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppConstantBuffers: *const *mut ID3D10Buffer,
-        ),
-    >,
-    pub IASetInputLayout: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pInputLayout: *mut ID3D10InputLayout),
-    >,
-    pub IASetVertexBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppVertexBuffers: *const *mut ID3D10Buffer,
-            pStrides: *const UINT,
-            pOffsets: *const UINT,
-        ),
-    >,
-    pub IASetIndexBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pIndexBuffer: *mut ID3D10Buffer,
-            Format: DXGI_FORMAT,
-            Offset: UINT,
-        ),
-    >,
-    pub DrawIndexedInstanced: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            IndexCountPerInstance: UINT,
-            InstanceCount: UINT,
-            StartIndexLocation: UINT,
-            BaseVertexLocation: INT,
-            StartInstanceLocation: UINT,
-        ),
-    >,
-    pub DrawInstanced: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            VertexCountPerInstance: UINT,
-            InstanceCount: UINT,
-            StartVertexLocation: UINT,
-            StartInstanceLocation: UINT,
-        ),
-    >,
-    pub GSSetConstantBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppConstantBuffers: *const *mut ID3D10Buffer,
-        ),
-    >,
-    pub GSSetShader: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pShader: *mut ID3D10GeometryShader),
-    >,
-    pub IASetPrimitiveTopology: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, Topology: D3D10_PRIMITIVE_TOPOLOGY),
-    >,
-    pub VSSetShaderResources: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumViews: UINT,
-            ppShaderResourceViews: *const *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub VSSetSamplers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumSamplers: UINT,
-            ppSamplers: *const *mut ID3D10SamplerState,
-        ),
-    >,
-    pub SetPredication: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pPredicate: *mut ID3D10Predicate,
-            PredicateValue: BOOL,
-        ),
-    >,
-    pub GSSetShaderResources: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumViews: UINT,
-            ppShaderResourceViews: *const *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub GSSetSamplers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumSamplers: UINT,
-            ppSamplers: *const *mut ID3D10SamplerState,
-        ),
-    >,
-    pub OMSetRenderTargets: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            NumViews: UINT,
-            ppRenderTargetViews: *const *mut ID3D10RenderTargetView,
-            pDepthStencilView: *mut ID3D10DepthStencilView,
-        ),
-    >,
-    pub OMSetBlendState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pBlendState: *mut ID3D10BlendState,
-            BlendFactor: *const FLOAT,
-            SampleMask: UINT,
-        ),
-    >,
-    pub OMSetDepthStencilState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDepthStencilState: *mut ID3D10DepthStencilState,
-            StencilRef: UINT,
-        ),
-    >,
-    pub SOSetTargets: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            NumBuffers: UINT,
-            ppSOTargets: *const *mut ID3D10Buffer,
-            pOffsets: *const UINT,
-        ),
-    >,
+    pub VSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D10Buffer, ), >,
+    pub PSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D10ShaderResourceView, ), >,
+    pub PSSetShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pPixelShader: *mut ID3D10PixelShader), >,
+    pub PSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D10SamplerState, ), >,
+    pub VSSetShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pVertexShader: *mut ID3D10VertexShader), >,
+    pub DrawIndexed: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, IndexCount: UINT, StartIndexLocation: UINT, BaseVertexLocation: INT, ), >,
+    pub Draw: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, VertexCount: UINT, StartVertexLocation: UINT), >,
+    pub PSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D10Buffer, ), >,
+    pub IASetInputLayout: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pInputLayout: *mut ID3D10InputLayout), >,
+    pub IASetVertexBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppVertexBuffers: *const *mut ID3D10Buffer, pStrides: *const UINT, pOffsets: *const UINT, ), >,
+    pub IASetIndexBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pIndexBuffer: *mut ID3D10Buffer, Format: DXGI_FORMAT, Offset: UINT, ), >,
+    pub DrawIndexedInstanced: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, IndexCountPerInstance: UINT, InstanceCount: UINT, StartIndexLocation: UINT, BaseVertexLocation: INT, StartInstanceLocation: UINT, ), >,
+    pub DrawInstanced: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, VertexCountPerInstance: UINT, InstanceCount: UINT, StartVertexLocation: UINT, StartInstanceLocation: UINT, ), >,
+    pub GSSetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *const *mut ID3D10Buffer, ), >,
+    pub GSSetShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pShader: *mut ID3D10GeometryShader), >,
+    pub IASetPrimitiveTopology: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, Topology: D3D10_PRIMITIVE_TOPOLOGY), >,
+    pub VSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D10ShaderResourceView, ), >,
+    pub VSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D10SamplerState, ), >,
+    pub SetPredication: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pPredicate: *mut ID3D10Predicate, PredicateValue: BOOL, ), >,
+    pub GSSetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *const *mut ID3D10ShaderResourceView, ), >,
+    pub GSSetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *const *mut ID3D10SamplerState, ), >,
+    pub OMSetRenderTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, NumViews: UINT, ppRenderTargetViews: *const *mut ID3D10RenderTargetView, pDepthStencilView: *mut ID3D10DepthStencilView, ), >,
+    pub OMSetBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pBlendState: *mut ID3D10BlendState, BlendFactor: *const FLOAT, SampleMask: UINT, ), >,
+    pub OMSetDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDepthStencilState: *mut ID3D10DepthStencilState, StencilRef: UINT, ), >,
+    pub SOSetTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, NumBuffers: UINT, ppSOTargets: *const *mut ID3D10Buffer, pOffsets: *const UINT, ), >,
     pub DrawAuto: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device)>,
-    pub RSSetState: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pRasterizerState: *mut ID3D10RasterizerState),
-    >,
-    pub RSSetViewports: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            NumViewports: UINT,
-            pViewports: *const D3D10_VIEWPORT,
-        ),
-    >,
-    pub RSSetScissorRects: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, NumRects: UINT, pRects: *const D3D10_RECT),
-    >,
-    pub CopySubresourceRegion: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDstResource: *mut ID3D10Resource,
-            DstSubresource: UINT,
-            DstX: UINT,
-            DstY: UINT,
-            DstZ: UINT,
-            pSrcResource: *mut ID3D10Resource,
-            SrcSubresource: UINT,
-            pSrcBox: *const D3D10_BOX,
-        ),
-    >,
-    pub CopyResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDstResource: *mut ID3D10Resource,
-            pSrcResource: *mut ID3D10Resource,
-        ),
-    >,
-    pub UpdateSubresource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDstResource: *mut ID3D10Resource,
-            DstSubresource: UINT,
-            pDstBox: *const D3D10_BOX,
-            pSrcData: *const ::core::ffi::c_void,
-            SrcRowPitch: UINT,
-            SrcDepthPitch: UINT,
-        ),
-    >,
-    pub ClearRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pRenderTargetView: *mut ID3D10RenderTargetView,
-            ColorRGBA: *const FLOAT,
-        ),
-    >,
-    pub ClearDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDepthStencilView: *mut ID3D10DepthStencilView,
-            ClearFlags: UINT,
-            Depth: FLOAT,
-            Stencil: UINT8,
-        ),
-    >,
-    pub GenerateMips: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pShaderResourceView: *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub ResolveSubresource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDstResource: *mut ID3D10Resource,
-            DstSubresource: UINT,
-            pSrcResource: *mut ID3D10Resource,
-            SrcSubresource: UINT,
-            Format: DXGI_FORMAT,
-        ),
-    >,
-    pub VSGetConstantBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppConstantBuffers: *mut *mut ID3D10Buffer,
-        ),
-    >,
-    pub PSGetShaderResources: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumViews: UINT,
-            ppShaderResourceViews: *mut *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub PSGetShader: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, ppPixelShader: *mut *mut ID3D10PixelShader),
-    >,
-    pub PSGetSamplers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumSamplers: UINT,
-            ppSamplers: *mut *mut ID3D10SamplerState,
-        ),
-    >,
-    pub VSGetShader: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, ppVertexShader: *mut *mut ID3D10VertexShader),
-    >,
-    pub PSGetConstantBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppConstantBuffers: *mut *mut ID3D10Buffer,
-        ),
-    >,
-    pub IAGetInputLayout: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, ppInputLayout: *mut *mut ID3D10InputLayout),
-    >,
-    pub IAGetVertexBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppVertexBuffers: *mut *mut ID3D10Buffer,
-            pStrides: *mut UINT,
-            pOffsets: *mut UINT,
-        ),
-    >,
-    pub IAGetIndexBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pIndexBuffer: *mut *mut ID3D10Buffer,
-            Format: *mut DXGI_FORMAT,
-            Offset: *mut UINT,
-        ),
-    >,
-    pub GSGetConstantBuffers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumBuffers: UINT,
-            ppConstantBuffers: *mut *mut ID3D10Buffer,
-        ),
-    >,
-    pub GSGetShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            ppGeometryShader: *mut *mut ID3D10GeometryShader,
-        ),
-    >,
-    pub IAGetPrimitiveTopology: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pTopology: *mut D3D10_PRIMITIVE_TOPOLOGY),
-    >,
-    pub VSGetShaderResources: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumViews: UINT,
-            ppShaderResourceViews: *mut *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub VSGetSamplers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumSamplers: UINT,
-            ppSamplers: *mut *mut ID3D10SamplerState,
-        ),
-    >,
-    pub GetPredication: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            ppPredicate: *mut *mut ID3D10Predicate,
-            pPredicateValue: *mut BOOL,
-        ),
-    >,
-    pub GSGetShaderResources: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumViews: UINT,
-            ppShaderResourceViews: *mut *mut ID3D10ShaderResourceView,
-        ),
-    >,
-    pub GSGetSamplers: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            StartSlot: UINT,
-            NumSamplers: UINT,
-            ppSamplers: *mut *mut ID3D10SamplerState,
-        ),
-    >,
-    pub OMGetRenderTargets: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            NumViews: UINT,
-            ppRenderTargetViews: *mut *mut ID3D10RenderTargetView,
-            ppDepthStencilView: *mut *mut ID3D10DepthStencilView,
-        ),
-    >,
-    pub OMGetBlendState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            ppBlendState: *mut *mut ID3D10BlendState,
-            BlendFactor: *mut FLOAT,
-            pSampleMask: *mut UINT,
-        ),
-    >,
-    pub OMGetDepthStencilState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            ppDepthStencilState: *mut *mut ID3D10DepthStencilState,
-            pStencilRef: *mut UINT,
-        ),
-    >,
-    pub SOGetTargets: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            NumBuffers: UINT,
-            ppSOTargets: *mut *mut ID3D10Buffer,
-            pOffsets: *mut UINT,
-        ),
-    >,
-    pub RSGetState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            ppRasterizerState: *mut *mut ID3D10RasterizerState,
-        ),
-    >,
-    pub RSGetViewports: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            NumViewports: *mut UINT,
-            pViewports: *mut D3D10_VIEWPORT,
-        ),
-    >,
-    pub RSGetScissorRects: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, NumRects: *mut UINT, pRects: *mut D3D10_RECT),
-    >,
-    pub GetDeviceRemovedReason:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> HRESULT>,
-    pub SetExceptionMode: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, RaiseFlags: UINT) -> HRESULT,
-    >,
-    pub GetExceptionMode:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> UINT>,
-    pub GetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            guid: *const GUID,
-            pDataSize: *mut UINT,
-            pData: *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateData: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            guid: *const GUID,
-            DataSize: UINT,
-            pData: *const ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetPrivateDataInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            guid: *const GUID,
-            pData: *const IUnknown,
-        ) -> HRESULT,
-    >,
+    pub RSSetState: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pRasterizerState: *mut ID3D10RasterizerState), >,
+    pub RSSetViewports: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, NumViewports: UINT, pViewports: *const D3D10_VIEWPORT, ), >,
+    pub RSSetScissorRects: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, NumRects: UINT, pRects: *const D3D10_RECT), >,
+    pub CopySubresourceRegion: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDstResource: *mut ID3D10Resource, DstSubresource: UINT, DstX: UINT, DstY: UINT, DstZ: UINT, pSrcResource: *mut ID3D10Resource, SrcSubresource: UINT, pSrcBox: *const D3D10_BOX, ), >,
+    pub CopyResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDstResource: *mut ID3D10Resource, pSrcResource: *mut ID3D10Resource, ), >,
+    pub UpdateSubresource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDstResource: *mut ID3D10Resource, DstSubresource: UINT, pDstBox: *const D3D10_BOX, pSrcData: *const ::core::ffi::c_void, SrcRowPitch: UINT, SrcDepthPitch: UINT, ), >,
+    pub ClearRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pRenderTargetView: *mut ID3D10RenderTargetView, ColorRGBA: *const FLOAT, ), >,
+    pub ClearDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDepthStencilView: *mut ID3D10DepthStencilView, ClearFlags: UINT, Depth: FLOAT, Stencil: UINT8, ), >,
+    pub GenerateMips: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pShaderResourceView: *mut ID3D10ShaderResourceView, ), >,
+    pub ResolveSubresource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDstResource: *mut ID3D10Resource, DstSubresource: UINT, pSrcResource: *mut ID3D10Resource, SrcSubresource: UINT, Format: DXGI_FORMAT, ), >,
+    pub VSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D10Buffer, ), >,
+    pub PSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D10ShaderResourceView, ), >,
+    pub PSGetShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, ppPixelShader: *mut *mut ID3D10PixelShader), >,
+    pub PSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D10SamplerState, ), >,
+    pub VSGetShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, ppVertexShader: *mut *mut ID3D10VertexShader), >,
+    pub PSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D10Buffer, ), >,
+    pub IAGetInputLayout: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, ppInputLayout: *mut *mut ID3D10InputLayout), >,
+    pub IAGetVertexBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppVertexBuffers: *mut *mut ID3D10Buffer, pStrides: *mut UINT, pOffsets: *mut UINT, ), >,
+    pub IAGetIndexBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pIndexBuffer: *mut *mut ID3D10Buffer, Format: *mut DXGI_FORMAT, Offset: *mut UINT, ), >,
+    pub GSGetConstantBuffers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumBuffers: UINT, ppConstantBuffers: *mut *mut ID3D10Buffer, ), >,
+    pub GSGetShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, ppGeometryShader: *mut *mut ID3D10GeometryShader, ), >,
+    pub IAGetPrimitiveTopology: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pTopology: *mut D3D10_PRIMITIVE_TOPOLOGY), >,
+    pub VSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D10ShaderResourceView, ), >,
+    pub VSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D10SamplerState, ), >,
+    pub GetPredication: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, ppPredicate: *mut *mut ID3D10Predicate, pPredicateValue: *mut BOOL, ), >,
+    pub GSGetShaderResources: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumViews: UINT, ppShaderResourceViews: *mut *mut ID3D10ShaderResourceView, ), >,
+    pub GSGetSamplers: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, StartSlot: UINT, NumSamplers: UINT, ppSamplers: *mut *mut ID3D10SamplerState, ), >,
+    pub OMGetRenderTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, NumViews: UINT, ppRenderTargetViews: *mut *mut ID3D10RenderTargetView, ppDepthStencilView: *mut *mut ID3D10DepthStencilView, ), >,
+    pub OMGetBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, ppBlendState: *mut *mut ID3D10BlendState, BlendFactor: *mut FLOAT, pSampleMask: *mut UINT, ), >,
+    pub OMGetDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, ppDepthStencilState: *mut *mut ID3D10DepthStencilState, pStencilRef: *mut UINT, ), >,
+    pub SOGetTargets: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, NumBuffers: UINT, ppSOTargets: *mut *mut ID3D10Buffer, pOffsets: *mut UINT, ), >,
+    pub RSGetState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, ppRasterizerState: *mut *mut ID3D10RasterizerState, ), >,
+    pub RSGetViewports: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, NumViewports: *mut UINT, pViewports: *mut D3D10_VIEWPORT, ), >,
+    pub RSGetScissorRects: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, NumRects: *mut UINT, pRects: *mut D3D10_RECT), >,
+    pub GetDeviceRemovedReason: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> HRESULT>,
+    pub SetExceptionMode: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, RaiseFlags: UINT) -> HRESULT, >,
+    pub GetExceptionMode: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> UINT>,
+    pub GetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, guid: *const GUID, pDataSize: *mut UINT, pData: *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateData: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, guid: *const GUID, DataSize: UINT, pData: *const ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetPrivateDataInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, guid: *const GUID, pData: *const IUnknown, ) -> HRESULT, >,
     pub ClearState: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device)>,
     pub Flush: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device)>,
-    pub CreateBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDesc: *const D3D10_BUFFER_DESC,
-            pInitialData: *const D3D10_SUBRESOURCE_DATA,
-            ppBuffer: *mut *mut ID3D10Buffer,
-        ) -> HRESULT,
-    >,
-    pub CreateTexture1D: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDesc: *const D3D10_TEXTURE1D_DESC,
-            pInitialData: *const D3D10_SUBRESOURCE_DATA,
-            ppTexture1D: *mut *mut ID3D10Texture1D,
-        ) -> HRESULT,
-    >,
-    pub CreateTexture2D: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDesc: *const D3D10_TEXTURE2D_DESC,
-            pInitialData: *const D3D10_SUBRESOURCE_DATA,
-            ppTexture2D: *mut *mut ID3D10Texture2D,
-        ) -> HRESULT,
-    >,
-    pub CreateTexture3D: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDesc: *const D3D10_TEXTURE3D_DESC,
-            pInitialData: *const D3D10_SUBRESOURCE_DATA,
-            ppTexture3D: *mut *mut ID3D10Texture3D,
-        ) -> HRESULT,
-    >,
-    pub CreateShaderResourceView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pResource: *mut ID3D10Resource,
-            pDesc: *const D3D10_SHADER_RESOURCE_VIEW_DESC,
-            ppSRView: *mut *mut ID3D10ShaderResourceView,
-        ) -> HRESULT,
-    >,
-    pub CreateRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pResource: *mut ID3D10Resource,
-            pDesc: *const D3D10_RENDER_TARGET_VIEW_DESC,
-            ppRTView: *mut *mut ID3D10RenderTargetView,
-        ) -> HRESULT,
-    >,
-    pub CreateDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pResource: *mut ID3D10Resource,
-            pDesc: *const D3D10_DEPTH_STENCIL_VIEW_DESC,
-            ppDepthStencilView: *mut *mut ID3D10DepthStencilView,
-        ) -> HRESULT,
-    >,
-    pub CreateInputLayout: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pInputElementDescs: *const D3D10_INPUT_ELEMENT_DESC,
-            NumElements: UINT,
-            pShaderBytecodeWithInputSignature: *const ::core::ffi::c_void,
-            BytecodeLength: SIZE_T,
-            ppInputLayout: *mut *mut ID3D10InputLayout,
-        ) -> HRESULT,
-    >,
-    pub CreateVertexShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pShaderBytecode: *const ::core::ffi::c_void,
-            BytecodeLength: SIZE_T,
-            ppVertexShader: *mut *mut ID3D10VertexShader,
-        ) -> HRESULT,
-    >,
-    pub CreateGeometryShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pShaderBytecode: *const ::core::ffi::c_void,
-            BytecodeLength: SIZE_T,
-            ppGeometryShader: *mut *mut ID3D10GeometryShader,
-        ) -> HRESULT,
-    >,
-    pub CreateGeometryShaderWithStreamOutput: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pShaderBytecode: *const ::core::ffi::c_void,
-            BytecodeLength: SIZE_T,
-            pSODeclaration: *const D3D10_SO_DECLARATION_ENTRY,
-            NumEntries: UINT,
-            OutputStreamStride: UINT,
-            ppGeometryShader: *mut *mut ID3D10GeometryShader,
-        ) -> HRESULT,
-    >,
-    pub CreatePixelShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pShaderBytecode: *const ::core::ffi::c_void,
-            BytecodeLength: SIZE_T,
-            ppPixelShader: *mut *mut ID3D10PixelShader,
-        ) -> HRESULT,
-    >,
-    pub CreateBlendState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pBlendStateDesc: *const D3D10_BLEND_DESC,
-            ppBlendState: *mut *mut ID3D10BlendState,
-        ) -> HRESULT,
-    >,
-    pub CreateDepthStencilState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDepthStencilDesc: *const D3D10_DEPTH_STENCIL_DESC,
-            ppDepthStencilState: *mut *mut ID3D10DepthStencilState,
-        ) -> HRESULT,
-    >,
-    pub CreateRasterizerState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pRasterizerDesc: *const D3D10_RASTERIZER_DESC,
-            ppRasterizerState: *mut *mut ID3D10RasterizerState,
-        ) -> HRESULT,
-    >,
-    pub CreateSamplerState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pSamplerDesc: *const D3D10_SAMPLER_DESC,
-            ppSamplerState: *mut *mut ID3D10SamplerState,
-        ) -> HRESULT,
-    >,
-    pub CreateQuery: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pQueryDesc: *const D3D10_QUERY_DESC,
-            ppQuery: *mut *mut ID3D10Query,
-        ) -> HRESULT,
-    >,
-    pub CreatePredicate: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pPredicateDesc: *const D3D10_QUERY_DESC,
-            ppPredicate: *mut *mut ID3D10Predicate,
-        ) -> HRESULT,
-    >,
-    pub CreateCounter: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pCounterDesc: *const D3D10_COUNTER_DESC,
-            ppCounter: *mut *mut ID3D10Counter,
-        ) -> HRESULT,
-    >,
-    pub CheckFormatSupport: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            Format: DXGI_FORMAT,
-            pFormatSupport: *mut UINT,
-        ) -> HRESULT,
-    >,
-    pub CheckMultisampleQualityLevels: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            Format: DXGI_FORMAT,
-            SampleCount: UINT,
-            pNumQualityLevels: *mut UINT,
-        ) -> HRESULT,
-    >,
-    pub CheckCounterInfo: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pCounterInfo: *mut D3D10_COUNTER_INFO),
-    >,
-    pub CheckCounter: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            pDesc: *const D3D10_COUNTER_DESC,
-            pType: *mut D3D10_COUNTER_TYPE,
-            pActiveCounters: *mut UINT,
-            name: *mut ::core::ffi::c_char,
-            pNameLength: *mut UINT,
-            units: *mut ::core::ffi::c_char,
-            pUnitsLength: *mut UINT,
-            description: *mut ::core::ffi::c_char,
-            pDescriptionLength: *mut UINT,
-        ) -> HRESULT,
-    >,
-    pub GetCreationFlags:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> UINT>,
-    pub OpenSharedResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Device,
-            hResource: HANDLE,
-            ReturnedInterface: *const IID,
-            ppResource: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub SetTextFilterSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, Width: UINT, Height: UINT),
-    >,
-    pub GetTextFilterSize: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Device, pWidth: *mut UINT, pHeight: *mut UINT),
-    >,
+    pub CreateBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDesc: *const D3D10_BUFFER_DESC, pInitialData: *const D3D10_SUBRESOURCE_DATA, ppBuffer: *mut *mut ID3D10Buffer, ) -> HRESULT, >,
+    pub CreateTexture1D: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDesc: *const D3D10_TEXTURE1D_DESC, pInitialData: *const D3D10_SUBRESOURCE_DATA, ppTexture1D: *mut *mut ID3D10Texture1D, ) -> HRESULT, >,
+    pub CreateTexture2D: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDesc: *const D3D10_TEXTURE2D_DESC, pInitialData: *const D3D10_SUBRESOURCE_DATA, ppTexture2D: *mut *mut ID3D10Texture2D, ) -> HRESULT, >,
+    pub CreateTexture3D: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDesc: *const D3D10_TEXTURE3D_DESC, pInitialData: *const D3D10_SUBRESOURCE_DATA, ppTexture3D: *mut *mut ID3D10Texture3D, ) -> HRESULT, >,
+    pub CreateShaderResourceView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pResource: *mut ID3D10Resource, pDesc: *const D3D10_SHADER_RESOURCE_VIEW_DESC, ppSRView: *mut *mut ID3D10ShaderResourceView, ) -> HRESULT, >,
+    pub CreateRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pResource: *mut ID3D10Resource, pDesc: *const D3D10_RENDER_TARGET_VIEW_DESC, ppRTView: *mut *mut ID3D10RenderTargetView, ) -> HRESULT, >,
+    pub CreateDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pResource: *mut ID3D10Resource, pDesc: *const D3D10_DEPTH_STENCIL_VIEW_DESC, ppDepthStencilView: *mut *mut ID3D10DepthStencilView, ) -> HRESULT, >,
+    pub CreateInputLayout: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pInputElementDescs: *const D3D10_INPUT_ELEMENT_DESC, NumElements: UINT, pShaderBytecodeWithInputSignature: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, ppInputLayout: *mut *mut ID3D10InputLayout, ) -> HRESULT, >,
+    pub CreateVertexShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, ppVertexShader: *mut *mut ID3D10VertexShader, ) -> HRESULT, >,
+    pub CreateGeometryShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, ppGeometryShader: *mut *mut ID3D10GeometryShader, ) -> HRESULT, >,
+    pub CreateGeometryShaderWithStreamOutput: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, pSODeclaration: *const D3D10_SO_DECLARATION_ENTRY, NumEntries: UINT, OutputStreamStride: UINT, ppGeometryShader: *mut *mut ID3D10GeometryShader, ) -> HRESULT, >,
+    pub CreatePixelShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pShaderBytecode: *const ::core::ffi::c_void, BytecodeLength: SIZE_T, ppPixelShader: *mut *mut ID3D10PixelShader, ) -> HRESULT, >,
+    pub CreateBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pBlendStateDesc: *const D3D10_BLEND_DESC, ppBlendState: *mut *mut ID3D10BlendState, ) -> HRESULT, >,
+    pub CreateDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDepthStencilDesc: *const D3D10_DEPTH_STENCIL_DESC, ppDepthStencilState: *mut *mut ID3D10DepthStencilState, ) -> HRESULT, >,
+    pub CreateRasterizerState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pRasterizerDesc: *const D3D10_RASTERIZER_DESC, ppRasterizerState: *mut *mut ID3D10RasterizerState, ) -> HRESULT, >,
+    pub CreateSamplerState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pSamplerDesc: *const D3D10_SAMPLER_DESC, ppSamplerState: *mut *mut ID3D10SamplerState, ) -> HRESULT, >,
+    pub CreateQuery: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pQueryDesc: *const D3D10_QUERY_DESC, ppQuery: *mut *mut ID3D10Query, ) -> HRESULT, >,
+    pub CreatePredicate: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pPredicateDesc: *const D3D10_QUERY_DESC, ppPredicate: *mut *mut ID3D10Predicate, ) -> HRESULT, >,
+    pub CreateCounter: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pCounterDesc: *const D3D10_COUNTER_DESC, ppCounter: *mut *mut ID3D10Counter, ) -> HRESULT, >,
+    pub CheckFormatSupport: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, Format: DXGI_FORMAT, pFormatSupport: *mut UINT, ) -> HRESULT, >,
+    pub CheckMultisampleQualityLevels: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, Format: DXGI_FORMAT, SampleCount: UINT, pNumQualityLevels: *mut UINT, ) -> HRESULT, >,
+    pub CheckCounterInfo: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pCounterInfo: *mut D3D10_COUNTER_INFO), >,
+    pub CheckCounter: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, pDesc: *const D3D10_COUNTER_DESC, pType: *mut D3D10_COUNTER_TYPE, pActiveCounters: *mut UINT, name: *mut ::core::ffi::c_char, pNameLength: *mut UINT, units: *mut ::core::ffi::c_char, pUnitsLength: *mut UINT, description: *mut ::core::ffi::c_char, pDescriptionLength: *mut UINT, ) -> HRESULT, >,
+    pub GetCreationFlags: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Device) -> UINT>,
+    pub OpenSharedResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Device, hResource: HANDLE, ReturnedInterface: *const IID, ppResource: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub SetTextFilterSize: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, Width: UINT, Height: UINT), >,
+    pub GetTextFilterSize: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Device, pWidth: *mut UINT, pHeight: *mut UINT), >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9392,23 +6033,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10MultithreadVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Multithread,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Multithread, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread) -> ULONG>,
     pub Enter: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread)>,
     pub Leave: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread)>,
-    pub SetMultithreadProtected: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Multithread, bMTProtect: BOOL) -> BOOL,
-    >,
-    pub GetMultithreadProtected:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread) -> BOOL>,
+    pub SetMultithreadProtected: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Multithread, bMTProtect: BOOL) -> BOOL, >,
+    pub GetMultithreadProtected: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Multithread) -> BOOL>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9437,6 +6068,7 @@ pub type LPD3D10_SHADER_VARIABLE_TYPE = *mut D3D_SHADER_VARIABLE_TYPE;
 pub type D3D10_INCLUDE_TYPE = D3D_INCLUDE_TYPE;
 pub type ID3D10Include = ID3DInclude;
 pub type LPD3D10INCLUDE = *mut ID3DInclude;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SHADER_INPUT_BIND_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -9449,6 +6081,7 @@ pub struct _D3D10_SHADER_INPUT_BIND_DESC {
     pub NumSamples: UINT,
 }
 pub type D3D10_SHADER_INPUT_BIND_DESC = _D3D10_SHADER_INPUT_BIND_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SIGNATURE_PARAMETER_DESC {
     pub SemanticName: *const ::core::ffi::c_char,
@@ -9460,6 +6093,7 @@ pub struct _D3D10_SIGNATURE_PARAMETER_DESC {
     pub ReadWriteMask: BYTE,
 }
 pub type D3D10_SIGNATURE_PARAMETER_DESC = _D3D10_SIGNATURE_PARAMETER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SHADER_DESC {
     pub Version: UINT,
@@ -9492,6 +6126,7 @@ pub struct _D3D10_SHADER_DESC {
     pub GSMaxOutputVertexCount: UINT,
 }
 pub type D3D10_SHADER_DESC = _D3D10_SHADER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SHADER_BUFFER_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -9501,6 +6136,7 @@ pub struct _D3D10_SHADER_BUFFER_DESC {
     pub uFlags: UINT,
 }
 pub type D3D10_SHADER_BUFFER_DESC = _D3D10_SHADER_BUFFER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SHADER_VARIABLE_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -9510,6 +6146,7 @@ pub struct _D3D10_SHADER_VARIABLE_DESC {
     pub DefaultValue: *mut ::core::ffi::c_void,
 }
 pub type D3D10_SHADER_VARIABLE_DESC = _D3D10_SHADER_VARIABLE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_SHADER_TYPE_DESC {
     pub Class: D3D10_SHADER_VARIABLE_CLASS,
@@ -9527,30 +6164,10 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderReflectionTypeVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionType,
-            desc: *mut D3D10_SHADER_TYPE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetMemberTypeByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionType,
-            index: UINT,
-        ) -> *mut ID3D10ShaderReflectionType,
-    >,
-    pub GetMemberTypeByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionType,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10ShaderReflectionType,
-    >,
-    pub GetMemberTypeName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionType,
-            index: UINT,
-        ) -> *const ::core::ffi::c_char,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionType, desc: *mut D3D10_SHADER_TYPE_DESC, ) -> HRESULT, >,
+    pub GetMemberTypeByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionType, index: UINT, ) -> *mut ID3D10ShaderReflectionType, >,
+    pub GetMemberTypeByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionType, name: *const ::core::ffi::c_char, ) -> *mut ID3D10ShaderReflectionType, >,
+    pub GetMemberTypeName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionType, index: UINT, ) -> *const ::core::ffi::c_char, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9563,17 +6180,8 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderReflectionVariableVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionVariable,
-            desc: *mut D3D10_SHADER_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionVariable,
-        ) -> *mut ID3D10ShaderReflectionType,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionVariable, desc: *mut D3D10_SHADER_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionVariable, ) -> *mut ID3D10ShaderReflectionType, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9586,24 +6194,9 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderReflectionConstantBufferVtbl {
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionConstantBuffer,
-            desc: *mut D3D10_SHADER_BUFFER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVariableByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionConstantBuffer,
-            index: UINT,
-        ) -> *mut ID3D10ShaderReflectionVariable,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflectionConstantBuffer,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10ShaderReflectionVariable,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionConstantBuffer, desc: *mut D3D10_SHADER_BUFFER_DESC, ) -> HRESULT, >,
+    pub GetVariableByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionConstantBuffer, index: UINT, ) -> *mut ID3D10ShaderReflectionVariable, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflectionConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D10ShaderReflectionVariable, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9616,56 +6209,15 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10ShaderReflectionVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
-    pub AddRef:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderReflection) -> ULONG>,
-    pub Release:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderReflection) -> ULONG>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            desc: *mut D3D10_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetConstantBufferByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            index: UINT,
-        ) -> *mut ID3D10ShaderReflectionConstantBuffer,
-    >,
-    pub GetConstantBufferByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10ShaderReflectionConstantBuffer,
-    >,
-    pub GetResourceBindingDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            index: UINT,
-            desc: *mut D3D10_SHADER_INPUT_BIND_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetInputParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            index: UINT,
-            desc: *mut D3D10_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetOutputParameterDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10ShaderReflection,
-            index: UINT,
-            desc: *mut D3D10_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderReflection) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10ShaderReflection) -> ULONG>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, desc: *mut D3D10_SHADER_DESC, ) -> HRESULT, >,
+    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, index: UINT, ) -> *mut ID3D10ShaderReflectionConstantBuffer, >,
+    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, name: *const ::core::ffi::c_char, ) -> *mut ID3D10ShaderReflectionConstantBuffer, >,
+    pub GetResourceBindingDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, index: UINT, desc: *mut D3D10_SHADER_INPUT_BIND_DESC, ) -> HRESULT, >,
+    pub GetInputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, index: UINT, desc: *mut D3D10_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetOutputParameterDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10ShaderReflection, index: UINT, desc: *mut D3D10_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9698,6 +6250,7 @@ pub const _D3D10_DEVICE_STATE_TYPES_D3D10_DST_RS_RASTERIZER_STATE: _D3D10_DEVICE
 pub const _D3D10_DEVICE_STATE_TYPES_D3D10_DST_PREDICATION: _D3D10_DEVICE_STATE_TYPES = 24;
 pub type _D3D10_DEVICE_STATE_TYPES = ::core::ffi::c_uint;
 pub use self::_D3D10_DEVICE_STATE_TYPES as D3D10_DEVICE_STATE_TYPES;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_EFFECT_TYPE_DESC {
     pub TypeName: *const ::core::ffi::c_char,
@@ -9712,6 +6265,7 @@ pub struct _D3D10_EFFECT_TYPE_DESC {
     pub Stride: UINT,
 }
 pub type D3D10_EFFECT_TYPE_DESC = _D3D10_EFFECT_TYPE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_EFFECT_VARIABLE_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -9722,6 +6276,7 @@ pub struct _D3D10_EFFECT_VARIABLE_DESC {
     pub ExplicitBindPoint: UINT,
 }
 pub type D3D10_EFFECT_VARIABLE_DESC = _D3D10_EFFECT_VARIABLE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_TECHNIQUE_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -9729,6 +6284,7 @@ pub struct _D3D10_TECHNIQUE_DESC {
     pub Annotations: UINT,
 }
 pub type D3D10_TECHNIQUE_DESC = _D3D10_TECHNIQUE_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_STATE_BLOCK_MASK {
     pub VS: BYTE,
@@ -9757,6 +6313,7 @@ pub struct _D3D10_STATE_BLOCK_MASK {
     pub Predication: BYTE,
 }
 pub type D3D10_STATE_BLOCK_MASK = _D3D10_STATE_BLOCK_MASK;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_EFFECT_DESC {
     pub IsChildEffect: BOOL,
@@ -9767,6 +6324,7 @@ pub struct _D3D10_EFFECT_DESC {
     pub Techniques: UINT,
 }
 pub type D3D10_EFFECT_DESC = _D3D10_EFFECT_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_EFFECT_SHADER_DESC {
     pub pInputSignature: *const BYTE,
@@ -9778,6 +6336,7 @@ pub struct _D3D10_EFFECT_SHADER_DESC {
     pub NumOutputSignatureEntries: UINT,
 }
 pub type D3D10_EFFECT_SHADER_DESC = _D3D10_EFFECT_SHADER_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_PASS_DESC {
     pub Name: *const ::core::ffi::c_char,
@@ -9789,6 +6348,7 @@ pub struct _D3D10_PASS_DESC {
     pub BlendFactor: [FLOAT; 4usize],
 }
 pub type D3D10_PASS_DESC = _D3D10_PASS_DESC;
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _D3D10_PASS_SHADER_DESC {
     pub pShaderVariable: *mut ID3D10EffectShaderVariable,
@@ -9802,39 +6362,12 @@ unsafe extern "C" {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectTypeVtbl {
     pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectType) -> BOOL>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectType,
-            desc: *mut D3D10_EFFECT_TYPE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetMemberTypeByIndex: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectType, index: UINT) -> *mut ID3D10EffectType,
-    >,
-    pub GetMemberTypeByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectType,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectType,
-    >,
-    pub GetMemberTypeBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectType,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectType,
-    >,
-    pub GetMemberName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectType,
-            index: UINT,
-        ) -> *const ::core::ffi::c_char,
-    >,
-    pub GetMemberSemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectType,
-            index: UINT,
-        ) -> *const ::core::ffi::c_char,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectType, desc: *mut D3D10_EFFECT_TYPE_DESC, ) -> HRESULT, >,
+    pub GetMemberTypeByIndex: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectType, index: UINT) -> *mut ID3D10EffectType, >,
+    pub GetMemberTypeByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectType, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectType, >,
+    pub GetMemberTypeBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectType, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectType, >,
+    pub GetMemberName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectType, index: UINT, ) -> *const ::core::ffi::c_char, >,
+    pub GetMemberSemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectType, index: UINT, ) -> *const ::core::ffi::c_char, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9847,121 +6380,31 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVariable) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9974,163 +6417,35 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectConstantBufferVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectConstantBuffer) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectConstantBuffer) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            buffer: *mut ID3D10Buffer,
-        ) -> HRESULT,
-    >,
-    pub GetConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            buffer: *mut *mut ID3D10Buffer,
-        ) -> HRESULT,
-    >,
-    pub SetTextureBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            view: *mut ID3D10ShaderResourceView,
-        ) -> HRESULT,
-    >,
-    pub GetTextureBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectConstantBuffer,
-            view: *mut *mut ID3D10ShaderResourceView,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectConstantBuffer) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectConstantBuffer) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, buffer: *mut ID3D10Buffer, ) -> HRESULT, >,
+    pub GetConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, buffer: *mut *mut ID3D10Buffer, ) -> HRESULT, >,
+    pub SetTextureBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, view: *mut ID3D10ShaderResourceView, ) -> HRESULT, >,
+    pub GetTextureBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectConstantBuffer, view: *mut *mut ID3D10ShaderResourceView, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -10143,211 +6458,43 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectScalarVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetFloat: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: f32) -> HRESULT,
-    >,
-    pub GetFloat: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: *mut f32) -> HRESULT,
-    >,
-    pub SetFloatArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            values: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetFloatArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            values: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetInt: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            value: ::core::ffi::c_int,
-        ) -> HRESULT,
-    >,
-    pub GetInt: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            value: *mut ::core::ffi::c_int,
-        ) -> HRESULT,
-    >,
-    pub SetIntArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            values: *mut ::core::ffi::c_int,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetIntArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            values: *mut ::core::ffi::c_int,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetBool: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: BOOL) -> HRESULT,
-    >,
-    pub GetBool: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: *mut BOOL) -> HRESULT,
-    >,
-    pub SetBoolArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            values: *mut BOOL,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetBoolArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectScalarVariable,
-            values: *mut BOOL,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetFloat: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: f32) -> HRESULT, >,
+    pub GetFloat: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: *mut f32) -> HRESULT, >,
+    pub SetFloatArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, values: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetFloatArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, values: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetInt: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, value: ::core::ffi::c_int, ) -> HRESULT, >,
+    pub GetInt: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, value: *mut ::core::ffi::c_int, ) -> HRESULT, >,
+    pub SetIntArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, values: *mut ::core::ffi::c_int, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetIntArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, values: *mut ::core::ffi::c_int, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetBool: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: BOOL) -> HRESULT, >,
+    pub GetBool: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectScalarVariable, value: *mut BOOL) -> HRESULT, >,
+    pub SetBoolArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, values: *mut BOOL, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetBoolArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectScalarVariable, values: *mut BOOL, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -10360,211 +6507,43 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectVectorVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetBoolVector: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut BOOL) -> HRESULT,
-    >,
-    pub SetIntVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            value: *mut ::core::ffi::c_int,
-        ) -> HRESULT,
-    >,
-    pub SetFloatVector: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut f32) -> HRESULT,
-    >,
-    pub GetBoolVector: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut BOOL) -> HRESULT,
-    >,
-    pub GetIntVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            value: *mut ::core::ffi::c_int,
-        ) -> HRESULT,
-    >,
-    pub GetFloatVector: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut f32) -> HRESULT,
-    >,
-    pub SetBoolVectorArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            values: *mut BOOL,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetIntVectorArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            values: *mut ::core::ffi::c_int,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetFloatVectorArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            values: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetBoolVectorArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            values: *mut BOOL,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetIntVectorArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            values: *mut ::core::ffi::c_int,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetFloatVectorArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectVectorVariable,
-            values: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetBoolVector: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut BOOL) -> HRESULT, >,
+    pub SetIntVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, value: *mut ::core::ffi::c_int, ) -> HRESULT, >,
+    pub SetFloatVector: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut f32) -> HRESULT, >,
+    pub GetBoolVector: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut BOOL) -> HRESULT, >,
+    pub GetIntVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, value: *mut ::core::ffi::c_int, ) -> HRESULT, >,
+    pub GetFloatVector: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectVectorVariable, value: *mut f32) -> HRESULT, >,
+    pub SetBoolVectorArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, values: *mut BOOL, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetIntVectorArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, values: *mut ::core::ffi::c_int, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetFloatVectorArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, values: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetBoolVectorArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, values: *mut BOOL, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetIntVectorArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, values: *mut ::core::ffi::c_int, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetFloatVectorArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectVectorVariable, values: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -10577,183 +6556,39 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectMatrixVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetMatrix: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT,
-    >,
-    pub GetMatrix: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT,
-    >,
-    pub SetMatrixArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            data: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetMatrixArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            data: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetMatrixTranspose: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT,
-    >,
-    pub GetMatrixTranspose: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT,
-    >,
-    pub SetMatrixTransposeArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            data: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetMatrixTransposeArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectMatrixVariable,
-            data: *mut f32,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetMatrix: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT, >,
+    pub GetMatrix: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT, >,
+    pub SetMatrixArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, data: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetMatrixArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, data: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetMatrixTranspose: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT, >,
+    pub GetMatrixTranspose: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectMatrixVariable, data: *mut f32) -> HRESULT, >,
+    pub SetMatrixTransposeArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, data: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetMatrixTransposeArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectMatrixVariable, data: *mut f32, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -10766,153 +6601,33 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectStringVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectStringVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectStringVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            str_: *mut *const ::core::ffi::c_char,
-        ) -> HRESULT,
-    >,
-    pub GetStringArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectStringVariable,
-            strs: *mut *const ::core::ffi::c_char,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectStringVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectStringVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, str_: *mut *const ::core::ffi::c_char, ) -> HRESULT, >,
+    pub GetStringArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectStringVariable, strs: *mut *const ::core::ffi::c_char, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -10925,170 +6640,35 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectShaderResourceVariableVtbl {
-    pub IsValid: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectShaderResourceVariable) -> BOOL,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            resource: *mut ID3D10ShaderResourceView,
-        ) -> HRESULT,
-    >,
-    pub GetResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            resource: *mut *mut ID3D10ShaderResourceView,
-        ) -> HRESULT,
-    >,
-    pub SetResourceArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            resources: *mut *mut ID3D10ShaderResourceView,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetResourceArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderResourceVariable,
-            resources: *mut *mut ID3D10ShaderResourceView,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectShaderResourceVariable) -> BOOL, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, resource: *mut ID3D10ShaderResourceView, ) -> HRESULT, >,
+    pub GetResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, resource: *mut *mut ID3D10ShaderResourceView, ) -> HRESULT, >,
+    pub SetResourceArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, resources: *mut *mut ID3D10ShaderResourceView, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetResourceArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderResourceVariable, resources: *mut *mut ID3D10ShaderResourceView, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -11101,170 +6681,35 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectRenderTargetViewVariableVtbl {
-    pub IsValid: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectRenderTargetViewVariable) -> BOOL,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetRenderTarget: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            view: *mut ID3D10RenderTargetView,
-        ) -> HRESULT,
-    >,
-    pub GetRenderTarget: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            view: *mut *mut ID3D10RenderTargetView,
-        ) -> HRESULT,
-    >,
-    pub SetRenderTargetArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            views: *mut *mut ID3D10RenderTargetView,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRenderTargetArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRenderTargetViewVariable,
-            views: *mut *mut ID3D10RenderTargetView,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectRenderTargetViewVariable) -> BOOL, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetRenderTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, view: *mut ID3D10RenderTargetView, ) -> HRESULT, >,
+    pub GetRenderTarget: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, view: *mut *mut ID3D10RenderTargetView, ) -> HRESULT, >,
+    pub SetRenderTargetArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, views: *mut *mut ID3D10RenderTargetView, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRenderTargetArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRenderTargetViewVariable, views: *mut *mut ID3D10RenderTargetView, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -11277,170 +6722,35 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectDepthStencilViewVariableVtbl {
-    pub IsValid: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectDepthStencilViewVariable) -> BOOL,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub SetDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            view: *mut ID3D10DepthStencilView,
-        ) -> HRESULT,
-    >,
-    pub GetDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            view: *mut *mut ID3D10DepthStencilView,
-        ) -> HRESULT,
-    >,
-    pub SetDepthStencilArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            views: *mut *mut ID3D10DepthStencilView,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetDepthStencilArray: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilViewVariable,
-            views: *mut *mut ID3D10DepthStencilView,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectDepthStencilViewVariable) -> BOOL, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub SetDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, view: *mut ID3D10DepthStencilView, ) -> HRESULT, >,
+    pub GetDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, view: *mut *mut ID3D10DepthStencilView, ) -> HRESULT, >,
+    pub SetDepthStencilArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, views: *mut *mut ID3D10DepthStencilView, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetDepthStencilArray: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilViewVariable, views: *mut *mut ID3D10DepthStencilView, offset: UINT, count: UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -11453,183 +6763,37 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectShaderVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectShaderVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectShaderVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetShaderDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-            desc: *mut D3D10_EFFECT_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetVertexShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-            shader: *mut *mut ID3D10VertexShader,
-        ) -> HRESULT,
-    >,
-    pub GetGeometryShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-            shader: *mut *mut ID3D10GeometryShader,
-        ) -> HRESULT,
-    >,
-    pub GetPixelShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            index: UINT,
-            shader: *mut *mut ID3D10PixelShader,
-        ) -> HRESULT,
-    >,
-    pub GetInputSignatureElementDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            shader_index: UINT,
-            element_index: UINT,
-            desc: *mut D3D10_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetOutputSignatureElementDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectShaderVariable,
-            shader_index: UINT,
-            element_index: UINT,
-            desc: *mut D3D10_SIGNATURE_PARAMETER_DESC,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectShaderVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectShaderVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetShaderDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, desc: *mut D3D10_EFFECT_SHADER_DESC, ) -> HRESULT, >,
+    pub GetVertexShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, shader: *mut *mut ID3D10VertexShader, ) -> HRESULT, >,
+    pub GetGeometryShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, shader: *mut *mut ID3D10GeometryShader, ) -> HRESULT, >,
+    pub GetPixelShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, index: UINT, shader: *mut *mut ID3D10PixelShader, ) -> HRESULT, >,
+    pub GetInputSignatureElementDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, shader_index: UINT, element_index: UINT, desc: *mut D3D10_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
+    pub GetOutputSignatureElementDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectShaderVariable, shader_index: UINT, element_index: UINT, desc: *mut D3D10_SIGNATURE_PARAMETER_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -11642,153 +6806,33 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectBlendVariableVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectBlendVariable) -> BOOL>,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectBlendVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetBlendState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            index: UINT,
-            blend_state: *mut *mut ID3D10BlendState,
-        ) -> HRESULT,
-    >,
-    pub GetBackingStore: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectBlendVariable,
-            index: UINT,
-            desc: *mut D3D10_BLEND_DESC,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectBlendVariable) -> BOOL>,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectBlendVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetBlendState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, index: UINT, blend_state: *mut *mut ID3D10BlendState, ) -> HRESULT, >,
+    pub GetBackingStore: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectBlendVariable, index: UINT, desc: *mut D3D10_BLEND_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -11801,154 +6845,33 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectDepthStencilVariableVtbl {
-    pub IsValid: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectDepthStencilVariable) -> BOOL,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectDepthStencilVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetDepthStencilState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            index: UINT,
-            depth_stencil_state: *mut *mut ID3D10DepthStencilState,
-        ) -> HRESULT,
-    >,
-    pub GetBackingStore: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectDepthStencilVariable,
-            index: UINT,
-            desc: *mut D3D10_DEPTH_STENCIL_DESC,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectDepthStencilVariable) -> BOOL, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectDepthStencilVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetDepthStencilState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, index: UINT, depth_stencil_state: *mut *mut ID3D10DepthStencilState, ) -> HRESULT, >,
+    pub GetBackingStore: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectDepthStencilVariable, index: UINT, desc: *mut D3D10_DEPTH_STENCIL_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -11961,154 +6884,33 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectRasterizerVariableVtbl {
-    pub IsValid: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectRasterizerVariable) -> BOOL,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectRasterizerVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRasterizerState: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            index: UINT,
-            rasterizer_state: *mut *mut ID3D10RasterizerState,
-        ) -> HRESULT,
-    >,
-    pub GetBackingStore: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectRasterizerVariable,
-            index: UINT,
-            desc: *mut D3D10_RASTERIZER_DESC,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectRasterizerVariable) -> BOOL, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectRasterizerVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRasterizerState: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, index: UINT, rasterizer_state: *mut *mut ID3D10RasterizerState, ) -> HRESULT, >,
+    pub GetBackingStore: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectRasterizerVariable, index: UINT, desc: *mut D3D10_RASTERIZER_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12121,154 +6923,33 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectSamplerVariableVtbl {
-    pub IsValid: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectSamplerVariable) -> BOOL,
-    >,
-    pub GetType: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectSamplerVariable) -> *mut ID3D10EffectType,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            desc: *mut D3D10_EFFECT_VARIABLE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetMemberBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetElement: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetParentConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsScalar: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectScalarVariable,
-    >,
-    pub AsVector: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectVectorVariable,
-    >,
-    pub AsMatrix: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectMatrixVariable,
-    >,
-    pub AsString: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectStringVariable,
-    >,
-    pub AsShaderResource: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectShaderResourceVariable,
-    >,
-    pub AsRenderTargetView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectRenderTargetViewVariable,
-    >,
-    pub AsDepthStencilView: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectDepthStencilViewVariable,
-    >,
-    pub AsConstantBuffer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub AsShader: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectShaderVariable,
-    >,
-    pub AsBlend: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectBlendVariable,
-    >,
-    pub AsDepthStencil: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectDepthStencilVariable,
-    >,
-    pub AsRasterizer: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectRasterizerVariable,
-    >,
-    pub AsSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-        ) -> *mut ID3D10EffectSamplerVariable,
-    >,
-    pub SetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetRawValue: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            data: *mut ::core::ffi::c_void,
-            offset: UINT,
-            count: UINT,
-        ) -> HRESULT,
-    >,
-    pub GetSampler: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            index: UINT,
-            sampler: *mut *mut ID3D10SamplerState,
-        ) -> HRESULT,
-    >,
-    pub GetBackingStore: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectSamplerVariable,
-            index: UINT,
-            desc: *mut D3D10_SAMPLER_DESC,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectSamplerVariable) -> BOOL, >,
+    pub GetType: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectSamplerVariable) -> *mut ID3D10EffectType, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, desc: *mut D3D10_EFFECT_VARIABLE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetMemberBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetElement: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetParentConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsScalar: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectScalarVariable, >,
+    pub AsVector: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectVectorVariable, >,
+    pub AsMatrix: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectMatrixVariable, >,
+    pub AsString: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectStringVariable, >,
+    pub AsShaderResource: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectShaderResourceVariable, >,
+    pub AsRenderTargetView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectRenderTargetViewVariable, >,
+    pub AsDepthStencilView: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectDepthStencilViewVariable, >,
+    pub AsConstantBuffer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub AsShader: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectShaderVariable, >,
+    pub AsBlend: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectBlendVariable, >,
+    pub AsDepthStencil: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectDepthStencilVariable, >,
+    pub AsRasterizer: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectRasterizerVariable, >,
+    pub AsSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, ) -> *mut ID3D10EffectSamplerVariable, >,
+    pub SetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetRawValue: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, data: *mut ::core::ffi::c_void, offset: UINT, count: UINT, ) -> HRESULT, >,
+    pub GetSampler: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, index: UINT, sampler: *mut *mut ID3D10SamplerState, ) -> HRESULT, >,
+    pub GetBackingStore: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectSamplerVariable, index: UINT, desc: *mut D3D10_SAMPLER_DESC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12281,44 +6962,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectTechniqueVtbl {
-    pub IsValid:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectTechnique) -> BOOL>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectTechnique,
-            desc: *mut D3D10_TECHNIQUE_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectTechnique,
-            index: UINT,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectTechnique,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetPassByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectTechnique,
-            index: UINT,
-        ) -> *mut ID3D10EffectPass,
-    >,
-    pub GetPassByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectTechnique,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectPass,
-    >,
-    pub ComputeStateBlockMask: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectTechnique,
-            mask: *mut D3D10_STATE_BLOCK_MASK,
-        ) -> HRESULT,
-    >,
+    pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectTechnique) -> BOOL>,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectTechnique, desc: *mut D3D10_TECHNIQUE_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectTechnique, index: UINT, ) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectTechnique, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetPassByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectTechnique, index: UINT, ) -> *mut ID3D10EffectPass, >,
+    pub GetPassByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectTechnique, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectPass, >,
+    pub ComputeStateBlockMask: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectTechnique, mask: *mut D3D10_STATE_BLOCK_MASK, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12331,59 +6981,20 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Effect,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Effect, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Effect) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Effect) -> ULONG>,
     pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Effect) -> BOOL>,
     pub IsPool: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Effect) -> BOOL>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Effect, device: *mut *mut ID3D10Device) -> HRESULT,
-    >,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Effect, desc: *mut D3D10_EFFECT_DESC) -> HRESULT,
-    >,
-    pub GetConstantBufferByIndex: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Effect,
-            index: UINT,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub GetConstantBufferByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Effect,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectConstantBuffer,
-    >,
-    pub GetVariableByIndex: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Effect, index: UINT) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetVariableByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Effect,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetVariableBySemantic: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Effect,
-            semantic: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetTechniqueByIndex: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10Effect, index: UINT) -> *mut ID3D10EffectTechnique,
-    >,
-    pub GetTechniqueByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10Effect,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectTechnique,
-    >,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Effect, device: *mut *mut ID3D10Device) -> HRESULT, >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Effect, desc: *mut D3D10_EFFECT_DESC) -> HRESULT, >,
+    pub GetConstantBufferByIndex: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Effect, index: UINT, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub GetConstantBufferByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Effect, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectConstantBuffer, >,
+    pub GetVariableByIndex: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Effect, index: UINT) -> *mut ID3D10EffectVariable, >,
+    pub GetVariableByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Effect, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetVariableBySemantic: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Effect, semantic: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub GetTechniqueByIndex: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10Effect, index: UINT) -> *mut ID3D10EffectTechnique, >,
+    pub GetTechniqueByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10Effect, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectTechnique, >,
     pub Optimize: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Effect) -> HRESULT>,
     pub IsOptimized: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10Effect) -> BOOL>,
 }
@@ -12398,18 +7009,10 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectPoolVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectPool,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectPool, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectPool) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectPool) -> ULONG>,
-    pub AsEffect: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectPool) -> *mut ID3D10Effect,
-    >,
+    pub AsEffect: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectPool) -> *mut ID3D10Effect, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12423,45 +7026,14 @@ unsafe extern "C" {
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10EffectPassVtbl {
     pub IsValid: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10EffectPass) -> BOOL>,
-    pub GetDesc: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectPass, desc: *mut D3D10_PASS_DESC) -> HRESULT,
-    >,
-    pub GetVertexShaderDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectPass,
-            desc: *mut D3D10_PASS_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetGeometryShaderDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectPass,
-            desc: *mut D3D10_PASS_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetPixelShaderDesc: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectPass,
-            desc: *mut D3D10_PASS_SHADER_DESC,
-        ) -> HRESULT,
-    >,
-    pub GetAnnotationByIndex: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectPass, index: UINT) -> *mut ID3D10EffectVariable,
-    >,
-    pub GetAnnotationByName: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectPass,
-            name: *const ::core::ffi::c_char,
-        ) -> *mut ID3D10EffectVariable,
-    >,
-    pub Apply: ::core::option::Option<
-        unsafe extern "system" fn(This: *mut ID3D10EffectPass, flags: UINT) -> HRESULT,
-    >,
-    pub ComputeStateBlockMask: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10EffectPass,
-            mask: *mut D3D10_STATE_BLOCK_MASK,
-        ) -> HRESULT,
-    >,
+    pub GetDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectPass, desc: *mut D3D10_PASS_DESC) -> HRESULT, >,
+    pub GetVertexShaderDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectPass, desc: *mut D3D10_PASS_SHADER_DESC, ) -> HRESULT, >,
+    pub GetGeometryShaderDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectPass, desc: *mut D3D10_PASS_SHADER_DESC, ) -> HRESULT, >,
+    pub GetPixelShaderDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectPass, desc: *mut D3D10_PASS_SHADER_DESC, ) -> HRESULT, >,
+    pub GetAnnotationByIndex: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectPass, index: UINT) -> *mut ID3D10EffectVariable, >,
+    pub GetAnnotationByName: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectPass, name: *const ::core::ffi::c_char, ) -> *mut ID3D10EffectVariable, >,
+    pub Apply: ::core::option::Option< unsafe extern "system" fn(This: *mut ID3D10EffectPass, flags: UINT) -> HRESULT, >,
+    pub ComputeStateBlockMask: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10EffectPass, mask: *mut D3D10_STATE_BLOCK_MASK, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12474,26 +7046,13 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ID3D10StateBlockVtbl {
-    pub QueryInterface: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10StateBlock,
-            riid: *const IID,
-            ppvObject: *mut *mut ::core::ffi::c_void,
-        ) -> HRESULT,
-    >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10StateBlock, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
     pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> ULONG>,
     pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> ULONG>,
-    pub Capture:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> HRESULT>,
+    pub Capture: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> HRESULT>,
     pub Apply: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> HRESULT>,
-    pub ReleaseAllDeviceObjects:
-        ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> HRESULT>,
-    pub GetDevice: ::core::option::Option<
-        unsafe extern "system" fn(
-            This: *mut ID3D10StateBlock,
-            device: *mut *mut ID3D10Device,
-        ) -> HRESULT,
-    >,
+    pub ReleaseAllDeviceObjects: ::core::option::Option<unsafe extern "system" fn(This: *mut ID3D10StateBlock) -> HRESULT>,
+    pub GetDevice: ::core::option::Option< unsafe extern "system" fn( This: *mut ID3D10StateBlock, device: *mut *mut ID3D10Device, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12602,17 +7161,20 @@ impl d3d10_effect_shader_variable {
         __bindgen_bitfield_unit
     }
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_prop_dependencies {
     pub entries: *mut d3d10_effect_prop_dependency,
     pub count: SIZE_T,
     pub capacity: SIZE_T,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_sampler_desc {
     pub desc: D3D10_SAMPLER_DESC,
     pub texture: *mut d3d10_effect_variable,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_state_object_variable {
     pub desc: d3d10_effect_state_object_variable__bindgen_ty_1,
@@ -12620,13 +7182,13 @@ pub struct d3d10_effect_state_object_variable {
     pub index: ::core::ffi::c_uint,
     pub dependencies: d3d10_effect_prop_dependencies,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct d3d10_effect_state_object_variable__bindgen_ty_1 {
-    pub rasterizer: __BindgenUnionField<D3D10_RASTERIZER_DESC>,
-    pub depth_stencil: __BindgenUnionField<D3D10_DEPTH_STENCIL_DESC>,
-    pub blend: __BindgenUnionField<D3D10_BLEND_DESC>,
-    pub sampler: __BindgenUnionField<d3d10_effect_sampler_desc>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 72usize]>,
+pub union d3d10_effect_state_object_variable__bindgen_ty_1 {
+    pub rasterizer: D3D10_RASTERIZER_DESC,
+    pub depth_stencil: D3D10_DEPTH_STENCIL_DESC,
+    pub blend: D3D10_BLEND_DESC,
+    pub sampler: d3d10_effect_sampler_desc,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -12637,11 +7199,13 @@ pub union d3d10_effect_state_object_variable__bindgen_ty_2 {
     pub sampler: *mut ID3D10SamplerState,
     pub object: *mut IUnknown,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_resource_variable {
     pub srv: *mut *mut ID3D10ShaderResourceView,
     pub parent: BOOL,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_buffer_variable {
     pub buffer: *mut ID3D10Buffer,
@@ -12649,6 +7213,7 @@ pub struct d3d10_effect_buffer_variable {
     pub changed: BOOL,
     pub local_buffer: *mut BYTE,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_type {
     pub ID3D10EffectType_iface: ID3D10EffectType,
@@ -12683,6 +7248,7 @@ pub struct d3d10_effect_annotations {
     pub elements: *mut d3d10_effect_variable,
     pub count: ::core::ffi::c_uint,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_variable {
     pub ID3D10EffectVariable_iface: ID3D10EffectVariable,
@@ -12700,13 +7266,13 @@ pub struct d3d10_effect_variable {
     pub annotations: d3d10_effect_annotations,
     pub u: d3d10_effect_variable__bindgen_ty_1,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
-pub struct d3d10_effect_variable__bindgen_ty_1 {
-    pub state: __BindgenUnionField<d3d10_effect_state_object_variable>,
-    pub shader: __BindgenUnionField<d3d10_effect_shader_variable>,
-    pub buffer: __BindgenUnionField<d3d10_effect_buffer_variable>,
-    pub resource: __BindgenUnionField<d3d10_effect_resource_variable>,
-    pub bindgen_union_field: __BindgenOpaqueArray8<[u8; 112usize]>,
+pub union d3d10_effect_variable__bindgen_ty_1 {
+    pub state: d3d10_effect_state_object_variable,
+    pub shader: d3d10_effect_shader_variable,
+    pub buffer: d3d10_effect_buffer_variable,
+    pub resource: d3d10_effect_resource_variable,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -12714,6 +7280,7 @@ pub struct d3d10_effect_pass_shader_desc {
     pub shader: *mut d3d10_effect_variable,
     pub index: ::core::ffi::c_uint,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_pass {
     pub ID3D10EffectPass_iface: ID3D10EffectPass,
@@ -12741,6 +7308,7 @@ pub struct d3d10_effect_technique {
     pub pass_count: ::core::ffi::c_uint,
     pub passes: *mut d3d10_effect_pass,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect_anonymous_shader {
     pub shader: d3d10_effect_variable,
@@ -12756,6 +7324,7 @@ pub struct d3d10_effect_var_array {
     pub current: ::core::ffi::c_uint,
     pub count: ::core::ffi::c_uint,
 }
+#[derive(Copy, Clone)]
 #[repr(C)]
 pub struct d3d10_effect {
     pub ID3D10Effect_iface: ID3D10Effect,
@@ -12788,8 +7357,4 @@ pub struct d3d10_effect {
     pub rs_states: d3d10_effect_var_array,
     pub techniques: *mut d3d10_effect_technique,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct d3d10_effect_prop_dependency {
-    pub _address: u8,
-}
+use crate::d3d10::effect::d3d10_effect_prop_dependency; // whole in the TU that defines it (port resolve)

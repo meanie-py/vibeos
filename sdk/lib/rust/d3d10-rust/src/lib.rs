@@ -21,9 +21,7 @@ pub mod d3d10 {
     pub mod effect;
     pub mod shader;
     pub mod stateblock;
-    pub mod blob;
-    pub mod reflection;
-    pub mod utils;
+    pub mod utils_h;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
