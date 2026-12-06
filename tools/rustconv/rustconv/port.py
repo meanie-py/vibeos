@@ -3112,19 +3112,24 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
-    # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)^\s*\)",
-        cml,
-        re.M | re.S,
-    )
-    # Whole live lines only (the flip exploded the list one source per line): a flipped TU
-    # is `# buffer.c  # replaced by Rust (..)`.
-    live = [
-        f"{module_rel}/{ln.strip()}"
-        for ln in (shims.group(1).splitlines() if shims else [])
-        if re.fullmatch(r"\s*[\w./-]+\.(?:c|cpp)\s*", ln)
-    ]
+    # Line by line, comments cut first: each flipped TU's comment holds a `(...rs)` of its
+    # own, and the list may close on its last source's line (d3d10: `.../utils.c)`).
+    head = re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M)
+    entries: list[str] = []
+    for ln in cml[head.end() :].splitlines() if head else []:
+        code = ln.split("#", 1)[0]
+        entries += code.split(")", 1)[0].split()
+        if ")" in code:
+            break
+    # A source outside the module dir is spelled `${REACTOS_SOURCE_DIR}/<repo path>` (d3d10
+    # keeps d3dcompiler_43's blob.c/reflection.c/utils.c as C): that one is repo-relative.
+    live = []
+    for e in entries:
+        m = re.fullmatch(
+            r"(\$\{(?:REACTOS_SOURCE_DIR|CMAKE_SOURCE_DIR)\}/)?([\w./-]+\.(?:c|cpp))", e
+        )
+        if m:
+            live.append(m.group(2) if m.group(1) else f"{module_rel}/{m.group(2)}")
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
@@ -3321,9 +3326,22 @@ def stage_flip(stem: str) -> None:
     # shims holding just the stub, has nothing left to flip, and rewriting it is the 11-08
     # unconfigurable-tree incident. `_cell_compiles_translated_tus` implies `_body_less_cell`.
     target = state.get("target") or state["stem"]
-    if re.search(
-        rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()
-    ) and not _cell_compiles_translated_tus(cml.read_text(), state):
+    # ...except a flip that stopped HALFWAY: the CMakeLists rewritten but its own cell's
+    # build.rs not yet linking the crate (d3d10: the cell half refused on a kept
+    # `${REACTOS_SOURCE_DIR}/...` source). Re-running must finish it, not call it done.
+    half_cell = _body_less_cell(cml.read_text(), target)
+    half_rs = REPO / "sdk" / "lib" / "rust" / half_cell / "build.rs" if half_cell else None
+    unfinished = (
+        half_rs is not None
+        and half_rs.is_file()
+        and f'.rust_staticlib("{state["crate"]}")' not in half_rs.read_text()
+        and f"BODY_CRATE {state['crate']}" in cml.read_text()
+    )
+    if (
+        re.search(rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text())
+        and not _cell_compiles_translated_tus(cml.read_text(), state)
+        and not unfinished
+    ):
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )

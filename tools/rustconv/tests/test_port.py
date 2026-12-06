@@ -2210,6 +2210,26 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
+    # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
+    # the flip refused "lists no live source" and left the CMakeLists half-flipped.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    state = {"stem": "ds", "crate": "ds-rust", "target": "ds", "module_dir": "dll/ds"}
+    state |= {"tus": ["dll/ds/a.c"], "usermode": True}
+    new = (
+        "add_library(ds_shims OBJECT\n    # a.c  # replaced by Rust (r/a.rs)\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/other/blob.c)\n"
+    )
+    build_rs = (
+        '        "x86" => &["engine:uuid", "body"],\n'
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("ds_shims", &["dll/ds/a.c", "dll/other/blob.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.c_from_compile_db("ds_shims", &["dll/other/blob.c"])' in out
+
+
 def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypatch):
     # hdaudbus: a cargo-linked KMDF-era driver. Its generated link order had no "body" at all
     # (reactos-link links the Rust archive only there), and a kernel body needs i386's no-SSE
