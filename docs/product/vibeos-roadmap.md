@@ -848,6 +848,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
+- **`scan_unlocked_list_pop` baseline: 4 lists popped without their producers' spin lock
+  (owner: smp-bringup; triaged 2026-12-06).** All four shapes are INHERITED from the C, not
+  dropped by translation. Each is listed with its verdict, so a baseline line is never
+  mistaken for "owed but unexamined":
+  - usbport `USBPORT_FlushMapTransfers` (C `usbport.c:2552`): **the bug** -- the -smp 2
+    TransferList UAF in the entry below. Fixed on smp-bringup (pop under
+    `MapTransferSpinLock`); its landing drops the baseline line.
+  - storport `PortScheduleComingRequestsOnCompletion` (`AwaitingRequestsListHead`,
+    `FdoBlockedRequestsListHead`): SAFE. Its one caller, `PortCompleteRequest`, holds the
+    flow-control in-stack queued lock across the call (C `srb.c`, "Schedule next IO before we
+    release flow control lock"; Rust `srb.rs` acquire/call/release). The rule cannot see a
+    caller's lock; that is its accepted blind spot.
+  - disk `DiskFlushComplete` (`FlushContext.CurrList`): SAFE by event handoff. It drains
+    `CurrList` and then `KeSetEvent`s `FlushContext.Event`; the refill in the dispatch path
+    waits on that event before taking `Spinlock` and refilling, so the two never overlap.
 - **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
   smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
   walk in `USBPORT_DmaEndpointActive`:

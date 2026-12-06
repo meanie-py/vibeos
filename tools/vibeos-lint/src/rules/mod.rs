@@ -183,6 +183,7 @@ pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
 pub mod vendor_patch_fresh;
 pub mod interlocked_plain_store;
+pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
 pub mod verify_svc_numbering;
@@ -313,6 +314,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
         // IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
         Box::new(interlocked_plain_store::InterlockedPlainStore),
+        // A LIST_ENTRY inserted under a spin lock and popped without it (native Rust rule,
+        // tools/vibeos-lint/src/rules/unlocked_list_pop.rs): usbport's FlushMapTransfers
+        // popped MapTransferList under only a DISPATCH raise, a -smp 2 double map and UAF.
+        Box::new(unlocked_list_pop::UnlockedListPop),
         // msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
         // copied — 514 numbers with no compiler check is the one shape where a single wrong
         // entry misclassifies exactly one character and nothing anywhere says so. This is the
