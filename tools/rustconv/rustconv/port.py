@@ -6730,14 +6730,23 @@ def _visible_type_names(crate: Path) -> set[str]:
     return names
 
 
-def _module_is_unicode(state: dict) -> bool:
-    """Every TU's real compile command carries -DUNICODE."""
+def _module_is_unicode(state: dict) -> bool | None:
+    """Every TU's real compile command carries -DUNICODE; None when that cannot be judged.
+
+    A FLIPPED module's TUs are no longer compiled, so they have no compile command at all.
+    Reading that as "no -DUNICODE" made `_unicode_tchar` delete the TCHAR=WCHAR block on
+    any re-resolve, putting back the half-sized-buffer bug the block exists for. Measured
+    2026-12-05 over the 340 port states: 188 have a TU without a compile command, and 126
+    of those carry the block in their prelude (access among them). No command is no verdict.
+    """
     from .macro_authority import compile_argv
 
-    return bool(state["tus"]) and all(
-        "-DUNICODE" in (compile_argv(REPO, "amd64", (REPO / t).resolve()) or [])
-        for t in state["tus"]
-    )
+    if not state["tus"]:
+        return False
+    argvs = [compile_argv(REPO, "amd64", (REPO / t).resolve()) for t in state["tus"]]
+    if any(a is None for a in argvs):
+        return None
+    return all("-DUNICODE" in a for a in argvs if a is not None)
 
 
 def _unicode_tchar(state: dict, prelude: Path) -> bool:
@@ -6750,6 +6759,9 @@ def _unicode_tchar(state: dict, prelude: Path) -> bool:
     unicode = _module_is_unicode(state)
     text = prelude.read_text()
     pat = re.compile(re.escape(_TCHAR_BEGIN) + r".*?" + re.escape(_TCHAR_END) + r"\n", re.S)
+    if unicode is None:
+        # Cannot judge (a flipped module): keep whatever block a judged run wrote.
+        return pat.search(text) is not None
     outside = pat.sub("", text)
     hand = set(re.findall(r"^\s*pub type (\w+)", outside, re.M))
     block = ""
