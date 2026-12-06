@@ -60,7 +60,7 @@ endfunction()
 # Ninja accepts a depfile only when its target is the output spelled as Ninja knows it,
 # build-root-relative. widl writes the absolute `-o` path (/tmp/vibeos/build-<arch>/...), so
 # under CMP0116 OLD (cmake_minimum_required 3.17) Ninja reported "expected depfile ... to
-# mention 'base/services/browser/browser_s.c'" and held every stub dirty: each build, and
+# mention" the stub's relative name, and held every stub dirty: each build, and
 # again in its ninja-reaffirm pass, regenerated ~30 RPC stubs, recompiled their *_shims and
 # relinked 182 targets (~5 minutes of a no-change amd64 build, 2026-12-06). CMP0116 NEW has
 # CMake rewrite custom-command depfiles to Ninja's spelling. It is set at the top of this
