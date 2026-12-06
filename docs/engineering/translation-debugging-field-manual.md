@@ -10530,6 +10530,21 @@ other. AMD's SSE2 `sin` computes `(-0.0 * 0.0) * S1` and answers `+0.0` for `sin
 the FMA3 path in the *same file* returns `x` below 2^-27 and answers `-0.0`. Neither is a
 transcription error, and only measurement finds it.
 
+**A second shape: the C's MACROS, not its logic.** quartz's Rust passed two winetests its C
+failed (filtermapper.c:424/446, `Got hr 0x2`), with identical bodies. ReactOS's `winerror.h`
+defines `HRESULT_FROM_WIN32(x)` under `__REACTOS__` as a MACRO that evaluates `x` up to three
+times (Wine's is an inline function), so `HRESULT_FROM_WIN32(RegDeleteKeyW(..))` deletes the
+key, then calls again for the `: (HRESULT)(x)` arm and returns the raw `2`. Our Rust macro binds
+`x` once. **Before calling an unexplained "Rust better than the C" a fix, grep the C for a
+side-effecting argument to a function-like macro on that path** -- an improvement you cannot
+name is as likely a divergence. Fixed at the root on 2026-12-05: winerror.h's
+`HRESULT_FROM_WIN32` evaluates once under `__REACTOS__` too (the constant-context
+`__HRESULT_FROM_WIN32` macro stays for case labels and the error `#define`s), and
+`scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C, and a Rust
+`macro_rules! HRESULT_FROM_WIN32` lowering that repeats its argument (fltmc and w32time each
+had one). Other function-like SDK macros still multi-evaluate the way C does; the general
+check is still to grep the C path for a side-effecting argument before crediting the Rust.
+
 **Second instance, worse: the C said `FIXME` and the port kept it as the contract.** Upstream's
 portable `math/arm64/{log10,pow}.c` are placeholders — `log10` divides by ten in a loop and adds
 `(t - 1) / 9`, `pow`'s general case is `return 0.0; // FIXME` — and cnt-rust ported both

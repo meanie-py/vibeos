@@ -3967,6 +3967,14 @@ UNCOVERED: dict[str, str] = {
         "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
         "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
     ),
+    "scan_hresult_multi_eval": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/hresult_multi_eval.rs: a call handed to "
+        "__HRESULT_FROM_WIN32 and a lowered macro_rules! HRESULT_FROM_WIN32 that repeats $p0 "
+        "must be flagged; a constant, GetLastError(), the #define itself and a `let`-bound "
+        "macro must not."
+    ),
     "scan_guid_alias_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

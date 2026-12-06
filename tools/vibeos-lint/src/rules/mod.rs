@@ -9,6 +9,7 @@ pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
 pub mod guid_alias_vs_c;
+pub mod hresult_multi_eval;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -822,6 +823,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
         // whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
         Box::new(guid_alias_vs_c::GuidAliasVsC),
+        // HRESULT_FROM_WIN32 must evaluate its argument once (native Rust rule,
+        // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
+        // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
+        Box::new(hresult_multi_eval::HresultMultiEval),
         // A ==/!= against a different named constant than the C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
         // compared the store type with E_INVALIDARG for StoreTypeCollection.
