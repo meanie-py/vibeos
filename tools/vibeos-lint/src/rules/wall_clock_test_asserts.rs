@@ -178,7 +178,16 @@ impl Rule for WallClockTestAsserts {
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
         let mut findings = Vec::new();
-        for rel in tracked(&c.root)? {
+        // `--path` (the scanner controls' fixtures) replaces the tracked-file walk.
+        let files = if c.explicit_paths().is_empty() {
+            tracked(&c.root)?
+        } else {
+            c.explicit_paths()
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect()
+        };
+        for rel in files {
             let path = c.root.join(&rel);
             // A tracked path deleted in the working tree is not ours to judge.
             let Ok(text) = std::fs::read_to_string(&path) else {
