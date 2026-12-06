@@ -28,7 +28,10 @@ unsafe extern "system" fn stub_filter(eptr: *mut EXCEPTION_POINTERS) -> LONG {
 }
 
 unsafe extern "C" fn impl_from_IRpcStubBuffer(iface: *mut IRpcStubBuffer) -> *mut CStdStubBuffer {
-    return (((*iface).lpVtbl) as *mut u8)
+    // CONTAINING_RECORD(&iface->lpVtbl, ..): the ADDRESS of the field. Reading it instead
+    // made `This` the vtable (ole32's _IRemUnknownStubVtbl + 0x20), and the first AddRef
+    // wrote into .rdata -- explorer died on it before the Startup folder ran.
+    return (core::ptr::addr_of_mut!((*iface).lpVtbl) as *mut u8)
         .sub(core::mem::offset_of!(CStdStubBuffer, lpVtbl)) as *mut CStdStubBuffer;
 }
 
