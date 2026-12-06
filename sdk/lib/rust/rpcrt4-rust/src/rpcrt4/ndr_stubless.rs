@@ -1159,6 +1159,34 @@ unsafe extern "C" fn ndr_client_call(
     return retval;
 }
 
+/// `ntdll_sys::seh::try_except_all` (the C's `__EXCEPT_ALL`), whose filter also ERR-logs a
+/// hardware fault's code and address. Divergence, logging only: the catch turns the fault
+/// into the call's return value (`NdrProxyErrorHandler(0xc0000005)` for an object proxy),
+/// after which nothing records where it happened. RPC raises stay quiet.
+unsafe fn client_call_caught<T, F: FnOnce() -> T>(f: F) -> Result<T, NTSTATUS> {
+    let mut out = core::mem::MaybeUninit::<T>::uninit();
+    ntdll_sys::seh::try_except(
+        &mut out,
+        |o| {
+            o.write(f());
+        },
+        |_, pointers| {
+            let rec = (*(pointers as *mut EXCEPTION_POINTERS)).ExceptionRecord;
+            if (*rec).ExceptionCode as u32 >= 0xC000_0000 {
+                ERR!(
+                    "client call faulted: code 0x%08lx at %p\n",
+                    (*rec).ExceptionCode as u32,
+                    (*rec).ExceptionAddress
+                );
+            }
+            EXCEPTION_EXECUTE_HANDLER as i32
+        },
+    )?;
+    // Ok means the body returned, and its last act was the write.
+    Ok(out.assume_init())
+}
+
+
 #[no_mangle]
 pub unsafe extern "system" fn NdrpClientCall2(
     mut pStubDesc: PMIDL_STUB_DESC,
@@ -1242,7 +1270,7 @@ pub unsafe extern "system" fn NdrpClientCall2(
     {
         // __TRY { RetVal = ndr_client_call(..) } __EXCEPT_ALL { .. }: a raise inside the
         // call (comm failure, server fault, unmarshal error) lands here, as in the C.
-        match ntdll_sys::seh::try_except_all(|| ndr_client_call(
+        match client_call_caught(|| ndr_client_call(
                 pStubDesc as *const MIDL_STUB_DESC,
                 pFormat,
                 pHandleFormat,
@@ -1284,7 +1312,7 @@ pub unsafe extern "system" fn NdrpClientCall2(
     {
         // __TRY { RetVal = ndr_client_call(..) } __EXCEPT_ALL { .. }: a raise inside the
         // call (comm failure, server fault, unmarshal error) lands here, as in the C.
-        match ntdll_sys::seh::try_except_all(|| ndr_client_call(
+        match client_call_caught(|| ndr_client_call(
                 pStubDesc as *const MIDL_STUB_DESC,
                 pFormat,
                 pHandleFormat,
@@ -2074,7 +2102,7 @@ pub unsafe extern "C" fn ndr_async_client_call(
     if ((*pProcHeader).Oi_flags as i32) & (Oi_HAS_COMM_OR_FAULT as i32) != 0 {
         // __TRY { .. } __EXCEPT_ALL { ret = GetExceptionCode(); }. GetExceptionCode() is a
         // DWORD, so it zero-extends into the LONG_PTR on 64-bit, as here.
-        if let Err(code) = ntdll_sys::seh::try_except_all(|| do_ndr_async_client_call(pStubDesc, pFormat, stack_top)) {
+        if let Err(code) = client_call_caught(|| do_ndr_async_client_call(pStubDesc, pFormat, stack_top)) {
             FIXME!("exception %lx during ndr_async_client_call()\n", code);
             ret = code as u32 as LONG_PTR;
         }
