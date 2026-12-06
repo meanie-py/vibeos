@@ -6969,6 +6969,15 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         # regedit got the ZERO-extended HKEY_CLASSES_ROOT where winreg.h sign-extends.
         cast_macros = _cast_topped_sdk_macros(state, todo)
         todo -= cast_macros
+        # ...which leaves them unresolved, in silence, if that stage never ran: jscript and
+        # wininet sat at 729 E0425 for S_OK (`_HRESULT_TYPEDEF_(0)`) through three resolve
+        # passes, and wininet's own strdupAtoW/ZALLOC with it, until `port macros` was run.
+        if cast_macros and not any(s.get("stage") == "macros" for s in state.get("stages", [])):
+            print(
+                f"resolve: {len(cast_macros)} name(s) are macros, and `port macros {stem}` has "
+                f"never run -- run it, then integrate: {', '.join(sorted(cast_macros)[:12])}"
+                + (" ..." if len(cast_macros) > 12 else "")
+            )
         # Plus every enum member a C `case` label names (derive's SWITCH_CONST_ENUM_PREFIXED):
         # in a Rust pattern the bare name is a BINDING, never unresolved, so it would never
         # reach this alias step on its own. diskpart's FormatCallback matched `PROGRESS` and
