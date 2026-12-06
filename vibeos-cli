@@ -39,7 +39,7 @@ case "${1:-}" in
     # Native, each with its own fallback to the Python door, no revert needed:
     # VIBEOS_<CMD>_DOOR=python (upper-cased, `-` as `_`: VIBEOS_GATE_DOOR, VIBEOS_HOST_CLOCK_DOOR).
     # `gate` here routes the landing gate too, since `land --direct` runs `vibeos-cli gate`.
-    gate|check|lint|reap|windows-cleanup|repro|host-clock|prune|retention|artifact-store|winref|checkpoint|gdb|stress|install-smoke|difftest|sym|debug|build-bench|host-policy) door="VIBEOS_$(printf %s "$1" | tr 'a-z-' 'A-Z_')_DOOR"; [ "${!door:-native}" = python ] || exec "$REPO/tools/test-infra" cli "$@" ;;
+    gate|check|lint|reap|windows-cleanup|repro|host-clock|prune|retention|artifact-store|winref|checkpoint|gdb|stress|install-smoke|difftest|sym|debug|build-bench|host-policy|rr|build) door="VIBEOS_$(printf %s "$1" | tr 'a-z-' 'A-Z_')_DOOR"; [ "${!door:-native}" = python ] || exec "$REPO/tools/test-infra" cli "$@" ;;
     # `smoke` and `boot` are native (the gate's per-arch smokes too). VIBEOS_SMOKE_DOOR=python
     # is the fallback to the Python door for both, no revert needed.
     smoke|boot) [ "${VIBEOS_SMOKE_DOOR:-native}" = python ] || exec "$REPO/tools/test-infra" cli "$@" ;;

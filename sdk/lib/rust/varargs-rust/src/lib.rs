@@ -85,7 +85,39 @@ impl VaArgs {
     pub unsafe fn arg<T: VaArg>(&mut self) -> T {
         T::pull(self)
     }
+
+    /// C's `va_copy`, for a body that walks its arguments twice (msi's
+    /// `msi_build_directory_name` sizes the buffer in one pass and fills it in a second,
+    /// `va_start`ing each time). The pullers advance the C frame's `va_list` IN PLACE, so a
+    /// second `VaArgs::from_ptr(ap)` does not restart the list: it resumes after the last
+    /// argument and reads the caller's stack. Take a mark before the first pass and
+    /// [`rewind`](Self::rewind) to it before the next.
+    ///
+    /// # Safety
+    /// As [`from_ptr`](Self::from_ptr): the C frame must still be live.
+    #[cfg(target_os = "windows")]
+    #[inline]
+    pub unsafe fn mark(&self) -> VaMark {
+        // A Windows `va_list` is a `char*` (see the `VaSlots` section), so the copy is the
+        // pointer itself.
+        VaMark(*(self.0 as *const *mut c_void))
+    }
+
+    /// Restore the position [`mark`](Self::mark) recorded.
+    ///
+    /// # Safety
+    /// `m` must come from `mark` on this same list.
+    #[cfg(target_os = "windows")]
+    #[inline]
+    pub unsafe fn rewind(&mut self, m: VaMark) {
+        *(self.0 as *mut *mut c_void) = m.0;
+    }
 }
+
+/// A saved `va_list` position ([`VaArgs::mark`]).
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy)]
+pub struct VaMark(*mut c_void);
 
 /// A type that can be pulled from a `va_list`.
 ///

@@ -839,24 +839,23 @@ def test_genuine_conflict_proposes_a_types_stem_split(tmp_path):
 
 
 @pytest.mark.parametrize("guarded", [False, True])
-def test_an_unguarded_header_reached_twice_is_included_once(tmp_path, guarded):
+def test_an_unguarded_sdk_header_quoted_twice_is_included_once(tmp_path, guarded):
     """qedit: nullrenderer.c includes "wine/strmbase.h", the others reach it via
-    "qedit_private.h". strmbase.h has no guard, so the merged wrapper redefined it."""
+    "qedit_private.h". strmbase.h (under sdk/include, not the module) has no guard."""
     root = _tree(tmp_path)
     _write(_mod(tmp_path) / "CMakeLists.txt", CMAKE_USERMODE)
     body = "struct shared_s { int a; };\n"
     if guarded:
         body = "#ifndef _SHARED_H\n#define _SHARED_H\n" + body + "#endif\n"
-    _write(root / "sdk/include/psdk/shared.h", body)
-    _write(_mod(tmp_path) / "priv.h", "#include <shared.h>\n")
+    _write(root / "sdk/include/wine/shared.h", body)
+    _write(_mod(tmp_path) / "priv.h", '#include "wine/shared.h"\n')
     _write(_mod(tmp_path) / "main.c", '#include "priv.h"\nint main_fn(void){return 0;}\n')
-    _write(_mod(tmp_path) / "helper.c", "#include <shared.h>\nint helper(void){return 0;}\n")
+    _write(_mod(tmp_path) / "helper.c", '#include "wine/shared.h"\nint helper(void){return 0;}\n')
     dp = derive(_mod(tmp_path), root)
     wrapper = "\n".join(dp.islands[0].wrapper_inc)
-    dropped = any(f.code == "UNGUARDED_REINCLUDE_DROPPED" for f in dp.findings)
     # A guarded header is harmless twice and stays exactly as the TUs spelled it.
-    assert ("shared.h" in wrapper) is guarded
-    assert dropped is not guarded
+    assert ("wine/shared.h" in wrapper) is guarded
+    assert any(f.code == "UNGUARDED_REINCLUDE_DROPPED" for f in dp.findings) is not guarded
     assert '"priv.h"' in wrapper
 
 
@@ -1868,9 +1867,7 @@ def test_a_header_reached_only_conditionally_makes_its_includes_conditional(tmp_
     assert u.conditional
     # An unconditional path to the same header later makes its includes hard again.
     (tmp_path / "b.c").write_text('#include "priv.h"\n#include "compat.h"\n')
-    (u,) = [
-        u for u in walk_includes([tmp_path / "b.c"], env).unresolved if u.name == "typedefs.h"
-    ]
+    (u,) = [u for u in walk_includes([tmp_path / "b.c"], env).unresolved if u.name == "typedefs.h"]
     assert not u.conditional
 
 
@@ -2288,6 +2285,53 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
 
 
+# ---------------------------------------------------------------------------
+# DirectMusic shapes (2026-12-05)
+# ---------------------------------------------------------------------------
+
+
+def test_literal_source_entry_expands_variables(tmp_path):
+    """dmime compiles dmusic's shared TUs as `${REACTOS_SOURCE_DIR}/.../dmobject.c` straight
+    from its add_library list. Classified unexpanded, that was a path under the module dir
+    that does not exist, and derive crashed reading it."""
+    root = tmp_path
+    (root / "dll/a").mkdir(parents=True)
+    (root / "dll/b").mkdir(parents=True)
+    (root / "dll/a/own.c").write_text("int own(void) { return 0; }\n")
+    (root / "dll/b/shared.c").write_text("int shared(void) { return 1; }\n")
+    (root / "dll/a/CMakeLists.txt").write_text(
+        "add_library(a_shims OBJECT own.c ${REACTOS_SOURCE_DIR}/dll/b/shared.c)\n"
+        "set_module_type(a_shims win32dll)\n"
+    )
+    m = parse_cmakelists(root / "dll/a/CMakeLists.txt", root, target="a_shims")
+    assert sorted(p.relative_to(root).as_posix() for p in m.compiled_tus) == [
+        "dll/a/own.c",
+        "dll/b/shared.c",
+    ]
+
+
+def test_unguarded_header_reached_through_another_is_included_once(tmp_path):
+    """The wrapper is a union of TU prologues: dmobject.c includes "dmobject.h" directly,
+    the other TUs reach it through "dmusic_private.h", and dmobject.h has no guard."""
+    from rustconv.profile_derive import _is_include_guarded, drop_unguarded_reincludes
+
+    (tmp_path / "dmobject.h").write_text("struct chunk_entry { int x; };\n")
+    (tmp_path / "dmusic_private.h").write_text(
+        '#ifndef DMP\n#define DMP\n#include "dmobject.h"\n#endif\n'
+    )
+    (tmp_path / "guarded.h").write_text("/* c */\n#pragma once\nstruct g { int y; };\n")
+    assert not _is_include_guarded((tmp_path / "dmobject.h").read_text())
+    assert _is_include_guarded((tmp_path / "dmusic_private.h").read_text())
+    assert _is_include_guarded((tmp_path / "guarded.h").read_text())
+    wrapper = ['#include "dmobject.h"', "#include <windows.h>", '#include "dmusic_private.h"']
+    assert drop_unguarded_reincludes(wrapper, [tmp_path]) == ["dmobject.h"]
+    assert wrapper == ["#include <windows.h>", '#include "dmusic_private.h"']
+    # Alone, or reached by nothing else, it stays.
+    alone = ['#include "dmobject.h"', "#include <windows.h>"]
+    assert drop_unguarded_reincludes(alone, [tmp_path]) == []
+    assert len(alone) == 2
+
+
 def test_token_pasted_xmacro_enumerators_are_owned():
     """uxtheme: schemadef.h's TM_PROP(value, prefix, name, type) is `prefix##_##name =
     (value),`, so tmschema.h's `TM_PROP(203, TMT, BOOL, BOOL)` makes TMT_BOOL, which no
@@ -2320,6 +2364,42 @@ def test_sys_crate_comes_from_the_output_crates_declared_dependency(tmp_path):
     assert resolve_sys_crate(tmp_path, "nosuch", True) == "ntdll-sys"
 
 
+def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_module(tmp_path):
+    """hid-sys (the HID parser island) exists, but hid-rust imports ntdll-sys; the kernel's
+    dbgprint-rust (ntkrnl-sys) shares a stem with the user-mode dbgprint_app-rust. Both
+    resolved to the wrong substrate before the output crate was asked first."""
+    import pytest
+
+    from rustconv.profile_derive import ProfileDeriveError, resolve_sys_crate
+
+    rust = tmp_path / "sdk/lib/rust"
+    for d in ("hid-sys/src", "ntdll-sys/src", "ntkrnl-sys/src", "a-sys/src", "b-sys/src"):
+        (rust / d).mkdir(parents=True)
+    for crate, deps in (
+        ("hid-rust", "ntdll-sys"),
+        ("dbgprint-rust", "ntkrnl-sys"),
+        ("dbgprint_app-rust", "ntdll-sys"),
+        ("two-rust", "a-sys\nb-sys"),
+        ("ndis-rust", "ntkrnl-sys\na-sys"),
+    ):
+        (rust / crate).mkdir()
+        body = "".join(f'{d} = {{ path = "../{d}" }}\n' for d in deps.split("\n"))
+        (rust / crate / "Cargo.toml").write_text("[dependencies]\n" + body)
+    assert resolve_sys_crate(tmp_path, "hid", True, "hid") == "ntdll-sys"
+    assert resolve_sys_crate(tmp_path, "dbgprint", True, "dbgprint_app") == "ntdll-sys"
+    # Without the crate (a module not scaffolded yet) the old guesses still answer.
+    assert resolve_sys_crate(tmp_path, "hid", True) == "hid-sys"
+    # A secondary island beside the mode's substrate: the substrate is the answer.
+    assert resolve_sys_crate(tmp_path, "ndis", False, "ndis") == "ntkrnl-sys"
+    with pytest.raises(ProfileDeriveError, match="several"):
+        resolve_sys_crate(tmp_path, "two", True, "two")
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[3] / "build-i386/dll/win32/jscript/jsdisp.h").is_file(),
+    reason="jscript's TUs include its MIDL-generated jsdisp.h/jscript_classes.h, which only a "
+    "full configure+build makes (`build --headers` does not): ./vibeos-cli build --arch i386",
+)
 def test_translate_sys_crate_outranks_the_on_disk_guess():
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while

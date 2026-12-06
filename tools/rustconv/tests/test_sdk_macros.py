@@ -402,6 +402,19 @@ def test_a_bare_literal_beyond_int_is_cs_unsigned_int():
     assert "0xFFu32" not in low("(0xFF)")
 
 
+def test_an_or_of_casts_is_resolves_not_the_macros_stage():
+    """mmioFOURCC LOOKS cast-topped and is an integer OR: resolve used to hand it to the
+    macros stage by a text test, the macros stage handed it back, and both dropped it."""
+    from rustconv.sdk_macros import lowers_as_cast
+
+    fourcc = (
+        "((DWORD)(BYTE)('L') | ((DWORD)(BYTE)('I') << 8) | "
+        "((DWORD)(BYTE)('S') << 16) | ((DWORD)(BYTE)('T') << 24 ))"
+    )
+    assert not lowers_as_cast(fourcc, set())
+    assert lowers_as_cast("((HKEY)(ULONG_PTR)((LONG)0x80000000))", {"HKEY"})
+
+
 def test_a_macro_defined_as_one_call_to_a_shared_macro_forwards_to_it(monkeypatch, tmp_path):
     from rustconv import sdk_macros
 
@@ -443,3 +456,16 @@ def test_an_object_macro_that_is_a_sizeof_becomes_a_usize_const(monkeypatch, tmp
             "pub const UCX_CONFIG_SIZE_V4: usize = core::mem::size_of::<UCX_CONTROLLER_CONFIG>();"
         )
     }
+
+
+def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
+    """usbdi.h's GET_SELECT_INTERFACE_REQUEST_SIZE with a ULONG count: `usize * u32` before."""
+    out = lower_expansion(
+        "(sizeof(struct _URB_SELECT_INTERFACE) + ((__rcv_p0__ - 1) * sizeof(USBD_PIPE_INFORMATION)))",
+        {"USBD_PIPE_INFORMATION"},
+    )
+    assert "((($p0 - 1)) as usize) * core::mem::size_of::<USBD_PIPE_INFORMATION>()" in out
+    # A literal still infers from the sizeof.
+    assert lower_expansion("(sizeof(USBD_PIPE_INFORMATION) * 2)", {"USBD_PIPE_INFORMATION"}) == (
+        "(core::mem::size_of::<USBD_PIPE_INFORMATION>() * 2)"
+    )

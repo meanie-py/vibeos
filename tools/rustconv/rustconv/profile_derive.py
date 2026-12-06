@@ -2025,75 +2025,72 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
 
-_GUARD_RE = re.compile(r"^\s*#\s*(?:pragma\s+once\b|ifndef\s+(\w+)\s*\n\s*#\s*define\s+\1\b)", re.M)
-
-
-def _has_include_guard(text: str) -> bool:
-    """`#pragma once`, or an `#ifndef X` / `#define X` pair, before any other code."""
-    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S).lstrip()
-    m = _GUARD_RE.match(code)
-    return m is not None
-
-
-def drop_reincluded_unguarded(
-    wrapper: list[str], closure: Closure, repo_root: Path, findings: list[Finding]
-) -> None:
-    """Drop a wrapper include of an UNGUARDED header that another wrapper line already reaches.
-
-    Each TU includes such a header once; only the merged wrapper can include it twice. qedit's
-    nullrenderer.c includes "wine/strmbase.h" directly while the other TUs reach it through
-    "qedit_private.h"; strmbase.h has no guard, so the merged wrapper redefined every struct
-    in it and the island failed. A guarded header is left alone: a second include is a no-op.
-    """
-    by_name: dict[str, Path] = {}
-    for path, ref in closure.headers.items():
-        if ref.depth == 1:
-            by_name.setdefault(ref.name.replace("\\", "/").lower(), path)
-    rel_to_path = {_rel(p, repo_root): p for p in closure.headers}
-
-    def reaches(src: Path, dst: Path) -> bool:
-        # Walk dst's includers upward: is src among its transitive includers?
-        todo, seen = [dst], {dst}
-        while todo:
-            cur = todo.pop()
-            ref = closure.headers.get(cur)
-            for inc in ref.includers if ref else []:
-                p = rel_to_path.get(inc)
-                if p is None or p in seen:
-                    continue
-                if p == src:
-                    return True
-                seen.add(p)
-                todo.append(p)
-        return False
-
-    lines: list[tuple[str, Path]] = []
-    for line in wrapper:
-        m = _INCLUDE_TARGET_RE.match(line)
-        path = by_name.get(m.group(1).replace("\\", "/").lower()) if m else None
-        if path is not None:
-            lines.append((line, path))
-    # Either order: the direct include may merge before or after the line that reaches it.
-    # Dropping the DIRECT line keeps the header where the reaching header puts it, as in the
-    # TUs that include that header.
-    kept = [p for _, p in lines]
-    for line, path in lines:
-        others = [p for p in kept if p != path]
-        if any(reaches(o, path) for o in others) and not _has_include_guard(_read(path)):
-            kept.remove(path)
-            wrapper.remove(line)
-            findings.append(
-                Finding(
-                    "info",
-                    "UNGUARDED_REINCLUDE_DROPPED",
-                    f"{line.strip()} has no include guard and another wrapper include already "
-                    "reaches it; included once, as each TU does",
-                )
-            )
-
-
 _CONFIG_DIRECTIVE_RE = re.compile(r"^\s*#\s*(define|undef)\b")
 _INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
+
+
+_PRAGMA_ONCE_RE = re.compile(r"^\s*#\s*pragma\s+once\b", re.M)
+_QUOTED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+
+
+def _is_include_guarded(text: str) -> bool:
+    """`#pragma once`, or a file whose first two directives are `#ifndef X` / `#define X`."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if _PRAGMA_ONCE_RE.search(code):
+        return True
+    directives = re.findall(r"^[ \t]*#[ \t]*(\w+)[ \t]*(\w*)", code, re.M)
+    return (
+        len(directives) >= 2
+        and directives[0][0] == "ifndef"
+        and directives[1] == ("define", directives[0][1])
+    )
+
+
+def drop_unguarded_reincludes(wrapper: list[str], dirs: list[Path]) -> list[str]:
+    """Remove each direct include of an UNGUARDED module-local header that another wrapper
+    header already includes, and return the headers removed.
+
+    The wrapper is the union of every TU's prologue, and a union can include a header twice
+    where no single TU does. dmusic's dmobject.c includes "dmobject.h" directly, the other
+    TUs reach it through "dmusic_private.h", and dmobject.h has no guard, so bindgen saw every
+    struct in it defined twice and the island could not be generated. Only quoted includes
+    that resolve under `dirs` are considered: a system header is not ours to second-guess.
+    """
+
+    def resolve(name: str) -> Path | None:
+        for d in dirs:
+            if (d / name).is_file():
+                return (d / name).resolve()
+        return None
+
+    def reaches(start: Path, target: Path, seen: set[Path]) -> bool:
+        if start in seen:
+            return False
+        seen.add(start)
+        for inc in _QUOTED_INCLUDE_RE.findall(_read(start)):
+            local = start.parent / inc
+            sub = local.resolve() if local.is_file() else resolve(inc)
+            if sub is None:
+                continue
+            if sub == target or reaches(sub, target, seen):
+                return True
+        return False
+
+    direct = []
+    for i, line in enumerate(wrapper):
+        m = re.match(r'^\s*#\s*include\s*"([^"]+)"', line)
+        if m and (path := resolve(m.group(1))) is not None:
+            direct.append((i, path))
+    dropped: list[str] = []
+    drop_at: set[int] = set()
+    for i, path in direct:
+        if _is_include_guarded(_read(path)):
+            continue
+        if any(j != i and j not in drop_at and reaches(other, path, set()) for j, other in direct):
+            drop_at.add(i)
+            dropped.append(path.name)
+    wrapper[:] = [ln for k, ln in enumerate(wrapper) if k not in drop_at]
+    return dropped
 
 
 def _include_key(line: str) -> str:
@@ -3225,7 +3222,9 @@ def header_prototypes(path: Path, wanted: frozenset[str]) -> set[str]:
     return found
 
 
-def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
+def resolve_sys_crate(
+    repo_root: Path, module_name: str, usermode: bool, crate_stem: str | None = None
+) -> str:
     """The -sys crate the TRANSLATED CODE will actually glob-import.
 
     `ntdll-sys`/`ntkrnl-sys` is only the default. A module with its own bindgen island —
@@ -3247,6 +3246,34 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     constants already present in `msvcrt-sys` and correct. A partial fix here reads exactly
     like no fix at all, because the symptom is identical.
     """
+    # FIRST the output crate's own Cargo.toml, when that crate exists: it is what the
+    # translation imports (`translate --target` proves the substrate the same way). A crate
+    # merely NAMED like the module is not evidence: hid-sys is the HID parser's DDK island
+    # while hid-rust imports ntdll-sys, and the kernel's dbgprint-rust (ntkrnl-sys) shares a
+    # stem with the user-mode dbgprint.exe, whose crate is dbgprint_app-rust (ntdll-sys).
+    # Both disagreed silently with what their translation imported (module-facts replay,
+    # 2026-12-05). The guesses below remain only for a crate that does not exist yet.
+    if crate_stem:
+        toml = repo_root / "sdk/lib/rust" / f"{crate_stem}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = sorted(set(re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)))
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
+            # A secondary island beside the mode's substrate (ndis-rust: ntkrnl-sys plus
+            # ndis6-sys) leaves the mode's crate as the one the translation imports, which is
+            # also what a kernel TARGETS entry names.
+            primary = "ntdll-sys" if usermode else "ntkrnl-sys"
+            if primary in deps:
+                return primary
+            if len(deps) > 1:
+                raise ProfileDeriveError(
+                    f"{toml.relative_to(repo_root)} declares several -sys crates "
+                    f"({', '.join(deps)}); refusing to guess which one the translation "
+                    "imports. Pass --sys-crate."
+                )
+            # None declared: translate refuses this crate too; fall through to the guesses
+            # rather than fail a derive that a re-port (`--replace-crate`) is about to fix.
     stem = Path(module_name).name
     stems = [stem]
     while "_" in stems[-1]:
@@ -3720,6 +3747,32 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     return defs
 
 
+@functools.lru_cache(maxsize=4)
+def _ninja_targets(repo_root: Path, arch: str) -> frozenset[str]:
+    """Every phony target name in `build-<arch>/build.ninja` (empty when unconfigured)."""
+    ninja = repo_root / f"build-{arch}" / "build.ninja"
+    if not ninja.is_file():
+        return frozenset()
+    return frozenset(
+        re.findall(r"^build ([\w.+-]+): phony ", ninja.read_text(errors="replace"), re.M)
+    )
+
+
+def configured_targets(repo_root: Path, arch: str, directory: Path) -> set[str]:
+    """The targets of the nearest CMakeLists at or above *directory* that `build-<arch>`
+    actually configured. A module its parent adds only on some arches (installfreeldr:
+    i386/amd64) still PARSES on the others, and deriving it there fails on generated headers
+    that arch never makes. A leftover binary dir proves nothing (build-arm64 kept one for
+    installfreeldr from before its parent gated it); the generated graph does."""
+    for d in (directory, *directory.parents):
+        cmake = d / "CMakeLists.txt"
+        if cmake.is_file():
+            return _target_names(cmake) & _ninja_targets(repo_root, arch)
+        if d == repo_root:
+            break
+    return set()
+
+
 def derive_source(
     source: Path,
     repo_root: Path,
@@ -3769,6 +3822,12 @@ def derive_source(
         preferred = [item for item in owners if item[0] == preferred_target]
         if preferred:
             owners = preferred
+        # A body-less cargo cell is credited with its `<cell>_shims` OBJECT library's TUs (see
+        # parse_cmakelists), so the two are ONE owner, not rivals: the cell carries the module
+        # type and the shims library is only the compile its link replays. Without this every
+        # unprefered caller (macro_authority) refused installfreeldr's install.c as ambiguous.
+        names = {name for name, _ in owners}
+        owners = [o for o in owners if not (o[0].endswith("_shims") and o[0][:-6] in names)]
         if len(owners) > 1:
             raise ProfileDeriveError(f"{source}: ambiguous CMake owners: {owners}")
         if owners:
@@ -3977,7 +4036,7 @@ def derive(
         tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
-        repo_root, module.name, module.is_usermode
+        repo_root, module.name, module.is_usermode, module.crate_stem
     )
     sys_enum_prefixes: dict[str, str] = {}
     sys_consts = sys_crate_consts(repo_root, module.is_usermode, arch, sys_crate, sys_enum_prefixes)
@@ -4401,7 +4460,19 @@ def derive(
             )
             continue
         merge_prologue(wrapper, lines)
-    drop_reincluded_unguarded(wrapper, closure, repo_root, findings)
+    local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    # A quoted `"wine/strmbase.h"` resolves under sdk/include: qedit's nullrenderer.c includes
+    # it directly and the other TUs reach it through "qedit_private.h".
+    local_dirs.append(repo_root / "sdk" / "include")
+    for name in drop_unguarded_reincludes(wrapper, local_dirs):
+        findings.append(
+            Finding(
+                "info",
+                "UNGUARDED_REINCLUDE_DROPPED",
+                f"{name} has no include guard and another wrapper header already includes it; "
+                "its direct line is left out so the island does not define it twice",
+            )
+        )
     flipped_tus = {tus[i] for i in flipped}
     if module.pch_header is not None and any(t not in module.pch_skip for t in tus):
         pch_line = f'#include "{module.pch_header.name}"'

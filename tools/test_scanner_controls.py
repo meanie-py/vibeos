@@ -4314,6 +4314,26 @@ UNCOVERED: dict[str, str] = {
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
     ),
+    "scan_unterminated_c_literal": (
+        "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
+        "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
+        "unterminated _T! formats, an ERR! byte string and a plain str (positives) and "
+        '\\0-terminated, c"..", u16-cast and commented-out lines (negatives).'
+    ),
+    "scan_wide_to_narrow_cast": (
+        "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/wide_to_narrow_cast.rs drives scan with tftpd's "
+        "`TEXT!(['A' as u16, ..].as_ptr()) as *const i8` event names, a sealed wide array "
+        'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
+        "pointers and comments as negatives."
+    ),
+    "scan_strcmp_polarity_vs_c": (
+        "pairs each Rust function with its same-module C twin and compares string-compare "
+        "polarity per literal, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/strcmp_polarity_vs_c.rs drives polarities with tftpd's "
+        "inverted netascii/ascii mode test (positive) and its corrected form, truthy C calls "
+        "and unclassed uses (assigned, ordered) as negatives."
+    ),
     "scan_res_named_types": (
         "reads COMMITTED binary resource objects (git ls-files '*.res'), not Rust source, so "
         "a source fixture dir has nothing to offer it. The parser is driven directly in "

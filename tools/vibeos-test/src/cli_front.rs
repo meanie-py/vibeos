@@ -61,6 +61,8 @@ pub const NATIVE: &[&str] = &[
     "debug",
     "build-bench",
     "host-policy",
+    "rr",
+    "build",
     // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
     "smoke",
     "boot",

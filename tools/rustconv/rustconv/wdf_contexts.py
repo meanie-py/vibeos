@@ -85,3 +85,52 @@ def wire(crate: Path, stem: str, decls: list[tuple[str, str]]) -> bool:
 def is_kmdf_crate(crate: Path) -> bool:
     cargo = crate / "Cargo.toml"
     return cargo.is_file() and re.search(r"(?m)^kmdf-sys\s*=", cargo.read_text()) is not None
+
+
+def drop_translated_type_infos(text: str, types: set[str]) -> str:
+    """Remove a translated `_WDF_<T>_TYPE_INFO` static for a context type this module owns.
+
+    A header's `WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(T, Getter)` reaches a translation as a
+    file-scope preamble, and the model writes the macro's type-info global out by hand --
+    against whatever layout it guesses (ucx01000: seven, four naming a field the island
+    struct spells differently). kmdf-sys's macro already defines the real one inside the
+    getter, and nothing names the translated copy. Its attributes and the `// _WDF_..`
+    comment above it go with it, so no `#[no_mangle]` is left to land on the next item."""
+    if not types:
+        return text
+    alt = "|".join(sorted(map(re.escape, types), key=len, reverse=True))
+    head = re.compile(
+        rf"(?m)^(?://[^\n]*_WDF_(?:{alt})_TYPE_INFO\b[^\n]*\n)?(?:[ \t]*#\[[^\n]*\]\n)*"
+        rf"[ \t]*pub static (?:mut )?_WDF_(?:{alt})_TYPE_INFO\s*:"
+    )
+    out, i = [], 0
+    for m in head.finditer(text):
+        if m.start() < i:
+            continue
+        depth, j = 0, m.end()
+        while j < len(text):
+            c = text[j]
+            depth += (c in "([{") - (c in ")]}")
+            if c == ";" and depth == 0:
+                break
+            j += 1
+        out.append(text[i : m.start()])
+        i = j + 1
+        if text[i : i + 1] == "\n":
+            i += 1
+    return "".join(out) + text[i:]
+
+
+def sweep(crate: Path, stem: str, decls: list[tuple[str, str]]) -> list[str]:
+    """`drop_translated_type_infos` over every module file but the generated one."""
+    types = {t for t, _ in decls}
+    changed = []
+    for rs in sorted((crate / "src" / stem).glob("*.rs")):
+        if rs.name == f"{MODULE}.rs":
+            continue
+        text = rs.read_text()
+        new = drop_translated_type_infos(text, types)
+        if new != text:
+            rs.write_text(new)
+            changed.append(rs.stem)
+    return changed

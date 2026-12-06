@@ -1,0 +1,32 @@
+# Wine's msi conformance suite (msi, action, install, package, db, automation, ...) run by
+# the apitest sweep runner. msi is a Wine import, so Wine's suite is its spec; it grades the
+# msi-rust port against the pre-flip C (run this payload on both and diff [APITEST:] lines).
+# The suite's custom.dll / selfreg.dll ride inside msi_winetest.exe as resources. msi.dll is
+# registered first: the automation subtest reaches WindowsInstaller.Installer through
+# CoCreateInstance.
+name: msiwinetest
+description: Wine msi conformance suite under the apitest sweep runner
+
+build_hint: "./vibeos-cli build --arch {arch} --winetests msi  (the sweep lists are build.sh's, run by the payload builder)"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/msiwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/msiwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/msiwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/msi/msi_winetest.exe
+    dest: bin/msi_winetest.exe
+  - src: build-{arch}/base/system/regsvr32/regsvr32.exe
+    dest: bin/regsvr32.exe
+  - src: build-{arch}/base/applications/cmdutils/reg/reg.exe
+    dest: bin/reg.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

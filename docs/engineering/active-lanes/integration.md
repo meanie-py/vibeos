@@ -100,6 +100,8 @@ Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--sup
 <old>]`: the object exists, a claimed supersede really descends, the stat, the content
 check (`vibeos-lint --diff-check`: nightly gates, RUSTC_BOOTSTRAP in CMake or a cargo
 config, conflict markers, hand-written mem* bodies, deleted `.rs`, stale vendor patches,
+oversized blobs anywhere in the range's history (the pre-commit hook's limits, re-applied
+because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
 
