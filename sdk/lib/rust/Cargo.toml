@@ -1441,6 +1441,7 @@ members = [
     "usp10-rust",
     "comdlg32-rust",
     "riched20-rust",
+    "msi-rust",
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
