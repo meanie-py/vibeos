@@ -11490,6 +11490,41 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/vendor/wdf/include/kmdf/1.17" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/sdk/include/ucx/1.6" -I"${SRC}/vendor/wdf/shared/inc/private/common" -I"${SRC}/vendor/wdf/kmdf/inc/private" -I"${SRC}/sdk/lib/drivers/wdf_reactos/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x603 -DNTDDI_VERSION=0x06030000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DWDF_DEVICE_NO_WDMSEC_H -DNTKRNLVISTA -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  strmbase)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from sdk/lib/strmbase/CMakeLists.txt
+    # (7 compiled TU(s), 171 headers in the include closure, 4 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 20 external prototype(s) declared by the include closure, 13 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/sdk/lib/strmbase"
+    WRAPPER_INC=$'#include "strmbase_private.h"\n#include "dvdmedia.h"\n#include "dxva.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]control\.h' --allowlist-file '.*[/\\]dshow\.h'
+                  --allowlist-file '.*[/\\]dvdmedia\.h'
+                  --allowlist-file '.*[/\\]dxva\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]oleauto\.h'
+                  --allowlist-file '.*[/\\]strmif\.h'
+                  --allowlist-file '.*[/\\]synchapi\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]uuids\.h'
+                  --allowlist-file '.*[/\\]wine[/\\]strmbase\.h'
+                  --allowlist-file '.*strmbase[/\\].*\.h'
+                  --allowlist-file '.*[/\\]amvideo\.h'
+                  --allowlist-file '.*[/\\]mmsystem\.h' )
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    EXTRA_BL_ITEMS=( list )
+    EXTRA_INC=( -I"${SRC}/sdk/lib/strmbase" -I"${SRC}/build-i386/sdk/lib/strmbase" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x600 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac
 

@@ -3824,6 +3824,14 @@ UNCOVERED: dict[str, str] = {
         "CERT_CHAIN_CONTEXT for a CertificateChain must be flagged, the faithful body must not, "
         "and neither must a C sizeof(var) the Rust spells as the variable's type."
     ),
+    "scan_loop_invariant_cond": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/loop_invariant_cond.rs: strmbase's enum_media_types_Next "
+        "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
+        "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
+        "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
     "scan_hresult_multi_eval": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

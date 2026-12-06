@@ -1676,6 +1676,21 @@ leaving the switch. `scan_match_arm_break` gates it; its baseline is the 19 site
 triaged as deliberate (the C had a `goto` to the function's exit, or the Rust is
 hand-written).
 
+### A counted `for` lowered to a `while` that lost its step
+**Symptom.** A hang with the PC in the allocator or a callee, under a loop that should run
+`count` times. strmbase's enum_media_types_Next re-filled `mts[0]` forever whenever the pin
+had media types to give, which hung quartz's avidec and filesource winetest suites (2026-12-05).
+
+**Cause.** `for (i = 0; i < count; ++i)` became `i = 0; while i < count { .. }` with no
+`i += 1`. A `break` inside (for `hr != S_OK`) does not save it. The same shape exists in C, as
+in ntobjshex's `Skip(celt)`, which never decrements `celt`, so it skipped to the end.
+
+**Fix.** Put the step back at the end of the body, and check any `continue` in it too: a
+`continue` must step as well. `scan_loop_invariant_cond` flags a `while` comparison over locals
+the body never assigns, borrows mutably or names in a macro. Its baseline holds the 3 sites that
+are deliberate (a `for (;flag;)`, a loop that returns on every first pass) or a C defect awaiting
+real code (ramdisk's RamdiskRemoveBusDevice over a stub delete).
+
 ### A list walk that starts at the head it stops at
 
 **Symptom:** a lookup in a wine/list.h list never finds anything, or a count is always 0.

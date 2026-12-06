@@ -178,6 +178,7 @@ PORTED = frozenset(
         "scan_sizeof_vs_c",
         "scan_guid_alias_vs_c",
         "scan_hresult_multi_eval",
+        "scan_loop_invariant_cond",
         "scan_compare_const_vs_c",
         "scan_devobj_as_extension",
         "scan_shared_system_time",

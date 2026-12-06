@@ -1430,6 +1430,7 @@ members = [
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "strmbase-rust",
 ]
 resolver = "2"
 
