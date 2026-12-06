@@ -405,11 +405,17 @@ pub unsafe extern "C" fn UefiGetGptPartitionEntry(
     let EndLba: ULONGLONG = GptEntry.EndingLba;
     let SectorCount: ULONGLONG = EndLba - StartLba + 1;
 
-    let StartSector: ULONGLONG = (StartLba * BlockSize as ULONGLONG) / 512;
-    let SectorCount512: ULONGLONG = (SectorCount * BlockSize as ULONGLONG) / 512;
-
-    (*PartitionTableEntry).SectorCountBeforePartition = StartSector as ULONG;
-    (*PartitionTableEntry).PartitionSectorCount = SectorCount512 as ULONG;
+    // A PARTITION_TABLE_ENTRY is in DISK SECTORS (BlockSize units), as an MBR's is and as
+    // UefiDiskOpen and ntoskrnl.rs consume it (upstream e2c92c0ffb7 made that explicit with
+    // byte offsets). This converted to 512-byte units, so a 4Kn GPT disk opened every
+    // partition 8x too far in. ULONG fields: a partition they cannot hold is refused, not
+    // silently truncated (upstream's 64-bit PARTITION_INFORMATION has no such limit).
+    if StartLba > ULONG::MAX as ULONGLONG || SectorCount > ULONG::MAX as ULONGLONG {
+        ERR!("GPT partition beyond 32-bit sector range, not opened\n");
+        return 0u8;
+    }
+    (*PartitionTableEntry).SectorCountBeforePartition = StartLba as ULONG;
+    (*PartitionTableEntry).PartitionSectorCount = SectorCount as ULONG;
     (*PartitionTableEntry).SystemIndicator = PARTITION_GPT;
 
     1u8
@@ -541,10 +547,14 @@ unsafe fn UefiGetBootPartitionEntry(
 
                 if PartitionTableEntry != core::ptr::null_mut() {
                     core::ptr::write_bytes(PartitionTableEntry, 0, 1);
-                    let StartSector: ULONGLONG = (GptEntry.StartingLba * BlockSize as ULONGLONG) / 512;
-                    let SectorCount: ULONGLONG = (PartitionSizeBlocks * BlockSize as ULONGLONG) / 512;
-                    (*PartitionTableEntry).SectorCountBeforePartition = StartSector as ULONG;
-                    (*PartitionTableEntry).PartitionSectorCount = SectorCount as ULONG;
+                    // Disk-sector units, like UefiGetGptPartitionEntry's (see there).
+                    if GptEntry.StartingLba > ULONG::MAX as ULONGLONG
+                        || PartitionSizeBlocks > ULONG::MAX as ULONGLONG
+                    {
+                        return 0u8;
+                    }
+                    (*PartitionTableEntry).SectorCountBeforePartition = GptEntry.StartingLba as ULONG;
+                    (*PartitionTableEntry).PartitionSectorCount = PartitionSizeBlocks as ULONG;
                     (*PartitionTableEntry).SystemIndicator = PARTITION_GPT;
                 }
                 return 1u8;
@@ -556,8 +566,9 @@ unsafe fn UefiGetBootPartitionEntry(
             let PartitionSizeSectors: ULONGLONG = TempPartitionEntry.PartitionSectorCount as ULONGLONG;
             let PartitionSizeBlocks: ULONGLONG;
 
-            let PartitionSizeBytes: ULONGLONG = PartitionSizeSectors * 512u64;
-            PartitionSizeBlocks = PartitionSizeBytes / (*(*BootBlockIo).Media).BlockSize as ULONGLONG;
+            // An MBR's sector counts are already in the disk's own sectors (BlockSize); the
+            // old "x512 / BlockSize" made a 4Kn disk's partitions look 8x smaller.
+            PartitionSizeBlocks = PartitionSizeSectors;
 
             TRACE!("Partition %lu: SizeSectors=%llu, SizeBlocks=%llu\n", (PartitionNum) as usize, (PartitionSizeSectors) as usize, (PartitionSizeBlocks) as usize);
 
