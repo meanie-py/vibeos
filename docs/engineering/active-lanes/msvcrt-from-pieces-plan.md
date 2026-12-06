@@ -17,6 +17,17 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
 
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 
+- **FIRST: batch 284 went RED on difftest only; nothing was pushed.** Gate
+  /tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64, under
+  difftest/20261206-114459-3D37IF-difftest-host. Two host failures:
+  - host `msvcrt-difftest` fails to compile (E0308 x6+);
+  - `msvcrt-seh-difftest` trips ntdll-sys const size asserts (MOVE_FILE_DATA,
+    _BASE_API_MESSAGE) on the host target.
+  The suspect is INFERRED, not checked: 68c691a9d48 made crt-shared's `cpp` feature pull
+  `dep:ntdll-sys` for seh::page_fault_try, so a host build now compiles ntdll-sys.
+  To fix: gate the dep and calls to Windows targets, or give host builds a stand-in. Then
+  run `./vibeos-cli difftest`, which check and check-tooling don't cover, and re-send the
+  tip. Integrator's note: integration.md RESUME HERE on master 2e127cd66b0.
 - **Landed path:** e45b787b39c (modrun live grader false red, snapshot hand-over) is with the
   integrator as the 284 tip. Check `./vibeos-cli land-status --tip e45b787b39c`.
 - **mediabtns, ungraded WIP:** `refs/wip/msvcrt-homebrew-mediabtns` = ee39a46073e on top of
