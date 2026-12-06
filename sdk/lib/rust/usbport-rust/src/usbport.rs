@@ -2839,9 +2839,26 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
     KeRaiseIrql(DISPATCH_LEVEL as KIRQL, core::ptr::addr_of_mut!(OldIrql));
 
     while TRUE != 0 {
+        // DIVERGES FROM THE C, which pops MapTransferList under nothing but the raised IRQL:
+        // a uniprocessor assumption. The producer (USBPORT_QueueActiveUrbToEndpoint, queue.c)
+        // inserts under MapTransferSpinLock and three callers flush, so on SMP two
+        // CPUs could read the SAME head: both RemoveHeadList (the second pops a transfer that
+        // is then never mapped) and both AllocateAdapterChannel it, so USBPORT_MapTransfer
+        // InsertTailList'ed one transfer onto Endpoint->TransferList TWICE. The stale link
+        // outlived the transfer's single unlink and free, and the next TransferList walk read
+        // freed pool -- caught by SPECIALPOOL=usbp in USBPORT_EndpointHasQueuedTransfers
+        // (amd64-bios -smp 2, farm boot 43 of 185, 2026-12-05), and the cross-linked-list hang
+        // and garbage-Flink panic before it. Held only around the pop, never across
+        // AllocateAdapterChannel: its callback (USBPORT_MapTransfer) takes EndpointSpinLock.
+        KeAcquireSpinLockAtDpcLevel(
+            core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+        );
         MapTransferList = core::ptr::addr_of_mut!((*FdoExtension).MapTransferList) as PLIST_ENTRY;
 
         if IsListEmpty(core::ptr::addr_of_mut!((*FdoExtension).MapTransferList)) {
+            KeReleaseSpinLockFromDpcLevel(
+                core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+            );
             KeLowerIrql(OldIrql);
             return;
         }
@@ -2852,6 +2869,9 @@ pub unsafe extern "system" fn USBPORT_FlushMapTransfers(FdoDevice: PDEVICE_OBJEC
             )) as *mut USBPORT_TRANSFER as PUSBPORT_TRANSFER;
 
         RemoveHeadList(MapTransferList);
+        KeReleaseSpinLockFromDpcLevel(
+            core::ptr::addr_of_mut!((*FdoExtension).MapTransferSpinLock) as *mut usize,
+        );
 
         Mdl = (*(*Transfer).Urb).__bindgen_anon_1.UrbControlTransfer.TransferBufferMDL;
         TransferBufferLength = (*Transfer).TransferParameters.TransferBufferLength as SIZE_T;

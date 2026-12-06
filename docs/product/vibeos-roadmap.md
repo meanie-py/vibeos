@@ -805,9 +805,28 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
-- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
-  smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
-  walk in `USBPORT_DmaEndpointActive`:
+- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path
+  (ROOT FOUND + FIXED, smp-bringup, 2026-12-06; verification farm owed).** The usbp tripwire
+  caught it: farm boot 43 of 185 (`fails/20261205-212430-amd64-bios-BUGCHECK/`, serial.log
+  kept), BUGCHECK 0xA reading freed special pool `0xfffff8807041dd50` at IRQL 2 in
+  `USBPORT_EndpointHasQueuedTransfers` -- `testb $0x8,(%rdx)` = `Transfer->Flags`
+  (endpoint.rs:313), RDX = a `USBPORT_TRANSFER` freed while still on `TransferList`, during
+  steady usbstor I/O (no abort/cancel/reset in the serial). 3 of 357 boots failed in those two
+  farms: this, plus one HANG_TIMEOUT each, consistent with the hang shape below.
+  **Root: `USBPORT_FlushMapTransfers` pops `FdoExtension->MapTransferList` under nothing but
+  `KeRaiseIrql(DISPATCH_LEVEL)`** (C `usbport.c:2540-2552`, ported verbatim) -- a uniprocessor
+  assumption, while the producer `USBPORT_QueueActiveUrbToEndpoint` inserts under
+  `MapTransferSpinLock` and three callers flush. Two CPUs read the same head; both
+  `AllocateAdapterChannel` it, so `USBPORT_MapTransfer` `InsertTailList`s one transfer onto
+  `Endpoint->TransferList` TWICE, and the stale link outlives its one unlink + free (the second
+  CPU's `RemoveHeadList` also drops a transfer that is never mapped). One mechanism for all
+  three shapes: cross-linked walk (hang), garbage Flink (panic), freed entry (this catch).
+  **Fix:** pop under `MapTransferSpinLock`, released before `AllocateAdapterChannel` (its
+  callback takes `EndpointSpinLock`). Found while reading, same SMP class, also fixed:
+  `USBPORT_CancelSplitTransfer` tested the parent's split list AFTER dropping
+  `TransferSpinLock`, racing `USBPORT_DoneSplitTransfer` into completing the parent AND
+  queueing it on `CancelList`. Owed: a bounded `farm --workers 2 --polite --tripwire
+  SPECIALPOOL=usbp` on the fixed media, compared against 3/357. History of the hunt:
   - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
     `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
     CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.

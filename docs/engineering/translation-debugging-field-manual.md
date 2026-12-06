@@ -13894,6 +13894,16 @@ while `HwStartIo` was mid-submit on CPU 0, matched a token not yet recorded, and
 virtio-drivers a zero-length buffer (`assert_ne!` in `queue.rs` `recycle_descriptors`). A lock
 held on one side only is no lock: check the thread side AND the interrupt side.
 
+Fifth, the same one-sided shape in a ported driver: **usbport's `USBPORT_FlushMapTransfers`
+pops `MapTransferList` under `KeRaiseIrql(DISPATCH_LEVEL)` alone, while its producer inserts
+under `MapTransferSpinLock`** (C `usbport.c:2540`, ported verbatim). At `-smp 2` two flushes
+mapped the same transfer twice, so it sat on `Endpoint->TransferList` twice and outlived its
+free. That gave a cross-linked-walk hang, a garbage-Flink panic, and finally a SPECIALPOOL catch
+of the freed entry, 3 in ~360 boots on amd64-bios. Detection recipe: for each list a driver
+declares beside a `KSPIN_LOCK`, grep every `RemoveHeadList`/`IsListEmpty` of it and confirm
+the lock is held there too. A raise to DISPATCH right before the pop is this bug's signature,
+not its alibi.
+
 ### On ONE CPU, a woken waiter that spins on its waker's lock waits out a whole quantum
 **Symptom:** a threadpool work item takes 0-470 ms to start on an idle guest, every sample near
 a multiple of the 15.6 ms tick (mfplat.c's "MFASYNC_CALLBACK_QUEUE_STANDARD is not blocked"
