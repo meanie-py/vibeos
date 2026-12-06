@@ -2863,11 +2863,17 @@ mod tests {
                 );
                 std::thread::sleep(Duration::from_millis(20));
             }
-            assert_eq!(
-                unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-                0,
-                "inherited lease survived subtree termination"
-            );
+            // Poll to the same deadline rather than try once: under host load (batch 276b's
+            // gate, load average ~40) the lock was still held for a moment after the last
+            // listed descendant reaped, and the one-shot flock read that as a leak. A lease that
+            // really survives the subtree never frees, so it still fails here.
+            while unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                assert!(
+                    started.elapsed() < Duration::from_secs(10),
+                    "inherited lease survived subtree termination"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
             let report = read_json(&temp.path().join("report.json")).unwrap();
             if supervisor {
                 assert_eq!(report["compile_status"], "interrupted");
