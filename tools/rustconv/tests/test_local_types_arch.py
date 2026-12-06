@@ -281,3 +281,16 @@ def test_a_macro_wide_literal_becomes_utf16le_bytes():
     assert bindgen_field_names('f(wide_bytes!(""))') == 'f(wide_bytes!(b"\\0\\0"))'
     assert bindgen_field_names('wide_bytes!("ab")') == 'wide_bytes!(b"a\\0b\\0\\0\\0")'
     assert bindgen_field_names('wide_bytes!("\\n")') == 'wide_bytes!("\\n")'
+
+
+def test_a_c2rust_com_vtbl_gets_system_slots():
+    """c2rust drops __stdcall; urlmon's IMarshalVtbl came back with `extern "C"` slots."""
+    from rustconv.port import _com_vtbl_system_abi
+
+    vt = (
+        "pub struct IMarshalVtbl {\n"
+        '    pub AddRef: Option<unsafe extern "C" fn(*mut IMarshal) -> ULONG>,\n}\n'
+    )
+    assert 'extern "system" fn' in _com_vtbl_system_abi("IMarshalVtbl", vt)
+    other = 'pub struct cmp_t {\n    pub f: Option<unsafe extern "C" fn(i32) -> i32>,\n}\n'
+    assert _com_vtbl_system_abi("cmp_t", other) == other

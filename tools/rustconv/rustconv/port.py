@@ -3334,6 +3334,19 @@ def _clang_check_copied(state: dict, copied: dict) -> dict[str, str]:
     return bad
 
 
+def _com_vtbl_system_abi(name: str, text: str) -> str:
+    """A COM vtable c2rust emitted, its slots lowered to `extern "system"`.
+
+    c2rust drops `__stdcall` (it reads the TU for a 64-bit host, where the attribute is a
+    no-op), so urlmon's uri.c-local IMarshalVtbl came back with nine `extern "C"` slots.
+    Every slot of a COM `...Vtbl` is STDMETHODCALLTYPE: on i386 a "C" slot filled with a "C"
+    method compiles and then leaves the callee's arguments on the stack.
+    """
+    if not name.endswith("Vtbl") or not re.search(rf"\bpub struct {re.escape(name)}\b", text):
+        return text
+    return re.sub(r'\bextern\s+"C"(\s+fn\b)', r'extern "system"\1', text)
+
+
 def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) -> None:
     """Refuse a later stage of a crate whose `port macros` never ran.
 
@@ -8090,6 +8103,7 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
                 print(f"resolve: local type {name} differs across arches in {tu}; hand-port it")
             else:
                 items.setdefault(name, (gated, Path(tu).name))
+    items = {n: (_com_vtbl_system_abi(n, t), tu) for n, (t, tu) in items.items()}
     prelude_resolve.write_local_types(prelude, items)
     # The island's OTHER structs still name the stub (usetup's search struct has
     # `File: PCFFILE` -> the island's `_CFFILE`), so the stub itself must go: it is replaced
