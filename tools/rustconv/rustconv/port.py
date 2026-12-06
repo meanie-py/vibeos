@@ -3266,6 +3266,29 @@ def _refuse_while_this_tree_builds(stage: str) -> None:
         )
 
 
+def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) -> None:
+    """Refuse a later stage of a crate whose `port macros` never ran.
+
+    A skipped macros stage is silent everywhere downstream: resolve hands cast-topped SDK
+    macros (S_OK is `_HRESULT_TYPEDEF_(0)`) and the module's own function-like macros to it
+    and drops them, so jscript and wininet sat at 729 E0425 on S_OK through hours of resolve
+    passes, and a warning in a long log was skipped too. `fix` (paid) and `flip` refuse up
+    front. resolve and integrate legitimately run BEFORE the first macros pass (macros reads
+    the resolved crate; replay does resolve -> macros -> integrate), so as CLI commands they
+    finish their work and THEN fail, naming the command. The stage records itself even when
+    there is nothing to port, so "never ran" is exact.
+    """
+    if allow or any(s.get("stage") == "macros" for s in load_state(stem).get("stages", [])):
+        return
+    done = f"{stage} finished, but " if after else ""
+    raise PortError(
+        f"{done}`port macros {stem}` has never run for this crate: S_OK-style SDK macros and "
+        f"the module's own macros stay unresolved until it does.\n"
+        f"fix: rustconv port macros {stem} -m haiku --cost-cap 1  (then integrate + resolve), "
+        f"or pass --allow-no-macros if the crate genuinely has none"
+    )
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -4013,8 +4036,9 @@ def _never_rust_types(state: dict) -> int:
       Rust's names are `f32` / `f64`."""
     n = 0
     # ...and the prelude: the macros stage writes the module's own inline helpers there.
-    prelude = _crate_dir(state) / "src" / "prelude.rs"
-    for path in sorted({*_stem_sources(state), *([prelude] if prelude.is_file() else [])}):
+    prelude = _crate_dir(state) / "src" / "prelude.rs" if state.get("crate") else None
+    extra = [prelude] if prelude is not None and prelude.is_file() else []
+    for path in sorted({*_stem_sources(state), *extra}):
         text = path.read_text()
         new, a = _AS_CORE.subn("as _", text)
         new, b = _C_FLOAT_TYPE.subn(lambda m: "f32" if m.group(1) == "float" else "f64", new)
@@ -10272,6 +10296,7 @@ def _main(args) -> int:
                 args.stem, fix_cap=args.fix_cap, fix_rounds=args.fix_rounds, model=args.model
             )
         elif args.port_stage == "fix":
+            _require_macros(args.stem, args.allow_no_macros, "fix")
             stage_fix(
                 args.stem,
                 model=args.model,
@@ -10291,11 +10316,14 @@ def _main(args) -> int:
                 stage_hand(args.stem, args.functions, drop=args.drop)
         elif args.port_stage == "integrate":
             stage_integrate(args.stem)
+            _require_macros(args.stem, args.allow_no_macros, "integrate", after=True)
         elif args.port_stage == "resolve":
             stage_resolve(args.stem)
+            _require_macros(args.stem, args.allow_no_macros, "resolve", after=True)
         elif args.port_stage == "check":
             stage_check(args.stem, rendered=args.rendered)
         elif args.port_stage == "flip":
+            _require_macros(args.stem, args.allow_no_macros, "flip")
             stage_flip(args.stem)
         elif args.port_stage == "data":
             stage_data(args.stem, args.tu, per_arch=args.per_arch)
@@ -10363,7 +10391,14 @@ def add_parser(sub) -> None:
         "it replaces paid output); refused unless the module's CMakeLists names the crate",
     )
     for name in ("island", "integrate", "resolve", "status", "flip"):
-        stages.add_parser(name).add_argument("stem")
+        q = stages.add_parser(name)
+        q.add_argument("stem")
+        if name != "island" and name != "status":
+            q.add_argument(
+                "--allow-no-macros",
+                action="store_true",
+                help="the crate genuinely has no macros to port (`port macros` never ran)",
+            )
     q = stages.add_parser("check")
     q.add_argument("stem")
     q.add_argument(
@@ -10442,6 +10477,11 @@ def add_parser(sub) -> None:
         "fix", help="send each function rustc still rejects back to the model, errors attached"
     )
     q.add_argument("stem")
+    q.add_argument(
+        "--allow-no-macros",
+        action="store_true",
+        help="the crate genuinely has no macros to port (`port macros` never ran)",
+    )
     q.add_argument("-m", "--model", default="haiku")
     q.add_argument("--cost-cap", type=float, required=True)
     q.add_argument("--rounds", type=int, default=3)

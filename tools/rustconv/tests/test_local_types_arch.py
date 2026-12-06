@@ -219,3 +219,20 @@ def test_c_int_and_char_pointers_become_ffi_types():
         "fn f(a: ::core::ffi::c_int, b: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char "
         "{ let int_v = y as ::core::ffi::c_int; }"
     )
+
+
+def test_a_crate_whose_macros_stage_never_ran_is_refused(monkeypatch):
+    """jscript/wininet sat at 729 E0425 on S_OK because `port macros` was skipped."""
+    import pytest
+
+    from rustconv import port
+
+    stages = {"stages": [{"stage": "integrate"}]}
+    monkeypatch.setattr(port, "load_state", lambda stem: stages)
+    with pytest.raises(port.PortError, match="port macros js"):
+        port._require_macros("js", False, "fix")
+    with pytest.raises(port.PortError, match="resolve finished, but"):
+        port._require_macros("js", False, "resolve", after=True)
+    port._require_macros("js", True, "fix")  # the escape hatch
+    stages["stages"].append({"stage": "macros", "ported": 0})
+    port._require_macros("js", False, "fix")
