@@ -175,7 +175,7 @@ from .probe_migrate import (
     scan_rust_file,
 )
 from .profile_derive import ProfileDeriveError, _target_names, parse_cmakelists
-from .projects.reactos.targets import module_lock_for_crate
+from .projects.reactos.targets import Target, module_lock_for_crate
 from .prompt_builder import (
     build_file_prompt,
     build_full_prompt,
@@ -288,7 +288,7 @@ def _preamble_is_function_macros_only(src: str) -> bool:
     return bool(logical) and all(re.match(r"#\s*define\s+\w+\(", ln) for ln in logical)
 
 
-def resolve_target(args, path):
+def resolve_target(args, path) -> Target:
     """Pick the rustconv Target: an explicit --target wins (a known TARGETS key, or a
     standalone dll/win32/<name> crate name), else auto-detect from the path. Auto-detect
     now RAISES for unrecognized paths instead of silently using ntoskrnl."""
@@ -2841,7 +2841,7 @@ def cmd_translate(args):
         register_via(target_path, via_path)
 
     # Detect target (ntoskrnl vs hal) from the path
-    rustconv_target = resolve_target(args, target_path)
+    rustconv_target: Target = resolve_target(args, target_path)
     print(f"Target: {rustconv_target.name}", file=sys.stderr)
 
     # Sealing dialect. shell32/--cpp-com keeps the FROZEN "cpp" dialect so its cached
