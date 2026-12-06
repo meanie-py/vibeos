@@ -8,10 +8,35 @@
 //! lists deleted `.rs` (paid translations), and lists vendored paths. When the range
 //! touches vendored trees, every `patch:` in the tip's vendor.yaml must still
 //! reverse-apply to the tip's tree (`vendor_patch_fresh`, run on an archive of the tip).
+//!
+//! It also refuses OVERSIZED blobs, the pre-commit hook's guard, because a hook is skippable
+//! without a sound: in a worktree `.git` is a file, so `git -c core.hooksPath=.git/hooks`
+//! resolves to nothing and git reads a missing hooks dir as "no hooks" (research's merge,
+//! 2026-12-05). The cap covers every blob any commit in the range introduces, not just the
+//! tip's tree: GitHub refuses a 100 MB object anywhere in pushed history, and a runaway
+//! blob committed then fixed in the next commit is still in it.
 use crate::rules::{nightly_surface, vendor_patch_fresh};
 use regex::Regex;
 use serde_json::{json, Value};
-use std::{path::Path, process::Command, sync::LazyLock};
+use std::{
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+    sync::LazyLock,
+};
+
+/// The pre-commit hook's limits: `$VIBEOS_MAX_BLOB_MB` (default 50) for any blob, and 20x
+/// growth of a path that was already over 64 KB (the 483 KB -> 565 MB roadmap).
+const GROWTH_FLOOR: u64 = 64 * 1024;
+const GROWTH_FACTOR: u64 = 20;
+fn max_blob() -> u64 {
+    std::env::var("VIBEOS_MAX_BLOB_MB")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(50)
+        * 1024
+        * 1024
+}
 
 static MEM_BODY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bfn\s+(memcpy|memset|memmove|memcmp)\s*[(<]").unwrap());
@@ -32,6 +57,121 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// `git cat-file --batch-check` sizes for `ids`, in order; None for a non-blob.
+fn blob_sizes(root: &Path, ids: &[&str]) -> Result<Vec<Option<u64>>, String> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut child = Command::new("git")
+        .current_dir(root)
+        .args(["cat-file", "--batch-check=%(objecttype) %(objectsize)"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("git cat-file: no stdin")?;
+    let input = ids.join("\n") + "\n";
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    writer
+        .join()
+        .map_err(|_| "git cat-file: writer panicked")?
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    if !out.status.success() {
+        return Err("git cat-file --batch-check failed".into());
+    }
+    let sizes: Vec<Option<u64>> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| match l.split_once(' ') {
+            Some(("blob", n)) => n.parse().ok(),
+            _ => None,
+        })
+        .collect();
+    if sizes.len() != ids.len() {
+        return Err(format!(
+            "git cat-file answered {} of {} objects",
+            sizes.len(),
+            ids.len()
+        ));
+    }
+    Ok(sizes)
+}
+
+/// `range`'s tip and base as rev-list wants them: every object reachable from the tip and not
+/// from the base, so a blob added in one commit and deleted in the next still counts.
+fn range_ends(range: &str) -> (Option<&str>, &str) {
+    let (base, tip) = match range.split_once("...").or_else(|| range.split_once("..")) {
+        Some((b, t)) => (Some(b), t),
+        None => (None, range),
+    };
+    (
+        base.filter(|b| !b.is_empty()),
+        if tip.is_empty() { "HEAD" } else { tip },
+    )
+}
+
+/// Oversized blobs `range` brings in. Each finding names the path the blob arrived at.
+pub fn oversized(root: &Path, range: &str) -> Result<Vec<Value>, String> {
+    oversized_with(root, range, max_blob())
+}
+
+fn oversized_with(root: &Path, range: &str, max: u64) -> Result<Vec<Value>, String> {
+    let (base, tip) = range_ends(range);
+    let mut args = vec!["rev-list", "--objects", tip];
+    if let Some(b) = base {
+        args.extend(["--not", b]);
+    }
+    let listing = git(root, &args)?;
+    let objects: Vec<(&str, &str)> = listing.lines().filter_map(|l| l.split_once(' ')).collect();
+    let ids: Vec<&str> = objects.iter().map(|(id, _)| *id).collect();
+    let mut found = Vec::new();
+    for ((id, path), size) in objects.iter().zip(blob_sizes(root, &ids)?) {
+        if let Some(size) = size.filter(|s| *s > max) {
+            found.push(
+                json!({"kind": "oversized_blob", "path": path, "blob": id, "bytes": size,
+                              "limit_bytes": max}),
+            );
+        }
+    }
+    // Growth, path by path over the range's diff (rename-aware, so a moved file keeps its
+    // old size as the baseline).
+    let raw = git(root, &["diff", "--raw", "--no-abbrev", "-M", range])?;
+    let mut pairs = Vec::new();
+    for l in raw.lines() {
+        let Some((meta, paths)) = l.split_once('\t') else {
+            continue;
+        };
+        let f: Vec<&str> = meta.split_whitespace().collect();
+        if f.len() < 5 || !(f[4].starts_with('M') || f[4].starts_with('R')) {
+            continue;
+        }
+        let path = paths.rsplit('\t').next().unwrap_or(paths);
+        pairs.push((path.to_owned(), f[2].to_owned(), f[3].to_owned()));
+    }
+    let ids: Vec<&str> = pairs
+        .iter()
+        .flat_map(|(_, a, b)| [a.as_str(), b.as_str()])
+        .collect();
+    let sizes = blob_sizes(root, &ids)?;
+    for (i, (path, _, _)) in pairs.iter().enumerate() {
+        if let (Some(old), Some(new)) = (sizes[2 * i], sizes[2 * i + 1]) {
+            if grew_runaway(old, new) {
+                found.push(
+                    json!({"kind": "runaway_growth", "path": path, "old_bytes": old,
+                                  "bytes": new}),
+                );
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn grew_runaway(old: u64, new: u64) -> bool {
+    old > GROWTH_FLOOR && new > old.saturating_mul(GROWTH_FACTOR)
 }
 
 fn is_vendored(path: &str) -> bool {
@@ -163,10 +303,14 @@ pub fn check(root: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value
     } else {
         vendor_patches_at(root, tested)?
     };
-    let clean = findings.is_empty() && deleted_rs.is_empty() && patches.is_empty();
-    Ok(json!({"range": range, "clean": clean, "findings": findings,
+    let big = oversized(root, range)?;
+    let clean =
+        findings.is_empty() && deleted_rs.is_empty() && patches.is_empty() && big.is_empty();
+    Ok(
+        json!({"range": range, "clean": clean, "findings": findings, "oversized": big,
               "from_raw_parts_added": raw_parts, "deleted_rs": deleted_rs,
-              "vendored": vendored, "stale_patches": patches, "patch_tree": tested}))
+              "vendored": vendored, "stale_patches": patches, "patch_tree": tested}),
+    )
 }
 
 /// `vendor_patch_fresh` against `tip`'s vendored trees (any tree-ish), from an archive of it.
@@ -239,6 +383,89 @@ fn vendor_patches_at(root: &Path, tip: &str) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A fresh scratch dir, removed on drop (vibeos-lint has no tempfile dependency).
+    struct Scratch(std::path::PathBuf);
+    impl Scratch {
+        fn new(tag: &str) -> Self {
+            let d = std::env::temp_dir().join(format!("diff-check-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            Self(d)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn sh(root: &Path, script: &str) {
+        let st = Command::new("sh")
+            .current_dir(root)
+            .args(["-c", script])
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .status()
+            .unwrap();
+        assert!(st.success(), "{script}");
+    }
+
+    #[test]
+    fn a_blob_over_the_cap_is_caught_even_if_a_later_commit_removed_it() {
+        let d = Scratch::new("cap");
+        let r = d.path();
+        sh(
+            r,
+            "git init -q -b master . && echo a > small && git add . && git commit -qm base",
+        );
+        // Added then deleted inside the range: absent from the tip's tree and from the diff,
+        // but in the pushed history all the same.
+        sh(
+            r,
+            "git switch -qc lane && head -c 3000 /dev/zero > big && git add big && \
+               git commit -qm big && git rm -q big && git commit -qm gone && echo b >> small && \
+               git commit -qam small",
+        );
+        let found = oversized_with(r, "master...lane", 2000).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0]["kind"], "oversized_blob");
+        assert_eq!(found[0]["path"], "big");
+        assert_eq!(found[0]["bytes"], 3000);
+        // The base's own blobs are not the range's to answer for.
+        assert!(oversized_with(r, "master...lane", 1)
+            .unwrap()
+            .iter()
+            .all(|f| f["path"] != "small" || f["bytes"] != 2));
+        assert!(oversized_with(r, "master...master", 1).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_runaway_edit_is_caught_and_ordinary_growth_is_not() {
+        let d = Scratch::new("growth");
+        let r = d.path();
+        sh(
+            r,
+            "git init -q -b master . && head -c 70000 /dev/zero | tr '\\0' x > doc && \
+               head -c 100 /dev/zero | tr '\\0' y > tiny && git add . && git commit -qm base",
+        );
+        sh(
+            r,
+            "git switch -qc lane && head -c 1500000 /dev/zero | tr '\\0' x > doc && \
+               head -c 5000 /dev/zero | tr '\\0' y > tiny && git commit -qam grow",
+        );
+        let found = oversized_with(r, "master...lane", u64::MAX).unwrap();
+        // doc: 70 KB -> 1.5 MB is >20x from over 64 KB. tiny grew 50x but from under 64 KB.
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0]["kind"], "runaway_growth");
+        assert_eq!(found[0]["path"], "doc");
+        assert_eq!(found[0]["old_bytes"], 70000);
+    }
+
     #[test]
     fn a_moved_translation_or_a_deleted_harness_is_not_a_deleted_translation() {
         let dir = std::env::temp_dir().join(format!("diff-check-rename-{}", std::process::id()));
