@@ -1426,6 +1426,7 @@ members = [
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
     "msi-rust",
+    "rpcrt4-rust",
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",

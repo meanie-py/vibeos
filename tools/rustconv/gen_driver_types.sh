@@ -11249,7 +11249,9 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]winsvc\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
                   --allowlist-file '.*[/\\]ws2tcpip\.h'
-                  --allowlist-file '.*rpcrt4[/\\].*\.h' )
+                  --allowlist-file '.*rpcrt4[/\\].*\.h'
+                  --allowlist-file '.*[/\\]sspi\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
     UNBLOCK="IStream PIStream IStreamVtbl IStreamVtbl PIStreamVtbl tagSTATSTG STATSTG PSTATSTG"
