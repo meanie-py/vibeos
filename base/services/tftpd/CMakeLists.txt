@@ -17,3 +17,5 @@ add_cargo_module(tftpd tftpd-cargo tftpd.exe
     BODY_CRATE tftpd-rust
     DESTINATION reactos/system32
     EXTRA_DEPENDS tftpd_shims)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle

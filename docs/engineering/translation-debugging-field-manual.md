@@ -1744,6 +1744,24 @@ head (`while !IsListEmpty { RemoveHeadList }`). To triage, look in each loop for
 `return` in between. The 2026-10-08 scan of `sdk/lib/rust` found 3 real hits in 13
 candidates. The rest freed a different object, or stepped to `Blink` before the free.
 
+### A datagram socket bound on a thread that then exits never receives again (AFD)
+- **Symptom:** a UDP server that binds in a worker thread which ends (tftpd's init thread) is
+  deaf: `select` never fires, `recv` times out. The same socket bound by a thread that is still
+  alive works. Inherited, not translated: upstream ReactOS's afd/read.c and tdihelpers/tdi.c
+  carry it byte for byte.
+- **Cause:** tdihelpers built every asynchronous TDI IRP with TdiBuildInternalDeviceControlIrp,
+  i.e. IoBuildDeviceIoControlRequest, which queues the IRP on the CALLING thread
+  (IoQueueThreadIrp). Thread exit runs IoCancelThreadIo; netstack completes the pended receive
+  STATUS_CANCELLED; AFD's PacketSocketRecvComplete re-posts only on success. The same applies to
+  a pended listen, connect or connection receive.
+- **Fix:** tdihelpers-rust's async builders (connect, listen, accept, send, receive, datagram
+  send/receive) allocate with IoAllocateIrp (no owning thread) and complete through
+  TdiAsyncComplete, which runs the caller's routine, then unlocks and frees the MDL chain and the
+  IRP and returns MORE_PROCESSING_REQUIRED. It must: IofCompleteRequest queues its final APC to
+  Tail.Overlay.Thread unchecked, so an unowned IRP cannot go back to the I/O manager, and its
+  early error paths free with IoFreeIrp, never IoCompleteRequest. Probe: modrun's tftpd suite
+  prints "loopback udp, socket from an exited thread ok".
+
 ### Bookkeeping keyed by an IRP's address outlives the IRP, and the next IRP inherits it
 
 **Symptom:** a rare BUGCHECK 0xA (or 0x50) in a `memcpy` at DISPATCH_LEVEL, writing a
@@ -3161,6 +3179,17 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the failure mode to fear, because the real two are in there and nobody digs to them. Match
   instead on "bracketed list of integer-ish elements, NUL-terminated, otherwise text": one
   rule, all five spellings, and ordinary numeric tables stay out.
+- **The opposite direction: a UTF-16 array handed to an ANSI API, cast to `*const i8`.**
+  Symptom: tftpd exited at every start with "CreateEvent opened an existing Event / Server May
+  already be Running", with no other server running (modrun's tftpd suite). Cause: tftpd is ANSI,
+  so `TEXT("AchalTFTServerLogEvent")` is the narrow string and `CreateEvent` is `CreateEventA`;
+  the model spelled the name `TEXT!(['A' as u16, 'c' as u16, .., 0].as_ptr()) as *const i8`,
+  which compiles on every target. CreateEventA reads `"A\0c\0.."` as `"A"`, so all four named
+  events got ONE name and the second CreateEvent opened the first. rustconv's own TEXT handling
+  was right (it proves TEXT's width with the preprocessor and left it narrow); the widening was
+  the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
+  `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
+  char pointer; baseline empty.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a
@@ -6553,6 +6582,17 @@ already been met the note is describing a bug, not a plan.
   `HardwareProfileProperties`, truncated — which is exactly why it was `--skip-fn`'d and owes a
   hand-write). Every other `.partial` in the bank belongs to a call that was retried
   successfully, which is the case that makes the rule look unnecessary right up until it isn't.
+
+### C's `!strcmp(..)` came back as `strcmp(..) != 0` — the string test is inverted
+- **Symptom:** tftpd's octet (binary) reads stopped at the first 0x1A byte and rewrote CRLF;
+  sysdm never took the model name from SMBIOS SYS_VERSION. Both compile and read plausibly.
+- **Cause:** a string compare's polarity flipped in translation. tftpd's
+  `!strcasecmp(mode, "netascii") || !strcasecmp(mode, "ascii")` became `!= 0 || != 0` (true for
+  every mode, so every file opened "rt"); sysdm's truthy `strcmp(tmpstr, " ") && strcmp(tmpstr,
+  "LENOVO") && .. strncmp(tmpstr, "   ", 3)` became `== 0` on all three (never true together).
+- **Fix:** match the C: `!f(..)` is `== 0`, a bare truthy `f(..)` is `!= 0`. Gate:
+  `scan_strcmp_polarity_vs_c` (vibeos-lint) compares, per C twin and per string literal, how
+  often each side tests equal vs not-equal; baseline empty. Found by the modrun tftpd suite.
 
 ### A `!` widened over a trailing `&&` operand — wined3d's CS thread slept with the doorbell off
 **Symptom:** `IDirect3D9::CreateDevice` (GL) hung forever on amd64 and arm64. The main thread was

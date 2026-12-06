@@ -353,7 +353,19 @@ unsafe extern "system" fn synth_port_GetChannelPriority(
 ) -> HRESULT {
     let This: *mut synth_port = synth_from_IDirectMusicPort(iface);
 
-    *priority = (*This).group[channel_group.wrapping_sub(1 as DWORD) as usize].channel[channel as usize].priority;
+    // Diverges from the C on purpose: synth_port is calloc'd with ONE channel group
+    // (`group[1]`, port.c's synth_port_create) of 16 channels, and the C indexes
+    // `group[channel_group - 1].channel[channel]` unchecked -- out-of-bounds reads for any
+    // group but 1 (group 0 wraps) or channel >= 16. Indexing panics there, which inside a COM
+    // method aborts the caller's process; answer E_INVALIDARG instead.
+    let Some(ch) = (*This)
+        .group
+        .get(channel_group.wrapping_sub(1) as usize)
+        .and_then(|g| g.channel.get(channel as usize))
+    else {
+        return E_INVALIDARG;
+    };
+    *priority = ch.priority;
 
     return S_OK;
 }

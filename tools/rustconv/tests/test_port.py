@@ -2956,3 +2956,35 @@ def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
     assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
     bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
     assert _live_shim_sources(bare, "x") == ["s.c"]
+
+
+def test_a_flipped_modules_tchar_block_survives_a_re_resolve(tmp_path, monkeypatch):
+    """A flipped module's TUs have no compile command. Reading that as "not UNICODE" deleted
+    the TCHAR=WCHAR block from 126 shipped preludes on any re-resolve, bringing back
+    `RegEnumValueW` writing 128 WCHARs into a 128-byte array. No command is no verdict."""
+    from rustconv import macro_authority, port
+
+    prelude = tmp_path / "prelude.rs"
+    block = f"{port._TCHAR_BEGIN}\npub type TCHAR = WCHAR;\n{port._TCHAR_END}\n"
+    prelude.write_text("use x::*;\n\n" + block)
+    state = {"tus": ["dll/cpl/access/access.c", "dll/cpl/access/display.c"]}
+
+    monkeypatch.setattr(macro_authority, "compile_argv", lambda *_a, **_k: None)
+    assert port._module_is_unicode(state) is None
+    assert port._unicode_tchar(state, prelude) is True
+    assert block in prelude.read_text()
+
+    # One TU still compiled and one not: still no verdict.
+    argv = {"dll/cpl/access/access.c": ["cc", "-DUNICODE"]}
+    monkeypatch.setattr(
+        macro_authority,
+        "compile_argv",
+        lambda _r, _a, p: next((v for k, v in argv.items() if str(p).endswith(k)), None),
+    )
+    assert port._module_is_unicode(state) is None
+
+    # Every TU judged and none UNICODE: the block goes, as before.
+    monkeypatch.setattr(macro_authority, "compile_argv", lambda *_a, **_k: ["cc"])
+    assert port._module_is_unicode(state) is False
+    assert port._unicode_tchar(state, prelude) is False
+    assert port._TCHAR_BEGIN not in prelude.read_text()

@@ -150,6 +150,21 @@ Two constraints set the order:
    fallback chain is one chain (own, then includer, then sibling, then kernel, then cargo-user),
    and the stale-configure refusal applies everywhere. NTDDI is taken from the real compile
    command, not a table.
+
+   **Unicode: the native answer exists, no caller moved yet (2026-12-05).** `module-facts`
+   now carries `"unicode": {"value", "from"}`, voted from the amd64 compile db (the module's
+   TUs or its `<t>_c` oracle), `c_oracle.cmake`, THIS target's `set_module_type` (never a
+   sibling's), UNICODE definitions, and the CMakeLists just before the commit that made it a
+   cell. Disagreeing votes are `unknown`, naming each. Replayed on the 340 port modules: 200
+   UNICODE, 122 ANSI, 15 refused (sources disagree or none speak), 3 with no TUs. The four old
+   readers were wrong against it: `profile_derive`'s CMake parse on 159, `port._module_is_unicode`
+   on 127 (a flipped TU has no compile command), and `cpp_com.module_is_unicode` on 14
+   (certutil, schtasks, sdbinst, setup16, testgui, wing32, extrac32, lodctr, mmdrv, mofcomp,
+   ncpa, sndblst, spoolss, winspool). The 14 are UNICODE cells whose `build.rs` carries no
+   UNICODE define, which cpp_com reads as ANSI, so a C++ re-port there would bind the A half
+   of the SDK's type names. `module_facts_check` reports all three as comparison (4). `--tu
+   <file>` answers the owning target (exactly one, or a refusal naming the candidates); it
+   refuses ntoskrnl's TUs, whose lists live in `ntoskrnl.cmake`, not a CMakeLists.
 4. **Source list and target (a)(b).** `profile_derive.parse_cmakelists` and `derive_source`
    become queries. `TARGETS` keeps only what CMake cannot say (kernel conventions), and
    `detect_target`'s path-substring chain goes.

@@ -203,6 +203,250 @@ fn fact(r: Result<String, String>) -> Value {
     }
 }
 
+/// The target that owns `tu` (repo-relative), and its directory: the design's
+/// `module-facts --tu`. Walks up from the file to the first CMakeLists that mentions it, and
+/// there takes every target whose source list names it (live or `replaced by Rust`), or
+/// whose `<t>_c` oracle does; a `_shims`/`_static` helper answers as its cell. Exactly one
+/// owner, or a refusal naming the candidates: never the first match.
+pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
+    let path = Path::new(tu);
+    let mut dir = path.parent();
+    while let Some(d) = dir {
+        let cml = root.join(d).join("CMakeLists.txt");
+        if let Ok(text) = std::fs::read_to_string(&cml) {
+            let rel_tu = path
+                .strip_prefix(d)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let names = |tok: &str| -> bool {
+                let t = tok.trim_matches('"');
+                let t = t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t);
+                t == rel_tu
+            };
+            let stmts = statements(&text);
+            let cells: BTreeSet<String> = stmts
+                .iter()
+                .filter(|(_, _, c, _)| c == "add_cargo_module" || c == "add_cargo_kernel_dll")
+                .filter_map(|(_, _, _, raw)| args(raw).first().cloned())
+                .collect();
+            let as_owner = |name: &str| -> String {
+                let stem = name.trim_end_matches("_shims").trim_end_matches("_static");
+                if cells.contains(stem) {
+                    stem.to_owned()
+                } else {
+                    name.to_owned()
+                }
+            };
+            let mut owners = BTreeSet::new();
+            for (_, _, c, raw) in &stmts {
+                if !DEFINERS.contains(&c.as_str()) {
+                    continue;
+                }
+                let a = args(raw);
+                let Some(name) = a.first() else { continue };
+                let body = expand(&stmts, raw);
+                let (live, translated) = sources(&body);
+                if live.iter().any(|t| names(t)) || translated.iter().any(|(c, _)| names(c)) {
+                    owners.insert(as_owner(name));
+                }
+            }
+            // Free-standing `replaced by Rust` comments (a fully flipped cell): the file's
+            // one cell owns them.
+            if owners.is_empty() && cells.len() == 1 {
+                if replaced().captures_iter(&text).any(|c| names(&c[1])) {
+                    owners.extend(cells.iter().cloned());
+                }
+            }
+            if let Ok(oracle) = std::fs::read_to_string(root.join(d).join("c_oracle.cmake")) {
+                for (_, _, c, raw) in statements(&oracle) {
+                    let a = args(&raw);
+                    if DEFINERS.contains(&c.as_str()) && a.iter().skip(1).any(|t| names(t)) {
+                        if let Some(n) = a.first().and_then(|n| n.strip_suffix("_c")) {
+                            owners.insert(n.to_owned());
+                        }
+                    }
+                }
+            }
+            match owners.len() {
+                0 => {}
+                1 => {
+                    let d = d.to_string_lossy().into_owned();
+                    return Ok((owners.into_iter().next().unwrap_or_default(), d));
+                }
+                _ => {
+                    return Err(format!(
+                        "{tu} is named by several targets in {}: {}",
+                        rel(root, &cml),
+                        owners.into_iter().collect::<Vec<_>>().join(", ")
+                    ))
+                }
+            }
+        }
+        dir = d.parent().filter(|p| !p.as_os_str().is_empty());
+    }
+    Err(format!("no CMakeLists names {tu}"))
+}
+
+/// Does this compile command define UNICODE? (`-DUNICODE`, or `-D UNICODE` split.)
+fn argv_unicode(e: &Value) -> bool {
+    let toks: Vec<String> = match e["arguments"].as_array() {
+        Some(a) => a
+            .iter()
+            .filter_map(|t| t.as_str().map(str::to_owned))
+            .collect(),
+        None => e["command"]
+            .as_str()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    };
+    toks.iter().enumerate().any(|(i, t)| {
+        t == "-DUNICODE"
+            || t == "-DUNICODE=1"
+            || (t == "-D" && toks.get(i + 1).is_some_and(|n| n == "UNICODE"))
+    })
+}
+
+/// `set_module_type(<target> ...)`'s UNICODE in the CMakeLists as it was just before the
+/// commit that first made `<dir>` a cargo cell; None when there is no such commit or line.
+fn preflip_module_type(
+    root: &Path,
+    dir: &str,
+    target: &str,
+    module_type: &dyn Fn(&[(usize, usize, String, String)], &str) -> Option<bool>,
+) -> Option<(String, bool)> {
+    let git = |a: &[&str]| -> Option<String> {
+        let o = std::process::Command::new("git")
+            .current_dir(root)
+            .args(a)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        o.status
+            .success()
+            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let cml = format!("{dir}/CMakeLists.txt");
+    let log = git(&["log", "--format=%H", "-S", "add_cargo_module", "--", &cml])?;
+    let first = log.split_whitespace().last()?;
+    let pre = git(&["show", &format!("{first}~1:{cml}")])?;
+    let u = module_type(&statements(&pre), target)?;
+    Some((first[..11.min(first.len())].to_owned(), u))
+}
+
+/// Whether `target` compiles with UNICODE, from every source that can say, which must agree.
+///
+/// Four readers answered this differently before (`port._module_is_unicode`, `cpp_com.
+/// module_is_unicode`, `profile_derive`'s CMake parse, and the compile db itself), and on
+/// the 340 port modules they disagreed for 150. The sources, most direct first:
+/// - `compile_commands.json` (amd64): the real argv of the module's TUs. After a flip these
+///   come from the `<target>_c` oracle, a faithful copy of the pre-flip target.
+/// - `c_oracle.cmake`: `set_module_type(<target>_c ...)`, the pre-flip module type.
+/// - the module's CMakeLists: `set_module_type(<target> ...)` for THIS target (the first one
+///   in the file can be a sibling's: the namesake hazard), and UNICODE in
+///   `target_compile_definitions(<target>|<target>_shims ...)` or `add_definitions(-DUNICODE)`.
+///
+/// - the PRE-FLIP CMakeLists, from git: the parent of the oldest commit that added
+///   `add_cargo_module` to this file. A cell keeps no `set_module_type` and most cells have no
+///   oracle, so for 168 of 340 port modules history is the only record (121 of them UNICODE).
+///   Named with its commit; a tree without history simply has one source fewer.
+///
+/// NOT a source: a cell's build.rs. Its defines are the resource compile's, and six UNICODE
+/// cells (certutil, schtasks, sdbinst, setup16, testgui, wing32) carry none there; reading
+/// their absence as "ANSI" is how cpp_com bound the A half of the SDK's type names.
+/// A stale or missing compile db drops out as a source (`db_unavailable` says why); the
+/// CMake sources still answer. Sources that disagree are `unknown`, with every vote shown.
+fn unicode(
+    root: &Path,
+    dir: &str,
+    target: &str,
+    stmts: &[(usize, usize, String, String)],
+    files: &BTreeSet<String>,
+) -> Value {
+    let mut votes: Vec<(String, bool)> = Vec::new();
+    let mut notes = serde_json::Map::new();
+    match crate::cells::compile_db(root, "amd64") {
+        Ok(db) => {
+            let mut seen = Vec::new();
+            for e in &db {
+                let f = e["file"].as_str().unwrap_or("");
+                let r = f
+                    .strip_prefix("/tmp/vibeos/")
+                    .or_else(|| f.strip_prefix(&format!("{}/", root.display())))
+                    .unwrap_or(f);
+                if files.contains(r)
+                    && (r.ends_with(".c") || r.ends_with(".cpp") || r.ends_with(".cc"))
+                {
+                    seen.push(argv_unicode(e));
+                }
+            }
+            match (seen.iter().all(|u| *u), seen.iter().any(|u| *u)) {
+                _ if seen.is_empty() => {}
+                (true, _) => votes.push(("compile_commands.json".into(), true)),
+                (false, false) => votes.push(("compile_commands.json".into(), false)),
+                (false, true) => {
+                    notes.insert(
+                        "db_mixed".into(),
+                        json!("some of the module's TUs define UNICODE and some do not"),
+                    );
+                    votes.push(("compile_commands.json (mixed)".into(), false));
+                    votes.push(("compile_commands.json (mixed)".into(), true));
+                }
+            }
+        }
+        Err(e) => {
+            notes.insert("db_unavailable".into(), json!(e.to_string()));
+        }
+    }
+    let module_type = |stmts: &[(usize, usize, String, String)], name: &str| -> Option<bool> {
+        stmts
+            .iter()
+            .filter(|(_, _, c, _)| c == "set_module_type")
+            .map(|(_, _, _, raw)| args(raw))
+            .find(|a| a.first().is_some_and(|n| n == name))
+            .map(|a| a.iter().any(|x| x == "UNICODE"))
+    };
+    let oracle = root.join(dir).join("c_oracle.cmake");
+    if let Ok(text) = std::fs::read_to_string(&oracle) {
+        if let Some(u) = module_type(&statements(&text), &format!("{target}_c")) {
+            votes.push(("c_oracle.cmake".into(), u));
+        }
+    }
+    if let Some(u) = module_type(stmts, target) {
+        votes.push(("set_module_type".into(), u));
+    }
+    if let Some((commit, u)) = preflip_module_type(root, dir, target, &module_type) {
+        votes.push((format!("pre-flip CMakeLists @ {commit}"), u));
+    }
+    let shims = format!("{target}_shims");
+    let defines_unicode = stmts.iter().any(|(_, _, c, raw)| {
+        let a = args(raw);
+        (c == "target_compile_definitions"
+            && a.first().is_some_and(|n| n == target || n == &shims)
+            && a.iter().any(|x| x == "UNICODE"))
+            || (c == "add_definitions" && a.iter().any(|x| x == "-DUNICODE"))
+    });
+    if defines_unicode {
+        votes.push(("CMake definitions".into(), true));
+    }
+    let from: Vec<String> = votes.iter().map(|(s, _)| s.clone()).collect();
+    let answer = match (votes.iter().all(|(_, u)| *u), votes.iter().any(|(_, u)| *u)) {
+        _ if votes.is_empty() => {
+            json!({"unknown": "no compile command, oracle or CMake declaration says"})
+        }
+        (true, _) => json!(true),
+        (false, false) => json!(false),
+        (false, true) => json!({"unknown": format!("sources disagree: {}",
+            votes.iter().map(|(s, u)| format!("{s}={u}")).collect::<Vec<_>>().join(", "))}),
+    };
+    let mut out = serde_json::Map::new();
+    out.insert("value".into(), answer);
+    out.insert("from".into(), json!(from));
+    out.extend(notes);
+    Value::Object(out)
+}
+
 /// Everything v1 knows about `target`. `tus` is the caller's translation set (port's
 /// `state["tus"]`): whether a live shim TU still has flip work depends on what is being
 /// translated, which no build artifact records, so it is an input and never a guess.
@@ -360,9 +604,17 @@ pub fn facts(
         None => Err("no output crate: not a cell, and none was named".into()),
     };
 
+    let files: BTreeSet<String> = live
+        .iter()
+        .map(|p| repo_rel(p))
+        .chain(translated.iter().map(|(c, _)| repo_rel(c)))
+        .collect();
+    let unicode = unicode(root, &dir, target, &stmts, &files);
+
     json!({
         "target": target,
         "queried": queried,
+        "unicode": unicode,
         "dir": dir,
         "cmake": rel(root, &found.cmake),
         "flip": {
@@ -587,5 +839,73 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("no CMakeLists"));
+    }
+
+    #[test]
+    fn unicode_ignores_a_cells_build_rs_and_refuses_when_its_sources_disagree() {
+        // A UNICODE cell whose build.rs carries no UNICODE define (certutil and five more):
+        // the oracle settles it, and build.rs's silence is not an ANSI vote.
+        let r = tree(
+            "uni-cell",
+            CELL,
+            &[("m-cargo", "", Some(LINKS_BODY)), ("m-rust", SYS, None)],
+        );
+        fs::write(
+            r.join("dll/win32/m/c_oracle.cmake"),
+            "add_library(m_c EXCLUDE_FROM_ALL a.c)\nset_module_type(m_c win32dll UNICODE)\n",
+        )
+        .unwrap();
+        let f = facts(&r, "m", None, None, &[]);
+        assert_eq!(f["unicode"]["value"], true);
+        assert_eq!(f["unicode"]["from"], json!(["c_oracle.cmake"]));
+        assert!(f["unicode"]["db_unavailable"].is_string());
+
+        // The oracle says UNICODE, the module's own CMake says ANSI: unknown, both votes named.
+        let ansi = CELL.replace(
+            "add_cargo_module",
+            "set_module_type(m win32dll)\nadd_cargo_module",
+        );
+        fs::write(r.join("dll/win32/m/CMakeLists.txt"), ansi).unwrap();
+        let f = facts(&r, "m", None, None, &[]);
+        let why = f["unicode"]["value"]["unknown"].as_str().unwrap();
+        assert!(
+            why.contains("c_oracle.cmake=true") && why.contains("set_module_type=false"),
+            "{why}"
+        );
+
+        // A SIBLING's set_module_type earlier in the file is not this target's.
+        let sib = "add_executable(other o.c)\nset_module_type(other win32cui UNICODE)\nadd_library(m a.c)\nset_module_type(m win32dll)\n";
+        fs::write(r.join("dll/win32/m/CMakeLists.txt"), sib).unwrap();
+        fs::remove_file(r.join("dll/win32/m/c_oracle.cmake")).unwrap();
+        let f = facts(&r, "m", None, None, &[]);
+        assert_eq!(f["unicode"]["value"], false);
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_tu_answers_as_the_one_target_that_names_it_or_refuses() {
+        let r = tree(
+            "owner",
+            CELL,
+            &[("m-cargo", "", Some(LINKS_BODY)), ("m-rust", SYS, None)],
+        );
+        // live in the shims list, and translated: both answer as the cell, not `m_shims`.
+        assert_eq!(owner_of(&r, "dll/win32/m/b.c").unwrap().0, "m");
+        assert_eq!(
+            owner_of(&r, "dll/win32/m/a.c").unwrap(),
+            ("m".into(), "dll/win32/m".into())
+        );
+        // a nested file still finds the directory's CMakeLists.
+        fs::create_dir_all(r.join("dll/win32/m/sub")).unwrap();
+        fs::write(
+            r.join("dll/win32/m/CMakeLists.txt"),
+            "add_library(m sub/x.c y.c)\nadd_library(n sub/x.c)\n",
+        )
+        .unwrap();
+        let err = owner_of(&r, "dll/win32/m/sub/x.c").unwrap_err();
+        assert!(err.contains("m, n"), "{err}");
+        assert_eq!(owner_of(&r, "dll/win32/m/y.c").unwrap().0, "m");
+        assert!(owner_of(&r, "dll/win32/m/z.c").is_err());
+        let _ = fs::remove_dir_all(&r);
     }
 }

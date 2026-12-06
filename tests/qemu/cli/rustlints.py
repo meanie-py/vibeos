@@ -89,6 +89,8 @@ PORTED = frozenset(
         "scan_bugcheck_stubs",
         "scan_cc_mismatch",
         "scan_crt_time_width",
+        "scan_wide_to_narrow_cast",
+        "scan_strcmp_polarity_vs_c",
         "scan_dropped_asserts",
         "scan_dropped_prints",
         "scan_dropped_probes",
