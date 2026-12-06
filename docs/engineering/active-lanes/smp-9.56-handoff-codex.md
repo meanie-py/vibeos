@@ -21,7 +21,7 @@
 a victim of an upstream writer — but the writer was a scheduler locking hole, not a stray write.)
 **Branch:** `smp-bringup` (worktree `/home/curi/Projects/os-playground/vibeos-smp`).
 **Ruling doc:** field manual §9.56 (`docs/engineering/translation-debugging-field-manual.md`).
-**Quest log:** `docs/engineering/active-lanes/smp-bringup-quest.md`.
+**Quest log:** `docs/engineering/archive/smp-bringup-quest.md`.
 
 Read this whole file before touching code. Several "obvious" theories are **already
 disproven with evidence** — re-deriving them costs ~40 min each.

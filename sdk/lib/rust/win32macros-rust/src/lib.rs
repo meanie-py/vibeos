@@ -934,6 +934,17 @@ macro_rules! RTL_CONSTANT_STRING {
     }};
 }
 
+/// `ntdef.h` — `DECLARE_CONST_UNICODE_STRING(name, L"..")` declares a `const UNICODE_STRING`
+/// over a static buffer. A translation writes it as an expression,
+/// `let KeyName = DECLARE_CONST_UNICODE_STRING!(KeyName, BUF.as_ptr());`, so this is
+/// `RTL_CONSTANT_STRING` of the source -- the name is the `let`'s, not the macro's.
+#[macro_export]
+macro_rules! DECLARE_CONST_UNICODE_STRING {
+    ($name:ident, $s:expr $(,)?) => {
+        $crate::RTL_CONSTANT_STRING!($s)
+    };
+}
+
 /// `basetsd.h` — `UlongToPtr(ul)` = `(PVOID)(ULONG_PTR)(ul)`: zero-extended, never sign-extended.
 #[macro_export]
 macro_rules! UlongToPtr {
@@ -1382,6 +1393,17 @@ pub unsafe fn wine_dbgstr_rect<T>(rect: *const T) -> *const core::ffi::c_char {
             r.bottom as core::ffi::c_long,
         )
     }
+}
+
+/// wine/debug.h `wine_dbgstr_point`: two `LONG`s on every target, so any island's `POINT`
+/// passes in (generic, as `wine_dbgstr_rect`). `#[inline]` for the import reason below.
+#[inline]
+pub unsafe fn wine_dbgstr_point<T>(pt: *const T) -> *const core::ffi::c_char {
+    if pt.is_null() {
+        return c"(null)".as_ptr();
+    }
+    let p = unsafe { &*(pt as *const [i32; 2]) };
+    unsafe { wine_dbg_sprintf(c"(%ld,%ld)".as_ptr(), p[0] as core::ffi::c_long, p[1] as core::ffi::c_long) }
 }
 
 /// wine/debug.h:194 `wine_dbgstr_fourcc`: `'DXT1'` when all four bytes print, else hex.

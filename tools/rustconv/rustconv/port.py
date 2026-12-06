@@ -653,7 +653,11 @@ def stage_derive(
                 f"derive: {stem}: --replace-crate refused: {module_dir}/CMakeLists.txt never "
                 f"names {dp.crate_name}, so that crate is not this module's predecessor"
             )
-    elif crate_dir.is_dir() and load_state(stem).get("crate") != dp.crate_name:
+    elif (
+        crate_dir.is_dir()
+        and load_state(stem).get("crate") != dp.crate_name
+        and not _translate_started_crate(crate_dir, dp.crate_name, dp.module.compiled_tus)
+    ):
         raise SystemExit(
             f"derive: {stem}: crate {dp.crate_name} already exists and is not this module's "
             f"({crate_dir.relative_to(REPO)}); give it its own name with `port derive --stem`"
@@ -795,6 +799,23 @@ def _target_args(state: dict) -> list[str]:
 
 def _crate_dir(state: dict) -> Path:
     return REPO / "sdk" / "lib" / "rust" / state["crate"]
+
+
+def _translate_started_crate(crate_dir: Path, crate_name: str, tus) -> bool:
+    """True when *crate_dir* is only what `translate` assembles for THIS module before any
+    scaffold: no Cargo.toml, and every file is ``src/<stem>/<tu>.rs`` for one of the module's
+    own compiled TUs. winhttp, winmm and uxtheme were bought translate-first and derive then
+    called their crates "not this module's". Anything else (a real crate, or a file that is
+    not one of our TUs) is still someone else's.
+    """
+    if (crate_dir / "Cargo.toml").exists():
+        return False
+    stem_dir = crate_dir / "src" / crate_name.removesuffix("-rust")
+    ours = {Path(t).stem for t in tus}
+    files = [f for f in crate_dir.rglob("*") if f.is_file()]
+    return bool(files) and all(
+        f.parent == stem_dir and f.suffix == ".rs" and f.stem in ours for f in files
+    )
 
 
 def _write_gen_arm(arm: str, stem: str) -> bool:
@@ -1038,6 +1059,37 @@ def drop_impossible_copy(island: str) -> str:
             attrs = re.sub(r"#\[derive\(\s*,?\s*\)\]\s*", "", attrs)
             attrs = re.sub(r"\(\s*,\s*", "(", attrs).replace(", )", ")")
             island = island[: m.start("attrs")] + attrs + island[m.end("attrs") :]
+
+
+def _unintegrated_modules(state: dict) -> list[Path]:
+    """Translated modules still lacking `use crate::prelude::*;`: `port integrate` never ran
+    on them (a translate-first crate, bought before the prelude existed, or a skipped stage)."""
+    out = []
+    for tu in state.get("tus", []):
+        path = _tu_output(state, tu)
+        if path.is_file() and "use crate::prelude::*" not in path.read_text(errors="replace"):
+            out.append(path)
+    return out
+
+
+def _ensure_integrated(stem: str) -> None:
+    """Run the FULL `port integrate` when resolve finds modules it never touched.
+
+    uxtheme and winhttp were bought before their crate had a prelude, so translate's own
+    integrate step was a no-op and `port integrate` was skipped by hand: every module kept
+    `use ntdll_sys::nt::*;`, never saw the island (uxtheme: 4978 errors), and resolve could
+    only print "the module does not see it" per name. A bare import swap is not enough --
+    integrate also applies the hand bank, pointer-depth and sizeof restoration -- so the
+    whole stage runs, loudly, instead of resolving on top of unintegrated modules."""
+    missing = _unintegrated_modules(load_state(stem))
+    if not missing:
+        return
+    names = ", ".join(p.name for p in missing)
+    print(
+        f"resolve: {len(missing)} module(s) never integrated ({names}): "
+        f"running `port integrate {stem}` first"
+    )
+    stage_integrate(stem)
 
 
 def stage_scaffold(module_dir: Path, target: str | None) -> None:
@@ -2834,6 +2886,21 @@ def _explode_inline_sources(cml: str, target: str) -> str:
     return cml[: m.start()] + f"{first}{body})" + cml[m.end() :]
 
 
+def _cxx_lane_tus(state: dict) -> list[str]:
+    """C++ TUs of a C port (no `port cppapp`) that have no Rust: the C++ lane's, and they stay
+    compiled through the flip. comdlg32's autocomp.cpp beside nine flipped .c TUs. A C TU
+    without Rust is never in this list -- it still stops the flip."""
+    if state.get("cppapp"):
+        return []
+    return [
+        tu
+        for tu in state.get("tus", [])
+        if tu.lower().endswith((".cpp", ".cc", ".cxx"))
+        and not _flip_output(state, tu).is_file()
+        and not (_flip_output(state, tu).with_suffix("") / "mod.rs").is_file()
+    ]
+
+
 def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
     """Each translated TU's source line commented out naming its `.rs` (the C stays on disk),
     plus the stub TU (and the variadic trampolines) that keep the list non-empty. Shared by
@@ -2842,7 +2909,10 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
     module = REPO / state["module_dir"]
     lines = _explode_inline_sources(cml, list_target).split("\n")
     last = None
+    kept = set(_cxx_lane_tus(state))
     for tu in state["tus"]:
+        if tu in kept:
+            continue
         # `../marshalling.c` (spoolss): a TU shared upward is listed relative to the module,
         # which `relative_to` cannot express.
         rel = os.path.relpath(REPO / tu, module)
@@ -2989,6 +3059,24 @@ def _body_less_cell(cml: str, target: str) -> str | None:
     if m and re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M):
         return m.group(1)
     return None
+
+
+def _cell_compiles_translated_tus(cml: str, state: dict) -> bool:
+    """True when `cml` is a body-less cell whose `<target>_shims` OBJECT list still names a
+    translated TU on a live (uncommented) line -- the case a flip still has work in."""
+    target = state.get("target") or state["stem"]
+    if not _body_less_cell(cml, target):
+        return False
+    shims = re.search(
+        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)\)", cml, re.M | re.S
+    )
+    if shims is None:
+        return False
+    names = {Path(tu).name for tu in state.get("tus", [])}
+    live = {
+        Path(tok).name for ln in shims.group(1).splitlines() for tok in ln.split("#", 1)[0].split()
+    }
+    return bool(names & live)
 
 
 def _flip_cell_cmake(cml: str, state: dict) -> str:
@@ -3234,10 +3322,14 @@ def stage_flip(stem: str) -> None:
     # arches. A file test, not a cargo run: this is the check that must not be skippable.
     # The SAME mapping flip_cmake writes into the comment: a cppapp TU's Rust is its
     # synthetic unit (`appdb.cpp` -> `appdb_cpp_h.rs`), which a `<stem>.rs` test never finds.
+    kept = _cxx_lane_tus(state)
+    if kept:
+        print(f"flip: stays C++ (the C++ lane's): {', '.join(Path(t).name for t in kept)}")
     missing = [
         Path(tu).name
         for tu in state.get("tus", [])
-        if not _flip_output(state, tu).is_file()
+        if tu not in kept
+        and not _flip_output(state, tu).is_file()
         and not (_flip_output(state, tu).with_suffix("") / "mod.rs").is_file()
     ]
     if missing:
@@ -3250,12 +3342,15 @@ def stage_flip(stem: str) -> None:
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
     # A BODY-LESS cell (its C in a `<target>_shims` OBJECT library, dsound's shape and every
-    # cargo-linked driver's: hdaudbus, ucx01000) still has that list, and is what the
-    # `_flip_cell_cmake` path below is for; refusing it too made that path unreachable.
+    # cargo-linked driver's: hdaudbus, ucx01000, and usp10 converted before it was translated)
+    # is what the `_flip_cell_cmake` path below is for; refusing it made that path
+    # unreachable. But only while its shims still COMPILE a translated TU: wined3d's shape,
+    # shims holding just the stub, has nothing left to flip, and rewriting it is the 11-08
+    # unconfigurable-tree incident. `_cell_compiles_translated_tus` implies `_body_less_cell`.
     target = state.get("target") or state["stem"]
     if re.search(
         rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()
-    ) and not _body_less_cell(cml.read_text(), target):
+    ) and not _cell_compiles_translated_tus(cml.read_text(), state):
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
@@ -5758,6 +5853,12 @@ def stage_integrate(stem: str) -> None:
     # After assembly: a method bank (`Class::Method`) lives inside its `impl`.
     if _hand_dir(stem).is_dir():
         apply_hand(stem)
+    from . import wdf_contexts
+
+    if wdf_contexts.is_kmdf_crate(crate):
+        ctx = wdf_contexts.declarations(_module_sources(REPO / state["module_dir"]))
+        if wdf_contexts.wire(crate, stem, ctx):
+            print(f"integrate: {len(ctx)} WDF context type(s) -> {stem}/wdf_contexts.rs")
     ptr_types, decls = _pointer_decls(state)
     ptr_targets = pointer_depth.pointer_targets(_island_texts(crate))
     depth_fixed: list[str] = []
@@ -6624,6 +6725,7 @@ def stage_resolve(stem: str, max_passes: int = 4) -> None:
     by a reviewer: OK/Apply on its settings page never saved.
     """
     workspace = REPO / "sdk" / "lib" / "rust"
+    _ensure_integrated(stem)
     seen: set[str] = set()
     # Each round can uncover only the NEXT catch-all arm (the earlier one hid it), so a
     # long switch needs several; the loop stops as soon as a round uncovers nothing new.
@@ -6856,7 +6958,13 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         found_here = prelude_resolve.sibling_definitions(names - set(siblings), modules_dir)
         wired = 0
         header_consts: set[str] = set()
+        # A name the prelude already imports by name (cppapp's cpp_classes list) is not this
+        # block's to wire: a second `pub use` of it is E0252. ucx01000 got UcxEndpoint,
+        # UcxRootHub and UcxUsbDevice twice -- the stale check above only sees OLD imports.
+        outside = prelude_resolve.defined_outside_siblings(prelude)
         for name, defs in sorted(found_here.items()):
+            if name in outside:
+                continue
             mods = sorted({m for m, _ in defs})
             if len(mods) != 1:
                 if _header_const_redeclared(name, mods, modules_dir, state):
@@ -7935,6 +8043,19 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
         dropped = drop_model_type_twins(_crate_dir(state) / "src" / state["stem"], set(items))
         for name, mods in sorted(dropped.items()):
             print(f"resolve: {name}: the model's own definition dropped from {', '.join(mods)}")
+        aliases: dict[str, str] = {}
+        for tu in state["tus"]:
+            c_file = REPO / tu
+            if c_file.is_file():
+                for alias, tag in c_typedef_aliases(c_file.read_text(errors="replace")).items():
+                    if tag in items and alias not in items:
+                        aliases.setdefault(alias, tag)
+        aliased = alias_model_type_twins(_crate_dir(state) / "src" / state["stem"], aliases)
+        for name, mods in sorted(aliased.items()):
+            print(
+                f"resolve: {name}: the model's own struct is c2rust's {aliases[name]} under its "
+                f"typedef name, now an alias, in {', '.join(mods)}"
+            )
     return set(items)
 
 
@@ -8035,6 +8156,52 @@ def drop_model_type_twins(modules: Path, names: set[str]) -> dict[str, list[str]
                 if item + "\n" in text
                 else text.replace(item, "", 1)
             )
+            out.setdefault(name, []).append(path.name)
+        path.write_text(text)
+    return out
+
+
+def c_typedef_aliases(c_text: str) -> dict[str, str]:
+    """`typedef struct TAG { .. } NAME, *PNAME;` -> {NAME: TAG} for every plain declarator."""
+    out: dict[str, str] = {}
+    for m in re.finditer(r"\btypedef\s+(?:struct|union)\s+(\w+)\s*\{", c_text):
+        depth, i = 1, m.end()
+        while i < len(c_text) and depth:
+            depth += {"{": 1, "}": -1}.get(c_text[i], 0)
+            i += 1
+        end = c_text.find(";", i)
+        if end < 0:
+            continue
+        for decl in c_text[i:end].split(","):
+            name = decl.strip()
+            if re.fullmatch(r"\w+", name) and name != m.group(1):
+                out[name] = m.group(1)
+    return out
+
+
+def alias_model_type_twins(modules: Path, aliases: dict[str, str]) -> dict[str, list[str]]:
+    """Replace a translated module's own `struct NAME` with `pub type NAME = TAG;` when the C
+    says `typedef struct TAG {..} NAME;` and the prelude holds c2rust's TAG.
+
+    The `_X`/`X` case is `drop_model_type_twins`'; this is the other spellings: usp10's
+    shape.c `typedef struct tagVowelComponents {..} VowelComponents;` and `struct
+    ScriptShapeDataTag {..} ScriptShapeData`. The model declared `VowelComponents` while
+    c2rust's tables are `tagVowelComponents` literals, so every table failed E0308
+    (13 sites) against two identical but distinct types."""
+    from .c2rust_anchor import _type_items
+
+    out: dict[str, list[str]] = {}
+    for path in sorted(modules.glob("*.rs")):
+        text = path.read_text()
+        items = {
+            n: t
+            for n, t in _type_items(text).items()
+            if n in aliases and re.search(rf"\bpub (?:struct|union) {re.escape(n)}\b", t)
+        }
+        if not items:
+            continue
+        for name, item in items.items():
+            text = text.replace(item, f"pub type {name} = {aliases[name]};", 1)
             out.setdefault(name, []).append(path.name)
         path.write_text(text)
     return out
@@ -8325,6 +8492,21 @@ _CONST_ITEM = re.compile(
 )
 
 
+def _shared_macro_paths(crate: Path) -> dict[str, str]:
+    """Exported macro name -> full path, for each shared crate this crate depends on."""
+    manifest = (crate / "Cargo.toml").read_text() if (crate / "Cargo.toml").is_file() else ""
+    out: dict[str, str] = {}
+    for dep in ("win32macros-rust", "kmdf-sys", "ntkrnl-sys"):
+        if not re.search(rf"(?m)^{re.escape(dep)}\s*=", manifest):
+            continue
+        src = REPO / "sdk" / "lib" / "rust" / dep / "src"
+        for rs in sorted(src.rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+            text = rs.read_text(errors="replace")
+            for m in re.finditer(r"#\[macro_export\]\s*macro_rules!\s+(\w+)", text):
+                out.setdefault(m.group(1), f"{dep.replace('-', '_')}::{m.group(1)}")
+    return out
+
+
 def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -> None:
     """SDK header macros the crate CALLS, lowered from the TUs' own preprocessor ($0).
 
@@ -8366,6 +8548,10 @@ def _sdk_macros(state: dict, crate: Path, prelude: Path, unresolved: set[str]) -
     com = sdk_macros.com_wrappers(crate / "src", (called | had["fn"]) - hand)
     wanted -= set(com)
     lowered, refused = sdk_macros.lower_for_crate(REPO, tus, crate / "src", wanted)
+    forwards = sdk_macros.forwarding_macros(REPO, tus, set(refused), _shared_macro_paths(crate))
+    for name, text in forwards.items():
+        lowered[name] = text
+        refused.pop(name, None)
     items, item_refused = sdk_macros.object_items(
         REPO, tus, crate / "src", want_values - hand, want_types - hand
     )

@@ -998,6 +998,17 @@ dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_linuxinput.c # replaced by R
 dll/directx/wine/dinput/CMakeLists.txt	1	# joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
 dll/directx/wine/dinput/CMakeLists.txt	1	# keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
 dll/directx/wine/dinput/CMakeLists.txt	1	# mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/config.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/config.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/data_formats.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/data_formats/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/device.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/device.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/dinput_main.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/dinput_main.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/effect_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/effect_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linux.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linux/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_linuxinput.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_linuxinput/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_osx.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/joystick_osx/mod.rs, generated: port data)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
+dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
 dll/directx/wine/dmime/CMakeLists.txt	1	# performance.c drives its message pump with a CONDITION_VARIABLE.
 dll/directx/wine/dmusic/CMakeLists.txt	1	# band.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/band.rs)
 dll/directx/wine/dmusic/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/buffer.rs)
@@ -1227,6 +1238,15 @@ dll/win32/comctl32/CMakeLists.txt	1	# tooltips.c # replaced by Rust (sdk/lib/rus
 dll/win32/comctl32/CMakeLists.txt	1	# trackbar.c # replaced by Rust (sdk/lib/rust/comctl32-rust/src/comctl32/trackbar.rs)
 dll/win32/comctl32/CMakeLists.txt	1	# treeview.c # replaced by Rust (sdk/lib/rust/comctl32-rust/src/comctl32/treeview.rs)
 dll/win32/comctl32/CMakeLists.txt	1	# updown.c # replaced by Rust (sdk/lib/rust/comctl32-rust/src/comctl32/updown.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# cdlg32.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/cdlg32.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# colordlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/colordlg.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# filedlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/filedlg.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# filedlg31.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/filedlg31.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# filedlgbrowser.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/filedlgbrowser.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# finddlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/finddlg.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# fontdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/fontdlg.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# itemdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/itemdlg.rs)
+dll/win32/comdlg32/CMakeLists.txt	1	# printdlg.c # replaced by Rust (sdk/lib/rust/comdlg32-rust/src/comdlg32/printdlg.rs)
 dll/win32/credui/CMakeLists.txt	1	# credui_main.c # replaced by Rust (sdk/lib/rust/credui-rust/src/credui/credui_main.rs)
 dll/win32/crtdll/CMakeLists.txt	1	# advapi32: the shared CRT's rand_s calls SystemFunction036 (RtlGenRandom). dllmain.c used to
 dll/win32/crtdll/CMakeLists.txt	1	# dllmain.c is msvcrt-crt-rust src/legacy.rs (CRTDLL_* names, which crtdll.spec maps).
@@ -1705,6 +1725,25 @@ dll/win32/rasdlg/CMakeLists.txt	1	# rasdlg.c)
 dll/win32/rasman/CMakeLists.txt	1	# functions lowered deterministically for $0. rasman.c is commented out below and kept
 dll/win32/rasman/CMakeLists.txt	1	# rasman.c → rasman-rust
 dll/win32/rasman/CMakeLists.txt	1	# rasman.c)
+dll/win32/riched20/CMakeLists.txt	1	# caret.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/caret.rs)
+dll/win32/riched20/CMakeLists.txt	1	# clipboard.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/clipboard.rs)
+dll/win32/riched20/CMakeLists.txt	1	# context.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/context.rs)
+dll/win32/riched20/CMakeLists.txt	1	# editor.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/editor.rs)
+dll/win32/riched20/CMakeLists.txt	1	# list.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/list.rs)
+dll/win32/riched20/CMakeLists.txt	1	# paint.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/paint.rs)
+dll/win32/riched20/CMakeLists.txt	1	# para.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/para.rs)
+dll/win32/riched20/CMakeLists.txt	1	# reader.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/reader.rs)
+dll/win32/riched20/CMakeLists.txt	1	# richole.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/richole.rs)
+dll/win32/riched20/CMakeLists.txt	1	# row.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/row.rs)
+dll/win32/riched20/CMakeLists.txt	1	# run.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/run.rs)
+dll/win32/riched20/CMakeLists.txt	1	# string.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/string.rs)
+dll/win32/riched20/CMakeLists.txt	1	# style.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/style.rs)
+dll/win32/riched20/CMakeLists.txt	1	# table.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/table.rs)
+dll/win32/riched20/CMakeLists.txt	1	# txthost.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/txthost.rs)
+dll/win32/riched20/CMakeLists.txt	1	# txtsrv.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/txtsrv.rs)
+dll/win32/riched20/CMakeLists.txt	1	# undo.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/undo.rs)
+dll/win32/riched20/CMakeLists.txt	1	# wrap.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/wrap.rs)
+dll/win32/riched20/CMakeLists.txt	1	# writer.c # replaced by Rust (sdk/lib/rust/riched20-rust/src/riched20/writer.rs)
 dll/win32/rpcrt4/CMakeLists.txt	1	# The endpoint-mapper calls in rpc_epmap.c go through ept_*_guarded (epm_guard.c), which
 dll/win32/samlib/CMakeLists.txt	1	# The RpcExcept(EXCEPTION_EXECUTE_HANDLER) handlers throughout samlib.c are compiled but never
 dll/win32/samlib/CMakeLists.txt	1	# add_pch dropped with precomp.h: the only remaining C is generated (sam_c.c, samlib_stubs.c)
@@ -1988,6 +2027,18 @@ dll/win32/userenv/CMakeLists.txt	1	# userenv.c — replaced by Rust (userenv-rus
 dll/win32/userenv/CMakeLists.txt	1	# userenv.c)
 dll/win32/userenv/CMakeLists.txt	1	# userenv_rust_shims.c is no longer built (retired 2026-09-25; the file stays on disk,
 dll/win32/userenv/CMakeLists.txt	1	# userenv_stubs.c is PCH_SKIP_SOURCE and never used it).
+dll/win32/usp10/CMakeLists.txt	1	# bidi.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/bidi.rs)
+dll/win32/usp10/CMakeLists.txt	1	# bracket.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/bracket.rs)
+dll/win32/usp10/CMakeLists.txt	1	# breaking.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/breaking.rs)
+dll/win32/usp10/CMakeLists.txt	1	# direction.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/direction.rs)
+dll/win32/usp10/CMakeLists.txt	1	# indic.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/indic.rs)
+dll/win32/usp10/CMakeLists.txt	1	# indicsyllable.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/indicsyllable.rs)
+dll/win32/usp10/CMakeLists.txt	1	# linebreak.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/linebreak.rs)
+dll/win32/usp10/CMakeLists.txt	1	# mirror.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/mirror.rs)
+dll/win32/usp10/CMakeLists.txt	1	# opentype.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/opentype.rs)
+dll/win32/usp10/CMakeLists.txt	1	# shape.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/shape.rs)
+dll/win32/usp10/CMakeLists.txt	1	# shaping.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/shaping.rs)
+dll/win32/usp10/CMakeLists.txt	1	# usp10.c # replaced by Rust (sdk/lib/rust/usp10-rust/src/usp10/usp10.rs)
 dll/win32/version/CMakeLists.txt	1	# #[no_mangle] symbols are the sole providers of version.c's functions now that the
 dll/win32/version/CMakeLists.txt	1	# since every version.c symbol was removed).
 dll/win32/version/CMakeLists.txt	1	# version-rust cohab: the entire version.c body (GetFileVersionInfo*/VerQueryValue*/

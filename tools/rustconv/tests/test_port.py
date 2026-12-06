@@ -2217,6 +2217,10 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
     (tmp_path / "drivers/h").mkdir(parents=True)
+    # a.cpp IS translated (a flip runs only after stage_flip proved its .rs exists); without
+    # the file a C port's .cpp reads as the C++ lane's and stays compiled (_cxx_lane_tus).
+    (tmp_path / "r").mkdir()
+    (tmp_path / "r/a.rs").write_text("")
     state = {
         "stem": "h",
         "crate": "h-rust",
@@ -2569,6 +2573,86 @@ def test_flip_refuses_a_target_already_converted_to_a_cargo_cell(tmp_path, monke
     )
     with pytest.raises(port.PortError, match="already a cargo cell"):
         port.stage_flip("d3dwine")
+
+
+def test_flip_takes_a_cell_whose_shims_still_compile_translated_tus():
+    # usp10 was converted body-less BEFORE it was translated: its cell's shims list every
+    # TU live, which is `_flip_cell_cmake`'s job -- the converted-cell refusal must not fire.
+    state = {"stem": "usp10", "target": "usp10", "tus": ["dll/win32/usp10/bidi.c"]}
+    live = (
+        "add_library(usp10_shims OBJECT bidi.c usp10.c)\n"
+        "add_cargo_module(usp10 usp10-cargo usp10.dll\n    KIND win32dll)\n"
+    )
+    assert port._cell_compiles_translated_tus(live, state)
+    flipped = (
+        "add_library(usp10_shims OBJECT\n"
+        "    # bidi.c  # replaced by Rust (x.rs)\n"
+        "    rust_cohab_stub.c\n    )\n"
+        "add_cargo_module(usp10 usp10-cargo usp10.dll\n    KIND win32dll)\n"
+    )
+    assert not port._cell_compiles_translated_tus(flipped, state)
+    # wined3d's shape: only the stub left -- still refused.
+    stub_only = (
+        "add_library(d3dwine_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)\n"
+        "add_cargo_module(d3dwine d3dwine-cargo d3dwine.dll)\n"
+    )
+    assert not port._cell_compiles_translated_tus(
+        stub_only, {"stem": "d3dwine", "target": "d3dwine", "tus": ["m/device.c"]}
+    )
+
+
+def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(tmp_path):
+    # usp10's shape.c: `typedef struct tagVowelComponents {..} VowelComponents;` -- c2rust's
+    # tables are `tagVowelComponents` literals while the model declared `VowelComponents`.
+    c = (
+        "typedef struct tagVowelComponents\n{\n    WCHAR base;\n    WCHAR parts[3];\n}"
+        "VowelComponents;\n"
+        "typedef struct ScriptShapeDataTag { int a; struct { int b; } in; } ScriptShapeData, "
+        "*PSSD;\n"
+    )
+    assert port.c_typedef_aliases(c) == {
+        "VowelComponents": "tagVowelComponents",
+        "ScriptShapeData": "ScriptShapeDataTag",
+    }
+    mods = tmp_path / "src"
+    mods.mkdir()
+    (mods / "shape.rs").write_text(
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
+        "pub type Keep = u32;\n"
+    )
+    got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
+    assert got == {"VowelComponents": ["shape.rs"]}
+    text = (mods / "shape.rs").read_text()
+    assert "pub type VowelComponents = tagVowelComponents;" in text
+    assert "pub struct VowelComponents" not in text and "pub type Keep = u32;" in text
+
+
+def test_flip_leaves_an_untranslated_cpp_tu_of_a_c_port_compiled(tmp_path, monkeypatch):
+    # comdlg32: nine .c TUs are Rust, autocomp.cpp is the C++ lane's and stays in the shims.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    mod = tmp_path / "dll" / "comdlg32"
+    mod.mkdir(parents=True)
+    state = {
+        "stem": "comdlg32",
+        "target": "comdlg32",
+        "crate": "comdlg32-rust",
+        "module_dir": "dll/comdlg32",
+        "tus": ["dll/comdlg32/autocomp.cpp", "dll/comdlg32/cdlg32.c"],
+    }
+    monkeypatch.setattr(
+        port, "_flip_output", lambda st, tu: tmp_path / "rs" / (Path(tu).stem + ".rs")
+    )
+    (tmp_path / "rs").mkdir()
+    (tmp_path / "rs" / "cdlg32.rs").write_text("")
+    assert port._cxx_lane_tus(state) == ["dll/comdlg32/autocomp.cpp"]
+    out = port._comment_out_tus(
+        "add_library(comdlg32_shims OBJECT autocomp.cpp cdlg32.c)\n", state, "comdlg32_shims"
+    )
+    assert "    autocomp.cpp" in out and "# cdlg32.c  # replaced by Rust" in out
+    # A C TU with no Rust is never kept, and a cppapp port owns its .cpp TUs.
+    assert port._cxx_lane_tus({**state, "cppapp": True}) == []
+    (tmp_path / "rs" / "cdlg32.rs").unlink()
+    assert port._cxx_lane_tus(state) == ["dll/comdlg32/autocomp.cpp"]
 
 
 def test_dprint1_goes_back_to_the_c_macro(tmp_path, monkeypatch):

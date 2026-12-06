@@ -1,4 +1,25 @@
 //! A C pshpack region whose translated public Rust struct has lost packing.
+//!
+//! Not advisory: a NEW finding fails `check` like any other rule. windowscodecs' GIF headers
+//! (13 -> 14 and 9 -> 10 bytes) made every Rust-encoded GIF undecodable, and the ICO/TGA
+//! headers and gdiplus' TrueType tables carried the same drift; all were NEW, so `check` would
+//! have refused them (2026-12-05). The fix is `repr(C, packed)` / `packed(N)` plus a const
+//! `size_of` assert pinned to the C's own sizeof, measured under the C's pack.
+//!
+//! Why each tools/lint-baseline/scan_pack_drift.txt entry is there (the baseline file has no
+//! comment syntax and `--update-baseline` rewrites it, so the reasons live here). Each was
+//! checked to be layout-neutral WHERE IT IS USED; an entry whose struct starts being copied
+//! by size, embedded, or arrayed must be fixed, not kept:
+//! - freeldr machpc.c `PNP_DOCK_INFO` (ULONG, ULONG, USHORT): 10 bytes packed, 12 natural,
+//!   but only ever read field by field (offsets 0/4/8 identical) from DiskReadBuffer; its
+//!   size is never taken.
+//! - freeldr uefildr.h `ACPI_BIOS_DATA` (PHYSICAL_ADDRESS, ULONGLONG, BIOS_MEMORY_MAP[]):
+//!   every member is 8-byte aligned at a multiple of 8, so packing changes no offset or size.
+//! - wined3d_private.h `color_fixup_desc` (pshpack2): sixteen bits of `unsigned short`
+//!   bitfields, 2 bytes with 2-byte alignment either way.
+//! - mmdrv mmddk.h `joyrange_tag`: three JOYPOS of DWORDs, no internal padding; only its
+//!   alignment differs (1 vs 4). It is embedded in JOYREGUSERVALUES / JOYREGHWVALUES, but
+//!   only after DWORD-only members, at offsets that are multiples of 4, so no offset moves.
 use crate::{Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};

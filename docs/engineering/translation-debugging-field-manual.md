@@ -1350,8 +1350,26 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   CoCreateInstance failed CLASS_E_CLASSNOTAVAILABLE: the Rust body is an archive, resolved
   lazily, and its cell's link order ended `..., "import:ole32", ..., "body"]`, so ole32's
   import library supplied the name first. The C body had been objects, which always link.
-  `port flip` now moves `"body"` to the front (`_body_first`); `scan_export_thunks` names an
-  IAT slot from the import table, which is what catches it on a stripped image.
+  It LINKED cleanly (lld's `was replaced` only fires on some collisions), so a cell "that
+  links" is no evidence either way. The cell generator owns the order (cells/graph.rs
+  `body_before_imports`: body ahead of the first `import:`) and `port flip` applies the same
+  rule; `scan_export_thunks` names an IAT slot from the import table, which is what catches
+  it on a stripped image.
+- **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
+  the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
+  `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
+  (`scan_self_recursive`: rshell.dll's `rust_begin_unwind` an infinite self-jump). Cause: the
+  GUID data crates were staticlibs, so their archives also defined `rust_eh_personality`, a
+  `#[panic_handler]` and core; the first such archive on the line resolved those for whatever
+  module still lacked them. Fix: a crate that provides only data is `crate-type = ["rlib"]`
+  (no panic handler or core needed, only its own objects), linked as the .rlib itself
+  (reactos-link reads the manifest; guid_data_library copies it to lib<name>.a). Pass it under
+  an `.a` name, never as `*.rlib`: link_guard's shell-less filter drops every `*.rlib` argument
+  as rustc's own input, and the archive silently vanished from rshell.dll's link (every IID
+  undefined; a bare clang+lld repro links fine, because it never goes through the guard). The other
+  half of the shape: rustc puts every static in ONE object unless each sits in its own module
+  and `codegen-units` exceeds their count, and a one-object archive drags the whole table in
+  on any reference (vibeos_codegen::guidlib::Layout::PerObject).
 - **A kernel DLL that imports only win32k cannot link `panic-common`'s `kernel` flavour.**
   GDI font and display drivers (bmfd, ftfd: `add_importlibs(ftfd win32k)`) have no ntoskrnl
   import library, so the panic path's `DbgPrint`, `KeBugCheckEx` and `RtlWalkFrameChain` are
@@ -1824,6 +1842,19 @@ suite found the second one when the C and Rust sizes disagreed, and the disagree
 flipped direction on the next boot. **When a C/Rust diff flips direction between runs, look
 for uninitialized memory in BOTH**: dump raw bytes, not the decoded value.
 
+### `memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies BACKWARDS
+**Symptom.** A setter that silently does nothing: the value written never arrives, and the
+CALLER's input is overwritten with the old value instead. riched20's WM_SETFONT and
+EM_SETCHARFORMAT never changed the face (Wine: "Sent: Marlett, Returned: System", 623
+Rust-only failures on amd64).
+**Cause.** `CopyMemory`/`memcpy` take the destination first, and
+`core::ptr::copy_nonoverlapping` takes the SOURCE first. riched20's `COPY_STYLE_ITEM_MEMCPY`
+(`CopyMemory(fmt.member, mod->member, ..)`) was translated with the C order kept. Both
+arguments were `&raw mut`, so nothing in the types objected.
+**Fix.** Swap to `(src, dst, n)`, and spell the source `&raw const` so the direction is
+visible. Names do not reliably flag this: the swapped pair was `fmt`/`mod_0`, not
+`dst`/`src`. A real guard has to compare each site with the C call it came from (owed).
+
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
 > **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
@@ -2140,6 +2171,23 @@ that way into its first guest run (0x109 on i386, 0xA on amd64, the first time i
 **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize it in place at its
 final address and pass `&mut E` from then on. `tools/scan_init_then_move.py` gates both shapes
 at zero.
+
+
+### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
+**Symptom.** An access violation at address 0 inside an inlined list walk whose C source
+plainly checks for NULL. riched20 on i386 faulted at `editor_ensure_visible+0x23` in every
+test process (WM_SETTEXT, before the first wrap). The loop in the disassembly
+(`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test at all.
+**Cause.** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In
+C, NULL is fine there: the result is a near-NULL pointer that the caller computes eagerly and
+dereferences only once rows exist. The Rust `addr_of_mut!((*item).member.row)` on NULL is UB.
+LLVM therefore takes `item` as non-null, and the inlined `ME_FindItemBack`'s
+`while (di != NULL)` exit becomes dead and is deleted.
+**Fix.** `if item.is_null() { return null_mut(); }` before forming the place. This is the
+same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field
+projection is never "just an address" in Rust. `scan_place_over_nullable` gates the
+`p = f(..); return place-of((*p).f)` shape. Allocators and constructors are skipped, because
+the C writes through those unchecked too.
 
 ## bindgen, struct layout & literal width
 
@@ -6214,6 +6262,18 @@ behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, 
 (`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
 path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
 lost function, and a header with C++ content that drops one hard-fails.
+
+A body the gate never SEES is lost the same way. The scanner reads only the TU's own text, so a
+module-local header that DEFINES external functions is invisible to both extraction and this
+gate. windowscodecs' wincodecs_common.h defines 16 (the decoder_*/encoder_* thunks,
+copy_pixels, read_png_chunk, reverse_bgr8) for its one includer, wincodecs_common.c. Translate
+produced the .c's 6 functions, the flip dropped the 16, and the DLL failed to link on every
+arch. `_gate_header_definitions` (beside `_gate_unextracted`, same `--allow-partial` contract)
+now hard-fails on them. Per-TU copies (`static`/`inline`), prototypes, macro bodies and SAL
+annotations don't count, and a definition under an `#if` is listed without failing. A tree
+census flags exactly this class: the CRT's tcs*.h family (strcat.c IS tcscat.h), text.h,
+conutils_noros.h, dxg_driver.h, schannel_mbedtls_lazyload.h and wincodecs_common.h. Translate
+the header too, or hand-write those functions.
 
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
@@ -14032,6 +14092,22 @@ BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the
 it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
 --serial` picks the image from the boot's `[FLDR]` line.
 
+### A callee that completes what its caller is cancelling
+**Symptom:** amd64-bios `-smp 2`, 1 boot in ~99: HANG_TIMEOUT after the desktop. A DPC (usbport
+`USBPORT_DmaEndpointActive`) spins forever walking a list whose Flinks never return to its head,
+and serial logs hundreds of "DPC routine > 1 sec".
+**Cause:** usbport's abort path calls the miniport's `AbortTransfer` and then moves the transfer
+from `TransferList` to `CancelList` itself. UHCI's abort processes the transfer's already-done
+TDs, and when that drives `PendingTds` to 0 it calls `UsbPortCompleteTransfer`, which moves the
+same transfer to `DoneTransferList` first. The caller's `RemoveEntryList` then unlinks it from
+the wrong list without that list's lock, it completes twice, and two lists end up cross-linked.
+On one CPU the done-in-hardware-before-abort window almost never opens. Upstream has the
+identical code.
+**Fix:** one owner per transition. The miniport contract says usbport completes aborted
+transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
+check: when a caller does X to an object right after a callback, read the callback for any path
+that does X itself, or moves the object somewhere X does not expect.
+
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
 different place each time (services START, `CreateProcessW`, csrss `LoadServerDll`), both CPUs
@@ -17623,7 +17699,7 @@ authoritative registry.
 
 | Bug | State |
 |---|---|
-| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `active-lanes/smp-bringup-quest.md`. |
+| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `archive/smp-bringup-quest.md`. |
 | **arm64 physical-page reuse** — a frame backing a still-mapped user page is freed and re-handed-out `[§9.98]` | **FIXED** (`MiPurgeStaleUserPtes`, 2026-08-01): recycled FreeLDR identity PTEs in user page tables. Absent in 639 rounds + a probe-verified sweep (2026-10-03). |
 | **arm64 user-mode SEH first-chance** — `RtlRaiseException` resumed a continue inside itself | **FIXED** 2026-11-08: SEH-annotated `global_asm!` stub; vehprobe raise graded on arm64. |
 | **`ExHardError`** pool illegal-instruction; **`MmSection`** in-kernel wedge `[§9.92]` | Distinct from the arm64 kernel-SEH cluster; both open. |

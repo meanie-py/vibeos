@@ -303,17 +303,14 @@ class TestArityIsFatal:
     """A mis-zipped vtbl dispatches calls to the WRONG method — silent, and far
     worse than a build break. Never pad, never truncate: raise."""
 
-    def test_too_few_initializers_are_cs_zero_fill(self, tmp_path: Path, capsys):
-        """A short positional table is C's own rule, not a mis-zip: the compiler fills the
-        leading slots in order and zeroes the rest (d3drm's frame2 table: 76 of 84). The
-        Rust does the same, and says so."""
+    def test_too_few_initializers_raises(self, tmp_path: Path):
         c = tmp_path / "short.c"
         c.write_text(C_ARITY_SHORT)
-        (table,) = find_vtbl_tables(c)
-        by_field = {s.field: s for s in table.slots}
-        assert [s.field for s in table.slots] == ["QueryInterface", "AddRef", "Release"]
-        assert not by_field["AddRef"].is_null and by_field["Release"].is_null
-        assert "emitted NULL: Release" in capsys.readouterr().err
+        with pytest.raises(VtblArityError) as e:
+            find_vtbl_tables(c)
+        msg = str(e.value)
+        assert "Foo_Vtbl" in msg and "IUnknownVtbl" in msg
+        assert "2 initializer(s)" in msg and "3 field(s)" in msg
 
     def test_too_many_initializers_raises(self, tmp_path: Path):
         c = tmp_path / "long.c"
@@ -465,3 +462,49 @@ def test_a_dll_private_vtbl_struct_in_the_tu_itself_resolves(tmp_path):
         ("AddRef", "v_addref"),
         ("Begin", "v_begin"),
     ]
+
+
+def test_a_typedef_named_vtbl_resolves_through_its_struct_tag(tmp_path):
+    """windowscodecs: `typedef struct _MetadataHandlerVtbl {..} MetadataHandlerVtbl;`."""
+    from rustconv import vtbl_gen
+
+    rust = (
+        "pub struct _MetadataHandlerVtbl {\n"
+        "    pub is_writer: ::core::ffi::c_int,\n"
+        "    pub clsid: *const CLSID,\n"
+        '    pub fnLoad: ::core::option::Option< unsafe extern "C" fn( s: *mut IStream, ) -> HRESULT, >,\n'
+        "}\n"
+        "pub type MetadataHandlerVtbl = _MetadataHandlerVtbl;\n"
+    )
+    got = vtbl_gen._rust_struct_fields(rust, "MetadataHandlerVtbl")
+    assert [(f.name, f.is_option) for f in got] == [
+        ("is_writer", False),
+        ("clsid", False),
+        ("fnLoad", True),
+    ]
+    c = (
+        "typedef struct _MetadataHandlerVtbl\n{\n    int is_writer;\n    const CLSID *clsid;\n"
+        "    HRESULT (*fnLoad)(IStream *stream);\n} MetadataHandlerVtbl;\n"
+    )
+    got = vtbl_gen._c_struct_fields_in(c, "MetadataHandlerVtbl")
+    assert [f.name for f in got] == ["is_writer", "clsid", "fnLoad"]
+
+
+def test_a_private_table_short_of_trailing_fn_pointers_zero_fills_them(tmp_path):
+    from rustconv import vtbl_gen
+
+    (tmp_path / "types_i386.rs").write_text(
+        "pub struct _H {\n    pub is_writer: ::core::ffi::c_int,\n"
+        '    pub fnLoad: ::core::option::Option< unsafe extern "C" fn() -> HRESULT, >,\n'
+        '    pub fnSave: ::core::option::Option< unsafe extern "C" fn() -> HRESULT, >,\n}\n'
+        "pub type HVtbl = _H;\n"
+    )
+    c = tmp_path / "m.c"
+    c.write_text("static const HVtbl R_Vtbl = {\n    0,\n    LoadR\n};\n")
+    (t,) = vtbl_gen.find_vtbl_tables(c, rust_sources=[tmp_path / "types_i386.rs"], c_headers=[])
+    assert [(x.field, x.value, x.is_null) for x in t.slots] == [
+        ("is_writer", "0", False),
+        ("fnLoad", "LoadR", False),
+        ("fnSave", "NULL", True),
+    ]
+    assert "fnSave: None," in t.render()

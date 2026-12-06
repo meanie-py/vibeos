@@ -182,6 +182,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "adsiid-rust"
+version = "0.1.0"
+
+[[package]]
 name = "advapi32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -1371,6 +1375,19 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "comdlg32-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -2571,7 +2588,7 @@ dependencies = [
 name = "dinput8-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -2673,6 +2690,10 @@ dependencies = [
  "panic-common",
  "reactos-link",
 ]
+
+[[package]]
+name = "dmoguids-rust"
+version = "0.1.0"
 
 [[package]]
 name = "dmscript-cargo"
@@ -2932,6 +2953,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx10guid-rust"
+version = "0.1.0"
+
+[[package]]
 name = "dxapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -3008,6 +3033,10 @@ dependencies = [
  "panic-lean",
  "reactos-link",
 ]
+
+[[package]]
+name = "dxguid-rust"
+version = "0.1.0"
 
 [[package]]
 name = "dxtn-cargo"
@@ -4353,6 +4382,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ioevent-rust"
+version = "0.1.0"
+
+[[package]]
 name = "iologmsg-cargo"
 version = "0.1.0"
 dependencies = [
@@ -4451,6 +4484,7 @@ dependencies = [
 name = "jscript-rust"
 version = "0.1.0"
 dependencies = [
+ "com-sys",
  "panic-common",
 ]
 
@@ -5404,6 +5438,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mfuuid-rust"
+version = "0.1.0"
+
+[[package]]
 name = "mgmtapi-cargo"
 version = "0.1.0"
 dependencies = [
@@ -5504,6 +5542,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "mmc_uuids-rust"
+version = "0.1.0"
 
 [[package]]
 name = "mmcshext-cargo"
@@ -6004,6 +6046,14 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "mshtml-rust"
+version = "0.1.0"
+dependencies = [
+ "com-sys",
+ "panic-common",
 ]
 
 [[package]]
@@ -8141,6 +8191,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "riched20-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
+]
+
+[[package]]
 name = "riched32-cargo"
 version = "0.1.0"
 dependencies = [
@@ -9723,6 +9787,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "strmiids-rust"
+version = "0.1.0"
+
+[[package]]
 name = "strsafe-difftest"
 version = "0.1.0"
 dependencies = [
@@ -10847,6 +10915,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "usp10-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "usrmgr-cargo"
 version = "0.1.0"
 dependencies = [
@@ -10890,6 +10970,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "uuid-rust"
+version = "0.1.0"
 
 [[package]]
 name = "uxtheme-cargo"
@@ -11167,6 +11251,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "wdmguid-rust"
+version = "0.1.0"
 
 [[package]]
 name = "welcome-cargo"
@@ -12142,6 +12230,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "wuguid-rust"
+version = "0.1.0"
 
 [[package]]
 name = "wusa-cargo"

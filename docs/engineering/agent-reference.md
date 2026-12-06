@@ -648,7 +648,7 @@ sdk/lib/rust/
 │                           #   boots to desktop, both CPUs schedule, TLB shootdown + generic-call
 │                           #   IPI live; all opt-in via `build --smp-kernel` + `smoke --smp N`,
 │                           #   defaults stay UP). Quest log + remaining M4/M5 work:
-│                           #   docs/engineering/active-lanes/smp-bringup-quest.md
+│                           #   docs/engineering/archive/smp-bringup-quest.md
 ├── kernel-rust/            # staticlib umbrella that pulls in all sibling rlibs via extern crate
 ├── ntkrnl-sys/             # Two-layer FFI crate: hand-written + bindgen (see below)
 ├── hal-rust/               # HAL Rust translation — x86 flavors (i386 + amd64, minihal feature
