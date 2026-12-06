@@ -267,7 +267,9 @@ pub type TRACEHANDLE = u64;
 pub type PTRACEHANDLE = *mut u64;
 pub type PEVENT_TRACE_LOGFILEW = *mut core::ffi::c_void;
 pub type PEVENT_TRACE_LOGFILEA = *mut core::ffi::c_void;
-pub const INVALID_PROCESSTRACE_HANDLE: TRACEHANDLE = !0u64;
+// evntrace.h:714 `((TRACEHANDLE)(ULONG_PTR)INVALID_HANDLE_VALUE)`: the ULONG_PTR step
+// zero-extends, so on i386 it is 0xFFFFFFFF, not all-ones (scan_const_vs_clang).
+pub const INVALID_PROCESSTRACE_HANDLE: TRACEHANDLE = usize::MAX as TRACEHANDLE;
 
 // ---- enum-variant bare-name aliases (bindgen prefixes them) ----
 pub const TRUSTEE_IS_SID: TRUSTEE_FORM = advapi32_sys::_TRUSTEE_FORM_TRUSTEE_IS_SID;
