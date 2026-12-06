@@ -324,6 +324,11 @@ def allocator_role(name: str, qual_type: str) -> str | None:
     op = name.removeprefix("operator ").replace(" ", "")
     if op not in ("new", "new[]", "delete", "delete[]"):
         return None
+    # portcls's `void __cdecl operator delete(PVOID ptr)` is `void (PVOID) noexcept` to clang,
+    # with no desugared form: the kernel module's own delete went unseen and cpp_free called
+    # the link-failing sentinel. PVOID is void * on every target; cdecl is the default.
+    qual_type = re.sub(r"\bPVOID\b", "void *", qual_type)
+    qual_type = qual_type.replace(" __attribute__((cdecl))", "")
     for pat, role in _ALLOC_ROLE:
         m = pat.fullmatch(qual_type)
         if m and (op.startswith("new") == ("size_t" in qual_type)):
@@ -1107,7 +1112,11 @@ class _Extractor:
                 and not n.get("isImplicit")
                 and ".build-tools" not in (_file_of(n) or "/.build-tools/")
             ):
-                role = allocator_role(n["name"], n.get("type", {}).get("qualType", ""))
+                # The desugared type too, where clang records one.
+                ty = n.get("type", {})
+                role = allocator_role(n["name"], ty.get("qualType", "")) or allocator_role(
+                    n["name"], ty.get("desugaredQualType", "")
+                )
                 if role and n.get("mangledName"):
                     # i386 adds the C decoration underscore; rustc adds it itself.
                     self.model.allocators[role] = "_" + n["mangledName"].lstrip("_")

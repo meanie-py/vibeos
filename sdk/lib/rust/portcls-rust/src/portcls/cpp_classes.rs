@@ -22,19 +22,23 @@ pub fn cpp_pure_virtual_call(what: &str) -> ! { panic!("pure virtual call: {}", 
 extern "C" {
     #[link_name = "cppapp_kernel_module_defines_no_operator_new"]
     fn __km_no_operator_new(n: usize) -> *mut core::ffi::c_void;
-    #[link_name = "cppapp_kernel_module_defines_no_operator_delete"]
-    fn __km_no_operator_delete(p: *mut core::ffi::c_void);
     #[link_name = "cppapp_kernel_module_defines_no_operator_new_array"]
     fn __km_no_operator_new_array(n: usize) -> *mut core::ffi::c_void;
     #[link_name = "cppapp_kernel_module_defines_no_operator_delete_array"]
     fn __km_no_operator_delete_array(p: *mut core::ffi::c_void);
+    #[cfg_attr(target_pointer_width = "32", link_name = "_ZdlPv")]
+    #[cfg_attr(target_pointer_width = "64", link_name = "_ZdlPv")]
+    fn __cxx_op_delete(p: *mut core::ffi::c_void);
 }
 /// `operator new` for a class: storage, constructed by the caller.
 pub unsafe fn cpp_alloc<T>() -> *mut T { __km_no_operator_new(core::mem::size_of::<T>()) as *mut T }
-pub unsafe fn cpp_free(p: *mut core::ffi::c_void) { __km_no_operator_delete(p) }
+pub unsafe fn cpp_free(p: *mut core::ffi::c_void) { __cxx_op_delete(p) }
 /// `new T[n]` (trivial T: no cookie, no per-element construction).
 pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize = n.try_into().unwrap_or(0); __km_no_operator_new_array(n.max(1) * core::mem::size_of::<T>()) as *mut T }
 pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { __km_no_operator_delete_array(p as *mut _); } }
+#[cfg_attr(target_pointer_width = "32", export_name = "_ZdlPv")]
+#[cfg_attr(target_pointer_width = "64", export_name = "_ZdlPv")]
+pub unsafe extern "C" fn __cxx_export_delete(p: *mut core::ffi::c_void) { extern "C" { fn cxx_operator_delete__0(p: *mut core::ffi::c_void); } cxx_operator_delete__0(p) }
 
 pub const eSynthNode: i32 = 0;
 pub const eInputNode: i32 = 1;

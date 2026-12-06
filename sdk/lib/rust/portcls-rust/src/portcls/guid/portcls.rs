@@ -12,6 +12,9 @@ pub static mut CLSID_MiniportDriverFmSynth: GUID = GUID { Data1: 3033074400 as u
 pub static mut CLSID_MiniportDriverFmSynthWithVol: GUID = GUID { Data1: 3852714297 as u32, Data2: 61682 as u16, Data3: 4561 as u16, Data4: [129 as u8, 175 as u8, 0 as u8, 96 as u8, 8 as u8, 51 as u8, 22 as u8, 193 as u8] };
 
 #[no_mangle]
+pub static mut IID_IResourceList: GUID = GUID { Data1: 583445600 as u32, Data2: 34075 as u16, Data3: 4560 as u16, Data4: [154 as u8, 127 as u8, 0 as u8, 170 as u8, 0 as u8, 56 as u8, 172 as u8, 254 as u8] };
+
+#[no_mangle]
 pub static mut IID_IServiceSink: GUID = GUID { Data1: 583445604 as u32, Data2: 34075 as u16, Data3: 4560 as u16, Data4: [154 as u8, 127 as u8, 0 as u8, 170 as u8, 0 as u8, 56 as u8, 172 as u8, 254 as u8] };
 
 #[no_mangle]

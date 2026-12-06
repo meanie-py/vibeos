@@ -1388,8 +1388,14 @@ def _crate_references(crate_src: Path) -> set[str]:
 
     names: set[str] = set()
     for f in source_files(crate_src):
-        if f.parent == crate_src:
-            continue  # lib.rs, prelude.rs, types_*.rs
+        # The islands and the crate's glue, by NAME: excluding every top-level file also
+        # excluded portcls's resource_*.rs (an earlier hand port), and IID_IResourceList --
+        # which only they use -- got no storage: undefined at link on all three arches.
+        if f.parent == crate_src and (
+            f.name in ("lib.rs", "prelude.rs")
+            or re.search(r"(?:^|_)(?:types|bindgen)_(?:i386|amd64|arm64)\.rs$", f.name)
+        ):
+            continue
         names |= set(re.findall(r"\b[A-Za-z_]\w*\b", f.read_text(errors="replace")))
     return names
 

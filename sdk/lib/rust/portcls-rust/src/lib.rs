@@ -84,7 +84,6 @@ pub mod portcls {
     pub mod purecall_cpp_h;
     pub mod undoc_cpp_h;
     pub mod port_wavertstream_cpp_h;
-    pub mod guid; // C data: `port data`
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.

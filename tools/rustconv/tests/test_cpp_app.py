@@ -1141,8 +1141,9 @@ def test_a_module_operator_is_named_translatably_and_exported_under_its_symbol()
     rs = cpp_app._allocator_exports(m)
     assert 'export_name = "_ZnwjRK10CicNoThrow"' in rs
     assert 'export_name = "_ZnwyRK10CicNoThrow"' in rs  # size_t is `y` on 64-bit
-    assert "cxx_operator_new__0(n as _, core::mem::transmute(tag))" in rs
-    assert 'export_name = "_ZdlPv")]' in rs and "cxx_operator_delete(p as _)" in rs
+    assert "fn cxx_operator_new__0(n: usize, tag: *const core::ffi::c_void)" in rs
+    assert "cxx_operator_new__0(n, tag)" in rs
+    assert 'export_name = "_ZdlPv")]' in rs and "cxx_operator_delete(p) }" in rs
     assert ModuleModel.from_json(m.to_json()).allocator_fns == m.allocator_fns
     assert cpp_app._allocator_exports(ModuleModel()) == ""
 

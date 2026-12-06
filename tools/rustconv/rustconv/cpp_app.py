@@ -3428,6 +3428,10 @@ def _allocator_exports(model: ModuleModel) -> str:
         wide = re.sub(r"^(_Z(?:nw|na))j", r"\1y", i386)
         op, _, tag = role.partition(":")
         slug = re.sub(r"\W", "_", role)
+        # The operator by its SYMBOL, through a body-local extern: the translation defines it
+        # `#[no_mangle]` in whichever module its TU became (portcls's miniport_cpp_h), which
+        # cpp_classes neither imports nor can name (E0425 on all three arches). The C ABI is
+        # the contract: a `const T &` tag is a pointer, PVOID is `*mut c_void`.
         if op.startswith("new"):
             sig = (
                 f"n: usize, tag: *const core::ffi::c_void) -> {void}"
@@ -3435,12 +3439,15 @@ def _allocator_exports(model: ModuleModel) -> str:
                 else f"n: usize) -> {void}"
             )
             call = (
-                f"{fn}(n as _, core::mem::transmute(tag)) as {void}"
+                f'extern "C" {{ fn {fn}(n: usize, tag: *const core::ffi::c_void) -> {void}; }} '
+                f"{fn}(n, tag)"
                 if tag
-                else f"{fn}(n as _) as {void}"
+                else f'extern "C" {{ fn {fn}(n: usize) -> {void}; }} {fn}(n)'
             )
         else:
-            sig, call = f"p: {void})", f"{fn}(p as _)"
+            sig = f"p: {void})"
+            call = f'extern "C" {{ fn {fn}(p: {void}); }} {fn}(p)'
+
         out.append(
             f'#[cfg_attr(target_pointer_width = "32", export_name = "{i386}")]\n'
             f'#[cfg_attr(target_pointer_width = "64", export_name = "{wide}")]\n'
