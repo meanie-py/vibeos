@@ -77,6 +77,8 @@ def skips_for_tu(names: list[str], c_text: str) -> list[str]:
     so the skip never arrived and the run refused that TU; it also matched call sites."""
     defined_here = c_functions(c_text)
     return [n for n in names if n in defined_here]
+
+
 GEN = REPO / "tools" / "rustconv" / "gen_driver_types.sh"
 STATE_ROOT = Path(
     os.environ.get("RUSTCONV_PORT_STATE", Path.home() / "vibeos-rust-staging" / "port")
@@ -3089,11 +3091,7 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         head + f'        .rust_staticlib("{crate}")\n' + user_target,
         1,
     )
-    out = re.sub(
-        r'(=> &\[)((?:"[^"]*", )*?)"body", ',
-        lambda m: m.group(1) + '"body", ' + m.group(2),
-        out,
-    )
+    out = _body_first(out)
     # A cell generated body-less has no `"body"` in its link order at all, and reactos-link
     # links the Rust archive only where that item stands: without it hdaudbus's flip linked
     # the stub and nothing else. Front of the list, where the generator puts a Rust body.
@@ -3109,6 +3107,27 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         )
         out = out[: block.start()] + fixed + out[block.end() :]
     return out
+
+
+def _body_first(build_rs: str) -> str:
+    """Move `"body"` to the FRONT of every per-arch link order, wherever it stood.
+
+    A flipped body is a Rust staticlib -- an archive, resolved lazily in link order -- where
+    the C it replaces was objects, which always link. Left after an import library that
+    exports the same name, the import wins: dmusic's order ended `..., "import:ntdll",
+    "body"]`, so its `DllGetClassObject` export bound to ole32's (`import:ole32` came first),
+    the Rust body never linked in, and CoCreateInstance(CLSID_DirectMusic) failed. The old
+    move matched only `"body", ` -- a body with an item after it -- never one at the end.
+    """
+
+    def front(m: re.Match[str]) -> str:
+        items = re.findall(r'"[^"]*"', m.group(2))
+        if '"body"' not in items:
+            return m.group(0)
+        items.remove('"body"')
+        return m.group(1) + ", ".join(['"body"', *items]) + m.group(3)
+
+    return re.sub(r"(=> &\[)([^\]\n]*)(\])", front, build_rs)
 
 
 def _crate_uses_float(crate: str) -> bool:
@@ -3264,7 +3283,13 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
-        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
+        # The cell's `<target>_shims` recipes still list the C the flip commented out; they
+        # derive from build-<arch>'s compile database, so only a reconfigured tree can
+        # re-derive them (clib_recipes_fresh fails until then).
+        print(
+            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
+            "--clib-recipes, then ./vibeos-cli gate"
+        )
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
@@ -6487,8 +6512,7 @@ def _cast_topped_sdk_macros(state: dict, names: set[str]) -> set[str]:
     return {
         n
         for n, e in exp.items()
-        if re.match(r"\(\s*\(\s*[A-Za-z_]\w*\s*\*?\s*\)", e.strip())
-        and lowers_as_cast(e, island)
+        if re.match(r"\(\s*\(\s*[A-Za-z_]\w*\s*\*?\s*\)", e.strip()) and lowers_as_cast(e, island)
     }
 
 

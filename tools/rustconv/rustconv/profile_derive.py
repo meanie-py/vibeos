@@ -2001,7 +2001,8 @@ def drop_unguarded_reincludes(wrapper: list[str], dirs: list[Path]) -> list[str]
             return False
         seen.add(start)
         for inc in _QUOTED_INCLUDE_RE.findall(_read(start)):
-            sub = resolve(inc) if not (start.parent / inc).is_file() else (start.parent / inc).resolve()
+            local = start.parent / inc
+            sub = local.resolve() if local.is_file() else resolve(inc)
             if sub is None:
                 continue
             if sub == target or reaches(sub, target, seen):

@@ -1345,6 +1345,13 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A flipped body linked AFTER an import library loses its own exports to it.** dmusic's
+  `DllGetClassObject` export was `jmp [__imp_DllGetClassObject]` into ole32 and
+  CoCreateInstance failed CLASS_E_CLASSNOTAVAILABLE: the Rust body is an archive, resolved
+  lazily, and its cell's link order ended `..., "import:ole32", ..., "body"]`, so ole32's
+  import library supplied the name first. The C body had been objects, which always link.
+  `port flip` now moves `"body"` to the front (`_body_first`); `scan_export_thunks` names an
+  IAT slot from the import table, which is what catches it on a stripped image.
 - **A kernel DLL that imports only win32k cannot link `panic-common`'s `kernel` flavour.**
   GDI font and display drivers (bmfd, ftfd: `add_importlibs(ftfd win32k)`) have no ntoskrnl
   import library, so the panic path's `DbgPrint`, `KeBugCheckEx` and `RtlWalkFrameChain` are

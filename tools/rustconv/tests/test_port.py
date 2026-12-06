@@ -2482,10 +2482,12 @@ def test_a_module_own_cast_macro_is_not_left_to_the_sdk_lowering(monkeypatch):
     monkeypatch.setattr(
         sdk_macros,
         "object_expansions",
-        lambda repo, tu, names: {n: "((DWORD)(BYTE)('R') | 0)" for n in names},
+        lambda repo, tu, names: {n: "((HKEY)(LONG_PTR)(LONG)0x80000000)" for n in names},
     )
+    # The cast is judged by the same parse the macros stage makes, against the crate's island.
+    monkeypatch.setattr(sdk_macros, "island_types", lambda src: {"HKEY", "LONG_PTR", "LONG"})
     monkeypatch.setattr(port, "_module_own_defines", lambda state: {"D3DFMT_RESZ"})
-    state = {"tus": ["m/a.c"], "module_dir": "m"}
+    state = {"tus": ["m/a.c"], "module_dir": "m", "crate": "m-rust"}
     assert port._cast_topped_sdk_macros(state, {"D3DFMT_RESZ", "HKEY_CURRENT_USER"}) == {
         "HKEY_CURRENT_USER"
     }
