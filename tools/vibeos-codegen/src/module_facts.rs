@@ -218,6 +218,7 @@ fn fact(r: Result<String, String>) -> Value {
 pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
     let path = Path::new(tu);
     let mut dir = path.parent();
+    let mut history_failed: Option<String> = None;
     while let Some(d) = dir {
         let cml = root.join(d).join("CMakeLists.txt");
         if let Ok(text) = std::fs::read_to_string(&cml) {
@@ -280,7 +281,12 @@ pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
             // Walked newest first, to the last revision in which some target still compiled it
             // (a cohab flip can precede the cargo conversion by many commits: legide).
             if owners.is_empty() && !cells.is_empty() {
-                for pre in history(root, &d.join("CMakeLists.txt").to_string_lossy(), 60) {
+                let revisions = history(root, &d.join("CMakeLists.txt").to_string_lossy(), 60)
+                    .unwrap_or_else(|why| {
+                        history_failed.get_or_insert(why);
+                        Vec::new()
+                    });
+                for pre in revisions {
                     let pre_stmts = statements(&pre);
                     for (_, _, c, raw) in &pre_stmts {
                         if !DEFINERS.contains(&c.as_str()) {
@@ -316,7 +322,15 @@ pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
         }
         dir = d.parent().filter(|p| !p.as_os_str().is_empty());
     }
-    Err(format!("no CMakeLists names {tu}"))
+    Err(match history_failed {
+        Some(why) => {
+            format!("no CMakeLists names {tu}, and the git-history fallback could not run: {why}")
+        }
+        None => match shallow_note(root) {
+            Some(note) => format!("no CMakeLists names {tu} in the history here; {note}"),
+            None => format!("no CMakeLists names {tu}"),
+        },
+    })
 }
 
 /// Does this compile command define UNICODE? (`-DUNICODE`, or `-D UNICODE` split.)
@@ -341,59 +355,92 @@ fn argv_unicode(e: &Value) -> bool {
 }
 
 /// `set_module_type(<target> ...)`'s UNICODE in the CMakeLists as it was just before the
-/// commit that first made `<dir>` a cargo cell; None when there is no such commit or line.
+/// commit that first made `<dir>` a cargo cell; Ok(None) when there is no such commit or line,
+/// Err when git itself could not answer (so the caller can say so instead of "no history").
 fn preflip_module_type(
     root: &Path,
     dir: &str,
     target: &str,
     module_type: &dyn Fn(&[(usize, usize, String, String)], &str) -> Option<bool>,
-) -> Option<(String, bool)> {
-    let (commit, pre) = preflip_cmakelists(root, dir)?;
-    let u = module_type(&statements(&pre), target)?;
-    Some((commit, u))
+) -> Result<Option<(String, bool)>, String> {
+    let Some((commit, pre)) = preflip_cmakelists(root, dir)? else {
+        return Ok(None);
+    };
+    Ok(module_type(&statements(&pre), target).map(|u| (commit, u)))
 }
 
-/// The texts `file` had in its last `limit` revisions that changed it, newest first.
-fn history(root: &Path, file: &str, limit: usize) -> Vec<String> {
-    let git = |a: &[&str]| -> Option<String> {
-        let o = std::process::Command::new("git")
-            .current_dir(root)
-            .args(a)
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()?;
-        o.status
-            .success()
-            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
+/// `git <args>` in `root`. Err carries git's own stderr (an index.lock, a bad object) or the
+/// spawn failure (no git binary), so a refusal built on it names the real cause.
+fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+    let o = std::process::Command::new("git")
+        .current_dir(root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("git could not run: {e}"))?;
+    if o.status.success() {
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        Err(format!(
+            "`git {}` failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&o.stderr).trim()
+        ))
+    }
+}
+
+/// `git log <args>`. A shallow clone is not refused here: this repo's single graft is the
+/// fork point, so every project revision is present. Whether shallowness matters is decided
+/// where a lookup comes back EMPTY (`shallow_note`), the only case it can explain.
+fn git_log(root: &Path, args: &[&str]) -> Result<String, String> {
+    let mut full = vec!["log"];
+    full.extend_from_slice(args);
+    git(root, &full)
+}
+
+/// When the clone is shallow, the reason an empty history lookup may be wrong: revisions
+/// older than the graft are not here. None for a full clone.
+fn shallow_note(root: &Path) -> Option<String> {
+    let shallow = git(root, &["rev-parse", "--is-shallow-repository"]).ok()?;
+    (shallow.trim() == "true").then(|| {
+        let graft = git(root, &["rev-parse", "--git-path", "shallow"])
+            .ok()
+            .and_then(|p| std::fs::read_to_string(root.join(p.trim())).ok())
+            .and_then(|t| {
+                t.split_whitespace()
+                    .next()
+                    .map(|c| c[..11.min(c.len())].to_owned())
+            })
+            .unwrap_or_else(|| "?".into());
+        format!("the clone is shallow (grafted at {graft}): an older revision is not here")
+    })
+}
+
+/// The texts `file` had in its last `limit` revisions that changed it, newest first. A
+/// revision whose parent lacks the file (the one that created it, or a root commit) is
+/// skipped: that is history, not a failure.
+fn history(root: &Path, file: &str, limit: usize) -> Result<Vec<String>, String> {
     let n = format!("-{limit}");
-    let Some(log) = git(&["log", &n, "--format=%H", "--", file]) else {
-        return Vec::new();
-    };
-    log.split_whitespace()
-        .filter_map(|c| git(&["show", &format!("{c}~1:{file}")]))
-        .collect()
+    let log = git_log(root, &[&n, "--format=%H", "--", file])?;
+    Ok(log
+        .split_whitespace()
+        .filter_map(|c| git(root, &["show", &format!("{c}~1:{file}")]).ok())
+        .collect())
 }
 
 /// `<dir>/CMakeLists.txt` as it was just before the commit that first added
-/// `add_cargo_module` to it, with that commit's short id; None without such history.
-fn preflip_cmakelists(root: &Path, dir: &str) -> Option<(String, String)> {
-    let git = |a: &[&str]| -> Option<String> {
-        let o = std::process::Command::new("git")
-            .current_dir(root)
-            .args(a)
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()?;
-        o.status
-            .success()
-            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
+/// `add_cargo_module` to it, with that commit's short id; Ok(None) without such history.
+fn preflip_cmakelists(root: &Path, dir: &str) -> Result<Option<(String, String)>, String> {
     let cml = format!("{dir}/CMakeLists.txt");
-    let log = git(&["log", "--format=%H", "-S", "add_cargo_module", "--", &cml])?;
-    let first = log.split_whitespace().last()?;
-    let pre = git(&["show", &format!("{first}~1:{cml}")])?;
-    Some((first[..11.min(first.len())].to_owned(), pre))
+    let log = git_log(root, &["--format=%H", "-S", "add_cargo_module", "--", &cml])?;
+    let Some(first) = log.split_whitespace().last() else {
+        return match shallow_note(root) {
+            Some(note) => Err(note),
+            None => Ok(None),
+        };
+    };
+    Ok(git(root, &["show", &format!("{first}~1:{cml}")])
+        .ok()
+        .map(|pre| (first[..11.min(first.len())].to_owned(), pre)))
 }
 
 /// Whether `target` compiles with UNICODE, from every source that can say, which must agree.
@@ -477,8 +524,12 @@ fn unicode(
     if let Some(u) = module_type(stmts, target) {
         votes.push(("set_module_type".into(), u));
     }
-    if let Some((commit, u)) = preflip_module_type(root, dir, target, &module_type) {
-        votes.push((format!("pre-flip CMakeLists @ {commit}"), u));
+    match preflip_module_type(root, dir, target, &module_type) {
+        Ok(Some((commit, u))) => votes.push((format!("pre-flip CMakeLists @ {commit}"), u)),
+        Ok(None) => {}
+        Err(why) => {
+            notes.insert("history_unavailable".into(), json!(why));
+        }
     }
     let shims = format!("{target}_shims");
     let defines_unicode = stmts.iter().any(|(_, _, c, raw)| {
@@ -1037,6 +1088,25 @@ mod tests {
         );
         // A file no revision ever compiled stays unowned.
         assert!(owner_of(&r, "dll/win32/m/b.c").is_err());
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_git_failure_is_named_in_the_refusal_not_reported_as_no_owner() {
+        // The fixture is not a repository, so the history fallback cannot run: the refusal
+        // must say so, with git's own words, instead of a bare "no CMakeLists names".
+        let r = tree(
+            "nogit",
+            "# list(APPEND SOURCE a.c)\nadd_cargo_module(m m-cargo m.dll)\n",
+            &[],
+        );
+        let err = owner_of(&r, "dll/win32/m/a.c").unwrap_err();
+        assert!(err.contains("git-history fallback could not run"), "{err}");
+        assert!(err.contains("not a git repository"), "{err}");
+        let f = facts(&r, "m", None, None, &[]);
+        assert!(f["unicode"]["history_unavailable"]
+            .as_str()
+            .is_some_and(|w| w.contains("not a git repository")));
         let _ = fs::remove_dir_all(&r);
     }
 }

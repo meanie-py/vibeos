@@ -178,14 +178,37 @@ Two constraints set the order:
    **Second caller: the synthesized compile command (2026-12-06).** For a fully cargo-linked
    Win32 module, `macro_authority._derived_cargo_user_entry` builds the argv the c2rust anchor
    and the macro seal use from `profile_derive`'s CMake parse, which cannot see UNICODE once
-   `set_module_type` is gone: 90 UNICODE cells were synthesized ANSI. No paid run reached it
-   (no translation commit on any of the 90 crates since the path landed on 2026-11-28). It now
+   `set_module_type` is gone: 90 UNICODE cells were synthesized ANSI. No paid run reached it:
+   the 13 non-merge commits since the path landed (11374ae095b, 2026-11-28) that touch the 90 crates are
+   hand fixes of 2-34 lines plus one mechanical islands normalization (81c0eca2526, msconfig,
+   858 lines); none is a translation. Re-run it with the command below. The 90 are the port
+   modules whose first TU reaches `_derived_cargo_user_entry` on amd64 (no own or sibling
+   compile command) and whose native `unicode` is true. It now
    takes UNICODE from `rustconv/facts.py` (the one Python door to `module-facts`) and refuses
    when that is unsettled. Replay: 126 synthesized argvs, all matching the native answer.
    `--tu` gained a history fallback for this: a cell that names its TUs only in prose
    comments is owned by the target that last compiled the file (git, newest first, 60
    revisions), if that target is a cell of the same CMakeLists now. Still open, step 4: 41
    modules whose derived argv fails in `profile_derive` (unresolvable unconditional includes).
+
+   ```sh
+   C="access-rust appwiz-rust audiosrv-rust avicap32-rust beepmidi-rust bootok-rust calc-rust
+   cards-rust charmap-rust clb-rust clipbrd-rust conime-rust control-rust dcomlaunch-rust
+   deskadp-rust deskmon-rust dllhost-rust doskey-rust eventvwr-rust extrac32-rust fmifs-rust
+   fontview-rust gdi32_vista-rust hdwwiz-rust hotplug-rust iexplore-rust ifmon-rust
+   imm32-rust indicdll-rust inetcpl-rust input-rust joy-rust kbswitch-rust lodctr-rust logon-
+   rust logonui-rust main-rust mmc-rust mmdrv-rust mmsys-rust mofcomp-rust mplay32-rust
+   msconfig-rust msports-rust mstsc-rust ncpa-rust netlogon-rust netplwiz-rust newdev-rust
+   notepad-rust odbccp32i-rust openglcfg-rust osk-rust powercfg-rust progman-rust reactos-
+   rust reg-rust regedit-rust regedt32-rust regsvr32-rust rpcss-rust rundll32-rust runonce-
+   rust schedsvc-rust seclogon-rust serialui-rust servman-rust shsvcs-rust sndblst-rust
+   sndvol32-rust srvsvc-rust storprop-rust taskmgr-rust telephon-rust text3d-rust umandlg-
+   rust user32_vista-rust usrmgr-rust utilman-rust w32time-rust welcome-rust wined3dcfg-rust
+   winmine-rust winver-rust wlnotify-rust wmic-rust wmisvc-rust write-rust wuauserv-rust
+   wusa-rust"
+   git log --no-merges --since=2026-11-28 --stat origin/master -- \
+       $(for c in $C; do echo sdk/lib/rust/$c/src; done)
+   ```
 4. **Source list and target (a)(b).** `profile_derive.parse_cmakelists` and `derive_source`
    become queries. `TARGETS` keeps only what CMake cannot say (kernel conventions), and
    `detect_target`'s path-substring chain goes.
