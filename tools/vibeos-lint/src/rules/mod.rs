@@ -36,6 +36,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod bitwise_not_bool;
+pub mod com_vtbl_c_abi;
 pub mod flag_word_raw_hex;
 pub mod abandoned_translation;
 pub mod bugcheck_codes;
@@ -441,6 +442,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // always-true arm that disabled win32k's CJK line-break rule. Nothing but reading
         // the C finds these, which is exactly why it is a gate. Baseline is EMPTY.
         Box::new(bitwise_not_bool::BitwiseNotBool),
+        // A c2rust COM vtable (`I..Vtbl` with a `*mut I..` slot) left `extern "C"`: compiles
+        // on every arch, corrupts the stack on i386 only. c2rust drops __stdcall; urlmon's
+        // IMarshalVtbl had nine such slots (2026-12-06). Islands are scan_island_abi_normalized's.
+        Box::new(com_vtbl_c_abi::ComVtblCAbi),
         // A C++ qualified base call (`ToolBase::OnEndDraw(b)`, non-virtual) translated as the
         // base's VIRTUAL dispatcher from inside the override itself: infinite recursion. 36 sites
         // shipped in cicero/mspaint/msutb/msctfime (2026-10-16), every mspaint stroke among them,
