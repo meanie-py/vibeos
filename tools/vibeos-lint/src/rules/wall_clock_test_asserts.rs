@@ -81,6 +81,29 @@ fn skip_literal(b: &[u8], i: usize) -> Option<usize> {
     }
 }
 
+/// Byte ranges of string/char literals and `//` comments: an `assert!` written inside one
+/// (this rule's own fixtures, a doc example) is text, not a call.
+fn inert_spans(text: &str) -> Vec<(usize, usize)> {
+    let b = text.as_bytes();
+    let (mut spans, mut i) = (Vec::new(), 0);
+    while i < b.len() {
+        if let Some(next) = skip_literal(b, i) {
+            spans.push((i, next));
+            i = next;
+        } else if b[i] == b'/' && b.get(i + 1) == Some(&b'/') {
+            let end = b[i..]
+                .iter()
+                .position(|&c| c == b'\n')
+                .map_or(b.len(), |p| i + p);
+            spans.push((i, end));
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    spans
+}
+
 /// The first argument of the macro call whose `(` is at `open`.
 fn first_arg(text: &str, open: usize) -> &str {
     let b = text.as_bytes();
@@ -129,13 +152,22 @@ pub fn scan(path: &str, text: &str) -> Vec<String> {
             None => return vec![],
         }
     };
+    let inert = inert_spans(text);
     let mut out = Vec::new();
     for m in call.find_iter(text) {
-        if m.start() < test_from {
+        if m.start() < test_from || inert.iter().any(|&(s, e)| s <= m.start() && m.start() < e) {
             continue;
         }
         let cond = first_arg(text, m.end() - 1);
-        if upper_bound().is_match(cond) {
+        // Judge the code, not a message or expected string inside the condition.
+        let (mut code, mut at) = (String::new(), 0);
+        for (s, e) in inert_spans(cond) {
+            code.push_str(&cond[at..s]);
+            code.push(' ');
+            at = e;
+        }
+        code.push_str(&cond[at..]);
+        if upper_bound().is_match(&code) {
             let line = text[..m.start()].matches('\n').count() + 1;
             let shown = cond.split_whitespace().collect::<Vec<_>>().join(" ");
             out.push(format!(
@@ -218,6 +250,16 @@ mod tests {
         assert_eq!(f.len(), 4, "{f:#?}");
         assert!(f[0].starts_with("tools/x/src/a.rs:4:"));
         assert!(f[1].contains("`Instant::now() < end`"), "{}", f[1]);
+    }
+
+    #[test]
+    fn an_assert_inside_a_literal_or_comment_is_not_a_call() {
+        let src = "#[cfg(test)]\nmod t {\n\
+                   const FIXTURE: &str = \"fn a() { assert!(t.elapsed() < D); }\";\n\
+                   // assert!(t.elapsed() < D) was the old shape\n\
+                   const RAW: &str = r#\"assert!(Instant::now() < end)\"#;\n\
+                   fn f() { assert!(f.contains(\"`t.elapsed() < D`\"), \"x\"); }\n}\n";
+        assert_eq!(hits("tools/x/src/a.rs", src), 0);
     }
 
     #[test]
