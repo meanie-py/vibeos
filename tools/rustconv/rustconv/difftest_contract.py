@@ -2560,11 +2560,14 @@ def emit_wrappers(
     if data.get("c_host_flags"):
         # The tree's headers were written for mingw: old-style FARPROC declarations, and
         # LONG64 spelled `long` under __ROS_LONG64__ where the intrinsics say `long long`
-        # (same width). Waived for the genuine TU only — the typed wrappers below still
-        # compile under the strict prototype and pointer-type errors.
+        # (same width). Also K&R definitions: sdk/lib/crt/misc/getopt.c (NetBSD) defines
+        # gcd/permute_args/getopt_internal old-style. Waived for the genuine TU only — the
+        # typed wrappers below still compile under the strict prototype, old-style and
+        # pointer-type errors.
         c += [
             "#pragma GCC diagnostic push",
             '#pragma GCC diagnostic ignored "-Wstrict-prototypes"',
+            '#pragma GCC diagnostic ignored "-Wold-style-definition"',
             '#pragma GCC diagnostic ignored "-Wincompatible-pointer-types"',
             f"#include {json.dumps(data['c_source'])}",
             "#pragma GCC diagnostic pop",
@@ -3519,6 +3522,11 @@ def _build_environment(
             missing = _undefined([probe, *env_objects], output, "nm-undefined")
             if env_objects:
                 missing -= _defined(env_objects, output, "nm-env-defined")
+                # An environment may call BACK into the graded code: getopt.json's driver
+                # calls getopt and reads optind. Those names are the genuine TU's own
+                # definitions, not externals; the Rust side must export them itself (an
+                # unexported one fails the link, it does not become a trap).
+                missing -= _defined([probe], output, "nm-reference-defined")
             traps = sorted(
                 name
                 for name in missing

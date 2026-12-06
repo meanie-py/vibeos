@@ -1437,12 +1437,21 @@ members = [
     "msxml3-rust",
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
+    "quartz-rust",
     "usp10-rust",
     "comdlg32-rust",
     "riched20-rust",
+    "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
     "dmusic-rust",
+    "cryptext-rust",
+    "printui-rust",
+    "ntprint-rust",
+    "fdebug-rust",
+    "wine2ros-rust",
+    "tftpd-rust",
+    "getopt-rust",
 ]
 resolver = "2"
 

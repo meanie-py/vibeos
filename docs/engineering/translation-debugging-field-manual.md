@@ -13218,6 +13218,23 @@ and the module's `#define COLUMN_TYPE 1` lives in a .cpp the island never sees.
 **Fix:** automatic: a name the module's own sources `#define` is never copied from another
 crate; clang evaluates it from the module's TUs.
 
+### `time()` copied from another crate as `i64` reads garbage on i386
+**Symptom:** i386-only: a time, seed or install date with a garbage high half; on a fresh
+port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone. Or, on
+amd64/arm64 only, `_findfirst` returning garbage names and sizes.
+**Cause:** `_USE_32BIT_TIME_T` is defined on i386 ONLY (top-level CMakeLists.txt), and
+msvcrt.spec maps 13 names per arch (`-arch=win32 time(ptr) _time32`, `-arch=win64 .. _time64`:
+time, localtime, mktime, ctime, difftime, gmtime, _utime, ..). They are `__CRT_INLINE`s, so
+no island declares them; `port resolve` copied finger's `fn time(*mut i64) -> i64` into
+syssetup, winmine and tftpd, and services hand-wrote the same. The mirror image:
+crt-shared-rust aliased `_finddata_t` to `_finddata32_t` on every arch, read off dir.c's
+i386 compile line, so msvcrt's `_findfirst` wrote `name` at offset 20 where 64-bit callers
+read 36. Everything compiles on all three targets.
+**Fix:** automatic: `vibeos-cli check`'s `scan_crt_time_width` flags a fixed-width
+declaration of any spec-remapped name, and a `time_t`/`_finddata_t` alias picked for one
+arch without a `cfg(target_arch)`; `port resolve` refuses to copy one. Declare over the
+island's `time_t` (`fn time(t: *mut time_t) -> time_t`).
+
 ### C++'s implicit `this` → interface conversion came back as the object pointer
 **Symptom:** a COM consumer calls slot N of the wrong vtable: netshell's folder view called
 `IShellFolder::EnumObjects` and landed in `IPersistFolder2::Initialize`; or E0308 `expected
@@ -14107,6 +14124,12 @@ identical code.
 transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
 check: when a caller does X to an object right after a callback, read the callback for any path
 that does X itself, or moves the object somewhere X does not expect.
+**Correction (2026-12-05): the hang above was NOT this.** The amd64-bios machine has only an
+xHCI controller; UHCI loads as a boot driver but never attaches. The UHCI fix is still a real
+upstream contract fix, but the hang stayed open (roadmap, "usbport `Endpoint->TransferList`
+corrupted on the xHCI path"). Before reading a miniport for a crash, name the controller that
+is actually attached: `[DA] AddDevice PCI\VEN_...` in the serial log, not the `[FLDR] load`
+list, which loads every miniport.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a

@@ -2,6 +2,7 @@ mod binding_cli;
 mod build_cli;
 mod cell_cli;
 mod compiler_cli;
+mod facts_cli;
 mod guid_cli;
 mod marshal_cli;
 mod module_cli;
@@ -412,6 +413,7 @@ fn main() -> std::process::ExitCode {
             .chain(wow64_cli::NAMES)
             .chain(marshal_cli::NAMES)
             .chain(cell_cli::NAMES)
+            .chain(facts_cli::NAMES)
             .chain(nls_cli::NAMES)
             .chain(guid_cli::NAMES)
         {
@@ -426,6 +428,8 @@ fn main() -> std::process::ExitCode {
         nls_cli::run(args)
     } else if name.is_some_and(|n| cell_cli::NAMES.contains(&n)) {
         cell_cli::run(args)
+    } else if name.is_some_and(|n| facts_cli::NAMES.contains(&n)) {
+        facts_cli::run(args)
     } else if name.is_some_and(|n| compiler_cli::NAMES.contains(&n)) {
         compiler_cli::run(args)
     } else if name.is_some_and(|n| marshal_cli::NAMES.contains(&n)) {

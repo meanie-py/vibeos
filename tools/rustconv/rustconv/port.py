@@ -113,6 +113,21 @@ def _module_sources(module_dir: Path) -> list[Path]:
     return sorted([*_module_headers(module_dir), *tus])
 
 
+def _target_sources(state: dict, module_dir: Path) -> list[Path]:
+    """`_module_sources`, its TUs narrowed to the target's own (`state["tus"]`) plus the
+    shims port generated. A directory can hold many targets: sdk/lib/crt compiles getopt,
+    crtmath and libcntpr, and asking the compile db about crtmath's `__math_invalid.c` while
+    porting getopt is a hard MacroAuthorityError. Headers all stay: any TU may include them."""
+    tus = {(REPO / t).resolve() for t in state.get("tus", [])}
+    if not tus:
+        return _module_sources(module_dir)
+    return [
+        f
+        for f in _module_sources(module_dir)
+        if f.suffix.lower() not in (".c", *CPP_SUFFIXES) or f.resolve() in tus or pd.is_shim_tu(f)
+    ]
+
+
 def load_state(stem: str) -> dict:
     p = _state_path(stem)
     state = json.loads(p.read_text()) if p.is_file() else {"stem": stem, "stages": []}
@@ -1137,21 +1152,39 @@ GENERATED_MODULES = frozenset({"cpp_classes.rs"})
 _TCHAR_ENTRY = {"_tWinMain": ("wWinMain", "WinMain"), "_tmain": ("wmain", "main")}
 
 
-def _tchar_entry_point(path: Path, unicode: bool) -> str:
+def _tchar_entry_point(path: Path, unicode: bool, c_defines: frozenset[str] = frozenset()) -> str:
     """`_tWinMain` / `_tmain` are tchar.h MACROS for the real entry point: `wWinMain`/`wmain`
     in a UNICODE build, `WinMain`/`main` otherwise. The CRT startup calls the real name, so
-    a Rust `#[no_mangle] fn _tWinMain` (sol, spider) is an undefined `wWinMain` at link."""
+    a Rust `#[no_mangle] fn _tWinMain` (sol, spider) is an undefined `wWinMain` at link.
+
+    `c_defines` names the macros the module's C actually defines. For those, a body the
+    model already expanded to the OTHER flavour is respelled too: fdebug.c defines
+    `_tWinMain` in a UNICODE build, the model wrote `fn WinMain`, and the link failed on an
+    undefined `wWinMain`. Without that evidence a narrow name is left alone, since a C that
+    defines `WinMain` itself means it."""
     text = path.read_text()
     done = []
     for macro, (wide, narrow) in _TCHAR_ENTRY.items():
         real = wide if unicode else narrow
-        new = re.sub(rf"(\bfn\s+){macro}\b", rf"\g<1>{real}", text)
-        if new != text:
-            done.append(f"{macro} -> {real}")
-            text = new
+        wrong = narrow if unicode else wide
+        names = [macro, wrong] if macro in c_defines else [macro]
+        for name in names:
+            new = re.sub(rf"(\bfn\s+){name}\b", rf"\g<1>{real}", text)
+            if new != text:
+                done.append(f"{name} -> {real}")
+                text = new
     if done:
         path.write_text(text)
     return ", ".join(done)
+
+
+def _c_tchar_entries(module_dir: Path) -> frozenset[str]:
+    """The tchar.h entry macros (`_tWinMain`, `_tmain`) some TU of the module defines."""
+    found: set[str] = set()
+    for tu in _module_sources(module_dir):
+        text = tu.read_text(errors="replace")
+        found |= {m for m in _TCHAR_ENTRY if re.search(rf"\b{m}\s*\(", text)}
+    return frozenset(found)
 
 
 def _island_extern_statics(src: Path) -> set[str]:
@@ -2539,7 +2572,9 @@ def stage_translate(
         if Path(tu).name in state.get("no_c2rust", []):
             cmd.append("--no-c2rust")
         env = dict(
-            os.environ, RUSTCONV_DEEPSEEK_THINKING="enabled" if thinking == "on" else "disabled"
+            os.environ,
+            RUSTCONV_DEEPSEEK_THINKING="enabled" if thinking == "on" else "disabled",
+            RUSTCONV_CLAUDE_THINKING="adaptive" if thinking == "on" else "disabled",
         )
         if escalate:
             cmd += ["--rebuy-rejected", "--reassemble"]
@@ -3107,6 +3142,39 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     return text[:at] + f"\n{kind.group(1)}BODY_CRATE {crate}" + text[at:]
 
 
+def _live_shim_sources(cml: str, target: str) -> list[str]:
+    """The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
+
+    The flip explodes the list one source per line and comments each flipped TU as
+    `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
+    list's end is the first NON-comment line that closes it, which is either a bare `)` or
+    the last source with the paren attached: wbemprox's ends
+    `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its bison parser, generated, not translated),
+    which the old `^\s*\)` anchor never found, so the flip read the list as empty. A
+    generated source keeps the spelling the cell generator gives it, `<module>/<name>`.
+    """
+    lines = cml.splitlines()
+    head = re.compile(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
+    start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
+    if start is None:
+        return []
+    m = head.match(lines[start])
+    body = [m.group(1) if m else "", *lines[start + 1 :]]
+    out: list[str] = []
+    for ln in body:
+        code = ln.strip()
+        if code.startswith("#"):
+            continue
+        closes = code.endswith(")")
+        for item in code.rstrip(")").split():
+            item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
+            if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+                out.append(item)
+        if closes:
+            break
+    return out
+
+
 def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     """The body-less flip, cell half: link the Rust archive, compile only what the shims list
     still holds, and give a float-passing user crate SSE on i386 (calc-cargo's
@@ -3120,19 +3188,7 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
-    # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)^\s*\)",
-        cml,
-        re.M | re.S,
-    )
-    # Whole live lines only (the flip exploded the list one source per line): a flipped TU
-    # is `# buffer.c  # replaced by Rust (..)`.
-    live = [
-        f"{module_rel}/{ln.strip()}"
-        for ln in (shims.group(1).splitlines() if shims else [])
-        if re.fullmatch(r"\s*[\w./-]+\.(?:c|cpp)\s*", ln)
-    ]
+    live = [f"{module_rel}/{src}" for src in _live_shim_sources(cml, target)]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
@@ -3312,6 +3368,26 @@ def _refuse_while_this_tree_builds(stage: str) -> None:
         )
 
 
+def _target_cmake_file(module: Path, target: str) -> Path:
+    """The cmake file whose `add_library`/`add_executable`/`add_cargo_module` defines `target`:
+    the module's CMakeLists.txt, else a `.cmake` it includes. sdk/lib/crt defines getopt in
+    misc/misc.cmake, and a flip that read only CMakeLists.txt refused it as "not in the source
+    lists". Its source paths are relative to the including directory, so the TU match is
+    unchanged. No definition anywhere is CMakeLists.txt, whose refusal then names the TU."""
+    cml = module / "CMakeLists.txt"
+    head = re.compile(
+        rf"\b(?:add_library|add_executable|add_cargo_module)\(\s*{re.escape(target)}\b"
+    )
+    if head.search(cml.read_text()):
+        return cml
+    hits = [
+        f for f in sorted(module.rglob("*.cmake")) if head.search(f.read_text(errors="replace"))
+    ]
+    if len(hits) > 1:
+        raise PortError(f"flip: {target} is defined in several files: {', '.join(map(str, hits))}")
+    return hits[0] if hits else cml
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -3337,7 +3413,7 @@ def stage_flip(stem: str) -> None:
             f"flip: {stem}: no Rust for {', '.join(missing)} -- translate it (or `port data`) first"
         )
     module = REPO / state["module_dir"]
-    cml = module / "CMakeLists.txt"
+    cml = _target_cmake_file(module, state.get("target") or state["stem"])
     # Already converted to a cargo cell (cargo_cell_gen --convert): there is no C list left
     # to comment out, and rewriting the converted file left a bare `rust_cohab_stub.c` line
     # outside any command -- every arch then failed to configure (wined3d, 2026-11-08).
@@ -3348,9 +3424,23 @@ def stage_flip(stem: str) -> None:
     # shims holding just the stub, has nothing left to flip, and rewriting it is the 11-08
     # unconfigurable-tree incident. `_cell_compiles_translated_tus` implies `_body_less_cell`.
     target = state.get("target") or state["stem"]
-    if re.search(
-        rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text()
-    ) and not _cell_compiles_translated_tus(cml.read_text(), state):
+    # ...or an INTERRUPTED body-less flip: the CMake half wrote BODY_CRATE and took the TUs out
+    # of the shims, but build.rs was never repointed (quartz, 2026-12-05: the build.rs half
+    # refused a shims line it could not parse). Re-running must finish it, not refuse it. The
+    # signature is a build.rs linking NO Rust body at all -- not merely not THIS crate, which a
+    # re-port under another crate name would satisfy and walk straight past wined3d's refusal.
+    cell_crate = _body_less_cell(cml.read_text(), target)
+    build_rs = REPO / "sdk" / "lib" / "rust" / (cell_crate or "-") / "build.rs"
+    interrupted = (
+        cell_crate is not None
+        and build_rs.is_file()
+        and ".rust_staticlib(" not in build_rs.read_text()
+    )
+    if (
+        re.search(rf"\badd_cargo_module\(\s*{re.escape(target)}\b", cml.read_text())
+        and not _cell_compiles_translated_tus(cml.read_text(), state)
+        and not interrupted
+    ):
         raise PortError(
             f"flip: {target} is already a cargo cell ({cml.relative_to(REPO)}); nothing to flip"
         )
@@ -5505,6 +5595,48 @@ def _con_stream_values(path: Path) -> int:
     return n
 
 
+_RAW_WIDE_LITERAL = re.compile(
+    r"&raw\s+const\s+(?P<e>::core::mem::transmute::<\s*\[u8;\s*\d+\],\s*"
+    r'\[[\w:]+;\s*\d+\],?\s*>\(\s*\*b"(?:[^"\\]|\\.)*",?\s*\))'
+)
+
+
+def _raw_wide_literal_consts(path: Path) -> int:
+    """`&raw const transmute::<[u8; N], [u16; M]>(*b"..")` -> a const block.
+
+    The rewrite is `const { &unsafe { transmute::<..>(..) } }`.
+
+    c2rust spells a wide string literal as the transmute of a byte string, and takes its
+    address with `&raw const`. That address is of a TEMPORARY (E0745): wbemprox's 53 class
+    names in its `static mut` table initializers. A reference in a const block's final value
+    is promoted to 'static, the transmute of a literal is const, and `&[u16; M]` casts to
+    `*const u16` as before. Only the literal shape is matched, so nothing non-const moves."""
+    text = path.read_text()
+    new, n = _RAW_WIDE_LITERAL.subn(lambda m: f"const {{ &unsafe {{ {m['e']} }} }}", text)
+    if n:
+        path.write_text(new)
+    return n
+
+
+_ARRAY_SIZE_OF_SEALED_PTR = re.compile(
+    r"ARRAY_SIZE!\((RUSTCONV_(?:C2R_)?WSTR_[0-9A-F]+)\.as_ptr\(\)\)"
+)
+
+
+def _array_size_of_sealed_literal(path: Path) -> int:
+    """`ARRAY_SIZE!(RUSTCONV_WSTR_X.as_ptr())` -> `ARRAY_SIZE!(RUSTCONV_WSTR_X)`.
+
+    C's `ARRAY_SIZE(L"__CLASS")` counts the literal's elements, NUL included. The sealed
+    literal is a `[u16; N]` static and every other use of it is a pointer, so the `.as_ptr()`
+    the integrator adds landed inside the macro too, which has no `.len()` on a raw pointer
+    (wbemprox's build_signature_table_name, E0599 x5). The array itself is the C's operand."""
+    text = path.read_text()
+    new, n = _ARRAY_SIZE_OF_SEALED_PTR.subn(r"ARRAY_SIZE!(\1)", text)
+    if n:
+        path.write_text(new)
+    return n
+
+
 def _c2rust_prelude_fields(path: Path) -> int:
     """`.Option_0` -> `.Option`: c2rust renames a C member that collides with a Rust prelude
     name, bindgen keeps it. regedit's IO_RESOURCE_DESCRIPTOR reads came back as
@@ -5873,6 +6005,7 @@ def stage_integrate(stem: str) -> None:
     )
     island_consts = _island_consts(crate / "src")
     unicode = _TCHAR_BEGIN in (crate / "src" / "prelude.rs").read_text(errors="replace")
+    c_tchar = _c_tchar_entries(REPO / state["module_dir"])
     island_statics = _island_extern_statics(crate / "src") - _header_internal_statics(state)
     rendered_globals = _rendered_globals(crate / "src", stem)
     module_globals = _module_globals(state)
@@ -5896,7 +6029,7 @@ def stage_integrate(stem: str) -> None:
                 f"integrate: {path.stem}: C function-pointer typedef(s) as Option<fn>: "
                 + ", ".join(wrapped)
             )
-        renamed = _tchar_entry_point(path, unicode)
+        renamed = _tchar_entry_point(path, unicode, c_tchar)
         if renamed:
             print(f"integrate: {path.stem}: entry point {renamed}")
         dup = _drop_rendered_duplicates(path, rendered_globals)
@@ -5997,6 +6130,14 @@ def stage_integrate(stem: str) -> None:
         if cs:
             changed += 1
             print(f"integrate: {path.stem}: {cs} conutils stream address-of(s) -> the stream")
+        az = _array_size_of_sealed_literal(path)
+        if az:
+            changed += 1
+            print(f"integrate: {path.stem}: {az} ARRAY_SIZE of a sealed wide literal's pointer")
+        wl = _raw_wide_literal_consts(path)
+        if wl:
+            changed += 1
+            print(f"integrate: {path.stem}: {wl} c2rust wide literal address(es) -> const block")
         pf = _c2rust_prelude_fields(path)
         if pf:
             changed += 1
@@ -8654,7 +8795,7 @@ def stage_macros(
     crate = _crate_dir(state)
     prelude = crate / "src" / "prelude.rs"
     module_dir = REPO / state["module_dir"]
-    files = _module_sources(module_dir)
+    files = _target_sources(state, module_dir)
     # A UNICODE module never compiles a `#ifndef UNICODE` arm: calc.h's
     # `#define calc_HtmlHelp calc_HtmlHelpA` / `...W` pair is one macro here, not two.
     live_if = {"UNICODE": 1, "_UNICODE": 1} if _module_is_unicode(state) else None

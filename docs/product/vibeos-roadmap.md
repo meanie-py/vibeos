@@ -813,13 +813,29 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     at the store would need the IRP in special pool (rpi-bringup's IRP lookaside bypass).
 
 
-- **amd64-bios -smp 2: HANG_TIMEOUT in usbport's `USBPORT_DmaEndpointActive` TransferList walk
-  (FIXED BY READING, 2026-12-05, smp-bringup; upstream usbuhci; seen once, in fex's post-fix
-  soak, boot 86).** After `[WIN32K] shell ready`, explorer never ran. There were 409
-  `DPC routine > 1 sec` lines, where a healthy boot has 2-4. CPU#0 was in
-  `USBPORT_DmaEndpointActive` (endpoint.rs:1801) with Entry not the list head, and CPU#1 was idle.
-  Evidence: `/home/curi/vibeos-flake-farm/fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`.
-  - Root, by reading: usbport's `DmaEndpointPaused` (under EndpointSpinLock) calls the
+- **amd64-bios -smp 2: usbport `Endpoint->TransferList` corrupted on the xHCI path (OPEN,
+  smp-bringup; 2 in ~558 boots, 2026-12-05).** Two shapes of one bug, both on the Active-state
+  walk in `USBPORT_DmaEndpointActive`:
+  - fex's boot 86 (`fails/20261205-021049-amd64-bios-HANG_TIMEOUT/`): a HANG. After
+    `[WIN32K] shell ready` explorer never ran; 409 `DPC routine > 1 sec` lines (healthy: 2-4);
+    CPU#0 in the walk (endpoint.rs:1801) with Entry not the head, so the list is cross-linked.
+  - smp-bringup's boot 263 (`fails/20261205-180405-amd64-bios-BUGCHECK/`, media
+    `47d1b395272`): a RUST PANIC, misaligned deref of `Transfer->Flags` at
+    0xffffffffffffff92 (endpoint.rs:1806), so a Flink was a small garbage value. That suggests
+    a transfer freed or zeroed while still linked.
+  - **The machine has ONLY xHCI** (`PCI\VEN_1B36&DEV_000D` -> usbxhci, in both boots' `[DA]
+    AddDevice` lines); usbuhci/usbohci/usbehci load as boot drivers but never attach. The UHCI
+    root below was therefore WRONG for this bug: it is a real upstream contract fix, but it
+    cannot be what boot 86 hit. Lesson: name the controller from `[DA] AddDevice` before
+    reading a miniport (field manual, "A callee that completes what its caller is cancelling").
+  - Ruled out by reading: xHCI poll vs abort. `XHCI_PollEndpoint` pops a TD under `ep.lock` and
+    completes it after releasing that lock, but usbport calls both Poll and Abort under the
+    FDO's `MiniportSpinLock`, so they cannot interleave. Poll is xHCI's only completion site.
+  - Next: `farm --tripwire "SPECIALPOOL=usbp"` (usbport allocates transfers under `'pbsu'`),
+    so a use-after-free of a transfer faults at the store, symbolicated.
+  - **Separate, real, landed (0ee2d7e27f7): upstream usbuhci's abort could complete the
+    transfer it was aborting.** Not observed (no UHCI on any smoke config):
+    Root, by reading: usbport's `DmaEndpointPaused` (under EndpointSpinLock) calls the
     miniport's `AbortTransfer` on a submitted transfer. It then `RemoveEntryList`s it onto
     `CancelList` and continues the walk through its Flink. `UhciAbortNonIsoTransfer` (C
     `usbuhci.c:1727-1746`, ported verbatim) runs `UhciProcessDoneNonIsoTD` on every non-ACTIVE
@@ -829,7 +845,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     `TransferFlushDpc`) onto `CancelList`. It is completed twice, and the endpoint's
     `TransferList` is cross-linked into the done ring, so the next Active walk never finds its
     head. EHCI's abort never completes (only its poll does), so this is UHCI-only.
-  - Fix: a guard reference on `UhciTransfer->PendingTds` across the abort loop, so an abort
+    Fix: a guard reference on `UhciTransfer->PendingTds` across the abort loop, so an abort
     never completes. usbport completes aborted transfers via `CancelList` (the miniport
     contract). Unproven: one PC sample, no list memory. On a recurrence, follow
     `Endpoint->TransferList`'s Flinks; reaching `&FdoExtension->DoneTransferList` confirms it.
@@ -842,6 +858,7 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
     bugchecks `BUGCODE_USB_DRIVER (3, Transfer, Endpoint, 0)` if it sees the flag, which is
     Windows usbport's response to a miniport contract violation. That faults at the
     completion, naming the transfer, instead of minutes later as a DPC hang.
+    Boot 263 ran with it in the media and it stayed silent, consistent with the audit.
 - **THREAD_/PROCESS_ALL_ACCESS: 18 hand-written NT5 masks where the C now compiles NT6 (OPEN, owed
   by upstream-sync; 2026-12-04, baselined in `tools/lint-baseline/scan_const_vs_island.txt`).**
   Upstream 4b4063a01d6 (May 2026) made `THREAD_ALL_ACCESS`/`PROCESS_ALL_ACCESS` 0x1FFFFF under

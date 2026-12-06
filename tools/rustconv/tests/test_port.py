@@ -2210,6 +2210,44 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_body_less_flip_keeps_generated_sources_and_a_closing_paren_on_the_last_line(
+    tmp_path, monkeypatch
+):
+    # quartz: the shims list is one line, ends `quartz_strmif_p.c)`, and holds two GENERATED
+    # sources. The build.rs half refused it ("lists no live source"), leaving the CMake half
+    # flipped and build.rs still compiling every C TU.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    state = {
+        "stem": "q",
+        "crate": "q-rust",
+        "target": "q",
+        "module_dir": "dll/q",
+        "tus": ["dll/q/a.c", "dll/q/b.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(q_shims OBJECT a.c b.c ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c "
+        "${CMAKE_CURRENT_BINARY_DIR}/q_p.c)\n"
+        "add_cargo_module(q q-cargo q.dll\n    KIND win32dll\n    DESTINATION x)\n"
+    )
+    assert port._cell_compiles_translated_tus(cml, state)
+    new = port.flip_cmake(cml, state)
+    assert not port._cell_compiles_translated_tus(new, state)
+    build_rs = (
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("q_shims", &["dll/q/a.c", "dll/q/b.c", '
+        '"dll/q/proxy.dlldata.c", "dll/q/q_p.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.rust_staticlib("q-rust")' in out
+    assert (
+        '.c_from_compile_db("q_shims", &["dll/q/rust_cohab_stub.c", '
+        '"dll/q/proxy.dlldata.c", "dll/q/q_p.c"])'
+    ) in out
+
+
 def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypatch):
     # hdaudbus: a cargo-linked KMDF-era driver. Its generated link order had no "body" at all
     # (reactos-link links the Rust archive only there), and a kernel body needs i386's no-SSE
@@ -2575,6 +2613,70 @@ def test_flip_refuses_a_target_already_converted_to_a_cargo_cell(tmp_path, monke
         port.stage_flip("d3dwine")
 
 
+def _stub_only_cell(tmp_path, monkeypatch, build_rs: str, crate: str) -> None:
+    """wined3d's converted shape: shims hold only the stub, the cell names its body."""
+    mod = tmp_path / "m"
+    mod.mkdir()
+    (mod / "CMakeLists.txt").write_text(
+        "add_library(d3dwine_shims OBJECT rust_cohab_stub.c rust_varargs_shim.c)\n"
+        "add_cargo_module(d3dwine d3dwine-cargo d3dwine.dll\n    KIND win32dll\n"
+        "    BODY_CRATE d3dwine-rust\n    DESTINATION x)\n"
+    )
+    cell = tmp_path / "sdk/lib/rust/d3dwine-cargo"
+    cell.mkdir(parents=True)
+    (cell / "build.rs").write_text(build_rs)
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_refuse_while_this_tree_builds", lambda what: None)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: mod / "a.rs")
+    (mod / "a.rs").write_text("")
+    monkeypatch.setattr(
+        port,
+        "load_state",
+        lambda stem: {
+            "stem": stem,
+            "target": "d3dwine",
+            "crate": crate,
+            "module_dir": "m",
+            "tus": ["m/a.c"],
+        },
+    )
+
+
+def test_flip_refuses_a_stub_only_cell_whose_build_rs_links_a_body(tmp_path, monkeypatch):
+    # The interrupted-flip exception must not open wined3d's refusal: a re-port under ANOTHER
+    # crate name finds a build.rs linking d3dwine-rust, which is a finished flip, not a
+    # half-done one.
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .rust_staticlib("d3dwine-rust")\n',
+        crate="wined3d-rust",
+    )
+    with pytest.raises(port.PortError, match="already a cargo cell"):
+        port.stage_flip("d3dwine")
+
+
+def test_flip_resumes_when_build_rs_links_no_body_yet(tmp_path, monkeypatch):
+    # quartz: the CMake half flipped, build.rs still compiles the C and links no Rust body.
+    # stage_flip goes past the refusal (it then reaches flip_cmake; stop it there).
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .c_from_compile_db("d3dwine_shims", &[])\n',
+        crate="d3dwine-rust",
+    )
+
+    class Reached(Exception):
+        pass
+
+    def stop(*a, **k):
+        raise Reached
+
+    monkeypatch.setattr(port, "flip_cmake", stop)
+    with pytest.raises(Reached):
+        port.stage_flip("d3dwine")
+
+
 def test_flip_takes_a_cell_whose_shims_still_compile_translated_tus():
     # usp10 was converted body-less BEFORE it was translated: its cell's shims list every
     # TU live, which is `_flip_cell_cmake`'s job -- the converted-cell refusal must not fire.
@@ -2808,3 +2910,49 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert not port._unit_stale(state, tu)
     (tmp_path / tu).write_text("int f(void) { return 2; }\n")
     assert port._unit_stale(state, tu)
+
+
+def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):
+    # wbemprox: `&raw const transmute::<[u8; N], [u16; M]>(*b"..")` in a static initializer
+    # is the address of a temporary (E0745 x53).
+    from rustconv.port import _raw_wide_literal_consts
+
+    f = tmp_path / "b.rs"
+    f.write_text(
+        "static mut T: [t; 1] = [t { name: &raw const ::core::mem::transmute::<\n"
+        '    [u8; 6],\n    [::core::ffi::c_ushort; 3],\n>(\n    *b"A\\0\\"\\0\\0\\0",\n)'
+        " as *const WCHAR }];\n"
+    )
+    assert _raw_wide_literal_consts(f) == 1
+    out = f.read_text()
+    assert "&raw const" not in out
+    assert out.count("const { &unsafe { ::core::mem::transmute::<") == 1
+    assert "} } as *const WCHAR" in out
+
+
+def test_array_size_of_a_sealed_literal_counts_the_array_not_its_pointer(tmp_path):
+    from rustconv.port import _array_size_of_sealed_literal
+
+    f = tmp_path / "c.rs"
+    f.write_text("let n = ARRAY_SIZE!(RUSTCONV_WSTR_9CF50532822D.as_ptr()) as usize;\n")
+    assert _array_size_of_sealed_literal(f) == 1
+    assert f.read_text() == "let n = ARRAY_SIZE!(RUSTCONV_WSTR_9CF50532822D) as usize;\n"
+
+
+def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
+    # wbemprox: the list closes on `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)`, after 14
+    # `# x.c  # replaced by Rust (..rs)` comments that also end in `)`.
+    from rustconv.port import _live_shim_sources
+
+    cml = (
+        "add_library(wbemprox_shims OBJECT\n"
+        "    # builtin.c  # replaced by Rust (sdk/lib/rust/wbemprox-rust/src/builtin.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)\n"
+        "target_link_libraries(wbemprox_shims PRIVATE uuid)\n"
+    )
+    assert _live_shim_sources(cml, "wbemprox") == ["rust_cohab_stub.c", "wql.tab.c"]
+    one_line = "add_library(x_shims OBJECT a.c b.c)\nadd_library(y OBJECT c.c)\n"
+    assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
+    bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
+    assert _live_shim_sources(bare, "x") == ["s.c"]

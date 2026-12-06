@@ -127,6 +127,8 @@ from .dead_regions import (
     sibling_header_int_macros,
     tu_redefined,
 )
+from .dowhile_lower import DoWhileLowerError
+from .dowhile_lower import lower as lower_dowhile_continue
 from .extern_audit import run_extern_audit, run_extern_fix
 from .fact_seal import (
     FactSealError,
@@ -173,7 +175,7 @@ from .probe_migrate import (
     scan_rust_file,
 )
 from .profile_derive import ProfileDeriveError, _target_names, parse_cmakelists
-from .projects.reactos.targets import module_lock_for_crate
+from .projects.reactos.targets import Target, module_lock_for_crate
 from .prompt_builder import (
     build_file_prompt,
     build_full_prompt,
@@ -286,7 +288,7 @@ def _preamble_is_function_macros_only(src: str) -> bool:
     return bool(logical) and all(re.match(r"#\s*define\s+\w+\(", ln) for ln in logical)
 
 
-def resolve_target(args, path):
+def resolve_target(args, path) -> Target:
     """Pick the rustconv Target: an explicit --target wins (a known TARGETS key, or a
     standalone dll/win32/<name> crate name), else auto-detect from the path. Auto-detect
     now RAISES for unrecognized paths instead of silently using ntoskrnl."""
@@ -2839,7 +2841,7 @@ def cmd_translate(args):
         register_via(target_path, via_path)
 
     # Detect target (ntoskrnl vs hal) from the path
-    rustconv_target = resolve_target(args, target_path)
+    rustconv_target: Target = resolve_target(args, target_path)
     print(f"Target: {rustconv_target.name}", file=sys.stderr)
 
     # Sealing dialect. shell32/--cpp-com keeps the FROZEN "cpp" dialect so its cached
@@ -3510,6 +3512,44 @@ def cmd_translate(args):
                     f"  [macros] expanded in the C: {', '.join(sorted(expanded_names))}",
                     file=sys.stderr,
                 )
+        # A do-while whose own `continue` jumps to its condition, lowered to exact C the model
+        # cannot get wrong (dowhile_lower.py; tftpd's processRequest came back with the
+        # condition pasted at 31 `continue`s). After macro expansion, before every seal, audit
+        # and cache key, like the expansion above. A body the lowering refuses goes through
+        # unlowered and says so; c_body_checks still rejects a reply that skips the condition.
+        # A body ALREADY BANKED for its unlowered C keeps it: that purchase passed the audit
+        # (which rejects a skipped condition), so lowering would only re-bill a correct body
+        # (tftpd's runProg and init were). `--rebuy-fn` names are lowered: they are bought anyway.
+        dw_manifest = _open_response_cache(
+            args,
+            subsystem,
+            c_file,
+            fact_seal_enabled,
+            call_seal_enabled,
+            wide_seal_enabled,
+            diagnostics_kept,
+        )._manifest
+        new_deps = []
+        for dep in sorted_deps:
+            banked = dw_manifest.get(dep.name) or {}
+            if dep.name not in rebuy_fn_requested and banked.get("hash") == _response_body_hash(
+                dep.body_text
+            ):
+                new_deps.append(dep)
+                continue
+            try:
+                text, lowered = lower_dowhile_continue(dep.body_text)
+            except DoWhileLowerError as exc:
+                print(f"  [do-while] {dep.name}: NOT lowered ({exc})", file=sys.stderr)
+                new_deps.append(dep)
+                continue
+            if lowered:
+                print(
+                    f"  [do-while] {dep.name}: {lowered} continue-carrying loop(s) lowered",
+                    file=sys.stderr,
+                )
+            new_deps.append(replace(dep, body_text=text) if lowered else dep)
+        sorted_deps = new_deps
         model_bodies = {
             dep.name: strip_debug_statements(
                 dep.body_text, KEPT_DIAGNOSTICS_STRIPPED if diagnostics_kept else None

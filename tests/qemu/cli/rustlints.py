@@ -88,6 +88,7 @@ PORTED = frozenset(
         "scan_bool_width",
         "scan_bugcheck_stubs",
         "scan_cc_mismatch",
+        "scan_crt_time_width",
         "scan_dropped_asserts",
         "scan_dropped_prints",
         "scan_dropped_probes",

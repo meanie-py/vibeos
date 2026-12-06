@@ -110,6 +110,16 @@ def _submit_claude(
             "max_tokens": CLAUDE_MAX_TOKENS,
             "messages": [{"role": "user", "content": prompt}],
         }
+        # Claude 5-generation models THINK when no `thinking` is sent (Haiku 5.5 runs adaptive
+        # by default), and those tokens count against max_tokens though only text deltas reach
+        # the sink: tftpd's processRequest billed 64,000 output tokens for 26 KB of Rust and was
+        # refused as truncated. `port translate --thinking off` sets this; Haiku 5.5 accepts
+        # `disabled` at its default effort. Unset: the model's own default, as before.
+        claude_thinking = os.environ.get("RUSTCONV_CLAUDE_THINKING", "")
+        if claude_thinking == "disabled":
+            kwargs["thinking"] = {"type": "disabled"}
+        elif claude_thinking and claude_thinking != "adaptive":
+            raise ValueError(f"RUSTCONV_CLAUDE_THINKING={claude_thinking!r}: adaptive|disabled")
 
         # Up to TWO cached system blocks form the stable prefix:
         #   1. system_prompt — file-independent translation rules
