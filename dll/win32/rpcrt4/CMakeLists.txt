@@ -83,3 +83,5 @@ add_cargo_module(rpcrt4 rpcrt4-cargo rpcrt4.dll
     DESTINATION reactos/system32
     DELAY_IMPORTS
     EXTRA_DEPENDS rpcrt4_shims psdk uuid_sources)
+
+include(c_oracle.cmake)  # the pre-flip C as <target>_c: python -m rustconv.c_oracle
