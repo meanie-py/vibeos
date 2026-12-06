@@ -101,3 +101,16 @@ def test_an_address_u8_island_stub_is_opaque():
     isl = "pub struct RECharSet {\n    pub _address: u8,\n}\npub struct Real {\n    pub x: u8,\n}\n"
     stubs = set(re.findall(rf"^pub struct (\w+) \{{\n{_OPAQUE_BODY}\}}", isl, re.M))
     assert stubs == {"RECharSet"}
+
+
+def test_a_sibling_import_of_a_prelude_name_is_dropped():
+    """jscript's modules took DWORD/__wine_debug_channel from the old hand-ported decode.rs."""
+    from rustconv.crate_integrate import drop_shadowing_crate_imports
+
+    src = (
+        "use crate::decode::DWORD;\nuse crate::decode::decode_source;\n"
+        "use crate::prelude::DWORD;\nfn f() {}\n"
+    )
+    out, dropped = drop_shadowing_crate_imports(src, {"DWORD"})
+    assert dropped == ["decode::DWORD"]
+    assert out == "use crate::decode::decode_source;\nuse crate::prelude::DWORD;\nfn f() {}\n"
