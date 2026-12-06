@@ -15,7 +15,27 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
   fdebug and skiplist_test, EQUIVALENT ×3 (cargo-drive-plan.md, 2026-12-04). Both CRT
   ratchet assignments are complete; the ratchet is 3, all smp-bringup's.
 
-## RESUME HERE (parked 2026-11-29; the lane stays up for one more weekend, for the bench items)
+## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
+
+- **Landed path:** e45b787b39c (modrun live grader false red, snapshot hand-over) is with the
+  integrator as the 284 tip. Check `./vibeos-cli land-status --tip e45b787b39c`.
+- **mediabtns, ungraded WIP:** `refs/wip/msvcrt-homebrew-mediabtns` = ee39a46073e on top of
+  e45b787b39c, matching the working tree. It holds:
+  - the CMultimediaBackend port (explorer-rust mediabtns.rs);
+  - taskswnd's four sites plus traywnd's winmm_devicechange forwarding;
+  - audiosrv's post-RUNNING broadcast: an arrival during START_PENDING was dropped by the
+    SCM, so explorer never re-opened its mixer;
+  - the modrun suite `mediabtns`, with the C oracle target mediabtns_c.
+- **Next:**
+  1. Re-run `MODRUN_SUITES=mediabtns VIBEOS_PAYLOAD=modrun ./vibeos-cli build --arch amd64`
+     and `smoke --payload modrun`. Expect middle, balance and ceiling to equal the C, and
+     silence to show the declared divergence: the C sends one speaker to full volume.
+  2. Commit, check, check-tooling, then send the merge request.
+- **Then:** rshell (CQuickLaunchBand.cpp, misc.cpp), then the Tier 1 drift rows. Those are
+  base/* plus msgina, syssetup, desk and sysdm, from flipped-drift-queue.md at
+  b30c8a220db. Verdicts stay in this plan until that doc lands.
+
+## Previous park (2026-11-29; the lane stays up for one more weekend, for the bench items)
 
 The lane's current stretch is sysfb PnP and the INSTALLED system, which no gate boots past
 Explorer: `docs/engineering/sysfb-pnp-design.md`, `tests/qemu/test_install.py`. Landed
