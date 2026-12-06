@@ -1613,20 +1613,29 @@ def write_stamps(reg: Registry) -> list[str]:
 
 def orphan_stamps(reg: Registry) -> list[str]:
     """Generated VENDORED stamps (tracked) in a directory no registered tree claims."""
-    run = subprocess.run(
-        ["git", "-C", str(reg.repo), "ls-files", "-z", f"*{_STAMP_NAME}"],
-        capture_output=True,
-        check=False,
-    )
-    if run.returncode == 0:
-        rels = [r for r in run.stdout.decode().split("\0") if r]
+    if not (reg.repo / ".git").exists():
+        # Not a checkout at all (test_vendored's fixtures): the stamps on disk are the set.
+        # Nested checkouts (another lane's worktree, a stray clone) are not ours: prune them,
+        # as the registry scan does.
+        rels = []
+        for root, dirs, files in os.walk(reg.repo):
+            dirs[:] = [d for d in dirs if not (Path(root, d) / ".git").exists()]
+            if _STAMP_NAME in files:
+                rels.append(Path(root, _STAMP_NAME).relative_to(reg.repo).as_posix())
     else:
-        # Not a git checkout (the test fixtures): every stamp on disk is the candidate set.
-        rels = [
-            p.relative_to(reg.repo).as_posix()
-            for p in reg.repo.rglob(_STAMP_NAME)
-            if ".git" not in p.parts
-        ]
+        # A checkout: the TRACKED stamps, and git must answer. A held index.lock or a broken
+        # worktree link is an error, never a reason to fall back to whatever is on disk.
+        run = subprocess.run(
+            ["git", "-C", str(reg.repo), "ls-files", "-z", f"*{_STAMP_NAME}"],
+            capture_output=True,
+            check=False,
+        )
+        if run.returncode != 0:
+            raise RuntimeError(
+                f"orphan_stamps: git ls-files in {reg.repo} failed ({run.returncode}): "
+                + run.stderr.decode(errors="replace").strip()
+            )
+        rels = [r for r in run.stdout.decode().split("\0") if r]
     claimed = {t.path.rstrip("/") for t in reg.trees}
     orphans = []
     for rel in rels:
