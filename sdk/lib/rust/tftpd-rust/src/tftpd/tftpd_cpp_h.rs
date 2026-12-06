@@ -746,7 +746,10 @@ pub unsafe extern "C" fn processRequest(lpParam: *mut core::ffi::c_void) {
 
                 (*_errno()) = 0;
 
-                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) != 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) != 0 {
+                // C: `!strcasecmp(mode, "netascii") || !strcasecmp(mode, "ascii")`. The translation had
+                // `!= 0 || != 0`, true for EVERY mode, so octet transfers ran in text mode: a read
+                // stopped at the first 0x1A (msvcrt's text-mode EOF) and CRLF was rewritten.
+                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) == 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) == 0 {
                     req.file = fopen(req.path.as_ptr(), b"rt\0".as_ptr() as *const i8);
                 } else {
                     req.file = fopen(req.path.as_ptr(), b"rb\0".as_ptr() as *const i8);
@@ -799,7 +802,7 @@ pub unsafe extern "C" fn processRequest(lpParam: *mut core::ffi::c_void) {
 
                 (*_errno()) = 0;
 
-                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) != 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) != 0 {
+                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) == 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) == 0 {
                     req.file = fopen(req.path.as_ptr(), b"wt\0".as_ptr() as *const i8);
                 } else {
                     req.file = fopen(req.path.as_ptr(), b"wb\0".as_ptr() as *const i8);
@@ -1906,11 +1909,15 @@ pub unsafe extern "C" fn init(lpParam: *mut core::ffi::c_void) {
         logMess__1(core::ptr::addr_of_mut!(logBuff) as *mut i8, 1);
     }
 
+    // tftpd is ANSI: TEXT("x") is the narrow "x" and CreateEvent is CreateEventA. The
+    // translation spelled these four names as UTF-16 arrays cast to `*const i8`, so
+    // CreateEventA read "A\0c\0h.." as "A": all four events got ONE name, the second
+    // CreateEvent opened the first, and the server exited "Server May already be Running".
     lEvent = CreateEvent(
         core::ptr::null_mut(),                  // default security descriptor
         (FALSE) as BOOL,                 // ManualReset
         (TRUE) as BOOL,                  // Signalled
-        TEXT!(['A' as u16, 'c' as u16, 'h' as u16, 'a' as u16, 'l' as u16, 'T' as u16, 'F' as u16, 'T' as u16, 'S' as u16, 'e' as u16, 'r' as u16, 'v' as u16, 'e' as u16, 'r' as u16, 'L' as u16, 'o' as u16, 'g' as u16, 'E' as u16, 'v' as u16, 'e' as u16, 'n' as u16, 't' as u16, 0].as_ptr()) as *const i8);  // object name
+        TEXT!(b"AchalTFTServerLogEvent\0".as_ptr() as *const i8));  // object name
 
     if lEvent.is_null() {
         printf(b"CreateEvent error: %lu\n\0".as_ptr() as *const i8, GetLastError());
@@ -1925,7 +1932,7 @@ pub unsafe extern "C" fn init(lpParam: *mut core::ffi::c_void) {
         core::ptr::null_mut(),                  // default security descriptor
         (FALSE) as BOOL,                 // ManualReset
         (FALSE) as BOOL,                 // Signalled
-        TEXT!(['A' as u16, 'c' as u16, 'h' as u16, 'a' as u16, 'l' as u16, 'T' as u16, 'F' as u16, 'T' as u16, 'S' as u16, 'e' as u16, 'r' as u16, 'v' as u16, 'e' as u16, 'r' as u16, 'T' as u16, 'h' as u16, 'r' as u16, 'e' as u16, 'a' as u16, 'd' as u16, 'E' as u16, 'v' as u16, 'e' as u16, 'n' as u16, 't' as u16, 0].as_ptr()) as *const i8);  // object name
+        TEXT!(b"AchalTFTServerThreadEvent\0".as_ptr() as *const i8));  // object name
 
     if tEvent.is_null() {
         printf(b"CreateEvent error: %lu\n\0".as_ptr() as *const i8, GetLastError());
@@ -1940,7 +1947,7 @@ pub unsafe extern "C" fn init(lpParam: *mut core::ffi::c_void) {
         core::ptr::null_mut(),                  // default security descriptor
         (FALSE) as BOOL,                 // ManualReset
         (TRUE) as BOOL,                  // Signalled
-        TEXT!(['A' as u16, 'c' as u16, 'h' as u16, 'a' as u16, 'l' as u16, 'T' as u16, 'F' as u16, 'T' as u16, 'S' as u16, 'e' as u16, 'r' as u16, 'v' as u16, 'e' as u16, 'r' as u16, 'S' as u16, 'o' as u16, 'c' as u16, 'k' as u16, 'e' as u16, 't' as u16, 'E' as u16, 'v' as u16, 'e' as u16, 'n' as u16, 't' as u16, 0].as_ptr()) as *const i8);  // object name
+        TEXT!(b"AchalTFTServerSocketEvent\0".as_ptr() as *const i8));  // object name
 
     if sEvent.is_null() {
         printf(b"CreateEvent error: %lu\n\0".as_ptr() as *const i8, GetLastError());
@@ -1955,7 +1962,7 @@ pub unsafe extern "C" fn init(lpParam: *mut core::ffi::c_void) {
         core::ptr::null_mut(),                  // default security descriptor
         (FALSE) as BOOL,                 // ManualReset
         (TRUE) as BOOL,                  // Signalled
-        TEXT!(['A' as u16, 'c' as u16, 'h' as u16, 'a' as u16, 'l' as u16, 'T' as u16, 'F' as u16, 'T' as u16, 'S' as u16, 'e' as u16, 'r' as u16, 'v' as u16, 'e' as u16, 'r' as u16, 'C' as u16, 'o' as u16, 'u' as u16, 'n' as u16, 't' as u16, 'E' as u16, 'v' as u16, 'e' as u16, 'n' as u16, 't' as u16, 0].as_ptr()) as *const i8);  // object name
+        TEXT!(b"AchalTFTServerCountEvent\0".as_ptr() as *const i8));  // object name
 
     if cEvent.is_null() {
         printf(b"CreateEvent error: %lu\n\0".as_ptr() as *const i8, GetLastError());
