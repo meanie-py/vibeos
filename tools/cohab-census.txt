@@ -1013,6 +1013,17 @@ dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/joystick_osx
 dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/keyboard.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/keyboard.rs)
 dll/directx/wine/dinput8/CMakeLists.txt	1	# ${DINPUT_SOURCE_FOLDER}/mouse.c # replaced by Rust (sdk/lib/rust/dinput-rust/src/dinput/mouse.rs)
 dll/directx/wine/dmime/CMakeLists.txt	1	# performance.c drives its message pump with a CONDITION_VARIABLE.
+dll/directx/wine/dmusic/CMakeLists.txt	1	# band.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/band.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/buffer.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# clock.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/clock.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# collection.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/collection.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# dmobject.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/dmobject.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# dmusic.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/dmusic.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# dmusic_main.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/dmusic_main.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# download.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/download.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# instrument.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/instrument.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# port.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/port.rs)
+dll/directx/wine/dmusic/CMakeLists.txt	1	# wave.c # replaced by Rust (sdk/lib/rust/dmusic-rust/src/dmusic/wave.rs)
 dll/directx/wine/dpnet/CMakeLists.txt	1	# dpnet_main.c guards its one-time init with InitOnceExecuteOnce.
 dll/directx/wine/dsound/CMakeLists.txt	1	# buffer.c # replaced by Rust (sdk/lib/rust/dsound-rust/src/dsound/buffer.rs)
 dll/directx/wine/dsound/CMakeLists.txt	1	# capture.c # replaced by Rust (sdk/lib/rust/dsound-rust/src/dsound/capture.rs)

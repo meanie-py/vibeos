@@ -1345,6 +1345,16 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A flipped body linked AFTER an import library loses its own exports to it.** dmusic's
+  `DllGetClassObject` export was `jmp [__imp_DllGetClassObject]` into ole32 and
+  CoCreateInstance failed CLASS_E_CLASSNOTAVAILABLE: the Rust body is an archive, resolved
+  lazily, and its cell's link order ended `..., "import:ole32", ..., "body"]`, so ole32's
+  import library supplied the name first. The C body had been objects, which always link.
+  It LINKED cleanly (lld's `was replaced` only fires on some collisions), so a cell "that
+  links" is no evidence either way. The cell generator owns the order (cells/graph.rs
+  `body_before_imports`: body ahead of the first `import:`) and `port flip` applies the same
+  rule; `scan_export_thunks` names an IAT slot from the import table, which is what catches
+  it on a stripped image.
 - **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
   the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
   `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler

@@ -2021,6 +2021,70 @@ _CONFIG_DIRECTIVE_RE = re.compile(r"^\s*#\s*(define|undef)\b")
 _INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
 
 
+_PRAGMA_ONCE_RE = re.compile(r"^\s*#\s*pragma\s+once\b", re.M)
+_QUOTED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+
+
+def _is_include_guarded(text: str) -> bool:
+    """`#pragma once`, or a file whose first two directives are `#ifndef X` / `#define X`."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if _PRAGMA_ONCE_RE.search(code):
+        return True
+    directives = re.findall(r"^[ \t]*#[ \t]*(\w+)[ \t]*(\w*)", code, re.M)
+    return (
+        len(directives) >= 2
+        and directives[0][0] == "ifndef"
+        and directives[1] == ("define", directives[0][1])
+    )
+
+
+def drop_unguarded_reincludes(wrapper: list[str], dirs: list[Path]) -> list[str]:
+    """Remove each direct include of an UNGUARDED module-local header that another wrapper
+    header already includes, and return the headers removed.
+
+    The wrapper is the union of every TU's prologue, and a union can include a header twice
+    where no single TU does. dmusic's dmobject.c includes "dmobject.h" directly, the other
+    TUs reach it through "dmusic_private.h", and dmobject.h has no guard, so bindgen saw every
+    struct in it defined twice and the island could not be generated. Only quoted includes
+    that resolve under `dirs` are considered: a system header is not ours to second-guess.
+    """
+
+    def resolve(name: str) -> Path | None:
+        for d in dirs:
+            if (d / name).is_file():
+                return (d / name).resolve()
+        return None
+
+    def reaches(start: Path, target: Path, seen: set[Path]) -> bool:
+        if start in seen:
+            return False
+        seen.add(start)
+        for inc in _QUOTED_INCLUDE_RE.findall(_read(start)):
+            local = start.parent / inc
+            sub = local.resolve() if local.is_file() else resolve(inc)
+            if sub is None:
+                continue
+            if sub == target or reaches(sub, target, seen):
+                return True
+        return False
+
+    direct = []
+    for i, line in enumerate(wrapper):
+        m = re.match(r'^\s*#\s*include\s*"([^"]+)"', line)
+        if m and (path := resolve(m.group(1))) is not None:
+            direct.append((i, path))
+    dropped: list[str] = []
+    drop_at: set[int] = set()
+    for i, path in direct:
+        if _is_include_guarded(_read(path)):
+            continue
+        if any(j != i and j not in drop_at and reaches(other, path, set()) for j, other in direct):
+            drop_at.add(i)
+            dropped.append(path.name)
+    wrapper[:] = [ln for k, ln in enumerate(wrapper) if k not in drop_at]
+    return dropped
+
+
 def _include_key(line: str) -> str:
     """An include line by its header (case-folded, either delimiter); any other line as is."""
     m = _INCLUDE_TARGET_RE.match(line)
@@ -4354,6 +4418,16 @@ def derive(
             )
             continue
         merge_prologue(wrapper, lines)
+    local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    for name in drop_unguarded_reincludes(wrapper, local_dirs):
+        findings.append(
+            Finding(
+                "info",
+                "UNGUARDED_REINCLUDE_DROPPED",
+                f"{name} has no include guard and another wrapper header already includes it; "
+                "its direct line is left out so the island does not define it twice",
+            )
+        )
     flipped_tus = {tus[i] for i in flipped}
     if module.pch_header is not None and any(t not in module.pch_skip for t in tus):
         pch_line = f'#include "{module.pch_header.name}"'

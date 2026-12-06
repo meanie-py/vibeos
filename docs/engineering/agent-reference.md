@@ -594,7 +594,8 @@ there as `d3dwine.dll` -- not a KnownDLL, so the exe's directory wins -- and the
 `dx_wined3d()` exits unless each side loaded the wined3d it should. `gl trace` adds wined3d's
 TRACE to the serial (libwine reads `DEBUGCHANNEL` from the process environment). The `gl` cases
 cost about two minutes per process under TCG, so the payload's `launch_drain_secs` is 3000.
-`MODRUN_SUITES` is read at BUILD time (it writes the case list), not at smoke time.
+`MODRUN_SUITES` is read at BUILD time (it writes the case list) AND by the grader at smoke
+time: export it for both, or every unselected suite grades FAIL as "not on the media".
 
 ### Payload registry settings: `hive_inf`
 

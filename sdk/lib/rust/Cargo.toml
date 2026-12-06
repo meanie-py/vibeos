@@ -1445,6 +1445,7 @@ members = [
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "dmusic-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",

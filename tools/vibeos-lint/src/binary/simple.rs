@@ -252,9 +252,57 @@ fn normalized(sym: &str) -> String {
         .to_owned()
 }
 
-fn self_thunks(disasm: &str, exports: &BTreeSet<String>) -> Vec<String> {
+/// IAT slot RVA -> imported name, from `objdump -p`'s import tables (amd64: 8-byte slots).
+///
+/// The symbol table cannot be trusted for this: dmusic.dll's thunk for ole32's
+/// `DllGetClassObject` jumped through a slot objdump could only call `<__imp_strncmp+0x10>`,
+/// because no `__imp_DllGetClassObject` symbol was emitted -- so a module whose own
+/// `DllGetClassObject` export was ole32's (the Rust body never linked in) passed this scan.
+/// The import table names every slot whether or not a symbol does.
+fn iat_names(headers: &str) -> BTreeMap<u64, String> {
+    static BLOCK: OnceLock<Regex> = OnceLock::new();
+    static ENTRY: OnceLock<Regex> = OnceLock::new();
+    let mut out = BTreeMap::new();
+    let mut slot: Option<u64> = None;
+    for line in headers.lines() {
+        if let Some(m) = re(&BLOCK, r"^\s+lookup [0-9a-f]+ time [0-9a-f]+ fwd [0-9a-f]+ name [0-9a-f]+ addr ([0-9a-f]+)").captures(line) {
+            slot = u64::from_str_radix(&m[1], 16).ok();
+            continue;
+        }
+        if line.trim_start().starts_with("DLL Name:") || line.trim_start().starts_with("Hint/Ord") {
+            continue;
+        }
+        let Some(rva) = slot else { continue };
+        if let Some(m) = re(&ENTRY, r"^\s+\d+\s+(\S+)$").captures(line) {
+            out.insert(rva, m[1].to_owned());
+            slot = Some(rva + 8);
+        } else if line.trim().is_empty() {
+            continue;
+        } else {
+            slot = None;
+        }
+    }
+    out
+}
+
+fn image_base(headers: &str) -> Option<u64> {
+    static BASE: OnceLock<Regex> = OnceLock::new();
+    headers.lines().find_map(|l| {
+        re(&BASE, r"^ImageBase\s+([0-9a-f]+)")
+            .captures(l)
+            .and_then(|m| u64::from_str_radix(&m[1], 16).ok())
+    })
+}
+
+fn self_thunks(
+    disasm: &str,
+    exports: &BTreeSet<String>,
+    iat: &BTreeMap<u64, String>,
+    base: Option<u64>,
+) -> Vec<String> {
     static SYM: OnceLock<Regex> = OnceLock::new();
     static IMP: OnceLock<Regex> = OnceLock::new();
+    static JMP: OnceLock<Regex> = OnceLock::new();
     let rows: Vec<&str> = disasm.lines().collect();
     let mut hits = BTreeSet::new();
     for (i, line) in rows.iter().enumerate() {
@@ -270,8 +318,16 @@ fn self_thunks(disasm: &str, exports: &BTreeSet<String>) -> Vec<String> {
             if re(&SYM, r"^[0-9a-f]+ <([^>]+)>:").is_match(next) {
                 break;
             }
-            if let Some(im) = re(&IMP, r"<__imp_([^>+]+)>").captures(next) {
-                if normalized(&im[1]) == bare {
+            // The slot's name from the import table first; the symbol annotation only when
+            // the table has no entry there.
+            let by_table = re(&JMP, r"jmpq\s+\*0x[0-9a-f]+\(%rip\)\s+# 0x([0-9a-f]+)")
+                .captures(next)
+                .and_then(|j| u64::from_str_radix(&j[1], 16).ok())
+                .and_then(|va| base.map(|b| va.wrapping_sub(b)))
+                .and_then(|rva| iat.get(&rva).cloned());
+            let by_symbol = re(&IMP, r"<__imp_([^>+]+)>").captures(next).map(|im| im[1].to_owned());
+            if let Some(name) = by_table.or(by_symbol) {
+                if normalized(&name) == bare {
                     hits.insert(bare.clone());
                 }
                 break;
@@ -288,7 +344,7 @@ fn scan_export_pe(ctx: &BinaryContext, pe: &Path) -> Result<Vec<(String, String)
         return Ok(Vec::new());
     }
     let disasm = run_objdump(ctx, &["-d", "--no-show-raw-insn"], pe, "cannot read")?;
-    Ok(self_thunks(&disasm, &exports)
+    Ok(self_thunks(&disasm, &exports, &iat_names(&headers), image_base(&headers))
         .into_iter()
         .map(|sym| {
             (
@@ -527,7 +583,23 @@ mod fixtures {
     fn exported_self_import_thunk_is_found() {
         let exports = exports_of("Export Table:\n     105  0x3d33a  CreateErrorInfo\n\nData");
         let dis="000007ffa803d33a <CreateErrorInfo>:\n7ffa803d33a: jmpq *0x79768(%rip) # <__imp_CreateErrorInfo>\n";
-        assert_eq!(self_thunks(dis, &exports), vec!["CreateErrorInfo"]);
+        assert_eq!(self_thunks(dis, &exports, &BTreeMap::new(), None), vec!["CreateErrorInfo"]);
+    }
+    #[test]
+    fn stripped_image_names_the_slot_from_the_import_table() {
+        // dmusic.dll: no `__imp_` symbol on the jump, only the slot's address.
+        let headers = "ImageBase\t\t000007ff97000000\n\
+                       \tlookup 00049000 time 00000000 fwd 00000000 name 00049500 addr 00049a00\n\n\
+                       \tDLL Name: ole32.dll\n\tHint/Ord  Name\n\
+                       \t0  CoCreateInstance\n\t0  DllGetClassObject\n\n";
+        let iat = iat_names(headers);
+        assert_eq!(iat.get(&0x49a08).map(String::as_str), Some("DllGetClassObject"));
+        let exports = exports_of("Export Table:\n     1  0x232c0  DllGetClassObject\n\nData");
+        let dis = "000007ff970232c0 <DllGetClassObject>:\n7ff970232c0: jmpq *0x26742(%rip) # 0x7ff97049a08\n";
+        assert_eq!(
+            self_thunks(dis, &exports, &iat, image_base(headers)),
+            vec!["DllGetClassObject"]
+        );
     }
     #[test]
     fn ebx_swap_dereference_detected_but_fixed_operand_is_clean() {

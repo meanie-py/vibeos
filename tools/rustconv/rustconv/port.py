@@ -63,10 +63,22 @@ from . import (
     variadic_shim,
 )
 from . import profile_derive as pd
+from .c_defs import c_functions
 from .config import REACTOS_ROOT
 from .profile_derive import CPP_SUFFIXES
 
 REPO = REACTOS_ROOT  # the invoked tree, not this file's checkout
+
+
+def skips_for_tu(names: list[str], c_text: str) -> list[str]:
+    """The remembered `--skip-fn` names this TU DEFINES, by the same inventory the
+    translate's coverage check uses (`c_functions`). Matching `name(` missed a definition
+    headed by a macro -- dplayx's `DPQ_DECL_DELETECB( cbDeleteElemFromHeap, LPVOID ) {` --
+    so the skip never arrived and the run refused that TU; it also matched call sites."""
+    defined_here = c_functions(c_text)
+    return [n for n in names if n in defined_here]
+
+
 GEN = REPO / "tools" / "rustconv" / "gen_driver_types.sh"
 STATE_ROOT = Path(
     os.environ.get("RUSTCONV_PORT_STATE", Path.home() / "vibeos-rust-staging" / "port")
@@ -2606,9 +2618,7 @@ def stage_translate(
             if n == "__preamble__"
             or re.search(rf"^[\w\s\*&:<>,]*?\b{re.escape(n)}\s*\(", c_text, re.M)
         ]
-        skipped = [
-            n for n in state.get("skip_fn", []) if re.search(rf"\b{re.escape(n)}\s*\(", c_text)
-        ]
+        skipped = skips_for_tu(state.get("skip_fn", []), c_text)
         if skipped:
             cmd += ["--skip-fn", *skipped]
         if mine:
@@ -3245,26 +3255,45 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         head + f'        .rust_staticlib("{crate}")\n' + user_target,
         1,
     )
-    out = re.sub(
-        r'(=> &\[)((?:"[^"]*", )*?)"body", ',
-        lambda m: m.group(1) + '"body", ' + m.group(2),
-        out,
-    )
     # A cell generated body-less has no `"body"` in its link order at all, and reactos-link
     # links the Rust archive only where that item stands: without it hdaudbus's flip linked
-    # the stub and nothing else. Front of the list, where the generator puts a Rust body.
+    # the stub and nothing else. The ORDER is the cell generator's
+    # (vibeos-codegen cells/graph.rs `body_before_imports`), so a missing body goes where that
+    # rule puts it -- ahead of the first import library, whose same-named exports would
+    # otherwise win (dmusic's DllGetClassObject bound to ole32's: it LINKED, and failed at
+    # runtime). An existing `"body"` behind an import moves by the same rule.
     block = re.search(
         r"let link_order: &\[&str\] = match arch\.as_str\(\) \{.*?\n    \};", out, re.S
     )
     if block is not None:
-        fixed = re.sub(
-            r'^(\s*"\w+" => &\[)(?![^\]\n]*"body")',
-            r'\1"body", ',
-            block.group(0),
-            flags=re.M,
-        )
+        fixed = re.sub(_ARCH_LIST, _insert_body, block.group(0))
         out = out[: block.start()] + fixed + out[block.end() :]
+    # A list that HAS a body is a link order wherever it is written; move it there too.
+    out = re.sub(
+        _ARCH_LIST, lambda m: _insert_body(m) if '"body"' in m.group(2) else m.group(0), out
+    )
     return out
+
+
+_ARCH_LIST = r"(=> &\[)([^\]\n]*)(\])"
+
+
+def _insert_body(m: re.Match[str]) -> str:
+    """One arch's link-order list with `"body"` ahead of its first `import:` entry (at the
+    end when there is none): added when missing, moved when it stands after an import.
+    The generator's rule exactly (graph.rs `body_before_imports`), applied to text because
+    flip cannot regenerate: an unconfigured tree has no compile database."""
+    items = re.findall(r'"[^"]*"', m.group(2))
+    first = next((i for i, x in enumerate(items) if x.startswith('"import:')), None)
+    if '"body"' in items:
+        if first is None or items.index('"body"') < first:
+            return m.group(0)
+        items.remove('"body"')
+        items.insert(first, '"body"')
+        return m.group(1) + ", ".join(items) + m.group(3)
+    at = next((i for i, x in enumerate(items) if x.startswith('"import:')), len(items))
+    items.insert(at, '"body"')
+    return m.group(1) + ", ".join(items) + m.group(3)
 
 
 def _crate_uses_float(crate: str) -> bool:
@@ -3461,7 +3490,13 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
-        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
+        # The cell's `<target>_shims` recipes still list the C the flip commented out; they
+        # derive from build-<arch>'s compile database, so only a reconfigured tree can
+        # re-derive them (clib_recipes_fresh fails until then).
+        print(
+            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
+            "--clib-recipes, then ./vibeos-cli gate"
+        )
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
@@ -6736,7 +6771,16 @@ def _cast_topped_sdk_macros(state: dict, names: set[str]) -> set[str]:
         exp = object_expansions(REPO, (REPO / state["tus"][0]).resolve(), wanted)
     except MacroAuthorityError:
         return set()
-    return {n for n, e in exp.items() if re.match(r"\(\s*\(\s*[A-Za-z_]\w*\s*\*?\s*\)", e.strip())}
+    # The same parse the macros stage makes (sdk_macros.lowers_as_cast), never a text test:
+    # mmioFOURCC's `((DWORD)(BYTE)('L') | ...)` LOOKS cast-topped and is an integer OR.
+    from .sdk_macros import island_types, lowers_as_cast
+
+    island = island_types(_crate_dir(state) / "src")
+    return {
+        n
+        for n, e in exp.items()
+        if re.match(r"\(\s*\(\s*[A-Za-z_]\w*\s*\*?\s*\)", e.strip()) and lowers_as_cast(e, island)
+    }
 
 
 def _visible_type_names(crate: Path) -> set[str]:
