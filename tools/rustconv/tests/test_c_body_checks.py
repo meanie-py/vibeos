@@ -168,3 +168,22 @@ def test_case_bitor_label_as_or_pattern_is_refused():
     good = "match a { v if v == TVGN_CARET | TVSI_NOSINGLEEXPAND => { x = 1; } _ => {} }"
     assert any("or-pattern" in f for f in control_flow_findings(c, bad))
     assert not any("or-pattern" in f for f in control_flow_findings(c, good))
+
+
+def test_cpp_bool_literal_into_an_integer_is_0_or_1():
+    # tftpd: `char verbatim = 0;` ... `verbatim = false;` / `verbatim = true;`
+    c = "void f(void) { verbatim = false; if (x) verbatim = true; }"
+    assert invented_flag_assignments(c, "verbatim = 0; verbatim = 1;") == []
+    # still fires when the C never spells the value
+    assert invented_flag_assignments("void f(void) { s = g(); }", "s = 0;")
+
+
+def test_a_do_while_zero_is_not_a_condition_test() -> None:
+    c = "for (;;) { do { if (a) break; f(); } while (0); if (!(more())) break; }"
+    bad = "'outer: loop { 'body: loop { f(); break 'body; } if !(0 != 0) { break 'outer; } }"
+    good = "'outer: loop { 'body: loop { f(); break 'body; } if !(more()) { break 'outer; } }"
+    assert any("do-while(0)" in f for f in control_flow_findings(c, bad))
+    assert not any("do-while(0)" in f for f in control_flow_findings(c, good))
+    # a plain `break` on it ends the do-while(0) itself: correct, if redundant
+    plain = "loop { f(); if !(0 != 0) { break; } }"
+    assert not any("do-while(0)" in f for f in control_flow_findings(c, plain))

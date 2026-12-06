@@ -224,9 +224,14 @@ add_custom_target(stdole2 DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/stdole2.tlb)
 
 add_idl_headers(d3d_idl_headers d3dcommon.idl)
 
-add_iid_library(adsiid iads.idl transact.idl)
-add_iid_library(mmc_uuids mmc.idl)
-add_iid_library(wuguid wuapi.idl)
+# GUID data libraries: the WIDL output is `<name>_c`, the input of the generated Rust crate
+# sdk/lib/rust/<name>-rust that `<name>` links (guid_data_library, `tools/codegen guid-lib`).
+add_iid_library(adsiid_c iads.idl transact.idl)
+guid_data_library(adsiid)
+add_iid_library(mmc_uuids_c mmc.idl)
+guid_data_library(mmc_uuids)
+add_iid_library(wuguid_c wuapi.idl)
+guid_data_library(wuguid)
 add_iid_library(xml_uuids msxml2.idl)
 
 generate_idl_iids(wincodec.idl)

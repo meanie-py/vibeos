@@ -1345,6 +1345,21 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
+  the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
+  `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
+  (`scan_self_recursive`: rshell.dll's `rust_begin_unwind` an infinite self-jump). Cause: the
+  GUID data crates were staticlibs, so their archives also defined `rust_eh_personality`, a
+  `#[panic_handler]` and core; the first such archive on the line resolved those for whatever
+  module still lacked them. Fix: a crate that provides only data is `crate-type = ["rlib"]`
+  (no panic handler or core needed, only its own objects), linked as the .rlib itself
+  (reactos-link reads the manifest; guid_data_library copies it to lib<name>.a). Pass it under
+  an `.a` name, never as `*.rlib`: link_guard's shell-less filter drops every `*.rlib` argument
+  as rustc's own input, and the archive silently vanished from rshell.dll's link (every IID
+  undefined; a bare clang+lld repro links fine, because it never goes through the guard). The other
+  half of the shape: rustc puts every static in ONE object unless each sits in its own module
+  and `codegen-units` exceeds their count, and a one-object archive drags the whole table in
+  on any reference (vibeos_codegen::guidlib::Layout::PerObject).
 - **A kernel DLL that imports only win32k cannot link `panic-common`'s `kernel` flavour.**
   GDI font and display drivers (bmfd, ftfd: `add_importlibs(ftfd win32k)`) have no ntoskrnl
   import library, so the panic path's `DbgPrint`, `KeBugCheckEx` and `RtlWalkFrameChain` are
@@ -1834,6 +1849,19 @@ suite found the second one when the C and Rust sizes disagreed, and the disagree
 flipped direction on the next boot. **When a C/Rust diff flips direction between runs, look
 for uninitialized memory in BOTH**: dump raw bytes, not the decoded value.
 
+### `memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies BACKWARDS
+**Symptom.** A setter that silently does nothing: the value written never arrives, and the
+CALLER's input is overwritten with the old value instead. riched20's WM_SETFONT and
+EM_SETCHARFORMAT never changed the face (Wine: "Sent: Marlett, Returned: System", 623
+Rust-only failures on amd64).
+**Cause.** `CopyMemory`/`memcpy` take the destination first, and
+`core::ptr::copy_nonoverlapping` takes the SOURCE first. riched20's `COPY_STYLE_ITEM_MEMCPY`
+(`CopyMemory(fmt.member, mod->member, ..)`) was translated with the C order kept. Both
+arguments were `&raw mut`, so nothing in the types objected.
+**Fix.** Swap to `(src, dst, n)`, and spell the source `&raw const` so the direction is
+visible. Names do not reliably flag this: the swapped pair was `fmt`/`mod_0`, not
+`dst`/`src`. A real guard has to compare each site with the C call it came from (owed).
+
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
 > **2026-07-05 status:** the volatile-blind attribute-deduction root is **fixed in the shipping
@@ -2150,6 +2178,23 @@ that way into its first guest run (0x109 on i386, 0xA on amd64, the first time i
 **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize it in place at its
 final address and pass `&mut E` from then on. `tools/scan_init_then_move.py` gates both shapes
 at zero.
+
+
+### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
+**Symptom.** An access violation at address 0 inside an inlined list walk whose C source
+plainly checks for NULL. riched20 on i386 faulted at `editor_ensure_visible+0x23` in every
+test process (WM_SETTEXT, before the first wrap). The loop in the disassembly
+(`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test at all.
+**Cause.** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In
+C, NULL is fine there: the result is a near-NULL pointer that the caller computes eagerly and
+dereferences only once rows exist. The Rust `addr_of_mut!((*item).member.row)` on NULL is UB.
+LLVM therefore takes `item` as non-null, and the inlined `ME_FindItemBack`'s
+`while (di != NULL)` exit becomes dead and is deleted.
+**Fix.** `if item.is_null() { return null_mut(); }` before forming the place. This is the
+same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field
+projection is never "just an address" in Rust. `scan_place_over_nullable` gates the
+`p = f(..); return place-of((*p).f)` shape. Allocators and constructors are skipped, because
+the C writes through those unchecked too.
 
 ## bindgen, struct layout & literal width
 
@@ -6224,6 +6269,18 @@ behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, 
 (`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
 path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
 lost function, and a header with C++ content that drops one hard-fails.
+
+A body the gate never SEES is lost the same way. The scanner reads only the TU's own text, so a
+module-local header that DEFINES external functions is invisible to both extraction and this
+gate. windowscodecs' wincodecs_common.h defines 16 (the decoder_*/encoder_* thunks,
+copy_pixels, read_png_chunk, reverse_bgr8) for its one includer, wincodecs_common.c. Translate
+produced the .c's 6 functions, the flip dropped the 16, and the DLL failed to link on every
+arch. `_gate_header_definitions` (beside `_gate_unextracted`, same `--allow-partial` contract)
+now hard-fails on them. Per-TU copies (`static`/`inline`), prototypes, macro bodies and SAL
+annotations don't count, and a definition under an `#if` is listed without failing. A tree
+census flags exactly this class: the CRT's tcs*.h family (strcat.c IS tcscat.h), text.h,
+conutils_noros.h, dxg_driver.h, schannel_mbedtls_lazyload.h and wincodecs_common.h. Translate
+the header too, or hand-write those functions.
 
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
@@ -13183,6 +13240,23 @@ and the module's `#define COLUMN_TYPE 1` lives in a .cpp the island never sees.
 **Fix:** automatic: a name the module's own sources `#define` is never copied from another
 crate; clang evaluates it from the module's TUs.
 
+### `time()` copied from another crate as `i64` reads garbage on i386
+**Symptom:** i386-only: a time, seed or install date with a garbage high half; on a fresh
+port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone. Or, on
+amd64/arm64 only, `_findfirst` returning garbage names and sizes.
+**Cause:** `_USE_32BIT_TIME_T` is defined on i386 ONLY (top-level CMakeLists.txt), and
+msvcrt.spec maps 13 names per arch (`-arch=win32 time(ptr) _time32`, `-arch=win64 .. _time64`:
+time, localtime, mktime, ctime, difftime, gmtime, _utime, ..). They are `__CRT_INLINE`s, so
+no island declares them; `port resolve` copied finger's `fn time(*mut i64) -> i64` into
+syssetup, winmine and tftpd, and services hand-wrote the same. The mirror image:
+crt-shared-rust aliased `_finddata_t` to `_finddata32_t` on every arch, read off dir.c's
+i386 compile line, so msvcrt's `_findfirst` wrote `name` at offset 20 where 64-bit callers
+read 36. Everything compiles on all three targets.
+**Fix:** automatic: `vibeos-cli check`'s `scan_crt_time_width` flags a fixed-width
+declaration of any spec-remapped name, and a `time_t`/`_finddata_t` alias picked for one
+arch without a `cfg(target_arch)`; `port resolve` refuses to copy one. Declare over the
+island's `time_t` (`fn time(t: *mut time_t) -> time_t`).
+
 ### C++'s implicit `this` → interface conversion came back as the object pointer
 **Symptom:** a COM consumer calls slot N of the wrong vtable: netshell's folder view called
 `IShellFolder::EnumObjects` and landed in `IPersistFolder2::Initialize`; or E0308 `expected
@@ -14072,6 +14146,12 @@ identical code.
 transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
 check: when a caller does X to an object right after a callback, read the callback for any path
 that does X itself, or moves the object somewhere X does not expect.
+**Correction (2026-12-05): the hang above was NOT this.** The amd64-bios machine has only an
+xHCI controller; UHCI loads as a boot driver but never attaches. The UHCI fix is still a real
+upstream contract fix, but the hang stayed open (roadmap, "usbport `Endpoint->TransferList`
+corrupted on the xHCI path"). Before reading a miniport for a crash, name the controller that
+is actually attached: `[DA] AddDevice PCI\VEN_...` in the serial log, not the `[FLDR] load`
+list, which loads every miniport.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
@@ -15139,6 +15219,21 @@ cannot stand in for the layout: they omit fields (`DRIVER_INFO_x.cVersion`), and
 before `dwlDriverVersion` where amd64 does not. The twins are const-asserted against the real
 structure on the 64-bit builds. Any other interface that ships a struct as opaque bytes has
 the same exposure.
+
+### A name inside an RPC-returned struct arrives as its first character
+**Symptom.** An RPC call succeeds and its strings are one character long: dnsapi's CNAME
+records arrived as `www.github.com>g`. The record's own `pName` was whole, and every
+fixed-size field was correct.
+**Cause.** In the IDL view of the struct the pointer is a bare `LPWSTR` with no `[string]`,
+so NDR marshals a pointer to ONE wchar. Here that was windns.h's `DNS_DATAW` union under
+`__WIDL__`, behind dnsrslvr's `R_ResolverQuery`. Nothing fails at compile time or on the
+wire. The bug stays latent until something reads the name on the far side: dnsapi had only
+ever returned A records, which carry no name.
+**Fix.** Put `[string]` on every character pointer in the IDL view (windns.h does it with a
+MIDL-only `DNS_RPC_STRING` macro). Then check the generated `_s.c`/`_c.c` really changed.
+Until 2026-12-05 an RPC stub did not depend on the headers its IDL includes, so a warm build
+kept the old marshalling. widl `--depfile` fixes that for the RPC rules; the header and
+typelib rules are still owed.
 
 ### An OUT-cell for a pointer-sized value overruns the 32-bit caller's variable
 **Symptom.** A 32-bit guest corrupts a local, or the field next to a handle, with no failing

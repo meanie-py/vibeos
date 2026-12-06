@@ -303,6 +303,69 @@ fn enclosing_callee(text: &str, pos: usize) -> Option<String> {
     }
     None
 }
+/// `text` with `//` comments and string/char literal contents blanked, byte offsets kept: a
+/// translated file carries its C as `//` lines, whose braces would derail brace matching.
+fn mask_comments_and_strings(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = b.to_vec();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'/' && b.get(i + 1) == Some(&b'/') {
+            while i < b.len() && b[i] != b'\n' {
+                out[i] = b' ';
+                i += 1;
+            }
+        } else if b[i] == b'"' {
+            i += 1;
+            while i < b.len() && b[i] != b'"' {
+                if b[i] == b'\\' {
+                    out[i] = b' ';
+                    i += 1;
+                }
+                if i < b.len() && b[i] != b'\n' {
+                    out[i] = b' ';
+                }
+                i += 1;
+            }
+            i += 1;
+        } else {
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+/// The innermost `{ .. }` around `pos` in already-masked text, as (open, close).
+fn innermost_block(masked: &str, pos: usize) -> Option<(usize, usize)> {
+    let b = masked.as_bytes();
+    let mut depth = 0i32;
+    let mut open = None;
+    for i in (0..pos.min(b.len())).rev() {
+        match b[i] {
+            b'}' => depth += 1,
+            b'{' if depth == 0 => {
+                open = Some(i);
+                break;
+            }
+            b'{' => depth -= 1,
+            _ => {}
+        }
+    }
+    let open = open?;
+    let mut d = 0i32;
+    for (i, c) in b.iter().enumerate().skip(open) {
+        match c {
+            b'{' => d += 1,
+            b'}' => {
+                d -= 1;
+                if d == 0 {
+                    return Some((open, i));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
 fn callee_head() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| re(r"(\w+)\s*!?\s*$"))
@@ -358,7 +421,25 @@ fn unterminated(text: &str, rel: &str, decls: &[regex::Captures<'_>]) -> Vec<Str
             r"\b{}\s*\.\s*as_(?:mut_)?ptr\s*\(",
             regex::escape(name)
         ));
+        // Scope the uses to the declaration: winhttp's escape_string has a static `hex`
+        // (indexed, never passed) and decode_url a NUL-terminated `let mut hex: [WCHAR; 3]`
+        // passed to strtolW; a whole-file name match blamed the first for the second.
+        let masked = mask_comments_and_strings(text);
+        let decl_at = m.get(0).unwrap().start();
+        let scope = innermost_block(&masked, decl_at).unwrap_or((0, text.len()));
+        let shadow_re = re(&format!(
+            r"\blet\s+(?:mut\s+)?{}\s*[:=]",
+            regex::escape(name)
+        ));
         for u in use_re.find_iter(text) {
+            if u.start() < scope.0 || u.start() > scope.1 {
+                continue;
+            }
+            if let Some((open, _)) = innermost_block(&masked, u.start()) {
+                if open > scope.0 && shadow_re.is_match(&masked[open..u.start()]) {
+                    continue; // a `let` of the same name in the use's own block shadows it
+                }
+            }
             let from = text[..u.start()]
                 .char_indices()
                 .rev()
@@ -584,6 +665,28 @@ b'S' as u16, b'y' as u16, b's' as u16, b't' as u16, b'e' as u16, b'm' as u16, b'
             .any(|x| x.contains("passed by pointer")));
         let good = "static NAME: [u16; 3] = [65,66,67];\nfn f(){ wcsncmp(NAME.as_ptr(), q, 3); }";
         assert!(wide_facts(good, "x.rs").is_empty());
+    }
+    #[test]
+    fn a_same_named_array_in_another_scope_is_not_a_use() {
+        // winhttp url.rs: escape_string's static `hex` is only indexed; decode_url passes its
+        // OWN NUL-terminated `let mut hex: [WCHAR; 3]` to strtolW.
+        let other_fn = "fn escape(){\n    static hex: [u16; 4] = [0x30,0x31,0x32,0x33]; let c = hex[1]; }\nfn decode(){ let mut hex: [u16; 3] = [0; 3]; strtolW(hex.as_mut_ptr(), n, 16); }\n// fn x() { { hex.as_ptr() }\n";
+        assert!(
+            wide_facts(other_fn, "x.rs").is_empty(),
+            "{:?}",
+            wide_facts(other_fn, "x.rs")
+        );
+        let shadowed = "static hex: [u16; 4] = [0x30,0x31,0x32,0x33];\nfn decode(){ let mut hex: [u16; 3] = [0; 3]; strtolW(hex.as_mut_ptr(), n, 16); }\n";
+        assert!(
+            wide_facts(shadowed, "x.rs").is_empty(),
+            "{:?}",
+            wide_facts(shadowed, "x.rs")
+        );
+        let same_fn =
+            "fn f(){\n    static hex: [u16; 4] = [0x30,0x31,0x32,0x33]; puts(hex.as_ptr()); }\n";
+        assert!(wide_facts(same_fn, "x.rs")
+            .iter()
+            .any(|x| x.contains("passed by pointer")));
     }
     #[test]
     fn scanner_controls_from_python_fixtures() {

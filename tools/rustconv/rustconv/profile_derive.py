@@ -303,6 +303,11 @@ class CMakeModule:
     # (msvcrt_static, feeding msvcrt.dll/msvcrt20.dll/msvcrt40.dll) never calls it,
     # and it is exactly such a target that owns the C in a cohab module.
     usermode_override: bool | None = None
+    # The -sys crate the translation is proven against (`translate`'s target resolution),
+    # hyphenated. Set, it outranks resolve_sys_crate's on-disk guess: mshtml has no crate
+    # yet, so the guess was ntdll-sys while `--sys-crate com-sys` translated against com-sys,
+    # and the pre-payment audit blocked 15 VT_* labels com-sys carries.
+    sys_crate: str | None = None
     # What the Rust side is NAMED after, when that is not the CMake target: a static library
     # with exactly one consumer (setuplib_static -> setuplib) belongs to that module, so its
     # crate is setuplib-rust and its gen_driver_types.sh arm is `setuplib)`. The compile-db
@@ -1294,8 +1299,14 @@ def parse_cmakelists(
         seen: set[str] = set()
         for a in targets[name][1]:
             m = re.fullmatch(r"\$\{(\w+)\}", a)
+            # A literal entry still carries variables: the DirectMusic DLLs compile dmusic's
+            # shared TUs as `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c`, and
+            # classified unexpanded that became a path under the module dir that does not
+            # exist, so every one of them crashed reading it.
             expanded_entries = (
-                entries_by_var.get(m.group(1), []) if m else [_classify_entry(a, module_dir, None)]
+                entries_by_var.get(m.group(1), [])
+                if m
+                else [_classify_entry(v, module_dir, None) for v in _expand(a, vars_)]
             )
             if m and m.group(1) not in entries_by_var and m.group(1) in vars_:
                 expanded_entries = [_classify_entry(v, module_dir, None) for v in vars_[m.group(1)]]
@@ -2057,7 +2068,13 @@ def _foreign_build_flags(
 
         if grep(_DEFINE_DIRECTIVE_RE.format(macro)):
             continue
-        if grep(_FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"):
+        # An autoconf feature macro has exactly one source, wine's config.h, which this tree
+        # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
+        # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
+        # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
+        if macro.startswith("HAVE_") or grep(
+            _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"
+        ):
             out.add(macro)
     return frozenset(out)
 
@@ -2982,6 +2999,58 @@ def xmacro_enumerators(tu: Path, wanted: frozenset[str]) -> dict[str, tuple[str,
     return out
 
 
+_PASTE_DEFINE_RE = re.compile(
+    r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(([^)]*)\)[ \t]*(\w+)\s*##\s*_\s*##\s*(\w+)"
+    r"\s*=\s*\(?\s*(\w+)\s*\)?\s*,",
+    re.M,
+)
+
+
+def pasted_enumerators(
+    headers: list[Path], wanted: frozenset[str]
+) -> dict[Path, dict[str, tuple[str, str]]]:
+    """Enumerators an X-macro builds by TOKEN PASTING, keyed by the header holding the row.
+
+    uxtheme's tmschema.h has rows like ``TM_PROP(203, TMT, BOOL, BOOL)``, and schemadef.h
+    defines ``TM_PROP(value, prefix, name, type)`` as ``prefix##_##name = (value),`` inside
+    ``enum PropValues``. ``TMT_BOOL`` is spelled nowhere, so the owner search reported all 24
+    TMT_* case labels UNOWNED, a false §9.112 alarm that blocked the module. The macro may live
+    in any header of the closure, and every header's rows are read; the same macro
+    redefined per enum (TM_PART, TM_STATE) gives the same name/value shape.
+    """
+    out: dict[Path, dict[str, tuple[str, str]]] = {}
+    if not wanted:
+        return out
+    texts = {h: _strip_c_comments(_read(h)) for h in headers}
+    macros: dict[str, tuple[int, int, int, int]] = {}
+    for text in texts.values():
+        for d in _PASTE_DEFINE_RE.finditer(text):
+            params = [x.strip() for x in d.group(2).split(",")]
+            if all(g in params for g in (d.group(3), d.group(4), d.group(5))):
+                macros.setdefault(
+                    d.group(1),
+                    (
+                        len(params),
+                        params.index(d.group(3)),
+                        params.index(d.group(4)),
+                        params.index(d.group(5)),
+                    ),
+                )
+    if not macros:
+        return out
+    alt = "|".join(re.escape(m) for m in macros)
+    for h, text in texts.items():
+        for row in re.finditer(rf"\b({alt})\s*\(([^)]*)\)", text):
+            n, pre_i, name_i, val_i = macros[row.group(1)]
+            args = [x.strip() for x in row.group(2).split(",")]
+            if len(args) != n:
+                continue
+            name = f"{args[pre_i]}_{args[name_i]}"
+            if name in wanted:
+                out.setdefault(h, {}).setdefault(name, ("enum", args[val_i]))
+    return out
+
+
 def header_symbols(path: Path, wanted: frozenset[str] | None = None) -> dict[str, tuple[str, str]]:
     """``{name: (macro_kind, definition)}`` for the constants a header OWNS.
 
@@ -3110,6 +3179,17 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     for cand in (f"{st}-sys" for st in stems):
         if (repo_root / "sdk/lib/rust" / cand / "src").is_dir():
             return cand
+    # The output crate's own declared substrate, which is what `translate --target` proves
+    # against. jscript-rust depends on com-sys (VARENUM lives there); resolving to the
+    # ntdll-sys default reported every VT_* case label as SWITCH_CONST_IN_BASE_HEADER, a
+    # blocking finding against a crate the translation never imports.
+    for st in stems:
+        toml = repo_root / "sdk/lib/rust" / f"{st}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
     return "ntdll-sys" if usermode else "ntkrnl-sys"
 
 
@@ -3230,6 +3310,12 @@ def own_constants(
         if syms:
             per_header[path] = syms
             remaining -= set(syms)
+    if remaining:
+        for path, syms in pasted_enumerators([p for p, _ in ordered], frozenset(remaining)).items():
+            syms = {k: v for k, v in syms.items() if k in remaining}
+            if syms:
+                per_header.setdefault(path, {}).update(syms)
+                remaining -= set(syms)
     owners: list[ConstOwner] = []
     for ident in sorted(wanted):
         src = sys_consts.get(ident)
@@ -3567,6 +3653,7 @@ def derive_source(
     preferred_target: str | None = None,
     usermode: bool | None = None,
     focus: bool = False,
+    sys_crate: str | None = None,
 ) -> DerivedProfile:
     """Audit the CMake source owner, including retained sources after a Rust flip.
 
@@ -3625,6 +3712,7 @@ def derive_source(
                 flipped_sources=flipped,
                 sources=scoped,
                 focus=source if focus else None,
+                sys_crate=sys_crate,
             )
         if directory == repo_root.resolve():
             break
@@ -3646,6 +3734,7 @@ def derive(
     sources: tuple[Path, ...] = (),
     stem: str | None = None,
     focus: Path | None = None,
+    sys_crate: str | None = None,
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
 
@@ -3670,6 +3759,7 @@ def derive(
         flipped_sources=flipped_sources,
     )
     module.usermode_override = usermode
+    module.sys_crate = sys_crate
     if stem:
         # Set before anything reads crate_stem: the prelude probe below would otherwise read
         # the colliding crate's prelude (cmdutils' dbgprint vs the kernel's dbgprint-rust).

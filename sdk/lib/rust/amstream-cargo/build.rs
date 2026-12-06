@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/directx/wine/amstream/amstream_classes_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:c:strmiids", "engine:uuid", "import:ole32", "import:advapi32", "import:ddraw", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "x86_64" => &["dll/directx/wine/amstream/amstream_classes_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:c:strmiids", "engine:uuid", "import:ole32", "import:advapi32", "import:ddraw", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["dll/directx/wine/amstream/amstream_classes_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:c:strmiids", "engine:uuid", "import:ole32", "import:advapi32", "import:ddraw", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86" => &["dll/directx/wine/amstream/amstream_classes_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:strmiids", "engine:uuid", "import:ole32", "import:advapi32", "import:ddraw", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86_64" => &["dll/directx/wine/amstream/amstream_classes_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:strmiids", "engine:uuid", "import:ole32", "import:advapi32", "import:ddraw", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "aarch64" => &["dll/directx/wine/amstream/amstream_classes_r.o", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:strmiids", "engine:uuid", "import:ole32", "import:advapi32", "import:ddraw", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
         _ => unreachable!(),
     };
 

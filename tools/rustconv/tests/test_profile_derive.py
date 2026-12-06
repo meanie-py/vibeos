@@ -2249,6 +2249,81 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
 
 
+def test_token_pasted_xmacro_enumerators_are_owned():
+    """uxtheme: schemadef.h's TM_PROP(value, prefix, name, type) is `prefix##_##name =
+    (value),`, so tmschema.h's `TM_PROP(203, TMT, BOOL, BOOL)` makes TMT_BOOL, which no
+    header spells. All 24 TMT_* case labels were reported UNOWNED and blocked the module."""
+    from rustconv.profile_derive import pasted_enumerators
+
+    root = Path(__file__).resolve().parents[3] / "sdk/include/psdk"
+    got = pasted_enumerators(
+        [root / "schemadef.h", root / "tmschema.h"],
+        frozenset({"TMT_BOOL", "TMT_COLOR", "BT_IMAGEFILE", "NOT_A_THING"}),
+    )
+    owned = got[root / "tmschema.h"]
+    assert owned["TMT_BOOL"] == ("enum", "203")
+    assert owned["TMT_COLOR"] == ("enum", "204")
+    assert "NOT_A_THING" not in owned
+
+
+def test_sys_crate_comes_from_the_output_crates_declared_dependency(tmp_path):
+    """jscript-rust depends on com-sys (VARENUM lives there). Resolving to the ntdll-sys
+    default reported every VT_* case label as a blocking SWITCH_CONST_IN_BASE_HEADER."""
+    from rustconv.profile_derive import resolve_sys_crate
+
+    rust = tmp_path / "sdk/lib/rust"
+    for d in ("com-sys/src", "jscript-rust"):
+        (rust / d).mkdir(parents=True)
+    (rust / "jscript-rust/Cargo.toml").write_text(
+        '[dependencies]\npanic-common = { path = "x" }\ncom-sys = { path = "../com-sys" }\n'
+    )
+    assert resolve_sys_crate(tmp_path, "jscript", True) == "com-sys"
+    assert resolve_sys_crate(tmp_path, "nosuch", True) == "ntdll-sys"
+
+
+def test_translate_sys_crate_outranks_the_on_disk_guess():
+    """`translate --sys-crate X` must audit against X. It used to fall back to
+    resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
+    translating against com-sys and 15 VT_* labels com-sys carries blocked payment. Here the
+    converse: jscript-rust declares com-sys, an explicit ntdll-sys must still win."""
+    from rustconv.profile_derive import derive_source
+
+    root = Path(__file__).resolve().parents[3]
+    src = root / "dll/win32/jscript/jscript_main.c"
+    dp = derive_source(
+        src,
+        root,
+        arch="i386",
+        preferred_target="jscript",
+        usermode=True,
+        focus=True,
+        sys_crate="ntdll-sys",
+    )
+    assert dp.module.sys_crate == "ntdll-sys"
+    hits = [f.detail for f in dp.findings if f.code == "SWITCH_CONST_IN_BASE_HEADER"]
+    assert any("`VT_" in d and "(ntdll-sys)" in d for d in hits), hits
+
+
+def test_autoconf_have_macro_config_h_never_mentions_is_off(tmp_path):
+    """winhttp's session.c guards <CoreServices/CoreServices.h> with
+    HAVE_CORESERVICES_CORESERVICES_H, which config.h neither defines nor #undefs; the island
+    wrapper asked for the macOS header."""
+    import subprocess
+
+    from rustconv.profile_derive import _foreign_build_flags
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    tu = tmp_path / "a.c"
+    tu.write_text(
+        "#ifdef HAVE_FROB_H\n#include <frob.h>\n#endif\n#ifdef KEEP_ME\n#include <x.h>\n#endif\n"
+        "#include <windef.h>\nint f(void);\n"
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "add", "a.c"], check=True)
+    out = _foreign_build_flags([tu], tmp_path, set())
+    assert "HAVE_FROB_H" in out
+    assert "KEEP_ME" not in out
+
+
 def test_a_self_referencing_list_variable_expands_without_recursing_forever():
     # msi: set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_) stores its own reference in a list.
     from rustconv.profile_derive import _expand
