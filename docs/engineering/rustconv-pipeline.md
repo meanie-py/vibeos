@@ -1443,19 +1443,13 @@ Union field access (`__bindgen_anon_N`) is NOT done by the post-processor — it
 context-dependent and handled by the system prompt teaching the LLM to generate
 correct accessors directly.
 
-## Probe Migration Stage (`probe-migrate`)
+## Probe Migration Stage
 
-Second pipeline stage that migrates bare `ProbeForRead`/`ProbeForWrite` calls in
-already-translated Rust code to use the Rust-native probe API
-(`ntkrnl-sys/src/probe.rs`). Operates file-by-file with
-preprocess→LLM→postprocess pattern.
-
-```bash
-python -m rustconv probe-migrate se/sqos.rs           # Single file
-python -m rustconv probe-migrate se/ -m haiku          # Batch subsystem
-python -m rustconv probe-migrate se/sqos.rs --scan-only  # Show probe sites
-python -m rustconv probe-migrate se/sqos.rs --dry-run    # Preview without writing
-```
+Second pipeline stage that migrated bare `ProbeForRead`/`ProbeForWrite` calls in
+already-translated Rust code to the Rust-native probe API
+(`ntkrnl-sys/src/probe.rs`), file-by-file with a preprocess→LLM→postprocess
+pattern. Its `probe-migrate` CLI entry was removed on 2026-12-05 (never run); the
+library remains.
 
 Key files:
 - `rustconv/probe_migrate.py` — scanner, preprocessor, postprocessor, runner
@@ -1480,8 +1474,8 @@ arches build + smoke tests pass. Other subsystems still use bare
 The translation pipeline has multiple stages, each refining the previous output:
 
 ```
-Stage 1: C → Rust        (rustconv submit/batch)   — bulk transliteration
-Stage 2: Probe migration (rustconv probe-migrate)  — ProbeForRead/Write → Result<T>
+Stage 1: C → Rust        (rustconv submit/translate) — bulk transliteration
+Stage 2: Probe migration (probe_migrate library)    — ProbeForRead/Write → Result<T>
 Stage 3: Result+Drop-RAII idiomation (planned)     — de-transliterate to idiomatic Rust
 ```
 
@@ -1654,9 +1648,6 @@ python -m rustconv substrate-plan .responses/candidate-oracles/<run>/report.json
 # Manifest candidate entry: {"name":"pilot", "candidate":"pilot.rs",
 #   "source":"path/to/Class.cpp", "full_module":true}
 python -m rustconv candidate-check module-candidates.json
-
-# Compare ordered cross-language branch/loop/return shape (veto, not acceptance).
-python -m rustconv skeleton-check candidates.json
 
 # Read-only opportunity census; alpha matches are never reused automatically.
 python -m rustconv dup-census dll/win32/shell32 --top 20

@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
     },
     thread,
@@ -320,6 +320,8 @@ impl Drop for Worker {
 }
 struct Boot {
     arch: String,
+    /// Which of the arch's `--workers` booted it (1-based).
+    worker: u64,
     index: u64,
     result: Value,
     run_dir: PathBuf,
@@ -342,18 +344,34 @@ struct FarmConfig {
     work: PathBuf,
     deadline: Instant,
     max_boots: u64,
+    /// `--workers`: concurrent boot loops per arch, sharing that arch's `max_boots`.
+    workers: u64,
     polite: bool,
     /// `--payload`: every boot runs this payload suite instead of a bare desktop boot.
     payload: String,
     cancel: Arc<AtomicBool>,
     owners: Arc<Mutex<BTreeSet<u32>>>,
 }
-fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Event>) {
+/// One boot loop. An arch's `--workers` loops share `claimed`, its boot counter: the budget
+/// is per arch whatever the worker count, and every boot's index (and so its request/result
+/// file stem) is unique across them. Two workers numbering their own boots wrote the same
+/// `amd64-1.request.json`, which is why a second soak used to need a second farm process.
+fn arch_worker(
+    cfg: Arc<FarmConfig>,
+    arch: String,
+    worker_id: u64,
+    claimed: Arc<AtomicU64>,
+    events: mpsc::SyncSender<Event>,
+) {
+    let label = if cfg.workers > 1 {
+        format!("{arch}#{worker_id}")
+    } else {
+        arch.clone()
+    };
     let result = (|| -> Result<()> {
-        let mut index = 0;
         let mut announced = String::new();
         while Instant::now() < cfg.deadline
-            && index < cfg.max_boots
+            && claimed.load(Ordering::SeqCst) < cfg.max_boots
             && !cfg.cancel.load(Ordering::SeqCst)
         {
             if cfg.polite {
@@ -368,7 +386,7 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
                     if why != announced {
                         events
                             .send(Event::Notice(format!(
-                                "[farm {arch}] polite: {why}"
+                                "[farm {label}] polite: {why}"
                             )))
                             .map_err(|_| Error::new("farm reporting owner closed"))?;
                         announced = why;
@@ -383,7 +401,10 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
                     continue;
                 }
             }
-            index += 1;
+            let index = claimed.fetch_add(1, Ordering::SeqCst) + 1;
+            if index > cfg.max_boots {
+                break;
+            }
             let stem = format!("{arch}-{index}");
             let request = cfg.work.join(format!("{stem}.request.json"));
             let output = cfg.work.join(format!("{stem}.result.json"));
@@ -447,6 +468,7 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
             events
                 .send(Event::Boot(Boot {
                     arch: arch.clone(),
+                    worker: worker_id,
                     index,
                     result,
                     run_dir,
@@ -458,7 +480,7 @@ fn arch_worker(cfg: Arc<FarmConfig>, arch: String, events: mpsc::SyncSender<Even
         Ok(())
     })();
     if let Err(e) = result {
-        let _ = events.send(Event::Failed(format!("[farm {arch}] worker failed: {e}")));
+        let _ = events.send(Event::Failed(format!("[farm {label}] worker failed: {e}")));
     }
     let _ = events.send(Event::Finished);
 }
@@ -470,7 +492,7 @@ fn sample_record(boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, Str
             .map(|v| v.iter().take(n).cloned().collect::<Vec<_>>())
             .unwrap_or_default()
     };
-    let mut rec = json!({"ts":now_tag(),"arch":boot.arch,"sha":sha,"dirty":dirty,"tripwire":env.get("VIBEOS_TRIPWIRE").cloned().unwrap_or_default(),"smp":env.get("VIBEOS_QEMU_SMP").and_then(|s|s.parse::<u64>().ok()).unwrap_or(0),"ahci":env.get("VIBEOS_AHCI_CD").is_some_and(|s|s=="1"),"ok":flag(r,"ok"),"outcome":s(r,"outcome"),"classification":s(r,"classification"),"hang_kind":r.get("hang_kind"),"census_stuck":r.get("census_stuck"),"lockdep_hits":r.get("lockdep_hits"),"cswitch_hits":r.get("cswitch_hits"),"census_lines":limited("census_lines",6),"salient":limited("salient",8),"screenshot":r.get("screenshot"),"run_dir":boot.run_dir,"duration_s":(boot.duration*10.0).round()/10.0,"timings":r.get("timings").cloned().unwrap_or_else(||json!({})),"worker_log":boot.log});
+    let mut rec = json!({"ts":now_tag(),"arch":boot.arch,"sha":sha,"dirty":dirty,"tripwire":env.get("VIBEOS_TRIPWIRE").cloned().unwrap_or_default(),"smp":env.get("VIBEOS_QEMU_SMP").and_then(|s|s.parse::<u64>().ok()).unwrap_or(0),"ahci":env.get("VIBEOS_AHCI_CD").is_some_and(|s|s=="1"),"ok":flag(r,"ok"),"outcome":s(r,"outcome"),"classification":s(r,"classification"),"hang_kind":r.get("hang_kind"),"census_stuck":r.get("census_stuck"),"lockdep_hits":r.get("lockdep_hits"),"cswitch_hits":r.get("cswitch_hits"),"census_lines":limited("census_lines",6),"salient":limited("salient",8),"screenshot":r.get("screenshot"),"run_dir":boot.run_dir,"worker":boot.worker,"duration_s":(boot.duration*10.0).round()/10.0,"timings":r.get("timings").cloned().unwrap_or_else(||json!({})),"worker_log":boot.log});
     if let Some(payload) = r.get("payload").filter(|p| p.is_string()) {
         rec["payload"] = payload.clone(); // which suite this boot soaked
     }
@@ -531,6 +553,11 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let deadline = Instant::now()
         .checked_add(Duration::from_secs_f64(seconds))
         .ok_or("farm deadline is not representable")?;
+    let workers = integer(args, "workers", 1);
+    if workers < 1 {
+        return Err("farm workers must be at least 1".into());
+    }
+    let workers = workers as u64;
     let tripwire = s(args, "tripwire").trim();
     if !tripwire.is_empty() {
         env.insert("VIBEOS_TRIPWIRE".into(), tripwire.into());
@@ -646,7 +673,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     say(
         host,
         format!(
-            "[farm] arches={} sha={}{}{}{}{}{} budget={} -> {}",
+            "[farm] arches={} sha={}{}{}{}{}{}{} budget={} -> {}",
             arches.join(","),
             sha,
             if dirty { " DIRTY" } else { "" },
@@ -662,6 +689,11 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             },
             if flag(args, "ahci") { " ahci" } else { "" },
             if flag(args, "polite") { " polite" } else { "" },
+            if workers > 1 {
+                format!(" workers={workers}/arch")
+            } else {
+                String::new()
+            },
             if minutes > 0.0 {
                 format!("{minutes:.0}min")
             } else {
@@ -695,6 +727,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         work: work.path().to_owned(),
         deadline,
         max_boots,
+        workers,
         polite: flag(args, "polite"),
         payload: payload.clone(),
         cancel: cancel.clone(),
@@ -702,9 +735,17 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     });
     let (tx, rx) = mpsc::sync_channel(16);
     let mut workers = Vec::new();
+    // One boot counter per distinct lane: `--arches amd64,amd64` is two more workers on the
+    // same budget, not two runs numbering the same files.
+    let mut claimed: BTreeMap<&String, Arc<AtomicU64>> = BTreeMap::new();
     for arch in &arches {
-        let (cfg, tx, arch) = (cfg.clone(), tx.clone(), arch.clone());
-        workers.push(thread::spawn(move || arch_worker(cfg, arch, tx)));
+        let counter = claimed.entry(arch).or_default().clone();
+        for worker in 1..=cfg.workers {
+            let (cfg, tx, arch, counter) = (cfg.clone(), tx.clone(), arch.clone(), counter.clone());
+            workers.push(thread::spawn(move || {
+                arch_worker(cfg, arch, worker, counter, tx)
+            }));
+        }
     }
     drop(tx);
     let (mut done, mut total, mut fails) = (0, 0u64, 0u64);
@@ -779,7 +820,11 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                         host,
                         format!(
                             "[farm {}] boot {}: {} ({:.0}s){}{}",
-                            boot.arch,
+                            if cfg.workers > 1 {
+                                format!("{}#{}", boot.arch, boot.worker)
+                            } else {
+                                boot.arch.clone()
+                            },
                             boot.index,
                             state,
                             boot.duration,
@@ -1363,12 +1408,13 @@ mod quiet_controls {
             work: d.path().into(),
             deadline: Instant::now() + Duration::from_secs(60),
             max_boots: 1,
+            workers: 1,
             polite: false,
             payload: "chrome".into(),
             cancel: Arc::new(AtomicBool::new(false)),
             owners: Arc::new(Mutex::new(BTreeSet::new())),
         });
-        arch_worker(cfg, "amd64".into(), tx);
+        arch_worker(cfg, "amd64".into(), 1, Arc::default(), tx);
         let seen: Value =
             serde_json::from_slice(&fs::read(d.path().join("amd64-1.request.json.seen")).unwrap())
                 .unwrap();
@@ -1382,6 +1428,71 @@ mod quiet_controls {
     }
 
     #[test]
+    fn an_archs_workers_share_its_boot_budget_and_never_reuse_a_file_stem() {
+        let d = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::sync_channel(64);
+        let cfg = Arc::new(FarmConfig {
+            repo: d.path().into(),
+            env: BTreeMap::new(),
+            // Keeps its request and publishes nothing: every boot is a FARM_ERROR record.
+            worker_prefix: vec![
+                "sh".into(),
+                "-c".into(),
+                "cp \"$2\" \"$2.seen\"".into(),
+                "sh".into(),
+            ],
+            work: d.path().into(),
+            deadline: Instant::now() + Duration::from_secs(60),
+            max_boots: 7,
+            workers: 3,
+            polite: false,
+            payload: String::new(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            owners: Arc::new(Mutex::new(BTreeSet::new())),
+        });
+        let claimed = Arc::new(AtomicU64::new(0));
+        let threads: Vec<_> = (1..=3)
+            .map(|w| {
+                let (cfg, tx, claimed) = (cfg.clone(), tx.clone(), claimed.clone());
+                thread::spawn(move || arch_worker(cfg, "amd64".into(), w, claimed, tx))
+            })
+            .collect();
+        drop(tx);
+        for t in threads {
+            t.join().unwrap();
+        }
+        let (mut indices, mut finished) = (Vec::new(), 0);
+        for e in rx.iter() {
+            match e {
+                Event::Boot(b) => {
+                    assert!((1..=3).contains(&b.worker));
+                    indices.push(b.index);
+                }
+                Event::Finished => finished += 1,
+                _ => {}
+            }
+        }
+        indices.sort();
+        assert_eq!(
+            indices,
+            (1..=7).collect::<Vec<u64>>(),
+            "the arch's budget, once each"
+        );
+        assert_eq!(finished, 3);
+        let seen = fs::read_dir(d.path())
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(".seen")
+            })
+            .count();
+        assert_eq!(seen, 7, "one request file per boot, none overwritten");
+    }
+
+    #[test]
     fn expired_worker_never_requests_permission_or_launches_a_boot() {
         let d = tempfile::tempdir().unwrap();
         let (tx, rx) = mpsc::sync_channel(4);
@@ -1392,12 +1503,13 @@ mod quiet_controls {
             work: d.path().into(),
             deadline: Instant::now() - Duration::from_secs(1),
             max_boots: 5,
+            workers: 1,
             polite: true,
             payload: String::new(),
             cancel: Arc::new(AtomicBool::new(false)),
             owners: Arc::new(Mutex::new(BTreeSet::new())),
         });
-        arch_worker(cfg, "arm64".into(), tx);
+        arch_worker(cfg, "arm64".into(), 1, Arc::default(), tx);
         assert!(matches!(rx.recv().unwrap(), Event::Finished));
         assert!(rx.try_recv().is_err());
         assert_eq!(fs::read_dir(d.path()).unwrap().count(), 0);

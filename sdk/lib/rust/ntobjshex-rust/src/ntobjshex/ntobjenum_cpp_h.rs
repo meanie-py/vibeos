@@ -259,6 +259,10 @@ impl CEnumRegRoot {
     }
     pub unsafe fn Skip(&mut self, celt: ULONG) -> HRESULT {
         let this_: *mut Self = self;
+        // Diverges from the C on purpose: ntobjenum.cpp's Skip never decrements celt, so
+        // Skip(n) skipped to the END of the enumeration rather than n items. IEnumIDList::Skip
+        // skips celt; count them.
+        let mut celt = celt;
         while celt > 0 {
             let hr: HRESULT = (*this_).EnumerateNext(core::ptr::null_mut());
             if hr < 0 {
@@ -267,6 +271,7 @@ impl CEnumRegRoot {
             if hr != S_OK {
                 break;
             }
+            celt -= 1;
         }
 
         return S_OK;
@@ -558,6 +563,10 @@ impl CEnumRegKey {
     }
     pub unsafe fn Skip(&mut self, celt: ULONG) -> HRESULT {
         let this_: *mut Self = self;
+        // Diverges from the C on purpose: ntobjenum.cpp's Skip never decrements celt, so
+        // Skip(n) skipped to the END of the enumeration rather than n items. IEnumIDList::Skip
+        // skips celt; count them.
+        let mut celt = celt;
         while celt > 0 {
             let hr: HRESULT = (*this_).EnumerateNext(core::ptr::null_mut());
             if hr < 0 {
@@ -566,6 +575,7 @@ impl CEnumRegKey {
             if hr != S_OK {
                 break;
             }
+            celt -= 1;
         }
 
         return S_OK;
@@ -754,6 +764,9 @@ impl CEnumNTDirectory {
     }
     pub unsafe fn Skip(&mut self, celt: ULONG) -> HRESULT {
         let this_: *mut Self = self;
+        // Diverges from the C on purpose: ntobjenum.cpp's Skip never decrements celt, so
+        // Skip(n) skipped to the END of the enumeration rather than n items. IEnumIDList::Skip
+        // skips celt; count them.
         let mut celt = celt;
         while celt > 0 {
             let hr: HRESULT = (*this_).EnumerateNext(core::ptr::null_mut());
@@ -763,6 +776,7 @@ impl CEnumNTDirectory {
             if hr != S_OK {
                 break;
             }
+            celt -= 1;
         }
 
         return S_OK;

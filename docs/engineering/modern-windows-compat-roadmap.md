@@ -320,7 +320,9 @@ Apps 191 -> 125 missing functions, 356 -> 209 import sites (-41%).
 - Test: kernel32 apitest `Win8Surface`, 49 checks, Windows 11 49/0 first, guest 39/0 on
   amd64 and i386. Its file block (CreateFile2, SetFileInformationByHandle) SKIPS in the
   guest: the sweep has no writable directory on the live CD (owed: a writable volume
-  for the apitest payload, then grade it there).
+  for the apitest payload, then grade it there). DEFERRED 2026-12-05 by control-plane:
+  the translation push (DirectMusic/d3drm/dplayx) outranks it. Still owed. The starting
+  point is `tools/conformance/mk_writable_livecd.py`, which `conformance` already uses.
 
 **Done 2026-10-14 (third batch): every load-time import of the 20-app corpus resolves.**
 Apps 125 -> 1 missing function (ucrtbase `_except1`, a stub), 209 -> 1 import site.

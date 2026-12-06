@@ -11,8 +11,10 @@ real Windows does is the answer the guest is graded against.
 
 The VM runs on the WINDOWS host's QEMU under WHPX (the `windows-host` backend's QEMU),
 not on KVM inside WSL, which is nested virtualization. It has no network device: no
-updates, no account, no drift between runs. Every run boots a qcow2 overlay of the base
-image and discards it, so each test starts from the same installed Windows.
+updates, no account, no drift between runs. `run --net` is the one exception, for probes
+that need a real network (DNS RCODEs): a user-mode NIC on that run's discarded overlay.
+Every run boots a qcow2 overlay of the base image and discards it, so each test starts
+from the same installed Windows.
 
 Guest protocol, all on COM1 (captured here over a socket, as vm.py does):
     WINREF-SETUP: ...        install-time steps, ending `done build=...`
@@ -176,6 +178,7 @@ def _launch(
     accel: str,
     show: bool,
     no_reboot: bool = False,
+    net: bool = False,
 ) -> subprocess.Popen:
     p = _paths()
     args = _native(
@@ -195,6 +198,7 @@ def _launch(
         accel=accel,
         show=show,
         no_reboot=no_reboot,
+        net=net,
     )
     return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -276,6 +280,7 @@ def _boot(
         accel=args.accel,
         show=args.show,
         no_reboot=no_reboot,
+        net=getattr(args, "net", False),
     )
     try:
         try:
@@ -1070,6 +1075,13 @@ def add_parser(sub) -> None:
     r.add_argument("payload", help="directory with run.cmd at its root (becomes a CD)")
     r.add_argument("--timeout", type=float, default=RUN_TIMEOUT)
     r.add_argument("--keep", action="store_true", help="keep the overlay for inspection")
+    r.add_argument(
+        "--net",
+        action="store_true",
+        help="give this run a user-mode NIC (QEMU slirp, DNS at 10.0.2.3) for probes that need "
+        "a real network, such as DNS RCODEs. Off by default: the base image never sees one, "
+        "and the overlay is discarded either way",
+    )
     vm_opts(r)
     for suite, what in (("kmtest", "kernel-mode"), ("apitest", "user-mode")):
         k = verbs.add_parser(

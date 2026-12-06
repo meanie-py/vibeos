@@ -911,6 +911,7 @@ class _Extractor:
         self.method_by_id: dict[str, Method] = {}
         # Every file-scope typedef seen (`WCHAR` -> `wchar_t`): instance keys (canon_key).
         self.typedef_map: dict[str, str] = {}
+        self.typedef_nodes: dict[str, dict] = {}
         # (function template, instantiation type) -> its free function's name.
         self._fn_instances: dict[tuple[str, str], str] = {}
         # (Method | FreeFunc, CompoundStmt node, this class) to lower once the TU is walked:
@@ -976,6 +977,7 @@ class _Extractor:
             kind = n.get("kind")
             if kind == "TypedefDecl" and record is None and n.get("name"):
                 self.typedef_map.setdefault(n["name"], n.get("type", {}).get("qualType", ""))
+                self.typedef_nodes[n.get("id", "")] = n
             if kind == "TypedefDecl" and record is None and self.mine(_file_of(n)):
                 self.win_traits_typedef(n)
             if kind in ("NamespaceDecl", "LinkageSpecDecl"):
@@ -1621,7 +1623,8 @@ class _Extractor:
             abi=self._abi(c, qt),
         )
 
-    _STDCALL_WORDS = re.compile(r"\b(?:CALLBACK|WINAPI|APIENTRY|__stdcall|PASCAL|NTAPI)\b")
+    # STDCALL: KMDF's own spelling (`VOID STDCALL EVT_WDF_OBJECT_CONTEXT_DESTROY(..)`).
+    _STDCALL_WORDS = re.compile(r"\b(?:CALLBACK|WINAPI|APIENTRY|__stdcall|PASCAL|NTAPI|STDCALL)\b")
 
     def _abi(self, c: dict, qt: str) -> str:
         """`system` when the member is stdcall: clang spells it in the type on i386, and on
@@ -1631,7 +1634,19 @@ class _Extractor:
             return "system"
         text = self.src.node_text(c) or ""
         head = text.split(c.get("name", "\0"), 1)[0]
-        return "system" if self._STDCALL_WORDS.search(head) else ""
+        if self._STDCALL_WORDS.search(head):
+            return "system"
+        # `static EVT_WDF_OBJECT_CONTEXT_DESTROY EvtDestroy;`: the convention is in the
+        # function TYPEDEF (`typedef VOID NTAPI EVT_..(..)`), which a 64-bit AST drops from
+        # the type and the member's own text never spells. ucx01000's six WDF/KSTART
+        # callbacks came out Rust-ABI and could not be stored in their callback slots.
+        alias = self.typedef_nodes.get(c.get("type", {}).get("typeAliasDeclId", ""))
+        if alias is not None:
+            if "stdcall" in alias.get("type", {}).get("qualType", ""):
+                return "system"
+            if self._STDCALL_WORDS.search(self.src.node_text(alias) or ""):
+                return "system"
+        return ""
 
     def out_of_line(self, n: dict) -> None:
         """`void CCanvasWindow::OnPaint(...) { ... }` in a .cpp: attach the body."""

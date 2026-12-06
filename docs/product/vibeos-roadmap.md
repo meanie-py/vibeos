@@ -165,7 +165,7 @@ Already designed, partially implemented. Transform `_SEH2_TRY`/`_SEH2_EXCEPT` pa
 **What exists:**
 - `probe.rs` API: `probe_read_user`, `probe_write_user` → `Result<T, NTSTATUS>`
 - SE (12 files, 62 sites) + OB (6 files, 35 sites) already migrated
-- Pipeline: `rustconv probe-migrate`
+- Pipeline: the `probe_migrate` library (its CLI entry was removed 2026-12-05)
 
 **What's next:**
 - Full SEH idiomation: function-level C+Rust paired transformation
@@ -657,6 +657,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
+  2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
+  test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is
+  test_video_window_caption, whose `wine_dbgstr_w(caption)` / `wine_dbgstr_w(text)` are the
+  only string walks there. Seen with C quartz (fault 0x15E000) and with Rust quartz and
+  strmbase (0x165000, amd64 `20261206-013625-9huWJP`); other runs complete with 1,757 tests
+  and 116 failures. The Rust get_Caption matches the C and always returns a SysAllocString'd,
+  terminated BSTR, so suspect the test's own `text[50]` from GetWindowTextW, or a
+  GetWindowTextLengthW/WM_GETTEXT race on the renderer's window. Owed: symbolize
+  0x140123ec0 against that run's quartz_winetest.exe.
+- **ramdisk: removing the bus device with a disk present hangs (OPEN, latent, inherited from
+  the C; found 2026-12-05 by `scan_loop_invariant_cond`; owner: whoever takes ramdisk).**
+  RamdiskRemoveBusDevice (ramdisk.c:1577, and the Rust beside it) loops
+  `while (NextEntry != ListHead)` without advancing NextEntry. It relies on
+  RamdiskDeleteDiskDevice to unlink the drive and release DiskListLock, but that is an
+  `UNIMPLEMENTED_DBGBREAK` stub in both: it debug-breaks, then the loop re-acquires a fast
+  mutex it already holds. Owed: a real RamdiskDeleteDiskDevice, after which the loop
+  re-reads `ListHead->Flink`. The rule's baseline line is the only other record.
 - **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
   research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
   boot shows the "Please wait... Installing devices" box and its taskbar button, with only
@@ -677,6 +695,31 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   found 2026-12-05 by research).** Printing that dialog into a bitmap gave a grey client
   area: no caption, no frame and no controls (arm64 `20261205-003124-x0tc6p`, top-left of
   the shot). Owed: `DefWindowProc`/`DefDlgProc` WM_PRINT, and the PRF_CHILDREN walk.
+- **widl outputs did not depend on the headers their IDL includes (PARTLY FIXED 2026-12-05,
+  research).** Editing windns.h never regenerated dnsrslvr's RPC stubs on a warm build, so
+  names crossed the wire under the old layout (gates build warm too). widl and wpp now take
+  `--depfile` (`__REACTOS__`), and `add_rpc_files`, `add_rpc_file` and `add_rpcproxy_files`
+  hand it to Ninja. Owed: the same for `add_idl_headers`, `add_typelib`,
+  `generate_idl_iids` and `add_idl_reg_objects`. Their stale outputs show up as compile
+  errors or a stale typelib rather than silent wire corruption. Converting them changes
+  every widl command line, so every lane pays one regeneration, which is why it waited.
+- **AFD close vs a completion routine already blocked on the FCB mutex (OPEN, unowned; found
+  2026-12-05 by the msvcrt-homebrew lane, reading 783f8a266b6; not reproduced).** The race:
+  1. A TDI IRP is in flight (say the datagram receive); netstack's worker claims it to
+     complete it, so netstack's cancel_routine (tditrans.rs:228) can no longer complete it.
+  2. The closer, in AfdCloseSocket (afd-rust main.rs ~568-617), takes the FCB mutex and
+     IoCancelIrp's each InFlightRequest; this one is not completed synchronously.
+  3. The worker's completion (TdiAsyncComplete → e.g. PacketSocketRecvComplete) calls
+     SocketAcquireStateLock and BLOCKS on the mutex the closer holds.
+  4. The closer unlocks and frees FCB state with no wait for in-flight completions:
+     Context, Recv.Window, Send.Window, AddressFrom, ConnectCallInfo (~main.rs:617-640),
+     then the FCB.
+  5. The worker's routine gets the mutex and runs on freed FCB memory.
+  The IRP itself is safe (TdiAsyncComplete frees it only after the routine returns).
+  Upstream afd/main.c has the same shape. Fix direction: a
+  per-FCB in-flight count that close waits to drain, or a reference on the FCB per posted
+  IRP. Probe: close a socket during a burst of inbound datagrams, with special pool on the
+  AFD tags.
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so

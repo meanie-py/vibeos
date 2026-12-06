@@ -44,6 +44,22 @@ function(add_idl_headers TARGET)
     add_custom_target(${TARGET} DEPENDS ${HEADERS})
 endfunction()
 
+# widl's output depends on every header its IDL #includes, and nothing told the build so:
+# editing windns.h left dnsrslvr's RPC stubs marshalling the old layout on every warm build
+# (a name crossed the wire cut to one character). For an RPC stub that is a wire-format
+# mismatch with no compile error. widl --depfile (ReactOS) lists what wpp opened, and Ninja
+# reads it as the command's implicit inputs. Sets ${__flag_var} to the widl flag and
+# ${__args_var} to the add_custom_command arguments; both empty off Ninja.
+function(_widl_depfile __output __flag_var __args_var)
+    if(CMAKE_GENERATOR MATCHES "Ninja")
+        set(${__flag_var} --depfile ${__output}.d PARENT_SCOPE)
+        set(${__args_var} DEPFILE ${__output}.d PARENT_SCOPE)
+    else()
+        set(${__flag_var} "" PARENT_SCOPE)
+        set(${__args_var} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(add_rpcproxy_files)
     get_includes(INCLUDES)
     get_defines(DEFINES)
@@ -63,12 +79,14 @@ function(add_rpcproxy_files)
         endif()
         list(APPEND IDLS ${FILE})
         list(APPEND IDL_DEPS ${CMAKE_CURRENT_SOURCE_DIR}/${FILE} ${EXTRA_DEP})
+        _widl_depfile(${CMAKE_CURRENT_BINARY_DIR}/${NAME}_p.c __dep_flag __dep_args)
         add_custom_command(
             OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${NAME}_p.c ${CMAKE_CURRENT_BINARY_DIR}/${NAME}_p.h
             # We generate the two files in two passes because WIDL accepts only one custom file name as output
-            COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf -p -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}_p.c -H ${NAME}_p.h ${FILE}
+            COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf -p ${__dep_flag} -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}_p.c -H ${NAME}_p.h ${FILE}
             COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf -h -o ${CMAKE_CURRENT_BINARY_DIR}/${NAME}_p.h ${FILE}
             DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${FILE} ${EXTRA_DEP} native-widl
+            ${__dep_args}
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     endforeach()
 
@@ -97,12 +115,14 @@ function(add_rpc_files __type)
     foreach(FILE ${ARGN})
         get_filename_component(__name ${FILE} NAME_WLE)
         set(__name ${__name}${__suffix})
+        _widl_depfile(${CMAKE_CURRENT_BINARY_DIR}/${__name}.c __dep_flag __dep_args)
         add_custom_command(
             OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${__name}.c ${CMAKE_CURRENT_BINARY_DIR}/${__name}.h
             # We generate the two files in two passes because WIDL accepts only one custom file name as output
-            COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf ${__additional_flags} ${__server_client} -o ${CMAKE_CURRENT_BINARY_DIR}/${__name}.c -H ${__name}.h ${FILE}
+            COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf ${__additional_flags} ${__server_client} ${__dep_flag} -o ${CMAKE_CURRENT_BINARY_DIR}/${__name}.c -H ${__name}.h ${FILE}
             COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} -Oicf ${__additional_flags} -h -o ${CMAKE_CURRENT_BINARY_DIR}/${__name}.h ${FILE}
             DEPENDS ${FILE} native-widl
+            ${__dep_args}
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     endforeach()
 endfunction()
@@ -158,12 +178,14 @@ function(add_rpc_file __type __idl_file)
     endif()
     get_filename_component(__name ${__idl_file} NAME_WE)
     set(__name ${__name}${__suffix})
+    _widl_depfile(${CMAKE_CURRENT_BINARY_DIR}/${__name}.c __dep_flag __dep_args)
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${__name}.c ${CMAKE_CURRENT_BINARY_DIR}/${__name}.h
         # We generate the two files in two passes because WIDL accepts only one custom file name as output
-        COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} ${__additional_flags} ${__server_client} -o ${CMAKE_CURRENT_BINARY_DIR}/${__name}.c -H ${__name}.h ${__idl_file}
+        COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} ${__additional_flags} ${__server_client} ${__dep_flag} -o ${CMAKE_CURRENT_BINARY_DIR}/${__name}.c -H ${__name}.h ${__idl_file}
         COMMAND native-widl ${INCLUDES} ${DEFINES} ${IDL_FLAGS} ${__additional_flags} -h -o ${CMAKE_CURRENT_BINARY_DIR}/${__name}.h ${__idl_file}
         DEPENDS ${__idl_file} native-widl
+        ${__dep_args}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endfunction()
 

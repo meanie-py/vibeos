@@ -472,13 +472,15 @@ def test_a_typedef_named_vtbl_resolves_through_its_struct_tag(tmp_path):
         "pub struct _MetadataHandlerVtbl {\n"
         "    pub is_writer: ::core::ffi::c_int,\n"
         "    pub clsid: *const CLSID,\n"
-        "    pub fnLoad: ::core::option::Option< unsafe extern \"C\" fn( s: *mut IStream, ) -> HRESULT, >,\n"
+        '    pub fnLoad: ::core::option::Option< unsafe extern "C" fn( s: *mut IStream, ) -> HRESULT, >,\n'
         "}\n"
         "pub type MetadataHandlerVtbl = _MetadataHandlerVtbl;\n"
     )
     got = vtbl_gen._rust_struct_fields(rust, "MetadataHandlerVtbl")
     assert [(f.name, f.is_option) for f in got] == [
-        ("is_writer", False), ("clsid", False), ("fnLoad", True)
+        ("is_writer", False),
+        ("clsid", False),
+        ("fnLoad", True),
     ]
     c = (
         "typedef struct _MetadataHandlerVtbl\n{\n    int is_writer;\n    const CLSID *clsid;\n"
@@ -493,14 +495,16 @@ def test_a_private_table_short_of_trailing_fn_pointers_zero_fills_them(tmp_path)
 
     (tmp_path / "types_i386.rs").write_text(
         "pub struct _H {\n    pub is_writer: ::core::ffi::c_int,\n"
-        "    pub fnLoad: ::core::option::Option< unsafe extern \"C\" fn() -> HRESULT, >,\n"
-        "    pub fnSave: ::core::option::Option< unsafe extern \"C\" fn() -> HRESULT, >,\n}\n"
+        '    pub fnLoad: ::core::option::Option< unsafe extern "C" fn() -> HRESULT, >,\n'
+        '    pub fnSave: ::core::option::Option< unsafe extern "C" fn() -> HRESULT, >,\n}\n'
         "pub type HVtbl = _H;\n"
     )
     c = tmp_path / "m.c"
     c.write_text("static const HVtbl R_Vtbl = {\n    0,\n    LoadR\n};\n")
     (t,) = vtbl_gen.find_vtbl_tables(c, rust_sources=[tmp_path / "types_i386.rs"], c_headers=[])
     assert [(x.field, x.value, x.is_null) for x in t.slots] == [
-        ("is_writer", "0", False), ("fnLoad", "LoadR", False), ("fnSave", "NULL", True)
+        ("is_writer", "0", False),
+        ("fnLoad", "LoadR", False),
+        ("fnSave", "NULL", True),
     ]
     assert "fnSave: None," in t.render()

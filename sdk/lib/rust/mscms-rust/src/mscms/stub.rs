@@ -254,7 +254,7 @@ pub unsafe extern "system" fn SetColorProfileElementReference(
     ref_: u32,
 ) -> i32 {
     FIXME(
-        b"( %p, 0x%08x, 0x%08x ) stub\n".as_ptr() as *const i8,
+        b"( %p, 0x%08x, 0x%08x ) stub\n\0".as_ptr() as *const i8,
         profile,
         type_,
         ref_,

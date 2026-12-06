@@ -15,6 +15,7 @@ pub mod global_barrier;
 pub mod guidlib;
 pub mod marshal;
 pub mod messages;
+pub mod module_facts;
 pub mod payload;
 pub mod probe;
 pub mod ref_protos;
