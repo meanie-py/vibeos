@@ -511,6 +511,33 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         0,
         json!([]),
     )?;
+    // A build that has just finished must have nothing left to do. A target that is never up
+    // to date (an absolute-path depfile, an output rewritten every run, a timestamp from the
+    // future) otherwise costs every later build its rebuild in silence: 2bfd14cfd1c's widl
+    // depfile relinked 182 targets per build, twice, for a day before anyone asked why.
+    let mut dry = vec!["ninja".to_owned(), "-n".into(), "-d".into(), "explain".into()];
+    dry.extend(full_targets.iter().cloned());
+    let cp = b.command(dry, "noop-check", 900, true)?;
+    if cp["returncode"] != 0 {
+        b.fail_command("noop-check", &cp, "ninja -n over the built tree failed")?;
+        return b.finish();
+    }
+    let (edges, reasons) =
+        crate::build_policy::dry_run_work(s(&cp, "stdout", ""), s(&cp, "stderr", ""));
+    if !edges.is_empty() {
+        b.classify("NOT_CONVERGED")?;
+        let mut salient: Vec<String> =
+            edges.iter().take(20).map(|e| format!("would run: {e}")).collect();
+        salient.extend(reasons.iter().take(20).map(|r| format!("ninja explain: {r}")));
+        let detail = format!(
+            "an unchanged tree would rebuild {} edge(s) right after this build: something is \
+             never up to date (ninja's reasons below)",
+            edges.len()
+        );
+        b.stage("noop-check", "fail", detail, 0, json!(salient))?;
+        return b.finish();
+    }
+    b.stage("noop-check", "ok", "a rebuild would do nothing", 0, json!([]))?;
     let mut roots = vec!["build.ninja".to_owned()];
     roots.extend(PRIME.iter().map(|s| s.to_string()));
     roots.extend(full_targets);

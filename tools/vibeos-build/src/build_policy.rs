@@ -363,6 +363,33 @@ pub fn ninja_work(text: &str) -> Result<usize> {
             .count()
     })
 }
+/// What a `ninja -n -d explain` over a just-built tree says it would still do: the planned
+/// edges' descriptions and ninja's reasons. Both empty means the build converged. The glob
+/// re-check (`[0/n] Re-checking globbed directories`, and its `VerifyGlobs.cmake_force` /
+/// `cmake.verify_globs` explain lines) runs on every invocation by design and is not work.
+/// A planned "Re-running CMake" IS work: the manifest would change under an unchanged tree.
+pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
+    let edge = regex::Regex::new(r"^\[([1-9]\d*)/\d+\] (.*)$").unwrap();
+    let text = format!("{stdout}\n{stderr}");
+    if text.contains("ninja: no work to do.") {
+        return (vec![], vec![]);
+    }
+    let mut edges = Vec::new();
+    let mut reasons = Vec::new();
+    for line in text.lines() {
+        if let Some(c) = edge.captures(line) {
+            edges.push(c[2].trim().to_owned());
+        } else if let Some(why) = line.strip_prefix("ninja explain: ") {
+            if !(why.contains("VerifyGlobs.cmake_force") || why.contains("cmake.verify_globs")) {
+                reasons.push(why.trim().to_owned());
+            }
+        }
+    }
+    if edges.is_empty() {
+        reasons.clear();
+    }
+    (edges, reasons)
+}
 /// The `-D` options that move the cached Rust storage shard counts to the requested
 /// ones; a null request leaves the cached value alone.
 pub fn storage_options(build: &Path, shards: &Value, body_shards: &Value) -> Result<Vec<String>> {
@@ -630,6 +657,31 @@ mod tests {
         fs::remove_file(root.join("build-policy.json")).unwrap();
         std::os::unix::fs::symlink(root.join("missing"), root.join("build-policy.json")).unwrap();
         assert_eq!(read(root).unwrap_err().kind.as_deref(), Some("PolicyError"));
+    }
+    #[test]
+    fn a_dry_run_counts_planned_edges_and_keeps_ninjas_reasons() {
+        let glob = "[0/2] Re-checking globbed directories...\nninja: no work to do.\n";
+        let why = "ninja explain: output /tmp/vibeos/build-amd64/CMakeFiles/VerifyGlobs.cmake_force of phony edge with no inputs doesn't exist\n";
+        assert_eq!(dry_run_work(glob, why), (vec![], vec![]));
+        // The 2026-12-05 widl depfile: every RPC stub planned again on an unchanged tree.
+        let out = "[0/2] Re-checking globbed directories...\n[1/2] Generating browser_s.c, browser_s.h\n[2/2] Linking C shared library base/services/browser/browser.dll\n";
+        let err = format!("{why}ninja explain: expected depfile 'base/services/browser/browser_s.c.d' to mention 'base/services/browser/browser_s.c', got '/tmp/vibeos/build-amd64/base/services/browser/browser_s.c'\n");
+        let (edges, reasons) = dry_run_work(out, &err);
+        assert_eq!(
+            edges,
+            [
+                "Generating browser_s.c, browser_s.h",
+                "Linking C shared library base/services/browser/browser.dll"
+            ]
+        );
+        assert_eq!(reasons.len(), 1);
+        assert!(reasons[0].starts_with("expected depfile"));
+        // A stale manifest is work too.
+        let (edges, _) = dry_run_work(
+            "[0/2] Re-checking globbed directories...\n[1/2] Re-running CMake...\n",
+            "",
+        );
+        assert_eq!(edges, ["Re-running CMake..."]);
     }
     #[test]
     fn ninja_work_counts_executed_edges_only() {
