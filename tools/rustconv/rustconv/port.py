@@ -3091,43 +3091,45 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         head + f'        .rust_staticlib("{crate}")\n' + user_target,
         1,
     )
-    out = _body_first(out)
     # A cell generated body-less has no `"body"` in its link order at all, and reactos-link
     # links the Rust archive only where that item stands: without it hdaudbus's flip linked
-    # the stub and nothing else. Front of the list, where the generator puts a Rust body.
+    # the stub and nothing else. The ORDER is the cell generator's
+    # (vibeos-codegen cells/graph.rs `body_before_imports`), so a missing body goes where that
+    # rule puts it -- ahead of the first import library, whose same-named exports would
+    # otherwise win (dmusic's DllGetClassObject bound to ole32's: it LINKED, and failed at
+    # runtime). An existing `"body"` behind an import moves by the same rule.
     block = re.search(
         r"let link_order: &\[&str\] = match arch\.as_str\(\) \{.*?\n    \};", out, re.S
     )
     if block is not None:
-        fixed = re.sub(
-            r'^(\s*"\w+" => &\[)(?![^\]\n]*"body")',
-            r'\1"body", ',
-            block.group(0),
-            flags=re.M,
-        )
+        fixed = re.sub(_ARCH_LIST, _insert_body, block.group(0))
         out = out[: block.start()] + fixed + out[block.end() :]
+    # A list that HAS a body is a link order wherever it is written; move it there too.
+    out = re.sub(
+        _ARCH_LIST, lambda m: _insert_body(m) if '"body"' in m.group(2) else m.group(0), out
+    )
     return out
 
 
-def _body_first(build_rs: str) -> str:
-    """Move `"body"` to the FRONT of every per-arch link order, wherever it stood.
+_ARCH_LIST = r"(=> &\[)([^\]\n]*)(\])"
 
-    A flipped body is a Rust staticlib -- an archive, resolved lazily in link order -- where
-    the C it replaces was objects, which always link. Left after an import library that
-    exports the same name, the import wins: dmusic's order ended `..., "import:ntdll",
-    "body"]`, so its `DllGetClassObject` export bound to ole32's (`import:ole32` came first),
-    the Rust body never linked in, and CoCreateInstance(CLSID_DirectMusic) failed. The old
-    move matched only `"body", ` -- a body with an item after it -- never one at the end.
-    """
 
-    def front(m: re.Match[str]) -> str:
-        items = re.findall(r'"[^"]*"', m.group(2))
-        if '"body"' not in items:
+def _insert_body(m: re.Match[str]) -> str:
+    """One arch's link-order list with `"body"` ahead of its first `import:` entry (at the
+    end when there is none): added when missing, moved when it stands after an import.
+    The generator's rule exactly (graph.rs `body_before_imports`), applied to text because
+    flip cannot regenerate: an unconfigured tree has no compile database."""
+    items = re.findall(r'"[^"]*"', m.group(2))
+    first = next((i for i, x in enumerate(items) if x.startswith('"import:')), None)
+    if '"body"' in items:
+        if first is None or items.index('"body"') < first:
             return m.group(0)
         items.remove('"body"')
-        return m.group(1) + ", ".join(['"body"', *items]) + m.group(3)
-
-    return re.sub(r"(=> &\[)([^\]\n]*)(\])", front, build_rs)
+        items.insert(first, '"body"')
+        return m.group(1) + ", ".join(items) + m.group(3)
+    at = next((i for i, x in enumerate(items) if x.startswith('"import:')), len(items))
+    items.insert(at, '"body"')
+    return m.group(1) + ", ".join(items) + m.group(3)
 
 
 def _crate_uses_float(crate: str) -> bool:

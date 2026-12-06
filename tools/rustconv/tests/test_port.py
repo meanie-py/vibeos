@@ -2206,7 +2206,7 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
         and '"x86" => Some("-C target-feature=+sse,+sse2")' in out
     )
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
-    assert '&["body", "engine:uuid", "import:ntdll", "engine:oldnames"]' in out
+    assert '&["engine:uuid", "body", "import:ntdll", "engine:oldnames"]' in out
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
@@ -2243,8 +2243,8 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
         '        .c_from_compile_db("h_shims", &["drivers/h/a.cpp"])\n'
     )
     out = port._flip_cell_build_rs(build_rs, state, new)
-    assert '"x86" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
-    assert '"x86_64" => &["body", "engine:c:libcntpr", "import:ntoskrnl"]' in out
+    assert '"x86" => &["engine:c:libcntpr", "body", "import:ntoskrnl"]' in out
+    assert '"x86_64" => &["engine:c:libcntpr", "body", "import:ntoskrnl"]' in out
     assert '"x86" => Some("-C target-feature=-sse,-sse2")' in out
     assert '.rust_staticlib("h-rust")\n        .rust_user_target()\n' in out
     assert port._flip_cell_build_rs(out, state, new) == out
