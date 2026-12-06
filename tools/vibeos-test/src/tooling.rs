@@ -75,6 +75,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             }
             checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd}));
         }
+        // The wall-clock budget helper every waiting test goes through
+        // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
+        checks.push(json!({"label":"rust:test-budget","cmd":[
+            "cargo","test","--offline","--locked","--manifest-path","tools/test-budget/Cargo.toml",
+            "--target-dir",".cache/test-budget/target"]}));
         for suite in p["_PYTEST_SUITES"].as_array().unwrap() {
             let pkg = suite[0].as_str().unwrap();
             let pp = suite[1].as_str().unwrap();
