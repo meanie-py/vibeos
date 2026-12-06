@@ -400,4 +400,42 @@ mod tests {
             .collect();
         assert_eq!(refs, ["gen_cflags", "rustconv.c_oracle"]);
     }
+
+    #[test]
+    fn git_merge_driver_temp_files_are_not_build_inputs() {
+        // .gitattributes routes the census, gen_driver_types.sh and the workspace Cargo.toml
+        // through external merge drivers, and git hands a driver its sides as
+        // `.merge_file_XXXXXX` in the CWD -- even for `git merge-tree --write-tree`. Batch
+        // 276's arm64 gate build died BUILD_INPUTS_MOVED on three of them, written by the
+        // integrator's merge pre-checks in the same tree. The repo's own .gitignore must keep
+        // them out of the snapshot both the guard and the warm receipt take.
+        let ignore = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.gitignore");
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        let sh = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .args(args)
+                .current_dir(r)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        sh(&["init", "-q"]);
+        fs::copy(&ignore, r.join(".gitignore")).unwrap();
+        fs::write(r.join("a.c"), "int a;\n").unwrap();
+        let before = worktree_tree(r).unwrap();
+        fs::write(r.join(".merge_file_0GG6iA"), "driver side\n").unwrap();
+        assert_eq!(
+            worktree_tree(r).unwrap(),
+            before,
+            "a merge temp file moved the tree"
+        );
+        // Not vacuous: an ordinary new file still moves it.
+        fs::write(r.join("b.c"), "int b;\n").unwrap();
+        assert_ne!(worktree_tree(r).unwrap(), before);
+    }
 }

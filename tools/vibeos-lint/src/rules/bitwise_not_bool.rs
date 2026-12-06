@@ -23,6 +23,10 @@ fn starts_value(c: u8) -> bool {
     c.is_ascii_alphabetic() || b"_(*".contains(&c)
 }
 fn scan_line(line: &str, p: &Patterns) -> bool {
+    scan_at(line, p).is_some()
+}
+/// The byte offset of the first offending `!` in `line`, if any.
+fn scan_at(line: &str, p: &Patterns) -> Option<usize> {
     let strings = p.string.replace_all(line, "\"\"");
     let bytes = strings.as_bytes();
     for i in 0..bytes.len().saturating_sub(2) {
@@ -31,7 +35,7 @@ fn scan_line(line: &str, p: &Patterns) -> bool {
             && starts_value(bytes[i + 2])
             && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || b"_!".contains(&bytes[i - 1])))
         {
-            return true;
+            return Some(i);
         }
     }
     let bytes = line.as_bytes();
@@ -71,7 +75,7 @@ fn scan_line(line: &str, p: &Patterns) -> bool {
                         .get(1)
                         .is_some_and(|c| *c == b'x' || *c == b'X')
                 {
-                    return true;
+                    return Some(i);
                 }
                 break;
             } else if depth == 0
@@ -85,8 +89,20 @@ fn scan_line(line: &str, p: &Patterns) -> bool {
             j += 1;
         }
     }
-    false
+    None
 }
+/// Net `(` minus `)` outside string literals and a trailing `//` comment.
+fn paren_depth(line: &str, p: &Patterns) -> isize {
+    let code = p.string.replace_all(line, "\"\"");
+    let code = code.split("//").next().unwrap_or("");
+    code.bytes().fold(0, |d, c| match c {
+        b'(' => d + 1,
+        b')' => d - 1,
+        _ => d,
+    })
+}
+/// Up to this many continuation lines are joined to close an open call.
+const MAX_JOIN: usize = 16;
 fn scan(text: &str, p: &Patterns) -> Vec<usize> {
     let prefix = text.split('\n').take(6).collect::<Vec<_>>().join("\n");
     if [
@@ -99,13 +115,34 @@ fn scan(text: &str, p: &Patterns) -> Vec<usize> {
     {
         return Vec::new();
     }
+    let lines: Vec<&str> = text.split('\n').collect();
     let mut out = Vec::new();
-    for (i, line) in text.split('\n').enumerate() {
+    for (i, line) in lines.iter().enumerate() {
         let stripped = line.trim();
         if stripped.starts_with("//") || stripped.starts_with('*') || p.nolint.is_match(line) {
             continue;
         }
         if scan_line(line, p) {
+            out.push(i + 1);
+            continue;
+        }
+        // rustfmt splits a long call over lines, leaving `!wcscmp(` here and `) == 0` three
+        // lines down (msi's TransformView_insert_row shipped exactly that, so the _Tables and
+        // _Columns dispatch never fired). Join until the call closes and rescan; count it only
+        // when the `!` is on THIS line, so a later line's own finding is not reported twice.
+        let code = line.split("//").next().unwrap_or("");
+        if !code.contains('!') || paren_depth(line, p) <= 0 {
+            continue;
+        }
+        let mut joined = code.trim_end().to_string();
+        for next in lines.iter().skip(i + 1).take(MAX_JOIN) {
+            joined.push(' ');
+            joined.push_str(next.split("//").next().unwrap_or("").trim());
+            if paren_depth(&joined, p) <= 0 {
+                break;
+            }
+        }
+        if scan_at(&joined, p).is_some_and(|at| at < code.trim_end().len()) {
             out.push(i + 1);
         }
     }
@@ -182,5 +219,17 @@ mod tests {
         .is_empty());
         assert!(scan("// @generated\nif !!value {}", &p).is_empty());
         assert_eq!(scan("\nif !!value {}", &p), vec![2]);
+    }
+    #[test]
+    fn a_call_split_over_lines_is_joined() {
+        let p = Patterns::new();
+        // msi table.rs as shipped: the comparison is three lines below the `!`.
+        let split = "    if !wcscmp(\n        name,\n        L.as_ptr(),\n    ) == 0\n    {";
+        assert_eq!(scan(split, &p), vec![1]);
+        // The corrected form, and a split call that is legitimately negated as a bool.
+        assert!(scan("    if wcscmp(\n        name,\n    ) == 0\n    {", &p).is_empty());
+        assert!(scan("    if !is_valid(\n        name,\n    ) {\n", &p).is_empty());
+        // A finding on a continuation line is reported there, once.
+        assert_eq!(scan("    foo(\n        !x != 0,\n    );", &p), vec![2]);
     }
 }

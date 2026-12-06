@@ -725,12 +725,12 @@ pub unsafe extern "C" fn EnableDevice(
 pub unsafe extern "C" fn GetDeviceTypeString(DeviceInfoData: PSP_DEVINFO_DATA, szBuffer: LPWSTR, BufferSize: DWORD) -> BOOL {
     let mut Ret: BOOL = (FALSE) as BOOL;
 
-    if !SetupDiGetClassDescription(
+    if SetupDiGetClassDescription(
         core::ptr::addr_of_mut!((*DeviceInfoData).ClassGuid),
         szBuffer,
         BufferSize,
         core::ptr::null_mut(),
-    ) != 0
+    ) == 0
     {
         *szBuffer.add(0 as usize) = 0x0000u16;
         if LoadString(

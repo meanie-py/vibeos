@@ -41,7 +41,7 @@ pub unsafe fn WDF_QUERY_INTERFACE_CONFIG_INIT(
 #[inline]
 pub unsafe fn WDF_DEVICE_PROPERTY_DATA_INIT(
     PropertyData: PWDF_DEVICE_PROPERTY_DATA,
-    PropertyKey: *const crate::types::DEVPROPKEY,
+    PropertyKey: *const ntkrnl_sys::ddk::DEVPROPKEY,
 ) {
     core::ptr::write_bytes(PropertyData, 0, 1);
     (*PropertyData).Size = core::mem::size_of::<WDF_DEVICE_PROPERTY_DATA>() as _;
@@ -183,4 +183,74 @@ pub unsafe fn WDF_WMI_INSTANCE_CONFIG_INIT_PROVIDER_CONFIG(
 pub unsafe fn WDF_WMI_PROVIDER_CONFIG_INIT(Config: PWDF_WMI_PROVIDER_CONFIG, Guid: *const GUID) {
     zero_sized!(Config, WDF_WMI_PROVIDER_CONFIG);
     core::ptr::copy_nonoverlapping(Guid, core::ptr::addr_of_mut!((*Config).Guid), 1);
+}
+
+// The rest of the common `*_INIT`s. ucx01000 was the first KMDF driver after cdrom to need
+// them; cdrom's ddk_shims.rs copies were never linkable from another binary (they are its own
+// `#[no_mangle]` bodies), and copying their declarations failed ucx01000's link on all eight.
+
+/// `WDF_DRIVER_CONFIG_INIT` (wdfdriver.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_DRIVER_CONFIG_INIT(
+    Config: PWDF_DRIVER_CONFIG,
+    EvtDriverDeviceAdd: PFN_WDF_DRIVER_DEVICE_ADD,
+) {
+    zero_sized!(Config, WDF_DRIVER_CONFIG);
+    (*Config).EvtDriverDeviceAdd = EvtDriverDeviceAdd;
+}
+
+/// `WDF_PNPPOWER_EVENT_CALLBACKS_INIT` (wdfdevice.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_PNPPOWER_EVENT_CALLBACKS_INIT(Callbacks: PWDF_PNPPOWER_EVENT_CALLBACKS) {
+    zero_sized!(Callbacks, WDF_PNPPOWER_EVENT_CALLBACKS);
+}
+
+/// `WDF_IO_QUEUE_CONFIG_INIT` (wdfio.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_IO_QUEUE_CONFIG_INIT(
+    Config: PWDF_IO_QUEUE_CONFIG,
+    DispatchType: WDF_IO_QUEUE_DISPATCH_TYPE,
+) {
+    zero_sized!(Config, WDF_IO_QUEUE_CONFIG);
+    (*Config).PowerManaged = WdfUseDefault;
+    (*Config).DispatchType = DispatchType;
+    if (*Config).DispatchType == WdfIoQueueDispatchParallel {
+        (*Config).Settings.Parallel.as_mut().NumberOfPresentedRequests = ULONG::MAX;
+    }
+}
+
+/// `WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE` (wdfio.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(
+    Config: PWDF_IO_QUEUE_CONFIG,
+    DispatchType: WDF_IO_QUEUE_DISPATCH_TYPE,
+) {
+    WDF_IO_QUEUE_CONFIG_INIT(Config, DispatchType);
+    (*Config).DefaultQueue = 1; // TRUE
+}
+
+/// `WDF_REQUEST_PARAMETERS_INIT` (wdfrequest.h FORCEINLINE). Its `Size` is a USHORT.
+#[inline]
+pub unsafe fn WDF_REQUEST_PARAMETERS_INIT(Parameters: PWDF_REQUEST_PARAMETERS) {
+    core::ptr::write_bytes(Parameters, 0, 1);
+    (*Parameters).Size = core::mem::size_of::<WDF_REQUEST_PARAMETERS>() as USHORT;
+}
+
+/// `WDF_REQUEST_REUSE_PARAMS_INIT` (wdfrequest.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_REQUEST_REUSE_PARAMS_INIT(
+    Params: PWDF_REQUEST_REUSE_PARAMS,
+    Flags: ULONG,
+    Status: NTSTATUS,
+) {
+    zero_sized!(Params, WDF_REQUEST_REUSE_PARAMS);
+    (*Params).Flags = Flags;
+    (*Params).Status = Status;
+}
+
+/// `WDF_REQUEST_SEND_OPTIONS_INIT` (wdfrequest.h FORCEINLINE).
+#[inline]
+pub unsafe fn WDF_REQUEST_SEND_OPTIONS_INIT(Options: PWDF_REQUEST_SEND_OPTIONS, Flags: ULONG) {
+    zero_sized!(Options, WDF_REQUEST_SEND_OPTIONS);
+    (*Options).Flags = Flags;
 }

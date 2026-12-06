@@ -437,6 +437,8 @@ class Lowerer:
                 # that argument's own edits at the same offset (a conversion's
                 # `).op_to_HWND()`) must land in front of it, i.e. be discovered first.
                 self._defaults(n, put, f, lo, hi, late)
+                if k == "CallExpr":
+                    self._ref_args(n, f, lo, hi, edits)
             elif k == "CXXNewExpr":
                 self._new(n, put, f, lo, hi, edits)
             elif k == "CXXDeleteExpr":
@@ -775,6 +777,53 @@ class Lowerer:
         sep = ", " if written else ""
         edits.append((t[0] - lo, 0, sep + ", ".join(written_texts)))  # before the closing paren
 
+    def _ref_args(self, n: dict, f: str, lo: int, hi: int, edits) -> None:
+        """An lvalue passed to an EXTERNAL function's `T &` parameter -> `&(arg)`.
+
+        bindgen renders a C++ reference parameter as a pointer, and the SDK's C-form macros
+        (win32macros' `IsEqualGUID!`) take pointers, but the C++ text passes the object:
+        ucx01000's `IsEqualGUID(*Type, USB_BUS_INTERFACE_USBDI_GUID)` is guiddef.h's
+        `IsEqualGUID(REFGUID, REFGUID)` inline, and came back as `GUID as *const _` (E0605,
+        7 sites). A module function is cppapp's own rendering, so it is left alone."""
+        inner = n.get("inner", [])
+        if not inner:
+            return
+        callee = inner[0]
+        while callee.get("kind") in ("ImplicitCastExpr", "ParenExpr") and callee.get("inner"):
+            callee = callee["inner"][0]
+        decl = callee.get("referencedDecl", {})
+        if callee.get("kind") != "DeclRefExpr" or decl.get("kind") != "FunctionDecl":
+            return
+        if decl.get("id", "") in self.decls:
+            return
+        sig = decl.get("type", {}).get("qualType", "")
+        m = re.search(r"\((.*)\)", sig)
+        if m is None:
+            return
+        params = [p.strip() for p in _split_top_commas(m.group(1))]
+        for i, arg in enumerate(inner[1:]):
+            if i >= len(params) or not re.search(r"[^&]&$", params[i]):
+                continue
+            # A NAMED object only: a materialized temporary (`CStringA(name)` converted in
+            # place) or a string literal is an lvalue to clang too, but it is a value in the
+            # translation, and cppapp's own conversions handle those.
+            node = arg
+            while node.get("kind") in ("ImplicitCastExpr", "ParenExpr") and (
+                node.get("kind") == "ParenExpr" or node.get("castKind") == "NoOp"
+            ):
+                node = (node.get("inner") or [{}])[0]
+            if node.get("valueCategory") != "lvalue":
+                continue
+            if node.get("kind") not in ("DeclRefExpr", "MemberExpr", "ArraySubscriptExpr") and not (
+                node.get("kind") == "UnaryOperator" and node.get("opcode") == "*"
+            ):
+                continue
+            span = _node_span(arg, f, lo, hi)
+            if span is None:
+                continue
+            edits.append((span[0], 0, "&("))
+            edits.append((span[1], 0, ")"))
+
     def _new(self, n: dict, put, f: str, lo: int, hi: int, edits) -> None:
         span = _node_span(n, f, lo, hi)
         if span is None:
@@ -1098,6 +1147,23 @@ def cdp_text(f: str, lo: int, hi: int) -> str:
         with open(f, "rb") as fh:
             _SRC[f] = fh.read()
     return _SRC[f][lo:hi].decode("utf-8", errors="replace")
+
+
+def _split_top_commas(text: str) -> list[str]:
+    out, depth, cur = [], 0, []
+    for ch in text:
+        if ch in "(<[":
+            depth += 1
+        elif ch in ")>]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    if "".join(cur).strip():
+        out.append("".join(cur))
+    return out
 
 
 def _node_span(n: dict, f: str, lo: int, hi: int) -> tuple[int, int] | None:
