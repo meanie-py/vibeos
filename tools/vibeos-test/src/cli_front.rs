@@ -25,6 +25,14 @@ use vibeos_build::{
 /// they read `with maintenance.activity(REPO):` in the Python `__main__.py`; a lane whose
 /// native door lacks it is refused, since commands routed here would run unlocked.
 pub const ACTIVITY_INTERLOCK: u32 = 1;
+/// The maintenance interlock protocol this door implements, and that it holds its own
+/// worktree's lock shared for every command (so `prune --only <lane>` can lock just that
+/// one). Scheduled retention reads both from every lane's copy of this file
+/// (`retention::native_protocol` / `worktree_locks`); they replace `maintenance.py`'s
+/// `INTERLOCK_PROTOCOL` / `WORKTREE_LOCKS` when the Python door is retired. Literals, since
+/// they are read as TEXT from other lanes' checkouts; a test pins them to this binary's.
+pub const INTERLOCK_PROTOCOL: u32 = 1;
+pub const WORKTREE_LOCKS: u32 = 1;
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
 pub const NATIVE: &[&str] = &[
@@ -2199,6 +2207,17 @@ mod tests {
             .collect();
         items.sort();
         items
+    }
+
+    #[test]
+    fn this_door_declares_the_interlock_retention_reads_from_it() {
+        assert_eq!(INTERLOCK_PROTOCOL, vibeos_build::retention::INTERLOCK_PROTOCOL);
+        let me = include_str!("cli_front.rs");
+        assert_eq!(vibeos_build::retention::native_protocol(me), Some(INTERLOCK_PROTOCOL));
+        // No Python door, no maintenance.py: still compatible, still per-worktree lockable.
+        assert!(vibeos_build::retention::worktree_locks("", "", Some(me)));
+        let lane = serde_json::json!([{"path": "/native-only", "front": me}]);
+        assert!(vibeos_build::retention::incompatible(b"", lane.as_array().unwrap()).is_empty());
     }
 
     #[test]
