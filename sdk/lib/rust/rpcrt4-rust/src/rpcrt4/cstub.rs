@@ -24,6 +24,17 @@ unsafe extern "system" fn stub_filter(eptr: *mut EXCEPTION_POINTERS) -> LONG {
     if (*(*eptr).ExceptionRecord).ExceptionFlags & EXCEPTION_NONCONTINUABLE as DWORD != 0 {
         return EXCEPTION_CONTINUE_SEARCH as LONG;
     }
+    // Divergence (logging only): a hardware fault in a server method is a bug, and once this
+    // handler turns it into the call's HRESULT nothing else records WHERE it happened. An RPC
+    // raise (RPC_S_* / RPC_X_*, below 0x80000000) is the normal error path and stays quiet.
+    let rec = (*eptr).ExceptionRecord;
+    if (*rec).ExceptionCode as u32 >= 0xC000_0000 {
+        ERR!(
+            "stub method faulted: code 0x%08lx at %p\n",
+            (*rec).ExceptionCode as u32,
+            (*rec).ExceptionAddress
+        );
+    }
     return EXCEPTION_EXECUTE_HANDLER as LONG;
 }
 
