@@ -66,6 +66,9 @@ pub struct _LOADER_SYSTEM_BLOCK {
     pub NlsDataBlock: ntkrnl_sys::ddk::_NLS_DATA_BLOCK,
     pub LoadOptions: [::core::ffi::c_char; 256],
     pub ArcBootDeviceName: [::core::ffi::c_char; 261],
+    // Upstream 9baf0933fb8: the firmware system ("HAL") partition, no longer aliased to
+    // ArcBootDeviceName. Loader-internal block, so only the loader sees this layout.
+    pub ArcHalDeviceName: [::core::ffi::c_char; 261],
     pub NtBootPathName: [::core::ffi::c_char; 261],
     pub NtHalPathName: [::core::ffi::c_char; 261],
     pub ArcDiskInformation: ntkrnl_sys::ddk::_ARC_DISK_INFORMATION,

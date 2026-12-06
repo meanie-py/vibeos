@@ -222,6 +222,7 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
     SystemRoot: PCSTR,
     BootPath: PCSTR,
     VersionToBoot: u16,
+    SystemPartition: PCSTR,
 ) {
 
     let mut LoadOptions: PSTR;
@@ -253,7 +254,15 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
         (*LoaderBlock).SetupLdrBlock = PaToVa((*LoaderBlock).SetupLdrBlock as *mut core::ffi::c_void) as PSETUP_LOADER_BLOCK;
     }
 
-    (*LoaderBlock).ArcHalDeviceName = (*WinLdrSystemBlock).ArcBootDeviceName.as_mut_ptr();
+    // Upstream 9baf0933fb8: the HAL device is the firmware SYSTEM partition the loader came
+    // from, not the OS boot device. They differ on every ramdisk/livecd boot (the CD vs
+    // ramdisk(0)), and the kernel creates \ArcName\<this> and matches its disk by it.
+    (*LoaderBlock).ArcHalDeviceName = (*WinLdrSystemBlock).ArcHalDeviceName.as_mut_ptr();
+    RtlStringCbCopyA(
+        (*LoaderBlock).ArcHalDeviceName,
+        core::mem::size_of_val(&(*WinLdrSystemBlock).ArcHalDeviceName),
+        SystemPartition,
+    );
     (*LoaderBlock).ArcHalDeviceName = PaToVa((*LoaderBlock).ArcHalDeviceName as *mut core::ffi::c_void) as PSTR;
 
     (*LoaderBlock).NtBootPathName = (*WinLdrSystemBlock).NtBootPathName.as_mut_ptr();
@@ -1206,7 +1215,7 @@ pub unsafe extern "C" fn LoadAndBootWindows(
     Success = WinLdrInitErrataInf(LoaderBlock, OperatingSystemVersion, BootPath.as_ptr() as PCSTR);
     TRACE!("Firmware Errata file %s\n", (if Success != 0 { b"loaded\0".as_ptr() } else { b"not loaded\0".as_ptr() }) as usize);
 
-    return LoadAndBootWindowsCommon(OperatingSystemVersion, LoaderBlock, BootOptions.as_ptr() as PCSTR, BootPath.as_ptr() as PCSTR);
+    return LoadAndBootWindowsCommon(OperatingSystemVersion, LoaderBlock, BootOptions.as_ptr() as PCSTR, SystemPartition, BootPath.as_ptr() as PCSTR);
 }
 
 #[no_mangle]
@@ -1214,6 +1223,7 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
     OperatingSystemVersion: u16,
     LoaderBlock: PLOADER_PARAMETER_BLOCK,
     BootOptions: PCSTR,
+    SystemPartition: PCSTR,
     BootPath: PCSTR,
 ) -> ARC_STATUS {
 
@@ -1273,6 +1283,7 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
         SystemRoot,
         BootPath,
         OperatingSystemVersion,
+        SystemPartition,
     );
 
     UiUpdateProgressBar(100, core::ptr::null_mut());

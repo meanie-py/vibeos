@@ -5,6 +5,9 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{ARC_STATUS, PCSTR, PLOADER_PARAMETER_BLOCK, PSETUP_LOADER_BLOCK, PSTR, RtlCreateUnicodeStringFromAsciiz, RtlFreeUnicodeString, RtlInitEmptyUnicodeString, UINT8, _UNICODE_STRING, PLIST_ENTRY, PCUNICODE_STRING};
 // freeldr_ddk_imports dropped (not in ddk): PLOADER_SYSTEM_BLOCK
 use core::ffi::c_void;
+// The real definitions, so their signatures are compiler-checked: hand-kept externs here
+// had drifted (u32 for a u16 version, a missing SystemPartition argument).
+use crate::winldr::{AllocateAndInitLPB, LoadAndBootWindowsCommon};
 
 // INF cache types live in inffile.rs (rustconv dropped the cross-module use)
 use crate::inffile::{HINF, PINFCONTEXT, INFCONTEXT};
@@ -71,10 +74,8 @@ extern "C" {
     // address whose low byte is 0 reads "absent"; only the pointer width is safe.
     fn NtLdrGetOptionExN(options: PCSTR, option: PCSTR, length: u32, OptionLength: *mut ULONG) -> usize;
     fn RTL_NUMBER_OF(arr: *const core::ffi::c_void) -> usize;
-    fn AllocateAndInitLPB(version: u32, LoaderBlock: *mut PLOADER_PARAMETER_BLOCK);
     fn InfCloseFile(InfHandle: HINF);
     fn InfOpenFile(InfHandle: *mut HINF, FileName: PCSTR, ErrorLine: *mut u32) -> u8;
-    fn LoadAndBootWindowsCommon(version: u32, LoaderBlock: PLOADER_PARAMETER_BLOCK, BootOptions: PCSTR, BootPath: PCSTR) -> ARC_STATUS;
     fn RamDiskInitialize(arg1: u8, BootOptions: PCSTR, SystemPartition: PCSTR) -> ARC_STATUS;
     fn UiDrawBackdrop(height: u32);
     fn UiDrawProgressBarCenter(text: PCSTR);
@@ -781,7 +782,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
     UiDrawStatusText(b"The Setup program is starting...\0".as_ptr() as PCSTR);
 
-    return LoadAndBootWindowsCommon(0x0502, LoaderBlock, BootOptions, BootPath.as_ptr() as PCSTR);
+    return LoadAndBootWindowsCommon(0x0502, LoaderBlock, BootOptions, SystemPartition, BootPath.as_ptr() as PCSTR);
 }
 
 
