@@ -654,6 +654,24 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **AFD close vs a completion routine already blocked on the FCB mutex (OPEN, unowned; found
+  2026-12-05 by the msvcrt-homebrew lane, reading 783f8a266b6; not reproduced).** The race:
+  1. A TDI IRP is in flight (say the datagram receive); netstack's worker claims it to
+     complete it, so netstack's cancel_routine (tditrans.rs:228) can no longer complete it.
+  2. The closer, in AfdCloseSocket (afd-rust main.rs ~568-617), takes the FCB mutex and
+     IoCancelIrp's each InFlightRequest; this one is not completed synchronously.
+  3. The worker's completion (TdiAsyncComplete → e.g. PacketSocketRecvComplete) calls
+     SocketAcquireStateLock and BLOCKS on the mutex the closer holds.
+  4. The closer unlocks and frees FCB state with no wait for in-flight completions:
+     Context, Recv.Window, Send.Window, AddressFrom, ConnectCallInfo (~main.rs:617-640),
+     then the FCB.
+  5. The worker's routine gets the mutex and runs on freed FCB memory.
+  The IRP itself is safe (TdiAsyncComplete frees it only after the routine returns).
+  Upstream afd/main.c has the same shape. Fix direction: a
+  per-FCB in-flight count that close waits to drain, or a reference on the FCB per posted
+  IRP. Probe: close a socket during a burst of inbound datagrams, with special pool on the
+  AFD tags.
+
 - **The kernel RTL's string conversions were single-byte only, so DBCS code pages (932, 936,
   949, 950) broke FAT short names (FIXED 2026-12-04, research; found the same day by the new
   `dbcs932` payload).** The unicode.c converters sized buffers at one byte per character, so
