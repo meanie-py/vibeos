@@ -21,6 +21,7 @@ PORTED = frozenset(
         "shellcheck",
         "py-syntax",
         "ruff",
+        "wall_clock_test_asserts",
         "scan_cmake_linked_rust",
         "clib_recipes_fresh",
         "generated_manifests_fresh",

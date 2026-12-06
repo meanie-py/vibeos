@@ -9,3 +9,6 @@ name = "host-jobs"
 path = "src/main.rs"
 
 [workspace]
+
+[dev-dependencies]
+test-budget = { path = "../test-budget" }

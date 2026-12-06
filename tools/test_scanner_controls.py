@@ -3080,7 +3080,46 @@ _EXTCOPY_GOOD = """\
 use crate::wow64::Wow64pBTCpuSetContext;
 """
 
+# wall_clock_test_asserts. Seeded from 2026-12-06: host-jobs'
+# more_than_128_waiters_work_with_low_file_descriptor_limit and artifact_executor's lease
+# test failed at load ~40-55 with a fixed `elapsed() < d`, red-lighting batches that never
+# touched them. GOOD: the same wait through test_budget, a LOWER bound (load only helps it),
+# and an upper bound outside test code.
+_WALLCLOCK_BAD = """
+#[test]
+fn waiters_finish() {
+    let t0 = std::time::Instant::now();
+    run_waiters();
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5), "too slow");
+}
+"""
+_WALLCLOCK_GOOD = """
+pub fn deadline_ok(t0: std::time::Instant) -> bool {
+    t0.elapsed() < std::time::Duration::from_secs(5)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waiters_finish() {
+        let budget = test_budget::fixed(std::time::Duration::from_secs(5));
+        run_waiters();
+        budget.check("waiters");
+        let t0 = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(10));
+    }
+}
+"""
+
 CONTROLS: list[Control] = [
+    Control(
+        name="wall_clock_test_asserts",
+        script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
+        bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
+        good={"tools/host-jobs/src/lease.rs": _WALLCLOCK_GOOD},
+        pass_files=True,
+    ),
     Control(
         name="scan_sizeof_pointer",
         script="tools/scan_sizeof_pointer.py",

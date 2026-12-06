@@ -176,6 +176,7 @@ pub mod generated_manifests_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
+pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
@@ -210,6 +211,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
         // = strict: check-tooling keeps master clean.
         Box::new(external_tools::Ruff),
+        // Wall-clock UPPER bounds in our Rust tests must go through tools/test-budget, which
+        // re-measures the host before failing: two fixed-deadline tests failed under load
+        // in one night (2026-12-05) on batches that never touched them. Baseline EMPTY.
+        Box::new(wall_clock_test_asserts::WallClockTestAsserts),
         // verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
         // (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
         // param-count, macro-as-extern, and flex-array-UB checks (verified 2026-07-05:
