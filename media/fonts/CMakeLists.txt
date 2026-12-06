@@ -34,14 +34,18 @@ list(APPEND FONT_FILES
     SourceSansPro-Bold.ttf
     SourceSansPro-BoldIt.ttf
     SourceSansPro-It.ttf
-    #ssee874.fon # to be added (CORE-16165 and CORE-16166)
-    #ssee1255.fon # to be added (CORE-16165 and CORE-16166)
-    #ssee1256.fon # to be added (CORE-16165 and CORE-16166)
-    #ssee1257.fon # to be added (CORE-16165 and CORE-16166)
-    #sserife.fon # to be added (CORE-16165 and CORE-16166)
-    #sserifeg.fon # to be added (CORE-16165 and CORE-16166)
-    #sserifer.fon # to be added (CORE-16165 and CORE-16166)
-    #sserifet.fon # to be added (CORE-16165 and CORE-16166)
+    # MS Sans Serif, the raster face (one file per charset; GDI picks by lfCharSet). Windows
+    # 11 ships these and has no FontSubstitutes entry for the name (winref
+    # 20261204-212636-43YkoV), so legacy DS_SETFONT "MS Sans Serif" dialogs draw in the
+    # bitmap face and DirectWrite refuses it (DWRITE_E_FILEFORMAT). User decision 2026-12-04.
+    ssee874.fon
+    ssee1255.fon
+    ssee1256.fon
+    ssee1257.fon
+    sserife.fon
+    sserifeg.fon
+    sserifer.fon
+    sserifet.fon
     symbol.ttf
     tahoma.ttf
     tahomabd.ttf

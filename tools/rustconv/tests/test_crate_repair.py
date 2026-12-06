@@ -2305,6 +2305,21 @@ def test_a_local_shadowing_a_constant_is_renamed_for_its_block():
     assert "g(AdapterType_local);" in out and "h(AdapterType);" in out
 
 
+def test_a_fresh_name_used_in_ANOTHER_function_does_not_block_the_rename():
+    # devmgr: a hand-banked InsertIntoTreeView's `DeviceNode_local` blocked the rename of
+    # RefreshDeviceList's `DeviceNode` file-wide -- E0530 left standing on every replay.
+    src = (
+        "fn other() {\n    let DeviceNode_local = 1;\n}\n"
+        "fn f() {\n    let mut DeviceNode: u32 = 0;\n    g(DeviceNode);\n}\n"
+    )
+    _, out = _one_site(src, "DeviceNode", "let bindings cannot shadow constants", "E0530", nth=1)
+    assert "let mut DeviceNode_local: u32 = 0;\n    g(DeviceNode_local);" in out
+    # Inside the block, the fresh name taken still declines (renaming would merge two locals).
+    clash = "fn f() {\n    let DeviceNode_local = 1;\n    let mut DeviceNode: u32 = 0;\n}\n"
+    _, out = _one_site(clash, "DeviceNode", "let bindings cannot shadow constants", "E0530", nth=1)
+    assert out == clash
+
+
 def test_a_local_shadowing_a_glob_static_is_renamed_too():
     # taskmgr's PerfDataGetSessionId: `ULONG SessionId;` vs ntdll-sys's `static mut SessionId`.
     src = (
@@ -3604,6 +3619,52 @@ def test_an_uninferable_constant_cast_takes_the_siblings_type():
     assert [e.replacement for e in plan.edits] == ["WPARAM"]
 
 
+def test_an_uninferable_constant_cast_beside_a_cast_takes_the_cast_type():
+    # hdaudbus: `CorbBase as ULONG_PTR + (PAGE_SIZE as _)` -- the sibling is a cast, not a
+    # declared name, and its type is the one it was cast to.
+    from rustconv.crate_repair import RULE_CONST_OPERAND
+
+    src = b"fn f() {\n    let r = (b as ULONG_PTR + (PAGE_SIZE as _)) as P;\n}\n"
+    at = src.index(b"_)")
+    diag = _diag(
+        "type annotations needed",
+        code="E0282",
+        spans=[_span("src/a.rs", at, at + 1, is_primary=True, label="cannot infer type")],
+    )
+    plan = propose_edits(
+        [diag],
+        _reader({"src/a.rs": src}),
+        target="amd64",
+        rules=[RULE_CONST_OPERAND],
+        constants={"PAGE_SIZE": 4096},
+    )
+    assert [e.replacement for e in plan.edits] == ["ULONG_PTR"]
+
+
+def test_a_widening_blamed_on_the_crates_own_macro_value_casts_the_invocation():
+    # hdaudbus: `ULONG x = GLOBAL_CAP_INPUT_STREAMS(ushort)` -- rustc blames the macro body,
+    # which is the macro's whole value; C converts it at each use.
+    from rustconv.crate_repair import RULE_NUMERIC_CAST
+
+    prelude = (
+        b"macro_rules! CAP {\n    ($c:expr $(,)?) => {\n        ((($c) >> 8) & 15)\n    };\n}\n"
+    )
+    body = b"fn f(v: u16) {\n    let mut x: ULONG = 0;\n    x = CAP!(v);\n}\n"
+    b0 = prelude.index(b"(((")
+    b1 = prelude.index(b"15)") + 3
+    c0 = body.index(b"CAP!(v)")
+    c1 = c0 + len(b"CAP!(v)")
+    span = _span("src/prelude.rs", b0, b1, is_primary=True, label="expected `u32`, found `u16`")
+    span["expansion"] = {"span": _span("src/m.rs", c0, c1), "macro_decl_name": "CAP!"}
+    plan = propose_edits(
+        [_diag("mismatched types", code="E0308", spans=[span])],
+        _reader({"src/prelude.rs": prelude, "src/m.rs": body}),
+        target="amd64",
+        rules=[RULE_NUMERIC_CAST],
+    )
+    assert [(e.file_name, e.replacement) for e in plan.edits] == [("src/m.rs", "(CAP!(v)) as u32")]
+
+
 def test_a_guid_comparison_is_is_equal_guid():
     """cleanmgr: `*riid == IID_IUnknown` -- C++'s guiddef.h operator==, i.e. IsEqualGUID."""
     from rustconv.crate_repair import RULE_OBJECT_DEREF
@@ -4000,8 +4061,15 @@ def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
                 dict(
                     inner,
                     is_primary=True,
-                    expansion={"span": {"file_name": "m.rs", "byte_start": lo, "byte_end": hi,
-                                        "line_start": 1, "column_start": lo + 1}},
+                    expansion={
+                        "span": {
+                            "file_name": "m.rs",
+                            "byte_start": lo,
+                            "byte_end": hi,
+                            "line_start": 1,
+                            "column_start": lo + 1,
+                        }
+                    },
                 )
             ],
         }
@@ -4013,3 +4081,501 @@ def test_a_const_vtable_stored_into_lpvtbl_borrows_it_shared():
     ]
     # Not an lpVtbl store: a mutable borrow of an immutable static stays a loud E0596.
     assert _const_vtbl_addr_rule(diag(other), lambda f: other, ctx) == ([], [], False)
+
+
+def test_a_cfg_gated_copy_is_vouched_for_only_by_the_targets_that_compile_it():
+    """abi_enforce's x86 stdcall / non-x86 C twin: each copy errors on its own arches only,
+    and the other arches' silence is absence, not "already compiles" (ucx01000's rhub.cpp)."""
+    from rustconv.crate_repair import compiled_on
+
+    src = (
+        b'#[cfg(target_arch = "x86")]\n'
+        b'unsafe extern "stdcall" fn F(s: *mut S) {\n'
+        b"    match (*s).b {\n"
+        b"        X => {}\n"
+        b"    }\n"
+        b"}\n"
+        b'#[cfg(not(target_arch = "x86"))]\n'
+        b'unsafe extern "C" fn F(\n'
+        b"    s: *mut S,\n"
+        b") {\n"
+        b"    match (*s).b {\n"
+        b"        X => {}\n"
+        b"    }\n"
+        b"}\n"
+        b"fn G() { let y = 1; }\n"
+    )
+    all3 = ("amd64", "arm64", "i386")
+    first = src.index(b"(*s).b")
+    second = src.index(b"(*s).b", first + 1)
+    assert compiled_on(src, first, all3) == {"i386"}
+    assert compiled_on(src, second, all3) == {"amd64", "arm64"}
+    assert compiled_on(src, src.index(b"let y"), all3) == set(all3)
+
+
+def test_a_const_guid_passed_by_address_borrows_it_shared():
+    """ucx01000: `WDF_QUERY_INTERFACE_CONFIG_INIT(.., core::ptr::addr_of_mut!(GUID_X), ..)`."""
+    from rustconv.crate_repair import _const_vtbl_addr_rule, _Ctx
+
+    def site(name: str) -> tuple[bytes, dict]:
+        text = f"    f(a, core::ptr::addr_of_mut!({name}), b);\n".encode()
+        lo = text.index(b"core::ptr")
+        hi = text.index(b"), b") + 1
+        return text, {
+            "code": {"code": "E0596"},
+            "message": f"cannot borrow immutable static item `{name}` as mutable",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": hi,
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+
+    ctx = _Ctx(target="i386", width=32)
+    for name in ("GUID_UCXHUB_PARENT_INTERFACE", "USB_BUS_INTERFACE_USBDI_GUID"):
+        src, d = site(name)
+        edits, _, handled = _const_vtbl_addr_rule(d, lambda f, src=src: src, ctx)
+        assert handled and [e.replacement for e in edits] == [f"core::ptr::addr_of!({name}) as _"]
+    # Already cast by the translation: no second `as _` in front of it (E0282).
+    cast = b"    f(core::ptr::addr_of_mut!(GUID_X) as PGUID);\n"
+    lo = cast.index(b"core")
+    d2 = dict(site("GUID_X")[1])
+    d2["spans"] = [dict(d2["spans"][0], byte_start=lo, byte_end=cast.index(b") as") + 1)]
+    edits, _, _ = _const_vtbl_addr_rule(d2, lambda f: cast, ctx)
+    assert [e.replacement for e in edits] == ["core::ptr::addr_of!(GUID_X)"]
+    # Any other immutable static stays a loud E0596.
+    src, d = site("g_Table")
+    assert _const_vtbl_addr_rule(d, lambda f: src, ctx) == ([], [], False)
+
+
+def test_a_function_cast_to_an_option_slot_is_wrapped_in_some():
+    """ucx01000: `Attrs.EvtDestroyCallback = UcxController::EvtDestroy as Option<..>;`."""
+    from rustconv.crate_repair import _Ctx, _some_fn_item_rule
+
+    src = (
+        b"    a.EvtDestroyCallback = UcxController::EvtDestroy as "
+        b'Option<unsafe extern "system" fn(*mut c_void)>;\n'
+    )
+    lo = src.index(b"UcxController")
+    hi = src.index(b";")
+    d = {
+        "code": {"code": "E0605"},
+        "message": "non-primitive cast: `unsafe fn(*mut c_void) {hostctl_cpp_h::<impl "
+        'cpp_classes::UcxController>::EvtDestroy}` as `Option<unsafe extern "system" '
+        "fn(*mut c_void)>`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": hi,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    ctx = _Ctx(target="i386", width=32)
+    edits, _, handled = _some_fn_item_rule(d, lambda f: src, ctx)
+    assert handled and [e.replacement for e in edits] == ["Some(UcxController::EvtDestroy)"]
+    alias = b"    f(UcxController::WorkerThreadRoutine as PKSTART_ROUTINE);\n"
+    d["spans"][0]["byte_start"] = alias.index(b"Ucx")
+    d["spans"][0]["byte_end"] = alias.index(b");")
+    edits, _, handled = _some_fn_item_rule(d, lambda f: alias, ctx)
+    assert handled and [e.replacement for e in edits] == [
+        "Some(UcxController::WorkerThreadRoutine)"
+    ]
+    d["spans"][0]["byte_start"] = lo
+    inferred = b"    a.EvtDestroyCallback = UcxController::EvtDestroy as _;\n"
+    d["spans"][0]["byte_end"] = inferred.index(b";")
+    edits, _, handled = _some_fn_item_rule(d, lambda f: inferred, ctx)
+    assert handled and [e.replacement for e in edits] == ["Some(UcxController::EvtDestroy)"]
+    # A pointer cast to a non-fn Option is neither a fn item nor a fn pointer: left alone.
+    d["message"] = "non-primitive cast: `*mut c_void` as `Option<NonNull<u8>>`"
+    assert _some_fn_item_rule(d, lambda f: src, ctx) == ([], [], False)
+
+
+def test_a_typed_let_named_like_a_constant_is_renamed_like_e0530():
+    """ucx01000: `let Isoch: *mut _URB_ISOCH_TRANSFER = ..` beside `pub const Isoch`."""
+    from rustconv.crate_repair import _Ctx, _shadowed_const_rule
+
+    src = (
+        b"fn f(u: *mut U) {\n"
+        b"    let Isoch: *mut T = core::ptr::addr_of_mut!((*u).x);\n"
+        b"    let n = (*Isoch).N;\n"
+        b"}\n"
+    )
+    at = src.index(b"Isoch")
+
+    def diag(lo: int) -> dict:
+        return {
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + 5,
+                    "line_start": 2,
+                    "column_start": 9,
+                    "is_primary": True,
+                }
+            ],
+            "children": [{"message": "`Isoch` is interpreted as a constant, not a new binding"}],
+        }
+
+    ctx = _Ctx(target="amd64", width=64)
+    edits, _, handled = _shadowed_const_rule(diag(at), lambda f: src, ctx)
+    assert handled and {e.replacement for e in edits} == {"Isoch_local"}
+    assert len(edits) == 2
+    arm = b"    match x {\n        Isoch => {}\n    }\n"
+    assert _shadowed_const_rule(diag(arm.index(b"Isoch")), lambda f: arm, ctx)[2] is False
+
+
+def test_a_pointer_member_dereferenced_twice_loses_the_outer_star():
+    """ucx01000: `(*(*(*this_).m_Controller)).m_X` for C++'s `m_Controller->m_X`."""
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    src = b"fn f() { (*(*(*this_).m_Controller)).m_X = 1; }"
+    lo = src.index(b"(*(*(*this_)")  # rustc's span includes the outer parentheses
+    hi = src.index(b")).m_X") + 2
+    d = _diag(
+        message="type `cpp_classes::UcxController` cannot be dereferenced",
+        code="E0614",
+        spans=[_span("src/a.rs", lo, hi, is_primary=True)],
+    )
+    plan = propose_edits([d], _reader({"src/a.rs": src}), target="amd64", rules=[RULE_OBJECT_DEREF])
+    (e,) = plan.edits
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"fn f() { ((*(*this_).m_Controller)).m_X = 1; }"
+    )
+
+
+def test_a_pvoid_cast_to_a_function_pointer_is_a_transmute():
+    """ucx01000: `(*Callbacks).Reserved1 as PFN_UCX_HCD_ENDPOINT_ENABLE_FORWARD_PROGRESS`."""
+    from rustconv.crate_repair import _Ctx, _some_fn_item_rule
+
+    src = b"    (*t).F = (*c).Reserved1 as PFN_X;\n"
+    lo = src.index(b"(*c)")
+    d = {
+        "code": {"code": "E0605"},
+        "message": 'non-primitive cast: `*mut c_void` as `Option<unsafe extern "system" '
+        "fn(*mut UCXENDPOINT__, u32) -> i32>`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": src.index(b";"),
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    edits, _, handled = _some_fn_item_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    assert handled and [e.replacement for e in edits] == [
+        "core::mem::transmute::<*mut core::ffi::c_void, PFN_X>((*c).Reserved1)"
+    ]
+
+
+def test_a_flag_constant_cast_to_a_pointer_takes_the_left_operand_type():
+    """ucx01000: `(*f).Flags & (UCX_URB_DEFAULT_PIPE as PULONG)`."""
+    from rustconv.crate_repair import _Ctx, _flag_ptr_cast_rule
+
+    src = b"    if (*f).Flags & (UCX_URB_DEFAULT_PIPE as PULONG) != 0 {}\n"
+    lo = src.index(b"& (")
+    d = {
+        "code": {"code": "E0277"},
+        "message": "no implementation for `u8 & *mut u32`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 1,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    edits, _, handled = _flag_ptr_cast_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    (e,) = edits
+    assert handled and src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"    if (*f).Flags & (UCX_URB_DEFAULT_PIPE as u8) != 0 {}\n"
+    )
+    # A non-constant operand (a real pointer) is left red.
+    src2 = src.replace(b"UCX_URB_DEFAULT_PIPE", b"p")
+    assert _flag_ptr_cast_rule(d, lambda f: src2, _Ctx(target="i386", width=32))[2] is False
+
+
+def test_a_comparison_with_a_struct_size_is_done_in_the_fields_type():
+    """ucx01000: `(*I).Size != core::mem::size_of::<T>()` and a prelude size constant."""
+    from rustconv.crate_repair import _comparison_rule, _Ctx
+
+    files = {
+        "c-rust/src/m/a.rs": b"fn f() { if s == core::mem::size_of::<T>() {} if s == SZ {} }",
+        "c-rust/src/prelude.rs": b"pub const SZ: usize = core::mem::size_of::<T>();\n",
+    }
+    src = files["c-rust/src/m/a.rs"]
+    ctx = _Ctx(target="amd64", width=64)
+    got = []
+    for needle in (b"core::mem::size_of::<T>()", b"SZ"):
+        lo = src.index(needle)
+        d = {
+            "code": {"code": "E0308"},
+            "message": "mismatched types",
+            "spans": [
+                {
+                    "file_name": "c-rust/src/m/a.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + len(needle),
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                    "label": "expected `u32`, found `usize`",
+                }
+            ],
+        }
+        edits, _, _ = _comparison_rule(d, files.get, ctx)
+        got += [e.replacement for e in edits]
+    assert got == ["(core::mem::size_of::<T>()) as u32", "(SZ) as u32"]
+
+
+def test_a_bindgen_union_member_goes_through_its_accessor():
+    """ucx01000: `Params.Parameters.Others.Arg1` (read) and `Config.Settings.Parallel.N = v`."""
+    from rustconv.crate_repair import _bindgen_union_field_rule, _Ctx
+
+    ctx = _Ctx(target="amd64", width=64)
+    for src, field, want in (
+        (
+            b"    x = Params.Parameters.Others.Arg1;\n",
+            b"Arg1",
+            b"    x = Params.Parameters.Others.as_ref().Arg1;\n",
+        ),
+        (
+            b"    Config.Settings.Parallel.N = v;\n",
+            b"N",
+            b"    Config.Settings.Parallel.as_mut().N = v;\n",
+        ),
+        (
+            b"    if Config.Settings.Parallel.N == v {}\n",
+            b"N",
+            b"    if Config.Settings.Parallel.as_ref().N == v {}\n",
+        ),
+    ):
+        lo = src.index(field)
+        d = {
+            "code": {"code": "E0609"},
+            "message": "no field `X` on type `kmdf_sys::__BindgenUnionField<T>`",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + len(field),
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+        (e,), _, _ = _bindgen_union_field_rule(d, lambda f, s=src: s, ctx)
+        assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want
+
+
+def test_a_signed_right_operand_of_an_unsigned_one_converts_like_c():
+    """ucx01000: `UCX_USER_HEADER_SIZE + FIELD_OFFSET!(T, F) + Length`."""
+    from rustconv.crate_repair import _Ctx, _mixed_sign_arith_rule
+
+    src = b"    if H + FIELD_OFFSET!(T, F) + Length > x {}\n"
+    lo = src.index(b"+ F")
+    d = {
+        "code": {"code": "E0277"},
+        "message": "cannot add `i32` to `u32`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 1,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    (e,), _, _ = _mixed_sign_arith_rule(d, lambda f: src, _Ctx(target="amd64", width=64))
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"    if H + (FIELD_OFFSET!(T, F) as u32) + Length > x {}\n"
+    )
+    d["message"] = "cannot add `i64` to `u32`"  # different rank: C's result type differs
+    assert _mixed_sign_arith_rule(d, lambda f: src, _Ctx(target="amd64", width=64))[2] is False
+
+
+def test_an_uninferable_as_underscore_takes_the_c_conversion():
+    """ucx01000's six E0282 `as _` sites, by shape."""
+    from rustconv.crate_repair import _Ctx, _uninferred_as_rule
+
+    ctx = _Ctx(target="amd64", width=64)
+    for src, want in (
+        (b"f(core::ptr::addr_of!(G) as _ as PGUID);", b"f(core::ptr::addr_of!(G) as PGUID);"),
+        (b"t[((*d).b as usize) & (MASK as _)];", b"t[((*d).b as usize) & (MASK as usize)];"),
+        (b"RtlZeroMemory!(Name as _, Space as _);", b"RtlZeroMemory!(Name as _, Space);"),
+        (b"n = SIZE!((k) as _) as u32;", b"n = SIZE!((k)) as u32;"),
+    ):
+        lo = src.rindex(b"_")
+        d = {
+            "code": {"code": "E0282"},
+            "message": "type annotations needed",
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + 1,
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                }
+            ],
+        }
+        (e,), _, _ = _uninferred_as_rule(d, lambda f, s=src: s, ctx)
+        assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == want
+    # Not a macro argument: left red.
+    src = b"let x = f(k as _);"
+    lo = src.rindex(b"_")
+    d["spans"][0].update(byte_start=lo, byte_end=lo + 1)
+    assert _uninferred_as_rule(d, lambda f: src, ctx)[2] is False
+
+
+def test_a_static_objects_address_is_taken_and_typed_by_the_slot():
+    """ucx01000 smengine: `SmInitialize(RootHubOff as *const ())` for C++'s `&RootHubOff`."""
+    from rustconv.crate_repair import _Ctx, _static_address_cast_rule
+
+    ctx = _Ctx(target="amd64", width=64)
+
+    def run(src: bytes, needle: bytes, code: str, message: str, label: str = "") -> bytes:
+        lo = src.index(needle)
+        d = {
+            "code": {"code": code},
+            "message": message,
+            "spans": [
+                {
+                    "file_name": "m.rs",
+                    "byte_start": lo,
+                    "byte_end": lo + len(needle),
+                    "line_start": 1,
+                    "column_start": lo + 1,
+                    "is_primary": True,
+                    "label": label,
+                }
+            ],
+        }
+        (e,), _, _ = _static_address_cast_rule(d, lambda f: src, ctx)
+        return src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :]
+
+    src = b"    m.SmInitialize(C__RootHubOff as *const ());\n"
+    assert run(
+        src,
+        b"C__RootHubOff as *const ()",
+        "E0605",
+        "non-primitive cast: `cpp_classes::S` as `*const ()`",
+    ) == (b"    m.SmInitialize(core::ptr::addr_of!(C__RootHubOff) as _);\n")
+    src = b"    S::SmTransition(core::ptr::addr_of!(C__Off) as *const ());\n"
+    assert run(
+        src,
+        b"core::ptr::addr_of!(C__Off) as *const ()",
+        "E0308",
+        "mismatched types",
+        "expected `*const S`, found `*const ()`",
+    ) == (b"    S::SmTransition(core::ptr::addr_of!(C__Off) as _);\n")
+
+
+def test_a_helper_abi_pair_passed_as_a_system_callback_becomes_system():
+    """ucx01000: `static IO_COMPLETION_ROUTINE UcxRootHubGetInfoCompletion;`."""
+    from rustconv.crate_repair import _Ctx, _system_abi_callback_rule
+
+    src = (
+        b'#[cfg(target_arch = "x86")]\n'
+        b'unsafe extern "stdcall" fn Cb(a: PVOID) -> NTSTATUS { 0 }\n'
+        b'#[cfg(not(target_arch = "x86"))]\n'
+        b'unsafe extern "C" fn Cb(a: PVOID) -> NTSTATUS { 0 }\n'
+        b"fn f() { Set(Some(Cb)); }\n"
+    )
+    lo = src.index(b"Some(Cb)")
+    d = {
+        "code": {"code": "E0308"},
+        "message": "mismatched types",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 8,
+                "line_start": 5,
+                "column_start": 1,
+                "is_primary": True,
+                "label": 'expected "system" fn, found "C" fn',
+            }
+        ],
+    }
+    edits, _, handled = _system_abi_callback_rule(d, lambda f: src, _Ctx(target="amd64", width=64))
+    assert handled and len(edits) == 2
+    out = src
+    for e in sorted(edits, key=lambda e: -e.byte_start):
+        out = out[: e.byte_start] + e.replacement.encode() + out[e.byte_end :]
+    assert out.count(b'extern "system" fn Cb(') == 2
+
+
+def test_an_unsigned_hex_literal_into_a_signed_slot_converts_its_bits():
+    """ucx01000: `IsoPacket[i].Status = 0xFFFFFFFF` (a LONG)."""
+    from rustconv.crate_repair import _Ctx, _unsigned_hex_literal_rule
+
+    src = b"    (*p).Status = 0xFFFFFFFF;\n"
+    lo = src.index(b"0x")
+    d = {
+        "code": {"code": "overflowing_literals"},
+        "message": "literal out of range for `i32`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": lo + 10,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    (e,), _, _ = _unsigned_hex_literal_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    assert e.replacement == "(0xFFFFFFFFu32 as i32)"
+    dec = b"    (*p).Status = 4294967295;\n"
+    d["spans"][0]["byte_end"] = lo + 10
+    assert _unsigned_hex_literal_rule(d, lambda f: dec, _Ctx(target="i386", width=32))[2] is False
+
+
+def test_a_type_taking_macro_called_as_a_generic_fn_becomes_a_macro_call():
+    """ucx01000: `WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE::<S>(addr_of_mut!(P))`."""
+    from rustconv.crate_repair import _Ctx, _turbofish_macro_rule
+
+    src = b"    M_INIT::<Streams>(core::ptr::addr_of_mut!(P));\n"
+    lo, hi = src.index(b"M_INIT"), src.index(b"(")
+    d = {
+        "code": {"code": "E0423"},
+        "message": "expected function, tuple struct or tuple variant, found macro `M_INIT`",
+        "spans": [
+            {
+                "file_name": "m.rs",
+                "byte_start": lo,
+                "byte_end": hi,
+                "line_start": 1,
+                "column_start": lo + 1,
+                "is_primary": True,
+            }
+        ],
+    }
+    (e,), _, ok = _turbofish_macro_rule(d, lambda f: src, _Ctx(target="i386", width=32))
+    assert ok and e.replacement == "M_INIT!(core::ptr::addr_of_mut!(P), Streams)"
+    bare = b"    M_INIT(x);\n"
+    d["spans"][0]["byte_end"] = lo + 6
+    assert _turbofish_macro_rule(d, lambda f: bare, _Ctx(target="i386", width=32))[2] is False

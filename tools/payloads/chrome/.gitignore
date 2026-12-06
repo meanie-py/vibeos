@@ -17,5 +17,6 @@ flushprobe-*.exe
 paintprobe-*.exe
 acgprobe-*.exe
 tokprobe-*.exe
+handsnap-*.exe
 jobprobe-*.exe
 deskprobe-*.exe

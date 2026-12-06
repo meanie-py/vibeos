@@ -40,8 +40,30 @@ pub const NATIVE: &[&str] = &[
     "flake-report",
     "farm",
     "fex-cache",
-    // VIBEOS_GATE_DOOR=python sends it back to the Python door (the integrator's fallback).
+    // VIBEOS_<CMD>_DOOR=python sends each of these back to the Python door.
     "gate",
+    "check",
+    "lint",
+    "reap",
+    "windows-cleanup",
+    "repro",
+    "host-clock",
+    "prune",
+    "retention",
+    "artifact-store",
+    "winref",
+    "checkpoint",
+    "gdb",
+    "stress",
+    "install-smoke",
+    "difftest",
+    "sym",
+    "debug",
+    "build-bench",
+    "host-policy",
+    // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
+    "smoke",
+    "boot",
     // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
     // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
     "land",
@@ -88,13 +110,23 @@ fn heal(repo: &Path, policy_dir: &Path, hostlock_dir: &Path) {
     if !seed.is_object() || seed["version"].as_u64() != Some(capacity::VERSION as u64) {
         return;
     }
-    let Ok(mut text) = serde_json::to_string_pretty(&seed) else {
-        return;
-    };
-    text.push('\n');
+    let text = seed_text(&raw, &seed);
     if replace(policy_dir, &target, &text, "tmp").is_ok() {
         mirror(&text, policy_dir, hostlock_dir);
     }
+}
+
+/// The seed as Python's `json.dumps(json.loads(raw), indent=2)` writes it: the EXAMPLE's key
+/// order, not serde's sorted one, so a policy healed by either door is the same bytes.
+fn seed_text(raw: &str, seed: &Value) -> String {
+    let map = seed.as_object().cloned().unwrap_or_default();
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort_by_key(|k| raw.find(&format!("\"{k}\"")).unwrap_or(usize::MAX));
+    let body: Vec<String> = keys
+        .iter()
+        .map(|k| format!("  {}: {}", py_json_indent(&json!(k)), py_json_indent(&map[*k]).replace('\n', "\n  ")))
+        .collect();
+    format!("{{\n{}\n}}\n", body.join(",\n"))
 }
 
 /// Copy the active policy into the OLD /tmp location for lanes still on v1 tooling, which
@@ -111,6 +143,150 @@ fn mirror(text: &str, policy_dir: &Path, hostlock_dir: &Path) {
         text,
         "mirror",
     );
+}
+
+/// True when `argv` is a vibeos-cli front-door process, of either door: the Python one
+/// (`python -m tests.qemu.cli ...`) or the native one (`vibeos-test ... cli <cmd>`).
+fn is_cli_process(argv: &[&[u8]]) -> bool {
+    let python = argv.iter().any(|a| *a == b"tests.qemu.cli");
+    let native = argv.first().is_some_and(|a0| a0.ends_with(b"vibeos-test"))
+        && argv.iter().any(|a| *a == b"cli");
+    python || native
+}
+
+/// `buildpolicy.blockers`: HARD cutover blockers only, live work a capacity change would
+/// race. The Python door matched front-door processes by `tests.qemu.cli` in the command
+/// line, which no native-door process carries, so once smoke went native a running smoke
+/// was invisible to it; both doors now match both.
+fn policy_blockers() -> Vec<String> {
+    const TOOLS: [&str; 8] = ["ninja", "cargo", "rustc", "clang", "clang++", "ld.lld", "cmake", "make"];
+    let me = std::process::id().to_string();
+    let mut reasons = Vec::new();
+    for e in fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.bytes().all(|b| b.is_ascii_digit()) || name == me {
+            continue;
+        }
+        let (Ok(cmd), Ok(comm)) = (fs::read(e.path().join("cmdline")), fs::read_to_string(e.path().join("comm"))) else {
+            continue;
+        };
+        let argv: Vec<&[u8]> = cmd.split(|b| *b == 0).collect();
+        let comm = comm.trim();
+        if is_cli_process(&argv) || TOOLS.contains(&comm) {
+            reasons.push(format!("drain artifact process: pid={name} ({comm})"));
+        }
+    }
+    reasons
+}
+
+/// `buildpolicy.stale_worktrees`: worktrees whose tooling predates the durable policy.
+/// ADVISORY, reported so the staleness stays visible.
+fn stale_worktrees(repo: &Path) -> Result<Vec<String>> {
+    let out = std::process::Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(repo)
+        .output()?;
+    if !out.status.success() {
+        return Err(Error::new(format!(
+            "git worktree list exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .filter(|tree| {
+            !fs::read_to_string(Path::new(tree).join("tests/qemu/cli/hostlock.py"))
+                .is_ok_and(|s| s.contains("HOST_POLICY_VERSION = 2"))
+        })
+        .map(str::to_owned)
+        .collect())
+}
+
+fn flock_fd(file: &fs::File, mode: libc::c_int) -> bool {
+    use std::os::fd::AsRawFd;
+    // SAFETY: flock on a descriptor we own for the duration of the call.
+    unsafe { libc::flock(file.as_raw_fd(), mode) == 0 }
+}
+
+/// `buildpolicy.activate`: cut the host over to the trial capacity (or roll back), only
+/// with no CPU client active or queued and no blocking process.
+fn policy_activate(root: &Path, hostlock_dir: &Path, rollback: bool) -> Result<()> {
+    let refuse = |m: &str| Error::new(m.to_owned());
+    fs::create_dir_all(root)?;
+    let lock = fs::OpenOptions::new().read(true).append(true).create(true).open(root.join("build-policy.lock"))?;
+    let mut slots = Vec::new();
+    let busy = "policy cutover refused: active or queued CPU clients";
+    if !flock_fd(&lock, libc::LOCK_EX | libc::LOCK_NB) {
+        return Err(refuse(busy));
+    }
+    for e in fs::read_dir(root)?.flatten() {
+        if e.file_name().to_string_lossy().starts_with("cpuheavy-") {
+            let held = fs::OpenOptions::new().read(true).append(true).create(true).open(e.path())?;
+            if !flock_fd(&held, libc::LOCK_EX | libc::LOCK_NB) {
+                return Err(refuse(busy));
+            }
+            slots.push(held);
+        }
+    }
+    let reasons = policy_blockers();
+    if !reasons.is_empty() {
+        return Err(refuse(&format!("policy cutover refused:\n{}", reasons.join("\n"))));
+    }
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let value = build_policy::dispatch(&json!({"op": "build_policy_trial",
+        "kwargs": {"rollback": rollback, "cpus": cpus}}))?;
+    let mut text = py_json_indent(&value);
+    text.push('\n');
+    let result = replace(root, &root.join(POLICY_NAME), &text, "tmp");
+    if result.is_ok() {
+        mirror(&text, root, hostlock_dir);
+    }
+    drop(slots);
+    result.map_err(Error::from)
+}
+
+/// `vibeos-cli host-policy [--pause|--resume] [--apply|--rollback]`: preview or change the
+/// host build policy; always ends with the JSON status Python printed.
+fn host_policy(repo: &Path, env: &Environment, policy_dir: &Path, args: &Value) -> Result<u8> {
+    let root = policy_dir;
+    if args["pause"] == true || args["resume"] == true {
+        fs::create_dir_all(root)?;
+        let control = fs::OpenOptions::new().read(true).append(true).create(true)
+            .open(root.join("build-policy-control.lock"))?;
+        flock_fd(&control, libc::LOCK_EX);
+        let paused = root.join("build-policy.paused");
+        if args["pause"] == true {
+            fs::OpenOptions::new().create(true).append(true).open(&paused)?;
+        } else if let Err(e) = fs::remove_file(&paused) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(e.into());
+            }
+        }
+    }
+    if args["apply"] == true || args["rollback"] == true {
+        if let Err(e) = policy_activate(root, &hostlock_dir(env), args["rollback"] == true) {
+            println!("BUILD_POLICY_REFUSED: {}", e.message);
+            return Ok(1);
+        }
+    }
+    let active = build_policy::dispatch(&json!({"op": "build_policy_read", "kwargs": {"root": root}}))?;
+    let trial = build_policy::dispatch(&json!({"op": "build_policy_constants", "kwargs": {}}))?["trial"].clone();
+    // Python's dict order, which serde's sorted maps do not keep at the top level.
+    let fields = [
+        ("active", active),
+        ("trial", trial),
+        ("paused", json!(root.join("build-policy.paused").exists())),
+        ("blockers", json!(policy_blockers())),
+        ("stale_worktrees", json!(stale_worktrees(repo)?)),
+    ];
+    let body: Vec<String> = fields
+        .iter()
+        .map(|(k, v)| format!("  \"{k}\": {}", py_json_indent(v).replace('\n', "\n  ")))
+        .collect();
+    println!("{{\n{}\n}}", body.join(",\n"));
+    Ok(0)
 }
 
 fn replace(dir: &Path, target: &Path, text: &str, suffix: &str) -> std::io::Result<()> {
@@ -1259,7 +1435,7 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 }
 
 /// Take one flock without waiting; `busy` is the refusal when someone else holds it.
-fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
+pub(crate) fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
     use std::os::unix::io::AsRawFd;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -1276,7 +1452,7 @@ fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
 }
 
 /// This worktree's activity lock, named for the tree and keyed by its resolved path.
-fn worktree_lock(hostlock: &Path, repo: &Path) -> PathBuf {
+pub(crate) fn worktree_lock(hostlock: &Path, repo: &Path) -> PathBuf {
     use sha2::Digest;
     let resolved = repo.canonicalize().unwrap_or_else(|_| repo.to_owned());
     let key = format!(
@@ -1342,6 +1518,169 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         "all",
         json!({"farm_dir": farm, "corpus": farm.join("corpus.jsonl"), "env": env}),
     )
+}
+
+/// `vibeos-cli install-smoke` (`tests/qemu/cli/installsmoke.py`): install from the bootcd
+/// onto a blank disk, then boot the disk, by driving tests/qemu/test_install.py (two VMs
+/// over one disk image). Setup itself runs in no other gate. Under TCG the install runs
+/// 10-60 minutes, so it is its own verb, not a gate stage.
+fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    use crate::cli_run::{Run, Stage};
+    // Two stages of up to an hour each (test_install.py's budgets) plus the ISO build.
+    const TIMEOUT: u64 = 2 * 3600 + 900;
+    let arch = crate::smoke_run::vm_arch(args["arch"].as_str().unwrap_or(""))?;
+    let mut run = Run::new("install-smoke", &arch)?;
+    if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi" | "i386-uefi") {
+        run.add(Stage::new(
+            "install",
+            "fail",
+            "amd64-bios, amd64-uefi or i386-uefi (arm64 has no IDE bus for the disks)",
+        ));
+        return run.finalize(repo);
+    }
+    let argv = json!([crate::cli_controller::python(repo, env), "-m", "pytest",
+        "tests/qemu/test_install.py", "--arch", arch, "-x", "-s", "-p", "no:cacheprovider",
+        "--skip-clean-build", format!("--basetemp={}", run.dir.join("pytest").display())]);
+    let cp = run.command(
+        repo,
+        &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT}),
+    )?;
+    let rc = cp["returncode"].as_i64().unwrap_or(1);
+    let ok = rc == 0;
+    // The assertion lines and the live-serial pointers: what says where it stopped.
+    let keep: Vec<String> = cp["stdout"]
+        .as_str()
+        .unwrap_or("")
+        .lines()
+        .filter(|l| l.starts_with("E  ") || l.contains("live serial"))
+        .map(|l| l.trim().to_owned())
+        .collect();
+    let mut stage = Stage::new(
+        "install",
+        if ok { "ok" } else { "fail" },
+        if ok {
+            "installed, rebooted, desktop reached"
+        } else {
+            "install or first boot failed"
+        },
+    )
+    .salient(keep[keep.len().saturating_sub(8)..].to_vec());
+    stage.exit = rc;
+    run.add(stage);
+    run.finalize(repo)
+}
+
+/// `vibeos-cli pi4` / `pi5` (`tests/qemu/cli/pi4.py`, `pi5.py`): every subcommand is a native
+/// `bench_` operation, routed here as the Python door's sessions route it.
+fn pi(repo: &Path, env: &Environment, args: &Value, board: &str) -> Result<u8> {
+    use crate::cli_controller::{request_options, routed, run_controller, Bindings};
+    let sub = args[format!("{board}_cmd")].as_str().unwrap_or("");
+    let mut bindings = Bindings { repo, run: None };
+    let mut call = |op: String, kwargs: Value| {
+        routed(repo, &json!({"op": op, "kwargs": kwargs}), &mut bindings)
+    };
+    // The int a Python command returns is its exit status; None is 0.
+    let code = |v: &Value| v.as_i64().unwrap_or(0).clamp(0, 255) as u8;
+    // A refusal the Python door caught: its message on stderr, and an exit status by kind.
+    let refused = |e: &Error, kind: &str, status: u8, otherwise: u8| {
+        eprintln!("{}", e.message);
+        if e.kind.as_deref() == Some(kind) {
+            status
+        } else {
+            otherwise
+        }
+    };
+    match sub {
+        "status" | "lease" => {
+            let mut options = request_options(repo, args, env, None)?;
+            options["board"] = json!(board);
+            Ok(code(&call(format!("bench_{sub}"), options)?))
+        }
+        "doctor" | "boot" => run_controller(
+            repo,
+            &format!("bench_{sub}"),
+            args,
+            env,
+            &format!("{board}-{sub}"),
+            "arm64",
+            json!({"board": board}),
+        ),
+        "stage" if args["freeldr_ini"] == true => {
+            match call("bench_stage_pi5_ini".into(), json!({"env": env})) {
+                Ok(text) => {
+                    print!("{}", text.as_str().unwrap_or(""));
+                    Ok(0)
+                }
+                Err(e) => {
+                    eprintln!("{}", e.message);
+                    Ok(2)
+                }
+            }
+        }
+        "stage" => {
+            let kwargs = json!({"env": env, "cfg": crate::cli_controller::arch_build("arm64")?,
+                                "no_reboot": args["no_reboot"] == true,
+                                "allow_stale": args["allow_stale"] == true});
+            match call(format!("bench_stage_{board}"), kwargs) {
+                Ok(Value::Null) => Ok(0),
+                Ok(result) => {
+                    println!("{}", py_json_indent(&result));
+                    Ok(0)
+                }
+                Err(e) => Ok(refused(&e, "LEASE_REFUSED", 75, 1)),
+            }
+        }
+        "services" | "serial" => {
+            let service = args["service"].as_str().unwrap_or("").replace('-', "_");
+            let (op, kwargs) = if sub == "services" {
+                (
+                    format!("bench_service_{service}"),
+                    json!({"env": env, "pid": args["pid"], "started": args["started"]}),
+                )
+            } else {
+                (
+                    format!("bench_service_serial_{service}"),
+                    json!({"env": env, "board": board}),
+                )
+            };
+            match call(op, kwargs) {
+                Ok(v) => Ok(code(&v)),
+                Err(e) => Ok(refused(&e, "BENCH_BUSY", 75, 1)),
+            }
+        }
+        other => Err(Error::new(format!("unknown {board} subcommand {other:?}"))),
+    }
+}
+
+/// Python's `json.dumps(value, indent=2)`: serde's pretty layout, with non-ASCII escaped
+/// as `ensure_ascii` does.
+pub(crate) fn py_json_indent(value: &Value) -> String {
+    let mut out = String::new();
+    for c in serde_json::to_string_pretty(value).unwrap_or_default().chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            let mut units = [0u16; 2];
+            for u in c.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{u:04x}"));
+            }
+        }
+    }
+    out
+}
+
+/// `vibeos-cli smoke` and `boot`: the native smoke controller, hosted here with its VMs in
+/// this process. The run dir is named for the boot arch when it is `amd64-bios`, else the
+/// base arch, as smoke.py's Run is.
+fn smoke(repo: &Path, env: &Environment, args: &Value, op: &str, command: &str) -> Result<u8> {
+    let given = args["arch"].as_str().unwrap_or("");
+    let boot = crate::smoke_run::vm_arch(given)?;
+    let arch = if boot == "amd64-bios" {
+        boot
+    } else {
+        crate::smoke_run::base_arch(given)
+    };
+    crate::cli_controller::run_controller(repo, op, args, env, command, &arch, json!({}))
 }
 
 /// `vibeos-cli conformance`: the kmtest sweep, on the native controller host. The arch is
@@ -1540,7 +1879,7 @@ const DISK_DEFERRED: [&str; 1] = ["build"];
 const DISK_BACKING_FILE: &str = "/etc/vibeos/disk-backing-mounts";
 
 /// The disk admission `cmd` needs before it runs: None, a fail-fast check, or a held lease.
-fn disk_admission(
+pub(crate) fn disk_admission(
     repo: &Path,
     env: &Environment,
     cmd: &str,
@@ -1586,11 +1925,26 @@ fn disk_admission(
 }
 
 /// Python's `repr()` of a str, for messages that quote an environment value as Python did.
-fn py_repr(s: &str) -> String {
+pub(crate) fn py_repr(s: &str) -> String {
     if s.contains('\'') && !s.contains('"') {
         format!("\"{s}\"")
     } else {
         format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
+    }
+}
+
+/// The parser tags an argparse `type=Path` value `{"path": s}`, which the Python door's
+/// `__main__` decodes (recursively) back into a `Path`. Every native door reads it with `.as_str()`, so it
+/// arrives here as its plain string: tagged, `gate --artifact-store X` passed gate's null
+/// check and then dropped the store, and `build --artifact-store-verify --artifact-store X`
+/// refused for want of one.
+fn untag_paths(args: &Value) -> Value {
+    match args {
+        Value::Object(map) if map.len() == 1 && map.get("path").is_some_and(Value::is_string) => map["path"].clone(),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), untag_paths(v))).collect()),
+        // `action="append"` of Paths (`plan --worktree`, `inventory --build-root`).
+        Value::Array(items) => Value::Array(items.iter().map(untag_paths).collect()),
+        other => other.clone(),
     }
 }
 
@@ -1614,9 +1968,10 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         print!("{help}");
         return Ok(0);
     }
-    let args = &parsed["arguments"];
+    let args = &untag_paths(&parsed["arguments"]);
     let cmd = args["cmd"].as_str().unwrap_or("");
-    let _activity = if UNLOCKED.contains(&cmd) {
+    // `retention` takes the host lock EXCLUSIVE itself (`--run`), as `__main__` exempts it.
+    let _activity = if UNLOCKED.contains(&cmd) || cmd == "retention" {
         Vec::new()
     } else {
         match activity(&hostlock_dir(&env), repo) {
@@ -1641,6 +1996,8 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         }
     };
     match cmd {
+        "build" => crate::cli_build_door::build(repo, &env, args),
+        "check" => crate::cli_check::check(repo, &env, args),
         "check-tooling" => crate::cli_tooling::check_tooling(repo, &env, args),
         "flake-report" => flake_report(repo, &env, args),
         "fex-cache" => crate::fex_cache::fex_cache(repo, &env, args),
@@ -1654,6 +2011,29 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "gate" => crate::cli_gate::gate(repo, &env, args),
         "land" => land(repo, args),
         "conformance" => conformance(repo, &env, args),
+        "smoke" => smoke(repo, &env, args, "smoke_run", "smoke"),
+        "boot" => smoke(repo, &env, args, "smoke_boot", "boot"),
+        "difftest" => crate::cli_difftest::difftest(repo, &env, args),
+        "install-smoke" => install_smoke(repo, &env, args),
+        "stress" => crate::cli_stress::stress(repo, &env, args),
+        "lint" => crate::cli_misc::lint(repo, &env, args),
+        "reap" => crate::cli_misc::reap(repo, &env, args),
+        "windows-cleanup" => crate::cli_misc::windows_cleanup(repo, &env, args),
+        "build-bench" => crate::cli_misc::build_bench(repo, args),
+        "sym" => crate::cli_misc::sym(repo, args),
+        "repro" => crate::cli_misc::repro(repo, args),
+        "host-policy" => host_policy(repo, &env, &policy_dir, args),
+        "host-clock" => crate::cli_misc::host_clock(repo, args),
+        "rr" => crate::cli_misc::rr(repo, args),
+        "debug" => crate::cli_misc::debug(repo, args),
+        "winref" => crate::cli_winref::winref(repo, &env, args),
+        "checkpoint" => crate::cli_checkpoint::checkpoint(repo, &env, args),
+        "gdb" => crate::cli_gdb::gdb(repo, &env, args),
+        "prune" => crate::cli_prune::prune(repo, &env, args),
+        "retention" => crate::cli_prune::retention(repo, &env, args),
+        "artifact-store" => crate::cli_artifact_store::artifact_store(repo, &env, args),
+        "pi4" => pi(repo, &env, args, "pi4"),
+        "pi5" => pi(repo, &env, args, "pi5"),
         "health" => health(repo, &env, args),
         other => Err(Error::new(format!(
             "`{other}` is not a native command; vibeos-cli routes only {NATIVE:?} here"
@@ -1682,7 +2062,29 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn policy_blockers_see_both_front_doors_by_exact_argv() {
+        let a = |v: &[&'static str]| v.iter().map(|s| s.as_bytes()).collect::<Vec<&[u8]>>();
+        assert!(is_cli_process(&a(&["python3", "-m", "tests.qemu.cli", "smoke"])));
+        assert!(is_cli_process(&a(&["/x/.cache/vt-target/release/vibeos-test", "--root", "/r", "cli", "smoke"])));
+        assert!(!is_cli_process(&a(&["grep", "tests.qemu.cli.foo"])));
+        assert!(!is_cli_process(&a(&["vibeos-test", "serve"])));
+    }
+
     use super::*;
+
+    #[test]
+    fn path_typed_arguments_reach_the_doors_as_strings() {
+        let args = json!({"cmd": "gate", "artifact_store": {"path": "/s"}, "fn": {"callable": "x:y"},
+                          "arches": ["i386"], "kept": {"path": "/a", "other": 1}});
+        let out = untag_paths(&args);
+        assert_eq!(out["artifact_store"], json!("/s"));
+        assert_eq!(out["fn"], json!({"callable": "x:y"}));
+        assert_eq!(out["kept"], json!({"path": "/a", "other": 1}));
+        assert_eq!(out["arches"], json!(["i386"]));
+        let listed = untag_paths(&json!({"worktree": [{"path": "/a"}, {"path": "/b"}]}));
+        assert_eq!(listed["worktree"], json!(["/a", "/b"]));
+    }
 
     #[test]
     fn an_unprovisioned_job_broker_says_so() {
@@ -1915,6 +2317,13 @@ mod tests {
     /// The wrapper's routing `case` and NATIVE must name the same commands: one routed
     /// but not native fails at run time, and one native but not routed silently stays on
     /// Python forever.
+    #[test]
+    fn a_healed_policy_keeps_the_example_key_order() {
+        let raw = "{\n  \"version\": 1,\n  \"leases\": 2,\n  \"cargo_jobs\": 1\n}\n";
+        let seed: Value = serde_json::from_str(raw).unwrap();
+        assert_eq!(seed_text(raw, &seed), raw);
+    }
+
     #[test]
     fn the_wrapper_routes_exactly_the_native_commands() {
         let wrapper =

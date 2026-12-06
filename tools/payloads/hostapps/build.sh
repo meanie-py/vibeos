@@ -23,7 +23,10 @@ A="${1:-amd64}"; [ "$A" = "all" ] && A=amd64
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/uilang-$A.exe" "$HERE/uilang.c" -lmsvcrt-os -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/kbdload-$A.exe" "$HERE/kbdload.c" -lmsvcrt-os -luser32 -lkernel32
 "$TC/x86_64-w64-mingw32-gcc" -O2 -o "$HERE/dnsq-$A.exe" "$HERE/dnsq.c" -lmsvcrt-os -ldnsapi -lkernel32
-for P in fsquery regsd w11api w11tok w32sock inhlist uilang kbdload ppid pipeattr w11mach w11mach32 dnsq; do
+# The same probe as a 32-bit program, so it runs under WOW64 (its LoadKeyboardLayout resolves
+# the layout in SysWOW64).
+"$TC/i686-w64-mingw32-gcc" -O2 -o "$HERE/kbdload32-$A.exe" "$HERE/kbdload.c" -lmsvcrt-os -luser32 -lkernel32
+for P in fsquery regsd w11api w11tok w32sock inhlist uilang kbdload kbdload32 ppid pipeattr w11mach w11mach32 dnsq; do
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/$P-$A.exe" --tag $P --forbid-dll api-ms-win-crt
 done
 echo "[hostapps] OK"

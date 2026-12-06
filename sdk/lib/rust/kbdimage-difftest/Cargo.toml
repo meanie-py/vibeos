@@ -1,0 +1,27 @@
+# Differential harness: the genuine kbdlayout.c layout loader (upstream 539b424a612, which win32k
+# no longer compiles: its C tree was retired in 8d3c33ee41e) against the shipping
+# win32k-rust/src/kbdimage.rs, compiled unmodified via #[path]. Host crate (std, no QEMU).
+#
+# The inputs are real PE layout DLLs that build.rs links from dll/keyboard/<layout>/<layout>.c
+# with the pinned llvm-mingw toolchain, one .data section like the shipped ones. So no
+# build-<arch> is needed. The 64-bit run grades amd64 and arm64 images (an arm64 file's build
+# step is rejected by both sides for its machine type; its tables are rebased like any other). kbdimage32-difftest runs the same
+# harness on i386 images in a 32-bit process. Cases and sensitivity: tests/diff.rs.
+[package]
+name = "kbdimage-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[dependencies]
+win32k_sys = { package = "kbdimage-difftest-w32k", path = "shim-w32k" }
+ntkrnl_sys = { package = "kbdimage-difftest-ntk", path = "shim-ntk" }
+
+[build-dependencies]
+cc = "1"
+
+[[test]]
+name = "diff"
+path = "tests/diff.rs"
+harness = false

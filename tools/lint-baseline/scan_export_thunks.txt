@@ -24,6 +24,7 @@ imagehlp.dll: ImageRvaToVa
 # import won the link instead. ntdll's are real implementations, so nothing loops.
 # Owed to the CRT lane if it wants its own bodies to ship (--require-defined).
 msvcrt.dll: memmove
+ucrtbase.dll: memchr
 ucrtbase.dll: memcmp
 ucrtbase.dll: memcpy
 ucrtbase.dll: memmove
@@ -33,9 +34,99 @@ ucrtbase.dll: strrchr
 ucrtbase.dll: strstr
 ucrtbase.dll: wcschr
 ucrtbase.dll: wcsrchr
+ucrtbase.dll: wcsstr
 # oleaut32.spec `-import GetErrorInfo`: ole32's, which is a real Rust body (ole32's
 # CMakeLists forces it with --require-defined; that is the bug this lint was born of).
 oleaut32.dll: GetErrorInfo
 # Same story as the CRT entries: rosload.spec declares RtlAssert, the import won, and
 # the imported one is real.
 rosload.exe: RtlAssert
+
+# Found 2026-12-05 once the scan named an IAT slot from the IMPORT TABLE instead of the
+# symbol table (a stripped image had no __imp_ symbol for most slots, so these were never
+# seen). All are spec `-import` entries -- a deliberate re-export -- and each target defines
+# the name itself, nothing forwards back: dbghelp.spec has no imagehlp forwards; ole32.spec
+# implements CreateErrorInfo/SetErrorInfo; bluetoothapis.spec implements the Bluetooth*.
+imagehlp.dll: EnumerateLoadedModules
+imagehlp.dll: EnumerateLoadedModules64
+imagehlp.dll: FindDebugInfoFile
+imagehlp.dll: FindDebugInfoFileEx
+imagehlp.dll: FindExecutableImage
+imagehlp.dll: FindExecutableImageEx
+imagehlp.dll: GetTimestampForLoadedLibrary
+imagehlp.dll: ImageDirectoryEntryToDataEx
+imagehlp.dll: ImagehlpApiVersion
+imagehlp.dll: ImagehlpApiVersionEx
+imagehlp.dll: MakeSureDirectoryPathExists
+imagehlp.dll: SearchTreeForFile
+imagehlp.dll: StackWalk
+imagehlp.dll: StackWalk64
+imagehlp.dll: SymCleanup
+imagehlp.dll: SymEnumSourceFiles
+imagehlp.dll: SymEnumSymbols
+imagehlp.dll: SymEnumTypes
+imagehlp.dll: SymEnumerateModules
+imagehlp.dll: SymEnumerateModules64
+imagehlp.dll: SymEnumerateSymbols
+imagehlp.dll: SymEnumerateSymbols64
+imagehlp.dll: SymFindFileInPath
+imagehlp.dll: SymFromAddr
+imagehlp.dll: SymFromName
+imagehlp.dll: SymFunctionTableAccess
+imagehlp.dll: SymFunctionTableAccess64
+imagehlp.dll: SymGetLineFromAddr
+imagehlp.dll: SymGetLineFromAddr64
+imagehlp.dll: SymGetLineNext
+imagehlp.dll: SymGetLineNext64
+imagehlp.dll: SymGetLinePrev
+imagehlp.dll: SymGetLinePrev64
+imagehlp.dll: SymGetModuleBase
+imagehlp.dll: SymGetModuleBase64
+imagehlp.dll: SymGetModuleInfo
+imagehlp.dll: SymGetModuleInfo64
+imagehlp.dll: SymGetModuleInfoW
+imagehlp.dll: SymGetModuleInfoW64
+imagehlp.dll: SymGetOptions
+imagehlp.dll: SymGetSearchPath
+imagehlp.dll: SymGetSymFromAddr
+imagehlp.dll: SymGetSymFromAddr64
+imagehlp.dll: SymGetSymFromName
+imagehlp.dll: SymGetSymFromName64
+imagehlp.dll: SymGetSymNext
+imagehlp.dll: SymGetSymNext64
+imagehlp.dll: SymGetSymPrev
+imagehlp.dll: SymGetSymPrev64
+imagehlp.dll: SymGetTypeFromName
+imagehlp.dll: SymGetTypeInfo
+imagehlp.dll: SymInitialize
+imagehlp.dll: SymLoadModule
+imagehlp.dll: SymLoadModule64
+imagehlp.dll: SymMatchFileName
+imagehlp.dll: SymMatchString
+imagehlp.dll: SymRegisterCallback
+imagehlp.dll: SymRegisterCallback64
+imagehlp.dll: SymRegisterFunctionEntryCallback
+imagehlp.dll: SymRegisterFunctionEntryCallback64
+imagehlp.dll: SymSetContext
+imagehlp.dll: SymSetOptions
+imagehlp.dll: SymSetSearchPath
+imagehlp.dll: SymUnDName
+imagehlp.dll: SymUnDName64
+imagehlp.dll: SymUnloadModule
+imagehlp.dll: SymUnloadModule64
+imagehlp.dll: UnDecorateSymbolName
+oleaut32.dll: CreateErrorInfo
+oleaut32.dll: SetErrorInfo
+bthprops.cpl: BluetoothFindDeviceClose
+bthprops.cpl: BluetoothFindFirstDevice
+bthprops.cpl: BluetoothFindFirstRadio
+bthprops.cpl: BluetoothFindNextDevice
+bthprops.cpl: BluetoothFindNextRadio
+bthprops.cpl: BluetoothFindRadioClose
+bthprops.cpl: BluetoothGetRadioInfo
+bthprops.cpl: BluetoothRegisterForAuthenticationEx
+bthprops.cpl: BluetoothSdpEnumAttributes
+bthprops.cpl: BluetoothSdpGetAttributeValue
+bthprops.cpl: BluetoothSdpGetContainerElementData
+bthprops.cpl: BluetoothSdpGetElementData
+bthprops.cpl: BluetoothUnregisterAuthentication

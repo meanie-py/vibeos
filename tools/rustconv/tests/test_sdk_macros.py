@@ -323,10 +323,37 @@ def test_a_callee_the_crate_does_not_declare_yet_is_read_from_a_sibling_island(t
     assert ", $p3," in out and "($p3) as _" not in out
 
 
-def test_offsetof_is_refused_not_read_as_a_call():
-    """FIELD_OFFSET(REPARSE_DATA_BUFFER, GenericReparseBuffer): a type and a member path."""
+def test_offsetof_is_offset_of_not_read_as_a_call():
+    """FIELD_OFFSET(UCXHUB_STACK_INTERFACE, DeviceGetTimestamp): a type and a member path."""
+    out = low("((LONG)__builtin_offsetof(UCXHUB_STACK_INTERFACE, DeviceGetTimestamp))")
+    assert "core::mem::offset_of!(UCXHUB_STACK_INTERFACE, DeviceGetTimestamp)" in out
+    assert "as LONG" in out and "size_of" not in out
+    nested = low("__builtin_offsetof(T, Policy . ExaminePolicy)")
+    assert "offset_of!(T, Policy.ExaminePolicy)" in nested
+
+
+def test_offsetof_through_an_anonymous_union_is_refused(tmp_path):
+    from rustconv import sdk_macros
+
+    (tmp_path / "types.rs").write_text(
+        "pub struct _RDB {\n    pub ReparseTag: ULONG,\n    pub __bindgen_anon_1: U,\n}\n"
+        "pub type REPARSE_DATA_BUFFER = _RDB;\n"
+    )
+    sdk_macros.load_signatures(tmp_path)
+    try:
+        with pytest.raises(LowerError, match="anonymous union"):
+            low("__builtin_offsetof(REPARSE_DATA_BUFFER, GenericReparseBuffer)")
+        assert "offset_of!(REPARSE_DATA_BUFFER, ReparseTag)" in low(
+            "__builtin_offsetof(REPARSE_DATA_BUFFER, ReparseTag)"
+        )
+    finally:
+        sdk_macros._STRUCT_FIELDS.clear()
+        sdk_macros._TYPE_ALIASES.clear()
+
+
+def test_offsetof_through_an_array_index_is_still_refused():
     with pytest.raises(LowerError, match="offsetof"):
-        low("((LONG)__builtin_offsetof(REPARSE_DATA_BUFFER, GenericReparseBuffer))")
+        low("__builtin_offsetof(SIDISH, SubAuthority[3])")
 
 
 def test_a_cxx_reference_type_macro_is_a_pointer_alias():
@@ -380,3 +407,72 @@ def test_floating_casts_lower_to_rust_floats():
     assert "as f64" in low("((double)(__rcv_p0__))")
     assert "as f32" in low("((float)(__rcv_p0__))")
     assert "double" not in low("((double)(__rcv_p0__))")
+
+
+def test_an_or_of_casts_is_resolves_not_the_macros_stage():
+    """mmioFOURCC LOOKS cast-topped and is an integer OR: resolve used to hand it to the
+    macros stage by a text test, the macros stage handed it back, and both dropped it."""
+    from rustconv.sdk_macros import lowers_as_cast
+
+    fourcc = (
+        "((DWORD)(BYTE)('L') | ((DWORD)(BYTE)('I') << 8) | "
+        "((DWORD)(BYTE)('S') << 16) | ((DWORD)(BYTE)('T') << 24 ))"
+    )
+    assert not lowers_as_cast(fourcc, set())
+    assert lowers_as_cast("((HKEY)(ULONG_PTR)((LONG)0x80000000))", {"HKEY"})
+
+
+def test_a_macro_defined_as_one_call_to_a_shared_macro_forwards_to_it(monkeypatch, tmp_path):
+    from rustconv import sdk_macros
+
+    dump = (
+        "#define SM_BREAK(Message) NT_ASSERTMSG(Message, FALSE)\n#define OTHER(x) helper((x) + 1)\n"
+    )
+    monkeypatch.setattr(sdk_macros, "compile_argv", lambda repo, arch, tu: ["clang"])
+    monkeypatch.setattr(sdk_macros, "_dump", lambda argv: dump)
+    out = sdk_macros.forwarding_macros(
+        tmp_path,
+        [tmp_path / "a.cpp"],
+        {"SM_BREAK", "OTHER"},
+        {"NT_ASSERTMSG": "ntkrnl_sys::NT_ASSERTMSG"},
+    )
+    assert list(out) == ["SM_BREAK"]
+    assert "ntkrnl_sys::NT_ASSERTMSG!($p0, FALSE)" in out["SM_BREAK"]
+    assert "($p0:expr $(,)?)" in out["SM_BREAK"]
+
+
+def test_an_object_macro_that_is_a_sizeof_becomes_a_usize_const(monkeypatch, tmp_path):
+    """ucx01000's hostctl.h: `#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)`."""
+    dump = "#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)\n"
+    monkeypatch.setattr(sdk_macros, "compile_argv", lambda _r, arch, _s: [arch])
+    monkeypatch.setattr(sdk_macros, "_dump", lambda argv: dump)
+    monkeypatch.setattr(
+        sdk_macros,
+        "_preprocess",
+        lambda argv, src, probe: probe.replace(
+            " UCX_CONFIG_SIZE_V4 ", " sizeof(UCX_CONTROLLER_CONFIG) "
+        ),
+    )
+    monkeypatch.setattr(sdk_macros, "island_types", lambda _src: {"UCX_CONTROLLER_CONFIG"})
+    out, refused = sdk_macros.object_items(
+        tmp_path, [tmp_path / "hostctl.cpp"], tmp_path, {"UCX_CONFIG_SIZE_V4"}, set()
+    )
+    assert refused == {}
+    assert out == {
+        "UCX_CONFIG_SIZE_V4": (
+            "pub const UCX_CONFIG_SIZE_V4: usize = core::mem::size_of::<UCX_CONTROLLER_CONFIG>();"
+        )
+    }
+
+
+def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
+    """usbdi.h's GET_SELECT_INTERFACE_REQUEST_SIZE with a ULONG count: `usize * u32` before."""
+    out = lower_expansion(
+        "(sizeof(struct _URB_SELECT_INTERFACE) + ((__rcv_p0__ - 1) * sizeof(USBD_PIPE_INFORMATION)))",
+        {"USBD_PIPE_INFORMATION"},
+    )
+    assert "((($p0 - 1)) as usize) * core::mem::size_of::<USBD_PIPE_INFORMATION>()" in out
+    # A literal still infers from the sizeof.
+    assert lower_expansion("(sizeof(USBD_PIPE_INFORMATION) * 2)", {"USBD_PIPE_INFORMATION"}) == (
+        "(core::mem::size_of::<USBD_PIPE_INFORMATION>() * 2)"
+    )

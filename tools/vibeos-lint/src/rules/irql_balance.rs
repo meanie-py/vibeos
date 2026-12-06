@@ -222,11 +222,44 @@ struct Summary {
     ret: bool,
     lowers: HashSet<usize>,
 }
+static FN_DEF: LazyLock<Regex> =
+    LazyLock::new(|| crate::regexes::cached(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)").unwrap());
 #[derive(Default, Clone)]
 struct Sums {
+    /// Every may-sleep name in the workspace: the name-only fallback.
     sleep: HashSet<String>,
+    /// May-sleep names per crate, keyed by `crate_key`.
+    sleep_in: HashMap<String, HashSet<String>>,
+    /// Every `fn` name each crate defines.
+    defs: HashMap<String, HashSet<String>>,
     ret: HashSet<String>,
     lower: HashMap<String, HashSet<usize>>,
+}
+impl Sums {
+    /// Whether a call to `name` from crate `krate` may sleep. A call resolves to the
+    /// caller's OWN crate when that crate defines a fn of that name. A same-named sleeping
+    /// fn in another crate (sdhc/vioblk/scsidisk's waiting `fn transfer`) must not make a
+    /// caller "may sleep". The name-only match across the workspace is only the fallback
+    /// for a name the crate does not define (an import, or an FFI symbol).
+    fn sleeps(&self, krate: &str, name: &str) -> bool {
+        if SEEDS.contains(&name) {
+            return true;
+        }
+        if self.defs.get(krate).is_some_and(|d| d.contains(name)) {
+            return self.sleep_in.get(krate).is_some_and(|d| d.contains(name));
+        }
+        self.sleep.contains(name)
+    }
+}
+/// The crate a file belongs to: the directory above its first `src` component (a cargo
+/// crate's root), or else its own directory.
+fn crate_key(path: &std::path::Path) -> String {
+    let comps: Vec<_> = path.components().collect();
+    let root = match comps.iter().position(|c| c.as_os_str() == "src") {
+        Some(i) => comps[..i].iter().collect::<std::path::PathBuf>(),
+        None => path.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
+    };
+    root.to_string_lossy().into_owned()
 }
 fn summarize(file: &SourceFile, t: &Tree) -> HashMap<String, Summary> {
     let s = &file.text;
@@ -241,10 +274,13 @@ fn summarize(file: &SourceFile, t: &Tree) -> HashMap<String, Summary> {
         let mut nodes = Vec::new();
         walk(body, &mut nodes);
         let mut sm = Summary::default();
-        // Python's call graph edges are textual call tokens within each function
-        // body (including macro/textual calls), rather than only call_expression
-        // nodes. Keep that distinction for the two bounded propagation rings.
-        sm.calls = call_tokens(txt(body, s));
+        // Call graph edges are textual call tokens within each function body (so
+        // macro/textual calls count), rather than only call_expression nodes, but
+        // never tokens inside COMMENTS. The legacy Python walk kept those, and prose
+        // like "naming the transfer (as Windows' usbport does…)" then became an
+        // edge to an unrelated crate's waiting `fn transfer`, marking usbport's
+        // QueueDoneTransfer may-sleep and flagging two spinlock-held callers.
+        sm.calls = call_tokens(&crate::modules::strip_comments(txt(body, s)));
         let mut held = HashSet::new();
         let mut lowered = HashSet::new();
         let mut returns = HashSet::new();
@@ -319,7 +355,16 @@ fn summarize(file: &SourceFile, t: &Tree) -> HashMap<String, Summary> {
 }
 fn build_summaries(files: &[&SourceFile]) -> Result<(Sums, Vec<HashSet<String>>), String> {
     let mut sums = Sums::default();
-    let calls: Vec<_> = files.iter().map(|f| call_tokens(&f.text)).collect();
+    let stripped: Vec<_> = files
+        .iter()
+        .map(|f| crate::modules::strip_comments(&f.text))
+        .collect();
+    let calls: Vec<_> = stripped.iter().map(|t| call_tokens(t)).collect();
+    let crates: Vec<_> = files.iter().map(|f| crate_key(&f.path)).collect();
+    for (ix, t) in stripped.iter().enumerate() {
+        let defs = sums.defs.entry(crates[ix].clone()).or_default();
+        defs.extend(FN_DEF.captures_iter(t).map(|c| c[1].to_owned()));
+    }
     // Wrapper facts are direct-only, so only syntax-parse files with a textual
     // raise/lower builtin token. Cache each parsed file for the sleep rings and
     // eventual findings pass.
@@ -350,35 +395,64 @@ fn build_summaries(files: &[&SourceFile]) -> Result<(Sums, Vec<HashSet<String>>)
         sums.lower.remove(*n);
     }
     sums.sleep = SEEDS.iter().map(|x| x.to_string()).collect();
-    let mut frontier = sums.sleep.clone();
-    for _ in 0..2 {
-        if frontier.is_empty() {
+    // Each round only follows edges into the PREVIOUS round's sleepers, resolved per
+    // crate: (crate, name) pairs, so the depth bound is the same as before.
+    let mut previous: HashSet<(String, String)> = HashSet::new();
+    for round in 0..2 {
+        let names: HashSet<&str> = if round == 0 {
+            SEEDS.iter().copied().collect()
+        } else {
+            previous.iter().map(|(_, n)| n.as_str()).collect()
+        };
+        if names.is_empty() {
             break;
         }
-        let previous = frontier.clone();
-        frontier.clear();
+        let hit = |krate: &str, x: &str, sums: &Sums| -> bool {
+            if round == 0 {
+                return SEEDS.contains(&x);
+            }
+            if sums.defs.get(krate).is_some_and(|d| d.contains(x)) {
+                return previous.contains(&(krate.to_owned(), x.to_owned()));
+            }
+            names.contains(x)
+        };
+        let mut frontier = HashSet::new();
         for (ix, f) in files.iter().enumerate() {
-            if !calls[ix].iter().any(|x| previous.contains(x)) {
+            if !calls[ix].iter().any(|x| names.contains(x.as_str())) {
                 continue;
             }
             if !parsed.contains_key(&ix) {
                 let tree = f.rust_tree()?;
                 parsed.insert(ix, summarize(f, &tree));
             }
+            let krate = &crates[ix];
             for (name, sm) in parsed.get(&ix).unwrap() {
-                if !sums.sleep.contains(name)
+                if !sums.sleep_in.get(krate).is_some_and(|d| d.contains(name))
                     && name != "KeSynchronizeExecution"
-                    && sm.calls.iter().any(|x| previous.contains(x))
+                    && sm.calls.iter().any(|x| hit(krate, x, &sums))
                 {
-                    frontier.insert(name.clone());
+                    frontier.insert((krate.clone(), name.clone()));
                 }
             }
         }
-        sums.sleep.extend(frontier.iter().cloned());
+        for (k, n) in &frontier {
+            sums.sleep_in
+                .entry(k.clone())
+                .or_default()
+                .insert(n.clone());
+            sums.sleep.insert(n.clone());
+        }
+        previous = frontier;
     }
     Ok((sums, calls))
 }
-fn scan_body(body: Node<'_>, s: &str, lines: &[&str], sums: &Sums) -> Vec<(usize, String, String)> {
+fn scan_body(
+    body: Node<'_>,
+    s: &str,
+    lines: &[&str],
+    sums: &Sums,
+    krate: &str,
+) -> Vec<(usize, String, String)> {
     let mut findings = Vec::new();
     let mut held = HashMap::<String, bool>::new();
     let mut lowered = false;
@@ -454,7 +528,7 @@ fn scan_body(body: Node<'_>, s: &str, lines: &[&str], sums: &Sums) -> Vec<(usize
                 .map(|(v, _)| v.clone())
                 .collect();
             blockers.sort();
-            if sums.sleep.contains(&name) && !blockers.is_empty() && !sup {
+            if sums.sleeps(krate, &name) && !blockers.is_empty() && !sup {
                 findings.push((line+1,"IRQL_SLEEP_WHILE_HELD".into(),format!("call to may-sleep `{name}` while holding {} — a wait above APC_LEVEL (park with a live raise/spinlock)",blockers.join(", "))))
             }
             if CPS.contains(&name.as_str()) && args.is_some() && !sup {
@@ -513,12 +587,14 @@ fn scan_file(f: &SourceFile, sums: &Sums) -> Result<Vec<(usize, String, String)>
     let tree = f.rust_tree()?;
     let lines: Vec<_> = f.text.split('\n').collect();
     let mut out = Vec::new();
+    let krate = crate_key(&f.path);
     for fun in functions(&tree) {
         out.extend(scan_body(
             fun.child_by_field_name("body").unwrap(),
             &f.text,
             &lines,
             sums,
+            &krate,
         ));
     }
     out.sort();
@@ -625,12 +701,51 @@ mod tests {
         }
     }
     #[test]
-    fn sleep_edges_are_the_legacy_textual_body_tokens() {
+    fn a_call_resolves_to_its_own_crates_fn_before_a_same_named_sleeper_elsewhere() {
+        let sleeper = file(
+            "sdk/lib/rust/sdhc-rust/src/lib.rs",
+            "fn transfer(){ KeWaitForSingleObject(); }",
+        );
+        let own = file(
+            "sdk/lib/rust/usbport-rust/src/queue.rs",
+            "fn transfer(){ queue_it(); }\n\
+             fn QueueDoneTransfer(){ transfer(); }",
+        );
+        let imported = file(
+            "sdk/lib/rust/vioblk-rust/src/io.rs",
+            "fn Submit(){ transfer(); }",
+        );
+        let (sums, _) = build_summaries(&[&sleeper, &own, &imported]).unwrap();
+        let usb = "sdk/lib/rust/usbport-rust";
+        assert!(
+            !sums.sleeps(usb, "transfer"),
+            "own non-sleeping transfer wins"
+        );
+        assert!(!sums
+            .sleep_in
+            .get(usb)
+            .is_some_and(|d| d.contains("QueueDoneTransfer")));
+        // A crate that does not define `transfer` keeps the name-only fallback.
+        assert!(sums.sleeps("sdk/lib/rust/vioblk-rust", "transfer"));
+        assert!(sums
+            .sleep_in
+            .get("sdk/lib/rust/vioblk-rust")
+            .is_some_and(|d| d.contains("Submit")));
+    }
+
+    #[test]
+    fn sleep_edges_are_textual_body_tokens_outside_comments() {
         let f = file(
             "sdk/lib/rust/comments.rs",
-            "fn Caller(){ /* KeWaitForSingleObject() */ }",
+            "fn Commented(){ /* KeWaitForSingleObject() */ // KeDelayExecutionThread(\n }\n\
+             fn Prose(){ // naming the transfer (as Windows' usbport does)\n }\n\
+             fn transfer(){ KeWaitForSingleObject(); }\n\
+             fn Textual(){ wait_mac!(KeWaitForSingleObject(x)); }",
         );
         let (sums, _) = build_summaries(&[&f]).unwrap();
-        assert!(sums.sleep.contains("Caller"));
+        assert!(!sums.sleep.contains("Commented"));
+        assert!(!sums.sleep.contains("Prose"));
+        assert!(sums.sleep.contains("transfer"));
+        assert!(sums.sleep.contains("Textual"));
     }
 }

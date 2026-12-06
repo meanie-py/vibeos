@@ -16,14 +16,19 @@ def test_nested_cli_replaces_only_its_owned_import_prefix(tmp_path):
         "('PYTHONPATH', 'VIBEOS_CLI_PYTHONPATH_ROOT')}))\n"
     )
     probe.chmod(0o755)
-    env = {**os.environ, "VIBEOS_PYTHON": str(probe), "PYTHONPATH": "/user/extra"}
+    # VIBEOS_DEBUG_DOOR=python: the routed command's own fallback sends it to the Python
+    # door, so routing more commands native can no longer move this test's command.
+    env = {
+        **os.environ,
+        "VIBEOS_PYTHON": str(probe),
+        "PYTHONPATH": "/user/extra",
+        "VIBEOS_DEBUG_DOOR": "python",
+    }
     env.pop("VIBEOS_CLI_PYTHONPATH_ROOT", None)
 
     def invoke(root, incoming):
         proc = subprocess.run(
-            # Any command the wrapper still hands to Python; a natively routed one would
-            # never run the probe (check-tooling was this test's command until it moved).
-            ["bash", str(root / "vibeos-cli"), "smoke"],
+            ["bash", str(root / "vibeos-cli"), "debug"],
             env=incoming,
             capture_output=True,
             text=True,

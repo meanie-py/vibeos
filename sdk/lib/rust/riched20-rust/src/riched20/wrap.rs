@@ -1331,7 +1331,10 @@ pub unsafe extern "C" fn wrap_marked_paras_dc(editor: *mut ME_TextEditor, hdc: H
 
     entry = rb_head((*editor).marked_paras.root);
     while !entry.is_null() {
-        para = (entry as *mut core::ffi::c_char).offset(-(328 as isize)) as *mut ME_Paragraph;
+        // WINE_RB_ENTRY_VALUE: the translation folded offsetof(ME_Paragraph, marked_entry) to
+        // the 64-bit 328, so on i386 every marked paragraph was a misaligned pointer, nothing
+        // wrapped, no rows existed, and editor_ensure_visible read through a NULL row.
+        para = WINE_RB_ENTRY_VALUE!(entry, ME_Paragraph, marked_entry);
 
         /* If the first entry lies inside a table, go back to the start
            of the table to ensure cell heights are kept in sync. */

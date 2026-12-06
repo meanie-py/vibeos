@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:wdmguid", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:userenv", "import:shlwapi", "import:msvcrt", "import:user32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
-        "x86_64" => &["body", "engine:c:wdmguid", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:userenv", "import:shlwapi", "import:msvcrt", "import:user32", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["body", "engine:c:wdmguid", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:userenv", "import:shlwapi", "import:msvcrt", "import:user32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86" => &["body", "engine:wdmguid", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:userenv", "import:shlwapi", "import:msvcrt", "import:user32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86_64" => &["body", "engine:wdmguid", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:userenv", "import:shlwapi", "import:msvcrt", "import:user32", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["body", "engine:wdmguid", "engine:pseh", "import:advapi32", "import:rpcrt4", "import:userenv", "import:shlwapi", "import:msvcrt", "import:user32", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
         _ => unreachable!(),
     };
 

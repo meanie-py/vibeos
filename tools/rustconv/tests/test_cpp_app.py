@@ -410,8 +410,9 @@ def test_an_anonymous_union_member_keeps_its_slot(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
-def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_does_not(tmp_path):
-    """CTF's `new(cicNoThrow) T(args)` (~130 audit rejects across msutb/cicuif/msctf)."""
+def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_constructs_in_place(tmp_path):
+    """CTF's `new(cicNoThrow) T(args)` (~130 audit rejects across msutb/cicuif/msctf), and
+    ucx01000's `new (UcxGetEndpointContext(Object)) UcxEndpoint()` into a WDF context."""
     import json
     import subprocess
 
@@ -427,6 +428,10 @@ def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_does_not(tmp_p
         "class Item { public: int v; Item(int x) : v(x) {} };\n"
         "Item* make(int a) { Item *p = new(cicNoThrow) Item(a); return p; }\n"
         "Item* inplace(void *buf) { return new(buf) Item(1); }\n"
+        "class Ctx { public: int v; Ctx() : v(0) {} };\n"
+        "void* ctx_of(int h);\n"
+        "Ctx* adopt(int h) { Ctx *c = new (ctx_of(h)) Ctx(); return c; }\n"
+        "Ctx* bare(void *b) { return new (b) Ctx; }\n"
     )
     ast = json.loads(
         subprocess.run(
@@ -452,7 +457,10 @@ def test_a_nothrow_tag_new_lowers_like_new_and_a_buffer_placement_does_not(tmp_p
     by = {f.name: f.lowered for f in ex.model.functions}
     # The tag's allocator, by its mangled name, so a C++ half and a Rust half share a heap.
     assert "Item *p = Item__new_in_0(cpp_alloc_CicNoThrow::<Item>(), a);" in by["make"]
-    assert "new(buf) Item(1)" in by["inplace"]
+    # A buffer placement constructs IN PLACE -- never a fresh allocation.
+    assert "return Item__new_in_0((buf) as *mut Item, 1);" in by["inplace"]
+    assert "Ctx *c = Ctx__new_in_0((ctx_of(h)) as *mut Ctx);" in by["adopt"]
+    assert "return Ctx__new_in_0((b) as *mut Ctx);" in by["bare"]
     assert ex.model.allocators["new:CicNoThrow"] == "_ZnwjRK10CicNoThrow"
     rs = cpp_app.render_classes(ex.model)
     assert "if __p.is_null() { return __p; } (*__p).__ctor_0(x)" in rs
@@ -1464,3 +1472,233 @@ def test_a_com_base_with_a_virtual_dtor_keeps_the_interface_vptr_at_offset_0():
         "    pub __vtbl: *const CBase__vtbl," in rs
     )
     assert "pub struct CDerived {\n    pub __base0: CBase," in rs
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_member_function_address_lowers_to_some_path(tmp_path):
+    """ucx01000's `StartOperation(Request, &UcxUsbDevice::CompleteHubRequest, 0)`."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        "class Dev { public: int v;\n"
+        "  void Done() { v = 1; }\n"
+        "  void Start(void (Dev::*cb)()) { (this->*cb)(); }\n"
+        "  void Go() { Start(&Dev::Done); }\n"
+        "};\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    (go,) = [m.lowered for m in ex.model.classes["Dev"].methods if m.name == "Go"]
+    assert "Start(Some(Dev::Done))" in go
+
+
+def test_construction_helpers_follow_an_island_typedef_name():
+    """ucx01000: `typedef struct _UCXENDPOINT_INIT UcxEndpointInit;` lands in the island as
+    `pub type UcxEndpointInit = _UCXENDPOINT_INIT;`, and pipe.cpp's body asked for
+    `UcxEndpointInit__zeroed()`."""
+    from rustconv.cpp_model import ModuleModel
+
+    rendered = (
+        "pub unsafe fn _UCXENDPOINT_INIT__zeroed() -> _UCXENDPOINT_INIT { core::mem::zeroed() }\n"
+        "pub unsafe fn _UCXENDPOINT_INIT__new_in_0(__p: *mut _UCXENDPOINT_INIT) "
+        "-> *mut _UCXENDPOINT_INIT { __p }\n"
+        "pub unsafe fn Other__zeroed() -> Other { core::mem::zeroed() }\n"
+    )
+    island = "pub type UcxEndpointInit = _UCXENDPOINT_INIT;\npub type ULONG = u32;\n"
+    got = cpp_app._typedef_helper_aliases(rendered, ModuleModel(), island, frozenset())
+    assert got == [
+        "pub use self::_UCXENDPOINT_INIT__new_in_0 as UcxEndpointInit__new_in_0;",
+        "pub use self::_UCXENDPOINT_INIT__zeroed as UcxEndpointInit__zeroed;",
+    ]
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_placement_operator_spelled_in_typedefs_still_constructs_in_place(tmp_path):
+    """ucx01000's ucxutil.h: `inline PVOID operator new(size_t Size, PVOID Where) noexcept`
+    -- clang's type is `PVOID (size_t, PVOID) noexcept`, not `void *(..)`."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        "typedef __SIZE_TYPE__ size_t; typedef void *PVOID;\n"
+        "inline PVOID operator new(size_t Size, PVOID Where) noexcept { return Where; }\n"
+        "class Ep { public: int v; Ep() : v(0) {} };\n"
+        "PVOID ctx_of(int h);\n"
+        "Ep* adopt(int h) { Ep *c = new (ctx_of(h)) Ep(); return c; }\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    by = {f.name: f.lowered for f in ex.model.functions}
+    assert "Ep *c = Ep__new_in_0((ctx_of(h)) as *mut Ep);" in by["adopt"]
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_an_lvalue_to_an_external_reference_parameter_passes_its_address(tmp_path):
+    """guiddef.h's C++ `IsEqualGUID(REFGUID, REFGUID)`: bindgen and the shared macro take
+    pointers, the C++ text passes objects (ucx01000's rhubpdo.cpp)."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    hdr = tmp_path / "sdk.h"
+    hdr.write_text(
+        "struct GUID { unsigned a; };\n"
+        "int IsEqualGUID(const GUID &x, const GUID &y);\n"
+        "int ByValue(GUID x);\n"
+        "extern const GUID G1;\n"
+    )
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        '#include "sdk.h"\n'
+        "class Pdo { public: int v;\n"
+        "  int Is(const GUID *Type) { return IsEqualGUID(*Type, G1) + ByValue(*Type); }\n"
+        "};\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=i686-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=tmp_path,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    ex.lower_pending()
+    (body,) = [m.lowered for m in ex.model.classes["Pdo"].methods if m.name == "Is"]
+    assert "IsEqualGUID(&(*Type), &(G1))" in body
+    assert "ByValue(*Type)" in body
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang for a JSON AST")
+def test_a_static_member_declared_by_a_stdcall_typedef_is_system_on_64_bit(tmp_path):
+    """ucx01000: `static EVT_WDF_OBJECT_CONTEXT_DESTROY EvtDestroy;` -- the convention is
+    in wdfobject.h's typedef (`VOID STDCALL EVT_..(..)`), and a 64-bit AST drops it."""
+    import json
+    import subprocess
+
+    from rustconv import c_data_port as cdp
+    from rustconv import cpp_model
+
+    src = tmp_path / "t.cpp"
+    src.write_text(
+        "typedef void *WDFOBJECT;\n"
+        "#define STDCALL __stdcall\n"
+        "typedef void STDCALL EVT_DESTROY(WDFOBJECT Object);\n"
+        "class A { public: int v; static EVT_DESTROY EvtDestroy; static void Plain(int); };\n"
+        "void A::EvtDestroy(WDFOBJECT o) { (void)o; }\n"
+        "void A::Plain(int x) { (void)x; }\n"
+    )
+    ast = json.loads(
+        subprocess.run(
+            [
+                "clang",
+                "--target=x86_64-w64-mingw32",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                "-Xclang",
+                "-ast-dump=json",
+                str(src),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(tmp_path, tmp_path)
+    ex.walk(ast["inner"])
+    abis = {m.name: m.abi for m in ex.model.classes["A"].methods}
+    assert abis == {"EvtDestroy": "system", "Plain": ""}
+
+
+def test_an_assembled_stdcall_static_member_is_brought_up_to_system():
+    from rustconv.cpp_model import ClassModel, Method, ModuleModel
+
+    model = ModuleModel()
+    cls = ClassModel(name="UcxController", qualified="UcxController", tag="class", file="h.h")
+    cls.methods = [
+        Method(
+            name="EvtDestroy",
+            kind="method",
+            params=[],
+            return_type="void",
+            static=True,
+            abi="system",
+        ),
+        Method(name="Plain", kind="method", params=[], return_type="void", static=True),
+    ]
+    model.classes["UcxController"] = cls
+    rust = (
+        "impl UcxController {\n"
+        "    pub unsafe fn EvtDestroy(Object: WDFOBJECT) {\n"
+        "        let x = 1;\n"
+        "    }\n"
+        "    pub unsafe fn Plain(a: u32) {}\n"
+        "}\n"
+    )
+    once = cpp_app.system_statics(rust, model)
+    assert 'pub unsafe extern "system" fn EvtDestroy(Object: WDFOBJECT)' in once
+    assert "    pub unsafe fn Plain(a: u32)" in once
+    assert cpp_app.system_statics(once, model) == once

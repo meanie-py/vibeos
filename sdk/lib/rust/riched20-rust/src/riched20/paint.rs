@@ -1592,7 +1592,15 @@ unsafe extern "C" fn draw_table_borders(mut c: *mut ME_Context, mut para: *mut M
             oldpen = SelectObject((*c).hDC, pen as HGDIOBJ) as HPEN;
 
             /* Find the start relative to the text */
-            firstX = (*c).pt.x + (*para_first_run(para)).pt.x;
+            // paint.c:871 reads para_first_run(para)->pt.x unchecked: a paragraph always holds at
+            // least its end-of-paragraph run, so NULL means a corrupt run list (para_first_run has
+            // already ERR'd). The C faults on the NULL read; this stops with that reason instead of
+            // leaving the optimizer a bare trap to place.
+            let first = para_first_run(para);
+            if first.is_null() {
+                panic!("editor_draw: paragraph has no run");
+            }
+            firstX = (*c).pt.x + (*first).pt.x;
             /* Go back by the horizontal gap, which is stored in dxOffset */
             firstX -= ME_twips2pointsX(c, (*para).fmt.dxOffset);
             /* The left edge, stored in dxStartIndent affected just the first edge */

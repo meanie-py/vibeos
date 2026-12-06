@@ -4528,10 +4528,10 @@ pub unsafe extern "C" fn editor_handle_message(
                 EM_GETCHARFORMAT => {
                     let mut tmp: CHARFORMAT2W = core::mem::zeroed();
                     let mut dst: *mut CHARFORMAT2W = lParam as *mut CHARFORMAT2W;
-                    if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>() as usize
-                        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>() as usize
-                        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>() as usize
-                        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>() as usize
+                    if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMATA>()
+                        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMATW>()
+                        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2A>()
+                        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
                     {
                         return 0 as LRESULT;
                     }

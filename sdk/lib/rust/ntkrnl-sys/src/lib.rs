@@ -143,6 +143,12 @@ pub mod ddk {
     // i386 fat-LTO ud2 workaround: The C shims for KeEnterCriticalRegion and
     // KeLeaveCriticalRegion are eliminated by LTO (replaced with ud2) because
     // C code uses the ke_x.h macros instead. Override with inline Rust versions.
+    // wdm.h FORCEINLINE functions bindgen declares as imports nothing exports: an explicit
+    // re-export shadows the glob's dead extern for every `ddk::` importer. (Pre-kernel
+    // consumers -- freeldr, uefildr, rosload -- build without `inline`, and keep the externs.)
+    #[cfg(feature = "inline_exports")]
+    pub use super::inline::tier1::{ExAllocatePoolZero, IoInitializeDpcRequest, IoRequestDpc};
+
     #[cfg(all(target_arch = "x86", feature = "inline_exports"))]
     pub use super::inline::ke::KeEnterCriticalRegion;
     #[cfg(all(target_arch = "x86", feature = "inline_exports"))]
@@ -290,4 +296,15 @@ macro_rules! NT_ASSERT {
     // matched no arm ("unexpected end of macro invocation" in storport's ioctl/srb).
     ($e:expr $(,)?) => { $crate::ASSERT!($e) };
     ($e:expr, $msg:expr $(,)?) => { $crate::ASSERT!($e, $msg) };
+}
+
+/// C `NT_ASSERTMSG(Msg, Exp)` -- note the C's argument order, message FIRST. A translation
+/// passes the message either as the C literal itself or as a NUL-terminated pointer
+/// (`b"..\0".as_ptr() as *const i8`); both reach `nt_assertmsg!` as a C string.
+#[macro_export]
+macro_rules! NT_ASSERTMSG {
+    ($msg:literal, $e:expr $(,)?) => {
+        $crate::nt_assertmsg!(concat!($msg, "\0").as_ptr() as *const i8, $e)
+    };
+    ($msg:expr, $e:expr $(,)?) => { $crate::nt_assertmsg!($msg, $e) };
 }

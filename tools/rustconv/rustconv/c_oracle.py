@@ -46,7 +46,16 @@ _RUST_WORD = re.compile(r"(?i)(?:^|[_${}-])rust(?:[_${}-]|$)")
 _FLIPPED = re.compile(r"^\s*#\s*(\S+\.(?:c|cc|cpp|cxx|S|s))\s+(?:#|—)\s*replaced by Rust\b")
 _CONTROL = ("if", "elseif", "else", "endif")
 # Commands that only ship, package or precompile; an oracle needs none of them.
-_SKIP = {"add_cd_file", "add_rostests_file", "add_pch", "add_registry_inf", "set_cpp"}
+_SKIP = {
+    "add_cd_file",
+    "add_rostests_file",
+    "add_pch",
+    "add_registry_inf",
+    # The module already converts and ships its .inf; a second utf16le_convert of the same
+    # output is a duplicate custom rule (hdaudbus_c).
+    "add_driver_inf",
+    "set_cpp",
+}
 
 
 class OracleError(RuntimeError):
@@ -428,13 +437,37 @@ def pre_cargo(cml_path: Path) -> str:
         raise OracleError(f"{cml_path}: born in cargo form, no C build to oracle") from None
 
 
-def reflip(old: str, cml: str) -> str:
+_ONE_LINE_TARGET = re.compile(r"^(\s*)(add_executable|add_library)\(([^()#]*)\)\s*$")
+
+
+def reflip(old: str, cml: str, *, split_one_line: bool = False) -> str:
     """`old` with the TUs `cml` marks flipped commented out the same way. A module flipped and
     moved to cargo in ONE commit (cscript) has no flipped line before that commit: its text is
     the plain C build, and this is the flip the cargo commit made."""
     flipped = {f.group(1) for line in cml.splitlines() if (f := _FLIPPED.match(line))}
+    live = _defined_targets(cml)  # still built from its own sources: not the cargo flip's
     out = []
     for line in old.splitlines():
+        one = _ONE_LINE_TARGET.match(line)
+        if (
+            split_one_line
+            and one
+            and flipped & set(one.group(3).split()[1:])
+            and one.group(3).split()[0] not in live
+        ):
+            # `add_executable(tftpd tftpd.cpp)`: a pre-cargo text with the whole source list on
+            # the command's own line, which the per-line pass below cannot mark. Split it one
+            # entry per line. Only for the cargo path, and only for a target the cargo flip
+            # REMOVED: dinput's live `add_library(dinput_data_formats data_formats.c)` is
+            # still built from its own source, and all_flipped's pre-flip text keeps
+            # one-line targets unmarked, as the flip itself leaves them.
+            indent, cmd, args = one.group(1), one.group(2), one.group(3).split()
+            out.append(f"{indent}{cmd}({args[0]}")
+            for word in args[1:]:
+                mark = f"# {word}  # replaced by Rust" if word in flipped else word
+                out.append(f"{indent}    {mark}")
+            out.append(f"{indent})")
+            continue
         entry = line.strip().rstrip(")").strip()
         if entry in flipped and not line.lstrip().startswith("#"):
             indent = line[: len(line) - len(line.lstrip())]
@@ -463,7 +496,9 @@ def all_flipped(cml: str) -> str:
         for cmd in commands(cml)
         if cmd.name in ("list", "set", "add_executable", "add_library")
         for w in _words(cmd.args)
-        if re.fullmatch(r"[\w./-]+\.(?:c|cc|cpp|cxx)", w) and not Path(w).name.startswith("rust_")
+        # `${DINPUT_SOURCE_FOLDER}/config.c`: dinput8 compiles dinput's sources by a variable.
+        if re.fullmatch(r"(?:\$\{\w+\}/)?[\w./-]+\.(?:c|cc|cpp|cxx)", w)
+        and not Path(w).name.startswith("rust_")
     }
     marks = "\n".join(f"# {t}  # replaced by Rust" for t in sorted(tus))
     return reflip(cml, marks)
@@ -506,7 +541,9 @@ def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> b
     stays meaningful through the window between wiring the oracle and buying the Rust."""
     cml_path = module_dir / "CMakeLists.txt"
     cml = cml_path.read_text()
-    text = reflip(pre_cargo(cml_path), cml) if "add_cargo_module(" in cml else cml
+    text = (
+        reflip(pre_cargo(cml_path), cml, split_one_line=True) if "add_cargo_module(" in cml else cml
+    )
     unflipped = not source_lists(text) and not inline_sources(text)
     if unflipped and (pre_flip or f"include({ORACLE_FILE})" in cml):
         text = all_flipped(text)

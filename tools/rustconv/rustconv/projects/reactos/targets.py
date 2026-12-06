@@ -575,6 +575,65 @@ TARGETS = {
         cmake_source_files=[],
         arches=("i386", "amd64", "arm64"),
     ),
+    # hdaudbus.sys — the HD Audio bus driver (4 compiled .cpp, C-style C++: no classes).
+    # Kernel-mode C++ calibration for `port cppapp`.
+    "hdaudbus": Target(
+        name="hdaudbus",
+        source_dir=REACTOS_ROOT / "drivers" / "wdm" / "audio" / "hdaudbus",
+        output_crate=RUST_DIR / "hdaudbus-rust",
+        bindgen_files=BINDGEN_FILES,
+        hal_bindgen_files={},
+        spec_file=None,
+        system_prompt=TEMPLATES_DIR / "system_prompt.md",
+        src_subdir=Path("src"),
+        cmake_deps_file=None,
+        cmake_source_files=[],
+        arches=("i386", "amd64", "arm64"),
+    ),
+    # ucx01000.sys — the USB host controller extension (KMDF, kernel-mode C++ with its own
+    # pool-backed operator new/delete in ucxutil.h).
+    "ucx01000": Target(
+        name="ucx01000",
+        source_dir=REACTOS_ROOT / "drivers" / "usb" / "ucx01000",
+        output_crate=RUST_DIR / "ucx01000-rust",
+        bindgen_files=BINDGEN_FILES,
+        hal_bindgen_files={},
+        spec_file=None,
+        system_prompt=TEMPLATES_DIR / "system_prompt.md",
+        src_subdir=Path("src"),
+        cmake_deps_file=None,
+        cmake_source_files=[],
+        arches=("i386", "amd64", "arm64"),
+    ),
+    # usbhub3.sys — the USB 3 hub driver (KMDF, kernel-mode C++; operator new/delete in
+    # hubutil.h). EXPORT driver (usbhub3.spec).
+    "usbhub3": Target(
+        name="usbhub3",
+        source_dir=REACTOS_ROOT / "drivers" / "usb" / "usbhub3",
+        output_crate=RUST_DIR / "usbhub3-rust",
+        bindgen_files=BINDGEN_FILES,
+        hal_bindgen_files={},
+        spec_file=REACTOS_ROOT / "drivers" / "usb" / "usbhub3" / "usbhub3.spec",
+        system_prompt=TEMPLATES_DIR / "system_prompt.md",
+        src_subdir=Path("src"),
+        cmake_deps_file=None,
+        cmake_source_files=[],
+        arches=("i386", "amd64", "arm64"),
+    ),
+    # drmk.sys — the DRM kernel stub (1 .cpp). EXPORT driver (drmk.spec).
+    "drmk": Target(
+        name="drmk",
+        source_dir=REACTOS_ROOT / "drivers" / "wdm" / "audio" / "drm" / "drmk",
+        output_crate=RUST_DIR / "drmk-rust",
+        bindgen_files=BINDGEN_FILES,
+        hal_bindgen_files={},
+        spec_file=REACTOS_ROOT / "drivers" / "wdm" / "audio" / "drm" / "drmk" / "drmk.spec",
+        system_prompt=TEMPLATES_DIR / "system_prompt.md",
+        src_subdir=Path("src"),
+        cmake_deps_file=None,
+        cmake_source_files=[],
+        arches=("i386", "amd64", "arm64"),
+    ),
     # e1000.sys — the Intel PRO/1000 NDIS 5 miniport (drivers/network/dd/e1000, ~1.9K LOC,
     # 6 .c). Imports ndis/ntoskrnl/hal only. Runtime: `--payload ndisprobe` (QEMU e1000
     # 82544GC); the OptiPlex bench's I217-LM is the reason it is being ported. No spec.
@@ -1784,8 +1843,15 @@ def _resolve_output_crate(name: str, override: str | None = None) -> tuple[Path,
         return crate, True
 
     conventional = RUST_DIR / f"{name}-rust"
-    if conventional.is_dir():
+    if (conventional / "Cargo.toml").is_file():
         return conventional, True
+    if conventional.is_dir():
+        # A NEW module's first `translate` assembles src/<name>/<file>.rs into the
+        # conventional dir but writes no Cargo.toml (that is the scaffold step's job). The
+        # dir is still a new module's, so the second file must resolve exactly as the
+        # first did -- not refuse with "no Cargo.toml". winmm/winhttp/uxtheme each bought
+        # file 1 and then refused files 2..N for this reason.
+        return conventional, False
 
     # No conventional crate. Is there an unconventionally-named one for this DLL?
     candidates = sorted(

@@ -15,6 +15,8 @@ w11tok\w11tok.exe
 # kbdload.c: LoadKeyboardLayout through the new layout loader (US, the multi-table JPN/KOR,
 # Albanian, German); Windows' answers in kbdload.win11.txt.
 kbdload\kbdload.exe
+# The same, 32-bit under WOW64; expected output is the same file.
+kbdload32\kbdload.exe
 7zip\7z.exe i
 7zip\7z.exe b -mmt2 -md22
 # Bisecting "Can't allocate required memory" / libarchive "Out of memory" (2026-10-18):
@@ -47,7 +49,7 @@ pipeattr\pipeattr.exe
 # w11mach.c: IsWow64Process2 and GetProcessInformation(ProcessMachineTypeInfo), native and WoW64; Windows' answers in w11mach.win11.txt.
 w11mach\w11mach.exe
 w11mach\w11mach32.exe
-# dnsq.c: DnsQuery_A through dnsapi's Rust resolver (dns-wire) over QEMU's slirp DNS. Expected: nxdomain 9003, nodata 9501, exists ok, invalid names 123.
+# dnsq.c: DnsQuery_A through dnsapi's Rust resolver (dns-wire) over QEMU's slirp DNS; Windows' answers in dnsq.win11.txt (networked) and dnsq.win11-offline.txt.
 dnsq\dnsq.exe
 # uilang.c: Get{Thread,User}PreferredUILanguages per flag set (kernel32 locale.c:7064); Windows' answers in uilang.win11.txt once winref runs it.
 uilang\uilang.exe

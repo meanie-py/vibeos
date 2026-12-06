@@ -28,8 +28,26 @@
 > 1. **The sandbox renders a page** (2026-12-04): Run S dumps `hello.html` with its script's
 >    output and exits 0 (run 20261204-040529-Vv1CeP). Steps 11-13 are in
 >    [chrome-sandbox-quest.md](../chrome-sandbox-quest.md). Still owed there: the
->    probe's refused `CreateDesktop` in the services' station (step 12, "Open beside it"); the
 >    one-off start-up `CHECK(CreateAlternateDesktop)`; the access check's no-write-up rule.
+>    The probe's refused `CreateDesktop` (step 12, "Open beside it") is FIXED (batch 261, master
+>    `243e58860c2`): ntmarta's `SetEntriesInAcl` dropped the old ACL's ACEs, so Chrome's
+>    deny-RESTRICTED step left its desktop deny-only, and consrv's input thread closed its desktop
+>    while still attached (ERROR_BUSY), so desktops never died. `--tripwire OBDENY=1` explains
+>    any object-open denial. The one-off CHECK is NOT explained by those: Chrome names the desktop
+>    by the browser's PID and only the sandboxed browser makes one per boot, so there was nothing
+>    to collide with. Next: Chrome `--repeat` with `OBDENY=1` armed, so a recurrence prints its
+>    denial. The win32k reference trace that found the consrv leak is parked on
+>    `graviton-diag-deskref` (not for landing).
+>    OPEN (2026-12-05): Chrome's crashpad HANDLER hits a CHECK at `chrome_elf.dll+0x11d0c1` in
+>    2 of 5 `--payload chrome` boots (farm 20261204-222946-PyIdhX; also chrome-m, so not the
+>    sandbox). Disassembly: PartitionAlloc's free path, "pointer in no pool" (masks with
+>    `~0x7_FFFF_FFFF`, regular pool base 0x8_0000_0000; rbx 0x10_0000_5000 sits just past it).
+>    Stack-scan candidates put it in a thread-exit TLS callback (`LdrShutdownThread` ->
+>    `LdrpCallTlsInitializers` -> chrome_elf). Unproven: the freed pointer is in rdi, which
+>    dumpinfo now prints. Next: the pointer's origin (an OS-heap pointer handed to the CRT's
+>    shimmed free?). Two crashpad errors it logged were real and are fixed (sysinfo locking a
+>    bounced buffer for UserMode; RTL_UNLOAD_EVENT_TRACE.SizeOfImage not SIZE_T); the CHECK
+>    still fires without them (smoke 20261205-034016-9sw4hs).
 >    Next rung: a sandboxed Run S that stays green across repeats (`--repeat`), then a page
 >    over the network. Steps 4-10 landed 2026-11-28/29; labels and unenforced mitigations
 >    are NOT enforced (ACG and strict handle checks are). Temporary diagnostics that found
@@ -42,9 +60,9 @@
 >    evidence). The same reproducer then found and fixed two more: the "kernel-APC list in freed
 >    memory" was iomgr's stranded-completion check walking a stale SavedApcState (8229d5b989b),
 >    and an afd double completion at thread exit, 0x44 (c589a3fc64b: an atomic cancel claim in
->    iomgr; `--tripwire IRPTRACE=1` names both completers of a 0x44). Owed: a
->    `farm --payload cancelstorm` soak once lint-rs's payload-postmark lands (before it, a
->    post-PASS bugcheck grades green, so check serials by hand), and the amd64-bios `--smp 2`
+>    iomgr; `--tripwire IRPTRACE=1` names both completers of a 0x44). Soaked after
+>    payload-postmark landed: 17/17 clean (`20261204-181616-w9V7Es-farm-all`). Owed elsewhere:
+>    the amd64-bios `--smp 2`
 >    USBSTOR_Cancel 0x19 soak (~40 boots; a hypothesis that the same iomgr claim caused it).
 >    The rtl8139 "Receive failed" flood handed over from shell32 is FIXED (2026-12-04): the
 >    driver resyncs its receive offset after an RCR write, which QEMU's model treats as a

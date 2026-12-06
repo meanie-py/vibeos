@@ -1020,6 +1020,10 @@ bash reads a script AS IT RUNS, and parallel `port derive`/`resolve` of other mo
 appending arms to it, so the run resumed mid-line after i386 and never reached amd64/arm64 or
 the normalization. `port island` now runs a snapshot copy. Never cast the callback to paper over
 it -- re-island, and `normalize_island_abi.py --stem types <crate>` dry-runs the count.
+That snapshot came too late for six islands already committed: mshta, msconfig, label,
+acgenral, more and ping had 13,790 slots literal, found 2026-12-05. `check` now runs
+`scan_island_abi_normalized`, which reproduces the fixer's dry run file for file (baseline
+EMPTY), so a skipped normalization fails at submit and cannot ship. Its fix line is the `--apply`.
 
 Census of the remaining exposure, so it is not re-derived: ~500 transmute-shaped callback
 installs survive, led by dxg-rust (92), win32k-rust `ntddraw_dxeng` (42), cdfs `cdinit` (33),
@@ -1341,6 +1345,31 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A flipped body linked AFTER an import library loses its own exports to it.** dmusic's
+  `DllGetClassObject` export was `jmp [__imp_DllGetClassObject]` into ole32 and
+  CoCreateInstance failed CLASS_E_CLASSNOTAVAILABLE: the Rust body is an archive, resolved
+  lazily, and its cell's link order ended `..., "import:ole32", ..., "body"]`, so ole32's
+  import library supplied the name first. The C body had been objects, which always link.
+  It LINKED cleanly (lld's `was replaced` only fires on some collisions), so a cell "that
+  links" is no evidence either way. The cell generator owns the order (cells/graph.rs
+  `body_before_imports`: body ahead of the first `import:`) and `port flip` applies the same
+  rule; `scan_export_thunks` names an IAT slot from the import table, which is what catches
+  it on a stripped image.
+- **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
+  the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
+  `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
+  (`scan_self_recursive`: rshell.dll's `rust_begin_unwind` an infinite self-jump). Cause: the
+  GUID data crates were staticlibs, so their archives also defined `rust_eh_personality`, a
+  `#[panic_handler]` and core; the first such archive on the line resolved those for whatever
+  module still lacked them. Fix: a crate that provides only data is `crate-type = ["rlib"]`
+  (no panic handler or core needed, only its own objects), linked as the .rlib itself
+  (reactos-link reads the manifest; guid_data_library copies it to lib<name>.a). Pass it under
+  an `.a` name, never as `*.rlib`: link_guard's shell-less filter drops every `*.rlib` argument
+  as rustc's own input, and the archive silently vanished from rshell.dll's link (every IID
+  undefined; a bare clang+lld repro links fine, because it never goes through the guard). The other
+  half of the shape: rustc puts every static in ONE object unless each sits in its own module
+  and `codegen-units` exceeds their count, and a one-object archive drags the whole table in
+  on any reference (vibeos_codegen::guidlib::Layout::PerObject).
 - **A kernel DLL that imports only win32k cannot link `panic-common`'s `kernel` flavour.**
   GDI font and display drivers (bmfd, ftfd: `add_importlibs(ftfd win32k)`) have no ntoskrnl
   import library, so the panic path's `DbgPrint`, `KeBugCheckEx` and `RtlWalkFrameChain` are
@@ -1715,6 +1744,24 @@ head (`while !IsListEmpty { RemoveHeadList }`). To triage, look in each loop for
 `return` in between. The 2026-10-08 scan of `sdk/lib/rust` found 3 real hits in 13
 candidates. The rest freed a different object, or stepped to `Blink` before the free.
 
+### A datagram socket bound on a thread that then exits never receives again (AFD)
+- **Symptom:** a UDP server that binds in a worker thread which ends (tftpd's init thread) is
+  deaf: `select` never fires, `recv` times out. The same socket bound by a thread that is still
+  alive works. Inherited, not translated: upstream ReactOS's afd/read.c and tdihelpers/tdi.c
+  carry it byte for byte.
+- **Cause:** tdihelpers built every asynchronous TDI IRP with TdiBuildInternalDeviceControlIrp,
+  i.e. IoBuildDeviceIoControlRequest, which queues the IRP on the CALLING thread
+  (IoQueueThreadIrp). Thread exit runs IoCancelThreadIo; netstack completes the pended receive
+  STATUS_CANCELLED; AFD's PacketSocketRecvComplete re-posts only on success. The same applies to
+  a pended listen, connect or connection receive.
+- **Fix:** tdihelpers-rust's async builders (connect, listen, accept, send, receive, datagram
+  send/receive) allocate with IoAllocateIrp (no owning thread) and complete through
+  TdiAsyncComplete, which runs the caller's routine, then unlocks and frees the MDL chain and the
+  IRP and returns MORE_PROCESSING_REQUIRED. It must: IofCompleteRequest queues its final APC to
+  Tail.Overlay.Thread unchecked, so an unowned IRP cannot go back to the I/O manager, and its
+  early error paths free with IoFreeIrp, never IoCompleteRequest. Probe: modrun's tftpd suite
+  prints "loopback udp, socket from an exited thread ok".
+
 ### Bookkeeping keyed by an IRP's address outlives the IRP, and the next IRP inherits it
 
 **Symptom:** a rare BUGCHECK 0xA (or 0x50) in a `memcpy` at DISPATCH_LEVEL, writing a
@@ -1812,6 +1859,19 @@ back differently every boot. setupapi-rust reproduced both line for line. The mo
 suite found the second one when the C and Rust sizes disagreed, and the disagreement then
 flipped direction on the next boot. **When a C/Rust diff flips direction between runs, look
 for uninitialized memory in BOTH**: dump raw bytes, not the decoded value.
+
+### `memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies BACKWARDS
+**Symptom.** A setter that silently does nothing: the value written never arrives, and the
+CALLER's input is overwritten with the old value instead. riched20's WM_SETFONT and
+EM_SETCHARFORMAT never changed the face (Wine: "Sent: Marlett, Returned: System", 623
+Rust-only failures on amd64).
+**Cause.** `CopyMemory`/`memcpy` take the destination first, and
+`core::ptr::copy_nonoverlapping` takes the SOURCE first. riched20's `COPY_STYLE_ITEM_MEMCPY`
+(`CopyMemory(fmt.member, mod->member, ..)`) was translated with the C order kept. Both
+arguments were `&raw mut`, so nothing in the types objected.
+**Fix.** Swap to `(src, dst, n)`, and spell the source `&raw const` so the direction is
+visible. Names do not reliably flag this: the swapped pair was `fmt`/`mod_0`, not
+`dst`/`src`. A real guard has to compare each site with the C call it came from (owed).
 
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
@@ -2129,6 +2189,23 @@ that way into its first guest run (0x109 on i386, 0xA on amd64, the first time i
 **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize it in place at its
 final address and pass `&mut E` from then on. `tools/scan_init_then_move.py` gates both shapes
 at zero.
+
+
+### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
+**Symptom.** An access violation at address 0 inside an inlined list walk whose C source
+plainly checks for NULL. riched20 on i386 faulted at `editor_ensure_visible+0x23` in every
+test process (WM_SETTEXT, before the first wrap). The loop in the disassembly
+(`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test at all.
+**Cause.** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In
+C, NULL is fine there: the result is a near-NULL pointer that the caller computes eagerly and
+dereferences only once rows exist. The Rust `addr_of_mut!((*item).member.row)` on NULL is UB.
+LLVM therefore takes `item` as non-null, and the inlined `ME_FindItemBack`'s
+`while (di != NULL)` exit becomes dead and is deleted.
+**Fix.** `if item.is_null() { return null_mut(); }` before forming the place. This is the
+same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field
+projection is never "just an address" in Rust. `scan_place_over_nullable` gates the
+`p = f(..); return place-of((*p).f)` shape. Allocators and constructors are skipped, because
+the C writes through those unchecked too.
 
 ## bindgen, struct layout & literal width
 
@@ -3102,6 +3179,17 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the failure mode to fear, because the real two are in there and nobody digs to them. Match
   instead on "bracketed list of integer-ish elements, NUL-terminated, otherwise text": one
   rule, all five spellings, and ordinary numeric tables stay out.
+- **The opposite direction: a UTF-16 array handed to an ANSI API, cast to `*const i8`.**
+  Symptom: tftpd exited at every start with "CreateEvent opened an existing Event / Server May
+  already be Running", with no other server running (modrun's tftpd suite). Cause: tftpd is ANSI,
+  so `TEXT("AchalTFTServerLogEvent")` is the narrow string and `CreateEvent` is `CreateEventA`;
+  the model spelled the name `TEXT!(['A' as u16, 'c' as u16, .., 0].as_ptr()) as *const i8`,
+  which compiles on every target. CreateEventA reads `"A\0c\0.."` as `"A"`, so all four named
+  events got ONE name and the second CreateEvent opened the first. rustconv's own TEXT handling
+  was right (it proves TEXT's width with the preprocessor and left it narrow); the widening was
+  the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
+  `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
+  char pointer; baseline empty.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a
@@ -6195,6 +6283,27 @@ text, and rewriting its signature re-bills it. `STDAPI_(t)` / `STDMETHODIMP_(t)`
 open for that reason — they extract today with an EMPTY return type, and all 51 uses are C++
 COM methods whose signatures come from the interface anyway.
 
+The guard only works when the target has a `.spec`. `--target winspool` named no directory
+under `dll/win32`, `dll` or `sdk/lib`, so it resolved to a module that does not exist, with no
+spec. AddPrinterW and OpenPrinterW, both exported, were then dropped with only the "legacy
+behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, as
+`rustconv port` does. The gate also reports WHERE each dropped body sits
+(`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
+path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
+lost function, and a header with C++ content that drops one hard-fails.
+
+A body the gate never SEES is lost the same way. The scanner reads only the TU's own text, so a
+module-local header that DEFINES external functions is invisible to both extraction and this
+gate. windowscodecs' wincodecs_common.h defines 16 (the decoder_*/encoder_* thunks,
+copy_pixels, read_png_chunk, reverse_bgr8) for its one includer, wincodecs_common.c. Translate
+produced the .c's 6 functions, the flip dropped the 16, and the DLL failed to link on every
+arch. `_gate_header_definitions` (beside `_gate_unextracted`, same `--allow-partial` contract)
+now hard-fails on them. Per-TU copies (`static`/`inline`), prototypes, macro bodies and SAL
+annotations don't count, and a definition under an `#if` is listed without failing. A tree
+census flags exactly this class: the CRT's tcs*.h family (strcat.c IS tcscat.h), text.h,
+conutils_noros.h, dxg_driver.h, schannel_mbedtls_lazyload.h and wincodecs_common.h. Translate
+the header too, or hand-write those functions.
+
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
 **Symptom.** A paid body is rejected with `model damaged deterministic call envelope (not
@@ -6473,6 +6582,17 @@ already been met the note is describing a bug, not a plan.
   `HardwareProfileProperties`, truncated — which is exactly why it was `--skip-fn`'d and owes a
   hand-write). Every other `.partial` in the bank belongs to a call that was retried
   successfully, which is the case that makes the rule look unnecessary right up until it isn't.
+
+### C's `!strcmp(..)` came back as `strcmp(..) != 0` — the string test is inverted
+- **Symptom:** tftpd's octet (binary) reads stopped at the first 0x1A byte and rewrote CRLF;
+  sysdm never took the model name from SMBIOS SYS_VERSION. Both compile and read plausibly.
+- **Cause:** a string compare's polarity flipped in translation. tftpd's
+  `!strcasecmp(mode, "netascii") || !strcasecmp(mode, "ascii")` became `!= 0 || != 0` (true for
+  every mode, so every file opened "rt"); sysdm's truthy `strcmp(tmpstr, " ") && strcmp(tmpstr,
+  "LENOVO") && .. strncmp(tmpstr, "   ", 3)` became `== 0` on all three (never true together).
+- **Fix:** match the C: `!f(..)` is `== 0`, a bare truthy `f(..)` is `!= 0`. Gate:
+  `scan_strcmp_polarity_vs_c` (vibeos-lint) compares, per C twin and per string literal, how
+  often each side tests equal vs not-equal; baseline empty. Found by the modrun tftpd suite.
 
 ### A `!` widened over a trailing `&&` operand — wined3d's CS thread slept with the doorbell off
 **Symptom:** `IDirect3D9::CreateDevice` (GL) hung forever on amd64 and arm64. The main thread was
@@ -7397,6 +7517,42 @@ SMSS's process creation once (`ps_globals.rs`).
 implied LIMITED grants a full right carries), and grade with a test that runs on Windows
 11 as well (`Win10Surface`'s Test_LimitedAccess). A `*_ALL_ACCESS` in a kernel crate is a
 version-dependent constant: write the value the KERNEL means, not what `0x502` expands to.
+
+### A merged ACL that keeps only the new entries: the object locks out its own creator
+
+**Symptom.** A creation that names an existing object fails `ERROR_ACCESS_DENIED` for SYSTEM,
+and the object's DACL is a single DENY ACE with no allow at all. Chrome's sandbox probe:
+`CreateDesktop(sbox_alternate_desktop_...)` in the services' station, refused because an
+earlier pass's desktop of that name carried only `(D;;…;;;RC)`. Arm `--tripwire OBDENY=1`
+to see any object-open denial explained: type, name, wanted access, token, owner, every ACE.
+
+**Cause.** `SetEntriesInAcl` with an OldAcl (ntmarta's `AccRewriteSetEntriesInAcl`) sized the
+kept old ACEs into the new ACL and never copied them: steps 1b/2b/3b of the C are bare
+`/* FIXME */`, and the translation carried the gap over faithfully. Every
+`GetSecurityInfo` → `SetEntriesInAcl(1 entry, old)` → `SetSecurityInfo` therefore REPLACED the
+DACL. Chrome's `AddKnownSidToObject` (window.cc, one deny for RESTRICTED) is exactly that.
+
+**Fix.** Copy the kept ACEs, in canonical order: new denies, old explicit denies, new allows,
+old explicit allows, inherited last. New entries honour `grfInheritance` (the `…AceEx` adds).
+A C function that budgets bytes for data it never writes is "demonstrably wrong" — exceed it.
+
+### A desktop outlives its last close: a handle closed while it is still the thread's desktop
+
+**Symptom.** Every visible handle to a desktop is closed, yet `OpenDesktop` by name still
+finds it; a second creator of that name meets the first one's DACL. deskprobe's
+"freed on its last close" check, which a desktop no child ever ran on passes.
+
+**Cause.** consrv's per-desktop input thread does `SetThreadDesktop(dup)` and, on exit,
+`CloseDesktop(dup)` while still attached. `NtUserCloseDesktop` refuses that with
+ERROR_BUSY (Windows documents the same rule), before the object manager is involved, so
+no OkayToClose fires and nothing is logged: one handle leaked per input-thread lifetime,
+i.e. per console child on that desktop. Found by counting: a temporary per-desktop trace of
+PointerCount/HandleCount at every open/close/map/unmap/thread switch showed csrss opening
+twice and closing once.
+
+**Fix.** Detach first (`NtUserSetInformationThread(UserThreadRestoreDesktop)`), then close
+(`guiterm.rs`, `GuiInputThreadReleaseDesktop`). When an object will not die, count its
+references per process before reading code: the faithful-looking path was the leak.
 
 ### An undeclared cfg is a branch that never compiles, and the warning is the only trace
 Symptom: the Rust always takes one side of a translated `#ifdef`, whatever the C build defines.
@@ -9424,6 +9580,21 @@ because the invocation log is append-only, so it holds whether the edge is missi
 merely rebuilt too much. The missing edge is pinned by the value assertions (`warm == initial`,
 `warm != cold`), which is also why removing the counts cannot mask the directory-watch bug
 below — that one is caught by a value, which no count could have caught anyway.
+
+### A vendor drop copied with `rsync -a` / `cp -a` is not rebuilt: the sources are OLDER than the objects
+**Symptom:** after replacing a vendored library's source tree, a warm build finishes in minutes
+and every boot passes, but the "after" grade is identical to "before" in ways the change should
+have moved. The library archive has a new mtime, while its objects predate the swap
+(FreeType 2.14.3, 2026-12-04: `raster.c.obj` at 11:38, `libfreetype.a` relinked at 14:17,
+the swap committed at 14:16). **Cause:** `rsync -a`, `cp -a` and `tar x` preserve the source
+files' mtimes: the upstream tarball's dates, or whenever a staged copy was last edited. Those
+are older than objects built earlier that day, so ninja (mtime-based) judges every object up to
+date, and the archive is relinked from the OLD objects. The result is the old library behind
+the new headers, and that boots. A fresh checkout is immune, because git writes checkout-time
+mtimes. So the integrator's tree builds correctly and only the lane that did the drop grades
+the wrong code. **Fix:** after copying a tree in, `find <dirs> -type f -exec touch {} +` (or
+copy without `-a`/`-t`), then check that one object's mtime is newer than the swap before
+reading any grade. Or `--clean` the arch.
 
 ### Cargo depfiles leave directory contents or lockfile changes stale
 
@@ -13087,6 +13258,23 @@ and the module's `#define COLUMN_TYPE 1` lives in a .cpp the island never sees.
 **Fix:** automatic: a name the module's own sources `#define` is never copied from another
 crate; clang evaluates it from the module's TUs.
 
+### `time()` copied from another crate as `i64` reads garbage on i386
+**Symptom:** i386-only: a time, seed or install date with a garbage high half; on a fresh
+port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone. Or, on
+amd64/arm64 only, `_findfirst` returning garbage names and sizes.
+**Cause:** `_USE_32BIT_TIME_T` is defined on i386 ONLY (top-level CMakeLists.txt), and
+msvcrt.spec maps 13 names per arch (`-arch=win32 time(ptr) _time32`, `-arch=win64 .. _time64`:
+time, localtime, mktime, ctime, difftime, gmtime, _utime, ..). They are `__CRT_INLINE`s, so
+no island declares them; `port resolve` copied finger's `fn time(*mut i64) -> i64` into
+syssetup, winmine and tftpd, and services hand-wrote the same. The mirror image:
+crt-shared-rust aliased `_finddata_t` to `_finddata32_t` on every arch, read off dir.c's
+i386 compile line, so msvcrt's `_findfirst` wrote `name` at offset 20 where 64-bit callers
+read 36. Everything compiles on all three targets.
+**Fix:** automatic: `vibeos-cli check`'s `scan_crt_time_width` flags a fixed-width
+declaration of any spec-remapped name, and a `time_t`/`_finddata_t` alias picked for one
+arch without a `cfg(target_arch)`; `port resolve` refuses to copy one. Declare over the
+island's `time_t` (`fn time(t: *mut time_t) -> time_t`).
+
 ### C++'s implicit `this` → interface conversion came back as the object pointer
 **Symptom:** a COM consumer calls slot N of the wrong vtable: netshell's folder view called
 `IShellFolder::EnumObjects` and landed in `IPersistFolder2::Initialize`; or E0308 `expected
@@ -13960,6 +14148,28 @@ find whose field sits at that offset once the block is re-split. And symbolicate
 BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the UP image for
 it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
 --serial` picks the image from the boot's `[FLDR]` line.
+
+### A callee that completes what its caller is cancelling
+**Symptom:** amd64-bios `-smp 2`, 1 boot in ~99: HANG_TIMEOUT after the desktop. A DPC (usbport
+`USBPORT_DmaEndpointActive`) spins forever walking a list whose Flinks never return to its head,
+and serial logs hundreds of "DPC routine > 1 sec".
+**Cause:** usbport's abort path calls the miniport's `AbortTransfer` and then moves the transfer
+from `TransferList` to `CancelList` itself. UHCI's abort processes the transfer's already-done
+TDs, and when that drives `PendingTds` to 0 it calls `UsbPortCompleteTransfer`, which moves the
+same transfer to `DoneTransferList` first. The caller's `RemoveEntryList` then unlinks it from
+the wrong list without that list's lock, it completes twice, and two lists end up cross-linked.
+On one CPU the done-in-hardware-before-abort window almost never opens. Upstream has the
+identical code.
+**Fix:** one owner per transition. The miniport contract says usbport completes aborted
+transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
+check: when a caller does X to an object right after a callback, read the callback for any path
+that does X itself, or moves the object somewhere X does not expect.
+**Correction (2026-12-05): the hang above was NOT this.** The amd64-bios machine has only an
+xHCI controller; UHCI loads as a boot driver but never attaches. The UHCI fix is still a real
+upstream contract fix, but the hang stayed open (roadmap, "usbport `Endpoint->TransferList`
+corrupted on the xHCI path"). Before reading a miniport for a crash, name the controller that
+is actually attached: `[DA] AddDevice PCI\VEN_...` in the serial log, not the `[FLDR] load`
+list, which loads every miniport.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
@@ -15027,6 +15237,21 @@ cannot stand in for the layout: they omit fields (`DRIVER_INFO_x.cVersion`), and
 before `dwlDriverVersion` where amd64 does not. The twins are const-asserted against the real
 structure on the 64-bit builds. Any other interface that ships a struct as opaque bytes has
 the same exposure.
+
+### A name inside an RPC-returned struct arrives as its first character
+**Symptom.** An RPC call succeeds and its strings are one character long: dnsapi's CNAME
+records arrived as `www.github.com>g`. The record's own `pName` was whole, and every
+fixed-size field was correct.
+**Cause.** In the IDL view of the struct the pointer is a bare `LPWSTR` with no `[string]`,
+so NDR marshals a pointer to ONE wchar. Here that was windns.h's `DNS_DATAW` union under
+`__WIDL__`, behind dnsrslvr's `R_ResolverQuery`. Nothing fails at compile time or on the
+wire. The bug stays latent until something reads the name on the far side: dnsapi had only
+ever returned A records, which carry no name.
+**Fix.** Put `[string]` on every character pointer in the IDL view (windns.h does it with a
+MIDL-only `DNS_RPC_STRING` macro). Then check the generated `_s.c`/`_c.c` really changed.
+Until 2026-12-05 an RPC stub did not depend on the headers its IDL includes, so a warm build
+kept the old marshalling. widl `--depfile` fixes that for the RPC rules; the header and
+typelib rules are still owed.
 
 ### An OUT-cell for a pointer-sized value overruns the 32-bit caller's variable
 **Symptom.** A 32-bit guest corrupts a local, or the field next to a handle, with no failing
@@ -17537,7 +17762,7 @@ authoritative registry.
 
 | Bug | State |
 |---|---|
-| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `active-lanes/smp-bringup-quest.md`. |
+| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `archive/smp-bringup-quest.md`. |
 | **arm64 physical-page reuse** — a frame backing a still-mapped user page is freed and re-handed-out `[§9.98]` | **FIXED** (`MiPurgeStaleUserPtes`, 2026-08-01): recycled FreeLDR identity PTEs in user page tables. Absent in 639 rounds + a probe-verified sweep (2026-10-03). |
 | **arm64 user-mode SEH first-chance** — `RtlRaiseException` resumed a continue inside itself | **FIXED** 2026-11-08: SEH-annotated `global_asm!` stub; vehprobe raise graded on arm64. |
 | **`ExHardError`** pool illegal-instruction; **`MmSection`** in-kernel wedge `[§9.92]` | Distinct from the arm64 kernel-SEH cluster; both open. |

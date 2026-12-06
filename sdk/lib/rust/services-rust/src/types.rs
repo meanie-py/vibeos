@@ -274,9 +274,9 @@ extern "C" {
     pub fn ScmUnlockDatabase();
 }
 
-// msvcrt time(): time_t is __time64_t on ReactOS. lock.c only uses the low 32
-// bits (`(DWORD)time(NULL)`), so reading it as i64 and truncating is ABI-safe
-// regardless of the actual time_t width on either arch.
+// msvcrt exports `time` as _time32 on win32 and _time64 on win64, so it is declared over
+// time_t (__time32_t on i386 user mode). The old `-> i64` read EDX as the high half on
+// i386; lock.c's `(DWORD)time(NULL)` truncation happened to discard it.
 extern "C" {
-    pub fn time(timer: *mut core::ffi::c_void) -> i64;
+    pub fn time(timer: *mut time_t) -> time_t;
 }

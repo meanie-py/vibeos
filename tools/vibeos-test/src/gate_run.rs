@@ -316,6 +316,12 @@ impl Gate<'_> {
                     task.kind, task.lane
                 )));
             }
+            if let Some(door) = d["result"]["door"].as_str() {
+                self.host.call(
+                    "log",
+                    json!({"text": format!("[gate] {}:{} served by the {door} door\n", task.kind, task.lane)}),
+                )?;
+            }
             out.push((task, d["result"].clone()))
         }
         if out.is_empty() {

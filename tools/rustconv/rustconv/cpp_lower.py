@@ -426,6 +426,8 @@ class Lowerer:
                 return  # `obj.f` is now `Class::f`: the object is gone, so is its walk
             elif k == "MemberExpr":
                 self._member(n, put, this_class)
+            elif k == "UnaryOperator" and self._member_fn_address(n, f, lo, hi, edits):
+                return  # `&C::m` is now `Some(C::m)`: nothing inside is left to rewrite
             elif k == "DeclRefExpr":
                 self._static_ref(n, f, lo, hi, edits)
             elif k == "CallExpr" and self._fn_pointer_member_call(n, f, lo, hi, edits):
@@ -435,6 +437,8 @@ class Lowerer:
                 # that argument's own edits at the same offset (a conversion's
                 # `).op_to_HWND()`) must land in front of it, i.e. be discovered first.
                 self._defaults(n, put, f, lo, hi, late)
+                if k == "CallExpr":
+                    self._ref_args(n, f, lo, hi, edits)
             elif k == "CXXNewExpr":
                 self._new(n, put, f, lo, hi, edits)
             elif k == "CXXDeleteExpr":
@@ -659,6 +663,33 @@ class Lowerer:
             obj = (obj.get("inner") or [obj])[0]
         return obj
 
+    def _member_fn_address(self, n: dict, f: str, lo: int, hi: int, edits) -> bool:
+        """`&C::m`, a pointer to a non-static member function of a module class ->
+        `Some(C::m)`. cppapp renders the pointer type `Option<unsafe fn(&mut C, ..)>` and the
+        method `unsafe fn m(&mut self, ..)`, so the path IS that fn. Unlowered, ucx01000's
+        `StartOperation(Request, &UcxUsbDevice::CompleteHubRequest, 0)` came back as a
+        call to an invented `UcxUsbDevice__CompleteHubRequest` (5 sites, 2 names)."""
+        if n.get("opcode") != "&":
+            return False
+        inner = n.get("inner") or [{}]
+        ref = inner[0]
+        while ref.get("kind") == "ParenExpr":
+            ref = (ref.get("inner") or [{}])[0]
+        if ref.get("kind") != "DeclRefExpr":
+            return False
+        decl = ref.get("referencedDecl", {})
+        if decl.get("kind") != "CXXMethodDecl":
+            return False
+        info = self.decls.get(decl.get("id", ""))
+        if info is None or info.kind != "method" or info.static or not info.owner:
+            return False
+        span = _node_span(n, f, lo, hi)
+        if span is None:
+            return False
+        cls = info.owner.split("::")[-1]
+        edits.append((span[0], span[1] - span[0], f"Some({cls}::{info.rust_name})"))
+        return True
+
     def _static_ref(self, n: dict, f: str, lo: int, hi: int, edits) -> None:
         """A STATIC member named without its class (`_shared()` inside CImageDx): after
         assembly it is an associated fn, reachable only as `CImageDx::_shared()`."""
@@ -746,6 +777,53 @@ class Lowerer:
         sep = ", " if written else ""
         edits.append((t[0] - lo, 0, sep + ", ".join(written_texts)))  # before the closing paren
 
+    def _ref_args(self, n: dict, f: str, lo: int, hi: int, edits) -> None:
+        """An lvalue passed to an EXTERNAL function's `T &` parameter -> `&(arg)`.
+
+        bindgen renders a C++ reference parameter as a pointer, and the SDK's C-form macros
+        (win32macros' `IsEqualGUID!`) take pointers, but the C++ text passes the object:
+        ucx01000's `IsEqualGUID(*Type, USB_BUS_INTERFACE_USBDI_GUID)` is guiddef.h's
+        `IsEqualGUID(REFGUID, REFGUID)` inline, and came back as `GUID as *const _` (E0605,
+        7 sites). A module function is cppapp's own rendering, so it is left alone."""
+        inner = n.get("inner", [])
+        if not inner:
+            return
+        callee = inner[0]
+        while callee.get("kind") in ("ImplicitCastExpr", "ParenExpr") and callee.get("inner"):
+            callee = callee["inner"][0]
+        decl = callee.get("referencedDecl", {})
+        if callee.get("kind") != "DeclRefExpr" or decl.get("kind") != "FunctionDecl":
+            return
+        if decl.get("id", "") in self.decls:
+            return
+        sig = decl.get("type", {}).get("qualType", "")
+        m = re.search(r"\((.*)\)", sig)
+        if m is None:
+            return
+        params = [p.strip() for p in _split_top_commas(m.group(1))]
+        for i, arg in enumerate(inner[1:]):
+            if i >= len(params) or not re.search(r"[^&]&$", params[i]):
+                continue
+            # A NAMED object only: a materialized temporary (`CStringA(name)` converted in
+            # place) or a string literal is an lvalue to clang too, but it is a value in the
+            # translation, and cppapp's own conversions handle those.
+            node = arg
+            while node.get("kind") in ("ImplicitCastExpr", "ParenExpr") and (
+                node.get("kind") == "ParenExpr" or node.get("castKind") == "NoOp"
+            ):
+                node = (node.get("inner") or [{}])[0]
+            if node.get("valueCategory") != "lvalue":
+                continue
+            if node.get("kind") not in ("DeclRefExpr", "MemberExpr", "ArraySubscriptExpr") and not (
+                node.get("kind") == "UnaryOperator" and node.get("opcode") == "*"
+            ):
+                continue
+            span = _node_span(arg, f, lo, hi)
+            if span is None:
+                continue
+            edits.append((span[0], 0, "&("))
+            edits.append((span[1], 0, ")"))
+
     def _new(self, n: dict, put, f: str, lo: int, hi: int, edits) -> None:
         span = _node_span(n, f, lo, hi)
         if span is None:
@@ -759,6 +837,16 @@ class Lowerer:
             # `operator new(size_t, void*)`) constructs in place: a different operation, left
             # unlowered so the audit rejects it loudly instead of allocating fresh memory.
             sig = n.get("operatorNewDecl", {}).get("type", {}).get("qualType", "")
+            # `void *(size_t, void *)`, or a driver's own spelled in its typedefs
+            # (ucx01000's ucxutil.h: `PVOID operator new(size_t, PVOID) noexcept`).
+            vp = r"(?:void \*|PVOID|LPVOID)"
+            if re.fullmatch(
+                rf"{vp} ?\((?:std::)?(?:size_t|SIZE_T|unsigned (?:int|long(?: long)?)), {vp}\)"
+                r"(?: noexcept)?",
+                sig,
+            ):
+                self._placement_new(n, f, lo, span, t, alloc_type=n.get("type", {}), edits=edits)
+                return
             tm = re.fullmatch(r"void \*\((?:std::)?size_t, const ([\w:]+) &\) noexcept", sig)
             pm = re.match(r"new\s*\((?:[^()]|\([^()]*\))*\)\s*", t)
             if tm is None or pm is None:
@@ -804,6 +892,47 @@ class Lowerer:
             edits.append((span[0], span[1] - span[0], f"{cls.name}__new_in_{idx}({args})"))
             return
         edits.append((span[0], span[1] - span[0], f"{cls.name}__new_{idx}{rest}"))
+
+    def _placement_new(
+        self, n: dict, f: str, lo: int, span: tuple[int, int], t: str, alloc_type: dict, edits
+    ) -> None:
+        """`new (buf) T(args)` -> `T__new_in_N((buf) as *mut T, args)`: construct IN PLACE,
+        which is exactly what the generated `__new_in_N` does. ucx01000 constructs every
+        object into its WDF context this way (`new (UcxGetEndpointContext(Object))
+        UcxEndpoint()`); unlowered, all 7 came back as an invented `new(ptr)` plus a call to
+        a method named after the class. Surgical, like `delete`: the buffer expression and
+        the constructor arguments keep their own edits. A non-class T stays unlowered."""
+        cls = self._class(self._ty(alloc_type.get("qualType", "")))
+        if cls is None:
+            return
+        head = re.match(r"new\s*\(", t)
+        if head is None:
+            return
+        depth, close = 1, -1
+        for i in range(head.end(), len(t)):
+            if t[i] == "(":
+                depth += 1
+            elif t[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    close = i
+                    break
+        if close < 0:
+            return
+        ty = re.match(r"\s*[\w:]+\s*", t[close + 1 :])
+        if ty is None:
+            return
+        after = close + 1 + ty.end()
+        construct = next((x for x in n.get("inner", []) if "Construct" in x.get("kind", "")), None)
+        idx = self._ctor_n(cls, construct)
+        name = f"{cls.name}__new_in_{idx}"
+        edits.append((span[0], head.end(), f"{name}(("))
+        if after < len(t) and t[after] == "(":
+            has_args = bool(t[after + 1 : t.rfind(")")].strip())
+            sep = ", " if has_args else ""
+            edits.append((span[0] + close, after + 1 - close, f") as *mut {cls.name}{sep}"))
+        else:
+            edits.append((span[0] + close, after - close, f") as *mut {cls.name})"))
 
     def _delete(self, n: dict, put, f: str, lo: int, hi: int, edits) -> None:
         span = _node_span(n, f, lo, hi)
@@ -977,7 +1106,7 @@ class Lowerer:
                 return c
         return None
 
-    def _ctor_n(self, cls, construct: dict | None) -> int:
+    def _ctor_n(self, cls, construct: dict | None) -> int | str:
         if construct is None:
             return 0
         sig = construct.get("ctorType", {}).get("qualType", "")
@@ -986,6 +1115,12 @@ class Lowerer:
             want = "(" + ", ".join(p.c_type for p in m.params) + ")"
             if sig.replace(" ", "").startswith("void" + want.replace(" ", "")):
                 return i
+        if sig.replace(" ", "").startswith(f"void(const{cls.name}&)"):
+            # The IMPLICIT copy constructor: no declared ctor matches, and the old fallback
+            # to 0 sent devmgr's `new CRootNode(*This->m_RootNode)` to the ImageListData
+            # constructor. cpp_app renders `X__new_copy` / `X__make_copy` for it.
+            cls.implicit_copy = True
+            return "copy"
         return 0
 
 
@@ -1012,6 +1147,23 @@ def cdp_text(f: str, lo: int, hi: int) -> str:
         with open(f, "rb") as fh:
             _SRC[f] = fh.read()
     return _SRC[f][lo:hi].decode("utf-8", errors="replace")
+
+
+def _split_top_commas(text: str) -> list[str]:
+    out, depth, cur = [], 0, []
+    for ch in text:
+        if ch in "(<[":
+            depth += 1
+        elif ch in ")>]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    if "".join(cur).strip():
+        out.append("".join(cur))
+    return out
 
 
 def _node_span(n: dict, f: str, lo: int, hi: int) -> tuple[int, int] | None:

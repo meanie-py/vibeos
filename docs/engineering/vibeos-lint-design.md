@@ -41,8 +41,10 @@ Post-link `run_binary_lints` and `check-tooling` remain separate commands; the f
 
 The current system, so the switch is invisible to every lane:
 
-- **Registry:** `tests/qemu/cli/lints.py::source_lint_specs` — `(name, cmd,
-  findings_from)` for every check. `source_partition_specs` splits them into `source-early`
+- **Registry:** `tools/vibeos-lint/src/rules/mod.rs::registry()` — every rule, in check's
+  stage order, each registration carrying the comment it was wired with (since
+  2026-12-04; before that the order and comments lived in a Python table in `lints.py`).
+  `lints.py::source_lint_specs` reads it through `--list-rules`. `source_partition_specs` splits them into `source-early`
   / `source-deferred` for the gate; `EARLY_SOURCE_CHECKS` names the early set.
 - **Findings** are the scanner's output lines (`_finding_lines`: non-empty, minus lines
   matching `_SUMMARY_LINE`). Some read stdout only, some stdout+stderr (`findings_from`).
@@ -81,8 +83,7 @@ The current system, so the switch is invisible to every lane:
 - **Wiring:** `lints.py` runs the binary **once** for all ported rules, splits the tagged
   output per rule, and feeds each rule's lines through the existing `_lint_stage` (same
   stage names, same baselines, same strict/new-finding logic). Unported rules keep their
-  Python command. `source_lint_specs` stays the single registry; a ported entry just points
-  at the shared run. `vibeos-cli check` and the gate pick it up with no other change.
+  Python command. Every rule is ported now, so the native registry is the single list. `vibeos-cli check` and the gate pick it up with no other change.
 
 ## Porting rule-by-rule, proven by parity
 
@@ -443,7 +444,7 @@ Reports assembled from reruns are parity evidence, not combined benchmarks.
 
 Retired Python lint entrypoints are removed. Separate write/report APIs remain:
 `strip_msvc_cmake.py --write`, `null_offset_to_offset_of.py --apply`, cohab census,
-`rustconv.fix_constants --fix`, and `rustconv.shell32_inventory`. The translation
+and `rustconv.shell32_inventory`. The translation
 pipeline retains pure loop checks in `tools/loop_patterns.py`. Their dedicated
 utility tests remain; source controls exercise the shipping Rust plugins.
 

@@ -1,0 +1,29 @@
+# dmusic (dll/directx/wine/dmusic -> dmusic-rust). Grades the class factories, IDirectMusic8
+# (port and clock enumeration, the default port, CreateMusicBuffer and CreatePort with their
+# argument checks), IDirectMusicBuffer (pack, read back, overflow, flush), and the collection
+# object loading a minimal DLS from memory and three corrupt ones. modrun boots with an AC97
+# (payload.yaml), so the default synth port exists.
+# One probe (probes/dmusic.c), staged twice: as dmusic_c.exe it loads the pre-flip C
+# (dmusic_c.dll, from c_oracle.cmake) beside it, under any other name the system dmusic.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dmusic
+variants:
+  c: '%SystemRoot%\bin\modrun\dmusic_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmusic_probe.exe'
+ninja: [dmusic_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmusic-{arch}.exe', dest: bin/modrun/dmusic_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmusic-{arch}.exe', dest: bin/modrun/dmusic_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmusic/dmusic_c.dll', dest: bin/modrun/dmusic_c.dll}
+cases:
+  - id: logic
+    expect: ['dmusic create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the NULL out-pointer calls. The C stores through them -- IReferenceClock::GetTime's
+  # `REFERENCE_TIME *`, IDirectMusic8::GetDefaultPort's `GUID *` -- and faults 0xc0000005;
+  # the Rust returns E_POINTER.
+  - id: invalid
+    args: invalid
+    expect: ['dmusic create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle stores through NULL out-pointers (GetTime, GetDefaultPort)"

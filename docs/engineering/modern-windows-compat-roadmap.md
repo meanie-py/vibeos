@@ -266,8 +266,8 @@ missing functions, 541 -> 356 import sites (-34%).
     the field manual and `scan_init_then_move` now gates the constructor shape too), a
     user APC queued before an alertable queue wait never ending it, and CancelSynchronousIo
     missing reads on handles opened for synchronous I/O (`FO_SYNCHRONOUS_IO`, not
-    `IRP_SYNCHRONOUS_API`). arm64 has no kernel32 apitest: `SetUnhandledExceptionFilter.c`
-    does not compile there (owed).
+    `IRP_SYNCHRONOUS_API`). arm64's kernel32 apitest compiles (it builds in
+    `./vibeos-cli build --arch arm64 --apitests`, 2026-12-04); it has not been run there yet (owed).
 - user32: 26 exports. Most had bodies in `user32_optional_vista-rust` that never reached
   the DLL: a static archive only contributes a member something references, and the gated
   rows referenced nothing, so `gated` reported them "absent" (owed: teach it to look in
@@ -320,7 +320,9 @@ Apps 191 -> 125 missing functions, 356 -> 209 import sites (-41%).
 - Test: kernel32 apitest `Win8Surface`, 49 checks, Windows 11 49/0 first, guest 39/0 on
   amd64 and i386. Its file block (CreateFile2, SetFileInformationByHandle) SKIPS in the
   guest: the sweep has no writable directory on the live CD (owed: a writable volume
-  for the apitest payload, then grade it there).
+  for the apitest payload, then grade it there). DEFERRED 2026-12-05 by control-plane:
+  the translation push (DirectMusic/d3drm/dplayx) outranks it. Still owed. The starting
+  point is `tools/conformance/mk_writable_livecd.py`, which `conformance` already uses.
 
 **Done 2026-10-14 (third batch): every load-time import of the 20-app corpus resolves.**
 Apps 125 -> 1 missing function (ucrtbase `_except1`, a stub), 209 -> 1 import site.
@@ -493,9 +495,27 @@ runs it.
   justification, combining marks). The font suite now finishes in the guest (1800 s
   per-suite timeout; 2026-10-18: 208099 tests, 533 failures, 522 todo_wine + 8 todo_if): the
   79 at :3932 were `GetUnicodeRanges` not merging adjacent ranges and keeping format 4's
-  closing 0xFFFF segment, which Windows does not (`opentype.c`, `__REACTOS__`). Owed: the 3
-  left, all the system font set (:4452/:4453 `GetFontSet` on a factory 3, :4568 a leaked
-  factory reference).
+  closing 0xFFFF segment, which Windows does not (`opentype.c`, `__REACTOS__`). The 3
+  left (FIXED 2026-12-05: amd64 `20261205-013030-VGhEHp` has 0 beyond todo_wine/todo_if;
+  re-measured 2026-12-04, amd64 `20261204-212026-b7KGWo`: still 533 = 522 todo_wine +
+  8 todo_if + 3) are ONE cause, not the font set. :4452/:4453 select "MS Sans Serif" and
+  expect `CreateFontFaceFromHdc` to refuse it as a bitmap font (DWRITE_E_FILEFORMAT, NULL);
+  :4568 is the factory reference the unexpectedly created face leaks. Our `media/inf/font.inf`
+  substitutes "MS Sans Serif" -> "Microsoft Sans Serif" (TrueType) in every locale section.
+  Windows 11 has no such substitute: the name is `SSERIFE.FON` (winref
+  `20261204-212636-43YkoV`: FontSubstitutes lists `Helv` -> MS Sans Serif and `MS Shell Dlg`
+  -> Microsoft Sans Serif only). Dropping the line would render every legacy dialog that names
+  "MS Sans Serif" in the bitmap font, as Windows does: a visible change, put to control-plane.
+  The user chose to match Windows. `sserife*.fon`/`ssee*.fon` now ship (`media/fonts`), and
+  the substitute is gone from every locale section of `font.inf` and from `livecd.inf`. The
+  CJK section keeps its Droid Sans Fallback mapping, since the .fon has no CJK glyphs. Turning
+  the bitmap faces on exposed a win32k bug: `GetFontPenalty` compared a negative
+  (character-height) lfHeight against a raster strike's CELL height, so every point size
+  above 8 got the next strike down (10/12 pt gave 13/16 px where Windows gives 16/20). Fixed.
+  The `fontsel` payload measures all of it against winref `20261204-223411-Ro6YOE`: the
+  face, the raster bit, no font data, and the heights at 8/10/12 pt, for both a DS_SETFONT
+  dialog and CreateFont. It passes on i386 `20261204-234809-WyqMXz` and arm64
+  `20261205-003124-x0tc6p`; the arm64 shot shows the 1-bit bitmap glyphs.
 - **mf.c:4553, the presentation clock's callback interval,** reads 27-188 ms instead of a
   tick, with or without the condition-variable fix; the 10 ms periodic pool timer alone runs
   at 64 Hz in wakeprobe. Repro (2026-10-17): `gen_suites.py ... --repeat mf:mf=3` then

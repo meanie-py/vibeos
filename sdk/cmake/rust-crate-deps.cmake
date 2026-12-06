@@ -133,3 +133,57 @@ function(rust_staticlib_variant name crate features defaults)
     set(${name}_LIB ${_lib} PARENT_SCOPE)
 endfunction()
 
+# guid_data_library(<name>)
+#
+# A GUID data library (uuid, dxguid, ...) whose code is the generated crate sdk/lib/rust/<name>-rust
+# (`tools/codegen guid-lib`, vibeos_codegen::guidlib::CRATES). The caller declares the C as
+# `<name>_c` EXCLUDE_FROM_ALL: the generator's input only, never linked, so port_audit does not
+# count it as shipped C. `<name>` is an IMPORTED target at the Rust archive, lib<name>.a in the
+# current binary dir (where the C archive used to be), so consumers link and depend on it as
+# before. It depends on `<name>_c` too: any build that links a consumer then has the archive the
+# guid_libs_fresh lint regenerates the crate from.
+#
+# The crate is an rlib (data only: no panic handler, no core), built here and copied to
+# lib<name>.a; an rlib is an ordinary ar archive. Every `<name>_c` is also a dependency of the
+# ALL target guid_c_references: cargo cells link these libraries by engine name rather than
+# through the cmake target, so without it a build need not produce the archives the lint reads.
+function(guid_data_library name)
+    if(ARCH STREQUAL "i386")
+        set(_triple "i686-pc-windows-gnu")
+    elseif(ARCH STREQUAL "amd64")
+        set(_triple "x86_64-pc-windows-gnu")
+    elseif(ARCH STREQUAL "arm64")
+        set(_triple "aarch64-pc-windows-gnullvm")
+    endif()
+    set(_ws "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/rust-${name}-target")
+    set(_lib "${CMAKE_CURRENT_BINARY_DIR}/lib${name}.a")
+    string(REPLACE "-" "_" _artifact "${name}-rust")
+    rust_crate_sources(_srcs "${_ws}" ${name}-rust)
+    add_custom_command(
+        OUTPUT ${_lib}
+        COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${_dir}
+            cargo build --release --target ${_triple} -p ${name}-rust
+                --manifest-path ${_ws}/Cargo.toml
+        COMMAND ${CMAKE_COMMAND} -E copy ${_dir}/${_triple}/release/lib${_artifact}.rlib ${_lib}
+        DEPENDS ${_srcs} ${_ws}/${name}-rust/Cargo.toml
+        WORKING_DIRECTORY ${_ws}
+        COMMENT "Building GUID data ${name}-rust (${_triple})"
+        VERBATIM)
+    add_custom_target(rust_${name} DEPENDS ${_lib})
+    add_library(${name} STATIC IMPORTED GLOBAL)
+    set_target_properties(${name} PROPERTIES IMPORTED_LOCATION ${_lib})
+    add_dependencies(${name} rust_${name} ${name}_c)
+    guid_c_reference(${name}_c)
+endfunction()
+
+# guid_c_reference(<target>): build the EXCLUDE_FROM_ALL C reference <target> in every build
+# (it stays undeclared as shipping C), for the guid_libs_fresh lint. `livecd` depends on
+# guid_c_references (boot/boot_images.cmake): vibeos-cli builds livecd, not ALL.
+function(guid_c_reference target)
+    if(NOT TARGET guid_c_references)
+        add_custom_target(guid_c_references ALL)
+    endif()
+    add_dependencies(guid_c_references ${target})
+endfunction()
+

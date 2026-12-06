@@ -2715,9 +2715,9 @@ pub type LPUNKNOWN = *mut IUnknown;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IUnknownVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IUnknown) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IUnknown) -> ULONG>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IUnknown) -> ULONG>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2728,15 +2728,15 @@ pub type LPMALLOC = *mut IMalloc;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMallocVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IMalloc, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IMalloc) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IMalloc) -> ULONG>,
-    pub Alloc: ::core::option::Option<unsafe extern "C" fn(This: *mut IMalloc, cb: SIZE_T) -> LPVOID>,
-    pub Realloc: ::core::option::Option< unsafe extern "C" fn(This: *mut IMalloc, pv: LPVOID, cb: SIZE_T) -> LPVOID, >,
-    pub Free: ::core::option::Option<unsafe extern "C" fn(This: *mut IMalloc, pv: LPVOID)>,
-    pub GetSize: ::core::option::Option<unsafe extern "C" fn(This: *mut IMalloc, pv: LPVOID) -> SIZE_T>,
-    pub DidAlloc: ::core::option::Option< unsafe extern "C" fn(This: *mut IMalloc, pv: LPVOID) -> ::core::ffi::c_int, >,
-    pub HeapMinimize: ::core::option::Option<unsafe extern "C" fn(This: *mut IMalloc)>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMalloc, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc) -> ULONG>,
+    pub Alloc: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, cb: SIZE_T) -> LPVOID>,
+    pub Realloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID, cb: SIZE_T) -> LPVOID, >,
+    pub Free: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID)>,
+    pub GetSize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> SIZE_T>,
+    pub DidAlloc: ::core::option::Option< unsafe extern "system" fn(This: *mut IMalloc, pv: LPVOID) -> ::core::ffi::c_int, >,
+    pub HeapMinimize: ::core::option::Option<unsafe extern "system" fn(This: *mut IMalloc)>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2746,13 +2746,13 @@ pub struct IMalloc {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumStringVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumString, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumString) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumString) -> ULONG>,
-    pub Next: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumString, celt: ULONG, rgelt: *mut LPOLESTR, pceltFetched: *mut ULONG, ) -> HRESULT, >,
-    pub Skip: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumString, celt: ULONG) -> HRESULT, >,
-    pub Reset: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumString) -> HRESULT>,
-    pub Clone: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumString, ppenum: *mut *mut IEnumString) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumString, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumString) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumString) -> ULONG>,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumString, celt: ULONG, rgelt: *mut LPOLESTR, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumString, celt: ULONG) -> HRESULT, >,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumString) -> HRESULT>,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumString, ppenum: *mut *mut IEnumString) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2774,19 +2774,19 @@ pub type BIND_OPTS = tagBIND_OPTS;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IBindCtxVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IBindCtx, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IBindCtx) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IBindCtx) -> ULONG>,
-    pub RegisterObjectBound: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT, >,
-    pub RevokeObjectBound: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT, >,
-    pub ReleaseBoundObjects: ::core::option::Option<unsafe extern "C" fn(This: *mut IBindCtx) -> HRESULT>,
-    pub SetBindOptions: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT, >,
-    pub GetBindOptions: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT, >,
-    pub GetRunningObjectTable: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, pprot: *mut *mut IRunningObjectTable) -> HRESULT, >,
-    pub RegisterObjectParam: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, pszKey: LPOLESTR, punk: *mut IUnknown) -> HRESULT, >,
-    pub GetObjectParam: ::core::option::Option< unsafe extern "C" fn( This: *mut IBindCtx, pszKey: LPOLESTR, ppunk: *mut *mut IUnknown, ) -> HRESULT, >,
-    pub EnumObjectParam: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, ppenum: *mut *mut IEnumString) -> HRESULT, >,
-    pub RevokeObjectParam: ::core::option::Option< unsafe extern "C" fn(This: *mut IBindCtx, pszKey: LPOLESTR) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IBindCtx, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> ULONG>,
+    pub RegisterObjectBound: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT, >,
+    pub RevokeObjectBound: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, punk: *mut IUnknown) -> HRESULT, >,
+    pub ReleaseBoundObjects: ::core::option::Option<unsafe extern "system" fn(This: *mut IBindCtx) -> HRESULT>,
+    pub SetBindOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT, >,
+    pub GetBindOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pbindopts: *mut BIND_OPTS) -> HRESULT, >,
+    pub GetRunningObjectTable: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pprot: *mut *mut IRunningObjectTable) -> HRESULT, >,
+    pub RegisterObjectParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pszKey: LPOLESTR, punk: *mut IUnknown) -> HRESULT, >,
+    pub GetObjectParam: ::core::option::Option< unsafe extern "system" fn( This: *mut IBindCtx, pszKey: LPOLESTR, ppunk: *mut *mut IUnknown, ) -> HRESULT, >,
+    pub EnumObjectParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, ppenum: *mut *mut IEnumString) -> HRESULT, >,
+    pub RevokeObjectParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IBindCtx, pszKey: LPOLESTR) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2796,13 +2796,13 @@ pub struct IBindCtx {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumMonikerVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumMoniker) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumMoniker) -> ULONG>,
-    pub Next: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumMoniker, celt: ULONG, rgelt: *mut *mut IMoniker, pceltFetched: *mut ULONG, ) -> HRESULT, >,
-    pub Skip: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumMoniker, celt: ULONG) -> HRESULT, >,
-    pub Reset: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumMoniker) -> HRESULT>,
-    pub Clone: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumMoniker, ppenum: *mut *mut IEnumMoniker) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumMoniker) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumMoniker) -> ULONG>,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumMoniker, celt: ULONG, rgelt: *mut *mut IMoniker, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumMoniker, celt: ULONG) -> HRESULT, >,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumMoniker) -> HRESULT>,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumMoniker, ppenum: *mut *mut IEnumMoniker) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2812,16 +2812,16 @@ pub struct IEnumMoniker {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IRunningObjectTableVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IRunningObjectTable) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IRunningObjectTable) -> ULONG>,
-    pub Register: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, grfFlags: DWORD, punkObject: *mut IUnknown, pmkObjectName: *mut IMoniker, pdwRegister: *mut DWORD, ) -> HRESULT, >,
-    pub Revoke: ::core::option::Option< unsafe extern "C" fn(This: *mut IRunningObjectTable, dwRegister: DWORD) -> HRESULT, >,
-    pub IsRunning: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, ) -> HRESULT, >,
-    pub GetObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, ppunkObject: *mut *mut IUnknown, ) -> HRESULT, >,
-    pub NoteChangeTime: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, dwRegister: DWORD, pfiletime: *mut FILETIME, ) -> HRESULT, >,
-    pub GetTimeOfLastChange: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, pfiletime: *mut FILETIME, ) -> HRESULT, >,
-    pub EnumRunning: ::core::option::Option< unsafe extern "C" fn( This: *mut IRunningObjectTable, ppenumMoniker: *mut *mut IEnumMoniker, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRunningObjectTable) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRunningObjectTable) -> ULONG>,
+    pub Register: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, grfFlags: DWORD, punkObject: *mut IUnknown, pmkObjectName: *mut IMoniker, pdwRegister: *mut DWORD, ) -> HRESULT, >,
+    pub Revoke: ::core::option::Option< unsafe extern "system" fn(This: *mut IRunningObjectTable, dwRegister: DWORD) -> HRESULT, >,
+    pub IsRunning: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, ) -> HRESULT, >,
+    pub GetObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, ppunkObject: *mut *mut IUnknown, ) -> HRESULT, >,
+    pub NoteChangeTime: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, dwRegister: DWORD, pfiletime: *mut FILETIME, ) -> HRESULT, >,
+    pub GetTimeOfLastChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, pmkObjectName: *mut IMoniker, pfiletime: *mut FILETIME, ) -> HRESULT, >,
+    pub EnumRunning: ::core::option::Option< unsafe extern "system" fn( This: *mut IRunningObjectTable, ppenumMoniker: *mut *mut IEnumMoniker, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2831,29 +2831,29 @@ pub struct IRunningObjectTable {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IMonikerVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IMoniker) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IMoniker) -> ULONG>,
-    pub GetClassID: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pClassID: *mut CLSID) -> HRESULT, >,
-    pub IsDirty: ::core::option::Option<unsafe extern "C" fn(This: *mut IMoniker) -> HRESULT>,
-    pub Load: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pStm: *mut IStream) -> HRESULT, >,
-    pub Save: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pStm: *mut IStream, fClearDirty: BOOL) -> HRESULT, >,
-    pub GetSizeMax: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pcbSize: *mut ULARGE_INTEGER) -> HRESULT, >,
-    pub BindToObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riidResult: *const IID, ppvResult: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub BindToStorage: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub Reduce: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, dwReduceHowFar: DWORD, ppmkToLeft: *mut *mut IMoniker, ppmkReduced: *mut *mut IMoniker, ) -> HRESULT, >,
-    pub ComposeWith: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pmkRight: *mut IMoniker, fOnlyIfNotGeneric: BOOL, ppmkComposite: *mut *mut IMoniker, ) -> HRESULT, >,
-    pub Enum: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, fForward: BOOL, ppenumMoniker: *mut *mut IEnumMoniker, ) -> HRESULT, >,
-    pub IsEqual: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pmkOtherMoniker: *mut IMoniker) -> HRESULT, >,
-    pub Hash: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pdwHash: *mut DWORD) -> HRESULT, >,
-    pub IsRunning: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pmkNewlyRunning: *mut IMoniker, ) -> HRESULT, >,
-    pub GetTimeOfLastChange: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pFileTime: *mut FILETIME, ) -> HRESULT, >,
-    pub Inverse: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, ppmk: *mut *mut IMoniker) -> HRESULT, >,
-    pub CommonPrefixWith: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pmkOther: *mut IMoniker, ppmkPrefix: *mut *mut IMoniker, ) -> HRESULT, >,
-    pub RelativePathTo: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pmkOther: *mut IMoniker, ppmkRelPath: *mut *mut IMoniker, ) -> HRESULT, >,
-    pub GetDisplayName: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, ppszDisplayName: *mut LPOLESTR, ) -> HRESULT, >,
-    pub ParseDisplayName: ::core::option::Option< unsafe extern "C" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pszDisplayName: LPOLESTR, pchEaten: *mut ULONG, ppmkOut: *mut *mut IMoniker, ) -> HRESULT, >,
-    pub IsSystemMoniker: ::core::option::Option< unsafe extern "C" fn(This: *mut IMoniker, pdwMksys: *mut DWORD) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IMoniker) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IMoniker) -> ULONG>,
+    pub GetClassID: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pClassID: *mut CLSID) -> HRESULT, >,
+    pub IsDirty: ::core::option::Option<unsafe extern "system" fn(This: *mut IMoniker) -> HRESULT>,
+    pub Load: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pStm: *mut IStream) -> HRESULT, >,
+    pub Save: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pStm: *mut IStream, fClearDirty: BOOL) -> HRESULT, >,
+    pub GetSizeMax: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pcbSize: *mut ULARGE_INTEGER) -> HRESULT, >,
+    pub BindToObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riidResult: *const IID, ppvResult: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub BindToStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub Reduce: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, dwReduceHowFar: DWORD, ppmkToLeft: *mut *mut IMoniker, ppmkReduced: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub ComposeWith: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pmkRight: *mut IMoniker, fOnlyIfNotGeneric: BOOL, ppmkComposite: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub Enum: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, fForward: BOOL, ppenumMoniker: *mut *mut IEnumMoniker, ) -> HRESULT, >,
+    pub IsEqual: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pmkOtherMoniker: *mut IMoniker) -> HRESULT, >,
+    pub Hash: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pdwHash: *mut DWORD) -> HRESULT, >,
+    pub IsRunning: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pmkNewlyRunning: *mut IMoniker, ) -> HRESULT, >,
+    pub GetTimeOfLastChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pFileTime: *mut FILETIME, ) -> HRESULT, >,
+    pub Inverse: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, ppmk: *mut *mut IMoniker) -> HRESULT, >,
+    pub CommonPrefixWith: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pmkOther: *mut IMoniker, ppmkPrefix: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub RelativePathTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pmkOther: *mut IMoniker, ppmkRelPath: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub GetDisplayName: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, ppszDisplayName: *mut LPOLESTR, ) -> HRESULT, >,
+    pub ParseDisplayName: ::core::option::Option< unsafe extern "system" fn( This: *mut IMoniker, pbc: *mut IBindCtx, pmkToLeft: *mut IMoniker, pszDisplayName: LPOLESTR, pchEaten: *mut ULONG, ppmkOut: *mut *mut IMoniker, ) -> HRESULT, >,
+    pub IsSystemMoniker: ::core::option::Option< unsafe extern "system" fn(This: *mut IMoniker, pdwMksys: *mut DWORD) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2863,13 +2863,13 @@ pub struct IMoniker {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumSTATSTGVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumSTATSTG, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumSTATSTG) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumSTATSTG) -> ULONG>,
-    pub Next: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumSTATSTG, celt: ULONG, rgelt: *mut STATSTG, pceltFetched: *mut ULONG, ) -> HRESULT, >,
-    pub Skip: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumSTATSTG, celt: ULONG) -> HRESULT, >,
-    pub Reset: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumSTATSTG) -> HRESULT>,
-    pub Clone: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumSTATSTG, ppenum: *mut *mut IEnumSTATSTG) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATSTG, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATSTG) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATSTG) -> ULONG>,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATSTG, celt: ULONG, rgelt: *mut STATSTG, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATSTG, celt: ULONG) -> HRESULT, >,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATSTG) -> HRESULT>,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATSTG, ppenum: *mut *mut IEnumSTATSTG) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2880,24 +2880,24 @@ pub type SNB = *mut *mut OLECHAR;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IStorageVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IStorage) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IStorage) -> ULONG>,
-    pub CreateStream: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsName: LPCOLESTR, grfMode: DWORD, reserved1: DWORD, reserved2: DWORD, ppstm: *mut *mut IStream, ) -> HRESULT, >,
-    pub OpenStream: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsName: LPCOLESTR, reserved1: *mut ::core::ffi::c_void, grfMode: DWORD, reserved2: DWORD, ppstm: *mut *mut IStream, ) -> HRESULT, >,
-    pub CreateStorage: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsName: LPCOLESTR, grfMode: DWORD, dwStgFmt: DWORD, reserved2: DWORD, ppstg: *mut *mut IStorage, ) -> HRESULT, >,
-    pub OpenStorage: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pstgPriority: *mut IStorage, grfMode: DWORD, snbExclude: SNB, reserved: DWORD, ppstg: *mut *mut IStorage, ) -> HRESULT, >,
-    pub CopyTo: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, ciidExclude: DWORD, rgiidExclude: *const IID, snbExclude: SNB, pstgDest: *mut IStorage, ) -> HRESULT, >,
-    pub MoveElementTo: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pstgDest: *mut IStorage, pwcsNewName: LPCOLESTR, grfFlags: DWORD, ) -> HRESULT, >,
-    pub Commit: ::core::option::Option< unsafe extern "C" fn(This: *mut IStorage, grfCommitFlags: DWORD) -> HRESULT, >,
-    pub Revert: ::core::option::Option<unsafe extern "C" fn(This: *mut IStorage) -> HRESULT>,
-    pub EnumElements: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, reserved1: DWORD, reserved2: *mut ::core::ffi::c_void, reserved3: DWORD, ppenum: *mut *mut IEnumSTATSTG, ) -> HRESULT, >,
-    pub DestroyElement: ::core::option::Option< unsafe extern "C" fn(This: *mut IStorage, pwcsName: LPCOLESTR) -> HRESULT, >,
-    pub RenameElement: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsOldName: LPCOLESTR, pwcsNewName: LPCOLESTR, ) -> HRESULT, >,
-    pub SetElementTimes: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pctime: *const FILETIME, patime: *const FILETIME, pmtime: *const FILETIME, ) -> HRESULT, >,
-    pub SetClass: ::core::option::Option< unsafe extern "C" fn(This: *mut IStorage, clsid: *const CLSID) -> HRESULT, >,
-    pub SetStateBits: ::core::option::Option< unsafe extern "C" fn(This: *mut IStorage, grfStateBits: DWORD, grfMask: DWORD) -> HRESULT, >,
-    pub Stat: ::core::option::Option< unsafe extern "C" fn( This: *mut IStorage, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IStorage) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IStorage) -> ULONG>,
+    pub CreateStream: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, grfMode: DWORD, reserved1: DWORD, reserved2: DWORD, ppstm: *mut *mut IStream, ) -> HRESULT, >,
+    pub OpenStream: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, reserved1: *mut ::core::ffi::c_void, grfMode: DWORD, reserved2: DWORD, ppstm: *mut *mut IStream, ) -> HRESULT, >,
+    pub CreateStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, grfMode: DWORD, dwStgFmt: DWORD, reserved2: DWORD, ppstg: *mut *mut IStorage, ) -> HRESULT, >,
+    pub OpenStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pstgPriority: *mut IStorage, grfMode: DWORD, snbExclude: SNB, reserved: DWORD, ppstg: *mut *mut IStorage, ) -> HRESULT, >,
+    pub CopyTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, ciidExclude: DWORD, rgiidExclude: *const IID, snbExclude: SNB, pstgDest: *mut IStorage, ) -> HRESULT, >,
+    pub MoveElementTo: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pstgDest: *mut IStorage, pwcsNewName: LPCOLESTR, grfFlags: DWORD, ) -> HRESULT, >,
+    pub Commit: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, grfCommitFlags: DWORD) -> HRESULT, >,
+    pub Revert: ::core::option::Option<unsafe extern "system" fn(This: *mut IStorage) -> HRESULT>,
+    pub EnumElements: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, reserved1: DWORD, reserved2: *mut ::core::ffi::c_void, reserved3: DWORD, ppenum: *mut *mut IEnumSTATSTG, ) -> HRESULT, >,
+    pub DestroyElement: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, pwcsName: LPCOLESTR) -> HRESULT, >,
+    pub RenameElement: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsOldName: LPCOLESTR, pwcsNewName: LPCOLESTR, ) -> HRESULT, >,
+    pub SetElementTimes: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pwcsName: LPCOLESTR, pctime: *const FILETIME, patime: *const FILETIME, pmtime: *const FILETIME, ) -> HRESULT, >,
+    pub SetClass: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, clsid: *const CLSID) -> HRESULT, >,
+    pub SetStateBits: ::core::option::Option< unsafe extern "system" fn(This: *mut IStorage, grfStateBits: DWORD, grfMask: DWORD) -> HRESULT, >,
+    pub Stat: ::core::option::Option< unsafe extern "system" fn( This: *mut IStorage, pstatstg: *mut STATSTG, grfStatFlag: DWORD, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2928,13 +2928,13 @@ pub type FORMATETC = tagFORMATETC;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumFORMATETCVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumFORMATETC, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumFORMATETC) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumFORMATETC) -> ULONG>,
-    pub Next: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumFORMATETC, celt: ULONG, rgelt: *mut FORMATETC, pceltFetched: *mut ULONG, ) -> HRESULT, >,
-    pub Skip: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumFORMATETC, celt: ULONG) -> HRESULT, >,
-    pub Reset: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumFORMATETC) -> HRESULT>,
-    pub Clone: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumFORMATETC, ppenum: *mut *mut IEnumFORMATETC, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumFORMATETC, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumFORMATETC) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumFORMATETC) -> ULONG>,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumFORMATETC, celt: ULONG, rgelt: *mut FORMATETC, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumFORMATETC, celt: ULONG) -> HRESULT, >,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumFORMATETC) -> HRESULT>,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumFORMATETC, ppenum: *mut *mut IEnumFORMATETC, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2953,13 +2953,13 @@ pub type STATDATA = tagSTATDATA;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumSTATDATAVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumSTATDATA, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumSTATDATA) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumSTATDATA) -> ULONG>,
-    pub Next: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumSTATDATA, celt: ULONG, rgelt: *mut STATDATA, pceltFetched: *mut ULONG, ) -> HRESULT, >,
-    pub Skip: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumSTATDATA, celt: ULONG) -> HRESULT, >,
-    pub Reset: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumSTATDATA) -> HRESULT>,
-    pub Clone: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumSTATDATA, ppenum: *mut *mut IEnumSTATDATA) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATDATA, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATDATA) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATDATA) -> ULONG>,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumSTATDATA, celt: ULONG, rgelt: *mut STATDATA, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATDATA, celt: ULONG) -> HRESULT, >,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumSTATDATA) -> HRESULT>,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumSTATDATA, ppenum: *mut *mut IEnumSTATDATA) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2989,14 +2989,14 @@ pub type STGMEDIUM = uSTGMEDIUM;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IAdviseSinkVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IAdviseSink, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IAdviseSink) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IAdviseSink) -> ULONG>,
-    pub OnDataChange: ::core::option::Option< unsafe extern "C" fn( This: *mut IAdviseSink, pFormatetc: *mut FORMATETC, pStgmed: *mut STGMEDIUM, ), >,
-    pub OnViewChange: ::core::option::Option< unsafe extern "C" fn(This: *mut IAdviseSink, dwAspect: DWORD, lindex: LONG), >,
-    pub OnRename: ::core::option::Option<unsafe extern "C" fn(This: *mut IAdviseSink, pmk: *mut IMoniker)>,
-    pub OnSave: ::core::option::Option<unsafe extern "C" fn(This: *mut IAdviseSink)>,
-    pub OnClose: ::core::option::Option<unsafe extern "C" fn(This: *mut IAdviseSink)>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IAdviseSink, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink) -> ULONG>,
+    pub OnDataChange: ::core::option::Option< unsafe extern "system" fn( This: *mut IAdviseSink, pFormatetc: *mut FORMATETC, pStgmed: *mut STGMEDIUM, ), >,
+    pub OnViewChange: ::core::option::Option< unsafe extern "system" fn(This: *mut IAdviseSink, dwAspect: DWORD, lindex: LONG), >,
+    pub OnRename: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink, pmk: *mut IMoniker)>,
+    pub OnSave: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink)>,
+    pub OnClose: ::core::option::Option<unsafe extern "system" fn(This: *mut IAdviseSink)>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3006,18 +3006,18 @@ pub struct IAdviseSink {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDataObjectVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IDataObject) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IDataObject) -> ULONG>,
-    pub GetData: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, pformatetcIn: *mut FORMATETC, pmedium: *mut STGMEDIUM, ) -> HRESULT, >,
-    pub GetDataHere: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, pmedium: *mut STGMEDIUM, ) -> HRESULT, >,
-    pub QueryGetData: ::core::option::Option< unsafe extern "C" fn(This: *mut IDataObject, pformatetc: *mut FORMATETC) -> HRESULT, >,
-    pub GetCanonicalFormatEtc: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, pformatectIn: *mut FORMATETC, pformatetcOut: *mut FORMATETC, ) -> HRESULT, >,
-    pub SetData: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, pmedium: *mut STGMEDIUM, fRelease: BOOL, ) -> HRESULT, >,
-    pub EnumFormatEtc: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, dwDirection: DWORD, ppenumFormatEtc: *mut *mut IEnumFORMATETC, ) -> HRESULT, >,
-    pub DAdvise: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, advf: DWORD, pAdvSink: *mut IAdviseSink, pdwConnection: *mut DWORD, ) -> HRESULT, >,
-    pub DUnadvise: ::core::option::Option< unsafe extern "C" fn(This: *mut IDataObject, dwConnection: DWORD) -> HRESULT, >,
-    pub EnumDAdvise: ::core::option::Option< unsafe extern "C" fn( This: *mut IDataObject, ppenumAdvise: *mut *mut IEnumSTATDATA, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDataObject) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDataObject) -> ULONG>,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetcIn: *mut FORMATETC, pmedium: *mut STGMEDIUM, ) -> HRESULT, >,
+    pub GetDataHere: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, pmedium: *mut STGMEDIUM, ) -> HRESULT, >,
+    pub QueryGetData: ::core::option::Option< unsafe extern "system" fn(This: *mut IDataObject, pformatetc: *mut FORMATETC) -> HRESULT, >,
+    pub GetCanonicalFormatEtc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatectIn: *mut FORMATETC, pformatetcOut: *mut FORMATETC, ) -> HRESULT, >,
+    pub SetData: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, pmedium: *mut STGMEDIUM, fRelease: BOOL, ) -> HRESULT, >,
+    pub EnumFormatEtc: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, dwDirection: DWORD, ppenumFormatEtc: *mut *mut IEnumFORMATETC, ) -> HRESULT, >,
+    pub DAdvise: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, pformatetc: *mut FORMATETC, advf: DWORD, pAdvSink: *mut IAdviseSink, pdwConnection: *mut DWORD, ) -> HRESULT, >,
+    pub DUnadvise: ::core::option::Option< unsafe extern "system" fn(This: *mut IDataObject, dwConnection: DWORD) -> HRESULT, >,
+    pub EnumDAdvise: ::core::option::Option< unsafe extern "system" fn( This: *mut IDataObject, ppenumAdvise: *mut *mut IEnumSTATDATA, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3035,11 +3035,11 @@ pub type HOLEMENU = HGLOBAL;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDropSourceVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IDropSource, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IDropSource) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IDropSource) -> ULONG>,
-    pub QueryContinueDrag: ::core::option::Option< unsafe extern "C" fn( This: *mut IDropSource, fEscapePressed: BOOL, grfKeyState: DWORD, ) -> HRESULT, >,
-    pub GiveFeedback: ::core::option::Option< unsafe extern "C" fn(This: *mut IDropSource, dwEffect: DWORD) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDropSource, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDropSource) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDropSource) -> ULONG>,
+    pub QueryContinueDrag: ::core::option::Option< unsafe extern "system" fn( This: *mut IDropSource, fEscapePressed: BOOL, grfKeyState: DWORD, ) -> HRESULT, >,
+    pub GiveFeedback: ::core::option::Option< unsafe extern "system" fn(This: *mut IDropSource, dwEffect: DWORD) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3049,13 +3049,13 @@ pub struct IDropSource {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDropTargetVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IDropTarget, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IDropTarget) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IDropTarget) -> ULONG>,
-    pub DragEnter: ::core::option::Option< unsafe extern "C" fn( This: *mut IDropTarget, pDataObj: *mut IDataObject, grfKeyState: DWORD, pt: POINTL, pdwEffect: *mut DWORD, ) -> HRESULT, >,
-    pub DragOver: ::core::option::Option< unsafe extern "C" fn( This: *mut IDropTarget, grfKeyState: DWORD, pt: POINTL, pdwEffect: *mut DWORD, ) -> HRESULT, >,
-    pub DragLeave: ::core::option::Option<unsafe extern "C" fn(This: *mut IDropTarget) -> HRESULT>,
-    pub Drop: ::core::option::Option< unsafe extern "C" fn( This: *mut IDropTarget, pDataObj: *mut IDataObject, grfKeyState: DWORD, pt: POINTL, pdwEffect: *mut DWORD, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDropTarget, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDropTarget) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDropTarget) -> ULONG>,
+    pub DragEnter: ::core::option::Option< unsafe extern "system" fn( This: *mut IDropTarget, pDataObj: *mut IDataObject, grfKeyState: DWORD, pt: POINTL, pdwEffect: *mut DWORD, ) -> HRESULT, >,
+    pub DragOver: ::core::option::Option< unsafe extern "system" fn( This: *mut IDropTarget, grfKeyState: DWORD, pt: POINTL, pdwEffect: *mut DWORD, ) -> HRESULT, >,
+    pub DragLeave: ::core::option::Option<unsafe extern "system" fn(This: *mut IDropTarget) -> HRESULT>,
+    pub Drop: ::core::option::Option< unsafe extern "system" fn( This: *mut IDropTarget, pDataObj: *mut IDataObject, grfKeyState: DWORD, pt: POINTL, pdwEffect: *mut DWORD, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3267,7 +3267,7 @@ pub struct tagEXCEPINFO {
     pub bstrHelpFile: BSTR,
     pub dwHelpContext: DWORD,
     pub pvReserved: PVOID,
-    pub pfnDeferredFillIn: ::core::option::Option<unsafe extern "C" fn(arg1: *mut tagEXCEPINFO) -> HRESULT>,
+    pub pfnDeferredFillIn: ::core::option::Option<unsafe extern "system" fn(arg1: *mut tagEXCEPINFO) -> HRESULT>,
     pub scode: SCODE,
 }
 pub type EXCEPINFO = tagEXCEPINFO;
@@ -3340,13 +3340,13 @@ pub type VARDESC = tagVARDESC;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDispatchVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IDispatch, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IDispatch) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IDispatch) -> ULONG>,
-    pub GetTypeInfoCount: ::core::option::Option< unsafe extern "C" fn(This: *mut IDispatch, pctinfo: *mut UINT) -> HRESULT, >,
-    pub GetTypeInfo: ::core::option::Option< unsafe extern "C" fn( This: *mut IDispatch, iTInfo: UINT, lcid: LCID, ppTInfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
-    pub GetIDsOfNames: ::core::option::Option< unsafe extern "C" fn( This: *mut IDispatch, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID, ) -> HRESULT, >,
-    pub Invoke: ::core::option::Option< unsafe extern "C" fn( This: *mut IDispatch, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDispatch, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDispatch) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDispatch) -> ULONG>,
+    pub GetTypeInfoCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IDispatch, pctinfo: *mut UINT) -> HRESULT, >,
+    pub GetTypeInfo: ::core::option::Option< unsafe extern "system" fn( This: *mut IDispatch, iTInfo: UINT, lcid: LCID, ppTInfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
+    pub GetIDsOfNames: ::core::option::Option< unsafe extern "system" fn( This: *mut IDispatch, riid: *const IID, rgszNames: *mut LPOLESTR, cNames: UINT, lcid: LCID, rgDispId: *mut DISPID, ) -> HRESULT, >,
+    pub Invoke: ::core::option::Option< unsafe extern "system" fn( This: *mut IDispatch, dispIdMember: DISPID, riid: *const IID, lcid: LCID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3372,11 +3372,11 @@ pub type BINDPTR = tagBINDPTR;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ITypeCompVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeComp, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeComp) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeComp) -> ULONG>,
-    pub Bind: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeComp, szName: LPOLESTR, lHashVal: ULONG, wFlags: WORD, ppTInfo: *mut *mut ITypeInfo, pDescKind: *mut DESCKIND, pBindPtr: *mut BINDPTR, ) -> HRESULT, >,
-    pub BindType: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeComp, szName: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, ppTComp: *mut *mut ITypeComp, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeComp, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeComp) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeComp) -> ULONG>,
+    pub Bind: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeComp, szName: LPOLESTR, lHashVal: ULONG, wFlags: WORD, ppTInfo: *mut *mut ITypeInfo, pDescKind: *mut DESCKIND, pBindPtr: *mut BINDPTR, ) -> HRESULT, >,
+    pub BindType: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeComp, szName: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, ppTComp: *mut *mut ITypeComp, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3386,28 +3386,28 @@ pub struct ITypeComp {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ITypeInfoVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeInfo) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeInfo) -> ULONG>,
-    pub GetTypeAttr: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeInfo, ppTypeAttr: *mut *mut TYPEATTR) -> HRESULT, >,
-    pub GetTypeComp: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeInfo, ppTComp: *mut *mut ITypeComp) -> HRESULT, >,
-    pub GetFuncDesc: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, index: UINT, ppFuncDesc: *mut *mut FUNCDESC, ) -> HRESULT, >,
-    pub GetVarDesc: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, index: UINT, ppVarDesc: *mut *mut VARDESC, ) -> HRESULT, >,
-    pub GetNames: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, memid: MEMBERID, rgBstrNames: *mut BSTR, cMaxNames: UINT, pcNames: *mut UINT, ) -> HRESULT, >,
-    pub GetRefTypeOfImplType: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeInfo, index: UINT, pRefType: *mut HREFTYPE) -> HRESULT, >,
-    pub GetImplTypeFlags: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, index: UINT, pImplTypeFlags: *mut INT, ) -> HRESULT, >,
-    pub GetIDsOfNames: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, rgszNames: *mut LPOLESTR, cNames: UINT, pMemId: *mut MEMBERID, ) -> HRESULT, >,
-    pub Invoke: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, pvInstance: PVOID, memid: MEMBERID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT, ) -> HRESULT, >,
-    pub GetDocumentation: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, memid: MEMBERID, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR, ) -> HRESULT, >,
-    pub GetDllEntry: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, memid: MEMBERID, invKind: INVOKEKIND, pBstrDllName: *mut BSTR, pBstrName: *mut BSTR, pwOrdinal: *mut WORD, ) -> HRESULT, >,
-    pub GetRefTypeInfo: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, hRefType: HREFTYPE, ppTInfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
-    pub AddressOfMember: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, memid: MEMBERID, invKind: INVOKEKIND, ppv: *mut PVOID, ) -> HRESULT, >,
-    pub CreateInstance: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, pUnkOuter: *mut IUnknown, riid: *const IID, ppvObj: *mut PVOID, ) -> HRESULT, >,
-    pub GetMops: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, memid: MEMBERID, pBstrMops: *mut BSTR, ) -> HRESULT, >,
-    pub GetContainingTypeLib: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeInfo, ppTLib: *mut *mut ITypeLib, pIndex: *mut UINT, ) -> HRESULT, >,
-    pub ReleaseTypeAttr: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeInfo, pTypeAttr: *mut TYPEATTR), >,
-    pub ReleaseFuncDesc: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeInfo, pFuncDesc: *mut FUNCDESC), >,
-    pub ReleaseVarDesc: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeInfo, pVarDesc: *mut VARDESC)>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeInfo) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeInfo) -> ULONG>,
+    pub GetTypeAttr: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, ppTypeAttr: *mut *mut TYPEATTR) -> HRESULT, >,
+    pub GetTypeComp: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, ppTComp: *mut *mut ITypeComp) -> HRESULT, >,
+    pub GetFuncDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, index: UINT, ppFuncDesc: *mut *mut FUNCDESC, ) -> HRESULT, >,
+    pub GetVarDesc: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, index: UINT, ppVarDesc: *mut *mut VARDESC, ) -> HRESULT, >,
+    pub GetNames: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, memid: MEMBERID, rgBstrNames: *mut BSTR, cMaxNames: UINT, pcNames: *mut UINT, ) -> HRESULT, >,
+    pub GetRefTypeOfImplType: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, index: UINT, pRefType: *mut HREFTYPE) -> HRESULT, >,
+    pub GetImplTypeFlags: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, index: UINT, pImplTypeFlags: *mut INT, ) -> HRESULT, >,
+    pub GetIDsOfNames: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, rgszNames: *mut LPOLESTR, cNames: UINT, pMemId: *mut MEMBERID, ) -> HRESULT, >,
+    pub Invoke: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, pvInstance: PVOID, memid: MEMBERID, wFlags: WORD, pDispParams: *mut DISPPARAMS, pVarResult: *mut VARIANT, pExcepInfo: *mut EXCEPINFO, puArgErr: *mut UINT, ) -> HRESULT, >,
+    pub GetDocumentation: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, memid: MEMBERID, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR, ) -> HRESULT, >,
+    pub GetDllEntry: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, memid: MEMBERID, invKind: INVOKEKIND, pBstrDllName: *mut BSTR, pBstrName: *mut BSTR, pwOrdinal: *mut WORD, ) -> HRESULT, >,
+    pub GetRefTypeInfo: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, hRefType: HREFTYPE, ppTInfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
+    pub AddressOfMember: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, memid: MEMBERID, invKind: INVOKEKIND, ppv: *mut PVOID, ) -> HRESULT, >,
+    pub CreateInstance: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, pUnkOuter: *mut IUnknown, riid: *const IID, ppvObj: *mut PVOID, ) -> HRESULT, >,
+    pub GetMops: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, memid: MEMBERID, pBstrMops: *mut BSTR, ) -> HRESULT, >,
+    pub GetContainingTypeLib: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeInfo, ppTLib: *mut *mut ITypeLib, pIndex: *mut UINT, ) -> HRESULT, >,
+    pub ReleaseTypeAttr: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, pTypeAttr: *mut TYPEATTR), >,
+    pub ReleaseFuncDesc: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeInfo, pFuncDesc: *mut FUNCDESC), >,
+    pub ReleaseVarDesc: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeInfo, pVarDesc: *mut VARDESC)>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3434,19 +3434,19 @@ pub type TLIBATTR = tagTLIBATTR;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct ITypeLibVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeLib, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeLib) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeLib) -> ULONG>,
-    pub GetTypeInfoCount: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeLib) -> UINT>,
-    pub GetTypeInfo: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeLib, index: UINT, ppTInfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
-    pub GetTypeInfoType: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeLib, index: UINT, pTKind: *mut TYPEKIND) -> HRESULT, >,
-    pub GetTypeInfoOfGuid: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeLib, guid: *const GUID, ppTinfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
-    pub GetLibAttr: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeLib, ppTLibAttr: *mut *mut TLIBATTR) -> HRESULT, >,
-    pub GetTypeComp: ::core::option::Option< unsafe extern "C" fn(This: *mut ITypeLib, ppTComp: *mut *mut ITypeComp) -> HRESULT, >,
-    pub GetDocumentation: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeLib, index: INT, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR, ) -> HRESULT, >,
-    pub IsName: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeLib, szNameBuf: LPOLESTR, lHashVal: ULONG, pfName: *mut BOOL, ) -> HRESULT, >,
-    pub FindName: ::core::option::Option< unsafe extern "C" fn( This: *mut ITypeLib, szNameBuf: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, rgMemId: *mut MEMBERID, pcFound: *mut USHORT, ) -> HRESULT, >,
-    pub ReleaseTLibAttr: ::core::option::Option<unsafe extern "C" fn(This: *mut ITypeLib, pTLibAttr: *mut TLIBATTR)>,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeLib, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeLib) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeLib) -> ULONG>,
+    pub GetTypeInfoCount: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeLib) -> UINT>,
+    pub GetTypeInfo: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeLib, index: UINT, ppTInfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
+    pub GetTypeInfoType: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeLib, index: UINT, pTKind: *mut TYPEKIND) -> HRESULT, >,
+    pub GetTypeInfoOfGuid: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeLib, guid: *const GUID, ppTinfo: *mut *mut ITypeInfo, ) -> HRESULT, >,
+    pub GetLibAttr: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeLib, ppTLibAttr: *mut *mut TLIBATTR) -> HRESULT, >,
+    pub GetTypeComp: ::core::option::Option< unsafe extern "system" fn(This: *mut ITypeLib, ppTComp: *mut *mut ITypeComp) -> HRESULT, >,
+    pub GetDocumentation: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeLib, index: INT, pBstrName: *mut BSTR, pBstrDocString: *mut BSTR, pdwHelpContext: *mut DWORD, pBstrHelpFile: *mut BSTR, ) -> HRESULT, >,
+    pub IsName: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeLib, szNameBuf: LPOLESTR, lHashVal: ULONG, pfName: *mut BOOL, ) -> HRESULT, >,
+    pub FindName: ::core::option::Option< unsafe extern "system" fn( This: *mut ITypeLib, szNameBuf: LPOLESTR, lHashVal: ULONG, ppTInfo: *mut *mut ITypeInfo, rgMemId: *mut MEMBERID, pcFound: *mut USHORT, ) -> HRESULT, >,
+    pub ReleaseTLibAttr: ::core::option::Option<unsafe extern "system" fn(This: *mut ITypeLib, pTLibAttr: *mut TLIBATTR)>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3456,25 +3456,25 @@ pub struct ITypeLib {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IRecordInfoVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IRecordInfo) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IRecordInfo) -> ULONG>,
-    pub RecordInit: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pvNew: PVOID) -> HRESULT, >,
-    pub RecordClear: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pvExisting: PVOID) -> HRESULT, >,
-    pub RecordCopy: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pvExisting: PVOID, pvNew: PVOID) -> HRESULT, >,
-    pub GetGuid: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pguid: *mut GUID) -> HRESULT, >,
-    pub GetName: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pbstrName: *mut BSTR) -> HRESULT, >,
-    pub GetSize: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pcbSize: *mut ULONG) -> HRESULT, >,
-    pub GetTypeInfo: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, ppTypeInfo: *mut *mut ITypeInfo) -> HRESULT, >,
-    pub GetField: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ) -> HRESULT, >,
-    pub GetFieldNoCopy: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ppvDataCArray: *mut PVOID, ) -> HRESULT, >,
-    pub PutField: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, wFlags: ULONG, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ) -> HRESULT, >,
-    pub PutFieldNoCopy: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, wFlags: ULONG, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ) -> HRESULT, >,
-    pub GetFieldNames: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, pcNames: *mut ULONG, rgBstrNames: *mut BSTR, ) -> HRESULT, >,
-    pub IsMatchingType: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pRecordInfo: *mut IRecordInfo) -> BOOL, >,
-    pub RecordCreate: ::core::option::Option<unsafe extern "C" fn(This: *mut IRecordInfo) -> PVOID>,
-    pub RecordCreateCopy: ::core::option::Option< unsafe extern "C" fn( This: *mut IRecordInfo, pvSource: PVOID, ppvDest: *mut PVOID, ) -> HRESULT, >,
-    pub RecordDestroy: ::core::option::Option< unsafe extern "C" fn(This: *mut IRecordInfo, pvRecord: PVOID) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IRecordInfo) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IRecordInfo) -> ULONG>,
+    pub RecordInit: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pvNew: PVOID) -> HRESULT, >,
+    pub RecordClear: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pvExisting: PVOID) -> HRESULT, >,
+    pub RecordCopy: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pvExisting: PVOID, pvNew: PVOID) -> HRESULT, >,
+    pub GetGuid: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pguid: *mut GUID) -> HRESULT, >,
+    pub GetName: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pbstrName: *mut BSTR) -> HRESULT, >,
+    pub GetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pcbSize: *mut ULONG) -> HRESULT, >,
+    pub GetTypeInfo: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, ppTypeInfo: *mut *mut ITypeInfo) -> HRESULT, >,
+    pub GetField: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ) -> HRESULT, >,
+    pub GetFieldNoCopy: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ppvDataCArray: *mut PVOID, ) -> HRESULT, >,
+    pub PutField: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, wFlags: ULONG, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ) -> HRESULT, >,
+    pub PutFieldNoCopy: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, wFlags: ULONG, pvData: PVOID, szFieldName: LPCOLESTR, pvarField: *mut VARIANT, ) -> HRESULT, >,
+    pub GetFieldNames: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, pcNames: *mut ULONG, rgBstrNames: *mut BSTR, ) -> HRESULT, >,
+    pub IsMatchingType: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pRecordInfo: *mut IRecordInfo) -> BOOL, >,
+    pub RecordCreate: ::core::option::Option<unsafe extern "system" fn(This: *mut IRecordInfo) -> PVOID>,
+    pub RecordCreateCopy: ::core::option::Option< unsafe extern "system" fn( This: *mut IRecordInfo, pvSource: PVOID, ppvDest: *mut PVOID, ) -> HRESULT, >,
+    pub RecordDestroy: ::core::option::Option< unsafe extern "system" fn(This: *mut IRecordInfo, pvRecord: PVOID) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3488,7 +3488,7 @@ pub struct HPROPSHEETPAGE__ {
 }
 pub type HPROPSHEETPAGE = *mut HPROPSHEETPAGE__;
 pub type LPFNADDPROPSHEETPAGE =
-    ::core::option::Option<unsafe extern "C" fn(arg1: HPROPSHEETPAGE, arg2: LPARAM) -> BOOL>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: HPROPSHEETPAGE, arg2: LPARAM) -> BOOL>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagINITCOMMONCONTROLSEX {
@@ -4340,7 +4340,7 @@ pub struct tagLVCOLUMNW {
 pub type LVCOLUMNW = tagLVCOLUMNW;
 pub type LPLVCOLUMNW = *mut tagLVCOLUMNW;
 pub type PFNLVCOMPARE = ::core::option::Option<
-    unsafe extern "C" fn(arg1: LPARAM, arg2: LPARAM, arg3: LPARAM) -> ::core::ffi::c_int,
+    unsafe extern "system" fn(arg1: LPARAM, arg2: LPARAM, arg3: LPARAM) -> ::core::ffi::c_int,
 >;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -4401,7 +4401,7 @@ pub struct tagLVGROUPMETRICS {
 pub type LVGROUPMETRICS = tagLVGROUPMETRICS;
 pub type PLVGROUPMETRICS = *mut tagLVGROUPMETRICS;
 pub type PFNLVGROUPCOMPARE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: ::core::ffi::c_int,
         arg2: ::core::ffi::c_int,
         arg3: *mut ::core::ffi::c_void,
@@ -4723,7 +4723,7 @@ pub struct tagTVHITTESTINFO {
 pub type TVHITTESTINFO = tagTVHITTESTINFO;
 pub type LPTVHITTESTINFO = *mut tagTVHITTESTINFO;
 pub type PFNTVCOMPARE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         lParam1: LPARAM,
         lParam2: LPARAM,
         lParamSort: LPARAM,
@@ -5207,13 +5207,13 @@ pub struct _DSA {
 }
 pub type HDSA = *mut _DSA;
 pub type PFNDPAENUMCALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         p: *mut ::core::ffi::c_void,
         pData: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int,
 >;
 pub type PFNDSAENUMCALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         p: *mut ::core::ffi::c_void,
         pData: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int,
@@ -5225,7 +5225,7 @@ pub struct _DPA {
 }
 pub type HDPA = *mut _DPA;
 pub type PFNDPACOMPARE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         p1: *mut ::core::ffi::c_void,
         p2: *mut ::core::ffi::c_void,
         lParam: LPARAM,
@@ -5239,14 +5239,14 @@ pub struct _DPASTREAMINFO {
 }
 pub type DPASTREAMINFO = _DPASTREAMINFO;
 pub type PFNDPASTREAM = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: *mut DPASTREAMINFO,
         arg2: *mut IStream,
         arg3: *mut ::core::ffi::c_void,
     ) -> HRESULT,
 >;
 pub type PFNDPAMERGE = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: UINT,
         arg2: *mut ::core::ffi::c_void,
         arg3: *mut ::core::ffi::c_void,
@@ -5254,7 +5254,7 @@ pub type PFNDPAMERGE = ::core::option::Option<
     ) -> *mut ::core::ffi::c_void,
 >;
 pub type PFNDPAMERGECONST = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: UINT,
         arg2: *const ::core::ffi::c_void,
         arg3: *const ::core::ffi::c_void,
@@ -5262,7 +5262,7 @@ pub type PFNDPAMERGECONST = ::core::option::Option<
     ) -> *const ::core::ffi::c_void,
 >;
 pub type SUBCLASSPROC = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         hWnd: HWND,
         uMsg: UINT,
         wParam: WPARAM,
@@ -5347,7 +5347,7 @@ pub struct _TASKDIALOG_BUTTON {
 }
 pub type TASKDIALOG_BUTTON = _TASKDIALOG_BUTTON;
 pub type PFTASKDIALOGCALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: HWND,
         arg2: UINT,
         arg3: WPARAM,
@@ -5465,13 +5465,13 @@ pub use self::tagPERCEIVED as PERCEIVED;
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IEnumIDListVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumIDList, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumIDList) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumIDList) -> ULONG>,
-    pub Next: ::core::option::Option< unsafe extern "C" fn( This: *mut IEnumIDList, celt: ULONG, rgelt: *mut PITEMID_CHILD, pceltFetched: *mut ULONG, ) -> HRESULT, >,
-    pub Skip: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumIDList, celt: ULONG) -> HRESULT, >,
-    pub Reset: ::core::option::Option<unsafe extern "C" fn(This: *mut IEnumIDList) -> HRESULT>,
-    pub Clone: ::core::option::Option< unsafe extern "C" fn(This: *mut IEnumIDList, ppenum: *mut *mut IEnumIDList) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumIDList, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumIDList) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumIDList) -> ULONG>,
+    pub Next: ::core::option::Option< unsafe extern "system" fn( This: *mut IEnumIDList, celt: ULONG, rgelt: *mut PITEMID_CHILD, pceltFetched: *mut ULONG, ) -> HRESULT, >,
+    pub Skip: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumIDList, celt: ULONG) -> HRESULT, >,
+    pub Reset: ::core::option::Option<unsafe extern "system" fn(This: *mut IEnumIDList) -> HRESULT>,
+    pub Clone: ::core::option::Option< unsafe extern "system" fn(This: *mut IEnumIDList, ppenum: *mut *mut IEnumIDList) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5486,19 +5486,19 @@ pub type SFGAOF = ULONG;
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellFolderVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolder) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolder) -> ULONG>,
-    pub ParseDisplayName: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, hwndOwner: HWND, pbcReserved: LPBC, lpszDisplayName: LPOLESTR, pchEaten: *mut ULONG, ppidl: *mut PIDLIST_RELATIVE, pdwAttributes: *mut ULONG, ) -> HRESULT, >,
-    pub EnumObjects: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, hwndOwner: HWND, grfFlags: SHCONTF, ppenumIDList: *mut *mut IEnumIDList, ) -> HRESULT, >,
-    pub BindToObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, pidl: PCUIDLIST_RELATIVE, pbcReserved: LPBC, riid: *const IID, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub BindToStorage: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, pidl: PCUIDLIST_RELATIVE, pbcReserved: LPBC, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub CompareIDs: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, lParam: LPARAM, pidl1: PCUIDLIST_RELATIVE, pidl2: PCUIDLIST_RELATIVE, ) -> HRESULT, >,
-    pub CreateViewObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, hwndOwner: HWND, riid: *const IID, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetAttributesOf: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, cidl: UINT, apidl: PCUITEMID_CHILD_ARRAY, rgfInOut: *mut SFGAOF, ) -> HRESULT, >,
-    pub GetUIObjectOf: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, hwndOwner: HWND, cidl: UINT, apidl: PCUITEMID_CHILD_ARRAY, riid: *const IID, prgfInOut: *mut UINT, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetDisplayNameOf: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, pidl: PCUITEMID_CHILD, uFlags: SHGDNF, lpName: *mut STRRET, ) -> HRESULT, >,
-    pub SetNameOf: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolder, hwnd: HWND, pidl: PCUITEMID_CHILD, lpszName: LPCOLESTR, uFlags: SHGDNF, ppidlOut: *mut PITEMID_CHILD, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolder) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolder) -> ULONG>,
+    pub ParseDisplayName: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, hwndOwner: HWND, pbcReserved: LPBC, lpszDisplayName: LPOLESTR, pchEaten: *mut ULONG, ppidl: *mut PIDLIST_RELATIVE, pdwAttributes: *mut ULONG, ) -> HRESULT, >,
+    pub EnumObjects: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, hwndOwner: HWND, grfFlags: SHCONTF, ppenumIDList: *mut *mut IEnumIDList, ) -> HRESULT, >,
+    pub BindToObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, pidl: PCUIDLIST_RELATIVE, pbcReserved: LPBC, riid: *const IID, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub BindToStorage: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, pidl: PCUIDLIST_RELATIVE, pbcReserved: LPBC, riid: *const IID, ppvObj: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub CompareIDs: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, lParam: LPARAM, pidl1: PCUIDLIST_RELATIVE, pidl2: PCUIDLIST_RELATIVE, ) -> HRESULT, >,
+    pub CreateViewObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, hwndOwner: HWND, riid: *const IID, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetAttributesOf: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, cidl: UINT, apidl: PCUITEMID_CHILD_ARRAY, rgfInOut: *mut SFGAOF, ) -> HRESULT, >,
+    pub GetUIObjectOf: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, hwndOwner: HWND, cidl: UINT, apidl: PCUITEMID_CHILD_ARRAY, riid: *const IID, prgfInOut: *mut UINT, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetDisplayNameOf: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, pidl: PCUITEMID_CHILD, uFlags: SHGDNF, lpName: *mut STRRET, ) -> HRESULT, >,
+    pub SetNameOf: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolder, hwnd: HWND, pidl: PCUITEMID_CHILD, lpszName: LPCOLESTR, uFlags: SHGDNF, ppidlOut: *mut PITEMID_CHILD, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5529,14 +5529,14 @@ pub type SICHINTF = DWORD;
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellItemVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellItem, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellItem) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellItem) -> ULONG>,
-    pub BindToHandler: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellItem, pbc: *mut IBindCtx, rbhid: *const GUID, riid: *const IID, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub GetParent: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellItem, ppsi: *mut *mut IShellItem) -> HRESULT, >,
-    pub GetDisplayName: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellItem, sigdnName: SIGDN, ppszName: *mut LPWSTR, ) -> HRESULT, >,
-    pub GetAttributes: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellItem, sfgaoMask: SFGAOF, psfgaoAttribs: *mut SFGAOF, ) -> HRESULT, >,
-    pub Compare: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellItem, psi: *mut IShellItem, hint: SICHINTF, piOrder: *mut ::core::ffi::c_int, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellItem, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellItem) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellItem) -> ULONG>,
+    pub BindToHandler: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellItem, pbc: *mut IBindCtx, rbhid: *const GUID, riid: *const IID, ppvOut: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub GetParent: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellItem, ppsi: *mut *mut IShellItem) -> HRESULT, >,
+    pub GetDisplayName: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellItem, sigdnName: SIGDN, ppszName: *mut LPWSTR, ) -> HRESULT, >,
+    pub GetAttributes: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellItem, sfgaoMask: SFGAOF, psfgaoAttribs: *mut SFGAOF, ) -> HRESULT, >,
+    pub Compare: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellItem, psi: *mut IShellItem, hint: SICHINTF, piOrder: *mut ::core::ffi::c_int, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5580,22 +5580,22 @@ pub type SVSIF = UINT;
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellViewVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellView, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellView) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellView) -> ULONG>,
-    pub GetWindow: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellView, phwnd: *mut HWND) -> HRESULT, >,
-    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellView, fEnterMode: BOOL) -> HRESULT, >,
-    pub TranslateAcceleratorW: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellView, pmsg: *mut MSG) -> HRESULT, >,
-    pub EnableModeless: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellView, fEnable: BOOL) -> HRESULT, >,
-    pub UIActivate: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellView, uState: UINT) -> HRESULT, >,
-    pub Refresh: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellView) -> HRESULT>,
-    pub CreateViewWindow: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellView, psvPrevious: *mut IShellView, lpfs: LPCFOLDERSETTINGS, psb: *mut IShellBrowser, prcView: *mut RECT, phWnd: *mut HWND, ) -> HRESULT, >,
-    pub DestroyViewWindow: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellView) -> HRESULT>,
-    pub GetCurrentInfo: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellView, lpfs: LPFOLDERSETTINGS) -> HRESULT, >,
-    pub AddPropertySheetPages: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellView, dwReserved: DWORD, pfn: LPFNSVADDPROPSHEETPAGE, lparam: LPARAM, ) -> HRESULT, >,
-    pub SaveViewState: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellView) -> HRESULT>,
-    pub SelectItem: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellView, pidlItem: PCUITEMID_CHILD, uFlags: SVSIF, ) -> HRESULT, >,
-    pub GetItemObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellView, uItem: UINT, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellView, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellView) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellView) -> ULONG>,
+    pub GetWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellView, phwnd: *mut HWND) -> HRESULT, >,
+    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellView, fEnterMode: BOOL) -> HRESULT, >,
+    pub TranslateAcceleratorW: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellView, pmsg: *mut MSG) -> HRESULT, >,
+    pub EnableModeless: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellView, fEnable: BOOL) -> HRESULT, >,
+    pub UIActivate: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellView, uState: UINT) -> HRESULT, >,
+    pub Refresh: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellView) -> HRESULT>,
+    pub CreateViewWindow: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellView, psvPrevious: *mut IShellView, lpfs: LPCFOLDERSETTINGS, psb: *mut IShellBrowser, prcView: *mut RECT, phWnd: *mut HWND, ) -> HRESULT, >,
+    pub DestroyViewWindow: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellView) -> HRESULT>,
+    pub GetCurrentInfo: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellView, lpfs: LPFOLDERSETTINGS) -> HRESULT, >,
+    pub AddPropertySheetPages: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellView, dwReserved: DWORD, pfn: LPFNSVADDPROPSHEETPAGE, lparam: LPARAM, ) -> HRESULT, >,
+    pub SaveViewState: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellView) -> HRESULT>,
+    pub SelectItem: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellView, pidlItem: PCUITEMID_CHILD, uFlags: SVSIF, ) -> HRESULT, >,
+    pub GetItemObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellView, uItem: UINT, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5607,24 +5607,24 @@ pub type LPTBBUTTONSB = LPTBBUTTON;
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellBrowserVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellBrowser) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellBrowser) -> ULONG>,
-    pub GetWindow: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, phwnd: *mut HWND) -> HRESULT, >,
-    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, fEnterMode: BOOL) -> HRESULT, >,
-    pub InsertMenusSB: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, hmenuShared: HMENU, lpMenuWidths: LPOLEMENUGROUPWIDTHS, ) -> HRESULT, >,
-    pub SetMenuSB: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, hmenuShared: HMENU, holemenuReserved: HOLEMENU, hwndActiveObject: HWND, ) -> HRESULT, >,
-    pub RemoveMenusSB: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, hmenuShared: HMENU) -> HRESULT, >,
-    pub SetStatusTextSB: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, pszStatusText: LPCOLESTR) -> HRESULT, >,
-    pub EnableModelessSB: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, fEnable: BOOL) -> HRESULT, >,
-    pub TranslateAcceleratorSB: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, pmsg: *mut MSG, wID: WORD) -> HRESULT, >,
-    pub BrowseObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, pidl: PCUIDLIST_RELATIVE, wFlags: UINT, ) -> HRESULT, >,
-    pub GetViewStateStream: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, grfMode: DWORD, ppStrm: *mut *mut IStream, ) -> HRESULT, >,
-    pub GetControlWindow: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, id: UINT, phwnd: *mut HWND) -> HRESULT, >,
-    pub SendControlMsg: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, id: UINT, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, pret: *mut LRESULT, ) -> HRESULT, >,
-    pub QueryActiveShellView: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, ppshv: *mut *mut IShellView) -> HRESULT, >,
-    pub OnViewWindowActive: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellBrowser, pshv: *mut IShellView) -> HRESULT, >,
-    pub SetToolbarItems: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellBrowser, lpButtons: LPTBBUTTONSB, nButtons: UINT, uFlags: UINT, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellBrowser) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellBrowser) -> ULONG>,
+    pub GetWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, phwnd: *mut HWND) -> HRESULT, >,
+    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, fEnterMode: BOOL) -> HRESULT, >,
+    pub InsertMenusSB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, hmenuShared: HMENU, lpMenuWidths: LPOLEMENUGROUPWIDTHS, ) -> HRESULT, >,
+    pub SetMenuSB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, hmenuShared: HMENU, holemenuReserved: HOLEMENU, hwndActiveObject: HWND, ) -> HRESULT, >,
+    pub RemoveMenusSB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, hmenuShared: HMENU) -> HRESULT, >,
+    pub SetStatusTextSB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, pszStatusText: LPCOLESTR) -> HRESULT, >,
+    pub EnableModelessSB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, fEnable: BOOL) -> HRESULT, >,
+    pub TranslateAcceleratorSB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, pmsg: *mut MSG, wID: WORD) -> HRESULT, >,
+    pub BrowseObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, pidl: PCUIDLIST_RELATIVE, wFlags: UINT, ) -> HRESULT, >,
+    pub GetViewStateStream: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, grfMode: DWORD, ppStrm: *mut *mut IStream, ) -> HRESULT, >,
+    pub GetControlWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, id: UINT, phwnd: *mut HWND) -> HRESULT, >,
+    pub SendControlMsg: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, id: UINT, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, pret: *mut LRESULT, ) -> HRESULT, >,
+    pub QueryActiveShellView: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, ppshv: *mut *mut IShellView) -> HRESULT, >,
+    pub OnViewWindowActive: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellBrowser, pshv: *mut IShellView) -> HRESULT, >,
+    pub SetToolbarItems: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellBrowser, lpButtons: LPTBBUTTONSB, nButtons: UINT, uFlags: UINT, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5648,12 +5648,12 @@ pub type LPCMINVOKECOMMANDINFO = *mut tagCMINVOKECOMMANDINFO;
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IContextMenuVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IContextMenu, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IContextMenu) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IContextMenu) -> ULONG>,
-    pub QueryContextMenu: ::core::option::Option< unsafe extern "C" fn( This: *mut IContextMenu, hmenu: HMENU, indexMenu: UINT, idCmdFirst: UINT, idCmdLast: UINT, uFlags: UINT, ) -> HRESULT, >,
-    pub InvokeCommand: ::core::option::Option< unsafe extern "C" fn(This: *mut IContextMenu, lpici: LPCMINVOKECOMMANDINFO) -> HRESULT, >,
-    pub GetCommandString: ::core::option::Option< unsafe extern "C" fn( This: *mut IContextMenu, idCmd: UINT_PTR, uType: UINT, pwReserved: *mut UINT, pszName: LPSTR, cchMax: UINT, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IContextMenu, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IContextMenu) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IContextMenu) -> ULONG>,
+    pub QueryContextMenu: ::core::option::Option< unsafe extern "system" fn( This: *mut IContextMenu, hmenu: HMENU, indexMenu: UINT, idCmdFirst: UINT, idCmdLast: UINT, uFlags: UINT, ) -> HRESULT, >,
+    pub InvokeCommand: ::core::option::Option< unsafe extern "system" fn(This: *mut IContextMenu, lpici: LPCMINVOKECOMMANDINFO) -> HRESULT, >,
+    pub GetCommandString: ::core::option::Option< unsafe extern "system" fn( This: *mut IContextMenu, idCmd: UINT_PTR, uType: UINT, pwReserved: *mut UINT, pszName: LPSTR, cchMax: UINT, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5663,10 +5663,10 @@ pub struct IContextMenu {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IContextMenuCBVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IContextMenuCB, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IContextMenuCB) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IContextMenuCB) -> ULONG>,
-    pub CallBack: ::core::option::Option< unsafe extern "C" fn( This: *mut IContextMenuCB, psf: *mut IShellFolder, hwndOwner: HWND, pdtobj: *mut IDataObject, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IContextMenuCB, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IContextMenuCB) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IContextMenuCB) -> ULONG>,
+    pub CallBack: ::core::option::Option< unsafe extern "system" fn( This: *mut IContextMenuCB, psf: *mut IShellFolder, hwndOwner: HWND, pdtobj: *mut IDataObject, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5756,11 +5756,11 @@ pub struct IShellDetails {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellDetailsVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellDetails, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellDetails) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellDetails) -> ULONG>,
-    pub GetDetailsOf: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellDetails, pidl: PCUITEMID_CHILD, iColumn: UINT, pDetails: *mut SHELLDETAILS, ) -> HRESULT, >,
-    pub ColumnClick: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellDetails, iColumn: UINT) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellDetails, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellDetails) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellDetails) -> ULONG>,
+    pub GetDetailsOf: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellDetails, pidl: PCUITEMID_CHILD, iColumn: UINT, pDetails: *mut SHELLDETAILS, ) -> HRESULT, >,
+    pub ColumnClick: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellDetails, iColumn: UINT) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5770,11 +5770,11 @@ pub struct IQueryInfo {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IQueryInfoVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IQueryInfo) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IQueryInfo) -> ULONG>,
-    pub GetInfoTip: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryInfo, dwFlags: DWORD, lppTips: *mut *mut WCHAR, ) -> HRESULT, >,
-    pub GetInfoFlags: ::core::option::Option< unsafe extern "C" fn(This: *mut IQueryInfo, lpFlags: *mut DWORD) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryInfo, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IQueryInfo) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IQueryInfo) -> ULONG>,
+    pub GetInfoTip: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryInfo, dwFlags: DWORD, lppTips: *mut *mut WCHAR, ) -> HRESULT, >,
+    pub GetInfoFlags: ::core::option::Option< unsafe extern "system" fn(This: *mut IQueryInfo, lpFlags: *mut DWORD) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5784,12 +5784,12 @@ pub struct IInputObject {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IInputObjectVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IInputObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IInputObject) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IInputObject) -> ULONG>,
-    pub UIActivateIO: ::core::option::Option< unsafe extern "C" fn(This: *mut IInputObject, bActivating: BOOL, lpMsg: LPMSG) -> HRESULT, >,
-    pub HasFocusIO: ::core::option::Option<unsafe extern "C" fn(This: *mut IInputObject) -> HRESULT>,
-    pub TranslateAcceleratorIO: ::core::option::Option< unsafe extern "C" fn(This: *mut IInputObject, lpMsg: LPMSG) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObject, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> ULONG>,
+    pub UIActivateIO: ::core::option::Option< unsafe extern "system" fn(This: *mut IInputObject, bActivating: BOOL, lpMsg: LPMSG) -> HRESULT, >,
+    pub HasFocusIO: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObject) -> HRESULT>,
+    pub TranslateAcceleratorIO: ::core::option::Option< unsafe extern "system" fn(This: *mut IInputObject, lpMsg: LPMSG) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5799,10 +5799,10 @@ pub struct IInputObjectSite {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IInputObjectSiteVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IInputObjectSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IInputObjectSite) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IInputObjectSite) -> ULONG>,
-    pub OnFocusChangeIS: ::core::option::Option< unsafe extern "C" fn( This: *mut IInputObjectSite, lpUnknown: LPUNKNOWN, bFocus: BOOL, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObjectSite, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObjectSite) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IInputObjectSite) -> ULONG>,
+    pub OnFocusChangeIS: ::core::option::Option< unsafe extern "system" fn( This: *mut IInputObjectSite, lpUnknown: LPUNKNOWN, bFocus: BOOL, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5812,11 +5812,11 @@ pub struct IObjMgr {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IObjMgrVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IObjMgr, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IObjMgr) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IObjMgr) -> ULONG>,
-    pub Append: ::core::option::Option< unsafe extern "C" fn(This: *mut IObjMgr, punk: LPUNKNOWN) -> HRESULT, >,
-    pub Remove: ::core::option::Option< unsafe extern "C" fn(This: *mut IObjMgr, punk: LPUNKNOWN) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IObjMgr, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IObjMgr) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IObjMgr) -> ULONG>,
+    pub Append: ::core::option::Option< unsafe extern "system" fn(This: *mut IObjMgr, punk: LPUNKNOWN) -> HRESULT, >,
+    pub Remove: ::core::option::Option< unsafe extern "system" fn(This: *mut IObjMgr, punk: LPUNKNOWN) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5826,11 +5826,11 @@ pub struct ICurrentWorkingDirectory {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct ICurrentWorkingDirectoryVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut ICurrentWorkingDirectory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut ICurrentWorkingDirectory) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut ICurrentWorkingDirectory) -> ULONG>,
-    pub GetDirectory: ::core::option::Option< unsafe extern "C" fn( This: *mut ICurrentWorkingDirectory, pwzPath: PWSTR, cchSize: DWORD, ) -> HRESULT, >,
-    pub SetDirectory: ::core::option::Option< unsafe extern "C" fn(This: *mut ICurrentWorkingDirectory, pwzPath: PCWSTR) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut ICurrentWorkingDirectory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut ICurrentWorkingDirectory) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut ICurrentWorkingDirectory) -> ULONG>,
+    pub GetDirectory: ::core::option::Option< unsafe extern "system" fn( This: *mut ICurrentWorkingDirectory, pwzPath: PWSTR, cchSize: DWORD, ) -> HRESULT, >,
+    pub SetDirectory: ::core::option::Option< unsafe extern "system" fn(This: *mut ICurrentWorkingDirectory, pwzPath: PCWSTR) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5840,10 +5840,10 @@ pub struct IACList {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IACListVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IACList, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IACList) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IACList) -> ULONG>,
-    pub Expand: ::core::option::Option< unsafe extern "C" fn(This: *mut IACList, str_: LPCOLESTR) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IACList, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList) -> ULONG>,
+    pub Expand: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList, str_: LPCOLESTR) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5853,12 +5853,12 @@ pub struct IACList2 {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IACList2Vtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IACList2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IACList2) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IACList2) -> ULONG>,
-    pub Expand: ::core::option::Option< unsafe extern "C" fn(This: *mut IACList2, str_: LPCOLESTR) -> HRESULT, >,
-    pub SetOptions: ::core::option::Option<unsafe extern "C" fn(This: *mut IACList2, dwFlag: DWORD) -> HRESULT>,
-    pub GetOptions: ::core::option::Option< unsafe extern "C" fn(This: *mut IACList2, pdwFlag: *mut DWORD) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IACList2, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList2) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList2) -> ULONG>,
+    pub Expand: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList2, str_: LPCOLESTR) -> HRESULT, >,
+    pub SetOptions: ::core::option::Option<unsafe extern "system" fn(This: *mut IACList2, dwFlag: DWORD) -> HRESULT>,
+    pub GetOptions: ::core::option::Option< unsafe extern "system" fn(This: *mut IACList2, pdwFlag: *mut DWORD) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5868,10 +5868,10 @@ pub struct IShellFolderViewCB {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellFolderViewCBVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderViewCB, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderViewCB) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderViewCB) -> ULONG>,
-    pub MessageSFVCB: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderViewCB, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderViewCB, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderViewCB) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderViewCB) -> ULONG>,
+    pub MessageSFVCB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderViewCB, uMsg: UINT, wParam: WPARAM, lParam: LPARAM, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -5893,37 +5893,37 @@ pub struct IShellFolderView {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellFolderViewVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderView) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderView) -> ULONG>,
-    pub Rearrange: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, lParamSort: LPARAM) -> HRESULT, >,
-    pub GetArrangeParam: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, plParamSort: *mut LPARAM) -> HRESULT, >,
-    pub ArrangeGrid: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderView) -> HRESULT>,
-    pub AutoArrange: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderView) -> HRESULT>,
-    pub GetAutoArrange: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderView) -> HRESULT>,
-    pub AddObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub GetObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, ppidl: *mut PITEMID_CHILD, uItem: UINT, ) -> HRESULT, >,
-    pub RemoveObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub GetObjectCount: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, puCount: *mut UINT) -> HRESULT, >,
-    pub SetObjectCount: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, uCount: UINT, dwFlags: UINT) -> HRESULT, >,
-    pub UpdateObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pidlOld: PITEMID_CHILD, pidlNew: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub RefreshObject: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
-    pub SetRedraw: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, bRedraw: BOOL) -> HRESULT, >,
-    pub GetSelectedCount: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, puSelected: *mut UINT) -> HRESULT, >,
-    pub GetSelectedObjects: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pppidl: *mut *mut PCUITEMID_CHILD, puItems: *mut UINT, ) -> HRESULT, >,
-    pub IsDropOnSource: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pDropTarget: *mut IDropTarget) -> HRESULT, >,
-    pub GetDragPoint: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, ppt: *mut POINT) -> HRESULT, >,
-    pub GetDropPoint: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, ppt: *mut POINT) -> HRESULT, >,
-    pub MoveIcons: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pDataObject: *mut IDataObject) -> HRESULT, >,
-    pub SetItemPos: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pidl: PCUITEMID_CHILD, ppt: *mut POINT, ) -> HRESULT, >,
-    pub IsBkDropTarget: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pDropTarget: *mut IDropTarget) -> HRESULT, >,
-    pub SetClipboard: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, bMove: BOOL) -> HRESULT, >,
-    pub SetPoints: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pDataObject: *mut IDataObject) -> HRESULT, >,
-    pub GetItemSpacing: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pSpacing: *mut ITEMSPACING) -> HRESULT, >,
-    pub SetCallback: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderView, pNewCB: *mut IShellFolderViewCB, ppOldCB: *mut *mut IShellFolderViewCB, ) -> HRESULT, >,
-    pub Select: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, dwFlags: UINT) -> HRESULT, >,
-    pub QuerySupport: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pdwSupport: *mut UINT) -> HRESULT, >,
-    pub SetAutomationObject: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderView, pdisp: *mut IDispatch) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> ULONG>,
+    pub Rearrange: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, lParamSort: LPARAM) -> HRESULT, >,
+    pub GetArrangeParam: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, plParamSort: *mut LPARAM) -> HRESULT, >,
+    pub ArrangeGrid: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> HRESULT>,
+    pub AutoArrange: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> HRESULT>,
+    pub GetAutoArrange: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderView) -> HRESULT>,
+    pub AddObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
+    pub GetObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, ppidl: *mut PITEMID_CHILD, uItem: UINT, ) -> HRESULT, >,
+    pub RemoveObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
+    pub GetObjectCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, puCount: *mut UINT) -> HRESULT, >,
+    pub SetObjectCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, uCount: UINT, dwFlags: UINT) -> HRESULT, >,
+    pub UpdateObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidlOld: PITEMID_CHILD, pidlNew: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
+    pub RefreshObject: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PITEMID_CHILD, puItem: *mut UINT, ) -> HRESULT, >,
+    pub SetRedraw: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, bRedraw: BOOL) -> HRESULT, >,
+    pub GetSelectedCount: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, puSelected: *mut UINT) -> HRESULT, >,
+    pub GetSelectedObjects: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pppidl: *mut *mut PCUITEMID_CHILD, puItems: *mut UINT, ) -> HRESULT, >,
+    pub IsDropOnSource: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pDropTarget: *mut IDropTarget) -> HRESULT, >,
+    pub GetDragPoint: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, ppt: *mut POINT) -> HRESULT, >,
+    pub GetDropPoint: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, ppt: *mut POINT) -> HRESULT, >,
+    pub MoveIcons: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pDataObject: *mut IDataObject) -> HRESULT, >,
+    pub SetItemPos: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pidl: PCUITEMID_CHILD, ppt: *mut POINT, ) -> HRESULT, >,
+    pub IsBkDropTarget: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pDropTarget: *mut IDropTarget) -> HRESULT, >,
+    pub SetClipboard: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, bMove: BOOL) -> HRESULT, >,
+    pub SetPoints: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pDataObject: *mut IDataObject) -> HRESULT, >,
+    pub GetItemSpacing: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pSpacing: *mut ITEMSPACING) -> HRESULT, >,
+    pub SetCallback: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderView, pNewCB: *mut IShellFolderViewCB, ppOldCB: *mut *mut IShellFolderViewCB, ) -> HRESULT, >,
+    pub Select: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, dwFlags: UINT) -> HRESULT, >,
+    pub QuerySupport: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pdwSupport: *mut UINT) -> HRESULT, >,
+    pub SetAutomationObject: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderView, pdisp: *mut IDispatch) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5933,19 +5933,19 @@ pub struct IProgressDialog {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IProgressDialogVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IProgressDialog) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IProgressDialog) -> ULONG>,
-    pub StartProgressDialog: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, hwndParent: HWND, punkEnableModeless: *mut IUnknown, dwFlags: DWORD, reserved: LPCVOID, ) -> HRESULT, >,
-    pub StopProgressDialog: ::core::option::Option<unsafe extern "C" fn(This: *mut IProgressDialog) -> HRESULT>,
-    pub SetTitle: ::core::option::Option< unsafe extern "C" fn(This: *mut IProgressDialog, pwzTitle: LPCWSTR) -> HRESULT, >,
-    pub SetAnimation: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, hInstance: HINSTANCE, uiResourceId: UINT, ) -> HRESULT, >,
-    pub HasUserCancelled: ::core::option::Option<unsafe extern "C" fn(This: *mut IProgressDialog) -> BOOL>,
-    pub SetProgress: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, dwCompleted: DWORD, dwTotal: DWORD, ) -> HRESULT, >,
-    pub SetProgress64: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, ullCompleted: ULONGLONG, ullTotal: ULONGLONG, ) -> HRESULT, >,
-    pub SetLine: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, dwLineNum: DWORD, pwzString: LPCWSTR, bPath: BOOL, reserved: LPCVOID, ) -> HRESULT, >,
-    pub SetCancelMsg: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, pwzCancelMsg: LPCWSTR, reserved: LPCVOID, ) -> HRESULT, >,
-    pub Timer: ::core::option::Option< unsafe extern "C" fn( This: *mut IProgressDialog, dwTimerAction: DWORD, reserved: LPCVOID, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> ULONG>,
+    pub StartProgressDialog: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, hwndParent: HWND, punkEnableModeless: *mut IUnknown, dwFlags: DWORD, reserved: LPCVOID, ) -> HRESULT, >,
+    pub StopProgressDialog: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> HRESULT>,
+    pub SetTitle: ::core::option::Option< unsafe extern "system" fn(This: *mut IProgressDialog, pwzTitle: LPCWSTR) -> HRESULT, >,
+    pub SetAnimation: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, hInstance: HINSTANCE, uiResourceId: UINT, ) -> HRESULT, >,
+    pub HasUserCancelled: ::core::option::Option<unsafe extern "system" fn(This: *mut IProgressDialog) -> BOOL>,
+    pub SetProgress: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, dwCompleted: DWORD, dwTotal: DWORD, ) -> HRESULT, >,
+    pub SetProgress64: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, ullCompleted: ULONGLONG, ullTotal: ULONGLONG, ) -> HRESULT, >,
+    pub SetLine: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, dwLineNum: DWORD, pwzString: LPCWSTR, bPath: BOOL, reserved: LPCVOID, ) -> HRESULT, >,
+    pub SetCancelMsg: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, pwzCancelMsg: LPCWSTR, reserved: LPCVOID, ) -> HRESULT, >,
+    pub Timer: ::core::option::Option< unsafe extern "system" fn( This: *mut IProgressDialog, dwTimerAction: DWORD, reserved: LPCVOID, ) -> HRESULT, >,
 }
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
@@ -5955,18 +5955,18 @@ pub struct IDeskBarClient {
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDeskBarClientVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IDeskBarClient, arg1: *const IID, arg2: *mut PVOID, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IDeskBarClient) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IDeskBarClient) -> ULONG>,
-    pub GetWindow: ::core::option::Option< unsafe extern "C" fn(This: *mut IDeskBarClient, arg1: *mut HWND) -> HRESULT, >,
-    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "C" fn(This: *mut IDeskBarClient, arg1: BOOL) -> HRESULT, >,
-    pub SetDeskBarSite: ::core::option::Option< unsafe extern "C" fn(This: *mut IDeskBarClient, arg1: *mut IUnknown) -> HRESULT, >,
-    pub SetModeDBC: ::core::option::Option< unsafe extern "C" fn(This: *mut IDeskBarClient, arg1: DWORD) -> HRESULT, >,
-    pub UIActivateDBC: ::core::option::Option< unsafe extern "C" fn(This: *mut IDeskBarClient, arg1: DWORD) -> HRESULT, >,
-    pub GetSize: ::core::option::Option< unsafe extern "C" fn(This: *mut IDeskBarClient, arg1: DWORD, arg2: LPRECT) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDeskBarClient, arg1: *const IID, arg2: *mut PVOID, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDeskBarClient) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDeskBarClient) -> ULONG>,
+    pub GetWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: *mut HWND) -> HRESULT, >,
+    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: BOOL) -> HRESULT, >,
+    pub SetDeskBarSite: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: *mut IUnknown) -> HRESULT, >,
+    pub SetModeDBC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: DWORD) -> HRESULT, >,
+    pub UIActivateDBC: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: DWORD) -> HRESULT, >,
+    pub GetSize: ::core::option::Option< unsafe extern "system" fn(This: *mut IDeskBarClient, arg1: DWORD, arg2: LPRECT) -> HRESULT, >,
 }
 pub type BFFCALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(arg1: HWND, arg2: UINT, arg3: LPARAM, arg4: LPARAM) -> INT,
+    unsafe extern "system" fn(arg1: HWND, arg2: UINT, arg3: LPARAM, arg4: LPARAM) -> INT,
 >;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -5999,7 +5999,7 @@ pub type BROWSEINFOW = tagBROWSEINFOW;
 pub type PBROWSEINFOW = *mut tagBROWSEINFOW;
 pub type LPBROWSEINFOW = *mut tagBROWSEINFOW;
 pub type LPFNVIEWCALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         dwUser: *mut IShellView,
         pshf: *mut IShellFolder,
         hWnd: HWND,
@@ -8536,7 +8536,7 @@ pub struct DEFCONTEXTMENU {
     pub aKeys: *const HKEY,
 }
 pub type LPFNDFMCALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         arg1: *mut IShellFolder,
         arg2: HWND,
         arg3: *mut IDataObject,
@@ -8567,12 +8567,12 @@ pub struct IShellIconOverlayIdentifier {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellIconOverlayIdentifierVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellIconOverlayIdentifier, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellIconOverlayIdentifier) -> ULONG, >,
-    pub Release: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellIconOverlayIdentifier) -> ULONG, >,
-    pub IsMemberOf: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellIconOverlayIdentifier, pwszPath: LPCWSTR, dwAttrib: DWORD, ) -> HRESULT, >,
-    pub GetOverlayInfo: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellIconOverlayIdentifier, pwszIconFile: LPWSTR, cchMax: ::core::ffi::c_int, pIndex: *mut ::core::ffi::c_int, pdwFlags: *mut DWORD, ) -> HRESULT, >,
-    pub GetPriority: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellIconOverlayIdentifier, pIPriority: *mut ::core::ffi::c_int, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellIconOverlayIdentifier, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellIconOverlayIdentifier) -> ULONG, >,
+    pub Release: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellIconOverlayIdentifier) -> ULONG, >,
+    pub IsMemberOf: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellIconOverlayIdentifier, pwszPath: LPCWSTR, dwAttrib: DWORD, ) -> HRESULT, >,
+    pub GetOverlayInfo: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellIconOverlayIdentifier, pwszIconFile: LPWSTR, cchMax: ::core::ffi::c_int, pIndex: *mut ::core::ffi::c_int, pdwFlags: *mut DWORD, ) -> HRESULT, >,
+    pub GetPriority: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellIconOverlayIdentifier, pIPriority: *mut ::core::ffi::c_int, ) -> HRESULT, >,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8582,17 +8582,17 @@ pub struct IDockingWindowSite {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IDockingWindowSiteVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IDockingWindowSite, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IDockingWindowSite) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IDockingWindowSite) -> ULONG>,
-    pub GetWindow: ::core::option::Option< unsafe extern "C" fn(This: *mut IDockingWindowSite, lphwnd: *mut HWND) -> HRESULT, >,
-    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "C" fn(This: *mut IDockingWindowSite, fEnterMode: BOOL) -> HRESULT, >,
-    pub GetBorderDW: ::core::option::Option< unsafe extern "C" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, prcBorder: LPRECT, ) -> HRESULT, >,
-    pub RequestBorderSpaceDW: ::core::option::Option< unsafe extern "C" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
-    pub SetBorderSpaceDW: ::core::option::Option< unsafe extern "C" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IDockingWindowSite) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IDockingWindowSite) -> ULONG>,
+    pub GetWindow: ::core::option::Option< unsafe extern "system" fn(This: *mut IDockingWindowSite, lphwnd: *mut HWND) -> HRESULT, >,
+    pub ContextSensitiveHelp: ::core::option::Option< unsafe extern "system" fn(This: *mut IDockingWindowSite, fEnterMode: BOOL) -> HRESULT, >,
+    pub GetBorderDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, prcBorder: LPRECT, ) -> HRESULT, >,
+    pub RequestBorderSpaceDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
+    pub SetBorderSpaceDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
 }
 pub type PFNASYNCICONTASKBALLBACK = ::core::option::Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         pidl: LPCITEMIDLIST,
         pvData: LPVOID,
         pvHint: LPVOID,
@@ -8623,12 +8623,12 @@ pub struct IShellFolderBand {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IShellFolderBandVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderBand, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderBand) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IShellFolderBand) -> ULONG>,
-    pub InitializeSFB: ::core::option::Option< unsafe extern "C" fn( This: *mut IShellFolderBand, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE, ) -> HRESULT, >,
-    pub SetBandInfoSFB: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
-    pub GetBandInfoSFB: ::core::option::Option< unsafe extern "C" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderBand, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
+    pub InitializeSFB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderBand, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE, ) -> HRESULT, >,
+    pub SetBandInfoSFB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
+    pub GetBandInfoSFB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
 }
 unsafe extern "C" {
     pub static mut hInst: HINSTANCE;
@@ -8653,7 +8653,7 @@ pub struct _DllVersionInfo {
 }
 pub type DLLVERSIONINFO = _DllVersionInfo;
 pub type DLLGETVERSIONPROC =
-    ::core::option::Option<unsafe extern "C" fn(arg1: *mut DLLVERSIONINFO) -> HRESULT>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: *mut DLLVERSIONINFO) -> HRESULT>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _DLLVERSIONINFO2 {
@@ -8827,14 +8827,14 @@ pub struct IQueryAssociations {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IQueryAssociationsVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryAssociations, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "C" fn(This: *mut IQueryAssociations) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "C" fn(This: *mut IQueryAssociations) -> ULONG>,
-    pub Init: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryAssociations, flags: ASSOCF, pszAssoc: LPCWSTR, hkProgid: HKEY, hwnd: HWND, ) -> HRESULT, >,
-    pub GetString: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryAssociations, flags: ASSOCF, str_: ASSOCSTR, pszExtra: LPCWSTR, pszOut: LPWSTR, pcchOut: *mut DWORD, ) -> HRESULT, >,
-    pub GetKey: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryAssociations, flags: ASSOCF, key: ASSOCKEY, pszExtra: LPCWSTR, phkeyOut: *mut HKEY, ) -> HRESULT, >,
-    pub GetData: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryAssociations, flags: ASSOCF, data: ASSOCDATA, pszExtra: LPCWSTR, pvOut: LPVOID, pcbOut: *mut DWORD, ) -> HRESULT, >,
-    pub GetEnum: ::core::option::Option< unsafe extern "C" fn( This: *mut IQueryAssociations, flags: ASSOCF, assocenum: ASSOCENUM, pszExtra: LPCWSTR, riid: *const IID, ppvOut: *mut LPVOID, ) -> HRESULT, >,
+    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
+    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IQueryAssociations) -> ULONG>,
+    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IQueryAssociations) -> ULONG>,
+    pub Init: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, pszAssoc: LPCWSTR, hkProgid: HKEY, hwnd: HWND, ) -> HRESULT, >,
+    pub GetString: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, str_: ASSOCSTR, pszExtra: LPCWSTR, pszOut: LPWSTR, pcchOut: *mut DWORD, ) -> HRESULT, >,
+    pub GetKey: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, key: ASSOCKEY, pszExtra: LPCWSTR, phkeyOut: *mut HKEY, ) -> HRESULT, >,
+    pub GetData: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, data: ASSOCDATA, pszExtra: LPCWSTR, pvOut: LPVOID, pcbOut: *mut DWORD, ) -> HRESULT, >,
+    pub GetEnum: ::core::option::Option< unsafe extern "system" fn( This: *mut IQueryAssociations, flags: ASSOCF, assocenum: ASSOCENUM, pszExtra: LPCWSTR, riid: *const IID, ppvOut: *mut LPVOID, ) -> HRESULT, >,
 }
 pub type LPQUERYASSOCIATIONS = *mut IQueryAssociations;
 pub type PERCEIVEDFLAG = INT;
@@ -8964,9 +8964,9 @@ pub struct _QUERY_SERVICE_LOCK_STATUSW {
 pub type QUERY_SERVICE_LOCK_STATUSW = _QUERY_SERVICE_LOCK_STATUSW;
 pub type LPQUERY_SERVICE_LOCK_STATUSW = *mut _QUERY_SERVICE_LOCK_STATUSW;
 pub type LPSERVICE_MAIN_FUNCTIONA =
-    ::core::option::Option<unsafe extern "C" fn(arg1: DWORD, arg2: *mut LPSTR)>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: DWORD, arg2: *mut LPSTR)>;
 pub type LPSERVICE_MAIN_FUNCTIONW =
-    ::core::option::Option<unsafe extern "C" fn(arg1: DWORD, arg2: *mut LPWSTR)>;
+    ::core::option::Option<unsafe extern "system" fn(arg1: DWORD, arg2: *mut LPWSTR)>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _SERVICE_TABLE_ENTRYA {
@@ -8997,9 +8997,9 @@ pub struct SERVICE_STATUS_HANDLE__ {
     pub unused: ::core::ffi::c_int,
 }
 pub type SERVICE_STATUS_HANDLE = *mut SERVICE_STATUS_HANDLE__;
-pub type LPHANDLER_FUNCTION = ::core::option::Option<unsafe extern "C" fn(arg1: DWORD)>;
+pub type LPHANDLER_FUNCTION = ::core::option::Option<unsafe extern "system" fn(arg1: DWORD)>;
 pub type LPHANDLER_FUNCTION_EX = ::core::option::Option<
-    unsafe extern "C" fn(arg1: DWORD, arg2: DWORD, arg3: LPVOID, arg4: LPVOID) -> DWORD,
+    unsafe extern "system" fn(arg1: DWORD, arg2: DWORD, arg3: LPVOID, arg4: LPVOID) -> DWORD,
 >;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -9065,7 +9065,7 @@ pub struct _SERVICE_REQUIRED_PRIVILEGES_INFOW {
 }
 pub type SERVICE_REQUIRED_PRIVILEGES_INFOW = _SERVICE_REQUIRED_PRIVILEGES_INFOW;
 pub type LPSERVICE_REQUIRED_PRIVILEGES_INFOW = *mut _SERVICE_REQUIRED_PRIVILEGES_INFOW;
-pub type PFN_SC_NOTIFY_CALLBACK = ::core::option::Option<unsafe extern "C" fn(arg1: PVOID)>;
+pub type PFN_SC_NOTIFY_CALLBACK = ::core::option::Option<unsafe extern "system" fn(arg1: PVOID)>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _SERVICE_NOTIFY_1 {

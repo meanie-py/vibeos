@@ -12,9 +12,7 @@ This is a unified pipeline that handles:
 - EXCEPT cleanup (ExFreePool, ObDereference) → RAII guards
 - goto Cleanup pattern → ? operator with Drop guards
 
-Usage:
-    python -m rustconv probe-migrate src/se/ -m haiku
-    python -m rustconv probe-migrate src/se/sqos.rs -m sonnet --dry-run
+Library only: the `probe-migrate` CLI entry was removed 2026-12-05 (never run).
 """
 
 from __future__ import annotations

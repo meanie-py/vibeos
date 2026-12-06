@@ -19,6 +19,7 @@ extern "system" {
     fn NtUserDrawCaptionTemp( _: PVOID, _: PVOID, _: PVOID, _: PVOID, _: PVOID, _: PVOID, _: ULONG, ) -> LONG;
     fn NtUserSetCursorIconData(_: HANDLE, _: PVOID, _: PVOID, _: PVOID) -> LONG;
     fn NtQueryObject(_: HANDLE, _: ULONG, _: PVOID, _: ULONG, _: PULONG) -> NTSTATUS;
+    fn NtUserGetKeyboardLayoutList(nBuff: ULONG, pHklBuff: *mut c_void) -> UINT;
 }
 
 // ---- file-scope preamble (translated) ----
@@ -4533,6 +4534,32 @@ unsafe extern "C" fn Wow64Manual_NtUserGetKeyboardLayoutName(a: *mut ULONG) -> N
     return Ret as NTSTATUS;
 }
 
+/// NtUserGetKeyboardLayoutList(nBuff, pHklBuff): win32k fills HKLs at host width, so it
+/// writes a native buffer here and each HKL is narrowed into the guest's 32-bit array (an
+/// HKL's value fits in 32 bits; WOW64 hands HKLs to guests truncated everywhere else too).
+/// nBuff == 0 or a NULL buffer only asks for the count, which needs no marshalling.
+unsafe extern "C" fn Wow64Manual_NtUserGetKeyboardLayoutList(a: *mut ULONG) -> NTSTATUS {
+    let nBuff: ULONG = *a.offset(0 as isize);
+    let List32: *mut ULONG = *a.offset(1 as isize) as ULONG_PTR as *mut ULONG;
+    if nBuff == 0 || List32.is_null() {
+        return NtUserGetKeyboardLayoutList(nBuff, core::ptr::null_mut()) as NTSTATUS;
+    }
+    // A session holds a handful of layouts; the cap only bounds the native allocation.
+    let n: ULONG = if nBuff > 4096 { 4096 } else { nBuff };
+    let List64 = Wow64pIoctlAlloc((n as usize * core::mem::size_of::<ULONGLONG>()) as SIZE_T) as *mut ULONGLONG;
+    if List64.is_null() {
+        return 0 as NTSTATUS;
+    }
+    let Ret: ULONG = NtUserGetKeyboardLayoutList(n, List64 as *mut _) as ULONG;
+    let mut i: ULONG = 0;
+    while i < Ret && i < n {
+        *List32.add(i as usize) = *List64.add(i as usize) as ULONG;
+        i += 1;
+    }
+    Wow64pIoctlFree(List64 as PVOID);
+    return Ret as NTSTATUS;
+}
+
 unsafe extern "C" fn Wow64Manual_NtUserBuildHwndList(a: *mut ULONG) -> NTSTATUS {
     let hDesktop: HANDLE = *a.offset(0 as isize) as ULONG_PTR as HANDLE;
     let hParent: HANDLE = *a.offset(1 as isize) as ULONG_PTR as HANDLE;
@@ -5131,26 +5158,167 @@ const _: () = assert!(core::mem::size_of::<KBDTABLE_MULTI_EX32_M>() == 644 + 8 *
 const _: () = assert!(core::mem::offset_of!(KBDTABLE_MULTI_EX64_M, AuxEntries) == 648);
 const _: () = assert!(core::mem::size_of::<KBDTABLE_MULTI_EX64_M>() == 648 + 8 * 16);
 
+/// A 32-bit guest's LoadKeyboardLayout opens the layout in SysWOW64: an i386 image whose
+/// `offTable` is an i386 address. win32k reads the file as data and accepts only system32
+/// (IntVerifyKeyboardFileHandle) and only native images (KbdBuildImage), so it refused every
+/// layout a WOW64 process asked for. Before upstream 3d4a8069433 the kernel loaded the
+/// native file itself and the guest's choice never mattered.
+///
+/// This layer is native code, so it does what that kernel loader did: it takes the guest
+/// file's NAME, loads `system32\<name>`, asks that native DLL for its tables
+/// (KbdLayerDescriptor, ordinal 1) and hands win32k the native file and offset. The name
+/// is enough because the guest's user32 has already followed kbdjpn/kbdkor's
+/// KbdLayerRealDllFile redirect, so it names the real table. A handle that is not in
+/// SysWOW64 passes through untouched, and so does anything this cannot resolve: win32k
+/// then refuses it with its own message, which is the honest failure.
+struct KbdNativeFile {
+    hFile: HANDLE,
+    offTable: ULONG,
+}
+
+unsafe fn Wow64pKbdNativeFile(hGuest: HANDLE) -> Option<KbdNativeFile> {
+    use crate::wow64::wow64::{WOW64_IO_STATUS_BLOCK, WOW64_OBJECT_ATTRIBUTES, WOW64_UNICODE_STRING};
+    if hGuest.is_null() {
+        return None;
+    }
+    // OBJECT_NAME_INFORMATION: a native UNICODE_STRING followed by its characters.
+    let mut info = [0u64; 160];
+    let mut ret: ULONG = 0;
+    if NtQueryObject(hGuest, 1, info.as_mut_ptr() as PVOID, core::mem::size_of_val(&info) as ULONG, &mut ret) < 0 {
+        return None;
+    }
+    let us = &*(info.as_ptr() as *const WOW64_UNICODE_STRING);
+    if us.Buffer.is_null() {
+        return None;
+    }
+    let full = core::slice::from_raw_parts(us.Buffer as *const u16, us.Length as usize / 2);
+    let lower = |c: u16| if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c };
+    let mut parts = full.rsplit(|&c| c == b'\\' as u16);
+    let name = parts.next()?;
+    let dir = parts.next()?;
+    let wow: &[u8] = b"syswow64";
+    if name.is_empty() || name.len() > 64 || dir.len() != wow.len()
+        || !dir.iter().zip(wow).all(|(&c, &w)| lower(c) == w as u16)
+    {
+        return None;
+    }
+
+    // "<SystemRoot>\system32\<name>" for the loader, "\SystemRoot\system32\<name>" to open.
+    fn push(buf: &mut [u16; 320], n: &mut usize, src: &[u16]) -> bool {
+        match buf.get_mut(*n..*n + src.len()) {
+            Some(dst) => { dst.copy_from_slice(src); *n += src.len(); true }
+            None => false,
+        }
+    }
+    fn ascii(s: &[u8], out: &mut [u16; 16]) -> usize {
+        for (o, &b) in out.iter_mut().zip(s) { *o = b as u16; }
+        s.len()
+    }
+    let mut tmp = [0u16; 16];
+    let mut dos = [0u16; 320];
+    let mut nd = 0usize;
+    let sysroot = (0x7FFE0000usize + 0x30) as *const u16; // KUSER_SHARED_DATA.NtSystemRoot
+    let mut rl = 0usize;
+    while rl < 260 && *sysroot.add(rl) != 0 { rl += 1; }
+    let k = ascii(b"\\system32\\", &mut tmp);
+    if !(push(&mut dos, &mut nd, core::slice::from_raw_parts(sysroot, rl))
+        && push(&mut dos, &mut nd, &tmp[..k]) && push(&mut dos, &mut nd, name) && nd < dos.len())
+    {
+        return None;
+    }
+    let mut nt = [0u16; 320];
+    let mut nn = 0usize;
+    let k = ascii(b"\\SystemRoot", &mut tmp);
+    let _ = push(&mut nt, &mut nn, &tmp[..k]);
+    let k = ascii(b"\\system32\\", &mut tmp);
+    if !(push(&mut nt, &mut nn, &tmp[..k]) && push(&mut nt, &mut nn, name) && nn < nt.len()) {
+        return None;
+    }
+
+    // The native tables' offset: what KbdLayerDescriptor returns, relative to its image.
+    let mut path: WOW64_UNICODE_STRING = core::mem::zeroed();
+    RtlInitUnicodeString(core::ptr::addr_of_mut!(path) as *mut _UNICODE_STRING, dos.as_ptr());
+    let mut base: PVOID = core::ptr::null_mut();
+    if LdrLoadDll(core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::addr_of_mut!(path) as *mut _UNICODE_STRING, &mut base) < 0
+        || base.is_null()
+    {
+        return None;
+    }
+    let mut pfn: PVOID = core::ptr::null_mut();
+    let mut off: Option<ULONG> = None;
+    if LdrGetProcedureAddress(base, core::ptr::null_mut(), 1, &mut pfn) >= 0 && !pfn.is_null() {
+        let f: unsafe extern "system" fn() -> PVOID = core::mem::transmute(pfn);
+        let tables = f() as usize;
+        off = tables.checked_sub(base as usize).and_then(|d| ULONG::try_from(d).ok());
+    }
+    DbgPrint(
+        b"[WOW64]   kbd layout %.*S -> native %p offTable=%lx\n\0".as_ptr() as PCSTR,
+        name.len() as i32,
+        name.as_ptr(),
+        base,
+        off.unwrap_or(0xFFFF_FFFF),
+    );
+    LdrUnloadDll(base);
+    let offTable = off?;
+
+    let mut uname: WOW64_UNICODE_STRING = core::mem::zeroed();
+    RtlInitUnicodeString(core::ptr::addr_of_mut!(uname) as *mut _UNICODE_STRING, nt.as_ptr());
+    let mut oa: WOW64_OBJECT_ATTRIBUTES = core::mem::zeroed();
+    oa.Length = core::mem::size_of::<WOW64_OBJECT_ATTRIBUTES>() as ULONG;
+    oa.ObjectName = core::ptr::addr_of_mut!(uname);
+    oa.Attributes = 0x40; /* OBJ_CASE_INSENSITIVE */
+    let mut iosb: WOW64_IO_STATUS_BLOCK = core::mem::zeroed();
+    let mut hFile: HANDLE = core::ptr::null_mut();
+    // What user32's CreateFileW(GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING) asks for.
+    if NtOpenFile(
+        &mut hFile,
+        GENERIC_READ as ACCESS_MASK | SYNCHRONIZE as ACCESS_MASK,
+        core::ptr::addr_of_mut!(oa) as *mut _OBJECT_ATTRIBUTES,
+        core::ptr::addr_of_mut!(iosb) as *mut _IO_STATUS_BLOCK,
+        FILE_SHARE_READ as ULONG,
+        0x60, /* FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT */
+    ) < 0
+    {
+        return None;
+    }
+    Some(KbdNativeFile { hFile, offTable })
+}
+
 /// Upstream 3d4a8069433 made argument 2 a `PKBDTABLE_MULTI_EX` that win32k reads (the aux file
 /// HANDLEs). Passed flat, the guest's 8-byte entries would be read as 16-byte ones, and every aux
 /// handle would be misread. The handle is sign-extended, as a 32-bit HANDLE is.
 unsafe extern "C" fn Wow64Manual_NtUserLoadKeyboardLayoutEx(a: *mut ULONG) -> NTSTATUS {
     let mut K64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut M64: KBDTABLE_MULTI_EX64_M = core::mem::zeroed();
+    // Native files opened in place of the guest's SysWOW64 ones; closed after the call.
+    let mut Opened: [HANDLE; 1 + KBDTABLE_MULTI_MAX_M] = [core::ptr::null_mut(); 1 + KBDTABLE_MULTI_MAX_M];
+    let mut hFile: HANDLE = *a.offset(0 as isize) as i32 as isize as HANDLE;
+    let mut offTable: ULONG = *a.offset(1 as isize);
+    if let Some(n) = Wow64pKbdNativeFile(hFile) {
+        hFile = n.hFile;
+        offTable = n.offTable;
+        Opened[0] = n.hFile;
+    }
     let M32 = *a.offset(2 as isize) as ULONG_PTR as *const KBDTABLE_MULTI_EX32_M;
     let pM64: PVOID = if M32.is_null() {
         core::ptr::null_mut()
     } else {
         M64.Head = (*M32).Head;
         for i in 0..KBDTABLE_MULTI_MAX_M {
-            M64.AuxEntries[i].hFile = (*M32).AuxEntries[i].hFile as i32 as i64 as ULONGLONG;
+            let hAux = (*M32).AuxEntries[i].hFile as i32 as isize as HANDLE;
+            M64.AuxEntries[i].hFile = hAux as usize as ULONGLONG;
             M64.AuxEntries[i].offTable = (*M32).AuxEntries[i].offTable;
+            if let Some(n) = Wow64pKbdNativeFile(hAux) {
+                M64.AuxEntries[i].hFile = n.hFile as usize as ULONGLONG;
+                M64.AuxEntries[i].offTable = n.offTable;
+                Opened[1 + i] = n.hFile;
+            }
         }
         core::ptr::addr_of_mut!(M64) as PVOID
     };
     let Ret: PVOID = (NtUserLoadKeyboardLayoutEx(
-        *a.offset(0 as isize) as ULONG_PTR as PVOID,
-        *a.offset(1 as isize),
+        hFile,
+        offTable,
         pM64,
         (*a.offset(3 as isize) as ULONG_PTR as PVOID).cast(),
         (Wow64pUS32to64(
@@ -5160,6 +5328,12 @@ unsafe extern "C" fn Wow64Manual_NtUserLoadKeyboardLayoutEx(a: *mut ULONG) -> NT
         *a.offset(5 as isize),
         *a.offset(6 as isize),
     )).cast();
+    // win32k reads every file during the call and keeps none of the handles.
+    for h in Opened {
+        if !h.is_null() {
+            NtClose(h);
+        }
+    }
     return Ret as ULONG_PTR as ULONG as NTSTATUS;
 }
 
@@ -9545,6 +9719,9 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtUserGetKeyboardLayoutName\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserGetKeyboardLayoutName(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtUserGetKeyboardLayoutList\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtUserGetKeyboardLayoutList(Arguments);
     }
     if Wow64pStrEq(Name, b"NtUserUnregisterClass\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserUnregisterClass(Arguments);

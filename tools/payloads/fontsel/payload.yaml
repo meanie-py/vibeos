@@ -1,0 +1,21 @@
+# fontsel — does "MS Sans Serif" select the bitmap face (SSERIFE.FON), as on Windows 11?
+#   tools/payloads/fontsel/build.sh <arch>
+#   VIBEOS_PAYLOAD=fontsel ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload fontsel
+# Shows a legacy DS_SETFONT "MS Sans Serif" 8 dialog (shot-NN-legacy-dialog.png in the run's
+# artifact dir) and checks the face and kind GDI really selected for it and for CreateFont.
+name: fontsel
+description: legacy "MS Sans Serif" dialogs and CreateFont select the raster face, not a TrueType substitute
+
+build_hint: "tools/payloads/fontsel/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/fontsel/fontsel-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/fontsel.exe
+
+test:
+  launch_marker: "[FONTSEL] done"
+  shot_prefix: "[FONTSEL] shot "
+  pass_marker: "[FONTSEL] done VERDICT=PASS"
+  launch_drain_secs: 300

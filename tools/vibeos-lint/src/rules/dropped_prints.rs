@@ -330,7 +330,11 @@ fn live_prints(s: &str, noop: &[String]) -> usize {
             continue;
         }
         let name = m[1].to_ascii_lowercase();
-        if LIVE_NAMES.contains(&name.as_str())
+        // wine's debug.h spells them WINE_TRACE/WINE_FIXME/WINE_ERR/WINE_WARN too, and a
+        // translated prelude often exports both names: winhttp's 17 `WINE_FIXME!` calls
+        // were reported dropped while present.
+        let bare = name.strip_prefix("wine_").unwrap_or(&name);
+        if LIVE_NAMES.contains(&bare)
             || name.contains("print") && !NOT_PRINT.iter().any(|x| name.contains(x))
         {
             n += 1
@@ -496,6 +500,19 @@ mod tests {
         let x = c("pub unsafe extern \"system\" fn Bar() {\n    // C: __try { write the caller's out-params } __except (H)\n    // { SetLastError(E); }\n}\npub unsafe extern \"system\" fn Foo() { return; }\n// VOID Foo()\n// {\n//  DbgPrint(\"x\");\n// }");
         assert!(DroppedPrints
             .run(&x)
+            .unwrap()
+            .iter()
+            .any(|x| x == "sdk/lib/rust/t.rs: Foo [ALL]"));
+    }
+    #[test]
+    fn a_wine_prefixed_print_macro_is_a_print() {
+        // winhttp's prelude exports WINE_FIXME! beside FIXME!; 17 present prints were
+        // reported dropped because only the bare names counted.
+        let kept = c("pub unsafe extern \"system\" fn Foo() { WINE_FIXME!(b\"stub\\n\\0\"); return; }\n// VOID Foo()\n// {\n//  FIXME(\"stub\\n\");\n// }");
+        assert!(DroppedPrints.run(&kept).unwrap().is_empty());
+        let dropped = c("pub unsafe extern \"system\" fn Foo() { return; }\n// VOID Foo()\n// {\n//  FIXME(\"stub\\n\");\n// }");
+        assert!(DroppedPrints
+            .run(&dropped)
             .unwrap()
             .iter()
             .any(|x| x == "sdk/lib/rust/t.rs: Foo [ALL]"));

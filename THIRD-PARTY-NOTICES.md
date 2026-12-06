@@ -14,7 +14,7 @@ This product includes third-party software. **This file is GENERATED** from `ven
 - [dxtn (S3TC)](#dxtn-s3tc) — unknown — MIT
 - [EDK2 / TianoCore headers](#edk2--tianocore-headers) — unknown — BSD-2-Clause
 - [FEX-Emu](#fex-emu) — FEX-2607 (1cc4b93e7a71c883ec021b71359f136394dc1f3c, snapshot 2026-07-08) — MIT
-- [FreeType](#freetype) — 2.10.4 — GPL-2.0-only
+- [FreeType](#freetype) — 2.14.3 — GPL-2.0-only
 - [libdxg D3DKMT thunk header](#libdxg-d3dkmt-thunk-header) — git commit 045831e — MIT
 - [libjpeg](#libjpeg) — 9f — IJG
 - [libmpg123](#libmpg123) — 1.33.7 — LGPL-2.1
@@ -1388,9 +1388,10 @@ SOFTWARE.
 ## FreeType
 
 - Upstream: https://freetype.org/
-- Version: 2.10.4
+- Version: 2.14.3
 - In this tree: `vendor/freetype`
 - Licence: GPL-2.0-only
+- Also contains: BSL-1.0 — include/dlg/{dlg,output}.h and src/dlg/dlg.c (three files, new in the 2.14.3 drop) are nyorain's dlg logging library under the Boost Software License 1.0, which FreeType vendors for FT_DEBUG_LOGGING. 0% ours. No BSL code is in any binary we ship: CMakeLists.txt does not compile src/dlg/dlgwrap.c (the only file that includes dlg.c, and only under FT_DEBUG_LOGGING), and ftdebug.h includes dlg.h only under that same option, which stays off. The files are in the tree, though, and their grant is theirs, not FreeType's.
 - Modified by us: yes, see `vendor-patches/freetype.patch`
 - Grant reproduced from: `COPYING`
 

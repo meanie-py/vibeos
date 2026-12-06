@@ -1278,12 +1278,15 @@ unsafe fn FontLookUp_Cleanup(bDoLock: BOOL, SharedFace: PSHARED_FACE) {
             pCache = (pEntry as *mut u8)
                 .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry))
                 as PFONT_LOOKUP_CACHE;
+            // Step BEFORE destroying: the C reads `pEntry->Flink` after FontLookUp_Destroy has
+            // freed the entry that holds it. Unreachable while font removal never matched.
+            let pNext: PLIST_ENTRY = (*pEntry).Flink;
             if (*pCache).SharedFace == SharedFace {
                 RemoveEntryList(core::ptr::addr_of_mut!((*pCache).ListEntry));
                 FontLookUp_Destroy(pCache);
                 s_FontLookupCacheCount -= 1;
             }
-            pEntry = (*pEntry).Flink;
+            pEntry = pNext;
         }
     } else {
         while IsListEmpty(pHead) == 0 {
@@ -2819,29 +2822,81 @@ unsafe fn IntGdiRemoveFontResourceSingle_impl(
         return 0;
     }
 
+    // DIVERGES FROM THE C, which walks only g_FontListHead. The add path puts an FR_PRIVATE
+    // font on the calling process's PrivateFontListHead instead (IntGdiLoadFontsFromMemory,
+    // the `Characteristics & FR_PRIVATE` branch), and NtGdiRemoveFontResourceW hands us the same
+    // caller `fl` that NtGdiAddFontResourceW used as Characteristics -- so in the C a private
+    // font resource could never be removed. RemoveFontResourceEx's contract is that `fl` must
+    // match the add, so FR_PRIVATE selects the private list. (FR_* and AFRX_* bits are disjoint:
+    // 0x10/0x20 vs 0x1/0x2/0x4.) Together with the name comparison below, this is why gdi32
+    // winetest font.c:2114 said "Already installed" on the second VDMX pass, and every later
+    // enumeration still listed wine_vdmx.
+    let Win32Process: PPROCESSINFO = if dwFlags & FR_PRIVATE != 0 {
+        PsGetCurrentProcessWin32Process() as PPROCESSINFO
+    } else {
+        core::ptr::null_mut()
+    };
+    let ListHead: PLIST_ENTRY = if Win32Process.is_null() {
+        core::ptr::addr_of_mut!(g_FontListHead)
+    } else {
+        core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead)
+    };
+
+    let mut Removed: LIST_ENTRY = core::mem::zeroed();
+    InitializeListHead(&mut Removed);
+
     IntLockFreeType();
-    CurrentEntry = g_FontListHead.Flink;
-    while CurrentEntry != core::ptr::addr_of_mut!(g_FontListHead) {
+    if !Win32Process.is_null() {
+        IntLockProcessPrivateFonts(Win32Process as _ );
+    }
+    CurrentEntry = (*ListHead).Flink;
+    while CurrentEntry != ListHead {
         FontEntry = (CurrentEntry as *mut u8)
             .sub(core::mem::offset_of!(_FONT_ENTRY, ListEntry)) as PFONT_ENTRY;
         NextEntry = (*CurrentEntry).Flink;
 
         FontGDI = (*FontEntry).Font;
-        if !(*FontGDI).Filename.is_null()
-            && _wcsicmp((*FontGDI).Filename, pszFileTitle) == 0
-        {
-            FontLookUp_Cleanup(1, (*FontGDI).SharedFace);
-            RemoveEntryList(core::ptr::addr_of_mut!((*FontEntry).ListEntry));
-            CleanupFontEntry(FontEntry);
-            if dwFlags & AFRX_WRITE_REGISTRY != 0 {
-                IntDeleteRegFontEntries(pszFileTitle, dwFlags);
+        // DIVERGES FROM THE C, which compares the stored name against `pszFileTitle` as-is.
+        // The add path stores the FULL path it opened (`\??\C:\...\x.ttf`, from
+        // IntGdiAddFontResourceSingle's PathName), while `pszFileTitle` above is reduced to the
+        // file title unless AFRX_ALTERNATIVE_PATH -- so a full path never equalled a title and no
+        // file-backed font could ever be removed. Reduce the stored name the same way, which is
+        // the comparison the C's own PathFindFileNameW call shows it meant.
+        if !(*FontGDI).Filename.is_null() && {
+            let mut Stored: PWSTR = (*FontGDI).Filename;
+            if dwFlags & AFRX_ALTERNATIVE_PATH == 0 {
+                Stored = PathFindFileNameW(Stored);
             }
+            !Stored.is_null() && _wcsicmp(Stored, pszFileTitle) == 0
+        } {
+            // Only UNLINK here. The C cleans up in place, but FontLookUp_Cleanup(TRUE, ..) and
+            // CleanupFontEntry (via SharedFace_Release(.., TRUE)) each take the FreeType lock this
+            // loop already holds -- a non-recursive fast mutex, so the first match self-deadlocks.
+            // The C never matched (the comparison above), so it never hung; once it matched,
+            // gdi32_apitest GetFontResourceInfoW hung in NtGdiRemoveFontResourceW.
+            RemoveEntryList(core::ptr::addr_of_mut!((*FontEntry).ListEntry));
+            InsertTailList(&mut Removed, core::ptr::addr_of_mut!((*FontEntry).ListEntry));
             ret = 1;
         }
 
         CurrentEntry = NextEntry;
     }
+    if !Win32Process.is_null() {
+        IntUnLockProcessPrivateFonts(Win32Process as _ );
+    }
     IntUnLockFreeType();
+
+    // Off the lists and out of the locks: each helper now takes the FreeType lock itself.
+    while IsListEmpty(&mut Removed) == 0 {
+        CurrentEntry = RemoveHeadList(&mut Removed);
+        FontEntry = (CurrentEntry as *mut u8)
+            .sub(core::mem::offset_of!(_FONT_ENTRY, ListEntry)) as PFONT_ENTRY;
+        FontLookUp_Cleanup(1, (*(*FontEntry).Font).SharedFace);
+        CleanupFontEntry(FontEntry);
+        if dwFlags & AFRX_WRITE_REGISTRY != 0 {
+            IntDeleteRegFontEntries(pszFileTitle, dwFlags);
+        }
+    }
 
     RtlFreeUnicodeString(core::ptr::addr_of_mut!(PathName) as _ );
     ret
@@ -6398,15 +6453,27 @@ unsafe fn GetFontPenalty(
         Penalty += 8000;
     }
 
+    // A raster face is one fixed strike, so its height is matched here. lfHeight > 0 asks
+    // for the cell height (tmHeight), lfHeight < 0 for the CHARACTER height (tmHeight -
+    // tmInternalLeading), as everywhere else in GDI. Comparing |lfHeight| with the cell in
+    // both cases picked a strike one size too small for every point-size request: "MS Sans
+    // Serif" 10pt (-13) got the 13-pixel cell where Windows 11 gives 16, and 12pt (-16) got
+    // 16 for 20 (payload fontsel, winref 20261204-223411-Ro6YOE).
+    let raster_have: core::ffi::c_long = if (*LogFont).lfHeight < 0 {
+        ((*TM).tmHeight - (*TM).tmInternalLeading) as core::ffi::c_long
+    } else {
+        (*TM).tmHeight as core::ffi::c_long
+    };
+    let raster_want: core::ffi::c_long = labs((*LogFont).lfHeight as _);
     if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
         if (*LogFont).lfHeight != 0 {
-            if labs((*LogFont).lfHeight as _) < (*TM).tmHeight as _ {
+            if raster_want < raster_have {
                 Penalty += 600;
-                Penalty += (150 * labs(((*TM).tmHeight as core::ffi::c_long) - labs((*LogFont).lfHeight as _))) as ULONG;
+                Penalty += (150 * labs(raster_have - raster_want)) as ULONG;
                 fNeedScaling = 1;
             }
-            if ((*TM).tmHeight as core::ffi::c_long) < labs((*LogFont).lfHeight as _) {
-                Penalty += (150 * labs(((*TM).tmHeight as core::ffi::c_long) - labs((*LogFont).lfHeight as _))) as ULONG;
+            if raster_have < raster_want {
+                Penalty += (150 * labs(raster_have - raster_want)) as ULONG;
                 fNeedScaling = 1;
             }
         }
@@ -6473,12 +6540,14 @@ unsafe fn GetFontPenalty(
         Penalty += 3;
     }
 
+    // The same height, the same way (see the first raster block): the signed lfHeight
+    // against tmHeight made every negative request look "smaller than this strike".
     if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
-        if (*LogFont).lfHeight != 0 && ((*TM).tmHeight as LONG) < (*LogFont).lfHeight {
-            Penalty += (2 * labs(((*TM).tmHeight as LONG - (*LogFont).lfHeight) as _)) as ULONG;
+        if (*LogFont).lfHeight != 0 && raster_have < raster_want {
+            Penalty += (2 * labs(raster_have - raster_want)) as ULONG;
         }
-        if (*LogFont).lfHeight != 0 && ((*TM).tmHeight as LONG) > (*LogFont).lfHeight {
-            Penalty += (1 * labs(((*TM).tmHeight as LONG - (*LogFont).lfHeight) as _)) as ULONG;
+        if (*LogFont).lfHeight != 0 && raster_have > raster_want {
+            Penalty += (1 * labs(raster_have - raster_want)) as ULONG;
         }
     }
 

@@ -13,13 +13,13 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
 fn flag(v: &Value, k: &str) -> bool {
     v.get(k).and_then(Value::as_bool).unwrap_or(false)
 }
-fn base_arch(s: &str) -> String {
+pub fn base_arch(s: &str) -> String {
     s.replace("-net", "")
         .replace("-uefi", "")
         .replace("-bios", "")
         .replace("-test", "")
 }
-fn vm_arch(s: &str) -> Result<String> {
+pub fn vm_arch(s: &str) -> Result<String> {
     if s == "amd64-bios" {
         return Ok(s.into());
     }

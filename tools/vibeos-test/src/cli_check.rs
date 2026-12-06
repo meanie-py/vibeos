@@ -1,0 +1,1333 @@
+//! `vibeos-cli check` in the native front door: Python's `debugcmd.check` and the parts of
+//! `lints.py` / `rustlints.py` it drives. The plan (`debugcmd::check_plan`) and every
+//! verdict (`vibeos-lint --verdicts`) were already native; this hosts the rest: provisioning
+//! the lint binary, the one shared source-rule run, stale-configure refresh, the strict
+//! per-arch guards and baseline capture. Every source rule is native, so the shared run is a
+//! single `vibeos-lint` process and needs no worker pool.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
+use std::io::{Seek, Write};
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use vibeos_build::{build_policy::Environment, Error, Result};
+
+use crate::cli_run::{Run, Stage};
+use crate::debugcmd::{check_needs_inventory, check_plan, CheckArgs};
+
+/// Audited scanners that may run beside the builds (`lints.EARLY_SOURCE_CHECKS`; a test
+/// holds the two equal).
+pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
+    "scan_invented_constants",
+    "scan_extern_decl_drift",
+    "scan_octal_literals",
+    "scan_type_alias_contradictions",
+    "scan_irql_balance",
+    "scan_ob_refcount",
+    "scan_rawdylib_linkname",
+];
+
+/// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
+pub const BINARY_RULES: [&str; 9] = [
+    "freeldr_size",
+    "scan_ud2",
+    "sacred_primitives",
+    "rust_ub_deny",
+    "scan_self_recursive",
+    "scan_flex_array_panic",
+    "scan_export_thunks",
+    "scan_xchg_ebx_deref",
+    "scan_unresolved_imports",
+];
+
+/// A finished process, as the verdict protocol carries it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Done {
+    pub returncode: i64,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Done {
+    fn fatal(message: String) -> Self {
+        Self {
+            returncode: 2,
+            stdout: String::new(),
+            stderr: message,
+        }
+    }
+    fn from_value(v: &Value) -> Self {
+        Self {
+            returncode: v["returncode"].as_i64().unwrap_or(1),
+            stdout: v["stdout"].as_str().unwrap_or("").into(),
+            stderr: v["stderr"].as_str().unwrap_or("").into(),
+        }
+    }
+}
+
+// ---- provisioning ------------------------------------------------------------------------
+
+/// Python's `os.walk`-based `source_files`: every file under `root` matching `*.rs` (or
+/// everything), never entering a `target` dir, symlinked dirs not followed.
+fn source_files(root: &Path, all: bool, out: &mut Vec<PathBuf>) -> Result<()> {
+    if root.components().any(|c| c.as_os_str() == "target") {
+        return Ok(());
+    }
+    let meta = fs::metadata(root)?;
+    if !meta.is_dir() {
+        return Err(Error::new(format!("{} is not a directory", root.display())));
+    }
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let path = entry.path();
+        let is_link = entry.file_type()?.is_symlink();
+        let is_dir = fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false);
+        if is_dir {
+            if !is_link && entry.file_name() != "target" {
+                source_files(&path, all, out)?;
+            }
+        } else if all || entry.file_name().to_string_lossy().ends_with(".rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// The key `rustlints.ensure` stamps the lint binary with. Byte-identical to Python's, so
+/// the two doors share one `.cache/vibeos-lint` build instead of rebuilding in turns.
+pub fn lint_fingerprint(repo: &Path) -> Result<String> {
+    let source = repo.join("tools/vibeos-lint");
+    let codegen = repo.join("tools/vibeos-codegen");
+    let library = repo.join("tools/vibeos-build");
+    let walk = |root: PathBuf, all: bool| -> Result<Vec<PathBuf>> {
+        let mut v = Vec::new();
+        source_files(&root, all, &mut v)?;
+        v.sort();
+        Ok(v)
+    };
+    let mut files = vec![
+        source.join("Cargo.toml"),
+        source.join("Cargo.lock"),
+        codegen.join("Cargo.toml"),
+        library.join("Cargo.toml"),
+        library.join("Cargo.lock"),
+        repo.join("tools/host-jobs/src/build_policy.rs"),
+    ];
+    files.extend(walk(library.join("src"), true)?);
+    files.extend(walk(codegen.join("src"), true)?);
+    files.extend([
+        repo.join("rust-toolchain.toml"),
+        repo.join("tools/rustconv/rustconv/conventions.py"),
+        repo.join("tools/vendor-grants.json"),
+        repo.join("tools/cargo_cell_gen.py"),
+    ]);
+    files.extend(walk(source.join("src"), false)?);
+    let mut digest = Sha256::new();
+    for path in files {
+        let rel = path.strip_prefix(repo).unwrap_or(&path);
+        digest.update(rel.to_string_lossy().as_bytes());
+        digest.update(b"\0");
+        digest.update(fs::read(&path)?);
+        digest.update(b"\0");
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn flock(file: &fs::File, mode: libc::c_int) -> bool {
+    // SAFETY: flock on a descriptor we own for the duration of the call.
+    unsafe { libc::flock(file.as_raw_fd(), mode) == 0 }
+}
+
+/// `rustlints.ensure`: this checkout's vibeos-lint, rebuilt under the shared lock when its
+/// sources moved, through the host-jobs broker.
+pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
+    let source = repo.join("tools/vibeos-lint");
+    let target = repo.join(".cache/vibeos-lint/vibeos-lint");
+    fs::create_dir_all(target.parent().unwrap())?;
+    let stamp = target.with_file_name("vibeos-lint.sha256");
+    let lock = fs::File::create(target.with_file_name("vibeos-lint.lock"))?;
+    if !flock(&lock, libc::LOCK_EX) {
+        return Err(Error::new("vibeos-lint: cannot lock the build cache"));
+    }
+    let key = lint_fingerprint(repo)?;
+    if target.is_file() && fs::read_to_string(&stamp).is_ok_and(|s| s == key) {
+        return Ok(target);
+    }
+    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    let build = target.with_file_name("target");
+    let mut cmd = Command::new(broker);
+    cmd.args([
+        "--kind",
+        "lint",
+        "--",
+        "cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "--release",
+    ])
+    .args(["--jobs", "1", "--manifest-path"])
+    .arg(source.join("Cargo.toml"))
+    .arg("--target-dir")
+    .arg(&build)
+    .current_dir(repo)
+    .stdin(Stdio::null());
+    for k in [
+        "RUSTUP_TOOLCHAIN",
+        "RUSTC_WRAPPER",
+        "CARGO_BUILD_RUSTC_WRAPPER",
+        "CARGO_BUILD_TARGET",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTC_BOOTSTRAP",
+    ] {
+        cmd.env_remove(k);
+    }
+    let out = cmd.output()?;
+    let artifact = build.join("release/vibeos-lint");
+    if !out.status.success() || !artifact.is_file() {
+        return Err(Error::new(format!(
+            "vibeos-lint bootstrap failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )));
+    }
+    if lint_fingerprint(repo)? != key {
+        return Err(Error::new(
+            "vibeos-lint sources changed during bootstrap; rerun after edits finish",
+        ));
+    }
+    let temporary = target.with_file_name(format!("vibeos-lint.{}.tmp", std::process::id()));
+    let result = (|| -> Result<()> {
+        fs::copy(&artifact, &temporary)?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
+        fs::rename(&temporary, &target)?;
+        fs::write(&stamp, &key)?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temporary);
+    result?;
+    Ok(target)
+}
+
+/// Every source rule in stage order: the registry, from `--list-rules`.
+pub fn registry_order(runner: &Path) -> Result<Vec<String>> {
+    let out = Command::new(runner)
+        .arg("--list-rules")
+        .stdin(Stdio::null())
+        .output()?;
+    if !out.status.success() {
+        return Err(Error::new(format!(
+            "vibeos-lint --list-rules failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect())
+}
+
+fn which(name: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|d| d.join(name))
+            .find(|p| {
+                p.is_file()
+                    && fs::metadata(p).is_ok_and(|m| {
+                        use std::os::unix::fs::PermissionsExt;
+                        m.permissions().mode() & 0o111 != 0
+                    })
+            })
+    })
+}
+
+/// `lints._shellcheck_bin`: PATH, the venv beside the interpreter, then shellcheck-py's
+/// bundled binary.
+pub fn shellcheck_bin(python: &str) -> Option<PathBuf> {
+    if let Some(p) = which("shellcheck") {
+        return Some(p);
+    }
+    let bin = Path::new(python).parent()?;
+    let cand = bin.join("shellcheck");
+    if cand.exists() {
+        return Some(cand);
+    }
+    let lib = bin.parent()?.join("lib");
+    for entry in fs::read_dir(lib).ok()?.flatten() {
+        let cand = entry
+            .path()
+            .join("site-packages/shellcheck_py/resources/shellcheck");
+        if cand.exists() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+/// `lints._ruff_bin`: ruff from the venv beside the interpreter.
+fn ruff_bin(python: &str) -> Option<PathBuf> {
+    Some(Path::new(python).parent()?.join("ruff")).filter(|p| p.is_file())
+}
+
+/// One source rule as `source_lint_specs` lists it: shellcheck alone can be MISSING (not
+/// installed: coverage lost, loud) or NOCHECK (no shell sources: nothing to do).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spec {
+    pub name: String,
+    pub kind: &'static str,
+}
+
+pub fn source_specs(repo: &Path, order: &[String], python: &str) -> Vec<Spec> {
+    let sh = ["qemu", "qemu/lib"].iter().any(|d| {
+        fs::read_dir(repo.join(d)).is_ok_and(|rd| {
+            rd.flatten()
+                .any(|e| e.file_name().to_string_lossy().ends_with(".sh"))
+        })
+    });
+    let shellcheck = shellcheck_bin(python).is_some();
+    order
+        .iter()
+        .map(|name| {
+            let kind = match (name.as_str(), shellcheck, sh) {
+                ("shellcheck", false, _) => "missing",
+                ("shellcheck", true, false) => "nocheck",
+                _ => "run",
+            };
+            Spec {
+                name: name.clone(),
+                kind,
+            }
+        })
+        .collect()
+}
+
+// ---- the shared run ----------------------------------------------------------------------
+
+/// Python's `str.splitlines()`.
+fn splitlines(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = s.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let brk = matches!(
+            c,
+            '\n' | '\r'
+                | '\x0b'
+                | '\x0c'
+                | '\x1c'
+                | '\x1d'
+                | '\x1e'
+                | '\u{85}'
+                | '\u{2028}'
+                | '\u{2029}'
+        );
+        if brk {
+            out.push(&s[start..i]);
+            let mut end = i + c.len_utf8();
+            if c == '\r' && chars.peek().is_some_and(|&(_, n)| n == '\n') {
+                chars.next();
+                end += 1;
+            }
+            start = end;
+        }
+    }
+    if start < s.len() {
+        out.push(&s[start..]);
+    }
+    out
+}
+
+/// Python's `repr()` of a str (the quoting and the escapes a scanner line can carry).
+fn py_repr(s: &str) -> String {
+    let quote = if s.contains('\'') && !s.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::from(quote);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                out.push_str(&format!("\\x{:02x}", c as u32))
+            }
+            c => out.push(c),
+        }
+    }
+    out.push(quote);
+    out
+}
+
+/// `rustlints.split_output`: a shared failure invalidates every requested rule, even with
+/// partial output.
+pub fn split_output(cp: &Done, names: &[String]) -> HashMap<String, Done> {
+    let mut lines: HashMap<&str, Vec<&str>> = names.iter().map(|n| (n.as_str(), vec![])).collect();
+    let mut error = String::new();
+    if cp.returncode != 0
+        || splitlines(&cp.stderr)
+            .iter()
+            .any(|l| l.starts_with("FATAL:") || l.starts_with("Traceback (most recent call last):"))
+    {
+        error = if cp.stderr.is_empty() {
+            format!("shared scanner exited {}", cp.returncode)
+        } else {
+            cp.stderr.clone()
+        };
+    } else {
+        for line in splitlines(&cp.stdout) {
+            let (name, finding) = match line.split_once('\t') {
+                Some(p) => p,
+                None => {
+                    error = format!("invalid tagged output: {}", py_repr(line));
+                    break;
+                }
+            };
+            match lines.get_mut(name) {
+                Some(v) if !finding.is_empty() => v.push(finding),
+                _ => {
+                    error = format!("invalid tagged output: {}", py_repr(line));
+                    break;
+                }
+            }
+        }
+    }
+    names
+        .iter()
+        .map(|n| {
+            let done = if error.is_empty() {
+                Done {
+                    returncode: 0,
+                    stdout: lines[n.as_str()].join("\n"),
+                    stderr: String::new(),
+                }
+            } else {
+                Done::fatal(format!("FATAL: vibeos-lint: {error}"))
+            };
+            (n.clone(), done)
+        })
+        .collect()
+}
+
+fn command(run: &mut Run, repo: &Path, argv: &[String], cwd: &Path, stage: &str) -> Result<Done> {
+    let r = run.command(repo, &json!({"argv": argv, "cwd": cwd, "stage": stage}))?;
+    Ok(Done::from_value(&r))
+}
+
+/// `rustlints.run_many`: every named rule in ONE vibeos-lint process through the broker.
+fn run_many(
+    run: Option<&mut Run>,
+    repo: &Path,
+    names: &[String],
+    python: &str,
+) -> HashMap<String, Done> {
+    let attempt = || -> Result<Vec<String>> {
+        let runner = lint_binary(repo)?;
+        let mut argv = vec![
+            runner.display().to_string(),
+            "--root".into(),
+            repo.display().to_string(),
+            "--rules".into(),
+            names.join(","),
+        ];
+        if names.iter().any(|n| n == "py-syntax") {
+            argv.extend(["--python".into(), python.into()]);
+        }
+        if names.iter().any(|n| n == "ruff") {
+            let ruff = ruff_bin(python).ok_or_else(|| {
+                Error::new("ruff is unavailable (not in the venv beside this python)")
+            })?;
+            argv.extend(["--ruff".into(), ruff.display().to_string()]);
+        }
+        if names.iter().any(|n| n == "shellcheck") {
+            let sc =
+                shellcheck_bin(python).ok_or_else(|| Error::new("shellcheck is unavailable"))?;
+            argv.extend(["--shellcheck".into(), sc.display().to_string()]);
+        }
+        let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+        let mut full = vec![
+            broker.display().to_string(),
+            "--kind".into(),
+            "lint".into(),
+            "--".into(),
+        ];
+        full.extend(argv);
+        Ok(full)
+    };
+    let cp = match attempt() {
+        Ok(argv) => match run {
+            Some(run) => command(run, repo, &argv, repo, "lint:vibeos-lint")
+                .unwrap_or_else(|e| Done::fatal(format!("FATAL: {}", e.message))),
+            None => match Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(repo)
+                .output()
+            {
+                Ok(o) => Done {
+                    returncode: o.status.code().unwrap_or(-1).into(),
+                    stdout: String::from_utf8_lossy(&o.stdout).into(),
+                    stderr: String::from_utf8_lossy(&o.stderr).into(),
+                },
+                Err(e) => Done::fatal(format!("FATAL: {e}")),
+            },
+        },
+        Err(e) => Done::fatal(format!("FATAL: {}", e.message)),
+    };
+    split_output(&cp, names)
+}
+
+/// One `vibeos-lint --verdicts` request (`lints._verdicts`).
+fn verdicts(repo: &Path, op: &str, items: &[Value]) -> Result<Value> {
+    let runner = lint_binary(repo)?;
+    let mut child = Command::new(runner)
+        .arg("--root")
+        .arg(repo)
+        .arg("--verdicts")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let request = json!({"op": op, "items": items}).to_string();
+    child.stdin.take().unwrap().write_all(request.as_bytes())?;
+    let out = child.wait_with_output()?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let err = err.trim();
+        let err = err.strip_prefix("FATAL: ").unwrap_or(err);
+        return Err(Error::new(if err.is_empty() {
+            format!(
+                "vibeos-lint --verdicts exited {}",
+                out.status.code().unwrap_or(-1)
+            )
+        } else {
+            err.to_owned()
+        }));
+    }
+    serde_json::from_slice(&out.stdout)
+        .map_err(|e| Error::new(format!("vibeos-lint --verdicts: {e}")))
+}
+
+/// The verdict item `_lint_stage` sends for one rule.
+fn item(
+    name: &str,
+    kind: &str,
+    strict: bool,
+    new_fail: Option<bool>,
+    by_exit_code: bool,
+    cp: Option<&Done>,
+    unjudged_ok: bool,
+) -> Value {
+    let mut v = json!({"kind": kind, "name": name, "strict": strict, "findings_from": "stdout",
+                       "by_exit_code": by_exit_code});
+    if let Some(nf) = new_fail {
+        v["new_fail"] = json!(nf);
+    }
+    if unjudged_ok {
+        v["unjudged_ok"] = json!(true);
+    }
+    if let (Some(cp), "run") = (cp, kind) {
+        v["returncode"] = json!(cp.returncode);
+        v["stdout"] = json!(cp.stdout);
+        v["stderr"] = json!(cp.stderr);
+    }
+    v
+}
+
+/// Record verdicts in order: a classification sets the run's, as `_lint_stage` does.
+fn record(run: &mut Run, names: &[String], verdicts: &[Value], clear_salient: &BTreeSet<String>) {
+    for (name, v) in names.iter().zip(verdicts) {
+        if let Some(c) = v["classification"].as_str().filter(|c| !c.is_empty()) {
+            run.classification = c.into();
+        }
+        let salient = if clear_salient.contains(name) {
+            json!([])
+        } else {
+            v["salient"].clone()
+        };
+        run.add_value(
+            json!({"name": name, "exit": v.get("exit").cloned().unwrap_or(json!(0)),
+                             "status": v["status"], "detail": v["detail"], "salient": salient}),
+        );
+    }
+}
+
+/// `_headline_shared_fatal`: when the one shared run failed every rule with the same error,
+/// say why once, last, instead of ~170 times.
+fn shared_cause(ported: &[String], done: &HashMap<String, Done>) -> Option<(String, i64)> {
+    let failed: Vec<&Done> = ported
+        .iter()
+        .filter_map(|n| done.get(n))
+        .filter(|d| d.returncode != 0)
+        .collect();
+    if failed.len() < 2 || failed.len() != ported.len() {
+        return None;
+    }
+    let errors: BTreeSet<&str> = failed.iter().map(|d| d.stderr.as_str()).collect();
+    if errors.len() != 1 {
+        return None;
+    }
+    let text = *errors.iter().next().unwrap();
+    let cause = splitlines(text)
+        .iter()
+        .map(|l| l.trim())
+        .find(|l| l.starts_with("FATAL:"))
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            splitlines(text.trim())
+                .last()
+                .map_or("shared scanner failed".into(), |l| (*l).to_owned())
+        });
+    Some((cause, failed[0].returncode))
+}
+
+// ---- stale configures --------------------------------------------------------------------
+
+fn configure_stale(repo: &Path, build: &Path) -> Option<String> {
+    vibeos_build::ninja::require_configured(build, repo)
+        .err()
+        .map(|e| e.to_string())
+}
+
+fn newer_count(why: &str) -> String {
+    regex::Regex::new(r"older than (\d+)")
+        .unwrap()
+        .captures(why)
+        .map_or("some".into(), |m| m[1].to_owned())
+}
+
+fn regen_wait() -> f64 {
+    std::env::var("VIBEOS_CHECK_REGEN_WAIT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(300.0)
+}
+
+/// Python's `{x:g}` for the wait seconds.
+fn fmt_g(x: f64) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e16 {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
+}
+
+/// `hostlock.acquire_build_dir(build, timeout=0)`: the build dir's lock, without waiting.
+fn try_build_dir_lock(env: &Environment, build: &Path, arch: &str) -> Result<Option<fs::File>> {
+    use sha1::Digest as _;
+    let key = build
+        .canonicalize()
+        .unwrap_or_else(|_| build.to_path_buf())
+        .display()
+        .to_string();
+    let dir = crate::cli_front::hostlock_dir(env);
+    fs::create_dir_all(&dir)?;
+    let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(format!("builddir-{}", &slug[..16])))?;
+    if !flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+        return Ok(None);
+    }
+    let argv: String = std::env::args()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(200)
+        .collect();
+    let meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
+        "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
+        "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
+        "build_dir": key, "arch": arch, "wait_seconds": 0.0});
+    let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
+        file.write_all(meta.to_string().as_bytes())?;
+        file.sync_all()
+    });
+    Ok(Some(file))
+}
+
+/// `refresh_stale_configures`: regenerate each build-*/build.ninja older than its cmake
+/// inputs before a scanner reads it, never against a running build (which regenerates it
+/// itself, first; check waits for that, bounded). False when one could not be refreshed.
+fn refresh_stale_configures(run: &mut Run, repo: &Path, env: &Environment) -> Result<bool> {
+    let mut ok = true;
+    let mut builds: Vec<PathBuf> = fs::read_dir(repo)?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("build-"))
+        .map(|e| e.path())
+        .filter(|p| p.join("build.ninja").exists())
+        .collect();
+    builds.sort();
+    for build in builds {
+        let Some(_) = configure_stale(repo, &build) else {
+            continue;
+        };
+        let dname = build.file_name().unwrap().to_string_lossy().into_owned();
+        let name = format!("reconfigure:{dname}");
+        let arch = dname.trim_start_matches("build-").to_owned();
+        let Some(lock) = try_build_dir_lock(env, &build, &arch)? else {
+            let wait = regen_wait();
+            let deadline = Instant::now() + Duration::from_secs_f64(wait.max(0.0));
+            let why = loop {
+                let why = configure_stale(repo, &build);
+                if why.is_none() || Instant::now() >= deadline {
+                    break why;
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            };
+            match why {
+                None => run.add(Stage::new(
+                    &name,
+                    "ok",
+                    "regenerated by the build that owns it",
+                )),
+                Some(why) => {
+                    ok = false;
+                    run.add(
+                        Stage::new(
+                            &name,
+                            "fail",
+                            format!(
+                                "a running build owns {dname} and had not regenerated it after \
+                                 {}s; every scanner reading it would refuse. Re-run check once \
+                                 that build is past its configure.",
+                                fmt_g(wait)
+                            ),
+                        )
+                        .salient(vec![why]),
+                    );
+                }
+            }
+            continue;
+        };
+        // A build may have finished reconfiguring it while we looked.
+        let Some(why) = configure_stale(repo, &build) else {
+            drop(lock);
+            continue;
+        };
+        let argv: Vec<String> = vec![
+            "bash".into(),
+            repo.join("tools/canon-run.sh").display().to_string(),
+            "ninja".into(),
+            "build.ninja".into(),
+        ];
+        let cp = command(run, repo, &argv, &build, &name);
+        let after = configure_stale(repo, &build);
+        drop(lock);
+        let cp = cp?;
+        let fresh = cp.returncode == 0 && after.is_none();
+        ok &= fresh;
+        let out = format!("{}{}", cp.stdout, cp.stderr);
+        let mut stage = if fresh {
+            Stage::new(
+                &name,
+                "ok",
+                format!("refreshed ({} cmake inputs were newer)", newer_count(&why)),
+            )
+        } else {
+            let lines: Vec<String> = splitlines(&out)
+                .into_iter()
+                .filter(|l| !l.trim().is_empty())
+                .map(str::to_owned)
+                .collect();
+            let mut salient = vec![after.clone().unwrap_or_default()];
+            salient.extend(lines[lines.len().saturating_sub(4)..].iter().cloned());
+            Stage::new(&name, "fail", "still stale after regeneration").salient(salient)
+        };
+        stage.exit = cp.returncode;
+        run.add(stage);
+    }
+    Ok(ok)
+}
+
+// ---- the source lints --------------------------------------------------------------------
+
+/// `run_source_lints`: refresh stale configures, run the selected rules in one shared
+/// process, classify them in registry order, headline a shared failure.
+pub fn source_lints(
+    run: &mut Run,
+    repo: &Path,
+    env: &Environment,
+    specs: &[Spec],
+    strict: bool,
+    only: Option<&BTreeSet<String>>,
+    new_fail: Option<bool>,
+    python: &str,
+    unjudged_ok: bool,
+) -> Result<()> {
+    if !refresh_stale_configures(run, repo, env)? {
+        // Every build-dir reader would refuse the same stale configure; say it once.
+        run.classification = "SCANNER_ERROR".into();
+        return Ok(());
+    }
+    if let Some(only) = only {
+        let known: BTreeSet<&str> = specs.iter().map(|s| s.name.as_str()).collect();
+        let unknown: Vec<&String> = only
+            .iter()
+            .filter(|n| !known.contains(n.as_str()))
+            .collect();
+        if only.is_empty() || !unknown.is_empty() {
+            return Err(Error::new(format!(
+                "empty or unknown scanner selection: {unknown:?}"
+            )));
+        }
+    }
+    let todo: Vec<&Spec> = specs
+        .iter()
+        .filter(|s| only.is_none_or(|o| o.contains(&s.name)))
+        .collect();
+    let ported: Vec<String> = todo
+        .iter()
+        .filter(|s| s.kind == "run")
+        .map(|s| s.name.clone())
+        .collect();
+    let done = if ported.is_empty() {
+        HashMap::new()
+    } else {
+        run_many(Some(run), repo, &ported, python)
+    };
+    let names: Vec<String> = todo.iter().map(|s| s.name.clone()).collect();
+    let items: Vec<Value> = todo
+        .iter()
+        .map(|s| item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok))
+        .collect();
+    let verdicts = verdicts(repo, "classify", &items)?;
+    let verdicts = verdicts.as_array().cloned().unwrap_or_default();
+    let cause = shared_cause(&ported, &done);
+    let failing: BTreeSet<String> = names
+        .iter()
+        .zip(&verdicts)
+        .filter(|(n, v)| ported.contains(n) && v["status"] == "fail")
+        .map(|(n, _)| n.clone())
+        .collect();
+    let headline = cause.filter(|_| !failing.is_empty());
+    let clear = if headline.is_some() {
+        failing.clone()
+    } else {
+        BTreeSet::new()
+    };
+    record(run, &names, &verdicts, &clear);
+    if let Some((cause, rc)) = headline {
+        run.extra["scanner_error_cause"] = json!(cause);
+        let mut st = Stage::new(
+            "scanner-cause",
+            "fail",
+            format!("{} scanners did not run", ported.len()),
+        )
+        .salient(vec![cause]);
+        st.exit = rc;
+        run.add(st);
+    }
+    Ok(())
+}
+
+// ---- strict per-arch guards --------------------------------------------------------------
+
+fn binary_names(arch: &str) -> Vec<String> {
+    BINARY_RULES
+        .iter()
+        .filter(|n| {
+            (**n != "scan_export_thunks" || arch == "amd64")
+                && (**n != "scan_xchg_ebx_deref" || arch == "i386")
+        })
+        .map(|n| (*n).to_owned())
+        .collect()
+}
+
+/// `rustlints.split_binary_output`: refuse a malformed or partial envelope whole.
+pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap<String, Done>> {
+    if cp.returncode != 0 {
+        let msg = if !cp.stderr.is_empty() {
+            cp.stderr.clone()
+        } else if !cp.stdout.is_empty() {
+            cp.stdout.clone()
+        } else {
+            format!("shared scanner exited {}", cp.returncode)
+        };
+        return Err(Error::new(msg));
+    }
+    let records: Value = serde_json::from_str(&cp.stdout).map_err(|e| Error::new(e.to_string()))?;
+    let obj = records
+        .as_object()
+        .ok_or("binary scanner returned incomplete or unexpected coverage")?;
+    let keys: BTreeSet<&str> = obj.keys().map(String::as_str).collect();
+    let want: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    if keys != want {
+        return Err(Error::new(
+            "binary scanner returned incomplete or unexpected coverage",
+        ));
+    }
+    let mut out = HashMap::new();
+    for name in names {
+        let r = &obj[name];
+        let fields: BTreeSet<&str> = r
+            .as_object()
+            .map(|o| o.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        let rc = r["returncode"].as_i64();
+        if fields != BTreeSet::from(["stdout", "stderr", "returncode"])
+            || !r["stdout"].is_string()
+            || !r["stderr"].is_string()
+            || !r["returncode"].is_i64()
+            || !matches!(rc, Some(0..=3))
+        {
+            return Err(Error::new(format!(
+                "invalid binary scanner record for {name}"
+            )));
+        }
+        out.insert(name.clone(), Done::from_value(r));
+    }
+    Ok(out)
+}
+
+/// `rustlints.run_binary`.
+fn run_binary(
+    run: &mut Run,
+    repo: &Path,
+    arch: &str,
+    names: &[String],
+    python: &str,
+    stage: &str,
+) -> HashMap<String, Done> {
+    let attempt = |run: &mut Run| -> Result<HashMap<String, Done>> {
+        let runner = lint_binary(repo)?;
+        let argv = vec![
+            runner.display().to_string(),
+            "--root".into(),
+            repo.display().to_string(),
+            "--binary-rules".into(),
+            names.join(","),
+            "--arch".into(),
+            arch.into(),
+            "--python".into(),
+            python.into(),
+        ];
+        let cp = command(run, repo, &argv, repo, stage)?;
+        split_binary_output(&cp, names)
+    };
+    attempt(run).unwrap_or_else(|e| {
+        names
+            .iter()
+            .map(|n| {
+                (
+                    n.clone(),
+                    Done::fatal(format!("FATAL: vibeos-lint: {}", e.message)),
+                )
+            })
+            .collect()
+    })
+}
+
+/// `run_committed_drift_guard` + `_record_committed_drift`.
+fn committed_drift(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) {
+    let names = vec!["committed_drift".to_owned()];
+    let cp = run_binary(
+        run,
+        repo,
+        arch.unwrap_or("all"),
+        &names,
+        python,
+        "lint:committed_drift:shared",
+    )
+    .remove("committed_drift")
+    .unwrap();
+    let tail: Vec<&str> = splitlines(cp.stdout.trim());
+    let summary = tail
+        .iter()
+        .rev()
+        .map(|l| l.trim())
+        .find(|l| l.contains(" OK,"))
+        .unwrap_or("");
+    if cp.returncode == 0 {
+        if summary.contains("0 OK,") && summary.contains("skipped") {
+            run.add(Stage::new("committed_drift", "skip", "no build dir"));
+            return;
+        }
+        // A per-artifact SKIP is NOT a pass: that fallback was never verified.
+        let skipped = regex::Regex::new(r"(\d+) skipped")
+            .unwrap()
+            .captures(summary)
+            .and_then(|m| m[1].parse::<u64>().ok())
+            .unwrap_or(0);
+        if skipped > 0 {
+            let lines: Vec<String> = tail
+                .iter()
+                .filter(|l| l.to_uppercase().contains("SKIP"))
+                .take(5)
+                .map(|l| l.trim().to_owned())
+                .collect();
+            run.add(
+                Stage::new(
+                    "committed_drift",
+                    "warn",
+                    format!("{summary} — skipped artifacts are UNVERIFIED, not OK"),
+                )
+                .salient(lines),
+            );
+            return;
+        }
+        run.add(Stage::new(
+            "committed_drift",
+            "ok",
+            if summary.is_empty() {
+                "no drift"
+            } else {
+                summary
+            },
+        ));
+        return;
+    }
+    let mut st = Stage::new(
+        "committed_drift",
+        "fail",
+        if summary.is_empty() { "DRIFT" } else { summary },
+    );
+    st.exit = cp.returncode;
+    run.add(st);
+}
+
+/// `run_binary_lints`: post-link plugins in one invocation, judged by their exit codes.
+pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool, python: &str) -> Result<()> {
+    if !repo
+        .join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe"))
+        .is_file()
+    {
+        for name in BINARY_RULES {
+            run.add(Stage::new(name, "skip", "no binary"));
+        }
+        return Ok(());
+    }
+    let names = binary_names(arch);
+    let results = run_binary(run, repo, arch, &names, python, "lint:binary:shared");
+    for name in BINARY_RULES {
+        let Some(cp) = results.get(name) else {
+            let reason = if name == "scan_export_thunks" {
+                "amd64-only scan"
+            } else {
+                "i386-only scan"
+            };
+            run.add(Stage::new(name, "skip", reason));
+            continue;
+        };
+        run.log(
+            &format!("{}{}", cp.stdout, cp.stderr),
+            Some(&format!("native binary lint: {name}")),
+        )?;
+        let v = verdicts(
+            repo,
+            "classify",
+            &[item(name, "run", strict, None, true, Some(cp), false)],
+        )?;
+        let v = v.as_array().cloned().unwrap_or_default();
+        record(run, &[name.to_owned()], &v, &BTreeSet::new());
+    }
+    Ok(())
+}
+
+fn strict_arch_checks(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) -> Result<()> {
+    committed_drift(run, repo, arch, python);
+    if let Some(arch) = arch {
+        binary_lints(run, repo, arch, true, python)?;
+    }
+    Ok(())
+}
+
+// ---- baselines ---------------------------------------------------------------------------
+
+/// `write_baselines`: capture current findings; the native capture refuses the whole update
+/// if any scan did not complete.
+fn write_baselines(
+    repo: &Path,
+    specs: &[Spec],
+    only: Option<&BTreeSet<String>>,
+    python: &str,
+) -> Result<Value> {
+    let selected: Vec<&Spec> = specs
+        .iter()
+        .filter(|s| only.is_none_or(|o| o.contains(&s.name)))
+        .collect();
+    let ported: Vec<String> = selected
+        .iter()
+        .filter(|s| s.kind == "run")
+        .map(|s| s.name.clone())
+        .collect();
+    let shared = if ported.is_empty() {
+        HashMap::new()
+    } else {
+        run_many(None, repo, &ported, python)
+    };
+    let items: Vec<Value> = selected
+        .iter()
+        .filter(|s| s.kind == "run")
+        .filter_map(|s| shared.get(&s.name).map(|cp| (s, cp)))
+        .map(|(s, cp)| {
+            json!({"name": s.name, "findings_from": "stdout", "returncode": cp.returncode,
+                              "stdout": cp.stdout, "stderr": cp.stderr})
+        })
+        .collect();
+    verdicts(repo, "capture", &items)
+}
+
+// ---- the command -------------------------------------------------------------------------
+
+/// `vibeos-cli check`, the native door.
+pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let python = crate::cli_controller::python(repo, env);
+    let text = |k: &str| args[k].as_str().filter(|s| !s.is_empty());
+    let request = json!({"update_baseline": args["update_baseline"], "only": args["only"],
+                         "scope": args["scope"], "strict": args["strict"] == true,
+                         "arch": args["arch"]});
+    let runner = lint_binary(repo)?;
+    let order = registry_order(&runner)?;
+    let specs = source_specs(repo, &order, &python);
+    let known: BTreeSet<String> = if check_needs_inventory(&request) {
+        specs.iter().map(|s| s.name.clone()).collect()
+    } else {
+        BTreeSet::new()
+    };
+    let plan = check_plan(&CheckArgs {
+        update_baseline: text("update_baseline"),
+        only: text("only"),
+        scope: text("scope"),
+        strict: args["strict"] == true,
+        arch: text("arch"),
+        known: &known,
+    });
+    if let Some(rc) = plan["rc"].as_u64() {
+        for line in plan["lines"].as_array().into_iter().flatten() {
+            println!("{}", line.as_str().unwrap_or(""));
+        }
+        return Ok(rc as u8);
+    }
+    let names_of = |v: &Value| -> BTreeSet<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(str::to_owned))
+            .collect()
+    };
+    let mode = plan["mode"].as_str().unwrap_or("full");
+    if mode == "update_baseline" {
+        let only = (!plan["only"].is_null()).then(|| names_of(&plan["only"]));
+        let counts = write_baselines(repo, &specs, only.as_ref(), &python)?;
+        let counts = counts.as_object().cloned().unwrap_or_default();
+        for (name, d) in &counts {
+            let (added, removed) = (
+                d["added"].as_u64().unwrap_or(0),
+                d["removed"].as_u64().unwrap_or(0),
+            );
+            let delta = if added > 0 || removed > 0 {
+                format!("+{added}/-{removed}")
+            } else {
+                "unchanged".into()
+            };
+            println!("  baseline {name}: {} findings ({delta})", d["count"]);
+        }
+        let scope = match &only {
+            None => "ALL tools".to_owned(),
+            Some(o) => o.iter().cloned().collect::<Vec<_>>().join(", "),
+        };
+        println!(
+            "wrote {} baseline(s) [{scope}] to tools/lint-baseline/ — review the +added lines \
+             before committing (each is a NEW finding now accepted as debt)",
+            counts.len()
+        );
+        return Ok(0);
+    }
+    let mut run = Run::new(
+        plan["run"].as_str().unwrap_or("check"),
+        plan["arch"].as_str().unwrap_or("all"),
+    )?;
+    for (k, v) in plan["extra"].as_object().into_iter().flatten() {
+        run.extra[k] = v.clone();
+    }
+    if let Some(st) = plan.get("stage").filter(|s| s.is_object()) {
+        run.add_value(st.clone());
+    }
+    let arch = text("arch");
+    match mode {
+        "scope" => match plan["scope"].as_str().unwrap_or("") {
+            scope @ ("source-early" | "source-deferred") => {
+                // source_partition_specs: disjoint, exhaustive views; unknown work waits.
+                let all: BTreeSet<&str> = specs.iter().map(|s| s.name.as_str()).collect();
+                if all.len() != specs.len() || EARLY_SOURCE_CHECKS.iter().any(|n| !all.contains(n))
+                {
+                    return Err(Error::new(
+                        "source inventory has duplicate names or missing audited checks",
+                    ));
+                }
+                let early = scope == "source-early";
+                let expected: Vec<String> = specs
+                    .iter()
+                    .filter(|s| EARLY_SOURCE_CHECKS.contains(&s.name.as_str()) == early)
+                    .map(|s| s.name.clone())
+                    .collect();
+                let only: BTreeSet<String> = expected.iter().cloned().collect();
+                source_lints(
+                    &mut run,
+                    repo,
+                    env,
+                    &specs,
+                    true,
+                    Some(&only),
+                    None,
+                    &python,
+                    false,
+                )?;
+                // Not the reconfigure stages: a stale build.ninja regenerated first is not a
+                // check (20261108-020815-xRELnn).
+                let actual: Vec<String> = run.state()["stages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|s| s["name"].as_str())
+                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:"))
+                    .map(str::to_owned)
+                    .collect();
+                let unchecked: Vec<String> = specs
+                    .iter()
+                    .map(|s| s.name.clone())
+                    .filter(|n| !only.contains(n))
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                run.extra["checked_source_checks"] = json!(actual);
+                run.extra["unchecked_source_checks"] = json!(unchecked);
+                run.extra["unchecked_categories"] = json!([
+                    "architecture guards",
+                    "builds",
+                    "smokes",
+                    "tooling",
+                    "difftests"
+                ]);
+                if actual != expected {
+                    run.add(Stage::new(
+                        "coverage-inventory",
+                        "fail",
+                        "executed checks differ from required partition",
+                    ));
+                }
+            }
+            "source" => source_lints(&mut run, repo, env, &specs, true, None, None, &python, false)?,
+            _ => strict_arch_checks(&mut run, repo, arch, &python)?,
+        },
+        "partial" => {
+            let only = names_of(&plan["only"]);
+            source_lints(
+                &mut run,
+                repo,
+                env,
+                &specs,
+                plan["strict"] == true,
+                Some(&only),
+                Some(true),
+                &python,
+                true,
+            )?;
+        }
+        _ => {
+            // NEW findings fail with or without --strict; --strict adds the coverage rule
+            // and the per-arch guards.
+            let strict = plan["strict"] == true;
+            source_lints(
+                &mut run,
+                repo,
+                env,
+                &specs,
+                strict,
+                None,
+                Some(true),
+                &python,
+                true,
+            )?;
+            if strict {
+                strict_arch_checks(&mut run, repo, arch, &python)?;
+            }
+        }
+    }
+    run.finalize(repo)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splitlines_is_pythons() {
+        assert_eq!(splitlines("a\nb\r\nc\rd\n"), vec!["a", "b", "c", "d"]);
+        assert_eq!(splitlines(""), Vec::<&str>::new());
+        assert_eq!(splitlines("x\n\ny"), vec!["x", "", "y"]);
+    }
+
+    #[test]
+    fn a_shared_failure_or_a_bad_line_fails_every_rule() {
+        let names = vec!["a".to_owned(), "b".to_owned()];
+        let ok = split_output(
+            &Done {
+                returncode: 0,
+                stdout: "a\tx\nb\ty\na\tz".into(),
+                stderr: String::new(),
+            },
+            &names,
+        );
+        assert_eq!(ok["a"].stdout, "x\nz");
+        assert_eq!(ok["b"].returncode, 0);
+        let bad = split_output(
+            &Done {
+                returncode: 0,
+                stdout: "c\tx".into(),
+                stderr: String::new(),
+            },
+            &names,
+        );
+        assert_eq!(
+            bad["a"].stderr,
+            "FATAL: vibeos-lint: invalid tagged output: 'c\\tx'"
+        );
+        let fatal = split_output(
+            &Done {
+                returncode: 0,
+                stdout: String::new(),
+                stderr: "FATAL: boom".into(),
+            },
+            &names,
+        );
+        assert_eq!(fatal["b"].stderr, "FATAL: vibeos-lint: FATAL: boom");
+        assert_eq!(fatal["b"].returncode, 2);
+    }
+
+    #[test]
+    fn the_shared_cause_needs_every_rule_failed_the_same_way() {
+        let names = vec!["a".to_owned(), "b".to_owned()];
+        let same: HashMap<String, Done> = names
+            .iter()
+            .map(|n| {
+                (
+                    n.clone(),
+                    Done::fatal("x\nFATAL: vibeos-lint: no build\n".into()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shared_cause(&names, &same),
+            Some(("FATAL: vibeos-lint: no build".into(), 2))
+        );
+        let mut mixed = same.clone();
+        mixed.insert("b".into(), Done::fatal("other".into()));
+        assert_eq!(shared_cause(&names, &mixed), None);
+    }
+}

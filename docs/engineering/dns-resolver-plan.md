@@ -67,9 +67,14 @@ AAAA. adns 1.0 is read only for observable behaviour that callers depend on.
   that bypass it return `ERROR_FILE_NOT_FOUND` for no servers, NXDOMAIN and NODATA alike.
   Windows 11, measured (winref `20261204-104521-Y7gWZt`, probe `dnsq`): no servers ->
   `DNS_ERROR_NO_DNS_SERVERS` (9852), an invalid name -> `ERROR_INVALID_NAME` (123),
-  `NO_WIRE_QUERY` with nothing cached -> 87. The winref VM is offline, so NXDOMAIN and NODATA
-  use the documented `DNS_ERROR_RCODE_NAME_ERROR` (9003) and `DNS_INFO_NO_RECORDS` (9501)
-  until a networked guest measures them.
+  `NO_WIRE_QUERY` with nothing cached -> 87. Networked (`winref run --net`,
+  `20261205-090127-DHlmtS`, reference `tools/payloads/hostapps/dnsq.win11.txt`): NXDOMAIN ->
+  `DNS_ERROR_RCODE_NAME_ERROR` (9003); NODATA for the name asked -> `DNS_INFO_NO_RECORDS`
+  (9501). But NODATA reached through an ALIAS is success with the CNAME record alone
+  (`ipv6.google.com`), and every aliased answer lists its CNAMEs first, then A records owned by
+  the canonical name, owners written without the trailing dot. dns-wire carries the chain
+  (`Chain`, at most `MAX_ALIAS_CHAIN` = 16 links per lookup, past which it is `AliasLoop`) and
+  dnsapi builds that list. Not measured: an alias whose target is NXDOMAIN (still 9003 here).
 
 ## Behaviour kept from adns 1.0 (compatibility)
 
@@ -155,8 +160,17 @@ DNS: NXDOMAIN 9003, NODATA 9501, real names resolve, invalid names 123.
 Owed:
 - ~~The empty name~~ DONE: DnsQuery_W no longer refuses it, so Query_Main answers with the
   local host, as Windows does (guest `20261204-145345-rZRmXk`: `empty ok a_records>0=1`).
-- NXDOMAIN and NODATA statuses are the documented ones; measure them on a networked winref.
+- ~~NXDOMAIN and NODATA on a networked winref~~ DONE (`20261205-090127-DHlmtS`): the codes
+  held, and the alias record shapes it showed are now built. dnsrslvr's cache keys on the
+  first record's owner, so it now ignores a trailing dot and REPLACES an entry for the same
+  name instead of appending (a search-joined query is answered for another name and never
+  hits, so the C grew one copy per repeat); it also released its lock on an allocation failure.
+  The guest probe then caught two older bugs the A-only resolver had never exercised: every
+  name inside a record crossed dnsrslvr's RPC cut to ONE character (`www.github.com>g`),
+  because windns.h's DATAW union gave WIDL a bare LPWSTR (a pointer to one wchar; now
+  `[string]` for MIDL/WIDL only), and `DNS_QUERY_BYPASS_CACHE` was never read, so it was
+  answered from the cache and `BYPASS_CACHE|NO_WIRE_QUERY` said 9501 where Windows says 87.
 - AAAA, if dnsapi ever resolves it (RFC 3596).
-- dnsrslvr-cargo and mswsock-cargo still list vendor/adns in their generated rc include
-  paths (inherited from dnsapi's old interface). Harmless, since the directories exist;
-  they go when those cells are next regenerated.
+- DONE: the stale vendor/adns rc include paths (dnsrslvr, mswsock, netid, wsock32 cells,
+  inherited from dnsapi's old interface) are removed; the four amd64 DLLs relinked
+  byte-identical.

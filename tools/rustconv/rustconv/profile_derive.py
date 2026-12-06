@@ -303,6 +303,11 @@ class CMakeModule:
     # (msvcrt_static, feeding msvcrt.dll/msvcrt20.dll/msvcrt40.dll) never calls it,
     # and it is exactly such a target that owns the C in a cohab module.
     usermode_override: bool | None = None
+    # The -sys crate the translation is proven against (`translate`'s target resolution),
+    # hyphenated. Set, it outranks resolve_sys_crate's on-disk guess: mshtml has no crate
+    # yet, so the guess was ntdll-sys while `--sys-crate com-sys` translated against com-sys,
+    # and the pre-payment audit blocked 15 VT_* labels com-sys carries.
+    sys_crate: str | None = None
     # What the Rust side is NAMED after, when that is not the CMake target: a static library
     # with exactly one consumer (setuplib_static -> setuplib) belongs to that module, so its
     # crate is setuplib-rust and its gen_driver_types.sh arm is `setuplib)`. The compile-db
@@ -539,6 +544,35 @@ _COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 def _guid_declarations(text: str) -> set[str]:
     """The GUIDs a header declares: `DEFINE_GUID(CLSID_X, ..)` and its OLE/SHL spellings."""
     return {m.group(1) for m in _GUID_DECL_RE.finditer(_COMMENT_RE.sub(" ", text))}
+
+
+_ENUM_BODY_RE = re.compile(
+    r"\benum\b(?:\s+(?:class\s+)?\w+)?(?:\s*:\s*\w+(?:\s+\w+)*)?\s*\{([^{}]*)\}", re.S
+)
+_ENUMERATOR_RE = re.compile(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?==|,|$)")
+
+
+_PROTOTYPE_RE = re.compile(
+    r"(?m)^[ \t]*(?:NTAPI|WINAPI|NTSYSAPI|NTKERNELAPI|FASTCALL|__stdcall|__cdecl)[ \t]*\n"
+    r"[ \t]*([A-Za-z_]\w*)\s*\([^;{]*\)\s*;"
+)
+
+
+def _prototype_declarations(text: str) -> set[str]:
+    """The functions a header DECLARES (not defines), in the house style that puts the
+    convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
+    which ucx01000 calls and which reached the island only as its argument TYPE."""
+    return set(_PROTOTYPE_RE.findall(_COMMENT_RE.sub(" ", text)))
+
+
+def _enumerator_declarations(text: str) -> set[str]:
+    """The enumerators a header declares: `typedef enum _UCXFUNCENUM { UcxIoDeviceControlTableIndex
+    = 0, .. }`. Preprocessor lines inside the body are dropped first."""
+    out: set[str] = set()
+    for m in _ENUM_BODY_RE.finditer(_COMMENT_RE.sub(" ", text)):
+        body = re.sub(r"(?m)^[ \t]*#.*$", "", m.group(1))
+        out |= set(_ENUMERATOR_RE.findall(body.strip()))
+    return out
 
 
 def _module_identifiers(files: list[Path]) -> set[str]:
@@ -869,9 +903,16 @@ def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
 
-def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
-    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal."""
-    for _ in range(8):
+def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
+    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
+
+    The cap is carried through the list recursion too: msi's
+    ``set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_)`` makes a list containing its own
+    reference, which recursed until RecursionError while the cap only counted the
+    single-value substitutions.
+    """
+    while budget > 0:
+        budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
             return [value.strip('"')] if value.strip('"') else []
@@ -883,7 +924,7 @@ def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
-        return [x for r in repl for x in _expand(head + r + tail, vars_)]
+        return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
     return [value.strip('"')]
 
 
@@ -962,8 +1003,10 @@ _CARGO_KERNEL_RE = re.compile(r"\badd_cargo_module\s*\(\s*(\w+)[^)]*\bKIND\s+ker
 #: only as the comment block below, and the flags its sources were compiled with moved onto the
 #: `<name>_shims` OBJECT library.
 _CARGO_USER_RE = re.compile(
-    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+(win32exe|win32dll|kernelmodedriver)\b"
+    r"\badd_cargo_module\s*\(\s*([\w.]+)[^)]*\bKIND\s+"
+    r"(win32exe|win32dll|kernelmodedriver|kmdfdriver|wdmdriver|kerneldll)\b"
 )
+_CARGO_KERNEL_KINDS = ("kernelmodedriver", "kmdfdriver", "wdmdriver", "kerneldll")
 _KEPT_ON_DISK = "# The translated C, kept on disk:"
 
 
@@ -1174,10 +1217,12 @@ def parse_cmakelists(
             restored_sources.extend(k for k in kept if k not in restored_sources)
             exe = "win32exe" in args_raw
             targets[args[0]] = ("executable" if exe else "library", kept)
-            if "kernelmodedriver" in args_raw:
+            kind = next((k for k in _CARGO_KERNEL_KINDS if k in args_raw), None)
+            if kind is not None:
                 # Re-deriving a cargo-linked driver for an upstream re-port (storport,
-                # 0375a3de742) refused with "no add_library()/add_executable() found".
-                module_types[args[0]] = ("kernelmodedriver", False)
+                # 0375a3de742) refused with "no add_library()/add_executable() found";
+                # a KMDF one (ucx01000, usbhub3: `KIND kmdfdriver`) with "no set_module_type()".
+                module_types[args[0]] = (kind, False)
             else:
                 module_types[args[0]] = ("win32cui" if exe else "win32dll", False)
             cargo_user.append(args[0])
@@ -1254,8 +1299,14 @@ def parse_cmakelists(
         seen: set[str] = set()
         for a in targets[name][1]:
             m = re.fullmatch(r"\$\{(\w+)\}", a)
+            # A literal entry still carries variables: the DirectMusic DLLs compile dmusic's
+            # shared TUs as `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c`, and
+            # classified unexpanded that became a path under the module dir that does not
+            # exist, so every one of them crashed reading it.
             expanded_entries = (
-                entries_by_var.get(m.group(1), []) if m else [_classify_entry(a, module_dir, None)]
+                entries_by_var.get(m.group(1), [])
+                if m
+                else [_classify_entry(v, module_dir, None) for v in _expand(a, vars_)]
             )
             if m and m.group(1) not in entries_by_var and m.group(1) in vars_:
                 expanded_entries = [_classify_entry(v, module_dir, None) for v in vars_[m.group(1)]]
@@ -1916,6 +1967,17 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+def ansi_c_quoted_lines(lines: list[str]) -> str:
+    """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
+
+    A prologue line is C, and C comments carry apostrophes: wbemprox's builtin.c has
+    ``#include "devpkey.h" /* Wine's setupapi.h pulls it in */``, which ended the
+    WRAPPER_INC string early and ran ``setupapi.h`` as a shell command. Backslashes first,
+    then quotes.
+    """
+    return "\\n".join(ln.replace("\\", "\\\\").replace("'", "\\'") for ln in lines)
+
+
 def merge_prologue(merged: list[str], lines: list[str]) -> None:
     """Fold one TU's prologue into the module wrapper, keeping THAT TU's order.
 
@@ -1932,6 +1994,13 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
     line and inserted at the top, ahead of the define. The island's CRYPT_OID_INFO then had no
     CNG fields, which cost 18 errors. For the same reason a new ``#define``/``#undef`` lands
     before every line that follows it in its own TU and is already merged: it configures them.
+
+    And it lands as LATE as that allows, just before the first of those lines, rather than
+    right after its own predecessor: a define configures every line after it, other TUs'
+    included. rpcrt4's unix_func.c opens ``#define WIN32_NO_STATUS`` / ``#define
+    _INC_WINDOWS`` / ``<windef.h>``; anchored after the merged WIN32_NO_STATUS, the fake
+    windows.h guard landed ahead of rpc_transport.c's ``"ws2tcpip.h"``, so winsock2.h skipped
+    windows.h and the island failed on undeclared ULONG/DWORD.
     """
     anchor = -1
     for i, line in enumerate(lines):
@@ -1943,13 +2012,77 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         if _CONFIG_DIRECTIVE_RE.match(line):
             later = [keys.index(k) for ln in lines[i + 1 :] if (k := _include_key(ln)) in keys]
             if later:
-                at = min(at, min(later))
+                at = min(later)
         merged.insert(at, line)
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
 
 _CONFIG_DIRECTIVE_RE = re.compile(r"^\s*#\s*(define|undef)\b")
 _INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
+
+
+_PRAGMA_ONCE_RE = re.compile(r"^\s*#\s*pragma\s+once\b", re.M)
+_QUOTED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+
+
+def _is_include_guarded(text: str) -> bool:
+    """`#pragma once`, or a file whose first two directives are `#ifndef X` / `#define X`."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if _PRAGMA_ONCE_RE.search(code):
+        return True
+    directives = re.findall(r"^[ \t]*#[ \t]*(\w+)[ \t]*(\w*)", code, re.M)
+    return (
+        len(directives) >= 2
+        and directives[0][0] == "ifndef"
+        and directives[1] == ("define", directives[0][1])
+    )
+
+
+def drop_unguarded_reincludes(wrapper: list[str], dirs: list[Path]) -> list[str]:
+    """Remove each direct include of an UNGUARDED module-local header that another wrapper
+    header already includes, and return the headers removed.
+
+    The wrapper is the union of every TU's prologue, and a union can include a header twice
+    where no single TU does. dmusic's dmobject.c includes "dmobject.h" directly, the other
+    TUs reach it through "dmusic_private.h", and dmobject.h has no guard, so bindgen saw every
+    struct in it defined twice and the island could not be generated. Only quoted includes
+    that resolve under `dirs` are considered: a system header is not ours to second-guess.
+    """
+
+    def resolve(name: str) -> Path | None:
+        for d in dirs:
+            if (d / name).is_file():
+                return (d / name).resolve()
+        return None
+
+    def reaches(start: Path, target: Path, seen: set[Path]) -> bool:
+        if start in seen:
+            return False
+        seen.add(start)
+        for inc in _QUOTED_INCLUDE_RE.findall(_read(start)):
+            local = start.parent / inc
+            sub = local.resolve() if local.is_file() else resolve(inc)
+            if sub is None:
+                continue
+            if sub == target or reaches(sub, target, seen):
+                return True
+        return False
+
+    direct = []
+    for i, line in enumerate(wrapper):
+        m = re.match(r'^\s*#\s*include\s*"([^"]+)"', line)
+        if m and (path := resolve(m.group(1))) is not None:
+            direct.append((i, path))
+    dropped: list[str] = []
+    drop_at: set[int] = set()
+    for i, path in direct:
+        if _is_include_guarded(_read(path)):
+            continue
+        if any(j != i and j not in drop_at and reaches(other, path, set()) for j, other in direct):
+            drop_at.add(i)
+            dropped.append(path.name)
+    wrapper[:] = [ln for k, ln in enumerate(wrapper) if k not in drop_at]
+    return dropped
 
 
 def _include_key(line: str) -> str:
@@ -1999,7 +2132,13 @@ def _foreign_build_flags(
 
         if grep(_DEFINE_DIRECTIVE_RE.format(macro)):
             continue
-        if grep(_FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"):
+        # An autoconf feature macro has exactly one source, wine's config.h, which this tree
+        # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
+        # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
+        # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
+        if macro.startswith("HAVE_") or grep(
+            _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"
+        ):
             out.add(macro)
     return frozenset(out)
 
@@ -2258,8 +2397,10 @@ def walk_includes(tus: list[Path], env: IncludeEnv) -> Closure:
                 # their internals select platform arms by `#if` the lexical walker cannot
                 # evaluate -- drwtsn32's <map> reached libc++'s android.h and pthread.h and
                 # failed the derive on headers no ReactOS compile ever opens.
-                if ref.kind != "toolchain" and seen_files.get(target, True) and (
-                    target not in seen_files or not cond
+                if (
+                    ref.kind != "toolchain"
+                    and seen_files.get(target, True)
+                    and (target not in seen_files or not cond)
                 ):
                     seen_files[target] = cond
                     queue.append((target, depth + 1, cond))
@@ -2922,6 +3063,58 @@ def xmacro_enumerators(tu: Path, wanted: frozenset[str]) -> dict[str, tuple[str,
     return out
 
 
+_PASTE_DEFINE_RE = re.compile(
+    r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(([^)]*)\)[ \t]*(\w+)\s*##\s*_\s*##\s*(\w+)"
+    r"\s*=\s*\(?\s*(\w+)\s*\)?\s*,",
+    re.M,
+)
+
+
+def pasted_enumerators(
+    headers: list[Path], wanted: frozenset[str]
+) -> dict[Path, dict[str, tuple[str, str]]]:
+    """Enumerators an X-macro builds by TOKEN PASTING, keyed by the header holding the row.
+
+    uxtheme's tmschema.h has rows like ``TM_PROP(203, TMT, BOOL, BOOL)``, and schemadef.h
+    defines ``TM_PROP(value, prefix, name, type)`` as ``prefix##_##name = (value),`` inside
+    ``enum PropValues``. ``TMT_BOOL`` is spelled nowhere, so the owner search reported all 24
+    TMT_* case labels UNOWNED, a false §9.112 alarm that blocked the module. The macro may live
+    in any header of the closure, and every header's rows are read; the same macro
+    redefined per enum (TM_PART, TM_STATE) gives the same name/value shape.
+    """
+    out: dict[Path, dict[str, tuple[str, str]]] = {}
+    if not wanted:
+        return out
+    texts = {h: _strip_c_comments(_read(h)) for h in headers}
+    macros: dict[str, tuple[int, int, int, int]] = {}
+    for text in texts.values():
+        for d in _PASTE_DEFINE_RE.finditer(text):
+            params = [x.strip() for x in d.group(2).split(",")]
+            if all(g in params for g in (d.group(3), d.group(4), d.group(5))):
+                macros.setdefault(
+                    d.group(1),
+                    (
+                        len(params),
+                        params.index(d.group(3)),
+                        params.index(d.group(4)),
+                        params.index(d.group(5)),
+                    ),
+                )
+    if not macros:
+        return out
+    alt = "|".join(re.escape(m) for m in macros)
+    for h, text in texts.items():
+        for row in re.finditer(rf"\b({alt})\s*\(([^)]*)\)", text):
+            n, pre_i, name_i, val_i = macros[row.group(1)]
+            args = [x.strip() for x in row.group(2).split(",")]
+            if len(args) != n:
+                continue
+            name = f"{args[pre_i]}_{args[name_i]}"
+            if name in wanted:
+                out.setdefault(h, {}).setdefault(name, ("enum", args[val_i]))
+    return out
+
+
 def header_symbols(path: Path, wanted: frozenset[str] | None = None) -> dict[str, tuple[str, str]]:
     """``{name: (macro_kind, definition)}`` for the constants a header OWNS.
 
@@ -3021,7 +3214,9 @@ def header_prototypes(path: Path, wanted: frozenset[str]) -> set[str]:
     return found
 
 
-def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
+def resolve_sys_crate(
+    repo_root: Path, module_name: str, usermode: bool, crate_stem: str | None = None
+) -> str:
     """The -sys crate the TRANSLATED CODE will actually glob-import.
 
     `ntdll-sys`/`ntkrnl-sys` is only the default. A module with its own bindgen island —
@@ -3043,6 +3238,34 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     constants already present in `msvcrt-sys` and correct. A partial fix here reads exactly
     like no fix at all, because the symptom is identical.
     """
+    # FIRST the output crate's own Cargo.toml, when that crate exists: it is what the
+    # translation imports (`translate --target` proves the substrate the same way). A crate
+    # merely NAMED like the module is not evidence: hid-sys is the HID parser's DDK island
+    # while hid-rust imports ntdll-sys, and the kernel's dbgprint-rust (ntkrnl-sys) shares a
+    # stem with the user-mode dbgprint.exe, whose crate is dbgprint_app-rust (ntdll-sys).
+    # Both disagreed silently with what their translation imported (module-facts replay,
+    # 2026-12-05). The guesses below remain only for a crate that does not exist yet.
+    if crate_stem:
+        toml = repo_root / "sdk/lib/rust" / f"{crate_stem}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = sorted(set(re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)))
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
+            # A secondary island beside the mode's substrate (ndis-rust: ntkrnl-sys plus
+            # ndis6-sys) leaves the mode's crate as the one the translation imports, which is
+            # also what a kernel TARGETS entry names.
+            primary = "ntdll-sys" if usermode else "ntkrnl-sys"
+            if primary in deps:
+                return primary
+            if len(deps) > 1:
+                raise ProfileDeriveError(
+                    f"{toml.relative_to(repo_root)} declares several -sys crates "
+                    f"({', '.join(deps)}); refusing to guess which one the translation "
+                    "imports. Pass --sys-crate."
+                )
+            # None declared: translate refuses this crate too; fall through to the guesses
+            # rather than fail a derive that a re-port (`--replace-crate`) is about to fix.
     stem = Path(module_name).name
     stems = [stem]
     while "_" in stems[-1]:
@@ -3050,6 +3273,17 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     for cand in (f"{st}-sys" for st in stems):
         if (repo_root / "sdk/lib/rust" / cand / "src").is_dir():
             return cand
+    # The output crate's own declared substrate, which is what `translate --target` proves
+    # against. jscript-rust depends on com-sys (VARENUM lives there); resolving to the
+    # ntdll-sys default reported every VT_* case label as SWITCH_CONST_IN_BASE_HEADER, a
+    # blocking finding against a crate the translation never imports.
+    for st in stems:
+        toml = repo_root / "sdk/lib/rust" / f"{st}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
     return "ntdll-sys" if usermode else "ntkrnl-sys"
 
 
@@ -3117,6 +3351,13 @@ def sys_crate_consts(
     return out
 
 
+def _own_island_aliases(prelude: Path) -> set[str]:
+    """Prelude consts resolve generated from the crate's OWN island (`// island enum`)."""
+    if not prelude.is_file():
+        return set()
+    return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
+
+
 def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
@@ -3163,6 +3404,12 @@ def own_constants(
         if syms:
             per_header[path] = syms
             remaining -= set(syms)
+    if remaining:
+        for path, syms in pasted_enumerators([p for p, _ in ordered], frozenset(remaining)).items():
+            syms = {k: v for k, v in syms.items() if k in remaining}
+            if syms:
+                per_header.setdefault(path, {}).update(syms)
+                remaining -= set(syms)
     owners: list[ConstOwner] = []
     for ident in sorted(wanted):
         src = sys_consts.get(ident)
@@ -3500,6 +3747,7 @@ def derive_source(
     preferred_target: str | None = None,
     usermode: bool | None = None,
     focus: bool = False,
+    sys_crate: str | None = None,
 ) -> DerivedProfile:
     """Audit the CMake source owner, including retained sources after a Rust flip.
 
@@ -3558,6 +3806,7 @@ def derive_source(
                 flipped_sources=flipped,
                 sources=scoped,
                 focus=source if focus else None,
+                sys_crate=sys_crate,
             )
         if directory == repo_root.resolve():
             break
@@ -3579,6 +3828,7 @@ def derive(
     sources: tuple[Path, ...] = (),
     stem: str | None = None,
     focus: Path | None = None,
+    sys_crate: str | None = None,
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
 
@@ -3603,6 +3853,7 @@ def derive(
         flipped_sources=flipped_sources,
     )
     module.usermode_override = usermode
+    module.sys_crate = sys_crate
     if stem:
         # Set before anything reads crate_stem: the prelude probe below would otherwise read
         # the colliding crate's prelude (cmdutils' dbgprint vs the kernel's dbgprint-rust).
@@ -3745,7 +3996,7 @@ def derive(
         tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
-        repo_root, module.name, module.is_usermode
+        repo_root, module.name, module.is_usermode, module.crate_stem
     )
     sys_enum_prefixes: dict[str, str] = {}
     sys_consts = sys_crate_consts(repo_root, module.is_usermode, arch, sys_crate, sys_enum_prefixes)
@@ -3822,12 +4073,30 @@ def derive(
         [*tus, *(p for p, r in closure.headers.items() if r.kind == "module")]
     )
     module_idents -= sys_crate_items(repo_root, module.is_usermode, arch, sys_crate)
-    module_idents -= set(sys_consts)
+    # ...but not a name the prelude provides only by aliasing THIS crate's own island
+    # (resolve's `pub const X = _ENUM_X; // island enum`): the island is what this derive
+    # decides, so counting it made every re-derive drop the header that put X there
+    # (ucx01000's ucxfuncenum.h went in, then out again, after one island regen).
+    own_island = _own_island_aliases(
+        repo_root / "sdk/lib/rust" / f"{module.crate_stem}-rust" / "src" / "prelude.rs"
+    )
+    module_idents -= {
+        n for n, src in sys_consts.items() if not (src == "prelude" and n in own_island)
+    }
     declared_by: dict[str, list[Path]] = {}
     for path, ref in closure.headers.items():
         if ref.kind in ("crt", "toolchain", "module"):
             continue
-        for name in _guid_declarations(_read(path)) & module_idents:
+        text = _read(path)
+        # ...and an ENUMERATOR: ucx01000's exports.cpp indexes its class function table by
+        # ucxfuncenum.h's `UcxControllerCreateTableIndex`, reached only through ucxclass.h,
+        # so the island lacked all of them (E0425 at every table slot).
+        declared = (
+            _guid_declarations(text)
+            | _enumerator_declarations(text)
+            | _prototype_declarations(text)
+        )
+        for name in declared & module_idents:
             declared_by.setdefault(name, []).append(path)
     for name, paths in sorted(declared_by.items()):
         refs = [closure.headers[p] for p in paths]
@@ -4149,6 +4418,16 @@ def derive(
             )
             continue
         merge_prologue(wrapper, lines)
+    local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    for name in drop_unguarded_reincludes(wrapper, local_dirs):
+        findings.append(
+            Finding(
+                "info",
+                "UNGUARDED_REINCLUDE_DROPPED",
+                f"{name} has no include guard and another wrapper header already includes it; "
+                "its direct line is left out so the island does not define it twice",
+            )
+        )
     flipped_tus = {tus[i] for i in flipped}
     if module.pch_header is not None and any(t not in module.pch_skip for t in tus):
         pch_line = f'#include "{module.pch_header.name}"'
@@ -4473,7 +4752,7 @@ def emit_profile(dp: DerivedProfile) -> str:
     m = dp.module
     rel = m.module_dir.relative_to(dp.env.repo_root)
     multi = len(dp.islands) > 1
-    wrapper = "\\n".join(dp.wrapper_inc)
+    wrapper = ansi_c_quoted_lines(dp.wrapper_inc)
     out: list[str] = []
     # Multi-island profiles use the netapi32 shape: ONE case arm matching every island label,
     # branching WRAPPER_INC/ALLOW_FILES on $DRIVER, with OUT_CRATE_DIR pinned so all islands
@@ -4501,6 +4780,12 @@ def emit_profile(dp: DerivedProfile) -> str:
         # Kernel only, and only because no derived kernel arm predates it: flipping it for a
         # usermode arm someone already compiles against would rewrite that crate's island.
         out.append("    REAL_UNIONS=1")
+    if is_kmdf(m):
+        # A KMDF client: every Wdf* call is a FORCEINLINE dispatch through WdfFunctions[],
+        # which kmdf-sys ports once (dispatch.rs). Its WDF types must be the SAME types the
+        # island's structs hold (a WDFREQUEST field, a WDF_OBJECT_ATTRIBUTES argument), so
+        # they are blocklisted here and re-exported from kmdf-sys -- cdrom's arrangement.
+        out.append('    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )')
     if m.is_usermode:
         # Emitted as 1 always, and the measurement goes NEXT TO IT rather than into it. A
         # count that nearly separates twelve samples is a count that will pick wrong on the
@@ -4553,7 +4838,7 @@ def emit_profile(dp: DerivedProfile) -> str:
                 line += f" {leaf}"
             out.append(line)
             out.append(f"      {isl.label})")
-            out.append("        WRAPPER_INC=$'" + "\\n".join(isl.wrapper_inc) + "'")
+            out.append("        WRAPPER_INC=$'" + ansi_c_quoted_lines(isl.wrapper_inc) + "'")
             out.extend("    " + line for line in _allow_files_lines(isl.allow_files, com_bases))
             out.append("        ;;")
         out.append("    esac")
@@ -5063,6 +5348,17 @@ pub fn max<T: PartialOrd>(a: T, b: T) -> T {
 """
 
 
+def is_kmdf(m) -> bool:
+    """A KMDF client driver (`set_module_type(.. kmdfdriver)` or cargo `KIND kmdfdriver`)."""
+    return getattr(m, "module_type", None) == "kmdfdriver"
+
+
+def kernel_prelude_macros() -> frozenset[str]:
+    """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
+    of them from win32macros as well."""
+    return frozenset(re.findall(r"macro_rules!\s+(\w+)", KERNEL_PRELUDE_EXTRAS))
+
+
 def _kernel_panic(m: CMakeModule) -> str:
     """panic-common's flavour for a kernel module: "kernel" reports through DbgPrint and halts
     with KeBugCheckEx, both ntoskrnl imports. A GDI font/display driver imports win32k ONLY
@@ -5184,6 +5480,8 @@ def scaffold_crate(
         # Kernel crates too: DPRINT1 is win32macros' (DbgPrint is cdecl in ntoskrnl exactly
         # as in ntdll), and the rest are header macros kernel C uses as much as user C.
     ) + 'win32macros-rust = { path = "../win32macros-rust" }\n'
+    if is_kmdf(m):
+        deps += 'kmdf-sys = { path = "../kmdf-sys" }\n'
     is_cpp = any(str(tu).lower().endswith(CPP_SUFFIXES) for tu in m.compiled_tus)
     atl_block = ""
     if is_cpp:
@@ -5207,7 +5505,10 @@ def scaffold_crate(
         )
         # An in-process COM server (BEGIN_OBJECT_MAP): atl_rust::dll's CComModule and the
         # .rgs registrar, which import advapi32.
-        dll = any(re.search(r"\bBEGIN_OBJECT_MAP\b", t) for t in texts)
+        # ...and any module that declares a CComModule: cpp_app renders that global as
+        # `atl_rust::dll::CComModule` with or without an object map (devmgr's
+        # `CDevMgrUIModule : CComModule` has none, and its crate failed E0433 on the path).
+        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule)\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
         # CComVariant (atl_rust::variant): oleaut32's Variant* calls.
@@ -5244,6 +5545,11 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CSimpleString;\n"
             # atlstr.h's TCHAR `CString` is CStringW in a UNICODE module (acppage's fields).
             "pub use atl_rust::CStringW as CString;\n"
+            # ...and `CAtlStringW` is `CStringT<wchar_t, ..>` -- the same class. cppapp once
+            # aliased it to bindgen's opaque ATL_CStringT (devmgr: 12 E0308/E0599), and
+            # certmgr and mmc_new had hand-patched the same alias in.
+            "pub use atl_rust::CStringW as CAtlStringW;\n"
+            "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
@@ -5271,6 +5577,10 @@ def scaffold_crate(
     names = exported_macro_names(
         dp.env.repo_root / "sdk" / "lib" / "rust" / "win32macros-rust" / "src"
     )
+    if not m.is_usermode:
+        # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
+        # gained) imported a second time is E0252 in every new kernel crate.
+        names = [n for n in names if n not in kernel_prelude_macros()]
     if names:
         win32_reexport = (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
@@ -5350,6 +5660,12 @@ pub extern "C" fn rust_eh_personality() {{}}
         else "// A kernel island's `use ntkrnl_sys::ddk::*;` is private: glob it here.\n"
         "pub use ntkrnl_sys::ddk::*;"
     )
+    if is_kmdf(m):
+        kernel_glob += (
+            "\n// KMDF: the Wdf* calls (FORCEINLINE dispatch through WdfFunctions[]) and the WDF"
+            "\n// types the island re-exports from kmdf-sys rather than defining a second copy."
+            "\npub use kmdf_sys::*;"
+        )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
     reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
