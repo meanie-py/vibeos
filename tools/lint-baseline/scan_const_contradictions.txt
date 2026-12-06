@@ -168,6 +168,7 @@ sdk/lib/rust/shlwapi-rust/src/shlwapi/url.rs: PORT = 0x2
 sdk/lib/rust/sysfb-rust/src/sysfb.rs: HEIGHT = 0x300
 sdk/lib/rust/sysfb-rust/src/sysfb.rs: WIDTH = 0x400
 sdk/lib/rust/timedate-rust/src/timedate/timedate.rs: NUM_APPLETS = 0x1
+sdk/lib/rust/urlmon-rust/src/urlmon/bindprot.rs: BUFFER_SIZE = 0x800
 sdk/lib/rust/usbport-rust/src/pnp.rs: NDEBUG = 0x1
 sdk/lib/rust/user32-rust/src/controls/appswitch.rs: CX_ICON = 0x20
 sdk/lib/rust/user32-rust/src/controls/appswitch.rs: CY_ICON = 0x20
