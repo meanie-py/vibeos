@@ -3575,6 +3575,7 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
     if not wanted:
         return {}, {}
     module_dir = (REPO / state["module_dir"]).resolve()
+    tu_dirs = {(REPO / tu).resolve().parent for tu in state["tus"]}
     called = re.compile(r"\b(" + "|".join(sorted(map(re.escape, wanted))) + r")\s*\(")
     # header -> the first TU (in the module's own order) whose preprocessor includes it.
     reached: dict[Path, str] = {}
@@ -3600,8 +3601,13 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
         if not fns:
             continue
         rel = str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
-        private = path.is_relative_to(module_dir) or any(
-            path.is_relative_to((REPO / root).resolve()) for root in _PRIVATE_HEADER_ROOTS
+        # A header beside a TU the module COMPILES is the module's too: d3d10 builds
+        # d3dcompiler_43's blob.c/reflection.c/utils.c, so d3dcompiler_43/utils.h's
+        # read_u32 (88 call sites) is compiled into d3d10 exactly like its own headers.
+        private = (
+            path.is_relative_to(module_dir)
+            or path.parent in tu_dirs
+            or any(path.is_relative_to((REPO / root).resolve()) for root in _PRIVATE_HEADER_ROOTS)
         )
         if not private:
             for name in fns:
