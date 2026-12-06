@@ -860,6 +860,23 @@ def test_an_unguarded_header_reached_twice_is_included_once(tmp_path, guarded):
     assert '"priv.h"' in wrapper
 
 
+def test_a_wine_library_header_named_by_the_module_is_allowlisted(tmp_path):
+    """wine/strmbase.h is a static library's interface, not platform: qedit's island needs it."""
+    root = _tree(tmp_path)
+    _write(_mod(tmp_path) / "CMakeLists.txt", CMAKE_USERMODE)
+    _write(root / "sdk/include/wine/strmbase.h", "struct strmbase_pin_ops { int a; };\n")
+    _write(root / "sdk/include/wine/debug.h", "struct __wine_debug_channel { int b; };\n")
+    _write(
+        _mod(tmp_path) / "main.c",
+        '#include "wine/strmbase.h"\n#include "wine/debug.h"\nint main_fn(void){return 0;}\n',
+    )
+    _write(_mod(tmp_path) / "helper.c", "int helper(void){return 0;}\n")
+    text = emit_profile(derive(_mod(tmp_path), root))
+    allow = [ln for ln in text.splitlines() if "--allowlist-file" in ln]
+    assert any("strmbase" in ln for ln in allow)
+    assert not any("debug" in ln for ln in allow)  # still the -sys crate's
+
+
 def test_co_reachable_headers_are_not_a_conflict(tmp_path):
     """If one .c includes both and compiles, the pair is compatible by construction (§9.108)."""
     root = _basic_module(tmp_path)

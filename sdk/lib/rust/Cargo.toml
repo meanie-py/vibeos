@@ -1452,6 +1452,8 @@ members = [
     "wine2ros-rust",
     "tftpd-rust",
     "getopt-rust",
+    "amstream-rust",
+    "qedit-rust",
 ]
 resolver = "2"
 

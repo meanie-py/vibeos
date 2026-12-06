@@ -558,6 +558,14 @@ _PROTOTYPE_RE = re.compile(
 )
 
 
+#: wine/ headers that are NOT platform: the interface of a static library the module links,
+#: which no -sys crate carries. The `wine/` exclusion assumes the -sys crate supplies the
+#: header; for these it does not. qedit names strmbase_sink/strmbase_pin_ops/... and its
+#: island had none of them (26 errors). quartz only got strmbase.h because it happens to name
+#: the header's `*_tid` enumerators, which promoted it.
+WINE_LIBRARY_HEADERS = frozenset({"wine/strmbase.h"})
+
+
 def _prototype_declarations(text: str) -> set[str]:
     """The functions a header DECLARES (not defines), in the house style that puts the
     convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
@@ -4014,7 +4022,9 @@ def derive(
         if ref.kind in ("crt", "toolchain"):
             excluded[ref.name] = "CRT/toolchain header"
             continue
-        if base in BASE_PLATFORM_HEADERS or ref.name.startswith(("ndk/", "wine/")):
+        if (base in BASE_PLATFORM_HEADERS or ref.name.startswith(("ndk/", "wine/"))) and (
+            ref.name not in WINE_LIBRARY_HEADERS
+        ):
             excluded[ref.name] = "base platform / debug channel — supplied by the -sys crate"
             continue
         if ref.kind == "generated":
