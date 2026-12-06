@@ -10,6 +10,7 @@
 use crate::{Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::OnceLock;
 
 pub struct BuildEventOnCustomTarget;
@@ -85,36 +86,69 @@ impl Rule for BuildEventOnCustomTarget {
         INPUTS
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
-        let files: Vec<_> = c
-            .sources("build_event_cmake")
-            .filter(|f| {
-                f.path.file_name().is_some_and(|n| n == "CMakeLists.txt")
-                    || f.path.extension().is_some_and(|e| e == "cmake")
-            })
+        // `--path` (the scanner controls' fixtures) replaces the tree walk.
+        let files: Vec<(String, String)> = if c.explicit_paths().is_empty() {
+            c.sources("build_event_cmake")
+                .filter(|f| is_cmake(&f.path))
+                .map(|f| (f.path.display().to_string(), f.text.clone()))
+                .collect()
+        } else {
+            let mut found = Vec::new();
+            for p in c.explicit_paths() {
+                collect(&c.root.join(p), &mut found)?;
+            }
+            found
+        };
+        Ok(scan(&files))
+    }
+}
+
+fn is_cmake(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n == "CMakeLists.txt")
+        || p.extension().is_some_and(|e| e == "cmake")
+}
+
+/// Every CMake file at or under `p`, as (path, text).
+fn collect(p: &Path, out: &mut Vec<(String, String)>) -> Result<(), String> {
+    if p.is_dir() {
+        let mut entries: Vec<_> = std::fs::read_dir(p)
+            .map_err(|e| format!("{}: {e}", p.display()))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
             .collect();
-        // Tree-wide: the command need not sit in the file that made the target.
-        let custom: BTreeSet<String> = files.iter().flat_map(|f| custom_targets(&f.text)).collect();
-        let mut out = Vec::new();
-        for f in &files {
-            // The file's own definition decides; the tree-wide set only when it has none. An
-            // unincluded cohab reference file defines legide as a real MODULE, while the
-            // built legide is a cargo module elsewhere: that file's POST_BUILD is not this bug.
-            let (own_custom, own_linked) = (custom_targets(&f.text), linked_targets(&f.text));
-            for (line, target, event) in build_events(&f.text) {
-                let is_custom = own_custom.contains(&target)
-                    || (!own_linked.contains(&target) && custom.contains(&target));
-                if is_custom {
-                    out.push(format!(
-                        "{}:{line}: {event} command on custom target `{target}` runs on every \
-                         build (a utility edge with no output); make it add_custom_command(OUTPUT \
-                         ... DEPENDS ...) plus a target that DEPENDS on the outputs",
-                        f.path.display()
-                    ));
-                }
+        entries.sort();
+        for e in entries {
+            collect(&e, out)?;
+        }
+    } else if is_cmake(p) {
+        let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        out.push((p.display().to_string(), text));
+    }
+    Ok(())
+}
+
+/// The findings over a set of (path, CMake text).
+pub fn scan(files: &[(String, String)]) -> Vec<String> {
+    // Tree-wide: the command need not sit in the file that made the target.
+    let custom: BTreeSet<String> = files.iter().flat_map(|(_, t)| custom_targets(t)).collect();
+    let mut out = Vec::new();
+    for (path, text) in files {
+        // The file's own definition decides; the tree-wide set only when it has none. An
+        // unincluded cohab reference file defines legide as a real MODULE, while the
+        // built legide is a cargo module elsewhere: that file's POST_BUILD is not this bug.
+        let (own_custom, own_linked) = (custom_targets(text), linked_targets(text));
+        for (line, target, event) in build_events(text) {
+            let is_custom = own_custom.contains(&target)
+                || (!own_linked.contains(&target) && custom.contains(&target));
+            if is_custom {
+                out.push(format!(
+                    "{path}:{line}: {event} command on custom target `{target}` runs on every \
+                     build (a utility edge with no output); make it add_custom_command(OUTPUT \
+                     ... DEPENDS ...) plus a target that DEPENDS on the outputs"
+                ));
             }
         }
-        Ok(out)
     }
+    out
 }
 
 #[cfg(test)]
