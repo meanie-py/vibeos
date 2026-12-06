@@ -99,6 +99,7 @@ pub mod safe_probe_deref;
 pub mod doc_sections;
 pub mod orphan_modules;
 pub mod pack_drift;
+pub mod const_vs_clang;
 
 pub mod bool_width;
 pub mod bugcheck_stubs;
@@ -914,6 +915,16 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // shifted every BPB field. Baseline: freeldr's PNP_DOCK_INFO and ACPI_BIOS_DATA, whose
         // field offsets are identical either way (only trailing padding differs).
         Box::new(pack_drift::PackDrift),
+        // A hand-written prelude `const` (outside the port's generated blocks) whose value is not
+        // what the module's own C compiles to, asked of clang under the TU's real compile command
+        // on every built arch, modulo the declared width. The facts seal and `port macros` only
+        // see names the crate can NOT resolve, and scan_const_vs_island only sees the bindgen
+        // island (no `_HRESULT_TYPEDEF_(...)` macros), so the winhttp/uxtheme/winmm ports'
+        // transcribed S_OK/E_*/FOURCC_*/MEVT_* had no anchor (2026-12-05) -- the class of the 61
+        // invented stop codes and msvcrt's permuted `_tzset`. Pointer/struct/GUID values clang
+        // cannot make integers of are LISTED (`const-vs-clang unevaluable:`), never failed.
+        // Deferred: reads build-<arch>/compile_commands.json (amd64 required).
+        Box::new(const_vs_clang::ConstVsClang),
         // A UTF-16 literal spelled as a byte string (`b"L\0i\0b\0..."`) and cast to a wide
         // pointer has alignment 1; any link change can move it to an odd address, which
         // ProbeForRead(.., sizeof(WCHAR)) rejects. ws2_32's L"LibraryPath" did exactly that

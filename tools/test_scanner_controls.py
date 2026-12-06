@@ -4086,6 +4086,14 @@ UNCOVERED: dict[str, str] = {
         "driven directly in tools/test_cargo_cell_gen.py: a module the generator accepts must "
         "read `(convertible)` and a refused one `(refused)`, with a nonzero exit while any remain."
     ),
+    "scan_const_vs_clang": (
+        "it asks clang for each value under the module's real compile command from the "
+        "configured build-<arch>/compile_commands.json, which a fixture directory does not "
+        "have. Its parsing, folding, width normalisation, generated-block exclusion and "
+        "diagnostic reading are unit tests in tools/vibeos-lint/src/rules/const_vs_clang.rs; "
+        "driven on the real tree when it landed, it flagged umpnpmgr's PROCESS_ALL_ACCESS "
+        "(0x1FFFFF, the Vista arm, vs the 0x1F0FFF its _WIN32_WINNT=0x502 compile gets)."
+    ),
     "scan_pack_drift": (
         "it maps every flipped module to its crate through the tree's own CMakeLists flip "
         "comments, so a fixture directory has no module to resolve. Driven directly in "

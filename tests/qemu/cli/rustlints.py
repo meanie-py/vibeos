@@ -86,6 +86,7 @@ PORTED = frozenset(
         "scan_doc_sections",
         "scan_orphan_modules",
         "scan_pack_drift",
+        "scan_const_vs_clang",
         "scan_bool_width",
         "scan_bugcheck_stubs",
         "scan_cc_mismatch",
