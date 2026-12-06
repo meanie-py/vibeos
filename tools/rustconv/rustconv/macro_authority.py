@@ -141,9 +141,13 @@ def pick_entry(entries: list[dict], source: Path, repo_root: Path) -> dict | Non
         return None
     wanted = os.environ.get(_TARGET_ENV)
     if wanted:
-        named = [e for e in entries if (_entry_target(e) or ("", ""))[1] == wanted]
-        if named:
-            return named[0]
+        # A body-less cargo cell compiles its C in `<target>_shims` (the OBJECT library the
+        # cargo link replays), so that compile speaks for the target. wininet's inflate.c is
+        # also in a leftover `wininet_inflate` with other flags, and the two were refused.
+        for name in (wanted, f"{wanted}_shims"):
+            named = [e for e in entries if (_entry_target(e) or ("", ""))[1] == name]
+            if named:
+                return named[0]
     src_dir = source.resolve().parent
     owned: list[dict] = []
     for e in entries:

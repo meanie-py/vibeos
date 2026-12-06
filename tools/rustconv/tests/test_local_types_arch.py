@@ -150,3 +150,24 @@ def test_an_enum_value_differing_by_arch_still_drops_the_model_copy(tmp_path, mo
     monkeypatch.setattr(port, "_crate_dir", lambda state: crate)
     monkeypatch.setattr(port, "_stem_sources", lambda state: [mod])
     assert port._drop_island_enum_twins({}) == ["JSV_UNDEFINED"]
+
+
+def test_a_cargo_cells_shims_compile_speaks_for_the_ported_target(tmp_path, monkeypatch):
+    """wininet's inflate.c: compiled by wininet_shims and a leftover wininet_inflate."""
+    from rustconv import macro_authority as ma
+
+    src = tmp_path / "dll/win32/wininet/inflate.c"
+    src.parent.mkdir(parents=True)
+    src.write_text("")
+    entries = [
+        {
+            "output": "dll/win32/wininet/CMakeFiles/wininet_inflate.dir/inflate.c.obj",
+            "command": "clang -DZ -c inflate.c",
+        },
+        {
+            "output": "dll/win32/wininet/CMakeFiles/wininet_shims.dir/inflate.c.obj",
+            "command": "clang -D_WINE -c inflate.c",
+        },
+    ]
+    monkeypatch.setenv(ma._TARGET_ENV, "wininet")
+    assert ma.pick_entry(entries, src, tmp_path) is entries[1]
