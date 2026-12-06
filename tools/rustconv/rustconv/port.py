@@ -3163,7 +3163,7 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
 
 
 def _live_shim_sources(cml: str, target: str) -> list[str]:
-    """The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
+    r"""The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
 
     The flip explodes the list one source per line and comments each flipped TU as
     `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
