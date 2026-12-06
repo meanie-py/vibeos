@@ -2124,7 +2124,15 @@ def initguid_storage(state: dict, crate: Path, modules_dir: Path) -> tuple[str, 
         deferred |= set(re.findall(r"^\s*pub use crate::prelude::(\w+);", text, re.M))
     declared |= deferred
     body = "\n".join(p.read_text(errors="replace") for p in sorted(modules_dir.glob("*.rs")))
-    own = set(re.findall(r"\bstatic\s+(?:mut\s+)?(\w+)\s*:", body))
+    # A `port data` TU lands in a SUBDIRECTORY (portcls's guid.cpp -> portcls/guid/*.rs), so
+    # its definitions are counted recursively: the prelude's copy of the 41 GUIDs it already
+    # defined was a second #[no_mangle] symbol ("symbol already defined", all three arches).
+    own = set(
+        re.findall(
+            r"\bstatic\s+(?:mut\s+)?(\w+)\s*:",
+            "\n".join(p.read_text(errors="replace") for p in sorted(modules_dir.rglob("*.rs"))),
+        )
+    )
     # The prelude's SDK aliases count as references: sxs names `CLSID_DOMDocument`, which
     # msxml2.h defines as CLSID_DOMDocument2 -- the GUID guid.c gave storage under that name.
     prelude = crate / "src" / "prelude.rs"
@@ -3054,8 +3062,10 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     puts a Rust body (mstask-cargo)."""
     target, crate = state["target"], state["crate"]
     module_rel = state["module_dir"]
-    if f'.rust_staticlib("{crate}")' in build_rs:
-        return build_rs
+    # Already linking the crate (portcls-cargo linked portcls-rust for the resource bridge
+    # long before the flip): only the C list moves. Returning here unchanged kept all 41
+    # `.cpp` in c_from_compile_db, and reactos-link's replay panicked on the first.
+    already = f'.rust_staticlib("{crate}")' in build_rs
     out = build_rs.replace(
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
@@ -3080,6 +3090,8 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         raise PortError(f"flip: {target}'s cell has no c_from_compile_db({target}_shims, ..)")
     listed = ", ".join(f'"{p}"' for p in live)
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
+    if already:
+        return out
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
     if state.get("usermode", True) is False:
@@ -3237,6 +3249,16 @@ def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
     state = load_state(stem)
+    # A port derived before cargo-cell targets were recognised keys the cell's OBJECT library
+    # (portcls: `target: portcls_shims`). Every flip helper reads `<target>_shims` and
+    # `add_cargo_module(<target> ..)`, so that key missed the cell and took the classic flip:
+    # a rust_staticlib_variant on the OBJECT library and an untouched cell build.rs, whose
+    # compile replay then panicked on the commented-out adapter.cpp (all three arches).
+    tgt = state.get("target") or ""
+    if tgt.endswith("_shims"):
+        cml_text = (REPO / state["module_dir"] / "CMakeLists.txt").read_text(errors="replace")
+        if _body_less_cell(cml_text, tgt[: -len("_shims")]):
+            state["target"] = tgt[: -len("_shims")]
     # Never flip a TU that has no Rust: its C would leave the build with nothing in its place.
     # expand's translate stitch was refused (no body written), `port check` said "+1 module
     # not translated yet", and the flip went ahead -- the build then failed E0583 on all three

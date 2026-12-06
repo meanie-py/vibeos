@@ -140,7 +140,7 @@ def enum_constants(ast: dict) -> dict[str, tuple[int | None, str]]:
     STATUS_CONTINUE_COMPLETION`, a cast that clang leaves unevaluated and neither file reads.
     """
     out: dict[str, tuple[int | None, str]] = {}
-    for d in ast.get("inner", []):
+    for d in _top(ast):
         if d.get("kind") != "EnumDecl":
             continue
         nxt: int | None = 0
@@ -170,6 +170,21 @@ class Rec:
     rust: str | None = None  # bindgen's name, for an anonymous record (`A__bindgen_ty_1`)
 
 
+# A C++ TU (portcls's guid.cpp) names a struct CXXRecordDecl and nests headers' declarations
+# under `extern "C" { }` (LinkageSpecDecl): the C reader saw neither, so GUID was "not a
+# struct this tool can see".
+_RECORD_KINDS = ("RecordDecl", "CXXRecordDecl")
+
+
+def _top(ast: dict):
+    """The TU's top-level declarations, in order, with `extern "C"` blocks opened."""
+    for d in ast.get("inner", []):
+        if d.get("kind") == "LinkageSpecDecl":
+            yield from _top(d)
+        else:
+            yield d
+
+
 def records(ast: dict) -> dict[str, Rec]:
     """Every struct and union by the names an initializer's qualType can use: its typedef,
     `struct X`/`union X`, and for an anonymous member's record the qualType clang gives it
@@ -178,8 +193,8 @@ def records(ast: dict) -> dict[str, Rec]:
     by_id: dict[str, dict] = {}
     names: dict[str, str] = {}  # record id -> bindgen's name, for top-level records
     aliases: dict[str, str] = {}  # typedef name -> record id
-    for d in ast.get("inner", []):
-        if d.get("kind") == "RecordDecl" and d.get("completeDefinition"):
+    for d in _top(ast):
+        if d.get("kind") in _RECORD_KINDS and d.get("completeDefinition"):
             by_id[d["id"]] = d
             if d.get("name"):
                 names.setdefault(d["id"], d["name"])
@@ -199,7 +214,7 @@ def records(ast: dict) -> dict[str, Rec]:
         last: Rec | None = None  # the anonymous record the next field's type names
         for f in rec.get("inner", []):
             k = f.get("kind")
-            if k == "RecordDecl" and f.get("completeDefinition") and not f.get("name"):
+            if k in _RECORD_KINDS and f.get("completeDefinition") and not f.get("name"):
                 nested += 1
                 last = walk(f, f"{rust}__bindgen_ty_{nested}")
                 last.rust = f"{rust}__bindgen_ty_{nested}"
@@ -501,7 +516,7 @@ def typedefs(ast: dict) -> dict[str, str]:
     """typedef name -> the C type it names (one level; `desugar` follows the chain)."""
     return {
         d["name"]: d["type"]["qualType"]
-        for d in ast.get("inner", [])
+        for d in _top(ast)
         if d.get("kind") == "TypedefDecl" and "type" in d
     }
 
@@ -1423,7 +1438,7 @@ def tables(
     out: list[Table] = []
     referenced = _crate_references(crate_src)
     found: set[str] = set()
-    for d in ast.get("inner", []):
+    for d in _top(ast):
         if d.get("kind") != "VarDecl" or not d.get("init"):
             continue
         if only and d.get("name") not in only:
