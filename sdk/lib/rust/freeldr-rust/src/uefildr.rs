@@ -156,7 +156,15 @@ pub unsafe extern "C" fn EfiEntry(
         crate::wide!("[freeldr] Boot devices initialized\r\n\0") as *mut u16,
     );
 
-    BasicStack = (0x32000 as ULONG_PTR + MmAllocateMemoryWithType(0x32000, LoaderOsloaderStack as ULONG) as ULONG_PTR) as PVOID;
+    // Upstream 7a80c49e561: a failed allocation used to make the stack top 0x32000 + NULL.
+    const STACK_SIZE: SIZE_T = 0x32000;
+    let stack_mem = MmAllocateMemoryWithType(STACK_SIZE, LoaderOsloaderStack as ULONG);
+    if stack_mem.is_null() {
+        UiMessageBoxCritical(b"Unable to allocate OS loader stack.\0".as_ptr() as *const i8);
+        Reboot();
+    }
+    // Stacks grow downward: the initial stack pointer is the TOP of the region.
+    BasicStack = (stack_mem as ULONG_PTR + STACK_SIZE as ULONG_PTR) as PVOID;
     let conout = (*SystemTable).ConOut as *mut EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
     ((*conout).OutputString.unwrap())(
         conout,

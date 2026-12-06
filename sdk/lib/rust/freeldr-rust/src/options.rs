@@ -215,19 +215,26 @@ pub unsafe extern "C" fn DisplayBootTimeOptions() {
     );
 }
 
+/// Upstream 9ff4e4b9ef4/bac97c58e25 gave this a buffer size (`_Inout_z_bytecount_`); the
+/// unbounded `strcat`s overflowed winldr's 256-byte stack buffer for a long `Options=` plus
+/// an F8 choice. Every append is now `RtlStringCbCatA`, which truncates instead. Still owed
+/// from upstream: removing a conflicting `/SAFEBOOT:` or `/NODEBUG` (NtLdrUpdateOptions).
 #[no_mangle]
-pub unsafe extern "C" fn AppendBootTimeOptions(BootOptions: PCHAR) {
+pub unsafe extern "C" fn AppendBootTimeOptions(BootOptions: PCHAR, BootOptionsSize: SIZE_T) {
+    if BootOptions.is_null() || BootOptionsSize < 1 {
+        return;
+    }
     match BootOptionChoice {
         SAFE_MODE => {
-            strcat(BootOptions, b" /SAFEBOOT:MINIMAL /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
+            let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /SAFEBOOT:MINIMAL /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
         }
 
         SAFE_MODE_WITH_NETWORKING => {
-            strcat(BootOptions, b" /SAFEBOOT:NETWORK /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
+            let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /SAFEBOOT:NETWORK /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
         }
 
         SAFE_MODE_WITH_COMMAND_PROMPT => {
-            strcat(BootOptions, b" /SAFEBOOT:MINIMAL(ALTERNATESHELL) /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
+            let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /SAFEBOOT:MINIMAL(ALTERNATESHELL) /SOS /NOGUIBOOT\0".as_ptr() as PCHAR);
         }
 
         LAST_KNOWN_GOOD_CONFIGURATION => {
@@ -235,22 +242,22 @@ pub unsafe extern "C" fn AppendBootTimeOptions(BootOptions: PCHAR) {
         }
 
         DIRECTORY_SERVICES_RESTORE_MODE => {
-            strcat(BootOptions, b" /SAFEBOOT:DSREPAIR /SOS\0".as_ptr() as PCHAR);
+            let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /SAFEBOOT:DSREPAIR /SOS\0".as_ptr() as PCHAR);
         }
 
         _ => {}
     }
 
     if BootLogging != 0 {
-        strcat(BootOptions, b" /BOOTLOG\0".as_ptr() as PCHAR);
+        let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /BOOTLOG\0".as_ptr() as PCHAR);
     }
 
     if VgaMode != 0 {
-        strcat(BootOptions, b" /BASEVIDEO\0".as_ptr() as PCHAR);
+        let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /BASEVIDEO\0".as_ptr() as PCHAR);
     }
 
     if DebuggingMode != 0 {
-        strcat(BootOptions, b" /DEBUG\0".as_ptr() as PCHAR);
+        let _ = RtlStringCbCatA(BootOptions, BootOptionsSize, b" /DEBUG\0".as_ptr() as PCHAR);
     }
 }
 

@@ -190,7 +190,9 @@ pub unsafe extern "C" fn DebugInit(DebugString: PCSTR) {
         while !port.is_null() {
             let mut q = port.add(b"DEBUGPORT".len() as usize);
             while *q == b' ' as i8 { q = q.add(1); }
-            q = q.add(1); // '='
+            // Skip the '=' only if there is one (upstream 956d9f7973f): a string ENDING in
+            // DEBUGPORT stepped past its NUL and kept scanning whatever followed.
+            if *q != 0 { q = q.add(1); }
             if !c_strstr(q, b"SCREEN").is_null() && c_strstr(q, b"SCREEN") == q {
                 DebugPort |= SCREEN;
             } else if !c_strstr(q, b"BOCHS").is_null() && c_strstr(q, b"BOCHS") == q {
@@ -214,7 +216,8 @@ pub unsafe extern "C" fn DebugInit(DebugString: PCSTR) {
         if !baud.is_null() {
             let mut q = baud.add(b"BAUDRATE".len());
             while *q == b' ' as i8 { q = q.add(1); }
-            let v = c_atol(q.add(1));
+            // Same guard as DEBUGPORT's: the C's `if (*BaudString)`.
+            let v = if *q != 0 { c_atol(q.add(1)) } else { 0 };
             if v != 0 { DbgBaudRate = v; }
         }
     }

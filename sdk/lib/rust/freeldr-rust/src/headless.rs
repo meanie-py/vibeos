@@ -57,7 +57,8 @@ pub static mut WinLdrTerminalDelay: ULONG = 0;
 
 // C: CPPORT Port[4] = { {NULL,0,TRUE}, ... };
 #[no_mangle]
-pub static mut Port: [CPPORT; 4] = unsafe { core::mem::zeroed() };
+const MAX_COM_PORTS: usize = 4;
+pub static mut Port: [CPPORT; MAX_COM_PORTS] = unsafe { core::mem::zeroed() };
 
 pub unsafe fn WinLdrLoadGUID(SystemGuid: PGUID) {
     // Upstream ea93b886df7 builds EMS on every platform, and only a PC BIOS
@@ -144,6 +145,11 @@ unsafe fn WinLdrPortInitialize(
     // probe again), then `!!TerminalConnected == (Port[..].Address != NULL)`: a boolean
     // EQUALITY. The translation read it as `(T && addr) || !addr`, which also initialized a
     // never-initialized port when the terminal was already connected.
+    // DIVERGES: an explicit address with an out-of-range number (`REDIRECT=` plus a port
+    // number above COM4) indexes past Port[] in the C too. Refuse it rather than panic.
+    if PortNumber < 1 || PortNumber as usize > MAX_COM_PORTS {
+        return 0u8;
+    }
     if CpDoesPortExist(PortAddress) != 0 {
         if (TerminalConnected != 0) == !Port[(PortNumber - 1) as usize].Address.is_null() {
             CpInitialize(
@@ -186,7 +192,7 @@ pub unsafe extern "C" fn WinLdrEnableFifo(PortId: ULONG, Enable: BOOLEAN) {
 #[no_mangle]
 pub unsafe extern "C" fn WinLdrInitializeHeadlessPort() {
 
-    let PortNumber: ULONG;
+    let mut PortNumber: ULONG;
     let mut BaudRate: ULONG;
     let mut PortAddress: PUCHAR;
     let AnsiReset: PCSTR = b"\x1B[m\0".as_ptr() as PCSTR;
@@ -198,6 +204,12 @@ pub unsafe extern "C" fn WinLdrInitializeHeadlessPort() {
 
     if PortNumber != 0 {
         if PortAddress.is_null() {
+            // Upstream 9833d3d8c80: an out-of-range COMn becomes COM1, and COM1 is what is
+            // passed on. Unclamped, `REDIRECT=COM5` got COM1's address but kept number 5, and
+            // WinLdrPortInitialize indexed Port[4]: a bounds panic in the loader.
+            if PortNumber < 1 || PortNumber as usize > MAX_COM_PORTS {
+                PortNumber = 1;
+            }
             match PortNumber {
                 2 => {
                     LoaderRedirectionInformation.PortAddress = 0x2F8 as PUCHAR;

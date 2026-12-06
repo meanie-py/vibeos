@@ -5,6 +5,14 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{ARC_DISK_SIGNATURE, ARC_STATUS, BOOT_DRIVER_LIST_ENTRY, BOOT_DRIVER_NODE, FILEINFORMATION, HEADLESS_LOADER_BLOCK, KiSystemStartup, LOADER_PARAMETER_EXTENSION, MEMORY_ALLOCATION_DESCRIPTOR, PARC_DISK_SIGNATURE, PBOOT_DRIVER_LIST_ENTRY, PBOOT_DRIVER_NODE, PCCH, PCSTR, PLDR_DATA_TABLE_ENTRY, PLOADER_PARAMETER_BLOCK, PLOADER_PARAMETER_EXTENSION, PMEMORY_ALLOCATION_DESCRIPTOR, PSETUP_LOADER_BLOCK, PSTR, PUNICODE_STRING, _BOOT_DRIVER_LIST_ENTRY, _LDR_DATA_TABLE_ENTRY};
 // freeldr_ddk_imports dropped (not in ddk): File, PaeEnabled
 use core::ffi::c_void;
+// The real definition where it exists, so its signature is checked (a hand-kept extern here
+// went stale when upstream gave it a size argument). Other builds keep the import.
+#[cfg(any(feature = "uefi", feature = "rosload"))]
+use crate::options::AppendBootTimeOptions;
+#[cfg(not(any(feature = "uefi", feature = "rosload")))]
+extern "C" {
+    fn AppendBootTimeOptions(BootOptions: PCHAR, BootOptionsSize: SIZE_T);
+}
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -115,7 +123,6 @@ extern "C" {
     fn UiGetScreenHeight() -> u32;
     fn UiDrawProgressBarCenter(text: PCSTR);
     fn _stricmp(s1: PCSTR, s2: PCSTR) -> i32;
-    fn AppendBootTimeOptions(Options: PCHAR);
     fn RamDiskInitialize(bReportError: u8, LoadOptions: PCSTR, SystemPartition: PCSTR) -> ARC_STATUS;
     fn UiResetForSOS();
     fn WinLdrInitSystemHive(LoaderBlock: PLOADER_PARAMETER_BLOCK, BootPath: PCSTR, bUpdate: u8) -> u8;
@@ -353,7 +360,7 @@ pub unsafe extern "C" fn WinLdrInitializePhase1(
         List_PaToVa(core::ptr::addr_of_mut!((*Extension).BootApplicationPersistentData) as *mut _);
     }
 
-    #[cfg(target_arch = "x86")]
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         if WinLdrTerminalConnected != 0 {
             (*Extension).HeadlessLoaderBlock = core::ptr::addr_of_mut!((*WinLdrSystemBlock).HeadlessLoaderBlock) as ntkrnl_sys::ddk::PHEADLESS_LOADER_BLOCK;
@@ -1138,7 +1145,7 @@ pub unsafe extern "C" fn LoadAndBootWindows(
         RtlStringCbCopyA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
     }
 
-    AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR);
+    AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR, BootOptions.len());
 
     if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"HAL=\0".as_ptr() as PCSTR).is_null() {
         ArgValue = GetArgumentValue(Argc, Argv, b"Hal\0".as_ptr() as PCSTR);
@@ -1216,7 +1223,10 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
     let KiSystemStartup: unsafe extern "C" fn(PLOADER_PARAMETER_BLOCK);
     let SystemRoot: PCSTR;
 
-    #[cfg(target_arch = "x86")]
+    // Upstream 7fc926974f2 enabled EMS on all platforms; `REDIRECT=` was silently ignored on
+    // amd64. Not arm64: the headless port probe is x86 port I/O (upstream's uartinfo.h
+    // #errors there too).
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
         WinLdrSetupEms(BootOptions);
     }
