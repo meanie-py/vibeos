@@ -9860,6 +9860,7 @@ def test_check_runs_exactly_the_native_registry():
     ).stdout.split()
     names = [name for name, _, _ in lints.source_lint_specs(repo)]
     assert names == listed
+    assert rustlints.registry(repo) == frozenset(listed)
 
 
 def test_a_replayed_rerere_resolution_is_a_warn_stage():

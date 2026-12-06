@@ -103,6 +103,22 @@ def ensure(repo: Path) -> Path:
     return target
 
 
+_REGISTRY: dict[Path, frozenset[str]] = {}
+
+
+def registry(repo: Path) -> frozenset[str]:
+    """The native rules, as the binary's own registry lists them (`--list-rules`). The one
+    source: a hand-kept copy here (PORTED) went stale for every new rule, and missing it
+    red-lit check-tooling for rules that passed check (282, 2026-12-06)."""
+    repo = repo.resolve()
+    if repo not in _REGISTRY:
+        listed = subprocess.run(
+            [str(ensure(repo)), "--list-rules"], check=True, capture_output=True, text=True
+        ).stdout.split()
+        _REGISTRY[repo] = frozenset(listed)
+    return _REGISTRY[repo]
+
+
 def split_output(
     cp: subprocess.CompletedProcess, names: list[str]
 ) -> dict[str, subprocess.CompletedProcess]:
