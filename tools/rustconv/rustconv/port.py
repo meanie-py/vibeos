@@ -3993,6 +3993,16 @@ _C_FLOAT_TYPE = re.compile(
 )
 
 
+# C's `int` in a type position (never a Rust type), and a POINTER to `char`: Rust's `char` is
+# a 4-byte scalar value, and no C translation means it behind a pointer. wininet's
+# strdupAtoW/strdupWtoA (internet.h, written by `port macros`) took `*const char` and
+# returned `*mut char` -- 43 E0308 against every `*const c_char` caller.
+_C_INT_TYPE = re.compile(
+    r"(?:(?<=:\s)|(?<=\*const )|(?<=\*mut )|(?<=as )|(?<=-> )|(?<=<))int\b(?!\s*[(!:])"
+)
+_CHAR_PTR = re.compile(r"\*(const|mut) char\b")
+
+
 def _never_rust_types(state: dict) -> int:
     """Two spellings that are never valid Rust and have one reading each:
 
@@ -4002,13 +4012,17 @@ def _never_rust_types(state: dict) -> int:
     - C's `float` / `double` in a type position -- `segment_count: *const float` (d3d8, d3d9):
       Rust's names are `f32` / `f64`."""
     n = 0
-    for path in sorted(_stem_sources(state)):
+    # ...and the prelude: the macros stage writes the module's own inline helpers there.
+    prelude = _crate_dir(state) / "src" / "prelude.rs"
+    for path in sorted({*_stem_sources(state), *([prelude] if prelude.is_file() else [])}):
         text = path.read_text()
         new, a = _AS_CORE.subn("as _", text)
         new, b = _C_FLOAT_TYPE.subn(lambda m: "f32" if m.group(1) == "float" else "f64", new)
-        if a or b:
+        new, c = _C_INT_TYPE.subn("::core::ffi::c_int", new)
+        new, d = _CHAR_PTR.subn(r"*\1 ::core::ffi::c_char", new)
+        if a or b or c or d:
             path.write_text(new)
-            n += a + b
+            n += a + b + c + d
     return n
 
 

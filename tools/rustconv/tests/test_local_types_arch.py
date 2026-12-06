@@ -171,3 +171,51 @@ def test_a_cargo_cells_shims_compile_speaks_for_the_ported_target(tmp_path, monk
     ]
     monkeypatch.setenv(ma._TARGET_ENV, "wininet")
     assert ma.pick_entry(entries, src, tmp_path) is entries[1]
+
+
+def test_the_faithfulness_guard_ignores_a_panic_the_edit_only_copied():
+    """option_fn_call wrapped wininet's `vtbl.as_ref().unwrap().drain_content` and aborted."""
+    import pytest
+
+    from rustconv.crate_repair import Edit, RepairError, assert_faithful
+
+    copied = "(*s).vtbl.as_ref().unwrap().f"
+    assert_faithful(
+        Edit(
+            file_name="h.rs",
+            byte_start=0,
+            byte_end=1,
+            replacement=f"({copied}.unwrap_unchecked())",
+            rule="option_fn_call",
+            authority="",
+            original=copied,
+            line=1,
+            column=1,
+        )
+    )
+    with pytest.raises(RepairError):
+        assert_faithful(
+            Edit(
+                file_name="h.rs",
+                byte_start=0,
+                byte_end=1,
+                replacement="x.try_into().unwrap()",
+                rule="r",
+                authority="",
+                original="x",
+                line=1,
+                column=1,
+            )
+        )
+
+
+def test_c_int_and_char_pointers_become_ffi_types():
+    """wininet's strdupAtoW took `*const char` (Rust's 4-byte char) and `int`."""
+    from rustconv.port import _C_INT_TYPE, _CHAR_PTR
+
+    t = "fn f(a: int, b: *const char) -> *mut char { let int_v = y as int; }"
+    t = _CHAR_PTR.sub(r"*\1 ::core::ffi::c_char", _C_INT_TYPE.sub("::core::ffi::c_int", t))
+    assert t == (
+        "fn f(a: ::core::ffi::c_int, b: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char "
+        "{ let int_v = y as ::core::ffi::c_int; }"
+    )
