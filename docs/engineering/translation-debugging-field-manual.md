@@ -3117,6 +3117,17 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the failure mode to fear, because the real two are in there and nobody digs to them. Match
   instead on "bracketed list of integer-ish elements, NUL-terminated, otherwise text": one
   rule, all five spellings, and ordinary numeric tables stay out.
+- **The opposite direction: a UTF-16 array handed to an ANSI API, cast to `*const i8`.**
+  Symptom: tftpd exited at every start with "CreateEvent opened an existing Event / Server May
+  already be Running", with no other server running (modrun's tftpd suite). Cause: tftpd is ANSI,
+  so `TEXT("AchalTFTServerLogEvent")` is the narrow string and `CreateEvent` is `CreateEventA`;
+  the model spelled the name `TEXT!(['A' as u16, 'c' as u16, .., 0].as_ptr()) as *const i8`,
+  which compiles on every target. CreateEventA reads `"A\0c\0.."` as `"A"`, so all four named
+  events got ONE name and the second CreateEvent opened the first. rustconv's own TEXT handling
+  was right (it proves TEXT's width with the preprocessor and left it narrow); the widening was
+  the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
+  `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
+  char pointer; baseline empty.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a

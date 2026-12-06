@@ -4146,6 +4146,13 @@ UNCOVERED: dict[str, str] = {
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
     ),
+    "scan_wide_to_narrow_cast": (
+        "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/wide_to_narrow_cast.rs drives scan with tftpd's "
+        "`TEXT!(['A' as u16, ..].as_ptr()) as *const i8` event names, a sealed wide array "
+        'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
+        "pointers and comments as negatives."
+    ),
     "scan_res_named_types": (
         "reads COMMITTED binary resource objects (git ls-files '*.res'), not Rust source, so "
         "a source fixture dir has nothing to offer it. The parser is driven directly in "

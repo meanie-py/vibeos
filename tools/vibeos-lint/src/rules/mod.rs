@@ -104,6 +104,7 @@ pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
+pub mod wide_to_narrow_cast;
 pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
@@ -1088,6 +1089,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // finger/syssetup/winmine/services read EDX garbage from `time() -> i64` on i386, and
         // msvcrt's own `_findfirst` wrote 32-bit-time find data on amd64/arm64. Baseline EMPTY.
         Box::new(crt_time_width::CrtTimeWidth),
+        Box::new(wide_to_narrow_cast::WideToNarrowCast),
         // Two definitions of one exported symbol, live on the same arch in the same
         // binary. Every PE links with --allow-multiple-definition (load-bearing: each
         // Rust staticlib graph carries its own panic runtime), so a duplicate resolves
