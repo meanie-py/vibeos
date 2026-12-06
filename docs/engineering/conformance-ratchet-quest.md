@@ -3,7 +3,22 @@
 **Status: QUEST (2026-07-10, lane `conformance-ratchet`, worktree
 `~/Projects/os-playground/vibeos-conformance`). Handoff doc — read fully before starting.**
 
-## Mission
+## RESUME HERE (parked 2026-12-06, weekly-usage pause)
+
+- **This lane** (`conformance-ratchet`, tip after this commit): NOT submitted. It holds tool fixes, the jscript/wininet/urlmon crates, the winhttp/uxtheme/winmm flips (`f34fb7498d7`) and two lints (`scan_const_vs_clang`, `scan_com_vtbl_c_abi`). `check-tooling` PASSED; `check` was clean except uncommitted mshtml/avifil32 and the build-freshness checks.
+- **Next:** merge `vibeos-iecells` @ `74d6e59988c` (grader: oracle wiring, payloads, regenerated shim recipes, winmm HEAP_ZERO hardening), then finish grading:
+  - winhttp: Rust crashes on a NULL `netconn` at `net.rs:609`. No C grade yet.
+  - uxtheme: no C run yet.
+  - winmm arm64: needs a valid oracle.
+  Then `check`, and send merge-integrator one request for the batch.
+- **winedlls3** @ `d4e617f9f65`: graded at the old tip and fixed since (`ef98ce940fe`, `4af50f4adfe`). Re-run the gdiplus/windowscodecs/dbghelp winetests and modrun on 3 arches, then `check`, then submit. The mlang crate being stale breaks gdiplus font/graphics in Rust AND C.
+- **Paid, not landed:** mshtml + avifil32 are untracked here. Copies at ref `refs/wip/conformance-ratchet-20261206` and `~/vibeos-rust-staging/translate/crates-20261205/`. Both still need repair to compile.
+- **Stashes:**
+  - `a9c8b376604` (vibeos-lint crate-wide cargo fmt, not ours to land);
+  - `7e778cf5a70` (superseded derived-const replacement).
+  Drop both when convenient.
+- **Spend:** ~$0.07 Haiku this weekend.
+
 
 Today the project's entire correctness signal is "boots to a desktop" (+28 serial kernel
 tests, +15 net tests). That proves roughly one path through each subsystem. Meanwhile the
