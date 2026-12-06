@@ -1,4 +1,11 @@
 //! Detect locals/parameters one pointer level deeper than their C pointer typedef.
+//!
+//! Compared as a DEPTH: C `LPFOO x` is depth 0 over the typedef, `LPFOO *ppx` depth 1, and the
+//! Rust `x: *mut LPFOO` / `ppx: *mut *mut LPFOO` count their `*mut`/`*const` the same way. A
+//! Rust depth greater than the C's is the bug. rpcrt4's `StdProxy_GetChannel(LPVOID iface,
+//! LPRPCCHANNELBUFFER *ppChannel)` came out as `*mut *mut LPRPCCHANNELBUFFER` storing through
+//! `**ppChannel` -- into the NULL channel slot -- and every object-proxy call returned
+//! 0xc0000005; the depth-0-only first version of this rule could not see a declared `*`.
 use crate::{Corpus, Rule, SourceFile};
 use regex::{Captures, Regex};
 use std::collections::{BTreeMap, BTreeSet};
@@ -228,7 +235,8 @@ fn findings_for_impl(
     known_lines: Option<&[usize]>,
 ) -> Vec<(usize, String)> {
     let c_code = clean_c(c_body);
-    let mut c_types: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // name -> {(typedef, C depth over it)}
+    let mut c_types: BTreeMap<String, BTreeSet<(String, usize)>> = BTreeMap::new();
     for m in c_ptr_decl().captures_iter(&c_code) {
         let start = m.get(0).unwrap().start();
         if start > 0 {
@@ -245,10 +253,11 @@ fn findings_for_impl(
         if !matches!(ch, ';' | '=' | ',' | ')') {
             continue;
         }
+        let depth = m[2].matches('*').count();
         c_types
-            .entry(m[2].to_owned())
+            .entry(m[3].to_owned())
             .or_default()
-            .insert(m[1].to_owned());
+            .insert((m[1].to_owned(), depth));
     }
     let lines: Vec<_> = rust_text.lines().collect();
     let body_line = known_lines.map_or_else(
@@ -265,20 +274,29 @@ fn findings_for_impl(
     let mut prev = 0usize;
     let mut line = body_line;
     for m in rust_ptr_decl().captures_iter(rust_body) {
-        let (name, kind, ty) = (&m[1], &m[2], &m[3]);
+        let (name, stars, ty) = (&m[1], &m[2], &m[3]);
+        let depth = stars.matches('*').count();
         let start = m.get(0).unwrap().start();
         line += rust_body[prev..start]
             .bytes()
             .filter(|b| *b == b'\n')
             .count();
         prev = m.get(0).unwrap().end();
-        if !c_types.get(name).is_some_and(|s| s.contains(ty)) {
+        let Some(c_depth) = c_types
+            .get(name)
+            .and_then(|s| s.iter().filter(|(t, _)| t == ty).map(|(_, d)| *d).max())
+        else {
+            continue;
+        };
+        if depth <= c_depth {
             continue;
         }
         if nolint().is_match(lines.get(line - 1).copied().unwrap_or("")) {
             continue;
         }
-        out.push((line,format!("`{name}: *{kind} {ty}` adds a level of indirection: the C declares `{ty} {name}`, and {ty} is already a pointer")));
+        let c_decl = format!("{ty} {}{name}", "*".repeat(c_depth));
+        let rs_decl = stars.split_whitespace().collect::<Vec<_>>().join(" ");
+        out.push((line, format!("`{name}: {rs_decl} {ty}` adds a level of indirection: the C declares `{c_decl}`, and {ty} is already a pointer")));
     }
     out.sort();
     out.dedup();
@@ -287,12 +305,12 @@ fn findings_for_impl(
 fn c_ptr_decl() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
-        crate::regexes::cached(r"((?:P|LP)[A-Z][A-Z0-9_]*)\s+([A-Za-z_]\w*)\s*").unwrap()
+        crate::regexes::cached(r"((?:P|LP)[A-Z][A-Z0-9_]*)(\s*\*+\s*|\s+)([A-Za-z_]\w*)\s*").unwrap()
     })
 }
 fn rust_ptr_decl() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(||crate::regexes::cached(r"\b(?:let\s+(?:mut\s+)?)?([A-Za-z_]\w*)\s*:\s*\*(mut|const)\s+((?:P|LP)[A-Z][A-Z0-9_]*)\b").unwrap())
+    R.get_or_init(||crate::regexes::cached(r"\b(?:let\s+(?:mut\s+)?)?([A-Za-z_]\w*)\s*:\s*((?:\*\s*(?:mut|const)\s+)+)((?:P|LP)[A-Z][A-Z0-9_]*)\b").unwrap())
 }
 fn nolint() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -324,6 +342,18 @@ mod tests {
         let r="fn f(){ let mut FilePathInfo: *mut PFILEPATHS_W = core::ptr::null_mut(); } // nolint: ptr-typedef-indirection";
         let b = c_definitions(c).get("f").cloned().unwrap_or_default();
         assert!(findings_for(&b, r, r, 0).is_empty());
+    }
+    #[test]
+    fn a_declared_star_is_a_depth_not_a_blind_spot() {
+        // rpcrt4 StdProxy_GetChannel, as shipped and as fixed.
+        let c = "static void StdProxy_GetChannel(LPVOID iface, LPRPCCHANNELBUFFER *ppChannel) { *ppChannel = 0; }";
+        let body = c_definitions(c).remove("StdProxy_GetChannel").unwrap();
+        let shipped = "unsafe extern \"C\" fn StdProxy_GetChannel(iface: LPVOID, ppChannel: *mut *mut LPRPCCHANNELBUFFER) {\n    **ppChannel = core::ptr::null_mut();\n}";
+        let got = findings_for(&body, shipped, shipped, 0);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].1.contains("`LPRPCCHANNELBUFFER *ppChannel`"), "{got:?}");
+        let fixed = shipped.replace("*mut *mut LPRPC", "*mut LPRPC").replace("**ppChannel", "*ppChannel");
+        assert!(findings_for(&body, &fixed, &fixed, 0).is_empty());
     }
     #[test]
     fn skipped_rust_declarations_still_advance_line_cursor() {
