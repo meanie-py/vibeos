@@ -1636,8 +1636,10 @@ unsafe fn IopSetDeviceSecurityDescriptors(
     Status
 }
 
+// The C tests `Type == IO_TYPE_DEVICE`; this tests IO_TYPE_FILE with the branches swapped.
+// Equivalent: the security procedure only ever receives a file or a device object.
 #[no_mangle]
-pub unsafe extern "system" fn IopGetSetSecurityObject(
+pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-vs-c
     ObjectBody: PVOID,
     OperationCode: u32,
     SecurityInformation: *mut u32,

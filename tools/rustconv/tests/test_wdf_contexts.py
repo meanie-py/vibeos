@@ -61,3 +61,26 @@ def test_a_glob_reexport_counts_its_crates_macros(tmp_path):
     (crate / "src").mkdir(parents=True)
     (crate / "src" / "prelude.rs").write_text("pub use kmdf_sys::*;\npub use crate::types::*;\n")
     assert "WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE" in ci.prelude_macros(crate)
+
+
+def test_a_translated_type_info_copy_is_dropped_with_its_attributes():
+    from rustconv.wdf_contexts import drop_translated_type_infos
+
+    text = (
+        "use crate::prelude::*;\n"
+        "// _WDF_UcxRootHub_TYPE_INFO: WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(UcxRootHub, G)\n"
+        "#[no_mangle]\n"
+        "pub static mut _WDF_UcxRootHub_TYPE_INFO: WDF_OBJECT_CONTEXT_TYPE_INFO = X {\n"
+        "    Size: 1,\n"
+        "    UniqueType: core::ptr::null_mut(),\n"
+        "};\n"
+        "#[no_mangle]\n"
+        "pub static mut _WDF_Other_TYPE_INFO: WDF_OBJECT_CONTEXT_TYPE_INFO = Y;\n"
+        "pub fn keep() {}\n"
+    )
+    assert drop_translated_type_infos(text, {"UcxRootHub"}) == (
+        "use crate::prelude::*;\n"
+        "#[no_mangle]\n"
+        "pub static mut _WDF_Other_TYPE_INFO: WDF_OBJECT_CONTEXT_TYPE_INFO = Y;\n"
+        "pub fn keep() {}\n"
+    )

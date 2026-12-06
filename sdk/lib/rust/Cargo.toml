@@ -1452,6 +1452,7 @@ members = [
     "wine2ros-rust",
     "tftpd-rust",
     "getopt-rust",
+    "ucx01000-rust",
 ]
 resolver = "2"
 

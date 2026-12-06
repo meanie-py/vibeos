@@ -443,3 +443,16 @@ def test_an_object_macro_that_is_a_sizeof_becomes_a_usize_const(monkeypatch, tmp
             "pub const UCX_CONFIG_SIZE_V4: usize = core::mem::size_of::<UCX_CONTROLLER_CONFIG>();"
         )
     }
+
+
+def test_an_untyped_operand_of_a_sizeof_converts_to_size_t():
+    """usbdi.h's GET_SELECT_INTERFACE_REQUEST_SIZE with a ULONG count: `usize * u32` before."""
+    out = lower_expansion(
+        "(sizeof(struct _URB_SELECT_INTERFACE) + ((__rcv_p0__ - 1) * sizeof(USBD_PIPE_INFORMATION)))",
+        {"USBD_PIPE_INFORMATION"},
+    )
+    assert "((($p0 - 1)) as usize) * core::mem::size_of::<USBD_PIPE_INFORMATION>()" in out
+    # A literal still infers from the sizeof.
+    assert lower_expansion("(sizeof(USBD_PIPE_INFORMATION) * 2)", {"USBD_PIPE_INFORMATION"}) == (
+        "(core::mem::size_of::<USBD_PIPE_INFORMATION>() * 2)"
+    )

@@ -2496,6 +2496,28 @@ drivers/storage/port/storport/CMakeLists.txt	1	#srb.c
 drivers/storage/port/storport/CMakeLists.txt	1	#srbex.c
 drivers/storage/port/storport/CMakeLists.txt	1	#storport.c
 drivers/storage/port/storport/CMakeLists.txt	1	#stubs.c
+drivers/usb/ucx01000/CMakeLists.txt	1	# classlib.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/classlib_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# clientif.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/clientif_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# clientxrb.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/clientxrb_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# crsm.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/crsm_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# devicemgmt.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/devicemgmt_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# devobj.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/devobj_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# driver.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/driver_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# epsm.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/epsm_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# exports.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/exports_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# guid.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/guid.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# hostctl.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/hostctl_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# hostqueues.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/hostqueues_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# hostreset.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/hostreset_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# hubinterface.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/hubinterface_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# pipe.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/pipe_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# pipeio.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/pipeio_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# rhub.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/rhub_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# rhubpdo.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/rhubpdo_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# ucxutil.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/ucxutil_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# urbroute.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/urbroute_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# userreq.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/userreq_cpp_h.rs)
+drivers/usb/ucx01000/CMakeLists.txt	1	# workitem.cpp # replaced by Rust (sdk/lib/rust/ucx01000-rust/src/ucx01000/workitem_cpp_h.rs)
 drivers/usb/usbaudio/CMakeLists.txt	1	# C bodies replaced by Rust (usbaudio/pool/filter/pin.c) — kept on disk per the never-delete rule.
 drivers/usb/usbaudio/CMakeLists.txt	1	# The .c files are kept on disk per the never-delete rule; guid.c stays compiled as a data-only
 drivers/usb/usbaudio/CMakeLists.txt	1	# guid.c stays as the data-only TU (DEFINE_GUID).
