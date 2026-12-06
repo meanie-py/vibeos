@@ -161,3 +161,61 @@ def test_a_claude_attempt_records_its_cost_even_when_truncated(monkeypatch):
     r = batch_runner._submit_claude("p", "claude-haiku-5-5")
     assert not r.success and "max_tokens" in (r.error or "")
     assert r.usage_known and (r.input_tokens, r.output_tokens) == (39500, 32768)
+
+
+def test_a_thinking_only_claude_reply_retries_once_with_thinking_off(monkeypatch):
+    """Haiku 5.5 can end a turn having only thought (no text block). One retry with
+    thinking disabled must answer, and BOTH calls' tokens must be billed."""
+    from types import SimpleNamespace as NS
+
+    def events(thinking: bool):
+        start = NS(
+            type="message_start",
+            message=NS(
+                usage=NS(
+                    input_tokens=1000, cache_read_input_tokens=0, cache_creation_input_tokens=0
+                )
+            ),
+        )
+        if thinking:
+            body = [
+                NS(type="content_block_delta", delta=NS(type="thinking_delta")),
+                NS(type="content_block_delta", delta=NS(type="signature_delta")),
+            ]
+            out = 250
+        else:
+            body = [
+                NS(
+                    type="content_block_delta",
+                    delta=NS(type="text_delta", text="```rust\nfn f() {}\n```"),
+                )
+            ]
+            out = 20
+        end = NS(
+            type="message_delta", usage=NS(output_tokens=out), delta=NS(stop_reason="end_turn")
+        )
+        return [start, *body, end]
+
+    calls: list[dict] = []
+
+    class Stream:
+        def __init__(self, evs):
+            self.evs = evs
+
+        def __enter__(self):
+            return iter(self.evs)
+
+        def __exit__(self, *_a):
+            return False
+
+    def stream(**kw):
+        calls.append(kw)
+        return Stream(events(thinking="thinking" not in kw))
+
+    client = NS(messages=NS(stream=stream))
+    monkeypatch.setattr(batch_runner.anthropic, "Anthropic", lambda: client)
+    r = batch_runner._submit_claude("p", "claude-haiku-5-5")
+    assert r.success and "fn f()" in r.rust_code
+    assert len(calls) == 2 and calls[1]["thinking"] == {"type": "disabled"}
+    assert "thinking" not in calls[0]
+    assert (r.input_tokens, r.output_tokens) == (2000, 270)
