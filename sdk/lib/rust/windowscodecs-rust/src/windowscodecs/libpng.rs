@@ -710,6 +710,9 @@ unsafe extern "C" fn png_decoder_get_metadata_blocks(
     let mut metadata_blocks_size: ULONG = 0 as ULONG;
     seek = 8 as ULONGLONG;
     *count = 0 as UINT;
+    // C tests `memcmp(chunk_type, "IEND", 4)` for truth. These compared against 4 (the
+    // length), so the walk never stopped at IEND, read past the stream, and GetFrame failed
+    // E_FAIL on every PNG with metadata (metadata winetest crashed on the NULL frame).
     'end: {
         loop {
             hr = stream_seek(
@@ -736,12 +739,12 @@ unsafe extern "C" fn png_decoder_get_metadata_blocks(
                     &raw mut chunk_type as *mut BYTE as *const ::core::ffi::c_void,
                     b"tRNS\0" as *const u8 as *const ::core::ffi::c_char as *const ::core::ffi::c_void,
                     4 as size_t,
-                ) != 4 as ::core::ffi::c_int
+                ) != 0 as ::core::ffi::c_int
                 && memcmp(
                     &raw mut chunk_type as *mut BYTE as *const ::core::ffi::c_void,
                     b"pHYs\0" as *const u8 as *const ::core::ffi::c_char as *const ::core::ffi::c_void,
                     4 as size_t,
-                ) != 4 as ::core::ffi::c_int
+                ) != 0 as ::core::ffi::c_int
             {
                 if *count as ULONG == metadata_blocks_size {
                     let mut new_metadata_blocks: *mut decoder_block =
@@ -782,7 +785,7 @@ unsafe extern "C" fn png_decoder_get_metadata_blocks(
                 &raw mut chunk_type as *mut BYTE as *const ::core::ffi::c_void,
                 b"IEND\0" as *const u8 as *const ::core::ffi::c_char as *const ::core::ffi::c_void,
                 4 as size_t,
-            ) != 4 as ::core::ffi::c_int)
+            ) != 0 as ::core::ffi::c_int)
             {
                 break;
             }

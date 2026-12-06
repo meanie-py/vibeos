@@ -202,9 +202,10 @@ pub struct output_stream {
 }
 
 const WICDecodeMetadataCacheOnDemand: i32 = 0;
-const WICBitmapDecoderCapabilityCanDecodeAllImages: i32 = 0x1;
-const WICBitmapDecoderCapabilityCanDecodeSomeImages: i32 = 0x2;
-const WICBitmapDecoderCapabilityCanEnumerateMetadata: i32 = 0x4;
+// The island's values (0x2/0x4/0x8); these were 0x1/0x2/0x4.
+const WICBitmapDecoderCapabilityCanDecodeAllImages: i32 = WICBitmapDecoderCapabilities_WICBitmapDecoderCapabilityCanDecodeAllImages as i32;
+const WICBitmapDecoderCapabilityCanDecodeSomeImages: i32 = WICBitmapDecoderCapabilities_WICBitmapDecoderCapabilityCanDecodeSomeImages as i32;
+const WICBitmapDecoderCapabilityCanEnumerateMetadata: i32 = WICBitmapDecoderCapabilities_WICBitmapDecoderCapabilityCanEnumerateMetadata as i32;
 
 unsafe extern "C" fn load_LSD_metadata(
     stream: *mut IStream,

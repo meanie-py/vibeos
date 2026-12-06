@@ -6340,7 +6340,9 @@ unsafe extern "C" fn initialize_decoder_wic(stream: *mut IStream, container: *co
         return hresult_to_status(hr);
     }
 
-    hr = IWICBitmapDecoder_Initialize(*decoder, stream, 0 /* WICDecodeMetadataCacheOnLoad */);
+    // WICDecodeMetadataCacheOnLoad is 1; the 0 here was CacheOnDemand, which hid a failing
+    // metadata walk from the load the C reports it through.
+    hr = IWICBitmapDecoder_Initialize(*decoder, stream, WICDecodeOptions_WICDecodeMetadataCacheOnLoad as _);
     if hr < 0 {
         IWICBitmapDecoder_Release(*decoder);
         return hresult_to_status(hr);

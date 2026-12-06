@@ -844,8 +844,8 @@ pub struct enum_metafile_data {
     pub metafile: *mut GpMetafile,
 }
 
-// NotImplemented
-const NotImplemented: GpStatus = 5;
+// Status NotImplemented is 6; this read 5, InsufficientBuffer (metafile winetest lines 1056/1972..).
+const NotImplemented: GpStatus = Status_NotImplemented;
 
 unsafe extern "C" fn metafile_free_object_table_entry(metafile: *mut GpMetafile, id: BYTE) {
     let object: *mut emfplus_object = &raw mut (*metafile).objtable[id as usize];

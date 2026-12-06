@@ -497,9 +497,9 @@ unsafe extern "C" fn jpeg_decoder_initialize_guarded(ctx: *mut c_void, jmpbuf: *
     }
 
     (*st).frame_count = 1 as UINT;
-    (*st).flags = ((0x1u32 /* WICBitmapDecoderCapabilityCanDecodeAllImages */
-        | 0x2u32 /* WICBitmapDecoderCapabilityCanDecodeSomeImages */
-        | 0x8u32 /* WICBitmapDecoderCapabilityCanEnumerateMetadata */)
+    (*st).flags = ((WICBitmapDecoderCapabilityCanDecodeAllImages as u32
+        | WICBitmapDecoderCapabilityCanDecodeSomeImages as u32
+        | WICBitmapDecoderCapabilityCanEnumerateMetadata as u32)
         | (DECODER_FLAGS_UNSUPPORTED_COLOR_CONTEXT as u32)) as DWORD;
     return S_OK;
 }

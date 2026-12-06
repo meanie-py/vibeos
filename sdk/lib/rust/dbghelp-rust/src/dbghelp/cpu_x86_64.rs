@@ -133,6 +133,7 @@ pub union handler_data {
 
 #[cfg(target_arch = "x86_64")]
 pub const stm_start: i32 = 0;
+#[cfg(target_arch = "x86_64")]
 pub const stm_64bit: i32 = 1;
 #[cfg(target_arch = "x86_64")]
 pub const stm_done: i32 = 2;
@@ -1135,21 +1136,23 @@ unsafe extern "C" fn fetch_next_frame(csw: *mut cpu_stack_walk, pcontext: *mut c
 unsafe extern "C" fn x86_64_stack_walk(csw: *mut cpu_stack_walk, frame: *mut STACKFRAME64, context: *mut ctx) -> BOOL {
     let mut deltapc: u32 = if (*frame).Reserved[1] <= 1 { 0 as u32 } else { 1 as u32 };
 
-    /* sanity check */
-    if (*frame).Reserved[0] >= FALSE as u64 {
+    /* sanity check: `curr_mode >= stm_done` (curr_mode is Reserved[0], curr_count Reserved[1]).
+     * This read `>= FALSE`, which every mode satisfies, so StackWalk64 failed on its first
+     * call on amd64 and no x64 stack ever walked. */
+    if (*frame).Reserved[0] >= stm_done as u64 {
         return FALSE;
     }
     assert!((*csw).is32 == 0);
 
     'done_err: {
-        if (*frame).Reserved[0] == 0 {
+        if (*frame).Reserved[0] == stm_start as u64 {
             if (*frame).AddrPC.Mode == AddrModeFlat && (*frame).AddrFrame.Mode != AddrModeFlat {
                 WARN!("Bad AddrPC.Mode / AddrFrame.Mode combination\n");
                 break 'done_err;
             }
 
             /* Init done */
-            (*frame).Reserved[0] = 1;
+            (*frame).Reserved[0] = stm_64bit as u64;
             (*frame).AddrReturn.Mode = AddrModeFlat;
             (*frame).AddrStack.Mode = AddrModeFlat;
             /* don't set up AddrStack on first call. Either the caller has set it up, or
@@ -1223,7 +1226,7 @@ unsafe extern "C" fn x86_64_stack_walk(csw: *mut cpu_stack_walk, frame: *mut STA
         return TRUE;
     }
     /* done_err: */
-    (*frame).Reserved[0] = 2;
+    (*frame).Reserved[0] = stm_done as u64;
     return FALSE;
 }
 

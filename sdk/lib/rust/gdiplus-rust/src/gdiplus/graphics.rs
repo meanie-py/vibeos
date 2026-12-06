@@ -79,7 +79,8 @@ pub struct draw_string_args {
 
 const InvalidParameter: GpStatus = 2; // GpStatus InvalidParameter
 
-const NotImplemented: GpStatus = 3;
+// Status NotImplemented is 6 (gdiplusgpstubs.h); this read 3, OutOfMemory.
+const NotImplemented: GpStatus = Status_NotImplemented;
 #[no_mangle]
 pub unsafe extern "C" fn gdi_dc_acquire(graphics: *mut GpGraphics, hdc: *mut HDC) -> GpStatus {
     if !(*graphics).hdc.is_null() {

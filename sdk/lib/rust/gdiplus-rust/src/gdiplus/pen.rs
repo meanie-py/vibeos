@@ -16,18 +16,20 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 
+// gdiplusenums.h: each PenType equals its BrushType (SolidColor 0 .. LinearGradient 4). These were
+// invented as LinearGradient 0, SolidColor 1, .., so GdipGetPenFillType answered the wrong type.
 #[allow(non_upper_case_globals)]
-const PenTypeLinearGradient: GpPenType = 0;
+const PenTypeLinearGradient: GpPenType = PenType_PenTypeLinearGradient;
 #[allow(non_upper_case_globals)]
-const PenTypeSolidColor: GpPenType = 1;
+const PenTypeSolidColor: GpPenType = PenType_PenTypeSolidColor;
 #[allow(non_upper_case_globals)]
-const PenTypeHatchFill: GpPenType = 2;
+const PenTypeHatchFill: GpPenType = PenType_PenTypeHatchFill;
 #[allow(non_upper_case_globals)]
-const PenTypeTextureFill: GpPenType = 3;
+const PenTypeTextureFill: GpPenType = PenType_PenTypeTextureFill;
 #[allow(non_upper_case_globals)]
-const PenTypePathGradient: GpPenType = 4;
+const PenTypePathGradient: GpPenType = PenType_PenTypePathGradient;
 #[allow(non_upper_case_globals)]
-const PenTypeUnknown: GpPenType = -1;
+const PenTypeUnknown: GpPenType = PenType_PenTypeUnknown;
 
 const InvalidParameter: GpStatus = 2;
 const NotImplemented: GpStatus = 6;
