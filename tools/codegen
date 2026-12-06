@@ -41,12 +41,14 @@ fi
 stamp=$(stat -c '%i-%s-%Y' "$built")
 bin="$cache/bin/vibeos-codegen-$stamp"
 if [[ ! -x "$bin" ]]; then
-    cp "$built" "$bin.tmp.$$"
+    cp --reflink=auto "$built" "$bin.tmp.$$"
     mv "$bin.tmp.$$" "$bin"
-    # Older copies: a running process keeps its inode, and an hour outlives any caller that
-    # stamped one and has yet to exec it.
-    find "$cache/bin" -maxdepth 1 -name 'vibeos-codegen-*' ! -name "${bin##*/}" -mmin +60 -delete
 fi
+# Hold our copy open BEFORE unlocking and exec it through that fd: a later caller may then
+# unlink every copy but its own (delete-only, under this lock) without racing our exec.
+# Pruning by age bounded nothing: a relinking loop left 64 x 131 MB in ten minutes.
+exec {binfd}<"$bin"
+find "$cache/bin" -maxdepth 1 -name 'vibeos-codegen-*' ! -name "${bin##*/}" -delete
 flock -u "$lock"
 exec {lock}>&-
-exec "$bin" --root "$repo" "$@"
+exec -a vibeos-codegen "/proc/self/fd/$binfd" --root "$repo" "$@"
