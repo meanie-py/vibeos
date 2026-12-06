@@ -1,12 +1,12 @@
 //! Platform operations from miniport.cpp/pool.cpp, and resource.cpp QueryInterface.
 use crate::resource_owner;
-use crate::types::*;
+use crate::resource_types::*;
 use ntkrnl_sys::constants::{STATUS_INVALID_PARAMETER, STATUS_UNSUCCESSFUL};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::driver_ddk::DbgPrint;
 use ntkrnl_sys::{PASSIVE_LEVEL, STATUS_INSUFFICIENT_RESOURCES, STATUS_SUCCESS};
 
-pub use crate::types::RUSTOWNED_TAG_PORTCLASS as TAG_PORTCLASS;
+pub use crate::resource_types::RUSTOWNED_TAG_PORTCLASS as TAG_PORTCLASS;
 unsafe extern "C" {
     static IID_IUnknown: GUID;
 }

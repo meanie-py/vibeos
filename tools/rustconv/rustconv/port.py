@@ -271,6 +271,8 @@ def derive(
         usermode = recorded_mode(module_dir, target)
     if stem is None:
         stem = _renamed_stem(module_dir, target)
+    if stem is None and target is not None:
+        stem = _cargo_body_stem(module_dir, target)
     # A module whose CMakeLists carries the flip's own `# x.c  # replaced by Rust` lines is
     # flipped even when real C still compiles beside the stub: mstsc keeps its 18 vendored
     # rdesktop TUs, so the "already flipped" refusal never fired and a re-derive recorded
@@ -580,8 +582,6 @@ def stage_derive(
     keep_c: list[str] | None = None,
 ) -> pd.DerivedProfile:
     started = time.time()
-    if stem is None and target is not None:
-        stem = _cargo_body_stem(module_dir, target)
     dp = derive(module_dir, target, usermode=usermode, stem=stem)
     renamed = stem is not None or bool(load_state(dp.module.crate_stem).get("renamed"))
     stem = dp.module.crate_stem

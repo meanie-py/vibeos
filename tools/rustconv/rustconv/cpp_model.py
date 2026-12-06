@@ -52,10 +52,17 @@ def _header_interface_shape(n: dict, repo: Path) -> bool:
         Path(f).resolve().relative_to(repo.resolve())
     except ValueError:
         return False
-    methods = [  # clang adds implicit operator=/ctors to every record: not the interface's
+    # clang adds implicit operator=/ctors to every record: not the interface's. Nor is a
+    # NON-virtual inline helper, which is no vtable slot: portcls.h's IDmaChannel carries
+    # `PHYSICAL_ADDRESS PhysicalAddress() { .. PhysicalAddress(&tmp) .. }` beside the real
+    # slot (its "C++ ABI HACK" for a struct return), and it kept the whole interface --
+    # 16 methods portcls calls -- from being recorded.
+    methods = [
         c
         for c in n.get("inner", [])
-        if c.get("kind") == "CXXMethodDecl" and not c.get("isImplicit")
+        if c.get("kind") == "CXXMethodDecl"
+        and not c.get("isImplicit")
+        and (c.get("virtual") or c.get("pure"))
     ]
     if not methods or any(c.get("kind") == "FieldDecl" for c in n.get("inner", [])):
         return False
@@ -133,6 +140,21 @@ class MsgMapEntry:
     args: list[str]
 
 
+def _is_interface(cls: ClassModel) -> bool:
+    """No data, and every method a virtual with no body here: a COM interface, which C++
+    accepts with or without PURE (portcls's `STDMETHOD_(NTSTATUS, Work)(THIS);`)."""
+    virtual = [m for m in cls.methods if m.virtual or m.pure]
+    return (
+        bool(virtual)
+        and not cls.fields
+        and all(
+            m.kind == "method" and not m.static and (m.pure or (m.virtual and m.body is None))
+            for m in cls.methods
+            if m.virtual or m.pure  # a non-virtual inline helper is no slot
+        )
+    )
+
+
 @dataclass
 class ClassModel:
     name: str
@@ -189,6 +211,15 @@ class GlobalVar:
     # Defined inside `extern "C" { .. }`: its symbol is the bare name, and C TUs of the
     # module reference it (propbag.cpp's g_csBagCacheLock, initialized by shlwapi_main.c).
     c_linkage: bool = False
+    # The initializer as clang laid it out, when it is an aggregate (cpp_model._init_tree):
+    # {"kind": "array", "items": [..], "len": N} | {"kind": "record", "sets": [[path, value]]}
+    # | {"kind": "value", "text": ..}. portcls's `DEFINE_KSPROPERTY_TOPOLOGYSET(..)` tables are
+    # a macro's expansion the text alone cannot zip; this is what renders them exactly.
+    init_tree: dict | None = None
+    # A file-`static` the module defines under ONE name in SEVERAL files: portcls's five
+    # `static GUID InterfaceGuids[N]` (2, 3 or 4 GUIDs each). Each TU owns its own copy;
+    # hoisting one into the shared crate gave four ports another port's interface list.
+    per_tu: bool = False
 
 
 @dataclass
@@ -334,17 +365,25 @@ def _template_args(spec: dict) -> list[str]:
     """A ClassTemplateSpecializationDecl's arguments as written by clang: a type's spelling,
     an integer's value."""
     out = []
-    for a in spec.get("inner", []):
-        if a.get("kind") != "TemplateArgument":
-            continue
-        if "type" in a:
-            out.append(a["type"]["qualType"])
-        elif "value" in a:
-            out.append(str(a["value"]))
-        else:
-            raise CppModelError(
-                f"template {spec.get('name')}: an argument that is neither a type nor a value"
-            )
+
+    def take(args: list) -> None:
+        for a in args:
+            if a.get("kind") != "TemplateArgument":
+                continue
+            if "type" in a:
+                out.append(a["type"]["qualType"])
+            elif "value" in a:
+                out.append(str(a["value"]))
+            elif a.get("inner") and all(i.get("kind") == "TemplateArgument" for i in a["inner"]):
+                # A pack (`template<typename... Interfaces>`, portcls's CUnknownImpl): its
+                # arguments, in order, as if written one by one.
+                take(a["inner"])
+            else:
+                raise CppModelError(
+                    f"template {spec.get('name')}: an argument that is neither a type nor a value"
+                )
+
+    take(spec.get("inner", []))
     return out
 
 
@@ -400,7 +439,7 @@ _STDCALL_SPELLED = re.compile(
 )
 
 
-def _signature_key(n: dict) -> str:
+def _signature_key(n: dict, typedefs: dict[str, str] | None = None) -> str:
     """A function's type with its typedefs resolved, so one function declared through two
     spellings is one signature: fontext's precomp.h says `PCWSTR` and fontext.cpp `LPCWSTR`,
     and the two "overloads" `DoGetFontTitle__0`/`__1` left the caller naming one nobody
@@ -411,10 +450,33 @@ def _signature_key(n: dict) -> str:
         return t.get("desugaredQualType") or t.get("qualType", "")
     # C++ overloads on the parameter list alone, so that is the key; clang desugars each
     # parameter's typedef (`PCWSTR` -> `const wchar_t *`), not the function type's.
+    # clang desugars only the OUTER type: portcls's private.hpp declares
+    # `NewPortPinDMus(PPORTPINDMUS *)` -- a pointer, so no desugaring at all -- and
+    # pin_dmus.cpp defines `NewPortPinDMus(IPortPinDMus **)`. One function, not two: every
+    # typedef name inside is resolved through the TU's typedefs, and an elaborated keyword
+    # is spelling too.
+    td = typedefs or {}
+
+    def canon(t: str) -> str:
+        def one(m: re.Match) -> str:
+            name, seen = m.group(0), set()
+            while name in td and name not in seen:
+                seen.add(name)
+                name = td[name]
+            return name
+
+        for _ in range(4):
+            t = re.sub(r"\b[A-Za-z_]\w*\b", one, t)
+        t = re.sub(r"\b(?:struct|class|union|enum)\s+", "", t)
+        t = re.sub(r"\s*([*&])\s*", r"\1", t)  # `IPortPinDMus * *` is `IPortPinDMus**`
+        return re.sub(r"\s+", " ", t).strip()
+
     return (
         "("
         + ", ".join(
-            p.get("type", {}).get("desugaredQualType") or p.get("type", {}).get("qualType", "")
+            canon(
+                p.get("type", {}).get("desugaredQualType") or p.get("type", {}).get("qualType", "")
+            )
             for p in params
         )
         + ")"
@@ -911,6 +973,11 @@ class _Extractor:
         self.method_by_id: dict[str, Method] = {}
         # Every file-scope typedef seen (`WCHAR` -> `wchar_t`): instance keys (canon_key).
         self.typedef_map: dict[str, str] = {}
+        # Aggregate layouts for _init_tree: a record's fields in declared order, each
+        # (Rust field name, the anonymous member's own fields or None); by tag/typedef name.
+        self.records: dict[str, list[tuple[str, list | None]]] = {}
+        self._record_ids: dict[str, list[tuple[str, list | None]]] = {}
+        self._typedef_record: dict[str, str] = {}
         self.typedef_nodes: dict[str, dict] = {}
         # (function template, instantiation type) -> its free function's name.
         self._fn_instances: dict[tuple[str, str], str] = {}
@@ -925,10 +992,31 @@ class _Extractor:
         # (msctfime's CicBridge) embedded it with its vptr never set. Seen per TU, recorded
         # only when a module class names one as a base (record_header_interfaces).
         self._header_ifaces: dict[str, tuple[dict, str]] = {}
+        self._header_iface_methods: dict[str, str] = {}  # method decl id -> interface
 
     def record_header_interfaces(self) -> None:
         """Record each header interface a module class derives from (transitively through
-        other header interfaces), so the app layer can lay out its vtable as WIDL would."""
+        other header interfaces), so the app layer can lay out its vtable as WIDL would.
+
+        A module that only CALLS one counts too: portcls drives its miniports through
+        portcls.h's IMiniportWaveCyclicStream, IDmaChannel, IResourceList (43 methods,
+        none implemented by a portcls class), and with no record the island's
+        `{ _base: IUnknown }` had no method to call -- E0599 at every call site."""
+        method_owner = self._header_iface_methods
+        called: set[str] = set()
+        stack = [body for _, body, _ in self.pending]
+        while stack:
+            x = stack.pop()
+            if not isinstance(x, dict):
+                continue
+            ref = x.get("referencedMemberDecl")
+            if ref in method_owner and method_owner[ref] not in self.model.classes:
+                called.add(method_owner[ref])
+            stack.extend(x.get("inner", []))
+        for name in sorted(called):
+            if not any(short_name(q) == name for q in self.model.classes):
+                n, scope = self._header_ifaces[name]
+                self.record(n, scope, None)
         while True:
             wanted = {
                 short_name(b.name)
@@ -975,6 +1063,12 @@ class _Extractor:
     def walk(self, nodes: list, scope: str = "", record: str | None = None) -> None:
         for n in nodes:
             kind = n.get("kind")
+            if kind in ("RecordDecl", "CXXRecordDecl") and n.get("completeDefinition"):
+                self._index_record(n)
+            if kind == "TypedefDecl" and n.get("name"):
+                rid = _record_decl_id(n)
+                if rid is not None:
+                    self._typedef_record.setdefault(n["name"], rid)
             if kind == "TypedefDecl" and record is None and n.get("name"):
                 self.typedef_map.setdefault(n["name"], n.get("type", {}).get("qualType", ""))
                 self.typedef_nodes[n.get("id", "")] = n
@@ -994,6 +1088,12 @@ class _Extractor:
                     self.record(n, scope, record)
                 elif record is None and _header_interface_shape(n, self.repo):
                     self._header_ifaces.setdefault(n["name"], (n, scope))
+                    # EVERY TU's copy: clang's node ids are per dump, and a call in the
+                    # second TU references that TU's method decls, not the first's
+                    # (portcls's IDmaChannel, called from pin_wavecyclic.cpp, went unseen).
+                    for c in n.get("inner", []):
+                        if c.get("kind") == "CXXMethodDecl" and c.get("id"):
+                            self._header_iface_methods[c["id"]] = n["name"]
             elif kind == "ClassTemplateDecl" and record is None:
                 self.class_template(n, scope)
             elif kind == "FunctionTemplateDecl" and record is None:
@@ -1029,7 +1129,12 @@ class _Extractor:
                 entry = (self.rel(src_file), text) if text and src_file else None
                 if entry and entry not in self.model.typedefs:
                     self.model.typedefs.append(entry)
-            elif kind == "EnumDecl" and self.mine(_file_of(n)) and n.get("name"):
+            elif (
+                kind == "EnumDecl" and self.mine(_file_of(n)) and (n.get("name") or record is None)
+            ):
+                # Anonymous too: portcls's miniport_dmus.cpp names its node and pin indices
+                # in `enum { eSynthNode = 0, eInputNode };` and its connection table uses
+                # them; nothing else would define them.
                 self.enum(n)
             elif kind == "VarDecl" and n.get("previousDecl") in self.decls:
                 # `CUIFBitmapDC *CUIFBitmapDC::s_phdcDst = NULL;`, a static member's
@@ -1097,6 +1202,21 @@ class _Extractor:
                     self.model.instances[instance_key(f"{n['name']}<{', '.join(form)}>")] = name
             self.record(spec, scope, None, name=name, template=n["name"])
             params = _template_param_names(n)
+            pack = [
+                p
+                for p in n.get("inner", [])
+                if p.get("kind") == "TemplateTypeParmDecl" and p.get("isParameterPack")
+            ]
+            if (
+                pack
+                and params
+                and params[-1] == pack[-1].get("name")
+                and len(args) >= len(params) - 1
+            ):
+                # A trailing pack binds every remaining argument: CUnknownImpl<IMiniportDMus,
+                # IMusicTechnology, IPowerNotify> is Interfaces#0..#2.
+                head, pack_name = params[:-1], params[-1]
+                params = head + [f"{pack_name}#{i}" for i in range(len(args) - len(head))]
             if len(params) != len(args):
                 raise CppModelError(f"template {n['name']}: {len(params)} parameters, {args}")
             self.model.classes[name].template_args = list(zip(params, args, strict=True))
@@ -1581,6 +1701,10 @@ class _Extractor:
             # begins in objbase.h AND spells `GetClassNameW` in winuser.h, and dropping it left
             # CUIFWindow's vtable a slot short of the C++ one.
             and not c["loc"].get("expansionLoc", {}).get("isMacroArgExpansion")
+            # ...unless the module DEFINES it out of line: portcls's `IMP_IPortWaveCyclic;`
+            # (portcls.h) declares the interface methods its .cpp implements one by one.
+            # A map-rendered method (ProcessWindowMessage) never has such a definition.
+            and c.get("id") not in getattr(self, "defined_out_of_line", ())
         ):
             return None
         if probe:
@@ -1686,8 +1810,7 @@ class _Extractor:
     def enum(self, n: dict) -> None:
         """A module enum. Namespaced ones (`snd::audio_wavein_status`) never reach the
         bindgen island, so the class renderer needs them from here."""
-        if any(e.name == n["name"] for e in self.model.enums):
-            return
+        name = n.get("name", "")
         members: list[tuple[str, int]] = []
         nxt = 0
         for c in n.get("inner", []):
@@ -1697,9 +1820,11 @@ class _Extractor:
             nxt = nxt if value is None else value
             members.append((c["name"], nxt))
             nxt += 1
+        if any(e.name == name and (name or e.members == members) for e in self.model.enums):
+            return
         self.model.enums.append(
             EnumModel(
-                n["name"],
+                name,
                 n.get("fixedUnderlyingType", {}).get("qualType", "int"),
                 members,
                 self.rel(_file_of(n) or ""),
@@ -1711,9 +1836,12 @@ class _Extractor:
         declares `Fill(.., COLORREF)` AND `Fill(.., HBRUSH)`, and keeping one name dropped
         the other overload, so every call went to whichever came first."""
         for n in nodes:
+            if n.get("kind") == "TypedefDecl" and n.get("name"):
+                # walk() fills this too, but overloads are keyed BEFORE the walk.
+                self.typedef_map.setdefault(n["name"], n.get("type", {}).get("qualType", ""))
             if n.get("kind") == "FunctionDecl" and self.mine(_file_of(n)):
                 sigs = self._overloads.setdefault(n["name"], [])
-                qt = _signature_key(n)
+                qt = _signature_key(n, self.typedef_map)
                 if qt not in sigs:
                     sigs.append(qt)
             elif n.get("kind") in ("NamespaceDecl", "LinkageSpecDecl"):
@@ -1740,7 +1868,7 @@ class _Extractor:
                 base = f"{base}__{Path(here).stem}"
         if len(sigs) < 2:
             return base
-        qt = _signature_key(n)
+        qt = _signature_key(n, self.typedef_map)
         return f"{base}__{sigs.index(qt) if qt in sigs else len(sigs)}"
 
     def _register_function(self, n: dict) -> None:
@@ -1811,6 +1939,20 @@ class _Extractor:
         start = by_short.get(frm)
         if start is None:
             return ""
+
+        # A COM interface chain (portcls's IPortPinWaveRT : IIrpTarget : IUnknown) renders
+        # flat, `{ lpVtbl }`, with no `__base0` to walk; and in Itanium a primary base of a
+        # field-less, all-virtual class is at offset 0, so the upcast IS the pointer cast.
+        # `&(Pin)->__base0` was 17 E0609s across portcls's filters and ports.
+        def flat_to(cls: ClassModel | None) -> bool:
+            # A flat interface HAS no `__baseK` field: whichever ancestor `to` is (base_path
+            # is only asked for ancestors), it sits at the interface's own address -- even
+            # past a base the module never records (portcls's IIrpTarget : IIrpTargetFactory
+            # : IUnknown, where the fallback named an outside `__base0`).
+            return cls is not None and _is_interface(cls) and len(cls.bases) == 1
+
+        if flat_to(start):
+            return ""
         target = self._tag(to) if deep else to
         queue = [(start, "")]
         seen = set()
@@ -1824,6 +1966,8 @@ class _Extractor:
                 if short == to or (deep and self._tag(short) == target):
                     return hop
                 nxt = by_short.get(short)
+                if flat_to(nxt):
+                    return hop  # the interface IS its bases: `to` is at its address
                 if nxt is None:
                     outside.append(hop)
                 elif short not in seen:
@@ -1900,11 +2044,29 @@ class _Extractor:
             return  # a declaration; the definition is elsewhere in the module
         name = n["name"]
         init = None
+        tree = None
         if n.get("inner"):
             init = _ctor_args(self.src.node_text(n["inner"][0]), (name,))
+            tree = self._init_tree(n["inner"][0])
         seen = next((g for g in self.model.globals if g.name == name), None)
         if seen is not None:
+            here = self.rel(_file_of(n) or "")
+            if (
+                n.get("storageClass") == "static"
+                and seen.static
+                and init is not None
+                and seen.init is not None
+                and here != seen.file
+            ):
+                # Not one object: never hoisted, and each file gets ITS declaration back.
+                seen.per_tu = True
+                if not any(g.name == name and g.file == here for g in self.model.globals):
+                    self.model.globals.append(
+                        GlobalVar(name, n["type"]["qualType"], here, init, True, False, tree, True)
+                    )
+                return
             if seen.init is None and init is not None:
+                seen.init_tree = tree
                 # The DEFINITION after its declaration: cabview.h's `EXTERN_C const GUID
                 # CLSID_CabFolder;` (no `extern` storage class inside a linkage spec) was seen
                 # first, and keeping it dropped cabview.cpp's DEFINE_GUID value, so the
@@ -1919,8 +2081,268 @@ class _Extractor:
                 init,
                 n.get("storageClass") == "static",
                 self._c_linkage and n.get("storageClass") != "static",
+                tree,
             )
         )
+
+    # ---- aggregate initializers, from clang's InitListExpr -------------------------------
+
+    def _index_record(self, n: dict) -> None:
+        fields = self._record_fields(n)
+        self._record_ids[n.get("id", "")] = fields
+        if n.get("previousDecl"):  # a typedef may name the forward declaration's id
+            self._record_ids.setdefault(n["previousDecl"], fields)
+        if n.get("name"):
+            self.records.setdefault(n["name"], fields)
+
+    def _record_fields(self, n: dict) -> list[tuple[str, list | None]]:
+        """bindgen's view of a record's members: an anonymous union/struct member is
+        `__bindgen_anon_N`, numbered in declaration order."""
+        out: list[tuple[str, list | None]] = []
+        k, anon = 0, None
+        for c in n.get("inner", []):
+            kind = c.get("kind")
+            if kind in ("RecordDecl", "CXXRecordDecl") and not c.get("name"):
+                anon = c
+                continue
+            if kind != "FieldDecl":
+                continue
+            if c.get("name"):
+                out.append((c["name"], None))
+            else:
+                k += 1
+                out.append((f"__bindgen_anon_{k}", self._record_fields(anon) if anon else None))
+                anon = None
+        return out
+
+    def _fields_for(self, qual: str) -> list[tuple[str, list | None]] | None:
+        t = re.sub(r"\b(?:const|volatile|struct|class|union)\b", " ", qual).strip()
+        for _ in range(8):
+            if t in self.records:
+                return self.records[t]
+            if t in self._typedef_record and self._typedef_record[t] in self._record_ids:
+                return self._record_ids[self._typedef_record[t]]
+            nxt = self.typedef_map.get(t)
+            if nxt is None:
+                return None
+            t = re.sub(r"\b(?:const|volatile|struct|class|union)\b", " ", nxt).strip()
+        return None
+
+    def _init_tree(self, e: dict) -> dict | None:
+        """A global's aggregate initializer as field-path assignments, or None when any
+        part of it is not something this renders exactly (a string, a read of another
+        variable, an anonymous member it cannot name): the model gets it, as before."""
+        e = _strip_init_wrappers(e)
+        if e.get("kind") != "InitListExpr":
+            return None
+        t = e.get("type", {}).get("qualType", "")
+        if t.rstrip().endswith("]"):
+            items = []
+            for c in e.get("inner", []):
+                c = _strip_init_wrappers(c)
+                if c.get("kind") == "InitListExpr":
+                    sub = self._init_tree(c)
+                else:
+                    v = self._init_leaf(c)
+                    sub = None if v is None else {"kind": "value", "text": v}
+                if sub is None:
+                    return None
+                items.append(sub)
+            m = re.search(r"\[(\d+)\]\s*$", t)
+            return {"kind": "array", "items": items, "len": int(m.group(1)) if m else len(items)}
+        sets: list[list[str]] = []
+        return {"kind": "record", "sets": sets} if self._collect(e, "", sets, None) else None
+
+    def _collect(self, e: dict, prefix: str, sets: list, anon: list | None) -> bool:
+        if "field" in e:  # a union: clang names the member the braces initialize
+            f = e["field"].get("name")
+            items = e.get("inner", [])
+            if len(items) != 1:
+                return False
+            if f:
+                return self._assign(items[0], f"{prefix}.{f}", sets, None)
+            # An ANONYMOUS member (ks.h's KSDATARANGE: `union { struct { FormatSize, ..
+            # Specifier }; LONGLONG Alignment; }`): bindgen's `__bindgen_anon_N`, when the
+            # union has exactly one -- anything else is not ours to guess.
+            members = (
+                anon
+                if anon is not None
+                else self._fields_for(e.get("type", {}).get("qualType", ""))
+            ) or []
+            anons = [(n, sub) for n, sub in members if n.startswith("__bindgen_anon_")]
+            if len(anons) != 1:
+                return False
+            name, sub = anons[0]
+            return self._assign(items[0], f"{prefix}.{name}", sets, sub)
+        fields = (
+            anon if anon is not None else self._fields_for(e.get("type", {}).get("qualType", ""))
+        )
+        items = e.get("inner", [])
+        if fields is None or len(items) > len(fields):
+            return False
+        return all(
+            self._assign(item, f"{prefix}.{name}", sets, sub)
+            for (name, sub), item in zip(fields, items, strict=False)
+        )
+
+    def _assign(self, item: dict, path: str, sets: list, anon: list | None) -> bool:
+        item = _strip_init_wrappers(item)
+        if item.get("kind") == "ImplicitValueInitExpr":
+            return True  # zero: the literal starts zeroed
+        if item.get("kind") == "InitListExpr":
+            if item.get("type", {}).get("qualType", "").rstrip().endswith("]"):
+                return all(
+                    self._assign(c, f"{path}[{i}]", sets, None)
+                    for i, c in enumerate(item.get("inner", []))
+                )
+            return self._collect(item, path, sets, anon)
+        v = self._init_leaf(item)
+        if v is None:
+            return False
+        if v not in ("0", "false"):
+            sets.append([path, v])
+        return True
+
+    def _init_leaf(self, e: dict) -> str | None:
+        """One scalar of an aggregate initializer as Rust, typed by the slot it lands in."""
+        k = e.get("kind")
+        inner = e.get("inner") or [{}]
+        if (
+            k == "ConstantExpr"
+            and isinstance(e.get("value"), str)
+            and re.fullmatch(r"-?\d+", e["value"])
+        ):
+            return e["value"]
+        if k in ("ParenExpr", "ConstantExpr", "ExprWithCleanups", "MaterializeTemporaryExpr"):
+            return self._init_leaf(inner[0])
+        if k in ("ImplicitCastExpr", "CStyleCastExpr", "CXXFunctionalCastExpr"):
+            ck = e.get("castKind", "")
+            if ck == "NullToPointer":
+                return "0"
+            if ck == "FunctionToPointerDecay":
+                fn = self._init_fn(inner[0])
+                return None if fn is None else f"Some({fn})"
+            if ck == "ArrayToPointerDecay":
+                var = self._init_var(inner[0])
+                return None if var is None else f"core::ptr::addr_of!({var}) as _"
+            if ck == "LValueToRValue":
+                return None  # a READ of a variable: a static cannot read a static mut
+            v = self._init_leaf(inner[0])
+            to = e.get("type", {})
+            to = to.get("desugaredQualType") or to.get("qualType", "")
+            if v is not None and v.startswith("Some(") and "(" not in self._desugar(to):
+                # A function cast to a DATA pointer (`(PVOID)Handler`).
+                return f"{v[5:-1]} as *const () as _"
+            if ck == "IntegralToPointer" and v != "0":
+                return None
+            return v
+        if k == "IntegerLiteral":
+            return str(e.get("value"))
+        if k == "CharacterLiteral":
+            return str(e.get("value"))
+        if k == "CXXBoolLiteralExpr":
+            return "true" if e.get("value") else "false"
+        if k in ("CXXNullPtrLiteralExpr", "GNUNullExpr"):
+            return "0"
+        if k == "DeclRefExpr":
+            ref = e.get("referencedDecl", {})
+            if ref.get("kind") == "EnumConstantDecl":
+                return ref.get("name")
+            return None
+        if k == "UnaryOperator":
+            op, sub = e.get("opcode"), _strip_init_wrappers(inner[0])
+            if op == "&":
+                fn = self._init_fn(sub)
+                if fn is not None:
+                    return f"Some({fn})"
+                if sub.get("kind") == "ArraySubscriptExpr":
+                    # `&PinDataRangesBridge[0]` (portcls's miniport_dmus): an element's
+                    # address, by a constant index, is a place projection, not a read.
+                    base, idx = (_strip_init_wrappers(x) for x in sub.get("inner", [{}, {}])[:2])
+                    while base.get("kind") == "ImplicitCastExpr" and base.get("inner"):
+                        base = _strip_init_wrappers(base["inner"][0])
+                    var = self._init_var(base)
+                    i = self._init_leaf(idx)
+                    if var is None or i is None or not re.fullmatch(r"\d+", i):
+                        return None
+                    # Indexing a `static mut` place is unsafe even under addr_of!, and an
+                    # array element is not inside a record literal's `unsafe` block.
+                    return f"unsafe {{ core::ptr::addr_of!({var}[{i}]) }} as _"
+                var = self._init_var(sub)
+                return None if var is None else f"core::ptr::addr_of!({var}) as _"
+            v = self._init_leaf(sub)
+            if v is None or op not in ("-", "~"):
+                return None
+            return f"(-({v}) as i64)" if op == "-" else f"(!({v} as i64))"
+        if k == "UnaryExprOrTypeTraitExpr" and e.get("name") == "sizeof":
+            # `sizeof(T)`, or `sizeof(x)` by x's TYPE: SIZEOF_ARRAY(MiniportPins) is
+            # `sizeof(MiniportPins) / sizeof(MiniportPins[0])`, and a static initializer may
+            # not read the array to measure it.
+            arg = e.get("argType") or (e.get("inner") or [{}])[0].get("type") or {}
+            qt = arg.get("qualType")
+            return None if not qt else f"core::mem::size_of::<@@T:{qt}@@>()"
+        if k == "BinaryOperator" and e.get("opcode") in (
+            "+",
+            "-",
+            "*",
+            "/",
+            "%",
+            "|",
+            "&",
+            "^",
+            "<<",
+            ">>",
+        ):
+            a = self._init_leaf(inner[0])
+            b = self._init_leaf(e["inner"][1]) if len(e.get("inner", [])) > 1 else None
+            if (
+                a is None
+                or b is None
+                or a.startswith(("Some(", "core::ptr"))
+                or b.startswith(("Some(", "core::ptr"))
+            ):
+                return None
+            return f"(({a}) as i64 {e['opcode']} ({b}) as i64)"
+        return None
+
+    def _desugar(self, t: str) -> str:
+        """A typedef chain resolved: `PFNKSHANDLER` -> `NTSTATUS (*)(PIRP, ..)`."""
+        seen: set[str] = set()
+        while t.strip() in self.typedef_map and t.strip() not in seen:
+            seen.add(t.strip())
+            t = self.typedef_map[t.strip()]
+        return t
+
+    def _init_fn(self, e: dict) -> str | None:
+        e = _strip_init_wrappers(e)
+        ref = e.get("referencedDecl", {}) if e.get("kind") == "DeclRefExpr" else {}
+        if ref.get("kind") != "FunctionDecl":
+            return None
+        info = self.decls.get(ref.get("id", ""))
+        return info.rust_name if info is not None and info.kind == "function" else ref.get("name")
+
+    def _init_var(self, e: dict) -> str | None:
+        e = _strip_init_wrappers(e)
+        ref = e.get("referencedDecl", {}) if e.get("kind") == "DeclRefExpr" else {}
+        return ref.get("name") if ref.get("kind") == "VarDecl" else None
+
+
+def _strip_init_wrappers(e: dict) -> dict:
+    while e.get("kind") in ("ExprWithCleanups", "ParenExpr") and e.get("inner"):
+        e = e["inner"][0]
+    return e
+
+
+def _record_decl_id(n: dict) -> str | None:
+    """The record a typedef names, however deep clang nests the sugar."""
+    stack = list(n.get("inner", []))
+    while stack:
+        x = stack.pop()
+        d = x.get("decl") or x.get("ownedTagDecl")
+        if isinstance(d, dict) and d.get("kind") in ("RecordDecl", "CXXRecordDecl"):
+            return d.get("id")
+        stack.extend(c for c in x.get("inner", []) if isinstance(c, dict))
+    return None
 
 
 def _spelled_name(ex, n: dict) -> str | None:
@@ -1979,7 +2401,16 @@ def extract(
         ex.by_id, ex.decls, ex.method_by_id = {}, {}, {}
         ex._anon_seen, ex._anon_registered = set(), set()
         ex.scan_overloads(ast.get("inner", []))
+        ex.defined_out_of_line = {
+            n["previousDecl"]
+            for n in ast.get("inner", [])
+            if n.get("kind") in _METHOD_KINDS
+            and n.get("previousDecl")
+            and ex.mine(_file_of(n))
+            and any(x.get("kind") == "CompoundStmt" for x in n.get("inner", []))
+        }
         ex._header_ifaces = {}
+        ex._header_iface_methods = {}
         ex.walk(ast.get("inner", []))
         ex.record_header_interfaces()
         ex.instance_sugar(ast.get("inner", []))

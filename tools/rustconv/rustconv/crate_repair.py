@@ -79,6 +79,12 @@ RULE_OPTION_IS_NULL = "option_fn_is_null"
 RULE_SHADOWED_CONST = "local_shadows_constant"
 RULE_SIZEOF_CONST = "sizeof_constant"
 RULE_FN_ITEM_CAST = "fn_item_cast"
+RULE_POINTER_INDEX = "pointer_index"
+RULE_SPLIT_CALL = "split_call"
+RULE_EXTRA_INDIRECTION = "extra_indirection"
+RULE_COMPOUND_INFER = "compound_assign_infer"
+RULE_CONST_PLACE_ADDR = "const_place_address"
+RULE_PLACEMENT_NEW = "cpp_placement_new"
 RULE_TRANSMUTE_SOURCE_ABI = "transmute_source_abi"
 RULE_VARIADIC_PROMOTION = "variadic_promotion"
 RULE_LOCAL_STATIC_MUT = "c_local_static_mut"
@@ -143,6 +149,12 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_SHADOWED_CONST,
     RULE_SIZEOF_CONST,
     RULE_FN_ITEM_CAST,
+    RULE_POINTER_INDEX,
+    RULE_SPLIT_CALL,
+    RULE_EXTRA_INDIRECTION,
+    RULE_COMPOUND_INFER,
+    RULE_CONST_PLACE_ADDR,
+    RULE_PLACEMENT_NEW,
     RULE_TRANSMUTE_SOURCE_ABI,
     RULE_VARIADIC_PROMOTION,
     RULE_LOCAL_STATIC_MUT,
@@ -1029,6 +1041,29 @@ class _Ctx:
     #: base): the authority for ``RULE_UNQUALIFIED_ASSOC``. Empty disables that rule.
     assoc_fns: Mapping[str, tuple[tuple[str, tuple[str, ...]], ...]] = field(default_factory=dict)
     deref_bases: Mapping[str, str] = field(default_factory=dict)
+    #: ``struct -> type of its FIRST field`` for every ``#[repr(C)]`` struct THIS crate
+    #: declares: the offset-0 chain along which a C++ upcast is the pointer itself.
+    first_fields: Mapping[str, str] = field(default_factory=dict)
+    crate_dir: Path | None = None  # the crate under repair, for a crate-wide name lookup
+
+
+def _upcast_at_zero(expected: str, found: str, ctx: _Ctx) -> bool:
+    """`*mut CPortFilterWaveCyclic` where `*mut IPortFilterWaveCyclic` is wanted (portcls's
+    `Pin->Init(m_Port, this, ..)`): C++'s implicit upcast. When the expected pointee is
+    reached through the found pointee's chain of FIRST fields of `#[repr(C)]` structs -- the
+    class, then CUnknownImpl, then the interface -- it is at offset 0 and the cast is exact.
+    A base anywhere else is NOT this rule's: that needs the base path, not a cast."""
+    (de, be), (df, bf) = _indirection(expected), _indirection(found)
+    if de != 1 or df != 1:
+        return False
+    want, cur = _TYPE_PATH.sub("", be), _TYPE_PATH.sub("", bf)
+    seen = set()
+    while cur in ctx.first_fields and cur not in seen:
+        seen.add(cur)
+        cur = _TYPE_PATH.sub("", ctx.first_fields[cur])
+        if cur == want:
+            return True
+    return False
 
 
 def _is_own(ctx: _Ctx, file_name: str) -> bool:
@@ -1622,6 +1657,9 @@ _RE_ZERO_TO_PTR = re.compile(
 )
 
 
+_RE_MISSING_PTR_ARG = re.compile(r"argument #\d+ of type `\*(mut|const) ([^`]+)` is missing$")
+
+
 def _fn_or_zero_as_pointer(span: Mapping[str, Any], load: FileReader, ctx: _Ctx) -> Edit | None:
     """Two C pointer conversions with no Rust spelling of their own:
 
@@ -1649,10 +1687,24 @@ def _fn_or_zero_as_pointer(span: Mapping[str, Any], load: FileReader, ctx: _Ctx)
         why = "C converts a function to `void *` as its address"
     else:
         assert zero_m is not None
-        if text not in ("0", "0usize", "0isize"):
+        callee, _ = _enclosing_call(_mask_lexical(data), start)
+        if text in ("0", "0usize", "0isize"):
+            replacement = (
+                "core::ptr::null_mut()" if zero_m.group(1) == "mut" else "core::ptr::null()"
+            )
+            why = "C's `0` in pointer context is the null pointer constant"
+        elif (
+            label.startswith(f"expected `*{zero_m.group(1)} c_void`")
+            and callee is not None
+            and re.fullmatch(r"[A-Z][A-Z0-9_]+", callee)
+        ):
+            # irpstream's `ADDRESS_AND_SIZE_TO_SPAN_PAGES(MmGetMdlByteOffset(Mdl), n)`: an
+            # integer where C forbids one without a cast, so the C callee was the MACRO,
+            # whose `(ULONG_PTR)Va` takes it; our port is a fn over PVOID. Same bits.
+            replacement = f"(({text}) as usize as *{zero_m.group(1)} core::ffi::c_void)"
+            why = f"C's {callee} is a macro that casts its operand to ULONG_PTR"
+        else:
             return None
-        replacement = "core::ptr::null_mut()" if zero_m.group(1) == "mut" else "core::ptr::null()"
-        why = "C's `0` in pointer context is the null pointer constant"
     return Edit(
         file_name=file_name,
         byte_start=start,
@@ -1899,6 +1951,21 @@ def _pointer_cast_rule(
     claimed = False
     for span in diagnostic.get("spans") or []:
         edit = _fn_or_zero_as_pointer(span, load, ctx)
+        # When EVERY argument is mistyped, rustc's matcher reads the call as shifted:
+        # `ADDRESS_AND_SIZE_TO_SPAN_PAGES(0, MmGetMdlByteCount(m))` became "argument #1 of
+        # type `*mut c_void` is missing" on the `0` and "unexpected argument #2" on the
+        # count (portcls's port_wavertstream). The count is right; the `0` is C's null.
+        missing = _RE_MISSING_PTR_ARG.match(str(span.get("label") or ""))
+        if edit is None and missing is not None:
+            edit = _fn_or_zero_as_pointer(
+                {
+                    **span,
+                    "is_primary": True,
+                    "label": f"expected `*{missing.group(1)} {missing.group(2)}`, found `integer`",
+                },
+                load,
+                ctx,
+            )
         if edit is not None:
             edits.append(edit)
             claimed = True
@@ -1942,8 +2009,11 @@ def _pointer_cast_rule(
         def decline(reason: str, detail: str = "", line: int = line, name: str = file_name) -> None:
             skipped.append(Skipped(RULE_POINTER_CAST, reason, name, line, detail))
 
-        if want.group("mutability") != have.group("mutability"):
-            # A const<->mut flip is a real semantic escalation, not a shape repair. Stays RED.
+        # `*mut T` where `*const U` is wanted is C's implicit `T *` -> `const void *`
+        # (pin_wavecyclic's RtlCompareMemory(DataFormat, m_Format, n)): it gives up write
+        # access and gains nothing. The reverse is a real escalation. Stays RED.
+        weaken = want.group("mutability") == "const" and have.group("mutability") == "mut"
+        if want.group("mutability") != have.group("mutability") and not weaken:
             decline("pointer_mutability_flip", f"expected {expected}, found {found}")
             continue
         if _indirection_differs(expected, found):
@@ -1952,7 +2022,13 @@ def _pointer_cast_rule(
             # pointer on either side is C's implicit conversion. Stays RED.
             decline("indirection_depth", f"expected {expected}, found {found}")
             continue
-        if (why := _foreign_pointees(expected, found)) is not None:
+        # Either direction along first fields. The DOWNcast is never implicit in C++, so it
+        # only appears where the model retyped a parameter: portcls's
+        # `GetWavePciMiniport(PPORTWAVEPCI iface)` came back as `(this_: *mut CPortWavePci)`,
+        # and its C body is `(CPortWavePci*)iface` -- the same offset-0 cast, moved.
+        if (why := _foreign_pointees(expected, found)) is not None and not (
+            _upcast_at_zero(expected, found, ctx) or _upcast_at_zero(found, expected, ctx)
+        ):
             decline(why, f"expected {expected}, found {found}")
             continue
         if end <= start:
@@ -1986,7 +2062,7 @@ def _pointer_cast_rule(
                 file_name=file_name,
                 byte_start=start,
                 byte_end=end,
-                replacement=f"({text}).cast()",
+                replacement=f"({text}).cast_const().cast()" if weaken else f"({text}).cast()",
                 rule=RULE_POINTER_CAST,
                 authority=(
                     f"rustc label 'expected `{expected}`, found `{found}`': both raw pointers of "
@@ -2053,8 +2129,12 @@ def _array_decay_rule(
     claimed = False
     for span, expected, found in _mismatch_sites(diagnostic):
         want = _RAW_POINTER.match(expected)
-        have = _ARRAY_TYPE.match(found)
-        if want is None or have is None:
+        # A shared REFERENCE to an array decays the same way, `.as_ptr()` auto-derefs: the
+        # island's wide constants are `&[u16; N]` (portcls's `KSSTRING_Pin` passed to
+        # NewIrpTarget's `PCWSTR`). Never to a `*mut`: that would write through a `&`.
+        ref = found.startswith("&") and not found.startswith("&mut")
+        have = _ARRAY_TYPE.match(found[1:].strip() if ref else found)
+        if want is None or have is None or (ref and want.group("mutability") == "mut"):
             continue
         claimed = True
         file_name = str(span.get("file_name") or "")
@@ -4178,6 +4258,43 @@ def _mut_binding_rule(
     if code not in ("E0384", "E0596"):
         return [], [], False
     edits: list[Edit] = []
+    # A file-scope C `static` that is not `const` is assignable; the model wrote Rust's
+    # immutable `static` and then took `addr_of_mut!` of it (portcls's three
+    # `InterfaceGuids`). rustc offers no suggestion for a static, so the declaration is found
+    # in the blamed file: `static NAME:` -> `static mut NAME:`, once.
+    sm = re.match(
+        r"cannot borrow immutable static item `(\w+)` as mutable", str(diagnostic.get("message"))
+    )
+    span = _primary(diagnostic) if sm else None
+    if sm and span is not None:
+        file_name = str(span.get("file_name") or "")
+        data = load(file_name)
+        decl = (
+            re.search(
+                rb"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?static\s+(" + sm.group(1).encode() + rb")\s*:",
+                data,
+            )
+            if data is not None and _is_own(ctx, file_name)
+            else None
+        )
+        if decl is not None and (file_name, decl.start(1), decl.start(1)) not in ctx.claimed:
+            at = decl.start(1)
+            ctx.claimed.add((file_name, at, at))
+            edits.append(
+                Edit(
+                    file_name=file_name,
+                    byte_start=at,
+                    byte_end=at,
+                    replacement="mut ",
+                    rule=RULE_MUT_BINDING,
+                    authority="rustc E0596: a C file-scope static is assignable",
+                    original="",
+                    line=data.count(b"\n", 0, at) + 1,
+                    column=1,
+                    targets=(ctx.target,),
+                )
+            )
+        return edits, [], True
     for child in diagnostic.get("children") or []:
         for span in child.get("spans") or []:
             if span.get("suggested_replacement") != "mut " or (
@@ -4652,10 +4769,19 @@ def _anon_union_autoref(
     if data is None:
         return [], [], False
     cut = int(inserts[0].get("byte_start") or 0)
-    prefix = data[int(span.get("byte_start") or 0) : cut].decode("utf-8", "replace")
+    # Start at rustc's own `(&` insertion: the primary span can include a paren that
+    # ENCLOSES the place (pin_dmus's `((*DataFormat).FormatSize) as SIZE_T`).
+    opens = [
+        int(s.get("byte_start") or 0)
+        for c in diagnostic.get("children") or []
+        for s in c.get("spans") or []
+        if s.get("suggested_replacement") == "(&"
+    ]
+    lo = opens[0] if len(opens) == 1 else int(span.get("byte_start") or 0)
+    prefix = data[lo:cut].decode("utf-8", "replace")
     rest = re.match(rb"\.\s*(\w+)", data[cut:])
     owner = re.search(r"\.\s*(\w+)\s*$", prefix)
-    if rest is None or (owner is None and not re.fullmatch(r"\(\s*\*\s*\w+\s*\)", prefix.strip())):
+    if rest is None or (owner is None and not re.fullmatch(r"\(\s*\*.+\)", prefix.strip(), re.S)):
         return [], [], False
     field_name = rest.group(1).decode()
     if owner is not None:
@@ -5421,6 +5547,19 @@ def _inherent_impls(data: bytes) -> list[tuple[str, int, int]]:
     for m in _RE_INHERENT_IMPL.finditer(masked):
         brace = m.end() - 1
         out.append((m.group(1).decode(), brace, _block_end(masked, brace)))
+    return out
+
+
+_RE_REPR_C_FIRST_FIELD = re.compile(
+    r"#\[repr\(C\)\]\s*(?:#\[[^\]]*\]\s*)*pub struct (\w+)\s*\{\s*pub\s+\w+\s*:\s*([\w:]+)\s*,"
+)
+
+
+def _local_first_fields(crate_dir: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for path in sorted((crate_dir / "src").rglob("*.rs")):
+        for m in _RE_REPR_C_FIRST_FIELD.finditer(path.read_text(errors="replace")):
+            out.setdefault(m.group(1), m.group(2))
     return out
 
 
@@ -6275,8 +6414,11 @@ def _fn_item_cast_rule(
     """
     if (diagnostic.get("code") or {}).get("code") != "E0605":
         return [], [], False
-    m = _RE_FN_ITEM_CAST.match(str(diagnostic.get("message") or ""))
+    message = str(diagnostic.get("message") or "")
+    m = _RE_FN_ITEM_CAST.match(message)
     span = _primary(diagnostic)
+    if m is None and span is not None and _RE_ERASED_FN_CAST.match(message):
+        return _erased_fn_cast(span, load, ctx)
     if m is None or span is None:
         return [], [], False
     file_name = str(span.get("file_name") or "")
@@ -6309,6 +6451,497 @@ def _fn_item_cast_rule(
                 authority=(
                     f"rustc E0605: `{item}` is a function; C converts it to the pointer "
                     "implicitly, and Rust coerces it to the slot's own fn-pointer type"
+                ),
+                original=data[start:end].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+_COMPOUND_WRAPPING = {b"+=": "wrapping_add", b"-=": "wrapping_sub", b"*=": "wrapping_mul"}
+
+
+def _compound_infer_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0282 on `place += x as _;`: `u64: AddAssign<u64> + AddAssign<&u64>`, so nothing names
+    the cast's target (pin_wavepci's `m_Position.WriteOffset += Data as _`). The inherent
+    `place = place.wrapping_add(x as _)` takes `Self`, which names it -- and wrapping is C's
+    unsigned arithmetic (signed overflow is undefined in C, so no defined result moves).
+    Only a PLACE with no call in it, because it is now read twice; a float stays red, since
+    it has no `wrapping_*`."""
+    if (diagnostic.get("code") or {}).get("code") != "E0282":
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if data[start:end] != b"_":
+        return [], [], False
+    line_start = masked.rfind(b"\n", 0, start) + 1
+    line_end = masked.find(b"\n", end)
+    line_end = len(masked) if line_end < 0 else line_end
+    m = re.fullmatch(
+        rb"(\s*)([A-Za-z_(*][\w().*\[\] ]*?)\s*(\+=|-=|\*=)\s*([^;]+?\s+as\s+_)\s*;\s*",
+        masked[line_start:line_end],
+    )
+    if m is None or re.search(rb"\w\s*\(", m.group(2)):
+        return [], [], False
+    if line_start + m.start(4) > start or line_start + m.end(4) != end:
+        return [], [], False  # the `_` is not the right-hand side's outer cast
+    place = data[line_start + m.start(2) : line_start + m.end(2)].decode()
+    rhs = data[line_start + m.start(4) : line_start + m.end(4)].decode()
+    a, b = line_start + m.start(2), line_start + m.end(4)
+    new = f"{place} = ({place}).{_COMPOUND_WRAPPING[m.group(3)]}({rhs})"
+    note = f"rustc E0282: `{m.group(3).decode()}` has two impls; `wrapping_*` takes Self"
+    return (
+        [_simple_edit(RULE_COMPOUND_INFER, file_name, data, a, b, new, note, span, ctx)],
+        [],
+        True,
+    )
+
+
+def _const_place_addr_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0596 on `addr_of_mut!(*P)` where P is a `*const`: the address of the pointee IS the
+    pointer, so `(P as *mut _)` -- undoc's `IsEqualGUIDAligned(.., &PropertySet->Set)`
+    with a `const GUID *Set`, compared and never written."""
+    if (diagnostic.get("code") or {}).get("code") != "E0596":
+        return [], [], False
+    if "behind a `*const` pointer" not in str(diagnostic.get("message") or ""):
+        return [], [], False
+    # rustc blames core's `addr_of_mut!` body; the invocation is the expansion's call site.
+    span = _primary(diagnostic) or {}
+    while "/rustc/" in str(span.get("file_name") or "").replace("\\", "/"):
+        span = (span.get("expansion") or {}).get("span") or {}
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name) if file_name else None
+    if data is None:
+        return [], [], False
+    masked = _mask_lexical(data)
+    a, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    m = re.fullmatch(rb"(?:core::ptr::|ptr::)?addr_of_mut!\(\s*\*(.*)\)", masked[a:end], re.S)
+    if m is None:
+        return [], [], False
+    inner = data[a + m.start(1) : a + m.end(1)].decode().strip()
+    end -= 1  # the edit below ends at `end + 1`, the closing paren
+    note = "rustc E0596: the address of `*p` is `p`; the pointee is only read"
+    return (
+        [
+            _simple_edit(
+                RULE_CONST_PLACE_ADDR,
+                file_name,
+                data,
+                a,
+                end + 1,
+                f"({inner}).cast_mut()",
+                note,
+                span,
+                ctx,
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _placement_new_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0423 `C(C__new_in_K(a, b), rest)`: the model folded C++'s
+    `new(a, b) C(rest)` -- lowered by cppapp to `C__new_in_K((cxx_operator_new(
+    size_of::<C>(), a, b)) as *mut C, rest)` -- into a call of the class (portcls's
+    NewPortTopology). The pieces are all there; this puts them back where cppapp had them.
+    The allocator is the crate's own `cxx_operator_new`, named by its module path."""
+    if (diagnostic.get("code") or {}).get("code") != "E0423":
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    head = re.match(rb"[A-Za-z_]\w*", masked[start:end])
+    if head is None:
+        return [], [], False
+    end = start + head.end()  # rustc's span is the whole call; the class is its head
+    cls = data[start:end].decode()
+    m = re.match(
+        rb"\s*\(\s*" + re.escape(cls.encode()) + rb"__new_in_(\d+)\s*\(",
+        masked[end:],
+    )
+    if m is None:
+        return [], [], False
+    outer = end + m.start() + m.group(0).index(b"(")
+    outer_close = _matching_paren(masked, outer)
+    inner = end + m.end() - 1
+    inner_close = _matching_paren(masked, inner)
+    if outer_close is None or inner_close is None:
+        return [], [], False
+    args = _split_top_level(data[inner + 1 : inner_close].decode())
+    rest = data[inner_close + 1 : outer_close].decode().lstrip().lstrip(",").strip()
+    path = _crate_fn_path(ctx.crate_dir, "cxx_operator_new")
+    if len(args) != 2 or path is None:
+        return [], [], False
+    alloc = f"{path}(core::mem::size_of::<{cls}>(), ({args[0]}) as _, ({args[1]}) as _)"
+    new = (
+        f"{cls}__new_in_{m.group(1).decode()}(({alloc}) as *mut {cls}{', ' + rest if rest else ''})"
+    )
+    note = (
+        "rustc E0423: a class is no function; C++ placement `new(a, b) C(..)`, as cppapp lowers it"
+    )
+    return (
+        [
+            _simple_edit(
+                RULE_PLACEMENT_NEW, file_name, data, start, outer_close + 1, new, note, span, ctx
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _matching_paren(masked: bytes, open_at: int) -> int | None:
+    if masked[open_at : open_at + 1] != b"(":
+        return None
+    depth = 0
+    for i in range(open_at, len(masked)):
+        c = masked[i : i + 1]
+        if c == b"(":
+            depth += 1
+        elif c == b")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return None
+
+
+def _split_top_level(text: str) -> list[str]:
+    out, depth, cur = [], 0, ""
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def _crate_fn_path(crate_dir: Path | None, name: str) -> str | None:
+    """`crate::a::b::name` for the ONE file of the crate defining `pub .. fn name`."""
+    if crate_dir is None or not (Path(crate_dir) / "src").is_dir():
+        return None
+    root = Path(crate_dir) / "src"
+    pat = re.compile(rf"(?m)^pub (?:unsafe )?(?:extern \"C\" )?fn {re.escape(name)}\s*\(")
+    hits = [f for f in sorted(root.rglob("*.rs")) if pat.search(f.read_text(errors="replace"))]
+    if len(hits) != 1:
+        return None
+    parts = hits[0].relative_to(root).with_suffix("").parts
+    parts = parts[:-1] if parts[-1] == "mod" else parts
+    return "crate::" + "::".join((*parts, name))
+
+
+def _extra_indirection_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """One pointer level too many, in the two shapes where the fix is exact by construction.
+
+    `addr_of!(X)` where `*T` is wanted and `**T` found: X already IS the pointer -- portcls's
+    `NewMiniportDMusUART(OutMiniport, ClassId)` with `REFCLSID ClassId` came back as
+    `addr_of!(ClassId)`. And `*MACRO!(..) = v` where `T` is wanted and `*T` found: the macro
+    is already the dereferenced lvalue (ks.h's KSEVENT_ITEM_IRP_STORAGE expands to
+    `(*(const KSEVENT_ITEM**)&..)`), so the written `*` dereferenced it once more."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    edits: list[Edit] = []
+    for span, expected, found in _mismatch_sites(diagnostic):
+        (de, be), (df, bf) = _indirection(expected), _indirection(found)
+        if df != de + 1 or _TYPE_PATH.sub("", be) != _TYPE_PATH.sub("", bf):
+            continue
+        file_name = str(span.get("file_name") or "")
+        data = load(file_name)
+        if data is None or not _is_own(ctx, file_name):
+            continue
+        start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+        text = data[start:end].decode("utf-8", "replace")
+        m = re.fullmatch(r"core::ptr::addr_of(?:_mut)?!\((.+)\)", text.strip(), re.S)
+        if m and de >= 1:
+            new, at, to = m.group(1), start, end
+        else:
+            # The RHS of `*NAME!(..) = <span>`: find the statement's start and its `*`.
+            line_start = data.rfind(b"\n", 0, start) + 1
+            head = data[line_start:start].decode("utf-8", "replace")
+            lm = re.match(r"(\s*)\*(\s*[A-Za-z_]\w*!\(.*\)\s*=\s*)$", head)
+            if not lm:
+                continue
+            new, at, to = lm.group(2), line_start + len(lm.group(1)), start
+        edits.append(
+            Edit(
+                file_name=file_name,
+                byte_start=at,
+                byte_end=to,
+                replacement=new,
+                rule=RULE_EXTRA_INDIRECTION,
+                authority=f"rustc E0308: expected `{expected}`, found `{found}` (one level deeper)",
+                original=data[at:to].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        )
+    return edits, [], bool(edits)
+
+
+def _empty_split_call(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """`((*ServiceGroup).RequestService())()`: the zero-argument case of a split call, which
+    rustc reports as calling the method's `()` result (E0618) rather than as missing args."""
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    text = data[start:end].decode("utf-8", "replace")
+    m = re.fullmatch(r"\((.*\.\s*[A-Za-z_]\w*\s*\(\s*\))\)", text, re.S)
+    tail = re.match(rb"\s*\(\s*\)", data[end:])
+    if m is None or tail is None:
+        return [], [], False
+    to = end + tail.end()
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=to,
+                replacement=m.group(1),
+                rule=RULE_SPLIT_CALL,
+                authority="rustc E0618: the method's `()` result was called with `()` again",
+                original=data[start:to].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+_RE_ZERO_ARGS = re.compile(
+    r"^this (?:method|function) takes \d+ arguments? but 0 arguments were supplied"
+)
+
+
+def _split_call_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """`(recv.Method())(a, b)` -> `recv.Method(a, b)`: a call whose argument list the model
+    split off its method (portcls's dispatcher.cpp, `DispatchContext->Target->
+    DeviceIoControl(DeviceObject, Irp)` at 11 sites). rustc says the method was given 0 of its
+    N arguments and that its result is no function; the arguments are right there."""
+    code = (diagnostic.get("code") or {}).get("code")
+    if code == "E0618" and str(diagnostic.get("message") or "") == "expected function, found `()`":
+        return _empty_split_call(diagnostic, load, ctx)
+    if code != "E0061":
+        return [], [], False
+    if not _RE_ZERO_ARGS.match(str(diagnostic.get("message") or "")):
+        return [], [], False
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start = int(span.get("byte_start") or 0)
+    masked = _mask_lexical(data)
+    if _in_macro_definition(masked, start):
+        return [], [], False
+    m = re.match(rb"([A-Za-z_]\w*)\s*\(\s*\)\s*\)\s*\(", masked[start:])
+    if m is None:
+        return [], [], False
+    # The `(` that opens the parenthesized callee, before the receiver.
+    depth, open_at = 0, -1
+    for i in range(start - 1, -1, -1):
+        c = masked[i : i + 1]
+        if c in (b")", b"]", b"}"):
+            depth += 1
+        elif c in (b"(", b"[", b"{"):
+            if depth == 0:
+                open_at = i
+                break
+            depth -= 1
+        elif c in (b";", b"\n") and depth == 0:
+            break
+    if open_at < 0 or masked[open_at : open_at + 1] != b"(":
+        return [], [], False
+    end = start + m.end()
+    name = m.group(1).decode()
+    replacement = data[open_at + 1 : start].decode("utf-8", "replace") + f"{name}("
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=open_at,
+                byte_end=end,
+                replacement=replacement,
+                rule=RULE_SPLIT_CALL,
+                authority=(
+                    f"rustc E0061: `{name}` was called with none of its arguments, and the "
+                    "arguments follow its parenthesized result"
+                ),
+                original=data[open_at:end].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+_RE_POINTER_INDEX = re.compile(r"^cannot index into a value of type `\*(?:mut|const) ")
+
+
+def _pointer_index_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0608 `p[i]` on a raw pointer -> `(*(p).add((i) as usize))`: exactly C's `p[i]`,
+    `*(p + i)`, as a place -- so it reads, assigns and takes `&mut` alike. portcls's
+    `(*Descriptor).Factory.Instances[(*Pin).PinId as usize]`: 32 sites, every one a C array
+    member that bindgen lays out as the pointer it is."""
+    if (diagnostic.get("code") or {}).get("code") != "E0608":
+        return [], [], False
+    if not _RE_POINTER_INDEX.match(str(diagnostic.get("message") or "")):
+        return [], [], False
+    span = _primary(diagnostic)
+    if span is None:
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    masked = _mask_lexical(data)
+    if _in_macro_definition(masked, start) or end <= start or masked[end - 1 : end] != b"]":
+        return [], [], False
+    if masked[start : start + 1] == b"[":
+        # rustc's span is the `[idx]` alone: the base is the postfix chain before it --
+        # identifiers, `.field`, and balanced `(..)`/`[..]` (`(*Descriptor).Factory.Instances`).
+        i = start
+        while i > 0:
+            c = masked[i - 1 : i]
+            if re.match(rb"\w", c) or c == b".":
+                i -= 1
+                continue
+            if c in (b")", b"]"):
+                depth, j = 0, i - 1
+                while j >= 0:
+                    d = masked[j : j + 1]
+                    depth += d in (b")", b"]")
+                    depth -= d in (b"(", b"[")
+                    if depth == 0:
+                        break
+                    j -= 1
+                if j < 0:
+                    return [], [], False
+                i = j
+                continue
+            break
+        if i == start:
+            return [], [], False
+        start = i
+    # The `[` that matches the final `]`.
+    depth, open_at = 0, -1
+    for i in range(end - 1, start - 1, -1):
+        c = masked[i : i + 1]
+        if c in (b"]", b")", b"}"):
+            depth += 1
+        elif c in (b"[", b"(", b"{"):
+            depth -= 1
+            if depth == 0:
+                open_at = i
+                break
+    if open_at <= start or masked[open_at : open_at + 1] != b"[":
+        return [], [], False
+    base = data[start:open_at].decode("utf-8", "replace").strip()
+    idx = data[open_at + 1 : end - 1].decode("utf-8", "replace").strip()
+    if not base or not idx:
+        return [], [], False
+    idx = idx if re.fullmatch(r".+\bas\s+usize", idx) else f"({idx}) as usize"
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=f"(*({base}).add({idx}))",
+                rule=RULE_POINTER_INDEX,
+                authority="rustc E0608: a raw pointer has no Index; C's p[i] is *(p + i)",
+                original=data[start:end].decode("utf-8", "replace"),
+                line=int(span.get("line_start") or 0),
+                column=int(span.get("column_start") or 0),
+                targets=(ctx.target,),
+            )
+        ],
+        [],
+        True,
+    )
+
+
+#: E0605 `*const ()` as `Option<.. fn(..)>`: a function ERASED to `*const ()` and then cast
+#: into an `Option<fn>` slot, which no `as` does (portcls's port_wavert property tables,
+#: `__lit.GetPropertyHandler = TopologyPropertyHandler as *const () as _`, 23 sites).
+_RE_ERASED_FN_CAST = re.compile(r"^non-primitive cast: `\*const \(\)` as `Option<[^`]*\bfn\(")
+
+
+def _erased_fn_cast(
+    span: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """`f as *const () as _` -> `Some(f)`. A wrong guess is loud, not silent: if `f` is not a
+    function, or its signature or ABI is not the slot's, rustc says so as a type mismatch --
+    the finding the erasure was hiding."""
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    start, end = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    masked = _mask_lexical(data)
+    if _in_macro_definition(masked, start):
+        return [], [], False
+    m = re.fullmatch(
+        rb"\s*\(?\s*([A-Za-z_]\w*)\s*\)?\s+as\s+\*const\s*\(\s*\)\s+as\s+[^;,]+?\s*",
+        masked[start:end],
+    )
+    if m is None:
+        return [], [], False
+    item = m.group(1).decode()
+    return (
+        [
+            Edit(
+                file_name=file_name,
+                byte_start=start,
+                byte_end=end,
+                replacement=f"Some({item})",
+                rule=RULE_FN_ITEM_CAST,
+                authority=(
+                    f"rustc E0605: `{item}` erased to `*const ()` cannot be cast into an "
+                    "Option<fn> slot; `Some(f)` coerces to the slot's own type"
                 ),
                 original=data[start:end].decode("utf-8", "replace"),
                 line=int(span.get("line_start") or 0),
@@ -7342,6 +7975,12 @@ _RULE_TABLE: dict[
     RULE_FN_DEF_ABI: _fn_def_abi_rule,
     RULE_UNQUALIFIED_ASSOC: _unqualified_assoc_rule,
     RULE_FN_ITEM_CAST: _fn_item_cast_rule,
+    RULE_POINTER_INDEX: _pointer_index_rule,
+    RULE_SPLIT_CALL: _split_call_rule,
+    RULE_EXTRA_INDIRECTION: _extra_indirection_rule,
+    RULE_COMPOUND_INFER: _compound_infer_rule,
+    RULE_CONST_PLACE_ADDR: _const_place_addr_rule,
+    RULE_PLACEMENT_NEW: _placement_new_rule,
     RULE_TRANSMUTE_SOURCE_ABI: _transmute_source_abi_rule,
     RULE_VARIADIC_PROMOTION: _variadic_promotion_rule,
     RULE_LOCAL_STATIC_MUT: _local_static_mut_rule,
@@ -7405,6 +8044,8 @@ def propose_edits(
     fn_defs: Mapping[str, tuple[str, ...]] | None = None,
     assoc_fns: Mapping[str, tuple[tuple[str, tuple[str, ...]], ...]] | None = None,
     deref_bases: Mapping[str, str] | None = None,
+    first_fields: Mapping[str, str] | None = None,
+    crate_dir: Path | None = None,
 ) -> RepairPlan:
     """PURE: parsed rustc diagnostics -> proposed edits, declined sites, and residual RED.
 
@@ -7429,6 +8070,8 @@ def propose_edits(
         fn_defs=fn_defs or {},
         assoc_fns=assoc_fns or {},
         deref_bases=deref_bases or {},
+        first_fields=first_fields or {},
+        crate_dir=crate_dir,
     )
     cache: dict[str, bytes | None] = {}
 
@@ -8953,6 +9596,7 @@ def repair_crate(
         assoc_fns, deref_bases = (
             _local_assoc_fns(resolved_dir) if RULE_UNQUALIFIED_ASSOC in rules else ({}, {})
         )
+        first_fields = _local_first_fields(resolved_dir) if RULE_POINTER_CAST in rules else {}
         plans = {
             target: propose_edits(
                 run.diagnostics,
@@ -8969,6 +9613,8 @@ def repair_crate(
                 fn_defs=fn_defs,
                 assoc_fns=assoc_fns,
                 deref_bases=deref_bases,
+                first_fields=first_fields,
+                crate_dir=resolved_dir,
             )
             for target, run in runs.items()
         }
