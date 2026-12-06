@@ -48,3 +48,12 @@ def test_export_forwarders_are_renamed():
     assert b"\x00_msxmlc.DllCanUnloadNow\x00" in out
     assert b"notmsxml3.X" in out
     assert counts["forwarder msxml3.*"] == 2
+
+
+def test_keep_bare_leaves_a_subtest_named_after_the_module():
+    # winhttp_winetest's test table holds "winhttp"; renaming it lost the subtest.
+    data = b"\x00WINHTTP.dll\x00" b"\x00winhttp\x00"
+    out, counts = rmr.rename(data, "winhttp", "winhttc", keep_bare=True)
+    assert b"\x00winhttc.dll\x00" in out and b"\x00winhttp\x00" in out
+    assert counts["ascii winhttp KEPT (--keep-bare)"] == 1
+    assert counts["ascii winhttp.dll"] == 1

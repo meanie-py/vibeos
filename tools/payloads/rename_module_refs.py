@@ -15,7 +15,14 @@ Renamed, case-insensitively, in ASCII and UTF-16LE:
   export DllGetClassObject as `msxml3.DllGetClassObject`, so their copies in msxml3's
   oracle must forward to the renamed C, not the shipping Rust.
 
-Usage: rename_module_refs.py IN.exe OUT.exe OLD NEW   (OLD and NEW the same length)
+Usage: rename_module_refs.py [--keep-bare] IN.exe OUT.exe OLD NEW   (OLD and NEW the same length)
+
+--keep-bare skips the bare-name rule, for a suite with a SUBTEST named after its module:
+winhttp_winetest registers "winhttp" in its test table, the bare rule renamed that entry
+too, and the exe then answered `winhttp_winetest.exe winhttp` with "test 'winhttp' does not
+exist" -- the C half of that subtest silently never ran. The bare strings left alone are
+counted and printed, so a GetModuleHandleA("name") that now reaches the shipping module is
+visible; check them against the suite source.
 """
 
 from __future__ import annotations
@@ -38,7 +45,9 @@ def _ci(text: str, wide: bool) -> bytes:
     return out
 
 
-def rename(data: bytes, old: str, new: str) -> tuple[bytes, dict[str, int]]:
+def rename(
+    data: bytes, old: str, new: str, keep_bare: bool = False
+) -> tuple[bytes, dict[str, int]]:
     if len(old) != len(new):
         raise ValueError(f"{old!r} -> {new!r}: the rename must keep the length")
     counts: dict[str, int] = {}
@@ -57,9 +66,12 @@ def rename(data: bytes, old: str, new: str) -> tuple[bytes, dict[str, int]]:
         kind = "utf16" if wide else "ascii"
         pre, head = new.encode(enc), len(old.encode(enc))
         data, n_dll = dll_rx.subn(lambda m, pre=pre, head=head: pre + m.group(0)[head:], data)
-        data, n_bare = bare_rx.subn(new.encode(enc), data)
+        if keep_bare:
+            counts[f"{kind} {old} KEPT (--keep-bare)"] = len(bare_rx.findall(data))
+        else:
+            data, n_bare = bare_rx.subn(new.encode(enc), data)
+            counts[f"{kind} {old}"] = n_bare
         counts[f"{kind} {old}.dll"] = n_dll
-        counts[f"{kind} {old}"] = n_bare
         if not wide:
             # i386's linker writes the forwarder decorated: `_msxml3.DllGetClassObject`.
             fwd_rx = re.compile(rb"(?:(?<=\x00)|(?<=\x00_)|^)" + bare + rb"(?=\.[A-Za-z_]\w*\x00)")
@@ -69,12 +81,14 @@ def rename(data: bytes, old: str, new: str) -> tuple[bytes, dict[str, int]]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 5:
+    keep_bare = "--keep-bare" in argv[1:]
+    args = [a for a in argv[1:] if a != "--keep-bare"]
+    if len(args) != 4:
         print(__doc__, file=sys.stderr)
         return 2
-    src, dst, old, new = argv[1:]
-    data, counts = rename(Path(src).read_bytes(), old, new)
-    if not any(counts.values()):
+    src, dst, old, new = args
+    data, counts = rename(Path(src).read_bytes(), old, new, keep_bare)
+    if not any(v for k, v in counts.items() if "KEPT" not in k):
         print(
             f"[rename_module_refs] no {old} reference to rename; "
             "the oracle would test the shipping module",
