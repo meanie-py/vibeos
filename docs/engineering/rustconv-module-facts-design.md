@@ -174,6 +174,18 @@ Two constraints set the order:
    question it cannot see. `cpp_com.module_is_unicode` is now a query of `module-facts --tu`
    (first caller migrated), which also fixed `--tu` missing shell32's CDefView.cpp: a
    `replaced by Rust (` comment whose `)` wrapped onto the next line swallowed that line.
+
+   **Second caller: the synthesized compile command (2026-12-06).** For a fully cargo-linked
+   Win32 module, `macro_authority._derived_cargo_user_entry` builds the argv the c2rust anchor
+   and the macro seal use from `profile_derive`'s CMake parse, which cannot see UNICODE once
+   `set_module_type` is gone: 90 UNICODE cells were synthesized ANSI. No paid run reached it
+   (no translation commit on any of the 90 crates since the path landed on 2026-11-28). It now
+   takes UNICODE from `rustconv/facts.py` (the one Python door to `module-facts`) and refuses
+   when that is unsettled. Replay: 126 synthesized argvs, all matching the native answer.
+   `--tu` gained a history fallback for this: a cell that names its TUs only in prose
+   comments is owned by the target that last compiled the file (git, newest first, 60
+   revisions), if that target is a cell of the same CMakeLists now. Still open, step 4: 41
+   modules whose derived argv fails in `profile_derive` (unresolvable unconditional includes).
 4. **Source list and target (a)(b).** `profile_derive.parse_cmakelists` and `derive_source`
    become queries. `TARGETS` keeps only what CMake cannot say (kernel conventions), and
    `detect_target`'s path-substring chain goes.

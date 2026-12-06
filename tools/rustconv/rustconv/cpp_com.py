@@ -20,13 +20,13 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import facts
 from .cpp_core import (
     _RUST_SCALARS,
     CppTranslationError,
@@ -2220,50 +2220,17 @@ _SDK_AW_MACRO = re.compile(
     r"^[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)[ \t]+__MINGW_NAME_AW\((?P<target>\w+)\)[ \t]*$", re.M
 )
 _SDK_MACRO_ALIAS_CACHE: dict[tuple[str, bool | None], dict[str, str]] = {}
-_MODULE_UNICODE_CACHE: dict[str, bool | None] = {}
 
 
 def module_is_unicode(source: Path) -> bool | None:
-    """Whether the module owning ``source`` compiles with UNICODE: the native answer.
+    """Whether the module owning ``source`` compiles with UNICODE (`facts.module_unicode`).
 
     ``__MINGW_NAME_AW(LVITEM)`` is ``LVITEMW`` or ``LVITEMA`` depending on it, so the
-    A/W half of the SDK's type names cannot be resolved without this. It asks
-    ``tools/codegen module-facts --tu``, which votes the compile db, the C oracle, the
-    target's own set_module_type and its pre-flip CMakeLists. None when it refuses (no
-    single owner, or sources that disagree): an unresolved alias leaves an argument
-    untyped, which is a loud ambiguity, while a WRONG half would silently bind the wrong
-    overload. This used to read a cell's build.rs, whose defines are the resource
-    compile's: 14 UNICODE cells carry none there and read as ANSI.
+    A/W half of the SDK's type names cannot be resolved without this. None leaves an
+    alias unresolved, a loud ambiguity, where a WRONG half would silently bind the
+    wrong overload.
     """
-    key = str(source)
-    if key in _MODULE_UNICODE_CACHE:
-        return _MODULE_UNICODE_CACHE[key]
-    verdict: bool | None = None
-    root = next((p for p in source.parents if (p / "sdk/include").is_dir()), None)
-    codegen = Path(__file__).resolve().parents[3] / "tools" / "codegen"
-    if root is not None:
-        out = subprocess.run(
-            [
-                "bash",
-                str(codegen),
-                "module-facts",
-                "--root",
-                str(root),
-                "--tu",
-                str(source.resolve().relative_to(root.resolve())),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        if out.returncode not in (0, 2):
-            raise RuntimeError(
-                f"module-facts --tu {source} exited {out.returncode}: {out.stderr.strip()}"
-            )
-        value = json.loads(out.stdout).get("unicode", {}).get("value")
-        verdict = value if isinstance(value, bool) else None
-    _MODULE_UNICODE_CACHE[key] = verdict
-    return verdict
+    return facts.module_unicode(source)
 
 
 def sdk_type_macro_aliases(repo_root: Path, unicode: bool | None = None) -> dict[str, str]:

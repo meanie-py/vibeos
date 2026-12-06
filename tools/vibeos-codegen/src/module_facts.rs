@@ -274,6 +274,31 @@ pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
                     }
                 }
             }
+            // A fully flipped cell often names its TUs only in prose comments (`# list(APPEND
+            // SOURCE legide.c)`), which are not evidence. The CMakeLists just before the flip
+            // is: the target that compiled the file then, if it is a cell of this file now.
+            // Walked newest first, to the last revision in which some target still compiled it
+            // (a cohab flip can precede the cargo conversion by many commits: legide).
+            if owners.is_empty() && !cells.is_empty() {
+                for pre in history(root, &d.join("CMakeLists.txt").to_string_lossy(), 60) {
+                    let pre_stmts = statements(&pre);
+                    for (_, _, c, raw) in &pre_stmts {
+                        if !DEFINERS.contains(&c.as_str()) {
+                            continue;
+                        }
+                        let a = args(raw);
+                        let Some(name) = a.first() else { continue };
+                        let (live, _) = sources(&expand(&pre_stmts, raw));
+                        let owner = as_owner(name);
+                        if live.iter().any(|t| names(t)) && cells.contains(&owner) {
+                            owners.insert(owner);
+                        }
+                    }
+                    if !owners.is_empty() {
+                        break;
+                    }
+                }
+            }
             match owners.len() {
                 0 => {}
                 1 => {
@@ -323,6 +348,36 @@ fn preflip_module_type(
     target: &str,
     module_type: &dyn Fn(&[(usize, usize, String, String)], &str) -> Option<bool>,
 ) -> Option<(String, bool)> {
+    let (commit, pre) = preflip_cmakelists(root, dir)?;
+    let u = module_type(&statements(&pre), target)?;
+    Some((commit, u))
+}
+
+/// The texts `file` had in its last `limit` revisions that changed it, newest first.
+fn history(root: &Path, file: &str, limit: usize) -> Vec<String> {
+    let git = |a: &[&str]| -> Option<String> {
+        let o = std::process::Command::new("git")
+            .current_dir(root)
+            .args(a)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        o.status
+            .success()
+            .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let n = format!("-{limit}");
+    let Some(log) = git(&["log", &n, "--format=%H", "--", file]) else {
+        return Vec::new();
+    };
+    log.split_whitespace()
+        .filter_map(|c| git(&["show", &format!("{c}~1:{file}")]))
+        .collect()
+}
+
+/// `<dir>/CMakeLists.txt` as it was just before the commit that first added
+/// `add_cargo_module` to it, with that commit's short id; None without such history.
+fn preflip_cmakelists(root: &Path, dir: &str) -> Option<(String, String)> {
     let git = |a: &[&str]| -> Option<String> {
         let o = std::process::Command::new("git")
             .current_dir(root)
@@ -338,8 +393,7 @@ fn preflip_module_type(
     let log = git(&["log", "--format=%H", "-S", "add_cargo_module", "--", &cml])?;
     let first = log.split_whitespace().last()?;
     let pre = git(&["show", &format!("{first}~1:{cml}")])?;
-    let u = module_type(&statements(&pre), target)?;
-    Some((first[..11.min(first.len())].to_owned(), u))
+    Some((first[..11.min(first.len())].to_owned(), pre))
 }
 
 /// Whether `target` compiles with UNICODE, from every source that can say, which must agree.
@@ -942,6 +996,47 @@ mod tests {
                 "{f}"
             );
         }
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_tu_named_only_in_prose_is_owned_by_the_target_that_last_compiled_it() {
+        // legide: the cohab flip commented `legide.c` into prose, then the cargo conversion
+        // came commits later. Only history says who compiled it.
+        let r = tree("hist", "add_library(m MODULE a.c)\n", &[]);
+        let git = |a: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .current_dir(&r)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(a)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {a:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "c"]);
+        let cml = r.join("dll/win32/m/CMakeLists.txt");
+        fs::write(
+            &cml,
+            "# a.c is Rust now, see m-rust\n# list(APPEND SOURCE a.c)\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "cohab"]);
+        fs::write(
+            &cml,
+            "# list(APPEND SOURCE a.c)\nadd_cargo_module(m m-cargo m.dll)\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "cell"]);
+        assert_eq!(
+            owner_of(&r, "dll/win32/m/a.c").unwrap(),
+            ("m".into(), "dll/win32/m".into())
+        );
+        // A file no revision ever compiled stays unowned.
+        assert!(owner_of(&r, "dll/win32/m/b.c").is_err());
         let _ = fs::remove_dir_all(&r);
     }
 }
