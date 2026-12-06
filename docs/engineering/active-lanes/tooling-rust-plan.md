@@ -284,11 +284,12 @@ Progress (2026-11-08), `build`'s 27 helpers down to 11:
   - Trap, fixed in `f84bab2a10f`: each hop used to see `os.environ` as it stood at that
     moment, which includes the build environment's SOURCE_DATE_EPOCH overlay.
     `dispatch_env` hands the environment a mechanism leaves behind to the next one.
-- Still Python helpers: `failure_hook` (a finalize hook), `wrap`, `retire_build_refs`,
-  `classify` (hostdisk ENOSPC detail), `cohab_rels`, `payload_roots`, `prune`,
-  `binary_lints`, `source_lints`, `stamp` and `staleness` (provenance).
-- The facts behind the mechanisms are next: about 25 `build_fact` kinds, mostly `canon`,
-  `provenance` and the payload compiler.
+- Helpers and facts: DONE in the native door. Checked 2026-12-06: `cli_build_door.rs`
+  answers every `build_fact` kind and every `build_helper` (failure_hook, wrap,
+  retire_build_refs, classify, cohab_rels, payload_roots, prune, binary/source lints,
+  stamp, staleness) in-session. The Python versions below are the fallback door's only.
+- (History) the facts behind the mechanisms were about 25 `build_fact` kinds, mostly
+  `canon`, `provenance` and the payload compiler.
   - 2026-12-04: seven pure facades are answered in-session (`cli_build::NativeFacts`):
     cache_value, source_epoch, canon_path, configure_cmd, rust_targets, rust_archives,
     workspace_targets. Kinds Python tests monkeypatch stay with the host.
@@ -615,9 +616,16 @@ reserved `vibeos-cli: exit=N` last line.
         /tmp/vibeos is empty), and the fleet ledger has zero runs of it.
     - `build` last, after its door matrix.
     Then the Python front door retires (`python -m tests.qemu.cli` and the facades), keeping
-    only `land --direct` and leaves with a named external-API reason.
-  - Left on Python, with why:
-    - `land --direct`: the integrator's push path, its call.
+    only leaves with a named external-API reason.
+  - `land --direct` is NATIVE (batch 281, 2026-12-06, the first native landing; 280 went
+    through VIBEOS_LAND_DOOR=python as agreed).
+  - SOAK CRITERION for retiring the Python front door (control-plane, 2026-12-06), all of:
+    (1) 5 landed batches through the native land/gate doors, counted from 280;
+    (2) 72 h of fleet ledger with zero deliberate `VIBEOS_*_DOOR=python` uses (A/B runs
+    excluded); (3) no open bug naming a native-door-only failure. Build-time parity is
+    already shown (A/B, `~/vibeos-rust-staging/build-door-ab-20261206-020851.tsv`), so
+    performance is not a criterion. Retire by DELETING the fallback, not by hiding it
+    behind a flag nobody tests: an untested fallback is a silent degradation.
   Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
   The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
