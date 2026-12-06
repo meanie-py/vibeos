@@ -114,6 +114,7 @@ pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
+pub mod build_event_on_custom_target;
 pub mod rawdylib_linkname;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
@@ -187,6 +188,7 @@ pub mod interlocked_plain_store;
 pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
+pub mod lint_rules_accounted;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
@@ -241,6 +243,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Baseline is EMPTY, so any finding is NEW and fails. Exists because the lane
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
+        Box::new(build_event_on_custom_target::BuildEventOnCustomTarget),
         // Cargo-drive ratchet: a fully-Rust module is linked by a cargo cell, not by cmake
         // around a placeholder stub. A newly flipped module, or a refused one the generator has
         // learned to handle, is a NEW finding until `cargo_cell_gen.py --convert` moves it.
@@ -1200,6 +1203,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // which on arm64 turns a no-access protection mask into Valid=1 on a
         // descriptor the MMU rejects (task #39).
         Box::new(dropped_asserts::DroppedAsserts),
+        // Every rule above (and this one) needs a scanner control or an UNCOVERED reason in
+        // tools/test_scanner_controls.py; check says so before the gate does.
+        Box::new(lint_rules_accounted::LintRulesAccounted),
         // NOTE: scan_bind_all_matches (bind-all match-arm detector) is intentionally
         // NOT wired here yet. It runs `cargo check` in a SEPARATE cold target dir
         // (to avoid force-warn polluting the shared cache), which cold-triggers

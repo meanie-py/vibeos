@@ -3114,6 +3114,23 @@ mod tests {
 
 CONTROLS: list[Control] = [
     Control(
+        # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
+        name="build_event_on_custom_target",
+        script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
+        bad={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(TARGET rshell POST_BUILD\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll)\n'
+        },
+        good={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(OUTPUT ../explorer/rshell.dll\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll\n'
+            "  DEPENDS rshell.dll rshell)\nadd_library(legide MODULE a.c)\n"
+            "add_custom_command(TARGET legide POST_BUILD COMMAND p)\n"
+        },
+    ),
+    Control(
         name="wall_clock_test_asserts",
         script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
         bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
@@ -3929,6 +3946,11 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "lint_rules_accounted": (
+        "it reads this file, not a fixture tree: its unit tests in "
+        "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
+        "UNCOVERED keys and a decoy dict, and one with no UNCOVERED block, which must error."
+    ),
     "vendor_patch_fresh": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4411,7 +4433,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
     # corpus and cross-file collection, rather than a retained Python oracle.
     from tests.qemu.cli import rustlints
 
-    if ctl.name in rustlints.PORTED:
+    if ctl.name in rustlints.registry(REPO):
         runner = rustlints.ensure(REPO)
         targets = sorted(root.rglob(f"*{ctl.file_suffix}")) if ctl.pass_files else [root]
         assert targets, f"{ctl.name}: fixture produced no {ctl.file_suffix} files"
