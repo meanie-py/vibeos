@@ -1,0 +1,29 @@
+# sptiprobe -- SCSI pass-through (INQUIRY to \\.\CdRom0) from a WoW64 process, with a native
+# control. A 32-bit caller's SCSI_PASS_THROUGH32 is told apart by IoIs32bitProcess, which
+# cdrom, classpnp and sptilib all ask; it was a stub answering FALSE and sptilib's Rust had
+# dropped its WoW64 arms, so a 32-bit INQUIRY was parsed as the 64-bit layout.
+#   tools/payloads/sptiprobe/build.sh          (both arches; rebuilt automatically when stale)
+#   VIBEOS_PAYLOAD=sptiprobe ./vibeos-cli build --arch amd64   (needs build-i386 for SysWOW64)
+#   ./vibeos-cli smoke --arch amd64 --payload sptiprobe
+# The i386 build autostarts as a WoW64 process and launches the amd64 build (ProgramData\sptiprobe) as
+# the native control; the verdict needs both.
+name: sptiprobe
+description: SCSI pass-through INQUIRY from a WoW64 process and a native one; the 32-bit pass-through thunk
+arches: [amd64]
+
+build_hint: "tools/payloads/sptiprobe/build.sh"
+
+binaries:
+  - src: tools/payloads/sptiprobe/sptiprobe-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/sptiprobe.exe
+  - src: tools/payloads/sptiprobe/sptiprobe-amd64.exe
+    root: image
+    # Outside StartUp, so only the i386 probe starts it.
+    dest: ProgramData/sptiprobe/sptiprobe64.exe
+
+test:
+  launch_marker: "[SPTIPROBE] done"
+  pass_marker: "[SPTIPROBE] done VERDICT=PASS"
+  launch_drain_secs: 300
