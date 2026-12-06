@@ -653,7 +653,11 @@ pub unsafe fn vibe_tripwire_post_pool_init() {
     // ordinary pool while this function still printed "ACTIVE". Anything that only
     // calls MmAllocateSpecialPool directly is a component test wearing an
     // end-to-end label. So: allocate the way a driver does, and ask where it landed.
-    let probe = ExAllocatePoolWithTag(0 /* NonPagedPool */, 64, u32::from_le_bytes(*b"Vibe"));
+    // Probe with the ARMED tag: MmUseSpecialPool routes only that tag (or every tag for
+    // '*'), so a fixed probe tag reported "NOT ROUTING" for every per-tag hunt
+    // (SPECIALPOOL=pMrM, 2026-12-05) while those allocations were in fact routed.
+    let probe_tag = if MmSpecialPoolTag == '*' as u32 { u32::from_le_bytes(*b"Vibe") } else { MmSpecialPoolTag };
+    let probe = ExAllocatePoolWithTag(0 /* NonPagedPool */, 64, probe_tag);
     if probe.is_null() {
         DbgPrint(b"[TRIPWIRE] ERROR: routing probe allocation failed\n\0".as_ptr());
         return;
@@ -667,10 +671,10 @@ pub unsafe fn vibe_tripwire_post_pool_init() {
                 .as_ptr(),
             probe,
         );
-        ExFreePoolWithTag(probe, u32::from_le_bytes(*b"Vibe"));
+        ExFreePoolWithTag(probe, probe_tag);
         return;
     }
-    ExFreePoolWithTag(probe, u32::from_le_bytes(*b"Vibe"));
+    ExFreePoolWithTag(probe, probe_tag);
     DbgPrint(b"[TRIPWIRE] special pool ACTIVE (routing verified)\n\0".as_ptr());
 
     match VIBE_SELFTEST {

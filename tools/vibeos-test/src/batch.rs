@@ -92,24 +92,10 @@ fn lint_binary(repo: &Path) -> Result<(String, &'static str)> {
     if let Some(bin) = std::env::var_os("VIBEOS_LINT_BIN") {
         return Ok((bin.to_string_lossy().into_owned(), "VIBEOS_LINT_BIN"));
     }
-    let env: vibeos_build::build_policy::Environment = std::env::vars().collect();
-    let python = crate::cli_controller::python(repo, &env);
-    let out = Command::new(&python)
-        .args(["-c", "import sys\nfrom pathlib import Path\nfrom tests.qemu.cli.rustlints import ensure\nprint(ensure(Path(sys.argv[1])))\n"])
-        .arg(repo)
-        .current_dir(repo)
-        .env("PYTHONPATH", repo)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| Error::new(format!("vibeos-lint provisioning: {e}")))?;
-    if !out.status.success() {
-        return Err(Error::new(format!(
-            "vibeos-lint provisioning failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    let runner = String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or("").to_owned();
-    Ok((runner, "provisioned"))
+    // The same build, under the same key, as rustlints.ensure (cli_check::lint_binary).
+    let runner = crate::cli_check::lint_binary(repo)
+        .map_err(|e| Error::new(format!("vibeos-lint provisioning failed: {}", e.message)))?;
+    Ok((runner.display().to_string(), "provisioned"))
 }
 fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -> Result<Value> {
     let out = Command::new(runner)
@@ -131,6 +117,46 @@ fn run_check(runner: &str, repo: &Path, range: &str, patch_tree: Option<&str>) -
 
 /// Content-check findings as stages: anything that must not merge fails; what a human
 /// should look at (from_raw_parts, vendored paths) warns.
+/// Why the oversized-blob guard did NOT run, when it did not: a vibeos-lint binary older than
+/// the check answers without the key, and that must not read as "checked, nothing found".
+fn oversized_unchecked(c: &Value) -> Option<String> {
+    (!c["oversized"].is_array()).then(|| {
+        "NOT CHECKED: this vibeos-lint answered without `oversized` (a binary older than the \
+         blob guard); rebuild it, or nothing here says the batch has no blob over the cap"
+            .to_owned()
+    })
+}
+
+/// Every blocking finding in a `vibeos-lint --diff-check` answer, one line each.
+fn content_findings(c: &Value) -> Vec<String> {
+    let mut bad: Vec<String> = c["findings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| format!("{}:{}: [{}] {}", s(f, "file"), f["line"], s(f, "kind"), s(f, "text")))
+        .collect();
+    bad.extend(strs(&c["deleted_rs"]).into_iter().map(|p| format!("deleted .rs (paid translation): {p}")));
+    bad.extend(strs(&c["stale_patches"]));
+    // The pre-commit hook's size guard, re-applied here because a hook can be skipped silently.
+    // A MISSING key is no finding here (fail-open), and that is safe only because the lint
+    // binary is provisioned from this checkout and batch assemble REBUILDS it whenever a tip
+    // changes its sources, so a binary without the key is stale, not a clean answer.
+    // `content_stages` therefore says so out loud (`oversized_unchecked`), never silently.
+    bad.extend(c["oversized"].as_array().into_iter().flatten().map(|f| match s(f, "kind") {
+        "runaway_growth" => format!(
+            "{}: grew {} -> {} bytes (>20x): a runaway edit?",
+            s(f, "path"), f["old_bytes"], f["bytes"]
+        ),
+        _ => format!(
+            "{}: blob {} is {} MB (limit {} MB; GitHub refuses 100 MB at push)",
+            s(f, "path"),
+            s(f, "blob").get(..12).unwrap_or(""),
+            f["bytes"].as_u64().unwrap_or(0) / 1_048_576,
+            f["limit_bytes"].as_u64().unwrap_or(0) / 1_048_576
+        ),
+    }));
+    bad
+}
 fn content_stages(run: &mut Run, c: &Value) {
     let lint = &c["_lint"];
     let provision = lint["provision_seconds"].as_f64().unwrap_or(0.0);
@@ -145,16 +171,13 @@ fn content_stages(run: &mut Run, c: &Value) {
     );
     stage.seconds = provision;
     run.add(stage);
-    let mut bad: Vec<String> = c["findings"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|f| format!("{}:{}: [{}] {}", s(f, "file"), f["line"], s(f, "kind"), s(f, "text")))
-        .collect();
-    bad.extend(strs(&c["deleted_rs"]).into_iter().map(|p| format!("deleted .rs (paid translation): {p}")));
-    bad.extend(strs(&c["stale_patches"]));
+    let bad = content_findings(c);
     let mut stage = if bad.is_empty() {
-        Stage::new("content", "ok", "no nightly, markers, mem bodies, deleted .rs or stale patches")
+        Stage::new(
+            "content",
+            "ok",
+            "no nightly, markers, mem bodies, deleted .rs, stale patches or oversized blobs",
+        )
     } else {
         Stage::new("content", "fail", format!("{} finding(s)", bad.len())).salient(head_lines(&bad.join("\n"), 12))
     };
@@ -166,6 +189,9 @@ fn content_stages(run: &mut Run, c: &Value) {
         let mut lines = vec![format!("{raw} added from_raw_parts to inspect")];
         lines.extend(vendored.iter().take(8).map(|p| format!("vendored: {p}")));
         run.add(Stage::new("inspect", "warn", format!("{raw} from_raw_parts, {} vendored path(s)", vendored.len())).salient(lines));
+    }
+    if let Some(why) = oversized_unchecked(c) {
+        run.add(Stage::new("oversized", "warn", why));
     }
 }
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -497,6 +523,23 @@ pub fn main(repo: &Path, args: &[String]) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_oversized_blob_or_runaway_growth_is_a_blocking_content_finding() {
+        let c = json!({"findings": [], "deleted_rs": [], "stale_patches": [], "oversized": [
+            {"kind": "oversized_blob", "path": "docs/roadmap.md", "blob": "0123456789abcdef",
+             "bytes": 565u64 * 1_048_576, "limit_bytes": 50u64 * 1_048_576},
+            {"kind": "runaway_growth", "path": "docs/x.md", "old_bytes": 70000, "bytes": 1500000}]});
+        let bad = content_findings(&c);
+        assert_eq!(bad.len(), 2, "{bad:?}");
+        assert!(bad[0].contains("docs/roadmap.md") && bad[0].contains("565 MB"), "{bad:?}");
+        assert!(bad[1].contains("70000 -> 1500000"), "{bad:?}");
+        assert!(oversized_unchecked(&c).is_none());
+        // An older vibeos-lint without the key: no blocking finding, but a loud warning
+        // rather than a silent "clean".
+        let old = json!({"findings": []});
+        assert!(content_findings(&old).is_empty());
+        assert!(oversized_unchecked(&old).is_some_and(|w| w.starts_with("NOT CHECKED")));
+    }
     #[test]
     fn rerere_lines_are_found_in_either_form() {
         let t = "Auto-merging a\nResolved 'a' using previous resolution.\nStaged 'b/c.rs' using previous resolution.\nCONFLICT (content): x\n";

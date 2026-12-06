@@ -1020,6 +1020,10 @@ bash reads a script AS IT RUNS, and parallel `port derive`/`resolve` of other mo
 appending arms to it, so the run resumed mid-line after i386 and never reached amd64/arm64 or
 the normalization. `port island` now runs a snapshot copy. Never cast the callback to paper over
 it -- re-island, and `normalize_island_abi.py --stem types <crate>` dry-runs the count.
+That snapshot came too late for six islands already committed: mshta, msconfig, label,
+acgenral, more and ping had 13,790 slots literal, found 2026-12-05. `check` now runs
+`scan_island_abi_normalized`, which reproduces the fixer's dry run file for file (baseline
+EMPTY), so a skipped normalization fails at submit and cannot ship. Its fix line is the `--apply`.
 
 Census of the remaining exposure, so it is not re-derived: ~500 transmute-shaped callback
 installs survive, led by dxg-rust (92), win32k-rust `ntddraw_dxeng` (42), cdfs `cdinit` (33),
@@ -1341,6 +1345,16 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A flipped body linked AFTER an import library loses its own exports to it.** dmusic's
+  `DllGetClassObject` export was `jmp [__imp_DllGetClassObject]` into ole32 and
+  CoCreateInstance failed CLASS_E_CLASSNOTAVAILABLE: the Rust body is an archive, resolved
+  lazily, and its cell's link order ended `..., "import:ole32", ..., "body"]`, so ole32's
+  import library supplied the name first. The C body had been objects, which always link.
+  It LINKED cleanly (lld's `was replaced` only fires on some collisions), so a cell "that
+  links" is no evidence either way. The cell generator owns the order (cells/graph.rs
+  `body_before_imports`: body ahead of the first `import:`) and `port flip` applies the same
+  rule; `scan_export_thunks` names an IAT slot from the import table, which is what catches
+  it on a stripped image.
 - **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
   the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
   `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
@@ -1687,6 +1701,23 @@ leaving the switch. `scan_match_arm_break` gates it; its baseline is the 19 site
 triaged as deliberate (the C had a `goto` to the function's exit, or the Rust is
 hand-written).
 
+### A counted `for` lowered to a `while` that lost its step
+**Symptom.** A hang with the PC in the allocator or a callee, under a loop that should run
+`count` times. strmbase's enum_media_types_Next re-filled `mts[0]` forever whenever the pin
+had media types to give, which hung quartz's avidec and filesource winetest suites (2026-12-05).
+
+**Cause.** `for (i = 0; i < count; ++i)` became `i = 0; while i < count { .. }` with no
+`i += 1`. A `break` inside (for `hr != S_OK`) does not save it. The same shape exists in C, as
+in ntobjshex's `Skip(celt)`, which never decrements `celt`, so it skipped to the end.
+
+**Fix.** Put the step back at the end of the body, and check any `continue` in it too: a
+`continue` must step as well. `scan_loop_invariant_cond` flags a `while` comparison over locals
+the body never assigns, borrows mutably or names in a macro. A `break` or `return` in the body
+does NOT excuse it (the strmbase loop had both); two narrower shapes do: a body that leaves on
+every path (it runs once), and a C `for (..; flag; ..)` flag loop (`x != 0`) left by a `break`.
+Its baseline is ramdisk's RamdiskRemoveBusDevice, a C defect over a stub delete (roadmap bug
+registry).
+
 ### A list walk that starts at the head it stops at
 
 **Symptom:** a lookup in a wine/list.h list never finds anything, or a count is always 0.
@@ -1845,6 +1876,19 @@ back differently every boot. setupapi-rust reproduced both line for line. The mo
 suite found the second one when the C and Rust sizes disagreed, and the disagreement then
 flipped direction on the next boot. **When a C/Rust diff flips direction between runs, look
 for uninitialized memory in BOTH**: dump raw bytes, not the decoded value.
+
+### `memcpy(dst, src, n)` kept in C order as `copy_nonoverlapping(dst, src, n)` copies BACKWARDS
+**Symptom.** A setter that silently does nothing: the value written never arrives, and the
+CALLER's input is overwritten with the old value instead. riched20's WM_SETFONT and
+EM_SETCHARFORMAT never changed the face (Wine: "Sent: Marlett, Returned: System", 623
+Rust-only failures on amd64).
+**Cause.** `CopyMemory`/`memcpy` take the destination first, and
+`core::ptr::copy_nonoverlapping` takes the SOURCE first. riched20's `COPY_STYLE_ITEM_MEMCPY`
+(`CopyMemory(fmt.member, mod->member, ..)`) was translated with the C order kept. Both
+arguments were `&raw mut`, so nothing in the types objected.
+**Fix.** Swap to `(src, dst, n)`, and spell the source `&raw const` so the direction is
+visible. Names do not reliably flag this: the swapped pair was `fmt`/`mod_0`, not
+`dst`/`src`. A real guard has to compare each site with the C call it came from (owed).
 
 ## LLVM folds: ud2, captures(none), and the CGU lottery
 
@@ -2162,6 +2206,23 @@ that way into its first guest run (0x109 on i386, 0xA on amd64, the first time i
 **Fix:** declare the object (`let mut E: KEVENT = zeroed();`), initialize it in place at its
 final address and pass `&mut E` from then on. `tools/scan_init_then_move.py` gates both shapes
 at zero.
+
+
+### `return &p->field` over a NULL `p`: C does arithmetic, Rust has UB, LLVM deletes the NULL exits
+**Symptom.** An access violation at address 0 inside an inlined list walk whose C source
+plainly checks for NULL. riched20 on i386 faulted at `editor_ensure_visible+0x23` in every
+test process (WM_SETTEXT, before the first wrap). The loop in the disassembly
+(`mov 0x4(%edi),%edi; cmpl $0x5,(%edi); jne`) has no NULL test at all.
+**Cause.** `row_from_cursor` is `item = ME_FindItemBack(..); return &item->member.row;`. In
+C, NULL is fine there: the result is a near-NULL pointer that the caller computes eagerly and
+dereferences only once rows exist. The Rust `addr_of_mut!((*item).member.row)` on NULL is UB.
+LLVM therefore takes `item` as non-null, and the inlined `ME_FindItemBack`'s
+`while (di != NULL)` exit becomes dead and is deleted.
+**Fix.** `if item.is_null() { return null_mut(); }` before forming the place. This is the
+same rule as the null-place `offsetof` spelling under `CONTAINING_RECORD`: a field
+projection is never "just an address" in Rust. `scan_place_over_nullable` gates the
+`p = f(..); return place-of((*p).f)` shape. Allocators and constructors are skipped, because
+the C writes through those unchecked too.
 
 ## bindgen, struct layout & literal width
 
@@ -6247,6 +6308,27 @@ it rescues was being dropped: a body that already extracts is already banked und
 text, and rewriting its signature re-bills it. `STDAPI_(t)` / `STDMETHODIMP_(t)` are still
 open for that reason — they extract today with an EMPTY return type, and all 51 uses are C++
 COM methods whose signatures come from the interface anyway.
+
+The guard only works when the target has a `.spec`. `--target winspool` named no directory
+under `dll/win32`, `dll` or `sdk/lib`, so it resolved to a module that does not exist, with no
+spec. AddPrinterW and OpenPrinterW, both exported, were then dropped with only the "legacy
+behavior" warning. `resolve_target` now refuses such a name; pass `name:<dir>`, as
+`rustconv port` does. The gate also reports WHERE each dropped body sits
+(`enclosing_type_scope`). Inside a class, struct or template it is a member owned by the class
+path or a local-RAII lowering, which is the case for shellutils.h's four. At file scope it is a
+lost function, and a header with C++ content that drops one hard-fails.
+
+A body the gate never SEES is lost the same way. The scanner reads only the TU's own text, so a
+module-local header that DEFINES external functions is invisible to both extraction and this
+gate. windowscodecs' wincodecs_common.h defines 16 (the decoder_*/encoder_* thunks,
+copy_pixels, read_png_chunk, reverse_bgr8) for its one includer, wincodecs_common.c. Translate
+produced the .c's 6 functions, the flip dropped the 16, and the DLL failed to link on every
+arch. `_gate_header_definitions` (beside `_gate_unextracted`, same `--allow-partial` contract)
+now hard-fails on them. Per-TU copies (`static`/`inline`), prototypes, macro bodies and SAL
+annotations don't count, and a definition under an `#if` is listed without failing. A tree
+census flags exactly this class: the CRT's tcs*.h family (strcat.c IS tcscat.h), text.h,
+conutils_noros.h, dxg_driver.h, schannel_mbedtls_lazyload.h and wincodecs_common.h. Translate
+the header too, or hand-write those functions.
 
 ### A C `switch` that falls through makes a faithful translation REPEAT a call token
 
@@ -10474,6 +10556,21 @@ other. AMD's SSE2 `sin` computes `(-0.0 * 0.0) * S1` and answers `+0.0` for `sin
 the FMA3 path in the *same file* returns `x` below 2^-27 and answers `-0.0`. Neither is a
 transcription error, and only measurement finds it.
 
+**A second shape: the C's MACROS, not its logic.** quartz's Rust passed two winetests its C
+failed (filtermapper.c:424/446, `Got hr 0x2`), with identical bodies. ReactOS's `winerror.h`
+defines `HRESULT_FROM_WIN32(x)` under `__REACTOS__` as a MACRO that evaluates `x` up to three
+times (Wine's is an inline function), so `HRESULT_FROM_WIN32(RegDeleteKeyW(..))` deletes the
+key, then calls again for the `: (HRESULT)(x)` arm and returns the raw `2`. Our Rust macro binds
+`x` once. **Before calling an unexplained "Rust better than the C" a fix, grep the C for a
+side-effecting argument to a function-like macro on that path** -- an improvement you cannot
+name is as likely a divergence. Fixed at the root on 2026-12-05: winerror.h's
+`HRESULT_FROM_WIN32` evaluates once under `__REACTOS__` too (the constant-context
+`__HRESULT_FROM_WIN32` macro stays for case labels and the error `#define`s), and
+`scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C, and a Rust
+`macro_rules! HRESULT_FROM_WIN32` lowering that repeats its argument (fltmc and w32time each
+had one). Other function-like SDK macros still multi-evaluate the way C does; the general
+check is still to grep the C path for a side-effecting argument before crediting the Rust.
+
 **Second instance, worse: the C said `FIXME` and the port kept it as the contract.** Upstream's
 portable `math/arm64/{log10,pow}.c` are placeholders — `log10` divides by ten in a loop and adds
 `(t - 1) / 9`, `pow`'s general case is `return 0.0; // FIXME` — and cnt-rust ported both
@@ -14093,6 +14190,28 @@ BOOTED: the bugcheck printer calls the MP kernel "ntoskrnl.exe", and reading the
 it (`.data` 0x6300 lower) placed this list head inside `KdbBreakPoints`. `vibeos-cli sym
 --serial` picks the image from the boot's `[FLDR]` line.
 
+### A callee that completes what its caller is cancelling
+**Symptom:** amd64-bios `-smp 2`, 1 boot in ~99: HANG_TIMEOUT after the desktop. A DPC (usbport
+`USBPORT_DmaEndpointActive`) spins forever walking a list whose Flinks never return to its head,
+and serial logs hundreds of "DPC routine > 1 sec".
+**Cause:** usbport's abort path calls the miniport's `AbortTransfer` and then moves the transfer
+from `TransferList` to `CancelList` itself. UHCI's abort processes the transfer's already-done
+TDs, and when that drives `PendingTds` to 0 it calls `UsbPortCompleteTransfer`, which moves the
+same transfer to `DoneTransferList` first. The caller's `RemoveEntryList` then unlinks it from
+the wrong list without that list's lock, it completes twice, and two lists end up cross-linked.
+On one CPU the done-in-hardware-before-abort window almost never opens. Upstream has the
+identical code.
+**Fix:** one owner per transition. The miniport contract says usbport completes aborted
+transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
+check: when a caller does X to an object right after a callback, read the callback for any path
+that does X itself, or moves the object somewhere X does not expect.
+**Correction (2026-12-05): the hang above was NOT this.** The amd64-bios machine has only an
+xHCI controller; UHCI loads as a boot driver but never attaches. The UHCI fix is still a real
+upstream contract fix, but the hang stayed open (roadmap, "usbport `Endpoint->TransferList`
+corrupted on the xHCI path"). Before reading a miniport for a crash, name the controller that
+is actually attached: `[DA] AddDevice PCI\VEN_...` in the serial log, not the `[FLDR] load`
+list, which loads every miniport.
+
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
 different place each time (services START, `CreateProcessW`, csrss `LoadServerDll`), both CPUs
@@ -15159,6 +15278,21 @@ cannot stand in for the layout: they omit fields (`DRIVER_INFO_x.cVersion`), and
 before `dwlDriverVersion` where amd64 does not. The twins are const-asserted against the real
 structure on the 64-bit builds. Any other interface that ships a struct as opaque bytes has
 the same exposure.
+
+### A name inside an RPC-returned struct arrives as its first character
+**Symptom.** An RPC call succeeds and its strings are one character long: dnsapi's CNAME
+records arrived as `www.github.com>g`. The record's own `pName` was whole, and every
+fixed-size field was correct.
+**Cause.** In the IDL view of the struct the pointer is a bare `LPWSTR` with no `[string]`,
+so NDR marshals a pointer to ONE wchar. Here that was windns.h's `DNS_DATAW` union under
+`__WIDL__`, behind dnsrslvr's `R_ResolverQuery`. Nothing fails at compile time or on the
+wire. The bug stays latent until something reads the name on the far side: dnsapi had only
+ever returned A records, which carry no name.
+**Fix.** Put `[string]` on every character pointer in the IDL view (windns.h does it with a
+MIDL-only `DNS_RPC_STRING` macro). Then check the generated `_s.c`/`_c.c` really changed.
+Until 2026-12-05 an RPC stub did not depend on the headers its IDL includes, so a warm build
+kept the old marshalling. widl `--depfile` fixes that for the RPC rules; the header and
+typelib rules are still owed.
 
 ### An OUT-cell for a pointer-sized value overruns the 32-bit caller's variable
 **Symptom.** A 32-bit guest corrupts a local, or the field next to a handle, with no failing
@@ -17669,7 +17803,7 @@ authoritative registry.
 
 | Bug | State |
 |---|---|
-| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `active-lanes/smp-bringup-quest.md`. |
+| **`-smp` `0xF4` boot-phase flake** (~2/20 soak), described as §9.56-class | Separate from the ready-list tear, which is **fixed** — see `archive/smp-bringup-quest.md`. |
 | **arm64 physical-page reuse** — a frame backing a still-mapped user page is freed and re-handed-out `[§9.98]` | **FIXED** (`MiPurgeStaleUserPtes`, 2026-08-01): recycled FreeLDR identity PTEs in user page tables. Absent in 639 rounds + a probe-verified sweep (2026-10-03). |
 | **arm64 user-mode SEH first-chance** — `RtlRaiseException` resumed a continue inside itself | **FIXED** 2026-11-08: SEH-annotated `global_asm!` stub; vehprobe raise graded on arm64. |
 | **`ExHardError`** pool illegal-instruction; **`MmSection`** in-kernel wedge `[§9.92]` | Distinct from the arm64 kernel-SEH cluster; both open. |

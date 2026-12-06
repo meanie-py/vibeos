@@ -733,6 +733,7 @@ members = [
     "netapi32-rust",
     "iphlpapi-rust",
     "jscript-rust",
+    "mshtml-rust",
     "dnsapi-rust",
     "dhcpcsvc-rust",
     # Tier-2 network services (base/services/*). dnsrslvr + wkssvc are the SERVER halves of the
@@ -1436,8 +1437,17 @@ members = [
     "msxml3-rust",
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
+    "quartz-rust",
+    "usp10-rust",
+    "comdlg32-rust",
+    "riched20-rust",
+    "msi-rust",
+    "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "dmusic-rust",
+    "strmbase-rust",
+    "dplayx-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",
@@ -1445,6 +1455,7 @@ members = [
     "wine2ros-rust",
     "tftpd-rust",
     "getopt-rust",
+    "ucx01000-rust",
     "installfreeldr-rust",
 ]
 resolver = "2"

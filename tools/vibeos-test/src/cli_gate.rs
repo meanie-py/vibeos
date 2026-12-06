@@ -264,6 +264,30 @@ fn child(shared: &Arc<Shared>, operation: &str, reports: bool, arguments: Value)
     )
 }
 
+/// The gate's own `check` child (a lint partition, check-tooling or difftest), run once
+/// outside a gate: `land`'s preflights (`gate._lint_once` / `_difftest_once`). Sharing the
+/// call is what keeps a preflight from ever being stricter than the gate.
+pub(crate) fn check_once(
+    repo: &Path,
+    env: &Environment,
+    kind: &str,
+    arch: &str,
+    root: &Path,
+) -> Result<Value> {
+    let shared = Arc::new(Shared {
+        repo: repo.to_owned(),
+        python: crate::cli_tooling::wrapper_python(repo, env),
+        env: env.clone(),
+        run: Mutex::new(None),
+    });
+    child(
+        &shared,
+        "check",
+        false,
+        json!({"kind": kind, "arch": arch, "root": root}),
+    )
+}
+
 /// The child a submitted task DTO names: `GateBindings.submit`'s table.
 fn task(a: &Value) -> Result<(String, bool, Value)> {
     let kind = a["kind"].as_str().unwrap_or("");

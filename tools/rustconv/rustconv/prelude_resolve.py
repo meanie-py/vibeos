@@ -305,6 +305,43 @@ def is_crt_internal_fn(item: Item) -> bool:
 _EXE_MODULE_TYPE = re.compile(r"module type `(?:win32cui|win32gui|nativecui|nativegui)`")
 
 
+def crate_exports_nothing(crate_dir: Path) -> bool:
+    """A KERNEL crate whose module builds no export table: its `#[no_mangle]` bodies are for
+    its own link, not for other binaries.
+
+    cdrom-rust defines WDF_DRIVER_CONFIG_INIT & co. (header inlines) in ddk_shims.rs and
+    extern-declares them in cdrom.rs to reach them; resolve copied that declaration into
+    ucx01000's prelude as an import, and ucx01000.sys failed to link on all eight. A driver
+    that exports (portcls, ks, usbd) runs spec2def in its CMakeLists. Kernel-only: user DLLs
+    have other export routes, and a crate whose CMakeLists cannot be found is not judged."""
+    if crate_mode(crate_dir) != "kernel" or not crate_dir.name.endswith("-rust"):
+        return False
+    repo = crate_dir.parents[3]
+    stem = crate_dir.name[: -len("-rust")]
+    proc = subprocess.run(
+        [
+            "git",
+            "grep",
+            "-l",
+            "-E",
+            rf"BODY_CRATE\s+{re.escape(crate_dir.name)}\b|"
+            rf"add_cargo_module\(\s*\S+\s+{re.escape(stem)}-cargo\b",
+            "--",
+            "*CMakeLists.txt",
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    lists = [repo / rel for rel in proc.stdout.split()]
+    if len(lists) != 1:
+        return False
+    try:
+        return "spec2def" not in lists[0].read_text(errors="replace")
+    except OSError:
+        return False
+
+
 def crate_is_executable(crate_dir: Path) -> bool:
     """The crate is cohab-linked into an EXECUTABLE (its lib.rs header says so).
 
@@ -377,7 +414,9 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
         top = rel.split("/", 1)[0]
         if top not in modes:
             modes[top] = crate_mode(workspace / top)
-            exes[top] = crate_is_executable(workspace / top)
+            exes[top] = crate_is_executable(workspace / top) or crate_exports_nothing(
+                workspace / top
+            )
         if mine is not None and modes[top] is not None and modes[top] != mine:
             continue
         try:
@@ -400,7 +439,13 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
         for _start, _end, body, abi in extern_block_spans(src):
             for decl in split_decls(body):
                 m = re.search(r"\bfn\s+([A-Za-z_]\w*)\s*\(", decl)
-                if m and m.group(1) in present:
+                # A declaration of what its OWN crate defines (and does not export) is that
+                # crate reaching its own body, not an import anyone else can link.
+                if (
+                    m
+                    and m.group(1) in present
+                    and not (exes[top] and m.group(1) in _own_definitions(workspace / top))
+                ):
                     decl = _inline_core_aliases(decl, workspace / top, aliases)
                     found[m.group(1)].append(Item("fn", _norm(decl), abi, rel))
                     continue
@@ -413,6 +458,26 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
             decl = _inline_core_aliases(decl, workspace / top, aliases)
             found[name].append(Item("fn", _norm(decl), abi, rel))
     return found
+
+
+_OWN_DEFS: dict[Path, set[str]] = {}
+
+
+def _own_definitions(crate_dir: Path) -> set[str]:
+    """Names the crate DEFINES as `#[no_mangle]` fns (cached per crate)."""
+    if crate_dir not in _OWN_DEFS:
+        names: set[str] = set()
+        src = crate_dir / "src"
+        # A crate's own src/ only, never a tree: pruning has nothing to skip here.
+        files = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+        for rs in files:
+            try:
+                text = rs.read_text(errors="replace")
+            except OSError:
+                continue
+            names.update(m.group(2) for m in _EXPORTED_FN.finditer(text))
+        _OWN_DEFS[crate_dir] = names
+    return _OWN_DEFS[crate_dir]
 
 
 # Spelled entirely in `core` terms, so an alias of this shape means the same in any crate.
@@ -1182,15 +1247,24 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
     # ...and a name the prelude already IMPORTS from somewhere else (a sibling module's own
     # `heap_alloc`, re-exported by the cross-TU block): a second named import is E0252.
     shared_idents = {ident for ident, _d, _p in SHARED_CRATES}
+    imported: set[str] = set()
     for m in re.finditer(r"^\s*pub use ([\w:]+?)::(?:\{([^}]*)\}|(\w+));", text, re.M):
         if m.group(1).split("::")[0] in shared_idents:
             continue
-        own.update(n.strip().split(" as ")[-1] for n in (m.group(2) or m.group(3)).split(","))
+        imported.update(n.strip().split(" as ")[-1] for n in (m.group(2) or m.group(3)).split(","))
+    imported.discard("")
     own.discard("")
     changed: list[str] = []
     manifest = (crate_dir / "Cargo.toml").read_text()
     kernel = bool(re.search(r"^ntkrnl-sys\s*=", manifest, re.M))
     for (ident, module), names in shared_provides(workspace).items():
+        # An import of a VALUE (a sibling module's fn) does not collide with a shared MACRO of
+        # the same name -- different namespaces. Counting it did: ucx01000's exports unit
+        # defined a no-op `fn UNREFERENCED_PARAMETER`, the cross-TU block imported it, and
+        # this then dropped win32macros' macro, so every later translation had no macro to
+        # call and wrote the no-op fn again.
+        macros = _shared_crate_macro_names(workspace, ident)
+        blocked = own | (imported - macros)
         if kernel and ident in USERMODE_SHARED:
             continue
         if not kernel and ident in KERNEL_SHARED:
@@ -1198,10 +1272,10 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
         if (
             ident in OPT_IN_SHARED
             and not re.search(rf"^{re.escape(ident.replace('_', '-'))}\s*=", manifest, re.M)
-            and not _crate_calls(crate_dir, names - own)
+            and not _crate_calls(crate_dir, names - blocked)
         ):
             continue
-        keep = sorted(names - own)
+        keep = sorted(names - blocked)
         path = f"{ident}::{module}" if module else ident
         line_re = re.compile(rf"^pub use {re.escape(path)}::\{{[^}}]*\}};$", re.M)
         m = line_re.search(text)
@@ -1219,6 +1293,15 @@ def refresh_shared_crates(crate_dir: Path, workspace: Path) -> list[str]:
     if changed:
         prelude.write_text(text)
     return changed
+
+
+def _shared_crate_macro_names(workspace: Path, ident: str) -> set[str]:
+    src = workspace / ident.replace("_", "-") / "src"
+    out: set[str] = set()
+    rs = src.rglob("*.rs") if src.is_dir() else []  # unpruned-walk: intentional (src/ only)
+    for f in sorted(rs):
+        out |= set(re.findall(_EXPORTED_MACRO, f.read_text(errors="replace")))
+    return out
 
 
 def _ensure_dependency(manifest: Path, dep: str) -> None:
@@ -1685,12 +1768,19 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
     if not cmake.is_file():
         return None
     libs = {w for m in _IMPORTLIBS.finditer(cmake.read_text()) for w in m.group(1).split()}
-    if not libs and "set_module_type(" not in cmake.read_text():
+    cell_specs = _cargo_cell_specs(cmake.read_text(), repo)
+    if cell_specs is not None:
+        # A cargo-built module (`add_cargo_module`) has no add_importlibs: its cell's build.rs
+        # names the .spec of every import library it links. ucx01000 read as "unknowable",
+        # so its header inlines (RtlInitEmptyUnicodeString) stayed island externs, unlinked.
+        specs = cell_specs
+    elif not libs and "set_module_type(" not in cmake.read_text():
         # A static library imports nothing itself: what it may call is its CONSUMERS' link
         # (vfatlib's _vsnprintf comes from ntdll in usetup, msvcrt in fmifs). No authority.
         return None
-    specs: list[Path] = []
-    for lib in sorted(libs):
+    else:
+        specs = []
+    for lib in sorted(libs) if cell_specs is None else []:
         found = subprocess.run(
             ["git", "ls-files", f"*/{lib}.spec", f"{lib}.spec"],
             cwd=repo,
@@ -1713,6 +1803,27 @@ def module_exports(module_dir: Path, repo: Path, every_arch: bool = True) -> set
     # every_arch=False: exported on SOME arch -- i386's GetWindowLongPtrW is a user32.h macro
     # for GetWindowLongW, which the prelude's per-arch link_name settles.
     return set.intersection(*per_arch) if every_arch else set.union(*per_arch)
+
+
+_CARGO_CELL = re.compile(r"\badd_cargo_module\(\s*\S+\s+([\w-]+-cargo)\b")
+_CELL_IMPORT = re.compile(r'\.import_lib\(\s*"([^"]+\.spec)"')
+
+
+def _cargo_cell_specs(cmake_text: str, repo: Path) -> list[Path] | None:
+    """The import specs a cargo cell's build.rs links, or None when the module has no cell (or
+    its build.rs names no import lib, or one that does not exist -- no authority then)."""
+    m = _CARGO_CELL.search(cmake_text)
+    if m is None:
+        return None
+    build = repo / "sdk" / "lib" / "rust" / m.group(1) / "build.rs"
+    try:
+        rels = _CELL_IMPORT.findall(build.read_text(errors="replace"))
+    except OSError:
+        return None
+    specs = [repo / r for r in rels]
+    if not specs or not all(s.is_file() for s in specs):
+        return None
+    return specs
 
 
 _LINKLIBS = re.compile(r"target_link_libraries\(\s*\S+\s+([^)]*)\)")

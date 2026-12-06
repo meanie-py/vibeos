@@ -7,13 +7,26 @@ impl Rule for BugcheckCodes {
     fn name(&self) -> &'static str {
         "scan_bugcheck_codes"
     }
+    fn needs_c_twins(&self) -> bool {
+        true
+    }
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
+        let index = corpus.c_twins();
         for file in corpus.rust_files() {
             if SKIP.is_match(&file.path.to_string_lossy()) {
                 continue;
             }
-            for (line, literal) in scan_text(&file.text) {
+            let hits = scan_text(&file.text);
+            if hits.is_empty() {
+                continue;
+            }
+            let fns =
+                crate::twins::rust_functions(&crate::twins::blank_rust(&file.text), &file.path);
+            for (line, literal) in hits {
+                if c_twin_writes(&file.text, &file.path, &fns, line, &literal, index) {
+                    continue;
+                }
                 out.push(format!(
                     "{}:{line}: bugcheck-code {literal}",
                     file.path.display()
@@ -32,6 +45,46 @@ static CALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bKeBugCheck(?:Ex)?
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\s*(0x[0-9A-Fa-f_]+|\d[\d_]*)(?:[ui](?:8|16|32|64|128|size))?\s*[,)]").unwrap()
 });
+/// The C twin of the enclosing function passes the SAME literal to KeBugCheck(Ex): ucx01000's
+/// `KeBugCheckEx(0x144, ..)` is urbroute.cpp's own spelling, for a code bugcodes.mc does not
+/// name. The rule keeps out INVENTED codes; a literal copied from the C is not one.
+fn c_twin_writes(
+    text: &str,
+    path: &std::path::Path,
+    fns: &[crate::twins::Function],
+    line: usize,
+    literal: &str,
+    index: &crate::twins::CIndex,
+) -> bool {
+    let Some(value) = parse(literal) else {
+        return false;
+    };
+    let at: usize = text.lines().take(line - 1).map(|l| l.len() + 1).sum();
+    let Some(fun) = fns
+        .iter()
+        .find(|f| f.body_start <= at && at < f.body_start + f.body.len())
+    else {
+        return false;
+    };
+    index
+        .get(&fun.name)
+        .iter()
+        .filter(|t| crate::twins::same_module(path, t))
+        .any(|t| {
+            scan_text(&t.body)
+                .iter()
+                .any(|(_, lit)| parse(lit) == Some(value))
+        })
+}
+
+fn parse(literal: &str) -> Option<u64> {
+    let l = literal.trim_end_matches('_').replace('_', "");
+    match l.strip_prefix("0x").or_else(|| l.strip_prefix("0X")) {
+        Some(hex) => u64::from_str_radix(hex, 16).ok(),
+        None => l.parse().ok(),
+    }
+}
+
 fn scan_text(text: &str) -> Vec<(usize, String)> {
     let lines: Vec<_> = text.lines().collect();
     let mut out = Vec::new();
@@ -63,6 +116,27 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_literal_the_c_twin_writes_is_not_invented() {
+        use std::path::{Path, PathBuf};
+        let c = "VOID UcxPrepare(PURB Urb)\n{\n    KeBugCheckEx(0x144, 0x807, 0, (ULONG_PTR)Urb, 0);\n}\n";
+        let file =
+            crate::SourceFile::new(PathBuf::from("drivers/usb/ucx01000/urbroute.cpp"), c.into());
+        let index = crate::twins::CIndex::from_files([&file]);
+        let path = Path::new("sdk/lib/rust/ucx01000-rust/src/ucx01000/urbroute_cpp_h.rs");
+        let check = |rust: &str| {
+            let fns = crate::twins::rust_functions(&crate::twins::blank_rust(rust), path);
+            scan_text(rust)
+                .into_iter()
+                .filter(|(l, lit)| !c_twin_writes(rust, path, &fns, *l, lit, &index))
+                .count()
+        };
+        let same = "unsafe extern \"C\" fn UcxPrepare(Urb: PURB) {\n    KeBugCheckEx(0x144, 0x807, 0, Urb as ULONG_PTR, 0);\n}\n";
+        assert_eq!(check(same), 0);
+        let other = same.replace("0x144", "0x44");
+        assert_eq!(check(&other), 1);
+    }
+
     #[test]
     fn scanner_control() {
         let bad = "#[no_mangle]\npub unsafe extern \"system\" fn Boom() {\n    // The literal that hid from this very scanner for six weeks (§9.120).\n    KeBugCheckEx(0x35u32, 0, 0, 0, 0);\n}\n";

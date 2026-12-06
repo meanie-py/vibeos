@@ -381,7 +381,7 @@ def _content_changed_at() -> tuple[float, str] | None:
     paths = [f"sdk/lib/rust/{c}" for c in _archive_source_crates()]
     try:
         committed = subprocess.run(
-            ["git", "-C", str(REPO), "log", "-1", "--format=%ct", "--", *paths],
+            ["git", "-C", str(REPO), "log", "-1", "--first-parent", "--format=%ct", "--", *paths],
             capture_output=True,
             text=True,
             timeout=60,
@@ -472,6 +472,9 @@ def burndown_stale(arch: str) -> str | None:
     archive = _ucrt_archive(REPO / f"build-{arch}", ARCHES[arch])
     if archive is None:
         return "no libcrt_shared_cargo.a in the build"
+    elsewhere = _built_elsewhere(REPO / f"build-{arch}")
+    if elsewhere:
+        return f"{archive.name} {elsewhere}"
     stale = _stale_against_sources(archive)
     if stale:
         return stale
@@ -494,6 +497,55 @@ def burndown_stale(arch: str) -> str | None:
             f"(e.g. {', '.join(missing[:3])}) -- it was built from a different tree"
         )
     return None
+
+
+def _built_elsewhere(build: Path) -> str | None:
+    """Why `build`'s archive is not provably THIS tree's content, or None.
+
+    Judged by the build stamp vibeos-cli writes (`head_sha`, the commit the build ran on),
+    never by timestamps: a time comparison can say a build ran AFTER a change, not that
+    its tree CONTAINED it. A build-arm64 made at 08:15 from a branch without 65560ea1053
+    (05:48, which declared `scalbf`) passed every clock test and reported a takeover export
+    "missing" that this tree defines. The native rule (`verify_ucrtbase_cohab.rs`,
+    `built_elsewhere`) applies the same test.
+    """
+    import json
+
+    try:
+        head = json.loads((build / ".vibeos-build-stamp.json").read_text()).get("head_sha", "")
+    except (OSError, ValueError):
+        head = ""
+    if not head:
+        return (
+            "has no build stamp naming the commit it was built from (a headers-only or raw "
+            "ninja build since?), so which tree built it is unknown"
+        )
+    short = head[:12]
+    known = subprocess.run(
+        ["git", "-C", str(REPO), "cat-file", "-e", f"{head}^{{commit}}"],
+        capture_output=True,
+        timeout=60,
+    )
+    if known.returncode != 0:
+        return f"was built from commit {short}, which this tree does not contain"
+    paths = [f"sdk/lib/rust/{c}" for c in _archive_source_crates()]
+    paths.append("tools/ucrt-takeover.yaml")
+    diff = subprocess.run(
+        ["git", "-C", str(REPO), "diff", "--name-only", head, "--", *paths],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if diff.returncode != 0:
+        return f"git diff against its build commit {short} failed"
+    changed = [ln for ln in diff.stdout.splitlines() if ln]
+    if not changed:
+        return None
+    more = ", ..." if len(changed) > 1 else ""
+    return (
+        f"was built from commit {short}, and {len(changed)} of its inputs differ in this "
+        f"tree ({changed[0]}{more})"
+    )
 
 
 def _stale_against_sources(archive: Path) -> str | None:
@@ -609,7 +661,8 @@ def check_archive() -> list[str]:
         if archive is None:
             continue  # ucrtbase cohab not wired into this build dir yet
 
-        stale = _stale_against_sources(archive)
+        elsewhere = _built_elsewhere(build)
+        stale = f"its build ({elsewhere})" if elsewhere else _stale_against_sources(archive)
         if stale:
             # CANNOT RENDER A VERDICT -- and that is NOT the lane's fault, so it
             # must not be a finding. mtime is the only staleness signal available

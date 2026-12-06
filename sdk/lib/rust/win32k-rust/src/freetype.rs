@@ -6453,15 +6453,27 @@ unsafe fn GetFontPenalty(
         Penalty += 8000;
     }
 
+    // A raster face is one fixed strike, so its height is matched here. lfHeight > 0 asks
+    // for the cell height (tmHeight), lfHeight < 0 for the CHARACTER height (tmHeight -
+    // tmInternalLeading), as everywhere else in GDI. Comparing |lfHeight| with the cell in
+    // both cases picked a strike one size too small for every point-size request: "MS Sans
+    // Serif" 10pt (-13) got the 13-pixel cell where Windows 11 gives 16, and 12pt (-16) got
+    // 16 for 20 (payload fontsel, winref 20261204-223411-Ro6YOE).
+    let raster_have: core::ffi::c_long = if (*LogFont).lfHeight < 0 {
+        ((*TM).tmHeight - (*TM).tmInternalLeading) as core::ffi::c_long
+    } else {
+        (*TM).tmHeight as core::ffi::c_long
+    };
+    let raster_want: core::ffi::c_long = labs((*LogFont).lfHeight as _);
     if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
         if (*LogFont).lfHeight != 0 {
-            if labs((*LogFont).lfHeight as _) < (*TM).tmHeight as _ {
+            if raster_want < raster_have {
                 Penalty += 600;
-                Penalty += (150 * labs(((*TM).tmHeight as core::ffi::c_long) - labs((*LogFont).lfHeight as _))) as ULONG;
+                Penalty += (150 * labs(raster_have - raster_want)) as ULONG;
                 fNeedScaling = 1;
             }
-            if ((*TM).tmHeight as core::ffi::c_long) < labs((*LogFont).lfHeight as _) {
-                Penalty += (150 * labs(((*TM).tmHeight as core::ffi::c_long) - labs((*LogFont).lfHeight as _))) as ULONG;
+            if raster_have < raster_want {
+                Penalty += (150 * labs(raster_have - raster_want)) as ULONG;
                 fNeedScaling = 1;
             }
         }
@@ -6528,12 +6540,14 @@ unsafe fn GetFontPenalty(
         Penalty += 3;
     }
 
+    // The same height, the same way (see the first raster block): the signed lfHeight
+    // against tmHeight made every negative request look "smaller than this strike".
     if ((*TM).tmPitchAndFamily as u32 & (TMPF_TRUETYPE | TMPF_VECTOR)) == 0 {
-        if (*LogFont).lfHeight != 0 && ((*TM).tmHeight as LONG) < (*LogFont).lfHeight {
-            Penalty += (2 * labs(((*TM).tmHeight as LONG - (*LogFont).lfHeight) as _)) as ULONG;
+        if (*LogFont).lfHeight != 0 && raster_have < raster_want {
+            Penalty += (2 * labs(raster_have - raster_want)) as ULONG;
         }
-        if (*LogFont).lfHeight != 0 && ((*TM).tmHeight as LONG) > (*LogFont).lfHeight {
-            Penalty += (1 * labs(((*TM).tmHeight as LONG - (*LogFont).lfHeight) as _)) as ULONG;
+        if (*LogFont).lfHeight != 0 && raster_have > raster_want {
+            Penalty += (1 * labs(raster_have - raster_want)) as ULONG;
         }
     }
 

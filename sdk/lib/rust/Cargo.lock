@@ -1378,6 +1378,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "comdlg32-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "comp-cargo"
 version = "0.1.0"
 dependencies = [
@@ -2719,6 +2732,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dmusic-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "dns-wire"
 version = "0.1.0"
 
@@ -2797,6 +2822,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "dplayx-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -4505,6 +4542,7 @@ dependencies = [
 name = "jscript-rust"
 version = "0.1.0"
 dependencies = [
+ "com-sys",
  "panic-common",
 ]
 
@@ -6069,6 +6107,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mshtml-rust"
+version = "0.1.0"
+dependencies = [
+ "com-sys",
+ "panic-common",
+]
+
+[[package]]
 name = "mshtml_tlb-cargo"
 version = "0.1.0"
 dependencies = [
@@ -6082,6 +6128,19 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "msi-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
@@ -7882,6 +7941,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "quartz-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "query-cargo"
 version = "0.1.0"
 dependencies = [
@@ -8222,6 +8293,20 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "riched20-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "varargs-rust",
+ "win32macros-rust",
+ "winelist-rust",
+ "winerbtree-rust",
 ]
 
 [[package]]
@@ -9807,6 +9892,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "strmbase-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "strmiids-rust"
 version = "0.1.0"
 
@@ -10515,6 +10612,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ucx01000-rust"
+version = "0.1.0"
+dependencies = [
+ "atlclasses-rust",
+ "ddk-macros-rust",
+ "kmdf-sys",
+ "ntkrnl-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "udmihelp-rust"
 version = "0.1.0"
 dependencies = [
@@ -10947,6 +11057,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "usp10-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
+]
+
+[[package]]
 name = "usrmgr-cargo"
 version = "0.1.0"
 dependencies = [
@@ -11191,6 +11313,18 @@ version = "0.1.0"
 dependencies = [
  "panic-lean",
  "reactos-link",
+]
+
+[[package]]
+name = "wbemprox-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

@@ -9,6 +9,8 @@ pub mod uncalled_ctor_hook;
 pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
 pub mod guid_alias_vs_c;
+pub mod hresult_multi_eval;
+pub mod loop_invariant_cond;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -62,6 +64,7 @@ pub mod null_out_param;
 pub mod shallow_sid_array_copy;
 pub mod cpp_vtbl_ahead_of_com;
 pub mod cpp_unchecked_downcast;
+pub mod island_abi_normalized;
 pub mod variant_scalar_as_ptr;
 pub mod raw_bitfield;
 pub mod raw_uart_writes;
@@ -136,6 +139,10 @@ pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
+pub mod undeclared_cfg;
+pub mod duplicate_conditions;
+pub mod place_over_nullable;
+pub mod copy_arg_order;
 pub mod mask_drift;
 pub mod override_self_dispatch;
 pub mod ptr_typedef_indirection;
@@ -487,6 +494,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(store_on_failure::StoreOnFailure),
         Box::new(bool_width::BoolWidth),
         Box::new(cfg_vs_c::CfgVsC),
+        Box::new(undeclared_cfg::UndeclaredCfg),
+        Box::new(duplicate_conditions::DuplicateConditions),
+        Box::new(place_over_nullable::PlaceOverNullable),
+        Box::new(copy_arg_order::CopyArgOrder),
         Box::new(version_vs_c::VersionVsC),
         Box::new(fnclass_cc::FnclassCc),
         Box::new(null_offset_to_offset_of::NullOffsetToOffsetOf),
@@ -814,6 +825,14 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // rule, tools/vibeos-lint/src/rules/guid_alias_vs_c.rs). msxml3's main.c includes msxml2.h,
         // whose `#define CLSID_DOMDocument CLSID_DOMDocument2` the port ignored.
         Box::new(guid_alias_vs_c::GuidAliasVsC),
+        // HRESULT_FROM_WIN32 must evaluate its argument once (native Rust rule,
+        // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
+        // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
+        Box::new(hresult_multi_eval::HresultMultiEval),
+        // A `while` comparison over locals the body never changes (native Rust rule,
+        // tools/vibeos-lint/src/rules/loop_invariant_cond.rs): strmbase's
+        // enum_media_types_Next lost C's `++i` and hung the quartz winetests.
+        Box::new(loop_invariant_cond::LoopInvariantCond),
         // A ==/!= against a different named constant than the C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
         // compared the store type with E_INVALIDARG for StoreTypeCollection.
@@ -1058,6 +1077,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // another type dropped (devmgr disabled a selected CLASS row as a device).
         // Rust-only (tools/vibeos-lint); baseline is EMPTY.
         Box::new(cpp_unchecked_downcast::CppUncheckedDowncast),
+        // A committed bindgen island with a callback slot normalize_island_abi.py would still
+        // rewrite: mshta/msconfig/label/acgenral/more/ping shipped 13,790 of them though the
+        // generator runs the step. This proves it ran. Baseline is EMPTY.
+        Box::new(island_abi_normalized::IslandAbiNormalized),
         // `V_UI4!(..) as *const c_void`: a scalar VARIANT accessor's VALUE handed over where the C
         // passed its address (shlwapi's CRegPropertyBag::Write, every DWORD write E_FAIL).
         // Rust-only (tools/vibeos-lint); baseline is EMPTY.

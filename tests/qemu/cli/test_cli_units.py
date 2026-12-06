@@ -2963,6 +2963,35 @@ def test_hostlock_build_dir_same_blocks_different_ok(tmp_path, monkeypatch):
     hl_mod.release(f2)
 
 
+def test_hostlock_build_dir_waiter_beats_a_reacquiring_holder(tmp_path, monkeypatch):
+    """An i386 grade loop rebuilt build-i386 back to back; the amd64 build waiting on it
+    (SysWOW64 staging) lost every release race for 60 minutes. The lock is FIFO now: once a
+    waiter has queued, the holder's NEXT acquire waits behind it."""
+    import threading
+
+    monkeypatch.setattr(hl_mod, "HOSTLOCK_DIR", tmp_path)
+    monkeypatch.setenv("VIBEOS_HOSTLOCK_FAIR", "1")
+    d = tmp_path / "build-i386"
+    d.mkdir()
+    held = hl_mod.acquire_build_dir(d, timeout=0.0)
+    assert held is not None
+    got: list = []
+    waiter = threading.Thread(target=lambda: got.append(hl_mod.acquire_build_dir(d, timeout=10)))
+    waiter.start()
+    deadline = time.monotonic() + 5
+    queue = tmp_path / f"queue-builddir-{hl_mod._slug(str(d.resolve()))}"
+    while time.monotonic() < deadline and not (
+        queue.is_dir() and any(not p.name.startswith(".") for p in queue.iterdir())
+    ):
+        time.sleep(0.01)
+    hl_mod.release(held)
+    # the holder comes straight back, as a loop does: it must not barge past the waiter
+    assert hl_mod.acquire_build_dir(d, timeout=0.0) is None
+    waiter.join()
+    assert got and got[0] is not None
+    hl_mod.release(got[0])
+
+
 def test_hostlock_disabled_is_noop(tmp_path, monkeypatch):
     monkeypatch.setattr(hl_mod, "HOSTLOCK_DIR", tmp_path)
     monkeypatch.setenv("VIBEOS_HOST_BROKER", "0")

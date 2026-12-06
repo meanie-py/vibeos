@@ -94,6 +94,10 @@ class VtblField:
 
     name: str
     is_option: bool
+    #: A data member, not a function pointer (`is_writer`, `clsid` in windowscodecs'
+    #: MetadataHandlerVtbl): its initializer is a value and renders verbatim, so `0`
+    #: is the integer 0, never a null slot.
+    is_data: bool = False
 
 
 @dataclass(frozen=True)
@@ -104,8 +108,11 @@ class VtblSlot:
     value: str  #: C initializer text — a function name, or "NULL"
     is_null: bool
     is_option: bool
+    is_data: bool = False
 
     def render(self) -> str:
+        if self.is_data:
+            return f"    {self.field}: {self.value},"
         if self.is_null:
             return f"    {self.field}: None," if self.is_option else f"    {self.field}: NULL_SLOT,"
         if self.is_option:
@@ -152,6 +159,12 @@ def _rust_struct_fields(text: str, struct_name: str) -> list[VtblField] | None:
     """
     m = re.search(rf"^pub struct {re.escape(struct_name)}\s*\{{", text, re.M)
     if not m:
+        # `typedef struct _MetadataHandlerVtbl {..} MetadataHandlerVtbl;` (windowscodecs)
+        # reaches bindgen as the tag's struct plus `pub type MetadataHandlerVtbl =
+        # _MetadataHandlerVtbl;`: the table names the typedef, so follow the alias.
+        alias = re.search(rf"^pub type {re.escape(struct_name)}\s*=\s*(\w+)\s*;", text, re.M)
+        if alias and alias.group(1) != struct_name:
+            return _rust_struct_fields(text, alias.group(1))
         return None
 
     # Walk the struct body, tracking (), [], <>, {} nesting. Fields are the
@@ -166,7 +179,13 @@ def _rust_struct_fields(text: str, struct_name: str) -> list[VtblField] | None:
 
     def _flush(name: str | None, type_text: str) -> None:
         if name is not None:
-            fields.append(VtblField(name=name, is_option="Option<" in type_text))
+            fields.append(
+                VtblField(
+                    name=name,
+                    is_option="Option<" in type_text,
+                    is_data=not re.search(r"\bfn\s*\(", type_text),
+                )
+            )
 
     while i < n:
         c = text[i]
@@ -269,27 +288,46 @@ def _c_struct_fields_in(text: str, struct_name: str) -> list[VtblField] | None:
     src = text.encode()
     found: list[VtblField] | None = None
 
+    def _struct_body_fields(body) -> list[VtblField]:
+        fields: list[VtblField] = []
+        for fd in body.named_children:
+            if fd.type != "field_declaration":
+                continue
+            for d in fd.children_by_field_name("declarator"):
+                fname = _field_declarator_name(d, src)
+                if fname:
+                    # Plain C function pointers (no STDMETHODCALLTYPE) — non-nullable
+                    # in every table we have seen, and that is how the Rust side
+                    # declares them.
+                    fields.append(VtblField(name=fname, is_option=False))
+        return fields
+
     def walk(node):
         nonlocal found
         if found is not None:
             return
+        # `typedef struct [_Tag] { .. } Name;`: the table names `Name`, the struct is the
+        # typedef's type. Read its body as if it carried the name.
+        if node.type == "type_definition":
+            ty = node.child_by_field_name("type")
+            names = [
+                src[d.start_byte : d.end_byte].decode("utf-8", "replace")
+                for d in node.children_by_field_name("declarator")
+            ]
+            if ty is not None and ty.type == "struct_specifier" and struct_name in names:
+                body = ty.child_by_field_name("body")
+                if body is not None:
+                    fields = _struct_body_fields(body)
+                    if fields:
+                        found = fields
+                        return
         if node.type == "struct_specifier":
             name_node = node.child_by_field_name("name")
             body = node.child_by_field_name("body")
             if name_node is not None and body is not None:
                 name = src[name_node.start_byte : name_node.end_byte].decode("utf-8", "replace")
                 if name == struct_name:
-                    fields: list[VtblField] = []
-                    for fd in body.named_children:
-                        if fd.type != "field_declaration":
-                            continue
-                        for d in fd.children_by_field_name("declarator"):
-                            fname = _field_declarator_name(d, src)
-                            if fname:
-                                # Plain C function pointers (no STDMETHODCALLTYPE)
-                                # — non-nullable in every table we have seen, and
-                                # that is how the Rust side declares them.
-                                fields.append(VtblField(name=fname, is_option=False))
+                    fields = _struct_body_fields(body)
                     if fields:
                         found = fields
                         return
@@ -521,6 +559,20 @@ def find_vtbl_tables(
             inits = _initializer_values(val_node, src)
             line = node.start_point[0] + 1
 
+            # C zero-fills the fields a positional initializer stops short of:
+            # windowscodecs' `MetadataHandlerVtbl` readers set { is_writer, clsid, fnLoad }
+            # and leave fnSave/fnGetSizeMax NULL. Honoured only for a DLL-private struct
+            # (never com-sys: a short COM table is a mis-parse until proven otherwise) and
+            # only when every omitted field is an Option fn pointer, so the fill is None.
+            designated = any(d is not None for d, _ in inits)
+            if (
+                not designated
+                and len(inits) < len(fields)
+                and not origin.startswith("com-sys")
+                and all(f.is_option for f in fields[len(inits) :])
+            ):
+                inits = [*inits, *((None, "NULL") for _ in fields[len(inits) :])]
+
             # ARITY: a mis-zipped vtbl dispatches to the WRONG method. Fatal.
             if len(inits) != len(fields):
                 raise VtblArityError(
@@ -550,8 +602,9 @@ def find_vtbl_tables(
                     VtblSlot(
                         field=f.name,
                         value=value,
-                        is_null=_is_null(value),
+                        is_null=_is_null(value) and not f.is_data,
                         is_option=f.is_option,
+                        is_data=f.is_data,
                     )
                 )
             tables.append(

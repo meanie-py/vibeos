@@ -32,7 +32,17 @@
 pub mod types;
 pub mod dispatch;
 pub mod helpers;
+pub mod contexts;
+pub mod enum_consts;
+pub mod inits;
 
 pub use dispatch::*;
 pub use helpers::*;
+pub use contexts::*;
+pub use enum_consts::*;
+pub use inits::*;
 pub use types::*;
+// devpropdef.h's types belong to ntkrnl-sys: kmdf-sys used to emit its own copy, which made
+// `DEVPROPGUID` ambiguous in every crate that globs both (ucx01000, E0659 x3). Re-exported
+// rather than dropped because cdrom's island imports them from here by name.
+pub use ntkrnl_sys::ddk::{DEVPROPGUID, DEVPROPID, DEVPROPKEY, DEVPROPTYPE, PDEVPROPTYPE, _DEVPROPKEY};

@@ -1,4 +1,4 @@
-# winref 20261204-104521-Y7gWZt: Windows 11, OFFLINE VM (no DNS servers), so every wire query says 9852. The last line's 87 is BYPASS_CACHE combined with NO_WIRE_QUERY.
+# winref 20261204-104521-Y7gWZt: Windows 11, OFFLINE VM (no DNS servers), so every wire query says 9852. The last line's 87 is BYPASS_CACHE combined with NO_WIRE_QUERY. An earlier dnsq, before the types= column and the 'nodata, no alias'/'alias to A' cases.
 dnsq
   nxdomain               status=9852
   nodata                 status=9852

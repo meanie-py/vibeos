@@ -36,6 +36,8 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
+from . import facts
+
 # Builds run at a canonical bind-mount path (tools/canon-run.sh), so every path in
 # compile_commands.json is spelled under it regardless of which worktree produced
 # the entry. Rewriting the prefix to THIS worktree is what keeps the reads local.
@@ -389,6 +391,19 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         kept.append(arg)
     includes = [f"-I{d}" for d, _kind in derived.env.search]
     defines = [*derived.module.definitions, *derived.ver_defs]
+    # UNICODE comes from set_module_type(... UNICODE), which a cell no longer has, so the
+    # CMake parse above never sees it: 90 UNICODE cells were synthesized ANSI, and their
+    # c2rust anchors and macro sets saw TCHAR as char and every generic API as its A form.
+    # The native answer reads the pre-flip module; an unsettled one refuses, never guesses.
+    unicode = facts.module_unicode(source)
+    if unicode is None:
+        raise MacroAuthorityError(
+            f"{source}: cannot synthesize its compile command: whether its module compiles "
+            f"with UNICODE is unsettled\nsee: tools/codegen module-facts --tu "
+            f"{rel} (its `unicode` votes)"
+        )
+    if unicode:
+        defines += [d for d in ("-DUNICODE", "-D_UNICODE") if d not in defines]
     return [base[0], *kept, *includes, *defines, str(source)]
 
 

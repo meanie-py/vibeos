@@ -31,6 +31,11 @@ extern void wpp_add_include_path( const char *path );
 extern char *wpp_find_include( const char *name, const char *parent_name );
 /* Return value == 0 means successful execution */
 extern int wpp_parse( const char *input, FILE *output );
+#ifdef __REACTOS__
+/* Write a make-style depfile naming every file the preprocessor opened (each input and
+ * every #include it followed) as prerequisites of `target`. Nonzero on failure. */
+extern int wpp_write_depfile( const char *depfile, const char *target );
+#endif
 
 struct pp_entry;	/* forward */
 /*

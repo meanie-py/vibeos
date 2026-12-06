@@ -33,7 +33,7 @@ probe. Pure regex + brace-matching, consistent with the rest of the
 win32k pretranslation tooling (tree-sitter cannot parse the SEH/callout
 macros). Annotation-only; the source is never mutated.
 
-CLI: `python -m rustconv callout-annotate [path] [--json]
+Removed CLI (2026-12-05, never run): `rustconv callout-annotate [path] [--json]
       [--write-sidecars] [--oracle]`  (mirrors `seh-inventory`).
 """
 
