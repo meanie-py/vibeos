@@ -1701,6 +1701,23 @@ leaving the switch. `scan_match_arm_break` gates it; its baseline is the 19 site
 triaged as deliberate (the C had a `goto` to the function's exit, or the Rust is
 hand-written).
 
+### A counted `for` lowered to a `while` that lost its step
+**Symptom.** A hang with the PC in the allocator or a callee, under a loop that should run
+`count` times. strmbase's enum_media_types_Next re-filled `mts[0]` forever whenever the pin
+had media types to give, which hung quartz's avidec and filesource winetest suites (2026-12-05).
+
+**Cause.** `for (i = 0; i < count; ++i)` became `i = 0; while i < count { .. }` with no
+`i += 1`. A `break` inside (for `hr != S_OK`) does not save it. The same shape exists in C, as
+in ntobjshex's `Skip(celt)`, which never decrements `celt`, so it skipped to the end.
+
+**Fix.** Put the step back at the end of the body, and check any `continue` in it too: a
+`continue` must step as well. `scan_loop_invariant_cond` flags a `while` comparison over locals
+the body never assigns, borrows mutably or names in a macro. A `break` or `return` in the body
+does NOT excuse it (the strmbase loop had both); two narrower shapes do: a body that leaves on
+every path (it runs once), and a C `for (..; flag; ..)` flag loop (`x != 0`) left by a `break`.
+Its baseline is ramdisk's RamdiskRemoveBusDevice, a C defect over a stub delete (roadmap bug
+registry).
+
 ### A list walk that starts at the head it stops at
 
 **Symptom:** a lookup in a wine/list.h list never finds anything, or a count is always 0.
@@ -3190,6 +3207,15 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
   `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
   char pointer; baseline empty.
+- **A Rust string literal with no NUL handed to C as `char *`.** Symptom: printf output runs on
+  into unrelated text (rustc packs literals end to end), or nothing visible at all when the
+  next bytes happen to be 0. Cause: `"%s"` and `b"%s"` carry no terminator; only `c"%s"` does.
+  It arrives through an identity `_T!` in an ANSI module (arp: `_tprintf(_T!("  %-22s")
+  .as_ptr() ..)`, `_putts(_T!("").as_ptr() ..)`) and through hand-written `ERR!`/`DbgPrint`
+  formats; 28 sites in 15 crates. Fix: `b"..\0"` or `c".."`. Gate: `scan_unterminated_c_literal`
+  (vibeos-lint); baseline empty. A model that leaves tchar's `_T("..")` as a CALL in an ANSI
+  module (installfreeldr, 26 sites) is the same job undone: lower it to `b"..\0".as_ptr() as
+  *const TCHAR`, never to an identity macro.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a
@@ -10529,6 +10555,21 @@ the sign of zero is a difference in kind, not in degree.
 other. AMD's SSE2 `sin` computes `(-0.0 * 0.0) * S1` and answers `+0.0` for `sin(-0.0)`, while
 the FMA3 path in the *same file* returns `x` below 2^-27 and answers `-0.0`. Neither is a
 transcription error, and only measurement finds it.
+
+**A second shape: the C's MACROS, not its logic.** quartz's Rust passed two winetests its C
+failed (filtermapper.c:424/446, `Got hr 0x2`), with identical bodies. ReactOS's `winerror.h`
+defines `HRESULT_FROM_WIN32(x)` under `__REACTOS__` as a MACRO that evaluates `x` up to three
+times (Wine's is an inline function), so `HRESULT_FROM_WIN32(RegDeleteKeyW(..))` deletes the
+key, then calls again for the `: (HRESULT)(x)` arm and returns the raw `2`. Our Rust macro binds
+`x` once. **Before calling an unexplained "Rust better than the C" a fix, grep the C for a
+side-effecting argument to a function-like macro on that path** -- an improvement you cannot
+name is as likely a divergence. Fixed at the root on 2026-12-05: winerror.h's
+`HRESULT_FROM_WIN32` evaluates once under `__REACTOS__` too (the constant-context
+`__HRESULT_FROM_WIN32` macro stays for case labels and the error `#define`s), and
+`scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C, and a Rust
+`macro_rules! HRESULT_FROM_WIN32` lowering that repeats its argument (fltmc and w32time each
+had one). Other function-like SDK macros still multi-evaluate the way C does; the general
+check is still to grep the C path for a side-effecting argument before crediting the Rust.
 
 **Second instance, worse: the C said `FIXME` and the port kept it as the contract.** Upstream's
 portable `math/arm64/{log10,pow}.c` are placeholders — `log10` divides by ten in a loop and adds

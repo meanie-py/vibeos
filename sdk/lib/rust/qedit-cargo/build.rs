@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/directx/wine/qedit/qedit_classes_r.o", "engine:wine", "engine:c:wine_dll_canunload", "engine:c:strmbase", "engine:strmiids", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:advapi32", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "x86_64" => &["dll/directx/wine/qedit/qedit_classes_r.o", "engine:wine", "engine:c:wine_dll_canunload", "engine:c:strmbase", "engine:strmiids", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:advapi32", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "aarch64" => &["dll/directx/wine/qedit/qedit_classes_r.o", "engine:wine", "engine:c:wine_dll_canunload", "engine:c:strmbase", "engine:strmiids", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:advapi32", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86" => &["dll/directx/wine/qedit/qedit_classes_r.o", "engine:wine", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:strmiids", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:advapi32", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86_64" => &["dll/directx/wine/qedit/qedit_classes_r.o", "engine:wine", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:strmiids", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:advapi32", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "aarch64" => &["dll/directx/wine/qedit/qedit_classes_r.o", "engine:wine", "engine:c:wine_dll_canunload", "engine:crate:strmbase-rust::TRUE", "engine:strmiids", "engine:uuid", "engine:oldnames", "import:ole32", "import:oleaut32", "import:advapi32", "import:user32", "import:kernel32_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
         _ => unreachable!(),
     };
 

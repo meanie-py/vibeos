@@ -1446,6 +1446,7 @@ members = [
     "devmgr-rust",
     "hdaudbus-rust",
     "dmusic-rust",
+    "strmbase-rust",
     "dplayx-rust",
     "d3drm-rust",
     "cryptext-rust",
@@ -1456,6 +1457,7 @@ members = [
     "tftpd-rust",
     "getopt-rust",
     "ucx01000-rust",
+    "installfreeldr-rust",
 ]
 resolver = "2"
 

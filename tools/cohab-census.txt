@@ -805,6 +805,8 @@ boot/freeldr/freeldr/uefi.cmake	1	# i386:i386trap.S + amd64:misc.S) — is now a
 boot/freeldr/freeldr/uefi.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
 boot/freeldr/freeldr/uefi.cmake	1	# strsafe_shim.c (the variadic RtlStringCb* shim Rust stable can't host) is now
 boot/freeldr/freeldr/uefi.cmake	1	# via libfreeldr_rust_uefi.a, strsafe_shim.c via c_shims, the per-arch asm via
+boot/freeldr/install/CMakeLists.txt	1	# install.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/install.rs)
+boot/freeldr/install/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/volume.rs)
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/assert.c ## Requires a local implementation.
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/bootdata.c ## Requires a local implementation.
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/debug.c ## Requires a local implementation.
@@ -3338,9 +3340,16 @@ sdk/lib/skiplist/CMakeLists.txt	1	# add_library(skiplist16 skiplist.c) # body re
 sdk/lib/skiplist/CMakeLists.txt	1	# skiplist.c → Rust (sdk/lib/rust/skiplist-rust, kept on disk per the never-delete
 sdk/lib/smlib/CMakeLists.txt	1	# smclient.c — replaced by Rust (smss-csrss-rust/src/smlib/smclient.rs)
 sdk/lib/smlib/CMakeLists.txt	1	# stays on disk (never delete the C); smlib_rust_stub.c keeps this
+sdk/lib/strmbase/CMakeLists.txt	1	# dispatch.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/dispatch.rs)
+sdk/lib/strmbase/CMakeLists.txt	1	# filter.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/filter.rs)
 sdk/lib/strmbase/CMakeLists.txt	1	# fork with eight extra files -- audio.c, dllfunc.c, enumpins.c, outputqueue.c,
 sdk/lib/strmbase/CMakeLists.txt	1	# has since folded into quartz itself (quartz has its own window.c now). Those
+sdk/lib/strmbase/CMakeLists.txt	1	# mediatype.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/mediatype.rs)
+sdk/lib/strmbase/CMakeLists.txt	1	# pin.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/pin.rs)
+sdk/lib/strmbase/CMakeLists.txt	1	# pospass.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/pospass.rs)
 sdk/lib/strmbase/CMakeLists.txt	1	# qualitycontrol.c, transform.c, video.c, window.c -- whose contents upstream
+sdk/lib/strmbase/CMakeLists.txt	1	# renderer.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/renderer.rs)
+sdk/lib/strmbase/CMakeLists.txt	1	# seeking.c # replaced by Rust (sdk/lib/rust/strmbase-rust/src/strmbase/seeking.rs)
 sdk/lib/tdilib/CMakeLists.txt	1	# enum.c # replaced by Rust (sdk/lib/rust/tdilib-rust/src/tdilib/enum.rs)
 sdk/lib/tdilib/CMakeLists.txt	1	# handle.c # replaced by Rust (sdk/lib/rust/tdilib-rust/src/tdilib/handle.rs)
 sdk/lib/tzlib/CMakeLists.txt	1	# tzlib.c # replaced by Rust (sdk/lib/rust/tzlib-rust/src/tzlib/tzlib.rs)
