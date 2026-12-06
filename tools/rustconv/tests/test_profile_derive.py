@@ -2312,6 +2312,11 @@ def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_mod
         resolve_sys_crate(tmp_path, "two", True, "two")
 
 
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[3] / "build-i386/dll/win32/jscript/jsdisp.h").is_file(),
+    reason="jscript's TUs include its MIDL-generated jsdisp.h/jscript_classes.h, which only a "
+    "full configure+build makes (`build --headers` does not): ./vibeos-cli build --arch i386",
+)
 def test_translate_sys_crate_outranks_the_on_disk_guess():
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
