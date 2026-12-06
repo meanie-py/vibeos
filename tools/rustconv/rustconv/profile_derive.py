@@ -1175,7 +1175,16 @@ def parse_cmakelists(
             )
         elif name in ("add_library", "add_executable") and args_raw:
             tgt = args[0]
-            srcs = [a for a in args_raw[1:] if a not in ("MODULE", "SHARED", "STATIC", "WIN32")]
+            # A bare `${SOURCE}` stays raw: it names a list resolved later through
+            # entries_by_var. A PATH that merely starts with a variable is expanded here:
+            # d3d10 lists `${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/blob.c`
+            # inline, and kept raw it became a module-relative path that does not exist.
+            srcs = [
+                y
+                for a in args_raw[1:]
+                if a not in ("MODULE", "SHARED", "STATIC", "WIN32")
+                for y in ([a] if re.fullmatch(r"\$\{\w+\}", a) else _expand(a, vars_))
+            ]
             targets[tgt] = ("library" if name == "add_library" else "executable", srcs)
         elif name == "add_cargo_module" and len(args_raw) >= 3 and "kernelexe" in args_raw:
             # ntoskrnl.exe graduated to a cargo-driven link: `add_cargo_module(ntoskrnl ...
