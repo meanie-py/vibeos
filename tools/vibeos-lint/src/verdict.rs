@@ -43,7 +43,10 @@ static SUMMARY_LINE: LazyLock<Regex> = LazyLock::new(|| {
         r"|^\s*matched to a C proto\s*: *\d+$",
         r"|^\s*no C proto \(internal\)\s*: *\d+$",
         r"|^\s*signature OK\s*: *\d+$",
-        r"|^\s*mismatches\s*: *\d+)",
+        r"|^\s*mismatches\s*: *\d+",
+        // scan_const_vs_clang's report lines: what it could NOT compare (pointer/struct/GUID
+        // constants clang cannot make integers of) and its tallies. Listed, never failed.
+        r"|^\s*const-vs-clang (?:unevaluable|summary): )",
     ))
 });
 // Finding identity WITHOUT line/column, so LINE DRIFT is not a new finding: a comment
