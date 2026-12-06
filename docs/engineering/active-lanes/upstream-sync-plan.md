@@ -43,6 +43,11 @@ is a lead.
 - **The flip is NOT committed:** it is stash `d8555db27e9a` ("amstream+qedit flip v2 (body first)"), and the script applies it, so the tree may be flipped right now.
   - Next: compare the C and Rust winetest counts from the two smoke `summary.json`s.
   - If the Rust is at least as good, commit the flip plus `tools/codegen cargo-cell --clib-recipes`, which clears `clib_recipes_fresh`, and send it to the integrator.
+- **Grading run finished at 12:08 on 2026-12-06:**
+  - Every rc was 0. The test executables built and the payload built and booted, for both the C (`/tmp/vibeos-cli/20261206-094051-6AxUeZ-smoke-amd64`) and the Rust (`.../20261206-105836-02fnip-smoke-amd64`).
+  - With the flip applied, all 3 arches built and all 3 smokes booted (WARN means a warm build only).
+  - The per-suite test counts are NOT yet read: `grep 'tests executed'` matched nothing in full.log. Look in the run dir for the payload's own log first.
+  - The tree is left FLIPPED and uncommitted (the same content as stash d8555db27e9a).
 - **Next after that:** buy qcap and devenum with Haiku, $5 cap each, at their synced C. Then wine_pin d3dx9_36 to 11.19 and buy it.
 
 ## Earlier RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
