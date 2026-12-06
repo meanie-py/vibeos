@@ -3009,7 +3009,11 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
         rel = os.path.relpath(REPO / tu, module)
         rs = _flip_output(state, tu).relative_to(REPO)
         pat = re.compile(rf"^(\s*){re.escape(rel)}(\s*\)?)\s*$")
-        hit = next((i for i, ln in enumerate(lines) if pat.match(ln)), None)
+        # EVERY live mention, not the first: rpcrt4 lists cstub.c/ndr_stubless.c/rpc_server.c
+        # twice (a SEH-flags `set()` above the shims list), and commenting only the first
+        # left the C live in the shims list beside its Rust -- a duplicate-symbol link.
+        hits = [i for i, ln in enumerate(lines) if pat.match(ln)]
+        hit = hits[0] if hits else None
         if hit is None:
             if any(re.match(rf"^\s*#\s*{re.escape(rel)}\b", ln) for ln in lines):
                 last = max(
@@ -3022,12 +3026,13 @@ def _comment_out_tus(cml: str, state: dict, list_target: str) -> str:
                 )
                 continue  # already flipped
             raise PortError(f"flip: {rel} is not in {module}/CMakeLists.txt's source lists")
-        m = pat.match(lines[hit])
-        assert m is not None
-        lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs}){m.group(2).rstrip()}"
-        if m.group(2).strip():  # the `)` closing the list rode on this line: keep it live
-            lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs})\n{m.group(1)})"
-        last = max(last or 0, hit)
+        for hit in hits:
+            m = pat.match(lines[hit])
+            assert m is not None
+            lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs}){m.group(2).rstrip()}"
+            if m.group(2).strip():  # the `)` closing the list rode on this line: keep it live
+                lines[hit] = f"{m.group(1)}# {rel}  # replaced by Rust ({rs})\n{m.group(1)})"
+            last = max(last or 0, hit)
     text = "\n".join(lines)
     # Re-located AFTER the rewrite: splitting a line whose `)` rode on it shifts every later
     # line by one, so an index taken during the loop put ftfd's stub above the comment.
@@ -3245,12 +3250,6 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     puts a Rust body (mstask-cargo)."""
     target, crate = state["target"], state["crate"]
     module_rel = state["module_dir"]
-    if f'.rust_staticlib("{crate}")' in build_rs:
-        return build_rs
-    out = build_rs.replace(
-        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
-        f"//! The body is {crate}; reactos-link builds the PE.",
-    )
     # A source outside the module dir is spelled `${REACTOS_SOURCE_DIR}/<repo path>` (d3d10
     # keeps d3dcompiler_43's blob.c/reflection.c/utils.c as C): that one is repo-relative.
     live = [
@@ -3260,10 +3259,18 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
-    if not c_call.search(out):
+    if not c_call.search(build_rs):
         raise PortError(f"flip: {target}'s cell has no c_from_compile_db({target}_shims, ..)")
     listed = ", ".join(f'"{p}"' for p in live)
-    out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
+    # The C list is resynced from the CMakeLists even on a re-flip: a first flip that left a
+    # TU live (rpcrt4's twice-listed cstub.c) is corrected by flipping again, not by hand.
+    out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), build_rs, count=1)
+    if f'.rust_staticlib("{crate}")' in out:
+        return out
+    out = out.replace(
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
+        f"//! The body is {crate}; reactos-link builds the PE.",
+    )
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
     if state.get("usermode", True) is False:
