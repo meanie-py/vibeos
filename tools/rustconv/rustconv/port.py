@@ -42,6 +42,7 @@ from pathlib import Path
 
 from . import (
     bank_import,
+    bitfield_accessors,
     c2rust_debug_fold,
     cohab_stub,
     crate_integrate,
@@ -5859,7 +5860,20 @@ def stage_integrate(stem: str) -> None:
     c_pointer_typedefs = _c_fn_pointer_typedefs(state)
     libs = guid_libraries(REPO / state["module_dir"] / "CMakeLists.txt")
     guid_symbols = guid_library_symbols(libs) if libs else set()
+    unit_c = {_module_name(tu): REPO / tu for tu in state["tus"]}
     for path in _unit_files(crate, stem):
+        c_tu = unit_c.get(path.stem)
+        if c_tu is not None and c_tu.is_file():
+            rs_text = path.read_text(errors="replace")
+            new_rs, given, refused = bitfield_accessors.add_accessors(
+                rs_text, c_tu.read_text(errors="replace")
+            )
+            if given:
+                path.write_text(new_rs)
+                changed += 1
+                print(f"integrate: {path.stem}: bitfield accessors for {', '.join(given)}")
+            for why in refused:
+                print(f"integrate: {path.stem}: bitfield storage left raw -- {why}")
         wrapped = _option_fn_pointer_typedefs(path, c_pointer_typedefs)
         if wrapped:
             changed += 1
