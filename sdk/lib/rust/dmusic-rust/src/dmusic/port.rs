@@ -50,6 +50,8 @@ pub struct midi_port {
     pub IDirectMusicThru_iface: IDirectMusicThru,
     pub ref_: LONG,
     pub clock: *mut IReferenceClock,
+    // Diverges from the C, whose midi_port has no parent: see midi_IDirectMusicPort_Release.
+    pub parent: *mut IDirectMusic8Impl,
 }
 
 unsafe extern "C" fn synth_from_IDirectMusicPort(iface: *mut IDirectMusicPort) -> *mut synth_port {
@@ -819,6 +821,13 @@ unsafe extern "system" fn midi_IDirectMusicPort_Release(iface: *mut IDirectMusic
     TRACE!("(%p) ref = %lu\n", iface, ref_0);
 
     if ref_0 == 0 {
+        // Diverges from the C. CreatePort records every port in the parent's `ports` array, and
+        // IDirectMusic8::Activate / SetDirectSound walk it; synth_port_Release leaves that array
+        // (dmusic_remove_port), but the C midi port never did, so Activate after releasing a
+        // MIDI port called through freed memory.
+        if !(*This).parent.is_null() {
+            dmusic_remove_port((*This).parent, iface);
+        }
         if !(*This).clock.is_null() {
             IReferenceClock_Release((*This).clock);
         }
@@ -1001,6 +1010,15 @@ unsafe extern "system" fn midi_IDirectMusicThru_ThruChannel(
     S_OK
 }
 
+/// Detaches a MIDI port from its dying IDirectMusic8, which then frees the `ports` array the
+/// port would otherwise remove itself from (see midi_IDirectMusicPort_Release). Other ports are
+/// left alone: the synth port keeps the C's unguarded parent.
+pub unsafe fn midi_port_orphan(port: *mut IDirectMusicPort) {
+    if !port.is_null() && core::ptr::eq((*port).lpVtbl, &raw const midi_port_vtbl) {
+        (*impl_from_IDirectMusicPort(port)).parent = core::ptr::null_mut();
+    }
+}
+
 unsafe extern "C" fn midi_port_create(
     parent: *mut IDirectMusic8Impl,
     params: *mut DMUS_PORTPARAMS,
@@ -1018,6 +1036,7 @@ unsafe extern "C" fn midi_port_create(
     (*obj).IDirectMusicPort_iface.lpVtbl = &raw const midi_port_vtbl as *const IDirectMusicPortVtbl;
     (*obj).IDirectMusicThru_iface.lpVtbl = &raw const midi_thru_vtbl as *const IDirectMusicThruVtbl;
     (*obj).ref_ = 1 as LONG;
+    (*obj).parent = parent;
 
     hr = DMUSIC_CreateReferenceClockImpl(
         &raw const IID_IReferenceClock,

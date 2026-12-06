@@ -671,9 +671,9 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   IKsControl (`IKsControlImpl_*`). That includes the E_INVALIDARG range check on
   GetChannelPriority (merge-integrator, d1056050263), which `probes/dmusic.c` already
   exercises and will pin once a port opens. The MIDI ports (`midi_port_vtbl`,
-  `midi_thru_vtbl`) need no synth and are not probed yet. Owed: a dmsynth build, which
-  needs a vendor.yaml decision on fluidsynth first; then the probe's port block goes live
-  unchanged. Meanwhile, probe a MIDI out port.
+  `midi_thru_vtbl`) need no synth and ARE graded (the probe's `midi_ports`), so the ungraded
+  surface is the synth port alone. Owed: a dmsynth build, which needs a vendor.yaml decision
+  on fluidsynth first; then the probe's port block goes live unchanged.
 - **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
   2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
   test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is
