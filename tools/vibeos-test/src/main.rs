@@ -52,6 +52,15 @@ fn run() -> Result<u8> {
                     &args.collect::<Vec<_>>(),
                 )?);
             }
+            // vibeos_build::cargo_orchestrate re-execs `current_exe()` with this verb (the
+            // host-jobs bootstrap compile), and from `vibeos-cli check` current_exe is THIS
+            // binary: without the arm, a worktree whose host-jobs was never built fails
+            // `check` with "unknown test option cargo-orchestrate-worker".
+            "cargo-orchestrate-worker" => {
+                return Ok(vibeos_build::cargo_orchestrate::worker_cli(
+                    &args.collect::<Vec<_>>(),
+                )?);
+            }
             "owned-command-fd" => {
                 return Ok(vibeos_build::process_guard::runner(
                     &args.collect::<Vec<_>>(),
