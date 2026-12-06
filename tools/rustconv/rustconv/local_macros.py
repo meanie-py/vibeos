@@ -357,11 +357,21 @@ def bindgen_field_names(text: str) -> str:
     """
     from .crate_repair import _BINDGEN_KEYWORDS
 
-    return re.sub(
+    text = re.sub(
         r"\.r#(\w+)\b",
         lambda m: f".{m.group(1)}_" if m.group(1) in _BINDGEN_KEYWORDS else m.group(0),
         text,
     )
+    # `wide_bytes!` takes the UTF-16LE BYTES of a wide literal, NUL included (`L""` is
+    # `wide_bytes!(b"\0\0")`); jscript's JS_ReportErrorNumber came back `wide_bytes!("")`.
+    return re.sub(r'wide_bytes!\(\s*"((?:[^"\\]|\\.)*)"\s*\)', _wide_bytes_literal, text)
+
+
+def _wide_bytes_literal(m: re.Match) -> str:
+    s = m.group(1)
+    if "\\" in s or not s.isascii():
+        return m.group(0)  # escapes / non-ASCII: left for the compiler to flag, never guessed
+    return 'wide_bytes!(b"' + "".join(f"{c}\\0" for c in s) + '\\0\\0")'
 
 
 def render_items(ported: dict[str, str], macros: dict[str, CMacro]) -> dict[str, str]:
