@@ -1,5 +1,7 @@
 sdk/lib/rust/atapi-rust/src/prelude.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
 sdk/lib/rust/certmgr-rust/src/certmgr/cpp_classes.rs: Service = 0x1 [VS_ISLAND]
+sdk/lib/rust/dbghelp-rust/src/dbghelp/inflate.rs: CHECK = 0x3F4E [VS_ISLAND]
+sdk/lib/rust/dbghelp-rust/src/prelude.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
 sdk/lib/rust/kd-rust/src/kdio.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
 sdk/lib/rust/netstack-rust/src/engine.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
 sdk/lib/rust/ntoskrnl-rust/src/ke/census.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
