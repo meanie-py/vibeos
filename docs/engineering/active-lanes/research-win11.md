@@ -11,6 +11,20 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
+## RESUME HERE (2026-12-06, parked for the weekly limit)
+
+**DirectX pile:** branch `fsaudit-2`. dmusic, dplayx and d3drm are Rust on master (276c,
+279, 282), all modrun-graded on 3 arches. Spend so far: $1.61 on Haiku.
+- **Unsent tip `041bbdd89ac`:** dmusic MIDI-port grading, plus the MIDI port's Release now
+  leaves dm's port list (a real C use-after-free). Owed: one green dmusic modrun on 3 arches
+  after the probe's CLSID-zeroing fix, then `check` and `check-tooling`, then
+  `merge fsaudit-2 @ <sha>` to the integrator. That re-grade was mid-flight at park; its dirs
+  are the newest `*-smoke-*` runs for this worktree after 20261206-103635.
+- **Next: the six siblings** (dmime, dmstyle, dmloader, dmcompos, dmband, dmscript).
+  Untracked scaffolds only, nothing paid. Their workspace members are a local, uncommitted
+  Cargo.toml edit. Order: profile_derive, then sealed translate (Haiku, <=$15 per request),
+  crate-repair, flip and oracle, modrun.
+
 ## RESUME HERE (2026-12-04, evening)
 
 **State:** landed today: named-pipe attributes (250), `IsWow64Process2` and the adns `writev`
