@@ -8,7 +8,9 @@ asks `tools/codegen module-facts` once and compares it with what rustconv comput
 - the -sys crate: `profile_derive.resolve_sys_crate` (port derive's audit) and
   `targets._resolve_sys_name` (what the translate it runs imports);
 - "is it flipped": port.derive's `"# replaced by Rust ("` substring test;
-- "does a cell still compile a translated TU": `port._cell_compiles_translated_tus`.
+- "does a cell still compile a translated TU": `port._cell_compiles_translated_tus`;
+- UNICODE: `cpp_com.module_is_unicode` (which half of the SDK's A/W type names a C++
+  module binds) and `port._module_is_unicode` (its TCHAR block and `#if UNICODE` liveness).
 
 It changes nothing and is $0. It exists so the lanes that own port.py can see where two
 answers already disagree before anyone migrates a caller
@@ -23,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import port
+from . import cpp_com, port
 from .profile_derive import resolve_sys_crate
 from .projects.reactos import targets as T
 
@@ -88,6 +90,18 @@ def check(state: dict) -> list[str]:
     nat_live = bool(n["flip"]["live_translated_tus"]) and nat != "c"
     if py_live != nat_live:
         out.append(f"live-translated: native={nat_live} ({nat}) port.py={py_live}")
+    # (4) UNICODE. A native refusal is reported only where a Python reader answered anyway.
+    if state.get("tus"):
+        uni = n["unicode"]["value"]
+        cc = cpp_com.module_is_unicode((REPO / state["tus"][0]).resolve())
+        db = port._module_is_unicode(state)
+        said = {"cpp_com": cc, "port": db}
+        wrong = {k: v for k, v in said.items() if isinstance(v, bool) and v != uni}
+        if wrong:
+            votes = ", ".join(n["unicode"]["from"]) or "nothing"
+            shown = uni if isinstance(uni, bool) else f"refuses ({uni['unknown']})"
+            rest = " ".join(f"{k}={v}" for k, v in wrong.items())
+            out.append(f"unicode: native={shown} from [{votes}]; {rest}")
     return out
 
 
