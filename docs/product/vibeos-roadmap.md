@@ -657,6 +657,23 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
+  research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
+  fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
+  and `IDirectMusic8::CreatePort` on the default (synth) port returns E_NOINTERFACE under
+  both the C and the Rust (modrun `dmusic`, all three arches). Unreachable in the guest:
+  every method of the synth port's four interfaces in port.c -- IDirectMusicPort
+  (`synth_port_*`: PlayBuffer, SetReadNotificationHandle, Read, DownloadInstrument,
+  UnloadInstrument, GetLatencyClock, GetRunningStats, Compact, GetCaps, DeviceIoControl,
+  Set/GetNumChannelGroups, Activate, Set/GetChannelPriority, SetDirectSound, GetFormat),
+  IDirectMusicPortDownload (`synth_port_download_*`: GetBuffer, AllocateBuffer, GetDLId,
+  GetAppend, Download, Unload), IDirectMusicThru (`synth_port_thru_ThruChannel`) and
+  IKsControl (`IKsControlImpl_*`). That includes the E_INVALIDARG range check on
+  GetChannelPriority (merge-integrator, d1056050263), which `probes/dmusic.c` already
+  exercises and will pin once a port opens. The MIDI ports (`midi_port_vtbl`,
+  `midi_thru_vtbl`) need no synth and are not probed yet. Owed: a dmsynth build, which
+  needs a vendor.yaml decision on fluidsynth first; then the probe's port block goes live
+  unchanged. Meanwhile, probe a MIDI out port.
 - **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
   2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
   test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is

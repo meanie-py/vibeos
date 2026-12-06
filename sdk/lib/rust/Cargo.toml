@@ -1448,6 +1448,7 @@ members = [
     "dmusic-rust",
     "strmbase-rust",
     "dplayx-rust",
+    "d3drm-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",
