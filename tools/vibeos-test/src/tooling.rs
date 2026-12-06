@@ -101,8 +101,15 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "-q".into(),
             ];
             let mut cpus = 1;
-            if target == "tools/test_build_invalidation.py"
-                || (pkg == "tools/rustconv" && target == "tests")
+            // The xdist suites. tests/qemu/cli and test_scanner_controls were measured
+            // 2026-12-06 at load 50-99, serial then -n 8 back to back: 860 s -> 103 s and
+            // 301 s -> 65 s, with the same pass/fail set both ways (no parallel-unsafe test).
+            if matches!(
+                target,
+                "tools/test_build_invalidation.py"
+                    | "tests/qemu/cli"
+                    | "tools/test_scanner_controls.py"
+            ) || (pkg == "tools/rustconv" && target == "tests")
             {
                 cmd.extend(["-n".into(), "@HOST_JOB_CPUS@".into()]);
                 cpus = wide;
@@ -123,6 +130,26 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             !skip
         });
     }
+    // Through the broker, at each check's width: check-tooling's processes are real load
+    // (two full vibeos-lint runs at 400% and 255%, pyright, cargo test builds, xdist
+    // workers), and while they ran unbrokered the broker showed 3/18 slots busy at load
+    // 86 and held 46 builds back (control-plane, 2026-12-06). host-status lists them.
+    // Wrapped here, from the checkout doing the planning: `check` runs the argv it is
+    // given, against whatever repo (a test's scratch tree has no broker source).
+    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    for c in &mut checks {
+        let cpus = c["cpus"].as_u64().unwrap_or(1).max(1);
+        let mut wrapped = vec![
+            json!(broker),
+            json!("--kind"),
+            json!("lint"),
+            json!("--cpus"),
+            json!(cpus.to_string()),
+            json!("--"),
+        ];
+        wrapped.extend(c["cmd"].as_array().ok_or("invalid tooling argv")?.iter().cloned());
+        c["cmd"] = json!(wrapped);
+    }
     Ok(json!({"checks":checks,"skipped":skipped}))
 }
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {
@@ -139,28 +166,8 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
     } else {
         None
     };
-    // Through the broker, at the check's width: check-tooling's processes are real load
-    // (two full vibeos-lint runs at 400% and 255%, pyright, cargo test builds, xdist
-    // workers), and while they ran unbrokered the broker showed 3/18 slots busy at load
-    // 86 and held 46 builds back (control-plane, 2026-12-06). host-status lists them.
-    let cpus = a["cpus"].as_u64().unwrap_or(1).max(1);
-    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-    let mut wrapped = vec![
-        json!(broker),
-        json!("--kind"),
-        json!("lint"),
-        json!("--cpus"),
-        json!(cpus.to_string()),
-        json!("--"),
-    ];
-    wrapped.extend(
-        cmd.as_array()
-            .ok_or("invalid tooling argv")?
-            .iter()
-            .cloned(),
-    );
     let mut args = a.clone();
-    args["argv"] = json!(wrapped);
+    args["argv"] = cmd;
     args["repo"] = json!(repo);
     args["cwd"] = a.get("cwd").cloned().unwrap_or(json!(repo));
     args["stage"] = json!(label);
