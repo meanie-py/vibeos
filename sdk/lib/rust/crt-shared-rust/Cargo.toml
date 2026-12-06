@@ -60,7 +60,7 @@ default = []
 # cpp_rtti, and the arch files are the other side of except.c's `#ifndef
 # __i386__` gate. Cohab resolves by first-match, so a half-enabled set would
 # link without complaint and dispatch through two different unwinders.
-cpp = []
+cpp = ["dep:ntdll-sys"]
 
 # undname.c — the name demangler. Separate from `cpp` because it shares nothing
 # with the exception machinery: no locale, no fd table, no global state, just a
@@ -92,6 +92,8 @@ undname = []
 ucrtsupport = []
 
 [dependencies]
+# __TRY/__EXCEPT in cpp.c and except*.c (ntdll_sys::seh); only the `cpp` feature needs it.
+ntdll-sys = { path = "../ntdll-sys", optional = true }
 ci-thunks = { path = "../ci-thunks", features = ["all"] }
 winedebug-rust = { path = "../winedebug-rust" }
 msvcrt-sys = { path = "../msvcrt-sys" }

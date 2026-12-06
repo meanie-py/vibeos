@@ -865,29 +865,29 @@ pub unsafe extern "C" fn unexpected() {
 
 #[no_mangle]
 pub unsafe extern "C" fn __RTtypeid(cppobj: *mut core::ffi::c_void) -> *const type_info {
-    let ret: *const type_info;
-
     if cppobj.is_null() {
         let mut e: bad_typeid = core::mem::zeroed();
         bad_typeid_ctor(&mut e, b"Attempted a typeid of NULL pointer!\0".as_ptr() as *const i8);
         _CxxThrowException(core::ptr::addr_of_mut!(e).cast(), core::ptr::addr_of!(bad_typeid_exception_type).cast());
     }
 
-    let obj_locator = get_obj_locator(cppobj);
-    let base = get_obj_locator_base(obj_locator);
-    ret = rtti_rva((*obj_locator).type_descriptor, base);
-
-    // __EXCEPT_PAGE_FAULT. Under DUMMY_PSEH this is `if (_SEH2_Volatile0 || ...)` — always
-    // false, so the handler is compiled and never runs. It arrived from the translator as
-    // UNCONDITIONAL code, which made every __RTtypeid throw; see _SEH2_Volatile0 in
-    // cpp_rtti.rs for why the seal pushed it that way.
-    if _SEH2_Volatile0 != 0 {
-        let mut e: __non_rtti_object = core::mem::zeroed();
-        __non_rtti_object_ctor(&mut e, b"Bad read pointer - no RTTI data!\0".as_ptr() as *const i8);
-        _CxxThrowException(core::ptr::addr_of_mut!(e).cast(), core::ptr::addr_of!(__non_rtti_object_exception_type).cast());
+    // __TRY ... __EXCEPT_PAGE_FAULT: an object whose vtable holds no RTTI throws
+    // __non_rtti_object instead of faulting. (msvcrt's C built this with DUMMY_PSEH, so
+    // its handler never ran and a bad object took the process down; Wine's intent is this.)
+    match ntdll_sys::seh::page_fault_try(|| {
+        let obj_locator = get_obj_locator(cppobj);
+        let base = get_obj_locator_base(obj_locator);
+        rtti_rva((*obj_locator).type_descriptor, base) as *const type_info
+    }) {
+        Some(ret) => ret,
+        None => {
+            let mut e: __non_rtti_object = core::mem::zeroed();
+            __non_rtti_object_ctor(&mut e, b"Bad read pointer - no RTTI data!\0".as_ptr() as *const i8);
+            _CxxThrowException(core::ptr::addr_of_mut!(e).cast(), core::ptr::addr_of!(__non_rtti_object_exception_type).cast());
+            // Not reached: a C++ throw is noncontinuable.
+            core::ptr::null()
+        }
     }
-
-    ret
 }
 
 #[no_mangle]
@@ -898,12 +898,14 @@ pub unsafe extern "C" fn __RTDynamicCast(
     dst: *mut type_info,
     do_throw: i32,
 ) -> *mut core::ffi::c_void {
-    let mut ret: *mut core::ffi::c_void;
-
     if cppobj.is_null() {
         return core::ptr::null_mut();
     }
 
+    // __TRY ... __EXCEPT_PAGE_FAULT: see __RTtypeid. The bad_cast throw is in the C's __TRY
+    // too; it is after it here, which is the same thing, since the filter passes a C++ throw.
+    let Some(ret) = ntdll_sys::seh::page_fault_try(|| {
+    let mut ret: *mut core::ffi::c_void;
     let obj_locator = get_obj_locator(cppobj);
     let base = get_obj_locator_base(obj_locator);
     let obj_bases: *const rtti_object_hierarchy = rtti_rva((*obj_locator).type_hierarchy, base);
@@ -928,6 +930,14 @@ pub unsafe extern "C" fn __RTDynamicCast(
         }
         i += 1;
     }
+    ret
+    }) else {
+        let mut e_nrtti: __non_rtti_object = core::mem::zeroed();
+        __non_rtti_object_ctor(&mut e_nrtti, b"Access violation - no RTTI data!\0".as_ptr() as *const i8);
+        _CxxThrowException(&mut e_nrtti as *mut __non_rtti_object as *mut core::ffi::c_void, core::ptr::addr_of!(__non_rtti_object_exception_type).cast());
+        // Not reached: a C++ throw is noncontinuable.
+        return core::ptr::null_mut();
+    };
 
     if ret.is_null() && do_throw != 0 {
         let msg = b"Bad dynamic_cast!\0".as_ptr() as *const i8;
@@ -936,33 +946,26 @@ pub unsafe extern "C" fn __RTDynamicCast(
         _CxxThrowException(&mut e as *mut bad_cast as *mut core::ffi::c_void, core::ptr::addr_of!(bad_cast_exception_type).cast());
     }
 
-    // __EXCEPT_PAGE_FAULT — never taken under DUMMY_PSEH. See __RTtypeid above.
-    if _SEH2_Volatile0 != 0 {
-        let mut e_nrtti: __non_rtti_object = core::mem::zeroed();
-        __non_rtti_object_ctor(&mut e_nrtti, b"Access violation - no RTTI data!\0".as_ptr() as *const i8);
-        _CxxThrowException(&mut e_nrtti as *mut __non_rtti_object as *mut core::ffi::c_void, core::ptr::addr_of!(__non_rtti_object_exception_type).cast());
-    }
-
     ret
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn __RTCastToVoid(cppobj: *mut core::ffi::c_void) -> *mut core::ffi::c_void {
-    let ret: *mut core::ffi::c_void;
-
     if cppobj.is_null() {
         return core::ptr::null_mut();
     }
 
-    let obj_locator = get_obj_locator(cppobj);
-    ret = (cppobj as *mut u8).offset(-((*obj_locator).base_class_offset as isize)) as *mut core::ffi::c_void;
-
-    // __EXCEPT_PAGE_FAULT — never taken under DUMMY_PSEH. See __RTtypeid above.
-    if _SEH2_Volatile0 != 0 {
+    // __TRY ... __EXCEPT_PAGE_FAULT: see __RTtypeid.
+    let Some(ret) = ntdll_sys::seh::page_fault_try(|| {
+        let obj_locator = get_obj_locator(cppobj);
+        (cppobj as *mut u8).offset(-((*obj_locator).base_class_offset as isize)) as *mut core::ffi::c_void
+    }) else {
         let mut e: __non_rtti_object = core::mem::zeroed();
         __non_rtti_object_ctor(&mut e, b"Access violation - no RTTI data!\0".as_ptr() as *const i8);
         _CxxThrowException(&mut e as *mut __non_rtti_object as *mut core::ffi::c_void, core::ptr::addr_of!(__non_rtti_object_exception_type).cast());
-    }
+        // Not reached: a C++ throw is noncontinuable.
+        return core::ptr::null_mut();
+    };
 
     ret
 }
@@ -2072,17 +2075,16 @@ pub struct __type_info_node {
     pub next: *mut __type_info_node,
 }
 
-// The C wraps this whole body in `__TRY { ... } __EXCEPT_PAGE_FAULT __ENDTRY`, and the
-// handler is ABSENT here on purpose, not dropped. msvcrt builds with DUMMY_PSEH, where that
-// expands to the try body followed by a branch guarded on `_SEH2_Volatile0` — an always-zero
-// global — so the handler is compiled and never runs. __RTtypeid, __RTDynamicCast and
-// __RTCastToVoid above carry the same reasoning at length; unlike them this one has no
-// handler BODY to keep (a page fault just leaves `ret` at -1 and falls into the
-// `terminate()` below), so there is nothing to guard and the branch is simply not emitted.
+// The C wraps this whole body in `__TRY { ... } __EXCEPT_PAGE_FAULT {} __ENDTRY`: the handler
+// is empty, so a page fault leaves `ret` at -1 and falls into the `terminate()` below.
 #[cfg(feature = "ucrtsupport")]
 #[no_mangle]
 pub unsafe extern "C" fn _is_exception_typeof(ti: *const type_info, ep: *mut EXCEPTION_POINTERS) -> i32 {
     let mut ret: i32 = -(1 as i32);
+
+    // __TRY ... __EXCEPT_PAGE_FAULT {}: a garbage record leaves `ret` at -1 and terminates
+    // below, rather than faulting inside the caller's filter.
+    let _ = ntdll_sys::seh::page_fault_try(|| {
     let rec: *mut EXCEPTION_RECORD = (*ep).ExceptionRecord;
 
     if is_cxx_exception(rec) != 0 {
@@ -2120,6 +2122,7 @@ pub unsafe extern "C" fn _is_exception_typeof(ti: *const type_info, ep: *mut EXC
             ret = 0 as i32;
         }
     }
+    });
 
     if ret == -(1 as i32) {
         terminate();

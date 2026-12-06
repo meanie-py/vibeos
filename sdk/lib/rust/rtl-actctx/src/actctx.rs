@@ -646,8 +646,17 @@ unsafe fn check_actctx(h: HANDLE) -> *mut ACTIVATION_CONTEXT {
         return core::ptr::null_mut();
     }
 
-    if (*actctx).magic == ACTCTX_MAGIC {
-        ret = actctx;
+    // __TRY ... __EXCEPT_PAGE_FAULT { DPRINT1(..) }: a garbage handle answers "not an
+    // activation context" instead of faulting the caller.
+    match ntkrnl_sys::seh::page_fault_try(|| (*actctx).magic == ACTCTX_MAGIC) {
+        Some(true) => ret = actctx,
+        Some(false) => {}
+        None => {
+            winedebug_rust::ffi::DbgPrint(
+                concat!("(", file!(), ":", line!(), ") Invalid activation context handle!\n\0").as_ptr()
+                    as *const _,
+            );
+        }
     }
 
     ret
