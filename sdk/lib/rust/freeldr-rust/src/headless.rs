@@ -56,8 +56,8 @@ pub static mut WinLdrTerminalDeviceId: ULONG = 0;
 pub static mut WinLdrTerminalDelay: ULONG = 0;
 
 // C: CPPORT Port[4] = { {NULL,0,TRUE}, ... };
-#[no_mangle]
 const MAX_COM_PORTS: usize = 4;
+#[no_mangle]
 pub static mut Port: [CPPORT; MAX_COM_PORTS] = unsafe { core::mem::zeroed() };
 
 pub unsafe fn WinLdrLoadGUID(SystemGuid: PGUID) {
