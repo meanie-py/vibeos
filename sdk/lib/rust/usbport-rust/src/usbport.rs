@@ -2763,6 +2763,30 @@ pub unsafe extern "system" fn USBPORT_MapTransfer(
             core::ptr::addr_of_mut!((*Endpoint).EndpointOldIrql),
         );
 
+        // Invariant (not in the C): a transfer is mapped, and so linked onto TransferList,
+        // exactly ONCE in its life. A second map is the -smp 2 FlushMapTransfers double-pop
+        // (see that function): it links the transfer twice and the stale link outlives its
+        // free. Checked and set under EndpointSpinLock, so two concurrent maps of the same
+        // transfer (same Endpoint) serialize here and the second always sees the mark. It
+        // stops loudly AT the double map, instead of a freed-pool read minutes later.
+        const TRANSFER_FLAG_ON_TRANSFER_LIST: ULONG = 0x0001_0000; // usbport-rust only
+        if (*Transfer).Flags & TRANSFER_FLAG_ON_TRANSFER_LIST != 0 {
+            DbgPrint(
+                b"[USBPORT] DOUBLE-MAP: Transfer %p mapped twice (Endpoint %p)\n\0".as_ptr()
+                    as PCSTR,
+                Transfer,
+                Endpoint,
+            );
+            KeBugCheckEx(
+                BUGCODE_USB_DRIVER,
+                0xD0B1E,
+                Transfer as ULONG_PTR,
+                Endpoint as ULONG_PTR,
+                0,
+            );
+        }
+        (*Transfer).Flags |= TRANSFER_FLAG_ON_TRANSFER_LIST;
+
         USBPORT_SplitTransfer(FdoDevice, Endpoint, Transfer, core::ptr::addr_of_mut!(List));
 
         while !IsListEmpty(core::ptr::addr_of_mut!(List)) {
