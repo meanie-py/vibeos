@@ -657,6 +657,16 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **quartz vmr7 winetest faults in test_video_window_caption (OPEN, intermittent, found
+  2026-12-05 by upstream-sync).** `quartz_winetest vmr7` sometimes exits 0xC0000005 in the
+  test exe, reading up to a page boundary, right after vmr7.c:2478. The next code is
+  test_video_window_caption, whose `wine_dbgstr_w(caption)` / `wine_dbgstr_w(text)` are the
+  only string walks there. Seen with C quartz (fault 0x15E000) and with Rust quartz and
+  strmbase (0x165000, amd64 `20261206-013625-9huWJP`); other runs complete with 1,757 tests
+  and 116 failures. The Rust get_Caption matches the C and always returns a SysAllocString'd,
+  terminated BSTR, so suspect the test's own `text[50]` from GetWindowTextW, or a
+  GetWindowTextLengthW/WM_GETTEXT race on the renderer's window. Owed: symbolize
+  0x140123ec0 against that run's quartz_winetest.exe.
 - **ramdisk: removing the bus device with a disk present hangs (OPEN, latent, inherited from
   the C; found 2026-12-05 by `scan_loop_invariant_cond`; owner: whoever takes ramdisk).**
   RamdiskRemoveBusDevice (ramdisk.c:1577, and the Rust beside it) loops
