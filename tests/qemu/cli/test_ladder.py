@@ -1265,16 +1265,19 @@ def test_build_stage_fails_on_x64_guests_once_amd64_has_importlibs(tmp_path):
     assert run.classification == "GUEST_BUILD_FAIL" and "apc64" in run.stages[-1].detail
 
 
-def test_build_stage_skips_loudly_without_an_i386_tree(tmp_path):
-    """Not this build's failure -- amd64 media is complete without guests -- but
-    the stage that could have built them says why it did not."""
+def test_build_stage_fails_loudly_without_an_i386_tree(tmp_path):
+    """A HARD failure, not a skip: skipping shipped media without the WoW64 guests,
+    which then smoked green with less coverage than the lane believed. The stage
+    names what is missing and the explicit opt-out."""
     from tests.qemu.cli import build
 
     repo = _built_tree(tmp_path)
     (repo / "build-fex-hello" / "reg32.exe").unlink()
     run = _FakeRun()
-    assert build._refresh_wow64_guests(run, repo) is True
-    assert run.stages[-1].status == "skip" and "toolchain" in run.stages[-1].detail
+    assert build._refresh_wow64_guests(run, repo) is False
+    detail = run.stages[-1].detail
+    assert run.stages[-1].status == "fail" and "toolchain" in detail, detail
+    assert "--no-wow64-stage" in detail, detail
 
 
 @mtools
