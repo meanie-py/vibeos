@@ -192,20 +192,101 @@ Two constraints set the order:
    modules whose derived argv fails in `profile_derive` (unresolvable unconditional includes).
 
    ```sh
-   C="access-rust appwiz-rust audiosrv-rust avicap32-rust beepmidi-rust bootok-rust calc-rust
-   cards-rust charmap-rust clb-rust clipbrd-rust conime-rust control-rust dcomlaunch-rust
-   deskadp-rust deskmon-rust dllhost-rust doskey-rust eventvwr-rust extrac32-rust fmifs-rust
-   fontview-rust gdi32_vista-rust hdwwiz-rust hotplug-rust iexplore-rust ifmon-rust
-   imm32-rust indicdll-rust inetcpl-rust input-rust joy-rust kbswitch-rust lodctr-rust logon-
-   rust logonui-rust main-rust mmc-rust mmdrv-rust mmsys-rust mofcomp-rust mplay32-rust
-   msconfig-rust msports-rust mstsc-rust ncpa-rust netlogon-rust netplwiz-rust newdev-rust
-   notepad-rust odbccp32i-rust openglcfg-rust osk-rust powercfg-rust progman-rust reactos-
-   rust reg-rust regedit-rust regedt32-rust regsvr32-rust rpcss-rust rundll32-rust runonce-
-   rust schedsvc-rust seclogon-rust serialui-rust servman-rust shsvcs-rust sndblst-rust
-   sndvol32-rust srvsvc-rust storprop-rust taskmgr-rust telephon-rust text3d-rust umandlg-
-   rust user32_vista-rust usrmgr-rust utilman-rust w32time-rust welcome-rust wined3dcfg-rust
-   winmine-rust winver-rust wlnotify-rust wmic-rust wmisvc-rust write-rust wuauserv-rust
-   wusa-rust"
+   # One crate per line: a wrap inside a name ("reactos-" / "rust") silently matches nothing.
+   C="
+   access-rust
+   appwiz-rust
+   audiosrv-rust
+   avicap32-rust
+   beepmidi-rust
+   bootok-rust
+   calc-rust
+   cards-rust
+   charmap-rust
+   clb-rust
+   clipbrd-rust
+   conime-rust
+   control-rust
+   dcomlaunch-rust
+   deskadp-rust
+   deskmon-rust
+   dllhost-rust
+   doskey-rust
+   eventvwr-rust
+   extrac32-rust
+   fmifs-rust
+   fontview-rust
+   gdi32_vista-rust
+   hdwwiz-rust
+   hotplug-rust
+   iexplore-rust
+   ifmon-rust
+   imm32-rust
+   indicdll-rust
+   inetcpl-rust
+   input-rust
+   joy-rust
+   kbswitch-rust
+   lodctr-rust
+   logon-rust
+   logonui-rust
+   main-rust
+   mmc-rust
+   mmdrv-rust
+   mmsys-rust
+   mofcomp-rust
+   mplay32-rust
+   msconfig-rust
+   msports-rust
+   mstsc-rust
+   ncpa-rust
+   netlogon-rust
+   netplwiz-rust
+   newdev-rust
+   notepad-rust
+   odbccp32i-rust
+   openglcfg-rust
+   osk-rust
+   powercfg-rust
+   progman-rust
+   reactos-rust
+   reg-rust
+   regedit-rust
+   regedt32-rust
+   regsvr32-rust
+   rpcss-rust
+   rundll32-rust
+   runonce-rust
+   schedsvc-rust
+   seclogon-rust
+   serialui-rust
+   servman-rust
+   shsvcs-rust
+   sndblst-rust
+   sndvol32-rust
+   srvsvc-rust
+   storprop-rust
+   taskmgr-rust
+   telephon-rust
+   text3d-rust
+   umandlg-rust
+   user32_vista-rust
+   usrmgr-rust
+   utilman-rust
+   w32time-rust
+   welcome-rust
+   wined3dcfg-rust
+   winmine-rust
+   winver-rust
+   wlnotify-rust
+   wmic-rust
+   wmisvc-rust
+   write-rust
+   wuauserv-rust
+   wusa-rust
+   "
+   set -- $C; [ $# -eq 90 ] || echo "expected 90 crates, got $#"
+   for c in $C; do [ -d sdk/lib/rust/$c/src ] || echo "missing: $c"; done
    git log --no-merges --since=2026-11-28 --stat origin/master -- \
        $(for c in $C; do echo sdk/lib/rust/$c/src; done)
    ```
