@@ -20,7 +20,9 @@ fn replaced() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
         Regex::new(
-            r"(?m)^\s*#\s*(\S+\.(?:c|cc|cpp|cxx))\s*(?:#|—)\s*replaced by Rust\s*\(([^)]*)\)",
+            // One line only: a path whose `)` wraps onto the next line must not swallow
+            // that line's comment (shell32's CFileSysBindData ate CDefView's this way).
+            r"(?m)^[ \t]*#[ \t]*(\S+\.(?:c|cc|cpp|cxx))[ \t]*(?:#|—)[ \t]*replaced by Rust(?:[ \t]*\(([^)\n]*)\)?)?",
         )
         .unwrap()
     })
@@ -161,7 +163,12 @@ fn sources(raw: &str) -> (Vec<String>, Vec<(String, String)>) {
         .collect();
     let translated = replaced()
         .captures_iter(raw)
-        .map(|c| (c[1].to_owned(), c[2].trim().to_owned()))
+        .map(|c| {
+            (
+                c[1].to_owned(),
+                c.get(2).map_or("", |m| m.as_str()).trim().to_owned(),
+            )
+        })
         .collect();
     (live, translated)
 }
@@ -517,10 +524,19 @@ pub fn facts(
             .filter(|c| !inside(c.get(0).unwrap().start()))
             .filter(|c| {
                 defined.len() == 1
-                    || c[2].contains(&mine)
-                    || output_crate.is_some_and(|o| c[2].contains(&format!("/{o}/")))
+                    || c.get(2).map_or("", |m| m.as_str()).contains(&mine)
+                    || output_crate.is_some_and(|o| {
+                        c.get(2)
+                            .map_or("", |m| m.as_str())
+                            .contains(&format!("/{o}/"))
+                    })
             })
-            .map(|c| (c[1].to_owned(), c[2].trim().to_owned()))
+            .map(|c| {
+                (
+                    c[1].to_owned(),
+                    c.get(2).map_or("", |m| m.as_str()).trim().to_owned(),
+                )
+            })
             .collect();
     }
     // Compare repo-relative PATHS, never basenames: vfatlib compiles the vendored
@@ -906,6 +922,26 @@ mod tests {
         assert!(err.contains("m, n"), "{err}");
         assert_eq!(owner_of(&r, "dll/win32/m/y.c").unwrap().0, "m");
         assert!(owner_of(&r, "dll/win32/m/z.c").is_err());
+        let _ = fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn a_replaced_comment_whose_paren_wraps_does_not_swallow_the_next_one() {
+        // shell32: `(…/CFileSysBindData.rs` closes on a later line, and the old `[^)]*`
+        // ran across the newline and ate `# CDefView.cpp — replaced by Rust (...)`.
+        let cml = "# a.cpp — replaced by Rust (m-rust/src/a.rs\n#   continued)\n# b.cpp — replaced by Rust (m-rust/src/b.rs); cohab\n# c.cpp — replaced by Rust; cohab via libm_rust.a\nadd_cargo_module(m m-cargo m.dll\n    BODY_CRATE m-rust)\n";
+        let r = tree(
+            "wrap",
+            cml,
+            &[("m-cargo", "", Some(LINKS_BODY)), ("m-rust", SYS, None)],
+        );
+        for f in ["a.cpp", "b.cpp", "c.cpp"] {
+            assert_eq!(
+                owner_of(&r, &format!("dll/win32/m/{f}")).unwrap().0,
+                "m",
+                "{f}"
+            );
+        }
         let _ = fs::remove_dir_all(&r);
     }
 }

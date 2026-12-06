@@ -9,8 +9,9 @@ asks `tools/codegen module-facts` once and compares it with what rustconv comput
   `targets._resolve_sys_name` (what the translate it runs imports);
 - "is it flipped": port.derive's `"# replaced by Rust ("` substring test;
 - "does a cell still compile a translated TU": `port._cell_compiles_translated_tus`;
-- UNICODE: `cpp_com.module_is_unicode` (which half of the SDK's A/W type names a C++
-  module binds) and `port._module_is_unicode` (its TCHAR block and `#if UNICODE` liveness).
+- UNICODE: `port._module_is_unicode` (its TCHAR block and `#if UNICODE` liveness).
+  `cpp_com.module_is_unicode` now queries the native answer, so it should never disagree;
+  it stays in the comparison as a check on the query path.
 
 It changes nothing and is $0. It exists so the lanes that own port.py can see where two
 answers already disagree before anyone migrates a caller

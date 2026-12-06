@@ -165,6 +165,15 @@ Two constraints set the order:
    of the SDK's type names. `module_facts_check` reports all three as comparison (4). `--tu
    <file>` answers the owning target (exactly one, or a refusal naming the candidates); it
    refuses ntoskrnl's TUs, whose lists live in `ntoskrnl.cmake`, not a CMakeLists.
+
+   Was any of cpp_com's 14 wrong answers shipped? No (2026-12-05 sweep, $0). Its only consumer
+   is `analyze_class`; 13 of the 14 are plain C, and certutil, the one C++ module, has no
+   classes. In all 14 no Rust call spells an A form where the C calls the generic (W) name
+   (15 generic calls, 13 spelled W, 0 A), and no narrow literal reaches a W call on its line.
+   That is a NAME check: a narrow buffer reaching a W API through a variable is a dataflow
+   question it cannot see. `cpp_com.module_is_unicode` is now a query of `module-facts --tu`
+   (first caller migrated), which also fixed `--tu` missing shell32's CDefView.cpp: a
+   `replaced by Rust (` comment whose `)` wrapped onto the next line swallowed that line.
 4. **Source list and target (a)(b).** `profile_derive.parse_cmakelists` and `derive_source`
    become queries. `TARGETS` keeps only what CMake cannot say (kernel conventions), and
    `detect_target`'s path-substring chain goes.

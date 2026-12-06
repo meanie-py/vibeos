@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
@@ -2222,46 +2223,45 @@ _SDK_MACRO_ALIAS_CACHE: dict[tuple[str, bool | None], dict[str, str]] = {}
 _MODULE_UNICODE_CACHE: dict[str, bool | None] = {}
 
 
-def _repo_root_of(path: Path) -> Path:
-    for parent in [path, *path.parents]:
-        if (parent / "sdk/lib/rust").is_dir():
-            return parent
-    return path
-
-
 def module_is_unicode(source: Path) -> bool | None:
-    """Whether the module owning ``source`` compiles with UNICODE, per its CMakeLists.
+    """Whether the module owning ``source`` compiles with UNICODE: the native answer.
 
     ``__MINGW_NAME_AW(LVITEM)`` is ``LVITEMW`` or ``LVITEMA`` depending on it, so the
-    A/W half of the SDK's type names cannot be resolved without this. Returns None when
-    no `set_module_type()` is found rather than assuming a half: an unresolved alias
-    leaves an argument untyped, which is a loud ambiguity, while a WRONG half would
-    silently bind the wrong overload.
+    A/W half of the SDK's type names cannot be resolved without this. It asks
+    ``tools/codegen module-facts --tu``, which votes the compile db, the C oracle, the
+    target's own set_module_type and its pre-flip CMakeLists. None when it refuses (no
+    single owner, or sources that disagree): an unresolved alias leaves an argument
+    untyped, which is a loud ambiguity, while a WRONG half would silently bind the wrong
+    overload. This used to read a cell's build.rs, whose defines are the resource
+    compile's: 14 UNICODE cells carry none there and read as ANSI.
     """
     key = str(source)
     if key in _MODULE_UNICODE_CACHE:
         return _MODULE_UNICODE_CACHE[key]
     verdict: bool | None = None
-    for parent in source.parents:
-        lists = parent / "CMakeLists.txt"
-        if not lists.is_file():
-            continue
-        try:
-            text = lists.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        match = re.search(r"set_module_type\s*\((?P<args>[^)]*)\)", text)
-        if match is not None:
-            verdict = "UNICODE" in match.group("args").split()
-            break
-        # A cargo cell has no set_module_type(): its build.rs keeps the defines cmake's
-        # windres command had, UNICODE among them for a UNICODE module (shell32).
-        cell = re.search(r"add_cargo_module\s*\(\s*\S+\s+(?P<crate>[\w.+-]+)", text)
-        if cell is not None:
-            build = _repo_root_of(parent) / "sdk/lib/rust" / cell.group("crate") / "build.rs"
-            if build.is_file():
-                verdict = '"UNICODE"' in build.read_text(encoding="utf-8", errors="replace")
-                break
+    root = next((p for p in source.parents if (p / "sdk/include").is_dir()), None)
+    codegen = Path(__file__).resolve().parents[3] / "tools" / "codegen"
+    if root is not None:
+        out = subprocess.run(
+            [
+                "bash",
+                str(codegen),
+                "module-facts",
+                "--root",
+                str(root),
+                "--tu",
+                str(source.resolve().relative_to(root.resolve())),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        if out.returncode not in (0, 2):
+            raise RuntimeError(
+                f"module-facts --tu {source} exited {out.returncode}: {out.stderr.strip()}"
+            )
+        value = json.loads(out.stdout).get("unicode", {}).get("value")
+        verdict = value if isinstance(value, bool) else None
     _MODULE_UNICODE_CACHE[key] = verdict
     return verdict
 
