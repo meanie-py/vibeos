@@ -78,6 +78,26 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     let flags = a["flags"].as_object().ok_or("missing canonical flags")?;
     let values = a.get("values").and_then(Value::as_object);
     let sticky = strings(&a["sticky"]);
+    // The toolchain link first, whatever this build dir's state: an already-configured dir
+    // (copied, or configured by an older tool) and a legacy no-userns build both returned
+    // before reaching it, and the WoW64 guest builder that runs next compiles with it, so
+    // a fresh worktree needed `.build-tools/llvm-mingw` made by hand (control-plane,
+    // 2026-12-06). ensure_toolchain is idempotent and links the sibling llvm-mingw-* dir.
+    if c.fact("toolchain", json!({}))? != true {
+        c.classify("CMAKE_CONFIGURE_FAIL")?;
+        c.stage(
+            "canonize",
+            "fail",
+            "no llvm-mingw toolchain found",
+            0,
+            json!([
+                ".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir",
+                "fix: unpack llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64 beside the worktrees \
+                 (or point VIBEOS_ROOT at the dir holding it)"
+            ]),
+        )?;
+        return Ok(Value::Null);
+    }
     if c.fact("canonical", json!({}))? == true {
         let mut stale = BTreeMap::new();
         for (k, on) in flags {
@@ -185,17 +205,6 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
             json!([]),
         )?;
         return Ok(json!(false));
-    }
-    if c.fact("toolchain", json!({}))? != true {
-        c.classify("CMAKE_CONFIGURE_FAIL")?;
-        c.stage(
-            "canonize",
-            "fail",
-            "no llvm-mingw toolchain found",
-            0,
-            json!([".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir"]),
-        )?;
-        return Ok(Value::Null);
     }
     let mut carried = strings(&c.fact("carried", json!({}))?);
     for (k, on) in flags {
@@ -1052,6 +1061,8 @@ mod sticky_tests {
             self.calls.push((op.into(), a.clone()));
             Ok(match (op, a["kind"].as_str().unwrap_or("")) {
                 ("build_fact", "canonical") => json!(true),
+                // canonize now provisions the toolchain link before anything else.
+                ("build_fact", "toolchain") => json!(true),
                 ("build_fact", "cache_value") => {
                     json!(if a["arguments"]["key"] == "ENABLE_ROSTESTS_APITESTS" { "ON" } else { "OFF" })
                 }
