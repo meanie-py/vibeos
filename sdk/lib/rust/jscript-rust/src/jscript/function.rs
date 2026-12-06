@@ -1630,7 +1630,14 @@ unsafe extern "C" fn NativeFunction_call(ctx: *mut script_ctx_t, func: *mut Func
     {
         return JS_E_INVALID_ACTION;
     }
-    ((*function).proc).unwrap()(ctx, vthis, (flags & !(DISPATCH_JSCRIPT_INTERNAL_MASK as ::core::ffi::c_uint)) as WORD, argc, argv, r)
+    // The C calls function->proc unconditionally, which faults on NULL. Every builtin is created with a
+    // non-NULL proc (create_builtin_function), so the None arm is not reachable in practice; it fails the
+    // call instead of dereferencing NULL.
+    if let Some(proc_) = (*function).proc {
+        proc_(ctx, vthis, (flags & !(DISPATCH_JSCRIPT_INTERNAL_MASK as ::core::ffi::c_uint)) as WORD, argc, argv, r)
+    } else {
+        E_FAIL
+    }
 }
 unsafe extern "C" fn NativeFunction_toString(func: *mut FunctionInstance, ret: *mut *mut jsstr_t) -> HRESULT {
     let function: *mut NativeFunction = func as *mut NativeFunction;

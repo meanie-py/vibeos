@@ -3202,7 +3202,7 @@ unsafe extern "C" fn FTP_SendPort(lpwfs: *mut ftp_session_t) -> BOOL {
     let mut szIPAddress: [WCHAR; 64] = [0; 64];
     let mut bSuccess: BOOL = (FALSE as i32);
 
-    swprintf(
+    _snwprintf(
         core::ptr::addr_of_mut!(szIPAddress) as *mut WCHAR,
         ARRAY_SIZE!(szIPAddress) as usize,
         RUSTCONV_WSTR_4930A4C8C5DF.as_ptr(),

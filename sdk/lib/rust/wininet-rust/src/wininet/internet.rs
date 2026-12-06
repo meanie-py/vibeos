@@ -926,7 +926,7 @@ unsafe extern "C" fn parse_proxy_url(mut info: *mut proxyinfo_t, mut url: *const
     if (*info).proxy.is_null() {
         return (FALSE) as BOOL;
     }
-    swprintf(
+    _snwprintf(
         (*info).proxy as *mut wchar_t,
         uc.dwHostNameLength.wrapping_add(12 as DWORD) as size_t,
         RUSTCONV_WSTR_8FA1B92E9DF7.as_ptr(),
@@ -4953,7 +4953,7 @@ pub unsafe extern "system" fn InternetTimeFromSystemTimeW(
         return (FALSE) as BOOL;
     }
 
-    swprintf(
+    _snwprintf(
         string,
         size as usize,
         RUSTCONV_WSTR_4C440532361C.as_ptr(),

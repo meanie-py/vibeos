@@ -474,7 +474,7 @@ unsafe extern "C" fn dump_instr_arg(type_: instr_arg_type_t, arg: *mut instr_arg
         }
         ARG_FUNC | ARG_NONE => {}
         _ => {
-            unsafe { core::hint::unreachable_unchecked() };
+            assert!(false, "DEFAULT_UNREACHABLE: unknown instruction argument type");
         }
     }
 }
@@ -1344,7 +1344,7 @@ unsafe extern "C" fn compile_literal(ctx: *mut compiler_ctx_t, literal: *mut lit
             );
         }
         _ => {
-            unsafe { core::hint::unreachable_unchecked() };
+            assert!(false, "DEFAULT_UNREACHABLE: unknown literal type");
         }
     }
     E_FAIL
@@ -1358,7 +1358,7 @@ unsafe extern "C" fn literal_as_string(ctx: *mut compiler_ctx_t, literal: *mut l
             return double_to_string((*literal).u.dval, str);
         }
         _ => {
-            unsafe { core::hint::unreachable_unchecked() };
+            assert!(false, "DEFAULT_UNREACHABLE: unknown literal type");
         }
     }
 
@@ -1637,7 +1637,7 @@ unsafe extern "C" fn compile_expression(ctx: *mut compiler_ctx_t, expr: *mut exp
             hres = compile_binary_expression(ctx, expr as *mut binary_expression_t, OP_xor);
         }
         _ => {
-            unsafe { core::hint::unreachable_unchecked() };
+            assert!(false, "DEFAULT_UNREACHABLE: unknown expression type");
         }
     }
 
@@ -2646,7 +2646,7 @@ unsafe extern "C" fn compile_statement(ctx: *mut compiler_ctx_t, stat_ctx: *mut 
             hres = compile_with_statement(ctx, stat as *mut with_statement_t);
         }
         _ => {
-            unsafe { core::hint::unreachable_unchecked() };
+            assert!(false, "DEFAULT_UNREACHABLE: unknown statement type");
         }
     }
 
@@ -2877,7 +2877,7 @@ unsafe extern "C" fn visit_expression(ctx: *mut compiler_ctx_t, expr: *mut expre
                 iter = (*iter).next as *mut property_definition_t;
             }
         }
-        _ => unsafe { core::hint::unreachable_unchecked() },
+        _ => assert!(false, "DEFAULT_UNREACHABLE: unknown expression type"),
     }
 
     return hres;
@@ -3207,7 +3207,7 @@ unsafe extern "C" fn visit_statement(ctx: *mut compiler_ctx_t, stat_ctx: *mut st
                 hres = visit_statement(ctx, core::ptr::null_mut::<statement_ctx_t>(), (*with_stat).statement);
             }
             _ => {
-                unsafe { core::hint::unreachable_unchecked() };
+                assert!(false, "DEFAULT_UNREACHABLE: unknown statement type");
             }
         }
     }
@@ -3365,7 +3365,7 @@ unsafe extern "C" fn compile_function(ctx: *mut compiler_ctx_t, source: *mut sta
 
         (*func).params = compiler_alloc(
             (*ctx).code,
-            ((*func).param_cnt as size_t).wrapping_mul(::core::mem::size_of::<OLECHAR>() as size_t),
+            ((*func).param_cnt as size_t).wrapping_mul(::core::mem::size_of::<BSTR>() as size_t),
         ) as *mut BSTR;
         if (*func).params.is_null() {
             return E_OUTOFMEMORY;
@@ -3607,7 +3607,7 @@ unsafe extern "C" fn compile_arguments(ctx: *mut compiler_ctx_t, args: *const WC
     (*(*ctx).code).global_code.params = compiler_alloc(
         (*ctx).code,
         ((*(*ctx).code).global_code.param_cnt as size_t)
-            .wrapping_mul(core::mem::size_of::<OLECHAR>() as size_t),
+            .wrapping_mul(core::mem::size_of::<BSTR>() as size_t),
     ) as *mut BSTR;
     if (*(*ctx).code).global_code.params.is_null() {
         return E_OUTOFMEMORY;

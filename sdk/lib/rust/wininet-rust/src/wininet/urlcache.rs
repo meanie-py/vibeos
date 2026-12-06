@@ -5016,7 +5016,8 @@ pub unsafe extern "C" fn init_urlcache() -> BOOL {
         return (FALSE) as BOOL;
     }
 
-    cache_containers_init();
+    // The C wraps cache_containers_init() in #ifndef __REACTOS__ (urlcache.c:4118), so the ReactOS
+    // build does not run it here; the containers are added on demand by the other callers.
     return (TRUE) as BOOL;
 }
 #[no_mangle]

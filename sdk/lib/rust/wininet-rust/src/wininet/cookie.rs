@@ -408,7 +408,7 @@ unsafe extern "C" fn replace_cookie(container: *mut cookie_container_t, new_cook
 
 unsafe extern "C" fn cookie_match_path(container: *mut cookie_container_t, path: substr_t) -> BOOL {
     return (path.len >= (*container).path.len
-        && !wcsnicmp((*container).path.str_ as *const WCHAR, path.str_ as *const WCHAR, (*container).path.len) != 0) as i32;
+        && (wcsnicmp((*container).path.str_ as *const WCHAR, path.str_ as *const WCHAR, (*container).path.len) == 0)) as i32;
 }
 
 unsafe extern "C" fn load_persistent_cookie(domain: substr_t, path: substr_t) -> BOOL {

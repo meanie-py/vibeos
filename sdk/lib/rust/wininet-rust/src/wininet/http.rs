@@ -895,7 +895,7 @@ unsafe extern "C" fn process_host_port(server: *mut server_t) -> BOOL {
     if buf.is_null() {
         return (FALSE) as BOOL;
     }
-    swprintf(
+    _snwprintf(
         buf,
         len,
         RUSTCONV_WSTR_C2F70A8873CB.as_ptr(),
@@ -1461,7 +1461,7 @@ unsafe extern "C" fn build_response_header(request: *mut http_request_t, use_cr:
     if (*request).status_code != 0 {
         *req.add(n as usize) = (*request).version as *const WCHAR;
         n = n.wrapping_add(1);
-        swprintf(
+        _snwprintf(
             buf.as_mut_ptr(),
             ARRAY_SIZE!(buf) as usize,
             RUSTCONV_WSTR_C28D1B9A5150.as_ptr(),
@@ -4974,7 +4974,13 @@ unsafe extern "C" fn drain_content(req: *mut http_request_t, blocking: BOOL) -> 
     }
 
     EnterCriticalSection(core::ptr::addr_of_mut!((*req).read_section));
-    res = (((*(*req).data_stream).vtbl.as_ref().unwrap().drain_content).unwrap_unchecked())((*req).data_stream, req, blocking);
+    // The C calls vtbl->drain_content unconditionally, which faults if either pointer is NULL. Every
+    // data_stream_vtbl_t in this file sets drain_content, so the None arm is not reached in practice; it
+    // reports "no data" instead of dereferencing NULL.
+    res = match (*(*req).data_stream).vtbl.as_ref().and_then(|vtbl| vtbl.drain_content) {
+        Some(drain) => drain((*req).data_stream, req, blocking),
+        None => ERROR_NO_DATA,
+    };
     LeaveCriticalSection(core::ptr::addr_of_mut!((*req).read_section));
     return res;
 }
@@ -5828,7 +5834,7 @@ unsafe extern "C" fn HTTP_HttpQueryInfoW(
                     let mut buf: [WCHAR; 12] = [0; 12];
                     let mut size: DWORD;
 
-                    size = ((swprintf(
+                    size = ((_snwprintf(
                         core::ptr::addr_of_mut!(buf) as *mut WCHAR,
                         ARRAY_SIZE!(buf) as usize,
                         RUSTCONV_WSTR_69A283E639E4.as_ptr(),
@@ -7262,7 +7268,7 @@ unsafe extern "C" fn build_ascii_request(
 unsafe extern "C" fn set_content_length_header(request: *mut http_request_t, len: DWORD, flags: DWORD) {
     let mut buf = [0 as WCHAR; ARRAY_SIZE!(RUSTCONV_WSTR_AB686C5069C2) as usize + 10];
 
-    swprintf(
+    _snwprintf(
         core::ptr::addr_of_mut!(buf) as *mut WCHAR,
         ARRAY_SIZE!(buf) as usize,
         RUSTCONV_WSTR_AB686C5069C2.as_ptr(),
@@ -7322,7 +7328,7 @@ unsafe extern "C" fn HTTP_HttpSendRequestW(
 
         len = lstrlenW(appinfo_agent) + lstrlenW(RUSTCONV_WSTR_C91DF765AA08.as_ptr());
         agent_header = malloc((len as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
-        swprintf(agent_header, len as usize, RUSTCONV_WSTR_C91DF765AA08.as_ptr(), appinfo_agent);
+        _snwprintf(agent_header, len as usize, RUSTCONV_WSTR_C91DF765AA08.as_ptr(), appinfo_agent);
 
         HTTP_HttpAddRequestHeadersW(request, agent_header, (lstrlenW(agent_header)) as DWORD, HTTP_ADDREQ_FLAG_ADD_IF_NEW);
         free((agent_header).cast());
@@ -8470,7 +8476,7 @@ unsafe extern "C" fn HTTP_InterpretHttpHeader(buffer: LPCWSTR) -> *mut LPWSTR {
     let mut pszColon: LPWSTR;
     let mut len: INT;
 
-    pTokenPair = calloc((3 as size_t) as _, (core::mem::size_of::<WCHAR>() as size_t) as _) as *mut LPWSTR;
+    pTokenPair = calloc((3 as size_t) as _, (core::mem::size_of::<LPWSTR>() as size_t) as _) as *mut LPWSTR;
 
     pszColon = wcschr(buffer as *const WCHAR, ':' as u16 as WCHAR) as LPWSTR;
     /* must have two tokens */

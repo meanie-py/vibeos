@@ -95,8 +95,11 @@ extern "C" {
     pub fn strnlen(s: *const c_char, maxlen: usize) -> usize; // sdk/include/crt/string.h:173
     pub fn wcsnlen(s: *const WCHAR, maxlen: usize) -> usize; // sdk/include/crt/string.h:754
     pub fn wmemchr(s: *const WCHAR, c: WCHAR, n: usize) -> *mut WCHAR; // sdk/include/crt/wchar.h:2505
-    // sdk/include/crt/stdio.h:972 (sized form: buffer, count in words, format, ...)
-    pub fn swprintf(buf: *mut WCHAR, count: usize, format: *const WCHAR, ...) -> c_int;
+    // The C sees the ISO sized swprintf(buf, count, fmt, ...) (wininet does not define
+    // _CRT_NON_CONFORMING_SWPRINTFS). The msvcrt export named `swprintf` is the non-conforming
+    // (buf, fmt, ...) form. The conforming swprintf the C compiles (wchar.h:1385) is an inline
+    // over `_vsnwprintf(buf, count, fmt, args)`, whose varargs export is `_snwprintf`.
+    pub fn _snwprintf(buf: *mut WCHAR, count: usize, format: *const WCHAR, ...) -> c_int;
 }
 // ================= end wininet hand additions =================================================
 

@@ -17,3 +17,4 @@ sdk/lib/rust/smss-csrss-rust/src/smss/smsubsys.rs: PROCESS_ALL_ACCESS = 0x1F0FFF
 sdk/lib/rust/smss-csrss-rust/src/smss/smsubsys.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
 sdk/lib/rust/taskmgr-rust/src/prelude.rs: PROCESS_ALL_ACCESS = 0x1F0FFF [VS_ISLAND]
 sdk/lib/rust/vioblk-rust/src/pnp.rs: THREAD_ALL_ACCESS = 0x1F03FF [VS_ISLAND]
+sdk/lib/rust/wininet-rust/src/wininet/inflate.rs: CHECK = 0x3F4E [VS_ISLAND]
