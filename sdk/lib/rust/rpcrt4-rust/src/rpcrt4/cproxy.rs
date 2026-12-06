@@ -194,14 +194,17 @@ pub unsafe extern "system" fn StdProxy_Disconnect(iface: *mut IRpcProxyBuffer) {
     (*This).pChannel = core::ptr::null_mut::<IRpcChannelBuffer>();
 }
 
-unsafe extern "C" fn StdProxy_GetChannel(iface: LPVOID, ppChannel: *mut *mut LPRPCCHANNELBUFFER) {
+// `LPRPCCHANNELBUFFER *ppChannel`: ONE level. The port declared two and stored through
+// `**ppChannel` -- i.e. through the still-NULL pStubMsg->pRpcChannelBuffer -- so every object
+// proxy call faulted in NdrProxyInitialize and returned 0xc0000005 (cstub winetest, :1399).
+unsafe extern "C" fn StdProxy_GetChannel(iface: LPVOID, ppChannel: *mut LPRPCCHANNELBUFFER) {
     let This: *mut StdProxyImpl = impl_from_proxy_obj(iface);
 
     if !(*This).pChannel.is_null() {
         IRpcChannelBuffer_AddRef((*This).pChannel);
     }
 
-    **ppChannel = (*This).pChannel;
+    *ppChannel = (*This).pChannel;
 }
 
 unsafe extern "C" fn StdProxy_GetIID(iface: LPVOID, ppiid: *mut *const IID) {
@@ -251,7 +254,7 @@ pub unsafe extern "system" fn NdrProxyInitialize(
     NdrClientInitializeNew(pRpcMsg, pStubMsg, pStubDescriptor, ProcNum);
     StdProxy_GetChannel(
         This as LPVOID,
-        core::ptr::addr_of_mut!((*pStubMsg).pRpcChannelBuffer) as *mut *mut LPRPCCHANNELBUFFER,
+        core::ptr::addr_of_mut!((*pStubMsg).pRpcChannelBuffer) as *mut LPRPCCHANNELBUFFER,
     );
     if (*pStubMsg).pRpcChannelBuffer.is_null() {
         RpcRaiseException(CO_E_OBJNOTCONNECTED);
