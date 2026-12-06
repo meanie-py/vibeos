@@ -539,9 +539,30 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
-    let mut dry = vec!["ninja".to_owned(), "-n".into(), "-d".into(), "explain".into()];
+    // Then the targets, dry, through a copy of the manifest WITHOUT its regenerate edge.
+    // `-n` cannot run VerifyGlobs, so on the real manifest it always plans "Re-running
+    // CMake", and ninja stops at a planned manifest rebuild: it never got as far as the
+    // targets, and this check passed while rshell's POST_BUILD copy ran on every build.
+    let manifest = b.dir.join("build.ninja");
+    let text = std::fs::read_to_string(&manifest)
+        .map_err(|e| Error::new(format!("noop-check: {}: {e}", manifest.display())))?;
+    let stripped = crate::build_policy::without_regen_edge(&text).ok_or_else(|| {
+        Error::new("noop-check: build.ninja has no `build build.ninja` regenerate edge")
+    })?;
+    let copy = b.dir.join("CMakeFiles/noop-check.ninja");
+    std::fs::write(&copy, stripped)?;
+    let mut dry = vec![
+        "ninja".to_owned(),
+        "-f".into(),
+        "CMakeFiles/noop-check.ninja".into(),
+        "-n".into(),
+        "-d".into(),
+        "explain".into(),
+    ];
     dry.extend(full_targets.iter().cloned());
-    let cp = b.command(dry, "noop-check", 900, true)?;
+    let cp = b.command(dry, "noop-check", 900, true);
+    let _ = std::fs::remove_file(&copy);
+    let cp = cp?;
     if cp["returncode"] != 0 {
         b.fail_command("noop-check", &cp, "ninja -n over the built tree failed")?;
         return b.finish();

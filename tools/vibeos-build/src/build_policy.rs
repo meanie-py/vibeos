@@ -367,7 +367,8 @@ pub fn ninja_work(text: &str) -> Result<usize> {
 /// edges' descriptions and ninja's reasons. Both empty means the build converged. The glob
 /// re-check (`[0/n] Re-checking globbed directories`, and its `VerifyGlobs.cmake_force` /
 /// `cmake.verify_globs` explain lines) runs on every invocation by design and is not work.
-/// A planned "Re-running CMake" IS work: the manifest would change under an unchanged tree.
+/// The dry run reads a manifest with no regenerate edge (`without_regen_edge`), so a planned
+/// "Re-running CMake" cannot appear; if it ever does, it is counted as work like any edge.
 pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
     let edge = regex::Regex::new(r"^\[([1-9]\d*)/\d+\] (.*)$").unwrap();
     let text = format!("{stdout}\n{stderr}");
@@ -378,11 +379,7 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
     let mut reasons = Vec::new();
     for line in text.lines() {
         if let Some(c) = edge.captures(line) {
-            // `-n` cannot run VerifyGlobs, so it ALWAYS plans the regenerate; whether CMake
-            // really re-runs is settled by the real `ninja build.ninja` pass (regen_reasons).
-            if c[2].trim() != "Re-running CMake..." {
-                edges.push(c[2].trim().to_owned());
-            }
+            edges.push(c[2].trim().to_owned());
         } else if let Some(why) = line.strip_prefix("ninja explain: ") {
             if !(why.contains("VerifyGlobs.cmake_force") || why.contains("cmake.verify_globs")) {
                 reasons.push(why.trim().to_owned());
@@ -393,6 +390,27 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
         reasons.clear();
     }
     (edges, reasons)
+}
+/// `build.ninja` minus its `build build.ninja: RERUN_CMAKE ...` edge (the line and its
+/// indented bindings), so `ninja -f <copy> -n` plans the targets instead of stopping at a
+/// manifest rebuild it can never rule out. None when there is no such edge.
+pub fn without_regen_edge(manifest: &str) -> Option<String> {
+    let mut out = String::with_capacity(manifest.len());
+    let (mut found, mut skipping) = (false, false);
+    for line in manifest.split_inclusive('\n') {
+        // The output exactly: `build build.ninja.d: phony` is another edge.
+        if line.starts_with("build build.ninja:") || line.starts_with("build build.ninja |") {
+            found = true;
+            skipping = true;
+            continue;
+        }
+        if skipping && line.starts_with(' ') {
+            continue;
+        }
+        skipping = false;
+        out.push_str(line);
+    }
+    found.then_some(out)
 }
 /// After a REAL `ninja -d explain build.ninja` on a just-built tree: ninja's reasons if it
 /// re-ran CMake (a configure input that is never up to date), else None.
@@ -695,12 +713,26 @@ mod tests {
         );
         assert_eq!(reasons.len(), 1);
         assert!(reasons[0].starts_with("expected depfile"));
-        // `-n` always plans the regenerate (it cannot run VerifyGlobs): not work by itself.
+        // The dry run reads a manifest without the regenerate edge, so one planned there is
+        // real work, never the `-n` artefact it used to be filtered as.
         let (edges, _) = dry_run_work(
             "[0/2] Re-checking globbed directories...\n[1/2] Re-running CMake...\n",
             why,
         );
-        assert!(edges.is_empty(), "{edges:?}");
+        assert_eq!(edges, ["Re-running CMake..."]);
+    }
+    #[test]
+    fn the_dry_run_manifest_drops_only_the_regenerate_edge() {
+        let m = "include CMakeFiles/rules.ninja\n\nbuild a.obj: CXX a.cpp\n  FLAGS = -O2\n\n\
+                 build build.ninja: RERUN_CMAKE /tmp/vibeos/build-amd64/CMakeFiles/cmake.verify_globs | x\n  \
+                 pool = console\n\n\n# A missing CMake input file is not an error.\n\n\
+                 build x: phony\nbuild build.ninja.d: phony\n";
+        let out = without_regen_edge(m).unwrap();
+        assert!(!out.contains("RERUN_CMAKE") && !out.contains("pool = console"), "{out}");
+        assert!(out.contains("build a.obj: CXX a.cpp\n  FLAGS = -O2\n"));
+        assert!(out.contains("# A missing CMake input file is not an error.\n"));
+        assert!(out.contains("build x: phony\nbuild build.ninja.d: phony\n"), "{out}");
+        assert_eq!(without_regen_edge("build a.obj: CXX a.cpp\n"), None);
     }
     #[test]
     fn a_real_regen_pass_reports_why_cmake_reran() {
