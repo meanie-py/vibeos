@@ -2429,7 +2429,7 @@ pub unsafe extern "C" fn stabs_parse(
                             ptr,
                         );
 
-                        (callback.unwrap())(
+                        (callback.unwrap_unchecked())(
                             module,
                             load_offset,
                             addr_of_mut!(symname) as *mut c_char,

@@ -2679,7 +2679,11 @@ unsafe extern "C" fn und_name(
             return ::core::ptr::null_mut::<::core::ffi::c_char>();
         }
     }
-    return (p_undname.unwrap())(
+    // The C returns NULL when __unDName cannot be found (just above); same here.
+    let Some(undname) = p_undname else {
+        return ::core::ptr::null_mut::<::core::ffi::c_char>();
+    };
+    return undname(
         buffer,
         mangled,
         buflen,
@@ -3362,7 +3366,7 @@ pub unsafe extern "system" fn SymEnumLines(
                 sci.Obj[0 as usize] = '\0' as i32 as CHAR;
                 sci.LineNumber = (*dli).line_number as DWORD;
                 sci.Address = (*dli).u.pc_offset as DWORD64;
-                if (cb.unwrap())(&raw mut sci, user) == 0 {
+                if (cb.unwrap_unchecked())(&raw mut sci, user) == 0 {
                     break;
                 }
             }

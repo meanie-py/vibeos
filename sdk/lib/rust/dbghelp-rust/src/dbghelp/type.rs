@@ -597,7 +597,7 @@ pub unsafe extern "system" fn SymEnumTypes(
             (*sym_info).NameLen = 0;
             *(core::ptr::addr_of_mut!((*sym_info).Name) as *mut CHAR).offset((*sym_info).NameLen as isize) = 0 as CHAR;
         }
-        if (EnumSymbolsCallback.unwrap())(sym_info, (*sym_info).Size, UserContext) == 0 {
+        if (EnumSymbolsCallback.unwrap_unchecked())(sym_info, (*sym_info).Size, UserContext) == 0 {
             break;
         }
         i = i.wrapping_add(1);

@@ -369,6 +369,8 @@ pub const btUInt: BasicType = BasicType_btUInt; // island enum // gen:8f14f33313
 pub const btULong: BasicType = BasicType_btULong; // island enum // gen:f8b8ba501291
 pub const btVoid: BasicType = BasicType_btVoid; // island enum // gen:eb16a68043cd
 pub const btWChar: BasicType = BasicType_btWChar; // island enum // gen:4c5b2788650a
+pub const cpu_addr_frame: cpu_addr = cpu_addr_cpu_addr_frame; // island enum // gen:23560745391f
+pub const cpu_addr_pc: cpu_addr = cpu_addr_cpu_addr_pc; // island enum // gen:736449be0588
 pub const cpu_addr_stack: cpu_addr = cpu_addr_cpu_addr_stack; // island enum // gen:f5d3951559d1
 pub const loc_absolute: location_kind = location_kind_loc_absolute; // island enum // gen:c5dda18708fb
 pub const loc_err_cant_read: location_error = location_error_loc_err_cant_read; // island enum // gen:ce4a9d81b4cd
@@ -395,7 +397,9 @@ extern "C" {
     pub fn realloc(p: *mut c_void, size: usize) -> *mut c_void; // activeds-rust/src/prelude.rs // gen:ce18447a16eb
     pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs // gen:3291f684b033
     pub fn stricmp(a: *const c_char, b: *const c_char) -> c_int; // d3dwine-rust/src/prelude.rs // gen:b740f9408c11
-    pub fn time(t: *mut i64) -> i64; // finger-rust/src/prelude.rs // gen:3ec0b87a2087
+    // msvcrt.spec maps `time` to _time32 on i386 (_USE_32BIT_TIME_T) and _time64 elsewhere:
+    // declare it over the island's time_t, not finger's 64-bit spelling (EDX garbage on i386).
+    pub fn time(t: *mut time_t) -> time_t;
     pub fn toupper(c: i32) -> i32; // apphelp-rust/src/prelude.rs // gen:0bc5a45681e8
     pub fn towlower(c: u16) -> u16; // cleanmgr-rust/src/prelude.rs // gen:fc55c20856b2
     pub fn towupper(c: wint_t) -> wint_t; // at-rust/src/prelude.rs // gen:5ec8b0002df2

@@ -478,7 +478,9 @@ unsafe extern "C" fn copypixels_to_32bppBGRA(
             }
             return S_OK;
         }
-        2 | 5 => {
+        // C: `case format_2bppIndexed: case format_2bppGray:` (enum pixelformat: 1, 5). The
+        // translation had `2 | 5`, sending 4bpp-indexed here and 2bpp-indexed nowhere.
+        1 | 5 => {
             if !prc.is_null() {
                 let mut res: HRESULT = 0;
                 let mut x: INT = 0;
@@ -574,7 +576,9 @@ unsafe extern "C" fn copypixels_to_32bppBGRA(
             }
             return S_OK;
         }
-        4 | 6 => {
+        // C: `case format_4bppIndexed: case format_4bppGray:` (2, 6); was `4 | 6`, and 4 is
+        // BlackWhite, already taken by the 1bpp arm, so this arm only ever saw 4bppGray.
+        2 | 6 => {
             if !prc.is_null() {
                 let mut res: HRESULT = 0;
                 let mut x: INT = 0;

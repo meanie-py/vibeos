@@ -343,9 +343,8 @@ unsafe extern "C" fn do_searchW(
                 core::ptr::null_mut::<PWSTR>(),
             ) != 0
             {
-                if cb.is_none()
-                    || (cb.unwrap())(buffer as PCWSTR, user) != 0
-                {
+                // C: `if (!cb || cb(buffer, user)) found = TRUE;`
+                if cb.map_or(true, |f| f(buffer as PCWSTR, user) != 0) {
                     found = TRUE;
                 }
             }

@@ -253,7 +253,7 @@ pub unsafe extern "system" fn SymEnumSourceFilesW(
         /* FIXME: not using Mask */
         sf.ModBase = ModBase as DWORD64;
         sf.FileName = conversion_buffer as PWSTR;
-        if (cbSrcFiles.unwrap())(&raw mut sf, UserContext) == 0 {
+        if (cbSrcFiles.unwrap_unchecked())(&raw mut sf, UserContext) == 0 {
             break;
         }
         ptr = ptr.offset(strlen(ptr).wrapping_add(1 as size_t) as isize);

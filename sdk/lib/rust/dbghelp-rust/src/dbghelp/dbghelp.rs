@@ -620,7 +620,7 @@ pub unsafe extern "system" fn SymInitializeW(hProcess: HANDLE, UserSearchPath: P
             );
         }
         if !(*pcs).loader.is_null() {
-            (((*(*pcs).loader).synchronize_module_list).unwrap())(pcs);
+            (((*(*pcs).loader).synchronize_module_list).unwrap_unchecked())(pcs);
         }
     } else if fInvadeProcess != 0 {
         SymCleanup(hProcess);

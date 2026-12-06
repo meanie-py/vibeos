@@ -1400,7 +1400,7 @@ unsafe extern "system" fn enum_modW64_32(name: PCWSTR, base: DWORD64, user: PVOI
         core::ptr::null::<CHAR>(),
         core::ptr::null_mut::<BOOL>(),
     );
-    return (((*x).cb).unwrap())(
+    return (((*x).cb).unwrap_unchecked())(
         core::ptr::addr_of_mut!((*x).module) as *mut core::ffi::c_char as PCSTR,
         base as DWORD,
         (*x).user,
@@ -1482,7 +1482,7 @@ pub unsafe extern "system" fn SymEnumerateModulesW64(
             && ((*module).type_() as ::core::ffi::c_int == DMT_ELF as ::core::ffi::c_int
                 || (*module).type_() as ::core::ffi::c_int == DMT_MACHO as ::core::ffi::c_int))
         {
-            if (EnumModulesCallback.unwrap())(
+            if (EnumModulesCallback.unwrap_unchecked())(
                 &raw mut (*module).modulename as *mut WCHAR as PCWSTR,
                 (*module).module.BaseOfImage,
                 UserContext,
@@ -1632,7 +1632,7 @@ pub unsafe extern "system" fn EnumerateLoadedModulesW64(
                 &raw mut modW as *mut WCHAR,
                 ARRAY_SIZE!(modW) as size_t,
             );
-            (EnumLoadedModulesCallback.unwrap())(
+            (EnumLoadedModulesCallback.unwrap_unchecked())(
                 &raw mut modW as *mut WCHAR as PCWSTR,
                 mi.lpBaseOfDll as DWORD64,
                 mi.SizeOfImage as ULONG,
