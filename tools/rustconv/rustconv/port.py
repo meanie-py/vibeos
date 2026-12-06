@@ -7956,14 +7956,29 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     opaque: set[str] = set()
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
-        stubs = set(re.findall(r"^pub struct (\w+) \{\n\s*_unused: \[u8; 0\],\n\}", text, re.M))
+        stubs = crate_integrate.opaque_stubs(text)
         opaque |= stubs
         opaque |= {
             alias
             for alias, target in re.findall(r"^pub type (\w+) = \*(?:mut|const) (\w+);", text, re.M)
             if target in stubs
         }
-    names |= opaque
+    # ...and a stub a translated UNIT already defines whole (the preamble's copy, which
+    # integrate keeps because a stub provides nothing): that module is the definition, the
+    # island's stub is replaced by an import of it below, and c2rust is not asked again.
+    unit_defined: dict[str, str] = {}
+    for unit in _unit_files(_crate_dir(state), state["stem"]):
+        unit_text = unit.read_text(errors="replace")
+        for name in opaque:
+            if re.search(
+                rf"^pub struct {re.escape(name)} \{{\n(?!{crate_integrate.OPAQUE_STUB_FIELD}\n\}})",
+                unit_text,
+                re.M,
+            ):
+                unit_defined.setdefault(
+                    name, f"crate::{state['stem']}::{pd._rust_mod_ident(unit.stem)}"
+                )
+    names |= opaque - set(unit_defined)
     names -= island - opaque
     # ...nor one a shared header crate provides: replace's c2rust `PCON_STREAM = *mut
     # _CON_STREAM` (its island's struct) shadowed conutils-h's, and every StdOut handed to
@@ -8004,11 +8019,12 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
         new_text = text
-        for name in sorted(real):
-            stub = rf"^pub struct {re.escape(name)} \{{\n\s*_unused: \[u8; 0\],\n\}}\n"
+        whole = {n: "crate::prelude" for n in real} | unit_defined
+        for name, home in sorted(whole.items()):
+            stub = rf"^pub struct {re.escape(name)} \{{\n{crate_integrate.OPAQUE_STUB_FIELD}\n\}}\n"
             new_text = re.sub(
                 rf"(?:^#\[[^\n]*\]\n)*{stub}",
-                f"use crate::prelude::{name}; // whole in the TU that defines it (port resolve)\n",
+                f"use {home}::{name}; // whole in the TU that defines it (port resolve)\n",
                 new_text,
                 flags=re.M,
             )
