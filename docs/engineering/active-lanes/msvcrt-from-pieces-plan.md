@@ -31,6 +31,12 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
      and `smoke --payload modrun`. Expect middle, balance and ceiling to equal the C, and
      silence to show the declared divergence: the C sends one speaker to full volume.
   2. Commit, check, check-tooling, then send the merge request.
+- **Last run (20261206-110736-rA7rbw, the WIP tree):** the audiosrv broadcast now reaches
+  explorer, so Initialize runs twice. But the second run still sees waveOutGetNumDevs()==0,
+  so the keys do nothing, while a freshly started process sees the AC97. Next blocker:
+  winmm/wdmaud.drv caching the device list in a process that loaded before the device. Find
+  where winmm counts devices (MMDRV / wdmaud.drv) and make it re-query on
+  winmm_devicechange, the way Windows' winmm does.
 - **Then:** rshell (CQuickLaunchBand.cpp, misc.cpp), then the Tier 1 drift rows. Those are
   base/* plus msgina, syssetup, desk and sysdm, from flipped-drift-queue.md at
   b30c8a220db. Verdicts stay in this plan until that doc lands.
