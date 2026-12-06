@@ -367,6 +367,14 @@ faulting symbol come from the payload's serial, so `farm-report` families a
 1-in-20 netstack 0xA under one payload like any boot failure. Each record carries
 `payload`. A payload the arch cannot run is refused before the first boot.
 
+**`--workers N` and `--polite`.** `--workers N` runs N boot loops per arch on one shared
+`--boots` budget (each record carries `worker`; `farm-report` pools them into one rate per
+arch), and each boot still takes a broker permit, so N workers mean at most N permits for
+that arch. `--polite` asks before every boot, per worker. Read its output by the closing
+tally (`polite: yielded K checks (about M min)`), not by counting lines: a worker prints
+`polite: yielding: <reason>` only when its reason CHANGES, so one line can stand for many
+consecutive checks (a 20-minute 2-worker soak printed 5 lines for 8 yields).
+
 ### `flake-report [--days N] [--arch A] [--source smoke|conformance] [--min K] [--json]`
 **Which fleet failures are flakes.** `farm-report` reads only `farm` soaks; the fleet
 runs `smoke`/`gate`/`conformance`, so this reads the durable ledger (every run) plus the
