@@ -10,6 +10,7 @@ pub mod mingw_c_vtable;
 pub mod dead_seh_handlers;
 pub mod guid_alias_vs_c;
 pub mod hresult_multi_eval;
+pub mod loop_invariant_cond;
 pub mod guid_values;
 pub mod container_ptr_read;
 pub mod fnptr_abi_transmute;
@@ -827,6 +828,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
         // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
         Box::new(hresult_multi_eval::HresultMultiEval),
+        // A `while` comparison over locals the body never changes (native Rust rule,
+        // tools/vibeos-lint/src/rules/loop_invariant_cond.rs): strmbase's
+        // enum_media_types_Next lost C's `++i` and hung the quartz winetests.
+        Box::new(loop_invariant_cond::LoopInvariantCond),
         // A ==/!= against a different named constant than the C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
         // compared the store type with E_INVALIDARG for StoreTypeCollection.

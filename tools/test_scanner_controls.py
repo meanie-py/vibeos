@@ -3967,6 +3967,14 @@ UNCOVERED: dict[str, str] = {
         "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
         "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
     ),
+    "scan_loop_invariant_cond": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/loop_invariant_cond.rs: strmbase's enum_media_types_Next "
+        "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
+        "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
+        "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
     "scan_hresult_multi_eval": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

@@ -1446,6 +1446,7 @@ members = [
     "devmgr-rust",
     "hdaudbus-rust",
     "dmusic-rust",
+    "strmbase-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",
