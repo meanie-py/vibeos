@@ -323,9 +323,9 @@ def _acquire_one(
     """Try to grab ANY of `files` (an exclusive flock). Returns the held fd, or None on
     timeout. Loops the candidate set so a lease of N permits picks the first free slot.
 
-    `pool` names the FIFO queue to arrive in (None = no queueing: correct for the
-    single-file `builddir` lock, which is mutual exclusion on one resource rather than a
-    contended pool, so ordering buys nothing)."""
+    `pool` names the FIFO queue to arrive in (None = no queueing). The single-file
+    `builddir` lock queues too: a holder that re-acquires in a loop otherwise starves every
+    waiter, which is not mutual exclusion's job to allow."""
     HOSTLOCK_DIR.mkdir(parents=True, exist_ok=True)
     t0 = time.monotonic()
     deadline = t0 + timeout
@@ -396,7 +396,13 @@ def acquire_build_dir(
     SAME dir from any worktree maps to one lock). Returns the held fd or None on timeout."""
     key = str(Path(build_dir).resolve())
     f = HOSTLOCK_DIR / f"builddir-{_slug(key)}"
-    return _acquire_one([f], timeout, _self_meta("builddir", build_dir=key, **extra))
+    # FIFO, like the pools. A single-holder lock still needs arrival order when one holder
+    # re-acquires in a loop: an i386 grade loop rebuilt build-i386 back to back, and the
+    # amd64 build waiting on it for SysWOW64 staging lost every release race for 60 minutes,
+    # then failed BUILD_POLICY_REFUSED. With a ticket, the loop's next build queues behind it.
+    return _acquire_one(
+        [f], timeout, _self_meta("builddir", build_dir=key, **extra), pool=f"builddir-{_slug(key)}"
+    )
 
 
 @contextmanager

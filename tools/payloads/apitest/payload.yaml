@@ -47,6 +47,10 @@ test:
   # or the driver becomes the real bound and the truncation comes back.
   launch_marker: "[APITEST-SWEEP] done"
   launch_drain_secs: 7200
+  # Suite timeouts are this sweep's own test results (a winetest that hangs is a reported
+  # failure, e.g. gdi32 CreateFontIndirect/dib), not a wedge, so they do not fail the payload.
+  # Every other sweep payload fails on a timeout (tools/vibeos-test sweep_problem).
+  allow_timeouts: true
   # Stop after this much TOTAL SILENCE. A healthy sweep prints a launch/exit
   # pair per subtest and caps each child at 120s, so it is never quiet for long;
   # ten minutes of nothing means the guest or the sweep parent is wedged.

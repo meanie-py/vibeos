@@ -572,3 +572,19 @@ def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_
     result = subprocess.run(cmd, env=env, capture_output=True, text=True, check=True)
     record = json.loads(result.stdout)["scan_bind_all_matches"]
     assert record["returncode"] == 1 and "[UNREACHABLE]" in record["stdout"], record
+
+
+def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
+    """The native `check` door (tools/vibeos-test/src/cli_check.rs) carries its own copy of
+    EARLY_SOURCE_CHECKS and BINARY_RULES while both doors exist; they must not drift."""
+    import re
+
+    src = (Path(__file__).resolve().parents[3] / "tools/vibeos-test/src/cli_check.rs").read_text()
+
+    def array(name: str) -> list[str]:
+        m = re.search(rf"pub const {name}: \[&str; \d+\] = \[(.*?)\];", src, re.S)
+        assert m, name
+        return re.findall(r'"([^"]+)"', m.group(1))
+
+    assert set(array("EARLY_SOURCE_CHECKS")) == set(lints.EARLY_SOURCE_CHECKS)
+    assert array("BINARY_RULES") == list(rustlints.BINARY_RULES)

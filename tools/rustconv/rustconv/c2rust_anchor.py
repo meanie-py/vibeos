@@ -853,6 +853,31 @@ _DATA_SIG = re.compile(r"^(?:pub\s+)?(static(?:\s+mut)?|const)\s+[A-Za-z_]\w*\s*
 _DATA_NAME = re.compile(r"^(?:pub\s+)?(?:static(?:\s+mut)?|const)\s+([A-Za-z_]\w*)\s*:")
 
 
+_C_NOISE = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+
+
+def _function_local_statics(c_text: str) -> set[str]:
+    """Names the C declares `static` INSIDE a function body, and nowhere at file scope.
+
+    c2rust hoists such a static to file scope when its initialiser needs a runtime step --
+    quartz's DllRegisterServer has `static const REGFILTERPINS2 acm_wrapper_pins[] =
+    {{.lpMediaType = acm_wrapper_inputs}}`, an address of ANOTHER local static -- and fills it
+    from `run_static_initializers` with names that exist only inside the function. Kept, that
+    copy is a second definition the body never uses, initialised from out-of-scope names (20
+    E0425 per arch). The function's own translation carries the real one.
+    """
+    text = _C_NOISE.sub(lambda m: " " * len(m.group(0)), c_text)
+    local, file_scope = set(), set()
+    decl = re.compile(r"\bstatic\b[^;={(]*?\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*(?:=|;)")
+    depth, last = 0, 0
+    for m in decl.finditer(text):
+        seg = text[last : m.start()]
+        depth += seg.count("{") - seg.count("}")
+        last = m.start()
+        (local if depth > 0 else file_scope).add(m.group(1))
+    return local - file_scope
+
+
 def _is_own_data(name: str, c_text: str, own_fns: set[str]) -> bool:
     """Is a c2rust file-scope item really THIS file's data?
 
@@ -927,6 +952,7 @@ def build_preamble(
     # No source to consult (a caller that stubs the transpile): keep every item, as before.
     c_text = c_file.read_text(errors="replace") if c_file.is_file() else None
     own_fns = set(re.findall(r"^([A-Za-z_]\w*)\s*\(", c_text, re.M)) if c_text else set()
+    fn_locals = _function_local_statics(c_text) if c_text else set()
     out: list[str] = []
     i, n = 0, len(lines)
     while i < n:
@@ -956,6 +982,7 @@ def build_preamble(
                 named is not None
                 and (m.group(1).startswith("static") or ("[" in block or "{" in block))
                 and (c_text is None or _is_own_data(named.group(1), c_text, own_fns))
+                and named.group(1) not in fn_locals
             ):
                 out.append(block)
             i = j + 1

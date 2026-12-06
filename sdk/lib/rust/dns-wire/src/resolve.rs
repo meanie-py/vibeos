@@ -68,15 +68,22 @@ pub enum Error {
     ServerFailure,
     /// No acceptable reply from any server.
     Timeout,
-    /// The aliases did not end within MAX_REQUERY lookups.
+    /// The aliases did not end within MAX_REQUERY lookups, or ran past MAX_ALIAS_CHAIN links.
     AliasLoop,
 }
 
+/// A name that exists. `count` is 0 when it is an alias whose target has no A records:
+/// Windows 11 answers that with success and the CNAME records alone, not with NODATA
+/// (winref 20261205-083529-K73DX1: ipv6.google.com gave one type-5 record, while its
+/// target ipv6.l.google.com, asked directly, gave DNS_INFO_NO_RECORDS).
 pub struct Found {
     pub addrs: [[u8; 4]; MAX_ADDRS],
     pub count: usize,
+    /// Where `chain` ends: the name the addresses belong to.
     pub canonical: Name,
     pub ttl: u32,
+    /// Every CNAME link followed, across replies and re-queries.
+    pub chain: Chain,
 }
 
 /// Resolve `name` (presentation text) to IPv4 addresses.
@@ -109,11 +116,27 @@ pub fn resolve_a<T: Transport>(t: &mut T, cfg: &Config, name: &[u8]) -> Result<F
 
 /// Look `name` up, asking again for each CNAME target the server did not chase.
 fn chase<T: Transport>(t: &mut T, cfg: &Config, mut name: Name) -> Result<Found, Error> {
+    let mut all = Chain::new();
     for _ in 0..MAX_REQUERY {
         match query(t, cfg, &name)? {
-            Answer::Addrs { addrs, count, canonical, ttl } => return Ok(Found { addrs, count, canonical, ttl }),
-            Answer::Alias { target } => name = target,
+            Answer::Addrs { addrs, count, canonical, ttl, chain } => {
+                if !all.extend(&chain) {
+                    return Err(Error::AliasLoop);
+                }
+                return Ok(Found { addrs, count, canonical, ttl, chain: all });
+            }
+            Answer::Alias { target, chain } => {
+                if !all.extend(&chain) {
+                    return Err(Error::AliasLoop);
+                }
+                name = target;
+            }
             Answer::NxDomain => return Err(Error::NxDomain),
+            // The name exists, as an alias: success with no addresses, as Windows does. A
+            // NODATA for the name asked about is still NODATA.
+            Answer::NoData if !all.is_empty() => {
+                return Ok(Found { addrs: [[0; 4]; MAX_ADDRS], count: 0, canonical: name, ttl: 0, chain: all });
+            }
             Answer::NoData => return Err(Error::NoData),
             // `query` resolves these itself, never returning them.
             Answer::Truncated | Answer::ServerError { .. } => return Err(Error::ServerFailure),

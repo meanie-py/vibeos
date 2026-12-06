@@ -161,7 +161,7 @@ unsafe fn DisplayResourceText(
 }
 
 pub(crate) unsafe extern "C" fn TUIDisplaySASNotice(pgContext: PGINA_CONTEXT) {
-    TRACE!(b"TUIDisplaySASNotice()\n".as_ptr() as *const i8);
+    TRACE!(b"TUIDisplaySASNotice()\n\0".as_ptr() as *const i8);
     UNREFERENCED_PARAMETER!(pgContext);
     DisplayResourceText(IDS_LOGGEDOUTSAS as UINT, 1i32);
     DisplayResourceText(IDS_PRESSCTRLALTDELETE as UINT, 1i32);

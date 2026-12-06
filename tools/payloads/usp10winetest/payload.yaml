@@ -1,0 +1,29 @@
+# Wine's usp10 (Uniscribe) conformance suite, run by the apitest sweep runner.
+#
+# usp10's 12 C TUs are Rust (usp10-rust, 2026-12-04); smoke reaches almost none of its
+# itemization, bidi, OpenType shaping or break code. Wine's own suite is the oracle.
+# Before/after: payload `usp10winetestc` runs this same list against the pre-flip C; diff
+# the [APITEST:...] lines of the two runs. The list is olewinetest's gen_suites.py pointed at
+# usp10 (build.sh); see olewinetest/payload.yaml for why children start on C:.
+name: usp10winetest
+description: Wine usp10 conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests usp10 && bash tools/payloads/usp10winetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/usp10winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/usp10winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/usp10winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/usp10/usp10_winetest.exe
+    dest: bin/usp10_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

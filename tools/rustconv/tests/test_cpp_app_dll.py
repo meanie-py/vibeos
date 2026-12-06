@@ -280,15 +280,24 @@ def test_a_brace_list_static_renders_against_the_substrate_struct():
     cls = ClassModel("CWindow", "ATL::CWindow", "class", "atlwin.h", external=True)
     out = cpp_app._static_member_init(cls, f, "RECT", ModuleModel(), fields)
     assert out == (
-        "RECT { left: CW_USEDEFAULT as _, top: CW_USEDEFAULT as _, right: 0 as _, bottom: 0 as _ }"
+        "RECT { left: CW_USEDEFAULT as _, top: CW_USEDEFAULT as _, "
+        "right: unsafe { core::mem::zeroed() }, bottom: unsafe { core::mem::zeroed() } }"
     )
 
 
-def test_a_brace_list_that_does_not_fit_the_struct_is_refused():
+def test_a_short_brace_list_zero_fills_and_a_call_or_overlong_one_is_refused():
+    # C++ aggregate init value-initializes the members a brace list leaves out (smengine's
+    # state tables omit `Discards`), so a short list is rendered, not refused.
     fields = {"RECT": ["left", "top", "right", "bottom"]}
     f = Field("rc", "RECT", static=True)
     f.default_init = "{ 1, 2, 3 }"
     cls = ClassModel("CX", "CX", "class", "x.h")
+    out = cpp_app._static_member_init(cls, f, "RECT", ModuleModel(), fields)
+    assert out == (
+        "RECT { left: (1i64) as _, top: (2i64) as _, right: (3i64) as _, "
+        "bottom: unsafe { core::mem::zeroed() } }"
+    ), out
+    f.default_init = "{ 1, 2, 3, 4, 5 }"
     with pytest.raises(cpp_app.CppAppError, match="cannot render"):
         cpp_app._static_member_init(cls, f, "RECT", ModuleModel(), fields)
     f.default_init = "{ f(), 2, 3, 4 }"

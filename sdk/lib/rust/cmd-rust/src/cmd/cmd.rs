@@ -2513,15 +2513,15 @@ unsafe extern "C" fn Cleanup() {
 
     #[cfg(feature = "debug_mem")]
     {
-        #[cfg(feature = "directory_stack")]
+        // `#ifdef FEATURE_DIRECTORY_STACK`: always defined (base/shell/cmd/config.h)
         {
             /* Destroy directory stack */
-            DestroyDirectoryStack();
+            crate::cmd::dirstack::DestroyDirectoryStack();
         }
 
-        #[cfg(feature = "history")]
+        // `#ifdef FEATURE_HISTORY`: always defined (base/shell/cmd/config.h)
         {
-            CleanHistory();
+            crate::cmd::history::CleanHistory();
         }
 
         /* Free GetEnvVar's buffer */

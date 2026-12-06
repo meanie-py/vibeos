@@ -712,6 +712,7 @@ def test_an_archive_from_another_tree_is_stale_whatever_its_mtime(tmp_path, monk
     a declared takeover the archive does not define means it was not built from here."""
     monkeypatch.setattr(vuc, "_ucrt_archive", lambda build, triple: tmp_path / "lib.a")
     monkeypatch.setattr(vuc, "_stale_against_sources", lambda a: None)  # clock says fresh
+    monkeypatch.setattr(vuc, "_built_elsewhere", lambda b: None)  # stamp says this tree
     monkeypatch.setattr(
         vuc, "declared_takeovers", lambda arch=None: {"strlen": "string", "isalpha": "ctype"}
     )
@@ -859,3 +860,17 @@ def test_a_stale_object_is_not_c_authority(tmp_path: Path) -> None:
     assert live in objs
     assert stale not in objs
     assert vuc._graph_objects(tmp_path / "nowhere") is None
+
+
+def test_a_build_stamped_from_another_commit_gets_no_verdict(tmp_path, monkeypatch) -> None:
+    """Provenance, not the clock: a build that ran AFTER a change but from a tree without
+    it (another lane's commit) passes every mtime test and must still get no verdict."""
+    monkeypatch.setattr(vuc, "_ucrt_archive", lambda build, triple: tmp_path / "lib.a")
+    monkeypatch.setattr(vuc, "_stale_against_sources", lambda a: None)  # clock says fresh
+    monkeypatch.setattr(vuc, "REPO", tmp_path)
+    (tmp_path / "build-arm64").mkdir()
+    (tmp_path / "build-arm64" / ".vibeos-build-stamp.json").write_text(
+        '{"head_sha": "0123456789abcdef0123456789abcdef01234567"}'
+    )
+    why = vuc.burndown_stale("arm64")
+    assert why and "does not contain" in why

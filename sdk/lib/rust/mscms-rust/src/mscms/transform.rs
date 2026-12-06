@@ -243,14 +243,14 @@ pub unsafe extern "system" fn CreateMultiProfileTransform(
     let profile0: *mut profile;
     let profile1: *mut profile;
 
-    TRACE!(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, 0x%08x )\n".as_ptr() as *const i8, profiles as *mut core::ffi::c_void, nprofiles, intents as *mut core::ffi::c_void, nintents, flags, cmm);
+    TRACE!(b"( %p, 0x%08x, %p, 0x%08x, 0x%08x, 0x%08x )\n\0".as_ptr() as *const i8, profiles as *mut core::ffi::c_void, nprofiles, intents as *mut core::ffi::c_void, nintents, flags, cmm);
 
     if profiles.is_null() || nprofiles == 0 || intents.is_null() {
         return 0;
     }
 
     if nprofiles > 2 {
-        FIXME(b"more than 2 profiles not supported\n".as_ptr() as *const i8);
+        FIXME(b"more than 2 profiles not supported\n\0".as_ptr() as *const i8);
         return 0;
     }
 

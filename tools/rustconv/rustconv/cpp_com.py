@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import facts
 from .cpp_core import (
     _RUST_SCALARS,
     CppTranslationError,
@@ -2219,51 +2220,17 @@ _SDK_AW_MACRO = re.compile(
     r"^[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)[ \t]+__MINGW_NAME_AW\((?P<target>\w+)\)[ \t]*$", re.M
 )
 _SDK_MACRO_ALIAS_CACHE: dict[tuple[str, bool | None], dict[str, str]] = {}
-_MODULE_UNICODE_CACHE: dict[str, bool | None] = {}
-
-
-def _repo_root_of(path: Path) -> Path:
-    for parent in [path, *path.parents]:
-        if (parent / "sdk/lib/rust").is_dir():
-            return parent
-    return path
 
 
 def module_is_unicode(source: Path) -> bool | None:
-    """Whether the module owning ``source`` compiles with UNICODE, per its CMakeLists.
+    """Whether the module owning ``source`` compiles with UNICODE (`facts.module_unicode`).
 
     ``__MINGW_NAME_AW(LVITEM)`` is ``LVITEMW`` or ``LVITEMA`` depending on it, so the
-    A/W half of the SDK's type names cannot be resolved without this. Returns None when
-    no `set_module_type()` is found rather than assuming a half: an unresolved alias
-    leaves an argument untyped, which is a loud ambiguity, while a WRONG half would
-    silently bind the wrong overload.
+    A/W half of the SDK's type names cannot be resolved without this. None leaves an
+    alias unresolved, a loud ambiguity, where a WRONG half would silently bind the
+    wrong overload.
     """
-    key = str(source)
-    if key in _MODULE_UNICODE_CACHE:
-        return _MODULE_UNICODE_CACHE[key]
-    verdict: bool | None = None
-    for parent in source.parents:
-        lists = parent / "CMakeLists.txt"
-        if not lists.is_file():
-            continue
-        try:
-            text = lists.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        match = re.search(r"set_module_type\s*\((?P<args>[^)]*)\)", text)
-        if match is not None:
-            verdict = "UNICODE" in match.group("args").split()
-            break
-        # A cargo cell has no set_module_type(): its build.rs keeps the defines cmake's
-        # windres command had, UNICODE among them for a UNICODE module (shell32).
-        cell = re.search(r"add_cargo_module\s*\(\s*\S+\s+(?P<crate>[\w.+-]+)", text)
-        if cell is not None:
-            build = _repo_root_of(parent) / "sdk/lib/rust" / cell.group("crate") / "build.rs"
-            if build.is_file():
-                verdict = '"UNICODE"' in build.read_text(encoding="utf-8", errors="replace")
-                break
-    _MODULE_UNICODE_CACHE[key] = verdict
-    return verdict
+    return facts.module_unicode(source)
 
 
 def sdk_type_macro_aliases(repo_root: Path, unicode: bool | None = None) -> dict[str, str]:

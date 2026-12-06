@@ -77,7 +77,7 @@ dll/directx/wine/dxva2          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/msdmo          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/qcap           # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/qedit          # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/quartz         # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/quartz         # Synced to wine-11.19
 dll/directx/wine/wined3d        # Synced to wine-10.1-dev (b00c7619f1b). Built as d3dwine.dll.
 sdk/lib/vkd3d                   # Wine bundled vkd3d 1.14, synced to wine-10.1-dev (b00c7619f1b)
 

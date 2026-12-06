@@ -38,6 +38,7 @@ sdk/lib/rust/pci-rust/src/pdo.rs: fn PdoQueryResources: `continue` skips the whi
 sdk/lib/rust/pnpmgr-rust/src/devaction.rs: fn PiDevNodeStateMachine: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/pnpmgr-rust/src/pnpmgr.rs: fn IopCreateDeviceKeyPath: `continue` skips the while loop's trailing `KeyName.Buffer` update
 sdk/lib/rust/po-rust/src/povolume.rs: fn PopFlushVolumes: `continue` skips the while loop's trailing `volume_count` update
+sdk/lib/rust/quartz-rust/src/quartz/dsoundrender.rs: fn send_sample_data: `continue` skips the while loop's trailing `size` update
 sdk/lib/rust/rtl-except/src/amd64/unwind.rs: fn RtlpUnwindInternal: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/rtl-except/src/i386/except.rs: fn RtlDispatchException: `continue` skips the while loop's trailing `RegistrationFrame` update
 sdk/lib/rust/rtl-threadpool/src/threadpool.rs: fn timerqueue_thread_proc: loop ends in a do-while condition that `continue` skips

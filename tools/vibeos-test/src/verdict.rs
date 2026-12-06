@@ -1049,24 +1049,31 @@ pub fn symbolicate_cpu_state(
     serial: &str,
 ) -> Vec<String> {
     let reloc = kernel_relocation(arch, serial);
+    // A hung CPU is as often in a driver as in the kernel: a 2026-12-05 amd64-bios hang sat
+    // in usbport.sys and HAL and printed "no symbol ... outside any function" for both,
+    // with the boot's own [MODBASE] lines naming the module one regex away.
+    let resolve = |p: &str| match hex(p.trim_start_matches("0x"))
+        .and_then(|addr| module_at(serial, addr).map(|m| (addr, m)))
+        .filter(|(_, (name, _))| !is_kernel_image(name))
+    {
+        Some((addr, (name, base))) => format!(
+            "{p} = {}",
+            symbol_resolve(repo, arch, addr - base, Some(&name), true)
+        ),
+        None => resolve_addr(repo, arch, p, mp, reloc.as_deref())
+            .unwrap_or(format!("{p} -> (unresolved)")),
+    };
     let mut out = Vec::new();
     for (cpu, pc) in cpu_pcs(state) {
-        let p = format!("0x{pc}");
-        out.push(format!(
-            "CPU#{cpu} {}",
-            resolve_addr(repo, arch, &p, mp, reloc.as_deref())
-                .unwrap_or(format!("{p} -> (unresolved)"))
-        ));
+        out.push(format!("CPU#{cpu} {}", resolve(&format!("0x{pc}"))));
     }
     for (cpu, depth, ret) in cpu_frames(state) {
-        let p = format!("0x{ret}");
-        out.push(format!(
-            "CPU#{cpu}   #{depth} {}",
-            resolve_addr(repo, arch, &p, mp, reloc.as_deref())
-                .unwrap_or(format!("{p} -> (unresolved)"))
-        ));
+        out.push(format!("CPU#{cpu}   #{depth} {}", resolve(&format!("0x{ret}"))));
     }
     out
+}
+fn is_kernel_image(name: &str) -> bool {
+    matches!(name.to_ascii_lowercase().as_str(), "ntoskrnl.exe" | "ntkrnlmp.exe")
 }
 pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
     let a = args(request);
@@ -1338,6 +1345,20 @@ mod tests {
             Some(("win32k.sys".into(), 0xfffff88075600000))
         );
         assert_eq!(module_at(log, 0xfffff88090000000), None);
+    }
+    #[test]
+    fn a_hung_cpu_in_a_driver_is_resolved_against_that_driver() {
+        // The 2026-12-05 amd64-bios hang: CPU#0 in usbport.sys, the kernel not involved.
+        let serial = "[MODBASE] ntoskrnl.exe base=fffff80000400000 size=416000\n\
+                      [MODBASE] usbport.sys base=fffff80000bc5000 size=60000\n";
+        let state = "CPU#0\nRAX=0 RIP=fffff80000bfa677 RFL=00000202\n";
+        let root = tempfile::tempdir().unwrap();
+        let out = symbolicate_cpu_state(root.path(), "amd64", state, true, serial);
+        // No index in an empty repo, but the lookup went to usbport at RVA 0x35677,
+        // not to the kernel's "outside any function".
+        assert_eq!(out.len(), 1);
+        assert!(out[0].starts_with("CPU#0 0xfffff80000bfa677 = 0x35677 "), "{}", out[0]);
+        assert!(!out[0].contains("outside any function"), "{}", out[0]);
     }
     #[test]
     fn sym_routes_kernel_addresses_and_declines_without_a_base() {
