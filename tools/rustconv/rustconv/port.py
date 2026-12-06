@@ -4022,26 +4022,28 @@ def _drop_island_enum_twins(state: dict) -> list[str]:
     (18; wined3d.h says ~0U). The island is the authority; `port resolve` aliases its value
     in. A twin whose value DIFFERED is named, so a recalled constant cannot go quiet."""
     crate = _crate_dir(state)
-    island = "\n".join(
-        p.read_text(errors="replace") for p in sorted((crate / "src").glob("types_*.rs"))
-    )
-    enum_values: dict[str, str] = {}
     # bindgen wraps a long one after the colon (WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS).
     # Only a constant TYPED BY ITS OWN PREFIX is a prefixed enumerator (`pub const
-    # tagFoo_NAME: tagFoo = ..`); bindgen tries every split, since an enum name may hold `_`.
-    # Any `X_NAME` used to count: winsock's `SO_TYPE: u32 = 4104` and shellapi's `FO_COPY`
-    # deleted inflate.c's own `TYPE = 16191` / `COPY = 16195` in wininet, and the zlib state
-    # machine would have compared against socket-option numbers. Two enums disagreeing on a
-    # bare name settle nothing, so such a name is left alone.
-    seen: dict[str, set[str]] = {}
-    for m in re.finditer(r"(?m)^pub const (\w+):\s*([\w:]+)\s*=\s*([^;]+);", island):
-        full, ty, value = m.group(1), m.group(2).rsplit("::", 1)[-1], m.group(3).strip()
-        if not full.startswith(ty + "_"):
-            continue
-        name = full[len(ty) + 1 :]
-        if re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
-            seen.setdefault(name, set()).add(value)
-    enum_values = {n: next(iter(v)) for n, v in seen.items() if len(v) == 1}
+    # tagFoo_NAME: tagFoo = ..`). Any `X_NAME` used to count: winsock's `SO_TYPE: u32 = 4104`
+    # and shellapi's `FO_COPY` deleted inflate.c's own `TYPE = 16191` / `COPY = 16195` in
+    # wininet. Two enums disagreeing on a bare name IN ONE ARCH settle nothing, so such a
+    # name is left alone; differing ACROSS arches is the island being right per arch
+    # (jscript's JSV_UNDEFINED is `0x7ff90000|1` on i386 only), and the name still goes.
+    per_arch: list[dict[str, set[str]]] = []
+    for isl in sorted((crate / "src").glob("types_*.rs")):
+        seen: dict[str, set[str]] = {}
+        for m in re.finditer(
+            r"(?m)^pub const (\w+):\s*([\w:]+)\s*=\s*([^;]+);", isl.read_text(errors="replace")
+        ):
+            full, ty, value = m.group(1), m.group(2).rsplit("::", 1)[-1], m.group(3).strip()
+            if full.startswith(ty + "_") and re.fullmatch(r"[A-Z][A-Z0-9_]*", full[len(ty) + 1 :]):
+                seen.setdefault(full[len(ty) + 1 :], set()).add(value)
+        per_arch.append(seen)
+    enum_values: dict[str, str] = {}
+    for seen in per_arch:
+        for n, v in seen.items():
+            if len(v) == 1 and not any(len(o.get(n, ())) > 1 for o in per_arch):
+                enum_values.setdefault(n, next(iter(v)))
     dropped: list[str] = []
     for path in sorted(_stem_sources(state)):
         text = path.read_text()

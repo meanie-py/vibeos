@@ -133,3 +133,20 @@ def test_an_unrelated_define_with_the_suffix_is_not_an_enum_twin(tmp_path, monke
     monkeypatch.setattr(port, "_stem_sources", lambda state: [mod])
     assert port._drop_island_enum_twins({}) == ["DONE"]
     assert mod.read_text() == "pub const TYPE: i32 = 16191;\nfn f() {}\n"
+
+
+def test_an_enum_value_differing_by_arch_still_drops_the_model_copy(tmp_path, monkeypatch):
+    """jscript's JSV_UNDEFINED is `0x7ff90000|1` on i386 and 1 on 64-bit: the island is right."""
+    from rustconv import port
+
+    crate = tmp_path / "j-rust"
+    (crate / "src").mkdir(parents=True)
+    for arch, v in (("i386", "2147024897"), ("amd64", "1")):
+        (crate / "src" / f"types_{arch}.rs").write_text(
+            f"pub const jsval_type_t_JSV_UNDEFINED: jsval_type_t = {v};\n"
+        )
+    mod = crate / "src" / "jsval_h.rs"
+    mod.write_text("pub const JSV_UNDEFINED: i32 = 0x7ff90000 | 1;\nfn f() {}\n")
+    monkeypatch.setattr(port, "_crate_dir", lambda state: crate)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [mod])
+    assert port._drop_island_enum_twins({}) == ["JSV_UNDEFINED"]
