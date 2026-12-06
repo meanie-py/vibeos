@@ -5786,10 +5786,6 @@ def main(argv: list[str] | None = None) -> int:
     return 1 if dp.errors else 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 def exported_macro_names(macro_src: Path) -> list[str]:
     """The `#[macro_export]` macros of a crate's source: what `pub use krate::{..}` can name.
     A helper `macro_rules!` local to a function body (win32macros' `at!` inside
@@ -5804,3 +5800,7 @@ def exported_macro_names(macro_src: Path) -> list[str]:
             )
         }
     )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
