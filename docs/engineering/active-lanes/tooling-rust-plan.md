@@ -595,10 +595,18 @@ reserved `vibeos-cli: exit=N` last line.
       stages, same single red), sym (a real index), debug (start/status/stop, TCG),
       build-bench (the same child build refusal and summary schema). All IDENTICAL bar
       ports, staging paths, durations, and backtraces taken at different guest moments.
-    - Not routed yet:
-      - pi4/pi5: a real boot owed. The services and every refusal are IDENTICAL; it needs a
-        build-arm64 to stage, and two 1h builds timed out under load 60-75.
-      - rr: record/replay is arm64-only (x86 is refused for ATAPI), so it needs arm64 too.
+    - rr and build, routed (route-build). rr: an arm64 record (--payload none), info and
+      replay through both doors, all rc=0 with trace guards passed; each replays its own
+      trace. build: the door matrix on one tree (vibeos-lint, 2026-12-05). Headers, gate,
+      gate --defer/--restage and plain builds on i386/amd64/arm64, plus
+      --artifact-store-verify: IDENTICAL verdicts and stage lists. The one stage diff
+      (`instr-config` on amd64 gates) is run order: Python ran first and set the cmake
+      cache. verify-i386 first exposed the Path-arg bug (fixed in f21d7531e96) and then
+      passed with the same 19 stages. Native was faster in every pair that finished:
+      gate-arm64 1517s -> 329s.
+    - Still unrouted:
+      - pi4/pi5: the bench's console is wired to the Pi 5 (rpi-bringup flagged it to the
+        user). Everything up to the netboot wait is IDENTICAL.
     - host-policy, routed after a scratch run of every mutating flag through both doors
       (VIBEOS_BUILD_POLICY_DIR + VIBEOS_HOSTLOCK_DIR at fresh dirs: preview, --pause,
       --resume, --apply, --rollback). stdout and every written file were IDENTICAL, bar the
@@ -647,6 +655,15 @@ removing facades; update documentation and tests with each cutover.
 Acceptance: maintained commands run through the native front door, source/media
 freshness checks and broker ownership remain enforced, and retained Python leaves
 have an explicit external-API reason.
+
+### Owed lint fixes (lint-rs)
+
+- `scan_irql_balance` sleep edges are NAME-ONLY across crates: any same-named fn anywhere
+  in the workspace (sdhc/vioblk/scsidisk's waiting `fn transfer`) makes a caller "may
+  sleep". smp-bringup fixed the comment-token half (47d1b395272: edges now skip comments).
+  Owed after that lands: resolve an edge to the caller's own crate / `use` path first, and
+  fall back to name-only only when ambiguous, flagged. Diff the 9 baseline findings
+  before and after.
 
 ### 5. Translation tooling, last
 
