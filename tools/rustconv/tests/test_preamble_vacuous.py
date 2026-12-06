@@ -59,3 +59,18 @@ def test_specifiers_split_off_a_function_definition_are_vacuous():
     assert real("WINSETUPAPI BOOL", "WINSETUPAPI BOOL Flag;\n"), "a variable is content"
     assert real("static int\nCounter = 0;\n", "static int Counter = 0;\n")
     assert real("WINSETUPAPI BOOL"), "without the TU text it is not provably a fragment"
+
+
+def test_a_com_vtable_table_is_vacuous():
+    # d3d11 decoder.c: the prompt says SKIP vtable tables, so the model answered nothing
+    pre = (
+        "WINE_DEFAULT_DEBUG_CHANNEL(d3d11);\n"
+        "static const struct ID3D11VideoDecoderVtbl d3d11_video_decoder_vtbl =\n"
+        "{\n    d3d11_video_decoder_QueryInterface,\n"
+        "    /* IUnknown */ d3d11_video_decoder_AddRef,\n};\n"
+    )
+    assert not real(pre)
+    assert real(pre + "static const int table[] = { 1, 2 };\n")
+    # an exported (non-static) table, or one that is not a vtable, still goes to the model
+    assert real("const struct IFooVtbl foo_vtbl = { a, b };\n")
+    assert real("static const struct foo_ops ops = { a, b };\n")
