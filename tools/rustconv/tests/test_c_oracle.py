@@ -248,7 +248,8 @@ def test_a_list_named_inside_a_copied_list_is_copied_first_with_its_source_prope
         "list(APPEND SOURCE\n    cproxy.c)\n"
         "set(RPCRT4_SEH_SOURCE\n    cstub.c\n    rpc_server.c)\n"
         'if(ARCH STREQUAL "amd64")\n'
-        "    set_source_files_properties(${RPCRT4_SEH_SOURCE} PROPERTIES COMPILE_DEFINITIONS _USE_NATIVE_SEH)\n"
+        "    set_source_files_properties(${RPCRT4_SEH_SOURCE} PROPERTIES\n"
+        "        COMPILE_DEFINITIONS _USE_NATIVE_SEH)\n"
         "endif()\n"
         "list(APPEND PCH_SKIP_SOURCE\n    ${RPCRT4_SEH_SOURCE}\n    thunks.c)\n"
         "add_library(rpcrt4 MODULE ${SOURCE} ${PCH_SKIP_SOURCE} rpcrt4.rc)\n"

@@ -1935,7 +1935,9 @@ def _tested_inside_a_struct(text: str, name: str) -> bool:
     """`#ifdef name` / `#ifndef name` / `#if [!]defined(name)` on a line inside a
     struct/union body: the macro changes that record's LAYOUT."""
     text = _COMMENT_RE.sub(" ", text)
-    test = re.compile(rf"^\s*#\s*(?:ifn?def\s+{name}\b|(?:el)?if\b.*\bdefined\s*\(?\s*{name}\b)", re.M)
+    test = re.compile(
+        rf"^\s*#\s*(?:ifn?def\s+{name}\b|(?:el)?if\b.*\bdefined\s*\(?\s*{name}\b)", re.M
+    )
     for m in test.finditer(text):
         before = text[: m.start()]
         opener = None
@@ -1959,7 +1961,9 @@ def partial_layout_defines(prologues: list[list[str]], headers: list[Path]) -> s
     skipped it twice, and every stubless proxy vtable was filled one slot late. Unlike an
     exclusion define, no union is right: the island keeps the layout the OTHER TUs compile,
     and the defining TU's port declares its variant locally."""
-    per_tu = [{m.group(1) for ln in lines if (m := _BARE_DEFINE_RE.match(ln))} for lines in prologues]
+    per_tu = [
+        {m.group(1) for ln in lines if (m := _BARE_DEFINE_RE.match(ln))} for lines in prologues
+    ]
     if not per_tu:
         return set()
     partial = set().union(*per_tu) - set.intersection(*per_tu)

@@ -169,6 +169,7 @@ sdk/lib/rust/regedit-rust/src/regedit/regproc.rs: NB_PARSER_STATES = 0x11
 sdk/lib/rust/regsvr32-rust/src/prelude.rs: RC_STRING_MAX_SIZE = 0x1000
 sdk/lib/rust/rpcrt4-rust/src/prelude.rs: SECURITY_DELEGATION = 0x30000
 sdk/lib/rust/rtl-heap/src/types.rs: ARENA_INUSE_FILLER = 0xBAADF00D
+sdk/lib/rust/rtl-strings/src/core_rs/priv_mod.rs: SECURITY_DELEGATION = 0x3
 sdk/lib/rust/scsiport-rust/src/registry.rs: NDEBUG = 0x1
 sdk/lib/rust/scsiport-rust/src/scsi.rs: NDEBUG = 0x1
 sdk/lib/rust/se-rust/src/tokencls.rs: ICIF_FORCE_RETURN_LENGTH_PROBE = 0x400
