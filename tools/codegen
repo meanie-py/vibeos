@@ -1,18 +1,52 @@
 #!/usr/bin/env bash
-# Build the pinned native generator; Cargo checks source freshness and serializes builds.
+# Build the pinned native generator, then exec a private COPY of it.
+#
+# This used to be `cargo run` against the shared target dir. Cargo locks only the build; it
+# execs after releasing the lock, and any concurrent cargo that re-uplifts
+# target/debug/vibeos-codegen (check-tooling's `cargo test`, another caller with a different
+# fingerprint) unlinks it first, so the exec hit ENOENT. Gate 280 went red on exactly that
+# (test_cpp_com: "could not execute process ... No such file or directory", 2026-12-06).
+# Cargo stays the judge of freshness. Under our flock we build, copy the executable it
+# reports to a stamped name outside the target dir, and exec that copy after unlocking, so
+# no wrapper caller (canonical /tmp/vibeos ones included: same lock inode) can unlink
+# another's binary. The target dir must have NO writer but this wrapper: check-tooling's
+# `cargo test` of vibeos-codegen uses .cache/vibeos-codegen/test-target for that reason.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-# Callers may be inside a cross-build environment or outside the checkout.
-unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
-unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP
-unset CARGO_MAKEFLAGS MAKEFLAGS MFLAGS
-toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
-if [[ -z "$toolchain" ]]; then
-    echo "codegen: missing pinned channel in $repo/rust-toolchain.toml" >&2
+cache="$repo/.cache/vibeos-codegen"
+mkdir -p "$cache/bin"
+exec {lock}>"$cache/provision.lock"
+flock "$lock"
+built=$(
+    # Callers may be inside a cross-build environment or outside the checkout.
+    unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
+    unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP
+    unset CARGO_MAKEFLAGS MAKEFLAGS MFLAGS
+    toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
+    if [[ -z "$toolchain" ]]; then
+        echo "codegen: missing pinned channel in $repo/rust-toolchain.toml" >&2
+        exit 2
+    fi
+    export RUSTUP_TOOLCHAIN="$toolchain"
+    cargo build --quiet --offline --locked --jobs 1 --message-format=json-render-diagnostics \
+        --manifest-path "$repo/tools/vibeos-codegen/Cargo.toml" \
+        --target-dir "$cache/target" --bin vibeos-codegen |
+        sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1
+    exit "${PIPESTATUS[0]}"
+)
+if [[ -z "$built" || ! -x "$built" ]]; then
+    echo "codegen: cargo reported no vibeos-codegen executable" >&2
     exit 2
 fi
-export RUSTUP_TOOLCHAIN="$toolchain"
-exec cargo run --quiet --offline --locked --jobs 1 \
-    --manifest-path "$repo/tools/vibeos-codegen/Cargo.toml" \
-    --target-dir "$repo/.cache/vibeos-codegen/target" \
-    -- --root "$repo" "$@"
+stamp=$(stat -c '%i-%s-%Y' "$built")
+bin="$cache/bin/vibeos-codegen-$stamp"
+if [[ ! -x "$bin" ]]; then
+    cp "$built" "$bin.tmp.$$"
+    mv "$bin.tmp.$$" "$bin"
+    # Older copies: a running process keeps its inode, and an hour outlives any caller that
+    # stamped one and has yet to exec it.
+    find "$cache/bin" -maxdepth 1 -name 'vibeos-codegen-*' ! -name "${bin##*/}" -mmin +60 -delete
+fi
+flock -u "$lock"
+exec {lock}>&-
+exec "$bin" --root "$repo" "$@"
