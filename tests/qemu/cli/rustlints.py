@@ -145,6 +145,8 @@ PORTED = frozenset(
         "scan_fourcc_literals",
         "scan_gmem_flags",
         "scan_match_arm_break",
+        "scan_containing_record_value",
+        "scan_list_walk_offset",
         "scan_narrow_vs_wide_literal",
         "scan_noop_goto",
         "scan_opaque_ptr_arith",

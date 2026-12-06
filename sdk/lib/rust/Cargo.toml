@@ -1442,6 +1442,7 @@ members = [
     "comdlg32-rust",
     "riched20-rust",
     "msi-rust",
+    "rpcrt4-rust",
     "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",

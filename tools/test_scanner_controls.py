@@ -4274,6 +4274,21 @@ UNCOVERED: dict[str, str] = {
         "pin the once-through `loop { match }` switch idiom, an expression arm, a break of a "
         "loop nested in the arm, and `break;` inside a string."
     ),
+    "scan_containing_record_value": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/containing_record_value.rs. Its "
+        "fire cases are the shape that shipped (rpcrt4's impl_from_IRpcStubBuffer, lpVtbl's "
+        "value minus offset_of!(.., lpVtbl)) and a double-cast wrapping_sub; its must-not cases "
+        "pin addr_of_mut!/&raw mut/& receivers, fastfat's IrpSp->DeviceObject (a pointer TO the "
+        "container's member), and a pointer field minus another field's offset."
+    ),
+    "scan_list_walk_offset": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_offset.rs. Its fire "
+        "case is the shape that shipped (rpcrt4's rpcrt4_protseq_sock_get_wait_array, a walk "
+        "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
+        "the corrected walk and another variable's container arithmetic near the loop."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
