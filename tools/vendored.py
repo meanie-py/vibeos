@@ -1262,8 +1262,10 @@ def check(reg: Registry) -> list[str]:
         elif stamp.read_text() != want:
             problems.append(f"{t.name}: {t.path}/{_STAMP_NAME} is STALE — run --write-stamps")
     for stamp in orphan_stamps(reg):
-        problems.append(f"{stamp}: generated stamp for a tree vendor.yaml no longer registers"
-                        " — run --write-stamps")
+        problems.append(
+            f"{stamp}: generated stamp for a tree vendor.yaml no longer registers"
+            " — run --write-stamps"
+        )
 
     # The ratchet: a new library dropped into a container must be registered before it
     # can pass. Without this the registry is a snapshot that silently stops being true.
@@ -1611,14 +1613,23 @@ def write_stamps(reg: Registry) -> list[str]:
 
 def orphan_stamps(reg: Registry) -> list[str]:
     """Generated VENDORED stamps (tracked) in a directory no registered tree claims."""
-    out = subprocess.run(
+    run = subprocess.run(
         ["git", "-C", str(reg.repo), "ls-files", "-z", f"*{_STAMP_NAME}"],
         capture_output=True,
-        check=True,
-    ).stdout.decode()
+        check=False,
+    )
+    if run.returncode == 0:
+        rels = [r for r in run.stdout.decode().split("\0") if r]
+    else:
+        # Not a git checkout (the test fixtures): every stamp on disk is the candidate set.
+        rels = [
+            p.relative_to(reg.repo).as_posix()
+            for p in reg.repo.rglob(_STAMP_NAME)
+            if ".git" not in p.parts
+        ]
     claimed = {t.path.rstrip("/") for t in reg.trees}
     orphans = []
-    for rel in filter(None, out.split("\0")):
+    for rel in rels:
         path = reg.repo / rel
         if not rel.endswith("/" + _STAMP_NAME) or not path.is_file():
             continue
