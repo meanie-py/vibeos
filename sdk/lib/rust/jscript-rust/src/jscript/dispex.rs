@@ -2054,6 +2054,7 @@ unsafe extern "system" fn ScriptTypeInfo_GetMops(iface: *mut ITypeInfo, memid: M
 unsafe extern "system" fn ScriptTypeInfo_GetContainingTypeLib(iface: *mut ITypeInfo, ppTLib: *mut *mut ITypeLib, pIndex: *mut UINT) -> HRESULT {
     let This: *mut ScriptTypeInfo = ScriptTypeInfo_from_ITypeInfo(iface);
     let _ = (This, ppTLib, pIndex);
+    WINE_FIXME!("(%p)->(%p %p)\n", This, ppTLib, pIndex);
     return E_NOTIMPL;
 }
 
@@ -2479,6 +2480,7 @@ unsafe extern "system" fn DispatchEx_GetDispID(iface: *mut IWineJSDispatch, bstr
     let This: *mut jsdisp_t = impl_from_IWineJSDispatch(iface);
 
     if grfdex & !((fdexNameCaseSensitive | fdexNameCaseInsensitive | fdexNameEnsure | fdexNameImplicit) as DWORD | FDEX_VERSION_MASK) != 0 {
+        WINE_FIXME!("Unsupported grfdex %lx\n", grfdex as u32);
         return E_NOTIMPL;
     }
 
@@ -2581,6 +2583,7 @@ unsafe extern "system" fn DispatchEx_GetMemberProperties(iface: *mut IWineJSDisp
     *pgrfdex = 0;
 
     if grfdexFetch != 0 {
+        WINE_FIXME!("unimplemented flags %08lx\n", grfdexFetch as u32);
         return E_NOTIMPL;
     }
 
@@ -2616,6 +2619,7 @@ unsafe extern "system" fn DispatchEx_GetNextDispID(iface: *mut IWineJSDispatch, 
 unsafe extern "system" fn DispatchEx_GetNameSpaceParent(iface: *mut IWineJSDispatch, ppunk: *mut *mut IUnknown) -> HRESULT {
     let This: *mut jsdisp_t = impl_from_IWineJSDispatch(iface);
     let _ = ppunk;
+    WINE_FIXME!("(%p)->(%p)\n", This, ppunk);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn WineJSDispatch_Free(iface: *mut IWineJSDispatch) {
@@ -2901,6 +2905,7 @@ pub unsafe extern "C" fn disp_call(ctx: *mut script_ctx_t, disp: *mut IDispatch,
     jsdisp = iface_to_jsdisp(disp);
     if !jsdisp.is_null() && (*jsdisp).ctx == ctx {
         if (flags as ::core::ffi::c_int & (DISPATCH_PROPERTYPUT as i32)) != 0 {
+            WINE_FIXME!("disp_call(propput) on builtin object\n");
             jsdisp_release(jsdisp);
             return E_FAIL;
         }

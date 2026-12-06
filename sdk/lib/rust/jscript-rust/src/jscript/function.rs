@@ -944,7 +944,7 @@ unsafe extern "C" fn Arguments_value(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "C" fn Arguments_destructor(jsdisp: *mut jsdisp_t) {
@@ -1380,6 +1380,7 @@ unsafe extern "C" fn Function_apply(ctx: *mut script_ctx_t, vthis: jsval_t, flag
             hres = array_to_args(ctx, arg_array, &raw mut cnt, &raw mut args);
             jsdisp_release(arg_array);
         } else {
+            WINE_FIXME!("throw TypeError\n");
             hres = E_FAIL;
         }
     }
@@ -2454,6 +2455,7 @@ unsafe extern "C" fn FunctionConstr_value(ctx: *mut script_ctx_t, vthis: jsval_t
             }
         }
         _ => {
+            WINE_FIXME!("unimplemented flags %x\n", flags as ::core::ffi::c_int);
             return E_NOTIMPL;
         }
     }
@@ -2468,7 +2470,7 @@ unsafe extern "C" fn FunctionProt_value(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 #[no_mangle]

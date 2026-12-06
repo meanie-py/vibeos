@@ -1121,6 +1121,7 @@ unsafe extern "C" fn RegExp_value(
     match (flags) as u32 {
         INVOKE_FUNC => return JS_E_FUNCTION_EXPECTED,
         _ => {
+            WINE_FIXME!("unimplemented flags %x\n", flags as ::core::ffi::c_int);
             return E_NOTIMPL;
         }
     }

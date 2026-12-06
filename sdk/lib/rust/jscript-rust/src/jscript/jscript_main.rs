@@ -144,6 +144,7 @@ unsafe extern "system" fn ClassFactory_QueryInterface(iface: *mut IClassFactory,
         return S_OK;
     }
 
+    WINE_FIXME!("(%p)->(%s %p)\n", iface, debugstr_guid(riid), ppv);
     E_NOINTERFACE
 }
 
@@ -162,6 +163,7 @@ unsafe extern "system" fn ClassFactory_QueryInterface(iface: *mut IClassFactory,
         return S_OK;
     }
 
+    WINE_FIXME!("(%p)->(%s %p)\n", iface, debugstr_guid(riid), ppv);
     E_NOINTERFACE
 }
 
@@ -297,6 +299,7 @@ pub unsafe extern "system" fn DllGetClassObject(rclsid: REFCLSID, riid: REFIID, 
         return IClassFactory_QueryInterface(core::ptr::addr_of_mut!(JScriptEncodeFactory) as *mut IClassFactory, riid, ppv);
     }
 
+    WINE_FIXME!("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
     return CLASS_E_CLASSNOTAVAILABLE;
 }
 

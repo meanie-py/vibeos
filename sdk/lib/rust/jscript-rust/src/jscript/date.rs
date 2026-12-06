@@ -1646,6 +1646,7 @@ unsafe extern "C" fn Date_toISOString(ctx: *mut script_ctx_t, vthis: jsval_t, fl
 
     year = year_from_time((*date).time);
     if isnan!(year) != 0 || year > 999999 as DOUBLE || year < -(999999 as DOUBLE) {
+        WINE_FIXME!("year %lf should throw an exception\n", year);
         return E_FAIL;
     }
 

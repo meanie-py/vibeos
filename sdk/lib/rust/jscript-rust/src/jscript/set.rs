@@ -702,6 +702,7 @@ unsafe extern "C" fn iterate_map(map: *mut MapInstance, ctx: *mut script_ctx_t, 
     let mut hres: HRESULT;
 
     if argc == 0 || is_object_instance(*argv.add(0 as usize)) == 0 {
+        WINE_FIXME!("invalid callback %s\n", debugstr_jsval(if argc != 0 { *argv.add(0 as usize) } else { jsval_undefined() }));
         return E_FAIL;
     }
 
@@ -891,7 +892,7 @@ unsafe extern "C" fn Map_value(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "C" fn Map_destructor(dispex: *mut jsdisp_t) {
@@ -1094,7 +1095,7 @@ unsafe extern "C" fn Set_value(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "C" fn Set_constructor(
@@ -1399,7 +1400,7 @@ unsafe extern "C" fn WeakMap_value(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "C" fn WeakMap_destructor(dispex: *mut jsdisp_t) {
@@ -1483,6 +1484,7 @@ unsafe extern "C" fn WeakMap_constructor(
         }
 
         _ => {
+            WINE_FIXME!("unimplemented flags %x\n", flags as ::core::ffi::c_int);
             return E_NOTIMPL;
         }
     }

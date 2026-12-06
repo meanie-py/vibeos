@@ -119,6 +119,7 @@ unsafe extern "C" fn create_activex_object(ctx: *mut script_ctx_t, progid: *cons
         core::ptr::addr_of_mut!(cfex) as *mut *mut core::ffi::c_void,
     );
     if hres >= 0 {
+        WINE_FIXME!("Use IClassFactoryEx\n");
         IClassFactoryEx_Release(cfex);
     }
 
@@ -197,16 +198,19 @@ unsafe extern "C" fn ActiveXObject_value(
     let mut hres: HRESULT;
 
     if flags != (DISPATCH_CONSTRUCT as WORD) {
+        WINE_FIXME!("unsupported flags %x\n", flags as ::core::ffi::c_int);
         return E_NOTIMPL;
     }
 
     if (*ctx).safeopt != (INTERFACESAFE_FOR_UNTRUSTED_DATA | INTERFACE_USES_DISPEX | INTERFACE_USES_SECURITY_MANAGER) as DWORD
         && (*ctx).safeopt != INTERFACE_USES_DISPEX as DWORD
     {
+        WINE_FIXME!("Unsupported safeopt %lx\n", (*ctx).safeopt as u32);
         return E_NOTIMPL;
     }
 
     if argc != 1 {
+        WINE_FIXME!("unsupported argc %d\n", argc as ::core::ffi::c_int);
         return E_NOTIMPL;
     }
 
@@ -233,6 +237,7 @@ unsafe extern "C" fn ActiveXObject_value(
     );
     IUnknown_Release(obj);
     if hres < 0 {
+        WINE_FIXME!("Object does not support IDispatch\n");
         return E_NOTIMPL;
     }
 

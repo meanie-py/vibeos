@@ -366,6 +366,7 @@ unsafe extern "C" fn VBArray_value(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
+    WINE_FIXME!("\n");
     match flags as ::core::ffi::c_int {
         _ => {
             WINE_FIXME!("unimplemented flags %x\n", flags as ::core::ffi::c_int);

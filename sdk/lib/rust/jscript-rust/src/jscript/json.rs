@@ -320,6 +320,7 @@ unsafe extern "C" fn parse_json_value(ctx: *mut json_parse_ctx_t, r: *mut jsval_
                         break;
                     }
                     if skip_spaces(ctx) != ':' as WCHAR {
+                        WINE_FIXME!("missing ':'\n");
                         free(prop_name as *mut core::ffi::c_void);
                         break;
                     }
@@ -341,6 +342,7 @@ unsafe extern "C" fn parse_json_value(ctx: *mut json_parse_ctx_t, r: *mut jsval_
                     let fresh = (*ctx).ptr;
                     (*ctx).ptr = (*ctx).ptr.add(1);
                     if *fresh != ',' as WCHAR {
+                        WINE_FIXME!("expected ','\n");
                         break;
                     }
                     skip_spaces(ctx);
@@ -396,6 +398,7 @@ unsafe extern "C" fn parse_json_value(ctx: *mut json_parse_ctx_t, r: *mut jsval_
                         return S_OK;
                     }
                     if *(*ctx).ptr != ',' as WCHAR {
+                        WINE_FIXME!("expected ','\n");
                         break;
                     }
                     (*ctx).ptr = (*ctx).ptr.add(1);
@@ -430,6 +433,7 @@ unsafe extern "C" fn parse_json_value(ctx: *mut json_parse_ctx_t, r: *mut jsval_
             }
         }
     }
+    WINE_FIXME!("Syntax error at %s\n", debugstr_w((*ctx).ptr));
     return E_FAIL;
 }
 unsafe extern "C" fn transform_json_object(
@@ -458,6 +462,7 @@ unsafe extern "C" fn transform_json_object(
             let mut b: BOOL = 0;
 
             if obj.is_null() {
+                WINE_FIXME!("non-JS obj in JSON object: %p\n", get_object(args[1]));
                 (*proc_ctx).hres = E_NOTIMPL;
                 break 'body;
             } else if is_class(obj, JSCLASS_ARRAY) != 0 {
@@ -586,6 +591,7 @@ unsafe extern "C" fn JSON_parse(
     parse_ctx.ctx = ctx;
     hres = parse_json_value(&raw mut parse_ctx, &raw mut ret);
     if hres >= 0 && skip_spaces(&raw mut parse_ctx) != 0 {
+        WINE_FIXME!("syntax error\n");
         jsval_release(ret);
         hres = E_FAIL;
     }
@@ -836,6 +842,7 @@ unsafe extern "C" fn stringify_array(ctx: *mut stringify_ctx_t, obj: *mut jsdisp
     let mut hres: HRESULT;
 
     if is_on_stack(ctx, obj) != 0 {
+        WINE_FIXME!("Found a cycle\n");
         return E_FAIL;
     }
 
@@ -905,6 +912,7 @@ unsafe extern "C" fn stringify_object(ctx: *mut stringify_ctx_t, obj: *mut jsdis
     let mut hres: HRESULT;
 
     if is_on_stack(ctx, obj) != 0 {
+        WINE_FIXME!("Found a cycle\n");
         return E_FAIL;
     }
 
@@ -1198,6 +1206,7 @@ unsafe extern "C" fn JSON_stringify(ctx: *mut script_ctx_t, vthis: jsval_t, flag
         if is_callable(replacer) != 0 {
             stringify_ctx.replacer = jsdisp_addref(replacer);
         } else if is_class(replacer, JSCLASS_ARRAY) != 0 {
+            WINE_FIXME!("Array replacer not yet supported\n");
             return E_NOTIMPL;
         }
     }

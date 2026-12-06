@@ -392,6 +392,7 @@ unsafe extern "C" fn error_constr(
             if !msg.is_null() {
                 jsstr_release(msg);
             }
+            WINE_FIXME!("unimplemented flags %x\n", flags as ::core::ffi::c_int);
             return E_NOTIMPL;
         }
     }

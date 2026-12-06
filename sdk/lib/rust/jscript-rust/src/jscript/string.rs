@@ -2552,7 +2552,7 @@ unsafe extern "C" fn String_localeCompare(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "C" fn String_destructor(dispex: *mut jsdisp_t) {
@@ -2654,6 +2654,7 @@ unsafe extern "C" fn StringConstr_value(ctx: *mut script_ctx_t, vthis: jsval_t, 
             return hres;
         }
         _ => {
+            WINE_FIXME!("unimplemented flags: %x\n", flags as ::core::ffi::c_int);
             return E_NOTIMPL;
         }
     }

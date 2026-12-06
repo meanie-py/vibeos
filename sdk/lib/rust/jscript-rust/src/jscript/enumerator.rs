@@ -333,6 +333,7 @@ unsafe extern "C" fn create_enumerator(ctx: *mut script_ctx_t, argv: *mut jsval_
         let mut varresult: VARIANT = core::mem::zeroed();
 
         if is_object_instance(*argv) == 0 {
+            WINE_FIXME!("I don't know how to handle this type!\n");
             return E_NOTIMPL;
         }
 
@@ -362,6 +363,7 @@ unsafe extern "C" fn create_enumerator(ctx: *mut script_ctx_t, argv: *mut jsval_
                 core::ptr::addr_of_mut!(enumvar) as *mut *mut core::ffi::c_void,
             );
         } else {
+            WINE_FIXME!("Enumerator: NewEnum unexpected type of varresult (%d).\n", V_VT!(&mut varresult) as ::core::ffi::c_int);
             hres = JS_E_OBJECT_NOT_COLLECTION;
         }
         VariantClear(&mut varresult);

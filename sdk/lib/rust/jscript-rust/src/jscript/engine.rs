@@ -570,6 +570,7 @@ unsafe extern "C" fn exprval_call(ctx: *mut script_ctx_t, ref_: *mut exprval_t, 
             v = *(*ctx).stack.offset((*ref_).u.off as isize);
 
             if is_object_instance(v) == 0 {
+                WINE_FIXME!("invoke %s\n", debugstr_jsval(v));
                 return E_FAIL;
             }
 
@@ -583,6 +584,7 @@ unsafe extern "C" fn exprval_call(ctx: *mut script_ctx_t, ref_: *mut exprval_t, 
                     return hres;
                 }
                 if is_object_instance(v) == 0 {
+                    WINE_FIXME!("invoke %s\n", debugstr_jsval(v));
                     hres = E_FAIL;
                 } else {
                     hres = disp_call_value(ctx, get_object(v), jsval_undefined(), flags, argc, argv, r);
@@ -1333,6 +1335,7 @@ unsafe extern "C" fn interp_forin(ctx: *mut script_ctx_t) -> HRESULT {
     id = get_number(stack_top(ctx)) as DISPID;
 
     if stack_topn_exprval(ctx, 1 as ::core::ffi::c_uint, &raw mut prop_ref) == 0 {
+        WINE_FIXME!("invalid ref: %08lx\n", prop_ref.u.hres as u32);
         return E_FAIL;
     }
 
@@ -2318,6 +2321,7 @@ unsafe extern "C" fn interp_instanceof(ctx: *mut script_ctx_t) -> HRESULT {
     obj = iface_to_jsdisp(get_object(v));
     IDispatch_Release(get_object(v));
     if obj.is_null() {
+        WINE_FIXME!("non-jsdisp objects not supported\n");
         return E_FAIL;
     }
 
@@ -2352,6 +2356,7 @@ unsafe extern "C" fn interp_instanceof(ctx: *mut script_ctx_t) -> HRESULT {
             iter = (*iter).prototype;
         }
     } else {
+        WINE_FIXME!("prototype is not an object\n");
         hres = E_FAIL;
     }
 
@@ -3630,6 +3635,7 @@ unsafe extern "C" fn bind_event_target(ctx: *mut script_ctx_t, func: *mut functi
     }
 
     if is_object_instance(v) == 0 {
+        WINE_FIXME!("Can't bind to %s\n", debugstr_jsval(v));
         jsval_release(v);
     }
 
@@ -3642,6 +3648,7 @@ unsafe extern "C" fn bind_event_target(ctx: *mut script_ctx_t, func: *mut functi
             WARN!(b"BindEvent failed: %08lx\n\0".as_ptr() as PCHAR, hres);
         }
     } else {
+        WINE_FIXME!("No IBindEventHandler, not yet supported binding\n");
     }
 
     IDispatch_Release(disp);
@@ -3764,6 +3771,9 @@ pub unsafe extern "C" fn exec_source(ctx: *mut script_ctx_t, flags: DWORD, bytec
     while i < (*function).func_cnt {
         let mut func_obj: *mut jsdisp_t = core::ptr::null_mut();
         if !(*(*function).funcs.offset(i as isize)).event_target.is_null() {
+            if (*(*function).funcs.offset(i as isize)).scope_index != 0 {
+                WINE_FIXME!("Event target with scope index are not properly handled.\n");
+            }
             hres = create_source_function(
                 ctx,
                 bytecode,
@@ -3818,6 +3828,7 @@ pub unsafe extern "C" fn exec_source(ctx: *mut script_ctx_t, flags: DWORD, bytec
                         != 0
                         && (flags & EXEC_EVAL as DWORD) != 0
                     {
+                        WINE_FIXME!("Functions with scope index inside eval() are not properly handled.\n");
                     }
                     hres = create_source_function(
                         ctx,

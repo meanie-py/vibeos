@@ -1157,7 +1157,7 @@ unsafe extern "C" fn JSGlobal_GetObject(
     argv: *mut jsval_t,
     r: *mut jsval_t,
 ) -> HRESULT {
-    // FIXME("\n");
+    WINE_FIXME!("\n");
     E_NOTIMPL
 }
 unsafe extern "C" fn JSGlobal_ScriptEngine(
@@ -1574,6 +1574,7 @@ unsafe extern "C" fn JSGlobal_decodeURIComponent(ctx: *mut script_ctx_t, vthis: 
             if hex_to_int(*ptr.offset(1 as isize)) < 0
                 || hex_to_int(*ptr.offset(2 as isize)) < 0
             {
+                WINE_FIXME!("Throw URIError: Invalid hex sequence\n");
                 jsstr_release(str);
                 return E_FAIL;
             }
@@ -1587,18 +1588,21 @@ unsafe extern "C" fn JSGlobal_decodeURIComponent(ctx: *mut script_ctx_t, vthis: 
                 num_bytes += 1;
             }
             if num_bytes == 1 as ::core::ffi::c_int || num_bytes > 4 as ::core::ffi::c_int {
+                WINE_FIXME!("Throw URIError: Invalid initial UTF character\n");
                 jsstr_release(str);
                 return E_FAIL;
             }
             i = 1 as ::core::ffi::c_int;
             while i < num_bytes {
                 if *ptr != '%' as WCHAR {
+                    WINE_FIXME!("Throw URIError: Incomplete UTF sequence\n");
                     jsstr_release(str);
                     return E_FAIL;
                 }
                 if hex_to_int(*ptr.offset(1 as isize)) < 0
                     || hex_to_int(*ptr.offset(2 as isize)) < 0
                 {
+                    WINE_FIXME!("Throw URIError: Invalid hex sequence\n");
                     jsstr_release(str);
                     return E_FAIL;
                 }
@@ -1618,6 +1622,7 @@ unsafe extern "C" fn JSGlobal_decodeURIComponent(ctx: *mut script_ctx_t, vthis: 
                 0 as ::core::ffi::c_int,
             );
             if size == 0 as ::core::ffi::c_int {
+                WINE_FIXME!("Throw URIError: Invalid UTF sequence\n");
                 jsstr_release(str);
                 return E_FAIL;
             }

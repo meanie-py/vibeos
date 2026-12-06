@@ -635,6 +635,7 @@ unsafe extern "C" fn Object_toString(ctx: *mut script_ctx_t, vthis: jsval_t, fla
             str = names[(*(*jsdisp).builtin_info).class as usize];
         } else {
             assert!((*(*jsdisp).builtin_info).class != JSCLASS_NONE);
+            WINE_FIXME!("jsdisp->builtin_info->class = %d\n", (*(*jsdisp).builtin_info).class as ::core::ffi::c_int);
             hres = E_FAIL;
         }
         IDispatch_Release(disp);
@@ -676,6 +677,7 @@ unsafe extern "C" fn Object_toLocaleString(
 
     jsdisp = to_jsdisp(disp);
     if jsdisp.is_null() {
+        WINE_FIXME!("Host object this\n");
         hres = E_FAIL;
     } else {
         hres = jsdisp_call_name(
@@ -835,12 +837,14 @@ unsafe extern "C" fn Object_propertyIsEnumerable(ctx: *mut script_ctx_t, vthis: 
 
     'done: {
         if argc != 1 {
+            WINE_FIXME!("argc %d not supported\n", argc as ::core::ffi::c_int);
             hres = E_NOTIMPL;
             break 'done;
         }
 
         jsdisp = to_jsdisp(disp);
         if jsdisp.is_null() {
+            WINE_FIXME!("Host object this\n");
             hres = E_FAIL;
             break 'done;
         }
@@ -935,6 +939,7 @@ unsafe extern "C" fn Object_defineGetter(ctx: *mut script_ctx_t, vthis: jsval_t,
 
         desc.getter = to_jsdisp(get_object(*argv.offset(1 as isize)));
         if desc.getter.is_null() {
+            WINE_FIXME!("getter is not JS object\n");
             return E_NOTIMPL;
         }
 
@@ -980,6 +985,7 @@ unsafe extern "C" fn Object_defineSetter(ctx: *mut script_ctx_t, vthis: jsval_t,
         }
         desc.setter = to_jsdisp(get_object(*argv.add(1)));
         if desc.setter.is_null() {
+            WINE_FIXME!("setter is not JS object\n");
             return E_NOTIMPL;
         }
         hres = to_flat_string(ctx, *argv.add(0), &mut name_str, &mut name);
@@ -1022,6 +1028,7 @@ pub unsafe extern "C" fn Object_get_proto_(ctx: *mut script_ctx_t, vthis: jsval_
 
         jsthis = to_jsdisp(disp);
         if jsthis.is_null() {
+            WINE_FIXME!("Host object this\n");
             hres = E_FAIL;
             break 'done;
         }
@@ -1065,6 +1072,7 @@ pub unsafe extern "C" fn Object_set_proto_(ctx: *mut script_ctx_t, vthis: jsval_
         } else if is_object_instance(*argv.offset(0 as isize)) != 0 {
             proto = to_jsdisp(get_object(*argv.offset(0 as isize)));
             if proto.is_null() {
+                WINE_FIXME!("Host object value\n");
                 return E_FAIL;
             }
         } else {
@@ -1176,6 +1184,7 @@ unsafe extern "C" fn to_property_descriptor(ctx: *mut script_ctx_t, attr_obj: *m
         hres = jsdisp_propget(attr_obj, id, &raw mut v);
         if hres >= 0 && is_undefined(v) == 0 {
             if is_object_instance(v) == 0 {
+                WINE_FIXME!("getter is not an object\n");
                 jsval_release(v);
                 hres = E_FAIL;
             } else {
@@ -1199,6 +1208,7 @@ unsafe extern "C" fn to_property_descriptor(ctx: *mut script_ctx_t, attr_obj: *m
         hres = jsdisp_propget(attr_obj, id, &raw mut v);
         if hres >= 0 && is_undefined(v) == 0 {
             if is_object_instance(v) == 0 {
+                WINE_FIXME!("setter is not an object\n");
                 jsval_release(v);
                 hres = E_FAIL;
             } else {
@@ -1246,6 +1256,7 @@ unsafe extern "C" fn jsdisp_define_properties(ctx: *mut script_ctx_t, obj: *mut 
 
     list_obj = to_jsdisp(list_disp);
     if list_obj.is_null() {
+        WINE_FIXME!("non-JS list obj\n");
         IDispatch_Release(list_disp);
         return E_NOTIMPL as HRESULT;
     }
@@ -1301,6 +1312,7 @@ unsafe extern "C" fn Object_defineProperty(ctx: *mut script_ctx_t, vthis: jsval_
     }
     obj = to_jsdisp(get_object(*argv.offset(0 as isize)));
     if obj.is_null() {
+        WINE_FIXME!("not implemented non-JS object\n");
         return E_NOTIMPL;
     }
 
@@ -1323,6 +1335,7 @@ unsafe extern "C" fn Object_defineProperty(ctx: *mut script_ctx_t, vthis: jsval_
         if !attr_obj.is_null() {
             hres = to_property_descriptor(ctx, attr_obj, &raw mut prop_desc);
         } else {
+            WINE_FIXME!("not implemented non-JS object\n");
             hres = E_NOTIMPL;
         }
     } else {
@@ -1349,6 +1362,7 @@ unsafe extern "C" fn Object_defineProperties(ctx: *mut script_ctx_t, vthis: jsva
         obj = to_jsdisp(get_object(*argv.offset(0 as isize)));
         obj.is_null()
     } {
+        WINE_FIXME!("not an object\n");
         return E_NOTIMPL;
     }
 
@@ -1379,6 +1393,7 @@ unsafe extern "C" fn Object_getOwnPropertyDescriptor(ctx: *mut script_ctx_t, vth
     }
     obj = to_jsdisp(get_object(*argv.offset(0 as isize)));
     if obj.is_null() {
+        WINE_FIXME!("not implemented non-JS object\n");
         return E_NOTIMPL;
     }
 
@@ -1488,6 +1503,7 @@ unsafe extern "C" fn Object_create(
         || (is_object_instance(*argv.add(0 as usize)) == 0
             && is_null(*argv.add(0 as usize)) == 0)
     {
+        WINE_FIXME!("Invalid arg\n");
         return E_INVALIDARG;
     }
 
@@ -1498,9 +1514,11 @@ unsafe extern "C" fn Object_create(
             );
         }
         if proto.is_null() {
+            WINE_FIXME!("Non-JS prototype\n");
             return E_NOTIMPL;
         }
     } else if is_null(*argv.add(0 as usize)) == 0 {
+        WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.add(0 as usize) } else { jsval_undefined() }));
         return E_INVALIDARG;
     }
 
@@ -1620,6 +1638,7 @@ unsafe extern "C" fn Object_preventExtensions(ctx: *mut script_ctx_t, vthis: jsv
     }
     obj = to_jsdisp(get_object(*argv.offset(0 as isize)));
     if obj.is_null() {
+        WINE_FIXME!("Non-JS object\n");
         return E_NOTIMPL;
     }
     (*obj).extensible = (FALSE as u8);

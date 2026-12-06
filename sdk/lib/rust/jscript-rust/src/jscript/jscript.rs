@@ -225,6 +225,7 @@ unsafe extern "system" fn JScriptError_QueryInterface(iface: *mut IActiveScriptE
     } else if IsEqualGUID!(riid, &raw const IID_IActiveScriptError) != false {
         *ppv = &raw mut (*This).IActiveScriptError_iface as *mut core::ffi::c_void;
     } else {
+        WINE_FIXME!("(%p)->(%s %p)\n", This, debugstr_guid(riid), ppv);
         *ppv = core::ptr::null_mut();
         return E_NOINTERFACE;
     }
@@ -273,6 +274,7 @@ unsafe extern "system" fn JScriptError_GetSourcePosition(iface: *mut IActiveScri
     let mut char_pos: u32 = 0;
 
     if (*This).ei.code.is_null() {
+        WINE_FIXME!("unknown position\n");
         return E_FAIL;
     }
 
@@ -560,6 +562,8 @@ unsafe extern "C" fn decrease_state(This: *mut JScript, state: SCRIPTSTATE) {
         if !(*This).site.is_null() {
             IActiveScriptSite_OnStateChange((*This).site, state);
         }
+    } else {
+        WINE_FIXME!("NULL ctx\n");
     }
 
     if (state == SCRIPTSTATE_UNINITIALIZED || state == SCRIPTSTATE_CLOSED)
@@ -831,7 +835,8 @@ unsafe extern "system" fn JScript_GetScriptSite(
     riid: *const IID,
     ppvObject: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
-    let _This: *mut JScript = impl_from_IActiveScript(iface);
+    let This: *mut JScript = impl_from_IActiveScript(iface);
+    WINE_FIXME!("(%p)->()\n", This);
     E_NOTIMPL
 }
 
@@ -859,8 +864,10 @@ unsafe extern "system" fn JScript_SetScriptState(iface: *mut IActiveScript, ss: 
         }
         exec_queued_code(This);
     } else if ss == SCRIPTSTATE_INITIALIZED {
+        WINE_FIXME!("unimplemented SCRIPTSTATE_INITIALIZED\n");
         return S_OK;
     } else {
+        WINE_FIXME!("unimplemented state %d\n", ss as ::core::ffi::c_int);
         return E_NOTIMPL;
     }
     change_state(This, ss);
@@ -972,6 +979,7 @@ unsafe extern "system" fn JScript_AddNamedItem(
 unsafe extern "system" fn JScript_AddTypeLib(iface: *mut IActiveScript, rguidTypeLib: *const GUID, dwMajor: DWORD, dwMinor: DWORD, dwFlags: DWORD) -> HRESULT {
     let This: *mut JScript = impl_from_IActiveScript(iface);
     let _ = (This, rguidTypeLib, dwMajor, dwMinor, dwFlags);
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -1013,12 +1021,14 @@ unsafe extern "system" fn JScript_GetScriptDispatch(
 
 unsafe extern "system" fn JScript_GetCurrentScriptThreadID(iface: *mut IActiveScript, pstridThread: *mut SCRIPTTHREADID) -> HRESULT {
     let This: *mut JScript = impl_from_IActiveScript(iface);
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
 unsafe extern "system" fn JScript_GetScriptThreadID(iface: *mut IActiveScript, dwWin32ThreadId: DWORD, pstidThread: *mut SCRIPTTHREADID) -> HRESULT {
     let This: *mut JScript = impl_from_IActiveScript(iface);
     let _ = (This, dwWin32ThreadId, pstidThread);
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn JScript_GetScriptThreadState(
@@ -1028,6 +1038,7 @@ unsafe extern "system" fn JScript_GetScriptThreadState(
 ) -> HRESULT {
     let This: *mut JScript = impl_from_IActiveScript(iface);
     let _ = (stidThread, pstsState, This);
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 
@@ -1035,11 +1046,13 @@ unsafe extern "system" fn JScript_InterruptScriptThread(iface: *mut IActiveScrip
     let _ = (stidThread, pexcepinfo, dwFlags);
     let This: *mut JScript = impl_from_IActiveScript(iface);
     let _ = This;
+    WINE_FIXME!("(%p)->()\n", This);
     return E_NOTIMPL;
 }
 unsafe extern "system" fn JScript_Clone(iface: *mut IActiveScript, ppscript: *mut *mut IActiveScript) -> HRESULT {
-    let _This: *mut JScript = impl_from_IActiveScript(iface);
+    let This: *mut JScript = impl_from_IActiveScript(iface);
     let _ = ppscript;
+    WINE_FIXME!("(%p)->()\n", This);
     E_NOTIMPL
 }
 unsafe extern "C" fn impl_from_IActiveScriptParse(iface: *mut IActiveScriptParse) -> *mut JScript {
@@ -1085,6 +1098,7 @@ unsafe extern "system" fn JScriptParse_AddScriptlet(
 ) -> HRESULT {
     let This: *mut JScript = impl_from_IActiveScriptParse(iface);
     let _ = (pstrDefaultName, pstrCode, pstrItemName, pstrSubItemName, pstrEventName, pstrDelimiter, dwSourceContextCookie, ulStartingLineNumber, dwFlags, pbstrName, pexcepinfo, This);
+    WINE_FIXME!("(%p)->(%s %s %s %s %s %s %s %lu %lx %p %p)\n", This, debugstr_w(pstrDefaultName), debugstr_w(pstrCode), debugstr_w(pstrItemName), debugstr_w(pstrSubItemName), debugstr_w(pstrEventName), debugstr_w(pstrDelimiter), wine_dbgstr_longlong(dwSourceContextCookie as u64), ulStartingLineNumber as u32, dwFlags as u32, pbstrName, pexcepinfo);
     return E_NOTIMPL;
 }
 
@@ -1301,6 +1315,7 @@ unsafe extern "system" fn JScriptProperty_Release(iface: *mut IActiveScriptPrope
 unsafe extern "system" fn JScriptProperty_GetProperty(iface: *mut IActiveScriptProperty, dwProperty: DWORD, pvarIndex: *mut VARIANT, pvarValue: *mut VARIANT) -> HRESULT {
     let This: *mut JScript = impl_from_IActiveScriptProperty(iface);
     let _ = (dwProperty, pvarIndex, pvarValue);
+    WINE_FIXME!("(%p)->(%lx %p %p)\n", This, dwProperty as u32, pvarIndex, pvarValue);
     return E_NOTIMPL;
 }
 
@@ -1402,6 +1417,7 @@ unsafe extern "system" fn VariantChangeType_ChangeType(iface: *mut IVariantChang
     let _ = lcid;
 
     if (*This).ctx.is_null() {
+        WINE_FIXME!("Object uninitialized\n");
         return E_UNEXPECTED;
     }
 

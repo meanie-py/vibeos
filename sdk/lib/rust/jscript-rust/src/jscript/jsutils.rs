@@ -600,7 +600,7 @@ pub unsafe extern "C" fn to_boolean(val: jsval_t, ret: *mut BOOL) -> HRESULT {
             return S_OK;
         }
         JSV_VARIANT => {
-            let _ = debugstr_variant(get_variant(val));
+            WINE_FIXME!("unimplemented for variant %s\n", debugstr_variant(get_variant(val)));
             return E_NOTIMPL;
         }
         _ => {}
@@ -1278,6 +1278,7 @@ unsafe extern "system" fn JSCaller_QueryService(iface: *mut IServiceProvider, gu
         return IActiveScript_QueryInterface((*(*This).ctx).active_script, riid, ppv);
     }
 
+    WINE_FIXME!("(%p)->(%s %s %p)\n", This, debugstr_guid(guidService), debugstr_guid(riid), ppv);
     *ppv = core::ptr::null_mut();
     return E_NOINTERFACE;
 }

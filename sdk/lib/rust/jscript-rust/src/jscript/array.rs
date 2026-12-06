@@ -1833,6 +1833,7 @@ unsafe extern "C" fn Array_every(ctx: *mut script_ctx_t, vthis: jsval_t, flags: 
 
     'done: {
         if argc == 0 || is_object_instance(*argv.offset(0 as isize)) == 0 {
+            WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.offset(0 as isize) } else { jsval_undefined() }));
             hres = E_INVALIDARG;
             break 'done;
         }
@@ -1910,6 +1911,7 @@ unsafe extern "C" fn Array_filter(ctx: *mut script_ctx_t, vthis: jsval_t, flags:
         }
 
         if argc == 0 || is_object_instance(*argv.offset(0 as isize)) == 0 {
+            WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.offset(0 as isize) } else { jsval_undefined() }));
             hres = E_INVALIDARG;
             break 'done;
         }
@@ -1996,6 +1998,7 @@ unsafe extern "C" fn Array_forEach(ctx: *mut script_ctx_t, vthis: jsval_t, flags
 
     'done: {
         if argc == 0 || is_object_instance(*argv.offset(0 as isize)) == 0 {
+            WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.offset(0 as isize) } else { jsval_undefined() }));
             hres = E_INVALIDARG;
             break 'done;
         }
@@ -2207,11 +2210,13 @@ unsafe extern "C" fn Array_map(ctx: *mut script_ctx_t, vthis: jsval_t, flags: WO
 
     hres = get_length(ctx, vthis, core::ptr::addr_of_mut!(jsthis), core::ptr::addr_of_mut!(length));
     if hres < 0 {
+        WINE_FIXME!("Could not get length\n");
         return hres;
     }
 
     'done: {
         if argc == 0 || is_object_instance(*argv.add(0)) == 0 {
+            WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.offset(0 as isize) } else { jsval_undefined() }));
             hres = E_INVALIDARG;
             break 'done;
         }
@@ -2284,11 +2289,13 @@ unsafe extern "C" fn Array_reduce(ctx: *mut script_ctx_t, vthis: jsval_t, flags:
 
     hres = get_length(ctx, vthis, core::ptr::addr_of_mut!(jsthis), core::ptr::addr_of_mut!(length));
     if hres < 0 {
+        WINE_FIXME!("Could not get length\n");
         return hres;
     }
 
     'done: {
         if argc == 0 || is_object_instance(*argv.offset(0 as isize)) == 0 {
+            WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.offset(0 as isize) } else { jsval_undefined() }));
             hres = E_INVALIDARG;
             break 'done;
         }
@@ -2378,6 +2385,7 @@ unsafe extern "C" fn Array_some(ctx: *mut script_ctx_t, vthis: jsval_t, flags: W
 
     'done: {
         if argc == 0 || is_object_instance(*argv.offset(0 as isize)) == 0 {
+            WINE_FIXME!("Invalid arg %s\n", debugstr_jsval(if argc != 0 { *argv.offset(0 as isize) } else { jsval_undefined() }));
             hres = E_INVALIDARG;
             break 'done;
         }

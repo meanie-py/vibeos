@@ -3546,6 +3546,7 @@ unsafe extern "C" fn parse_arguments(ctx: *mut compiler_ctx_t, args: *const WCHA
 
     while 1 != 0 {
         if iswalpha(*ptr) == 0 && *ptr != '_' as WCHAR {
+            WINE_FIXME!("expected alpha or '_': %s\n", debugstr_w(ptr));
             return E_FAIL;
         }
 
@@ -3555,6 +3556,7 @@ unsafe extern "C" fn parse_arguments(ctx: *mut compiler_ctx_t, args: *const WCHA
         }
 
         if *ptr != 0 && *ptr != ',' as WCHAR && iswspace(*ptr) == 0 {
+            WINE_FIXME!("unexpected har %s\n", debugstr_w(ptr));
             return E_FAIL;
         }
 
@@ -3577,6 +3579,7 @@ unsafe extern "C" fn parse_arguments(ctx: *mut compiler_ctx_t, args: *const WCHA
             break;
         }
         if *ptr != ',' as WCHAR {
+            WINE_FIXME!("expected ',': %s\n", debugstr_w(ptr));
             return E_FAIL;
         }
 
