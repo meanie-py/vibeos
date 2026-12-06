@@ -2236,3 +2236,10 @@ pub type RPC_IF_CALLBACK_FN = ::core::option::Option<
 pub unsafe fn InterlockedExchangeAdd(addend: *mut ::core::ffi::c_long, value: ::core::ffi::c_long) -> ::core::ffi::c_long {
     (*(addend as *const core::sync::atomic::AtomicI32)).fetch_add(value as i32, core::sync::atomic::Ordering::SeqCst) as ::core::ffi::c_long
 }
+
+// rpc_defs.h / ndr_stubless.h declare these under pshpack1.h; bindgen emits them as plain
+// #[repr(C)] because packing changes nothing: two bytes, and an explicit 3-byte pad before a
+// 4-aligned array. The sizes prove it (scan_pack_drift baselines them on this evidence).
+const _: () = assert!(core::mem::size_of::<NDR_PARAM_OI_BASETYPE>() == 2);
+const _: () = assert!(core::mem::offset_of!(RpcResultList, results) == 4);
+const _: () = assert!(core::mem::size_of::<RpcResult>() == 24);

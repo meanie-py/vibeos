@@ -1459,7 +1459,7 @@ pub unsafe extern "C" fn RPCRT4_destroy_all_protseqs() {
 
 #[no_mangle]
 pub unsafe extern "system" fn RpcServerRegisterIf(IfSpec: RPC_IF_HANDLE, MgrTypeUuid: *mut UUID, MgrEpv: *mut RPC_MGR_EPV) -> RPC_STATUS {
-    return RpcServerRegisterIf3(IfSpec, MgrTypeUuid, MgrEpv as *mut LPVOID, 0 as UINT, RPC_C_LISTEN_MAX_CALLS_DEFAULT as UINT, ((1 as u32).wrapping_neg() as UINT), None, core::ptr::null_mut());
+    return RpcServerRegisterIf3(IfSpec, MgrTypeUuid, MgrEpv, 0 as UINT, RPC_C_LISTEN_MAX_CALLS_DEFAULT as UINT, ((1 as u32).wrapping_neg() as UINT), None, core::ptr::null_mut());
 }
 
 #[no_mangle]
@@ -1469,16 +1469,18 @@ pub unsafe extern "system" fn RpcServerRegisterIfEx(
     MgrEpv: *mut RPC_MGR_EPV,
     Flags: UINT,
     MaxCalls: UINT,
-    IfCallbackFn: *mut RPC_IF_CALLBACK_FN,
+    // C's `RPC_IF_CALLBACK_FN*` is the function pointer itself (the typedef is a function
+    // type); the Rust alias is already `Option<fn>`, so it is passed, never dereferenced.
+    IfCallbackFn: RPC_IF_CALLBACK_FN,
 ) -> RPC_STATUS {
     return RpcServerRegisterIf3(
         IfSpec,
         MgrTypeUuid,
-        MgrEpv as *mut LPVOID,
+        MgrEpv,
         Flags,
         MaxCalls,
         (-(1 as i32)) as UINT,
-        if IfCallbackFn.is_null() { None } else { *IfCallbackFn },
+        IfCallbackFn,
         core::ptr::null_mut(),
     );
 }
@@ -1491,21 +1493,23 @@ pub unsafe extern "system" fn RpcServerRegisterIf2(
     Flags: UINT,
     MaxCalls: UINT,
     MaxRpcSize: UINT,
-    IfCallbackFn: *mut RPC_IF_CALLBACK_FN,
+    // C's `RPC_IF_CALLBACK_FN*` is the function pointer itself (the typedef is a function
+    // type); the Rust alias is already `Option<fn>`, so it is passed, never dereferenced.
+    IfCallbackFn: RPC_IF_CALLBACK_FN,
 ) -> RPC_STATUS {
-    RpcServerRegisterIf3(IfSpec, MgrTypeUuid, MgrEpv as *mut LPVOID, Flags, MaxCalls, MaxRpcSize, if IfCallbackFn.is_null() { None } else { *IfCallbackFn }, core::ptr::null_mut())
+    RpcServerRegisterIf3(IfSpec, MgrTypeUuid, MgrEpv, Flags, MaxCalls, MaxRpcSize, IfCallbackFn, core::ptr::null_mut())
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn RpcServerRegisterIf3(
     IfSpec: RPC_IF_HANDLE,
     MgrTypeUuid: *mut UUID,
-    MgrEpv: *mut LPVOID,
+    MgrEpv: *mut RPC_MGR_EPV,
     Flags: UINT,
     MaxCalls: UINT,
     MaxRpcSize: UINT,
     IfCallbackFn: RPC_IF_CALLBACK_FN,
-    SecurityDescriptor: *mut LPVOID,
+    SecurityDescriptor: *mut ::core::ffi::c_void,
 ) -> RPC_STATUS {
     let mut If: PRPC_SERVER_INTERFACE = IfSpec as PRPC_SERVER_INTERFACE;
     let mut sif: *mut RpcServerInterface = core::ptr::null_mut();

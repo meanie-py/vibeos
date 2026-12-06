@@ -1177,7 +1177,8 @@ pub struct NDR_MEMORY_LIST {
 
 pub const MEML_MAGIC: u32 = 0x4D454D4C; // ('M' << 24 | 'E' << 16 | 'M' << 8 | 'L')
 
-#[repr(C)]
+// ndr_marshall.c declares this inside pshpack1.h: it overlays the MIDL format string.
+#[repr(C, packed)]
 pub struct NDR_RANGE {
     pub type_: u8,
     pub flags_type: u8, // flags in upper nibble, type in lower nibble
@@ -1187,7 +1188,8 @@ pub struct NDR_RANGE {
 
 pub const USER_MARSHAL_PTR_PREFIX: DWORD = 0x72657355; // 'U' | 's'<<8 | 'e'<<16 | 'r'<<24
 
-#[repr(C)]
+// ndr_marshall.c declares this inside pshpack1.h: it overlays the MIDL format string.
+#[repr(C, packed)]
 pub struct NDR_CSTRUCT_FORMAT {
     pub type_: u8,
     pub alignment: u8,
@@ -1197,14 +1199,22 @@ pub struct NDR_CSTRUCT_FORMAT {
 
 pub type NDR_CVSTRUCT_FORMAT = NDR_CSTRUCT_FORMAT;
 
-#[repr(C)]
+// The C sizes under pshpack1: a natural-alignment layout moved NDR_RANGE's bounds and
+// NDR_LGFARRAY_FORMAT's total_size to offset 4, so every range check read garbage bounds.
+const _: () = assert!(core::mem::size_of::<NDR_RANGE>() == 10);
+const _: () = assert!(core::mem::size_of::<NDR_CSTRUCT_FORMAT>() == 6);
+const _: () = assert!(core::mem::size_of::<NDR_LGFARRAY_FORMAT>() == 6);
+
+// ndr_marshall.c declares this inside pshpack1.h: it overlays the MIDL format string.
+#[repr(C, packed)]
 pub struct NDR_SMFARRAY_FORMAT {
     pub type_: u8,
     pub alignment: u8,
     pub total_size: u16,
 }
 
-#[repr(C)]
+// ndr_marshall.c declares this inside pshpack1.h: it overlays the MIDL format string.
+#[repr(C, packed)]
 pub struct NDR_LGFARRAY_FORMAT {
     pub type_: u8,
     pub alignment: u8,
@@ -4813,7 +4823,7 @@ unsafe extern "C" fn ComplexStructMemorySize(pStubMsg: PMIDL_STUB_MESSAGE, pForm
                     pFormat = pFormat.offset(4 as isize);
                 }
                 size = size.wrapping_add(core::mem::size_of::<*mut core::ffi::c_void>() as ULONG);
-                break;
+                // C `break` leaves the switch, not the while: fall through to pFormat++
             }
             FC_ALIGNM2 => {
                 align_length(core::ptr::addr_of_mut!(size), 2);
@@ -4836,7 +4846,7 @@ unsafe extern "C" fn ComplexStructMemorySize(pStubMsg: PMIDL_STUB_MESSAGE, pForm
                 continue;
             }
             FC_PAD => {
-                break;
+                // C `break` leaves the switch, not the while
             }
             _ => {
                 FIXME!("unhandled format 0x%02x\n", *pFormat as i32);
@@ -4902,7 +4912,7 @@ pub unsafe extern "C" fn ComplexStructSize(pStubMsg: PMIDL_STUB_MESSAGE, mut pFo
                 continue;
             }
             FC_PAD => {
-                break;
+                // C `break` leaves the switch, not the while
             }
             _ => {
                 FIXME!("unhandled format 0x%02x\n", *pFormat as ::core::ffi::c_int);

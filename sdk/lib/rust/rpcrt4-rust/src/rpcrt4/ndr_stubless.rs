@@ -415,7 +415,7 @@ unsafe extern "C" fn debugstr_INTERPRETER_OPT_FLAGS(Oi2Flags: INTERPRETER_OPT_FL
     return if buffer[0 as usize] as core::ffi::c_int != 0 {
         wine_dbg_sprintf(
             b"%s\0".as_ptr() as *const core::ffi::c_char,
-            (core::ptr::addr_of_mut!(buffer) as *mut core::ffi::c_char).offset(1 as isize),
+            (buffer.as_mut_ptr() as *mut core::ffi::c_char).add(1), // buffer + 1: skip the leading space
         )
     } else {
         b"\0".as_ptr() as *const core::ffi::c_char
