@@ -92,6 +92,7 @@ PORTED = frozenset(
         "scan_crt_time_width",
         "scan_wide_to_narrow_cast",
         "scan_unterminated_c_literal",
+        "scan_unlocked_list_pop",
         "scan_strcmp_polarity_vs_c",
         "scan_dropped_asserts",
         "scan_dropped_prints",

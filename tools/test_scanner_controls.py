@@ -4353,6 +4353,13 @@ UNCOVERED: dict[str, str] = {
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
     ),
+    "scan_unlocked_list_pop": (
+        "a cross-function scan of Rust sources keyed on one list field, so a fixture dir would "
+        "only restate its unit tests. tools/vibeos-lint/src/rules/unlocked_list_pop.rs drives "
+        "scan with usbport's MapTransferList flush in both argument forms and under a different "
+        "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
+        "list nobody inserts under a lock (negatives)."
+    ),
     "scan_unterminated_c_literal": (
         "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
         "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
