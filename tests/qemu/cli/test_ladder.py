@@ -1152,6 +1152,20 @@ def test_refresh_names_what_it_is_missing(tmp_path):
     assert ladder.refresh_blocker(repo) is None
 
 
+def test_a_half_built_i386_tree_blocks_on_the_importlibs_the_script_links(tmp_path):
+    """kernel32's importlib alone passed the blocker; the builder then failed on user32's
+    (vibeos-batch, 2026-12-06: an i386 build killed at its time budget)."""
+    repo = _built_tree(tmp_path)
+    _buildable(repo)
+    user32 = "win32ss/user/user32/CMakeFiles/libuser32.dir/libuser32.a"
+    (repo / ladder.GUEST_BUILDER).write_text(f'#!/bin/sh\ncc x.c "$I386_BUILD/{user32}"\n')
+    blocker = ladder.refresh_blocker(repo) or ""
+    assert f"build-i386/{user32}" in blocker and "--arch i386" in blocker, blocker
+    (repo / "build-i386" / user32).parent.mkdir(parents=True)
+    (repo / "build-i386" / user32).write_bytes(b"")
+    assert ladder.refresh_blocker(repo) is None
+
+
 def test_only_x64_guests_are_deferred_and_only_without_amd64_importlibs(tmp_path):
     repo = tmp_path
     todo = ["selfmod64 (absent)", "apc64 (tools/fex/hello-compute/Apc64.c is newer)"]
