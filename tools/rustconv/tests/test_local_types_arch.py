@@ -114,3 +114,22 @@ def test_a_sibling_import_of_a_prelude_name_is_dropped():
     out, dropped = drop_shadowing_crate_imports(src, {"DWORD"})
     assert dropped == ["decode::DWORD"]
     assert out == "use crate::decode::decode_source;\nuse crate::prelude::DWORD;\nfn f() {}\n"
+
+
+def test_an_unrelated_define_with_the_suffix_is_not_an_enum_twin(tmp_path, monkeypatch):
+    """wininet's inflate.c enum (TYPE = 16191) lost to winsock's `SO_TYPE: u32 = 4104`."""
+    from rustconv import port
+
+    crate = tmp_path / "w-rust"
+    (crate / "src").mkdir(parents=True)
+    (crate / "src" / "types_i386.rs").write_text(
+        "pub const SO_TYPE: u32 = 4104;\n"
+        "pub type tagMODE = ::core::ffi::c_int;\n"
+        "pub const tagMODE_DONE: tagMODE = 7;\n"
+    )
+    mod = crate / "src" / "inflate.rs"
+    mod.write_text("pub const TYPE: i32 = 16191;\npub const DONE: i32 = 7;\nfn f() {}\n")
+    monkeypatch.setattr(port, "_crate_dir", lambda state: crate)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [mod])
+    assert port._drop_island_enum_twins({}) == ["DONE"]
+    assert mod.read_text() == "pub const TYPE: i32 = 16191;\nfn f() {}\n"

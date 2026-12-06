@@ -4027,10 +4027,21 @@ def _drop_island_enum_twins(state: dict) -> list[str]:
     )
     enum_values: dict[str, str] = {}
     # bindgen wraps a long one after the colon (WINED3D_TSS_TEXTURE_TRANSFORM_FLAGS).
-    for m in re.finditer(
-        r"(?m)^pub const (\w+?)_([A-Z][A-Z0-9_]*):\s*[\w:]+\s*=\s*([^;]+);", island
-    ):
-        enum_values.setdefault(m.group(2), m.group(3).strip())
+    # Only a constant TYPED BY ITS OWN PREFIX is a prefixed enumerator (`pub const
+    # tagFoo_NAME: tagFoo = ..`); bindgen tries every split, since an enum name may hold `_`.
+    # Any `X_NAME` used to count: winsock's `SO_TYPE: u32 = 4104` and shellapi's `FO_COPY`
+    # deleted inflate.c's own `TYPE = 16191` / `COPY = 16195` in wininet, and the zlib state
+    # machine would have compared against socket-option numbers. Two enums disagreeing on a
+    # bare name settle nothing, so such a name is left alone.
+    seen: dict[str, set[str]] = {}
+    for m in re.finditer(r"(?m)^pub const (\w+):\s*([\w:]+)\s*=\s*([^;]+);", island):
+        full, ty, value = m.group(1), m.group(2).rsplit("::", 1)[-1], m.group(3).strip()
+        if not full.startswith(ty + "_"):
+            continue
+        name = full[len(ty) + 1 :]
+        if re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
+            seen.setdefault(name, set()).add(value)
+    enum_values = {n: next(iter(v)) for n, v in seen.items() if len(v) == 1}
     dropped: list[str] = []
     for path in sorted(_stem_sources(state)):
         text = path.read_text()
