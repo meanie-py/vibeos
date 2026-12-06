@@ -1428,6 +1428,9 @@ members = [
     "shlwapi_shims-rust",
     "devmgr-rust",
     "hdaudbus-rust",
+    "winhttp-rust",
+    "uxtheme-rust",
+    "winmm-rust",
 ]
 resolver = "2"
 
