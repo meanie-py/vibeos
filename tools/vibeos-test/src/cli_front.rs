@@ -66,8 +66,8 @@ pub const NATIVE: &[&str] = &[
     // VIBEOS_SMOKE_DOOR=python sends both back to the Python door.
     "smoke",
     "boot",
-    // Plain `land` only: the wrapper routes a command line carrying `--direct` (the
-    // integrator's landing) to the Python door, and `land` here refuses an abbreviation.
+    // `land`, `--direct` (the integrator's landing) included; VIBEOS_LAND_DOOR=python sends
+    // `--direct` back to the Python door.
     "land",
 ];
 
@@ -580,9 +580,8 @@ fn land_top(path: &str) -> String {
 /// before the commit printed it is how a request names the wrong tree).
 fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if args["direct"] == true {
-        // The integrator's landing. The wrapper still sends a literal `--direct` to the
-        // Python door (the native one is unrouted until its refusal parity is proven);
-        // reaching here means `tools/test-infra cli land --direct`, or an abbreviation.
+        // The integrator's landing, routed here since batch 278 (refusal parity in
+        // tools/vibeos-test/parity/land_direct.sh); VIBEOS_LAND_DOOR=python is the fallback.
         return crate::cli_land::land_direct(repo, env, args);
     }
     let refuse = |why: String| -> Result<u8> {

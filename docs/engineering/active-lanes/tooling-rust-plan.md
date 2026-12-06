@@ -380,7 +380,8 @@ reserved `vibeos-cli: exit=N` last line.
   One deliberate difference: rows with equal grade and count now come in (source, arch,
   sig) order. Python's order there was set-iteration order, which varies with
   PYTHONHASHSEED. `days` prints as Python's `%g` (`py_g`), and health now uses it too.
-- `land` (plain) is native; `land --direct` stays on the Python door with `land_lock`.
+- `land` is native, `land --direct` included (routed after batch 278, see below);
+  `VIBEOS_LAND_DOOR=python` sends `--direct` back to the Python door.
 - `gate` is hosted natively (`cli_gate.rs`) and reachable as `tools/test-infra cli gate`,
   but deliberately NOT routed: it is the integrator's critical path and the push-stamp
   minter, so the integrator cuts it over between batches and keeps Python as fallback.
@@ -625,9 +626,9 @@ reserved `vibeos-cli: exit=N` last line.
     Then the Python front door retires (`python -m tests.qemu.cli` and the facades), keeping
     only `land --direct` and leaves with a named external-API reason.
   - Left on Python, with why:
-    - `land --direct`: the integrator's push path, its call. A native body exists, UNROUTED
-      (`vibeos-test/src/cli_land.rs`; reach it with `test-infra cli land --direct`, the
-      wrapper still sends `--direct` to Python). Refusal parity against a scratch bare origin
+    - `land --direct`: the integrator's push path, its call. ROUTED native after route-build
+      carried batches 277 and 278 green (`vibeos-test/src/cli_land.rs`;
+      `VIBEOS_LAND_DOOR=python` is the fallback). Refusal parity against a scratch bare origin
       (`bash tools/vibeos-test/parity/land_direct.sh <dir>`) is identical through both doors in
       16 scenarios, modulo preflight stage order: dirty, detached, nothing to land, dry run,
       docs-only push, origin ahead (merge + push), merge conflict, premerge conflict, cold
