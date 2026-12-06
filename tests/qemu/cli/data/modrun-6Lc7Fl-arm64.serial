@@ -1,0 +1,417 @@
+# 20261206-071053-6Lc7Fl-smoke-arm64: the [MODRUN] lines of payload/arm64_serial.log, in order.
+# The live grader's boot_output ended before line 5 ("Boot complete (152478 bytes"),
+# and the drain after `loadvm ready` started partway into ipconfig.plain.
+[MODRUN] begin X:\reactos\bin\modrun.txt
+[MODRUN] setup registration done after 14120ms
+[MODRUN] case ipconfig.plain variants=2
+[MODRUN] start ipconfig.plain c X:\reactos\bin\modrun\ipconfig_c.exe
+[MODRUN:ipconfig.plain:c:0:1cd9] 
+[MODRUN:ipconfig.plain:c:0:1cd9] 
+[MODRUN:ipconfig.plain:c:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:c:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:c:2:1cdb] 
+[MODRUN:ipconfig.plain:c:2:1cdb] 
+[MODRUN:ipconfig.plain:c:3:1cda] 
+[MODRUN:ipconfig.plain:c:3:1cda] 
+[MODRUN:ipconfig.plain:c:4:0050] Ethernet Adapter: ?
+[MODRUN:ipconfig.plain:c:4:0050] Ethernet Adapter: ?
+[MODRUN:ipconfig.plain:c:5:1cdc] 
+[MODRUN:ipconfig.plain:c:5:1cdc] 
+[MODRUN:ipconfig.plain:c:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:c:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:c:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:c:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:c:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:c:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:c:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.plain:c:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN] exit ipconfig.plain c rc=0x00000000 ms=110 records=10
+[MODRUN] exit ipconfig.plain c rc=0x00000000 ms=110 records=10
+[MODRUN] start ipconfig.plain rust X:\reactos\system32\ipconfig.exe
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.plain:rust:5:1cdc] 
+[MODRUN:ipconfig.plain:rust:5:1cdc] 
+[MODRUN:ipconfig.plain:rust:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:rust:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:rust:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:rust:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:rust:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:rust:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:rust:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.plain:rust:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN] exit ipconfig.plain rust rc=0x00000000 ms=110 records=10
+[MODRUN] exit ipconfig.plain rust rc=0x00000000 ms=110 records=10
+[MODRUN] case ipconfig.all variants=2
+[MODRUN] start ipconfig.all c X:\reactos\bin\modrun\ipconfig_c.exe /all
+[MODRUN:ipconfig.all:c:0:1cd9] 
+[MODRUN:ipconfig.all:c:0:1cd9] 
+[MODRUN:ipconfig.all:c:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.all:c:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.all:c:2:1cdb] 
+[MODRUN:ipconfig.all:c:2:1cdb] 
+[MODRUN:ipconfig.all:c:3:3a9b] 	Host Name . . . . . . . . . . . . : ROSHost
+[MODRUN:ipconfig.all:c:3:3a9b] 	Host Name . . . . . . . . . . . . : ROSHost
+[MODRUN:ipconfig.all:c:4:b24a] 	Primary DNS Suffix. . . . . . . . : 
+[MODRUN:ipconfig.all:c:4:b24a] 	Primary DNS Suffix. . . . . . . . : 
+[MODRUN:ipconfig.all:c:5:9d1b] 	Node Type . . . . . . . . . . . . : Hybrid
+[MODRUN:ipconfig.all:c:5:9d1b] 	Node Type . . . . . . . . . . . . : Hybrid
+[MODRUN:ipconfig.all:c:6:000a] 	IP Routing Enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:6:000a] 	IP Routing Enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:7:c6c2] 	WINS Proxy enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:7:c6c2] 	WINS Proxy enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:8:b49a] 	DNS Suffix Search List. . . . . . : 
+[MODRUN:ipconfig.all:c:8:b49a] 	DNS Suffix Search List. . . . . . : 
+[MODRUN:ipconfig.all:c:9:1cd0] 
+[MODRUN:ipconfig.all:c:9:1cd0] 
+[MODRUN:ipconfig.all:c:10:4fc2] Ethernet Adapter: ?
+[MODRUN:ipconfig.all:c:10:4fc2] Ethernet Adapter: ?
+[MODRUN:ipconfig.all:c:11:1cd2] 
+[MODRUN:ipconfig.all:c:11:1cd2] 
+[MODRUN:ipconfig.all:c:12:263e] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.all:c:12:263e] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.all:c:13:37e4] 	Description . . . . . . . . . . . : No more data is available.
+[MODRUN:ipconfig.all:c:13:37e4] 	Description . . . . . . . . . . . : No more data is available.
+[MODRUN:ipconfig.all:c:14:edd5] 	Physical Address. . . . . . . . . : 52-54-00-12-34-56
+[MODRUN:ipconfig.all:c:14:edd5] 	Physical Address. . . . . . . . . : 52-54-00-12-34-56
+[MODRUN:ipconfig.all:c:15:4027] 	DHCP Enabled. . . . . . . . . . . : No
+[MODRUN:ipconfig.all:c:15:4027] 	DHCP Enabled. . . . . . . . . . . : No
+[MODRUN:ipconfig.all:c:16:26c7] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.all:c:16:26c7] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.all:c:17:07c5] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.all:c:17:07c5] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.all:c:18:dad0] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.all:c:18:dad0] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.all:c:19:fed7] 	DNS Servers . . . . . . . . . . . : 10.0.2.3
+[MODRUN:ipconfig.all:c:19:fed7] 	DNS Servers . . . . . . . . . . . : 10.0.2.3
+[MODRUN:ipconfig.all:c:20:1ccd] 
+[MODRUN:ipconfig.all:c:20:1ccd] 
+[MODRUN] exit ipconfig.all c rc=0x00000000 ms=110 records=21
+[MODRUN] exit ipconfig.all c rc=0x00000000 ms=110 records=21
+[MODRUN] start ipconfig.all rust X:\reactos\system32\ipconfig.exe /all
+[MODRUN:ipconfig.all:rust:0:1cd9] 
+[MODRUN:ipconfig.all:rust:0:1cd9] 
+[MODRUN:ipconfig.all:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.all:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.all:rust:2:1cdb] 
+[MODRUN:ipconfig.all:rust:2:1cdb] 
+[MODRUN:ipconfig.all:rust:3:3a9b] 	Host Name . . . . . . . . . . . . : ROSHost
+[MODRUN:ipconfig.all:rust:3:3a9b] 	Host Name . . . . . . . . . . . . : ROSHost
+[MODRUN:ipconfig.all:rust:4:b24a] 	Primary DNS Suffix. . . . . . . . : 
+[MODRUN:ipconfig.all:rust:4:b24a] 	Primary DNS Suffix. . . . . . . . : 
+[MODRUN:ipconfig.all:rust:5:9d1b] 	Node Type . . . . . . . . . . . . : Hybrid
+[MODRUN:ipconfig.all:rust:5:9d1b] 	Node Type . . . . . . . . . . . . : Hybrid
+[MODRUN:ipconfig.all:rust:6:000a] 	IP Routing Enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:rust:6:000a] 	IP Routing Enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:rust:7:c6c2] 	WINS Proxy enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:rust:7:c6c2] 	WINS Proxy enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:rust:8:b49a] 	DNS Suffix Search List. . . . . . : 
+[MODRUN:ipconfig.all:rust:8:b49a] 	DNS Suffix Search List. . . . . . : 
+[MODRUN:ipconfig.all:rust:9:1cd0] 
+[MODRUN:ipconfig.all:rust:9:1cd0] 
+[MODRUN:ipconfig.all:rust:10:a058] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.all:rust:10:a058] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.all:rust:11:1cd2] 
+[MODRUN:ipconfig.all:rust:11:1cd2] 
+[MODRUN:ipconfig.all:rust:12:263e] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.all:rust:12:263e] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.all:rust:13:37e4] 	Description . . . . . . . . . . . : No more data is available.
+[MODRUN:ipconfig.all:rust:13:37e4] 	Description . . . . . . . . . . . : No more data is available.
+[MODRUN:ipconfig.all:rust:14:edd5] 	Physical Address. . . . . . . . . : 52-54-00-12-34-56
+[MODRUN:ipconfig.all:rust:14:edd5] 	Physical Address. . . . . . . . . : 52-54-00-12-34-56
+[MODRUN:ipconfig.all:rust:15:4027] 	DHCP Enabled. . . . . . . . . . . : No
+[MODRUN:ipconfig.all:rust:15:4027] 	DHCP Enabled. . . . . . . . . . . : No
+[MODRUN:ipconfig.all:rust:16:26c7] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.all:rust:16:26c7] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.all:rust:17:07c5] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.all:rust:17:07c5] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.all:rust:18:dad0] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.all:rust:18:dad0] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.all:rust:19:fed7] 	DNS Servers . . . . . . . . . . . : 10.0.2.3
+[MODRUN:ipconfig.all:rust:19:fed7] 	DNS Servers . . . . . . . . . . . : 10.0.2.3
+[MODRUN:ipconfig.all:rust:20:1ccd] 
+[MODRUN:ipconfig.all:rust:20:1ccd] 
+[MODRUN] exit ipconfig.all rust rc=0x00000000 ms=120 records=21
+[MODRUN] exit ipconfig.all rust rc=0x00000000 ms=120 records=21
+[MODRUN] case ipconfig.bad variants=2
+[MODRUN] start ipconfig.bad c X:\reactos\bin\modrun\ipconfig_c.exe /frobnicate
+[MODRUN:ipconfig.bad:c:0:1cd9] 
+[MODRUN:ipconfig.bad:c:0:1cd9] 
+[MODRUN:ipconfig.bad:c:1:0db8] Error: unrecongnized or incomplete command line.
+[MODRUN:ipconfig.bad:c:1:0db8] Error: unrecongnized or incomplete command line.
+[MODRUN:ipconfig.bad:c:2:1cdb] 
+[MODRUN:ipconfig.bad:c:2:1cdb] 
+[MODRUN:ipconfig.bad:c:3:67b2] USAGE:
+[MODRUN:ipconfig.bad:c:3:67b2] USAGE:
+[MODRUN:ipconfig.bad:c:4:cd72]     ipconfig [/? | /all | /renew [adapter] | /release [adapter] |
+[MODRUN:ipconfig.bad:c:4:cd72]     ipconfig [/? | /all | /renew [adapter] | /release [adapter] |
+[MODRUN:ipconfig.bad:c:5:b27e]               /flushdns | /displaydns | /registerdns |
+[MODRUN:ipconfig.bad:c:5:b27e]               /flushdns | /displaydns | /registerdns |
+[MODRUN:ipconfig.bad:c:6:a783]               /showclassid adapter |
+[MODRUN:ipconfig.bad:c:6:a783]               /showclassid adapter |
+[MODRUN:ipconfig.bad:c:7:eeae]               /setclassid adapter [classid] ]
+[MODRUN:ipconfig.bad:c:7:eeae]               /setclassid adapter [classid] ]
+[MODRUN:ipconfig.bad:c:8:1cd1] 
+[MODRUN:ipconfig.bad:c:8:1cd1] 
+[MODRUN:ipconfig.bad:c:9:01e7]     where:
+[MODRUN:ipconfig.bad:c:9:01e7]     where:
+[MODRUN:ipconfig.bad:c:10:0951]     adapter         Connection name
+[MODRUN:ipconfig.bad:c:10:0951]     adapter         Connection name
+[MODRUN:ipconfig.bad:c:11:a02b]                     (wildcard characters * and ? allowed, see examples)
+[MODRUN:ipconfig.bad:c:11:a02b]                     (wildcard characters * and ? allowed, see examples)
+[MODRUN:ipconfig.bad:c:12:1cd5] 
+[MODRUN:ipconfig.bad:c:12:1cd5] 
+[MODRUN:ipconfig.bad:c:13:160e] Options:
+[MODRUN:ipconfig.bad:c:13:160e] Options:
+[MODRUN:ipconfig.bad:c:14:f777]     /?              Display this help message.
+[MODRUN:ipconfig.bad:c:14:f777]     /?              Display this help message.
+[MODRUN:ipconfig.bad:c:15:93c6]     /all            Display full configuration information.
+[MODRUN:ipconfig.bad:c:15:93c6]     /all            Display full configuration information.
+[MODRUN:ipconfig.bad:c:16:db9e]     /release        Release the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:c:16:db9e]     /release        Release the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:c:17:8cf1]     /renew          Renew the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:c:17:8cf1]     /renew          Renew the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:c:18:e5de]     /flushdns       Purges the DNS Resolver cache.
+[MODRUN:ipconfig.bad:c:18:e5de]     /flushdns       Purges the DNS Resolver cache.
+[MODRUN:ipconfig.bad:c:19:b5bf]     /registerdns    Refreshes all DHCP leases and re-registers DNS names.
+[MODRUN:ipconfig.bad:c:19:b5bf]     /registerdns    Refreshes all DHCP leases and re-registers DNS names.
+[MODRUN:ipconfig.bad:c:20:3c43]     /displaydns     Display the contents of the DNS Resolver Cache.
+[MODRUN:ipconfig.bad:c:20:3c43]     /displaydns     Display the contents of the DNS Resolver Cache.
+[MODRUN:ipconfig.bad:c:21:27e5]     /showclassid    Displays all the DHCP class IDs allowed for adapter.
+[MODRUN:ipconfig.bad:c:21:27e5]     /showclassid    Displays all the DHCP class IDs allowed for adapter.
+[MODRUN:ipconfig.bad:c:22:b387]     /setclassid     Modifies the DHCP class ID.
+[MODRUN:ipconfig.bad:c:22:b387]     /setclassid     Modifies the DHCP class ID.
+[MODRUN:ipconfig.bad:c:23:1cce] 
+[MODRUN:ipconfig.bad:c:23:1cce] 
+[MODRUN:ipconfig.bad:c:24:e041] The default is to display only the IP address, subnet mask and
+[MODRUN:ipconfig.bad:c:24:e041] The default is to display only the IP address, subnet mask and
+[MODRUN:ipconfig.bad:c:25:7564] default gateway for each adapter bound to TCP/IP.
+[MODRUN:ipconfig.bad:c:25:7564] default gateway for each adapter bound to TCP/IP.
+[MODRUN:ipconfig.bad:c:26:1cc3] 
+[MODRUN:ipconfig.bad:c:26:1cc3] 
+[MODRUN:ipconfig.bad:c:27:04d4] For Release and Renew, if no adapter name is specified, then the IP address
+[MODRUN:ipconfig.bad:c:27:04d4] For Release and Renew, if no adapter name is specified, then the IP address
+[MODRUN:ipconfig.bad:c:28:2550] leases for all adapters bound to TCP/IP will be released or renewed.
+[MODRUN:ipconfig.bad:c:28:2550] leases for all adapters bound to TCP/IP will be released or renewed.
+[MODRUN:ipconfig.bad:c:29:1cc4] 
+[MODRUN:ipconfig.bad:c:29:1cc4] 
+[MODRUN:ipconfig.bad:c:30:df4b] For Setclassid, if no ClassId is specified, then the ClassId is removed.
+[MODRUN:ipconfig.bad:c:30:df4b] For Setclassid, if no ClassId is specified, then the ClassId is removed.
+[MODRUN:ipconfig.bad:c:31:1cc6] 
+[MODRUN:ipconfig.bad:c:31:1cc6] 
+[MODRUN:ipconfig.bad:c:32:6d2b] Examples:
+[MODRUN:ipconfig.bad:c:32:6d2b] Examples:
+[MODRUN:ipconfig.bad:c:33:2d07]     > ipconfig                   ... Show information.
+[MODRUN:ipconfig.bad:c:33:2d07]     > ipconfig                   ... Show information.
+[MODRUN:ipconfig.bad:c:34:4f50]     > ipconfig /all              ... Show detailed information
+[MODRUN:ipconfig.bad:c:34:4f50]     > ipconfig /all              ... Show detailed information
+[MODRUN:ipconfig.bad:c:35:e30b]     > ipconfig /renew            ... renew all adapters
+[MODRUN:ipconfig.bad:c:35:e30b]     > ipconfig /renew            ... renew all adapters
+[MODRUN:ipconfig.bad:c:36:8e84]     > ipconfig /renew EL*        ... renew any connection that has its
+[MODRUN:ipconfig.bad:c:36:8e84]     > ipconfig /renew EL*        ... renew any connection that has its
+[MODRUN:ipconfig.bad:c:37:e1a6]                                      name starting with EL
+[MODRUN:ipconfig.bad:c:37:e1a6]                                      name starting with EL
+[MODRUN:ipconfig.bad:c:38:fc62]     > ipconfig /release *Con*    ... release all matching connections,
+[MODRUN:ipconfig.bad:c:38:fc62]     > ipconfig /release *Con*    ... release all matching connections,
+[MODRUN:ipconfig.bad:c:39:9777]                                      eg. "Local Area Connection 1"
+[MODRUN:ipconfig.bad:c:39:9777]                                      eg. "Local Area Connection 1"
+[MODRUN:ipconfig.bad:c:40:93c6]                                      or  "Local Area Connection 2"
+[MODRUN:ipconfig.bad:c:40:93c6]                                      or  "Local Area Connection 2"
+[MODRUN] exit ipconfig.bad c rc=0x00000000 ms=90 records=41
+[MODRUN] exit ipconfig.bad c rc=0x00000000 ms=90 records=41
+[MODRUN] start ipconfig.bad rust X:\reactos\system32\ipconfig.exe /frobnicate
+[MODRUN:ipconfig.bad:rust:0:1cd9] 
+[MODRUN:ipconfig.bad:rust:0:1cd9] 
+[MODRUN:ipconfig.bad:rust:1:0db8] Error: unrecongnized or incomplete command line.
+[MODRUN:ipconfig.bad:rust:1:0db8] Error: unrecongnized or incomplete command line.
+[MODRUN:ipconfig.bad:rust:2:1cdb] 
+[MODRUN:ipconfig.bad:rust:2:1cdb] 
+[MODRUN:ipconfig.bad:rust:3:67b2] USAGE:
+[MODRUN:ipconfig.bad:rust:3:67b2] USAGE:
+[MODRUN:ipconfig.bad:rust:4:cd72]     ipconfig [/? | /all | /renew [adapter] | /release [adapter] |
+[MODRUN:ipconfig.bad:rust:4:cd72]     ipconfig [/? | /all | /renew [adapter] | /release [adapter] |
+[MODRUN:ipconfig.bad:rust:5:b27e]               /flushdns | /displaydns | /registerdns |
+[MODRUN:ipconfig.bad:rust:5:b27e]               /flushdns | /displaydns | /registerdns |
+[MODRUN:ipconfig.bad:rust:6:a783]               /showclassid adapter |
+[MODRUN:ipconfig.bad:rust:6:a783]               /showclassid adapter |
+[MODRUN:ipconfig.bad:rust:7:eeae]               /setclassid adapter [classid] ]
+[MODRUN:ipconfig.bad:rust:7:eeae]               /setclassid adapter [classid] ]
+[MODRUN:ipconfig.bad:rust:8:1cd1] 
+[MODRUN:ipconfig.bad:rust:8:1cd1] 
+[MODRUN:ipconfig.bad:rust:9:01e7]     where:
+[MODRUN:ipconfig.bad:rust:9:01e7]     where:
+[MODRUN:ipconfig.bad:rust:10:0951]     adapter         Connection name
+[MODRUN:ipconfig.bad:rust:10:0951]     adapter         Connection name
+[MODRUN:ipconfig.bad:rust:11:a02b]                     (wildcard characters * and ? allowed, see examples)
+[MODRUN:ipconfig.bad:rust:11:a02b]                     (wildcard characters * and ? allowed, see examples)
+[MODRUN:ipconfig.bad:rust:12:1cd5] 
+[MODRUN:ipconfig.bad:rust:12:1cd5] 
+[MODRUN:ipconfig.bad:rust:13:160e] Options:
+[MODRUN:ipconfig.bad:rust:13:160e] Options:
+[MODRUN:ipconfig.bad:rust:14:f777]     /?              Display this help message.
+[MODRUN:ipconfig.bad:rust:14:f777]     /?              Display this help message.
+[MODRUN:ipconfig.bad:rust:15:93c6]     /all            Display full configuration information.
+[MODRUN:ipconfig.bad:rust:15:93c6]     /all            Display full configuration information.
+[MODRUN:ipconfig.bad:rust:16:db9e]     /release        Release the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:rust:16:db9e]     /release        Release the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:rust:17:8cf1]     /renew          Renew the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:rust:17:8cf1]     /renew          Renew the IPv4 address for the specified adapter.
+[MODRUN:ipconfig.bad:rust:18:e5de]     /flushdns       Purges the DNS Resolver cache.
+[MODRUN:ipconfig.bad:rust:18:e5de]     /flushdns       Purges the DNS Resolver cache.
+[MODRUN:ipconfig.bad:rust:19:b5bf]     /registerdns    Refreshes all DHCP leases and re-registers DNS names.
+[MODRUN:ipconfig.bad:rust:19:b5bf]     /registerdns    Refreshes all DHCP leases and re-registers DNS names.
+[MODRUN:ipconfig.bad:rust:20:3c43]     /displaydns     Display the contents of the DNS Resolver Cache.
+[MODRUN:ipconfig.bad:rust:20:3c43]     /displaydns     Display the contents of the DNS Resolver Cache.
+[MODRUN:ipconfig.bad:rust:21:27e5]     /showclassid    Displays all the DHCP class IDs allowed for adapter.
+[MODRUN:ipconfig.bad:rust:21:27e5]     /showclassid    Displays all the DHCP class IDs allowed for adapter.
+[MODRUN:ipconfig.bad:rust:22:b387]     /setclassid     Modifies the DHCP class ID.
+[MODRUN:ipconfig.bad:rust:22:b387]     /setclassid     Modifies the DHCP class ID.
+[MODRUN:ipconfig.bad:rust:23:1cce] 
+[MODRUN:ipconfig.bad:rust:23:1cce] 
+[MODRUN:ipconfig.bad:rust:24:e041] The default is to display only the IP address, subnet mask and
+[MODRUN:ipconfig.bad:rust:24:e041] The default is to display only the IP address, subnet mask and
+[MODRUN:ipconfig.bad:rust:25:7564] default gateway for each adapter bound to TCP/IP.
+[MODRUN:ipconfig.bad:rust:25:7564] default gateway for each adapter bound to TCP/IP.
+[MODRUN:ipconfig.bad:rust:26:1cc3] 
+[MODRUN:ipconfig.bad:rust:26:1cc3] 
+[MODRUN:ipconfig.bad:rust:27:04d4] For Release and Renew, if no adapter name is specified, then the IP address
+[MODRUN:ipconfig.bad:rust:27:04d4] For Release and Renew, if no adapter name is specified, then the IP address
+[MODRUN:ipconfig.bad:rust:28:2550] leases for all adapters bound to TCP/IP will be released or renewed.
+[MODRUN:ipconfig.bad:rust:28:2550] leases for all adapters bound to TCP/IP will be released or renewed.
+[MODRUN:ipconfig.bad:rust:29:1cc4] 
+[MODRUN:ipconfig.bad:rust:29:1cc4] 
+[MODRUN:ipconfig.bad:rust:30:df4b] For Setclassid, if no ClassId is specified, then the ClassId is removed.
+[MODRUN:ipconfig.bad:rust:30:df4b] For Setclassid, if no ClassId is specified, then the ClassId is removed.
+[MODRUN:ipconfig.bad:rust:31:1cc6] 
+[MODRUN:ipconfig.bad:rust:31:1cc6] 
+[MODRUN:ipconfig.bad:rust:32:6d2b] Examples:
+[MODRUN:ipconfig.bad:rust:32:6d2b] Examples:
+[MODRUN:ipconfig.bad:rust:33:2d07]     > ipconfig                   ... Show information.
+[MODRUN:ipconfig.bad:rust:33:2d07]     > ipconfig                   ... Show information.
+[MODRUN:ipconfig.bad:rust:34:4f50]     > ipconfig /all              ... Show detailed information
+[MODRUN:ipconfig.bad:rust:34:4f50]     > ipconfig /all              ... Show detailed information
+[MODRUN:ipconfig.bad:rust:35:e30b]     > ipconfig /renew            ... renew all adapters
+[MODRUN:ipconfig.bad:rust:35:e30b]     > ipconfig /renew            ... renew all adapters
+[MODRUN:ipconfig.bad:rust:36:8e84]     > ipconfig /renew EL*        ... renew any connection that has its
+[MODRUN:ipconfig.bad:rust:36:8e84]     > ipconfig /renew EL*        ... renew any connection that has its
+[MODRUN:ipconfig.bad:rust:37:e1a6]                                      name starting with EL
+[MODRUN:ipconfig.bad:rust:37:e1a6]                                      name starting with EL
+[MODRUN:ipconfig.bad:rust:38:fc62]     > ipconfig /release *Con*    ... release all matching connections,
+[MODRUN:ipconfig.bad:rust:38:fc62]     > ipconfig /release *Con*    ... release all matching connections,
+[MODRUN:ipconfig.bad:rust:39:9777]                                      eg. "Local Area Connection 1"
+[MODRUN:ipconfig.bad:rust:39:9777]                                      eg. "Local Area Connection 1"
+[MODRUN:ipconfig.bad:rust:40:93c6]                                      or  "Local Area Connection 2"
+[MODRUN:ipconfig.bad:rust:40:93c6]                                      or  "Local Area Connection 2"
+[MODRUN] exit ipconfig.bad rust rc=0x00000000 ms=90 records=41
+[MODRUN] exit ipconfig.bad rust rc=0x00000000 ms=90 records=41
+[MODRUN] done cases=3
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.plain:rust:5:1cdc] 
+[MODRUN:ipconfig.plain:rust:5:1cdc] 
+[MODRUN:ipconfig.plain:rust:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:rust:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:rust:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:rust:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:rust:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:rust:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:rust:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.plain:rust:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN] exit ipconfig.plain rust rc=0x00000000 ms=110 records=10
+[MODRUN] exit ipconfig.plain rust rc=0x00000000 ms=110 records=10
+[MODRUN] case ipconfig.all variants=2
+[MODRUN] start ipconfig.all c X:\reactos\bin\modrun\ipconfig_c.exe /all
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: netstack smoltcp adapter (virtio-net)
+[MODRUN:ipconfig.plain:rust:5:1cdc] 
+[MODRUN:ipconfig.plain:rust:5:1cdc] 
+[MODRUN:ipconfig.plain:rust:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:rust:6:02d3] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.plain:rust:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:rust:7:b907] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.plain:rust:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:rust:8:a3b2] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.plain:rust:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.plain:rust:9:3f78] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN] exit ipconfig.plain rust rc=0x00000000 ms=110 records=10
+[MODRUN] exit ipconfig.plain rust rc=0x00000000 ms=110 records=10
+[MODRUN] case ipconfig.all variants=2
+[MODRUN] start ipconfig.all c X:\reactos\bin\modrun\ipconfig_c.exe /all
+[MODRUN:ipconfig.all:c:0:1cd9] 
+[MODRUN:ipconfig.all:c:0:1cd9] 
+[MODRUN:ipconfig.all:c:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.all:c:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.all:c:2:1cdb] 
+[MODRUN:ipconfig.all:c:2:1cdb] 
+[MODRUN:ipconfig.all:c:3:3a9b] 	Host Name . . . . . . . . . . . . : ROSHost
+[MODRUN:ipconfig.all:c:3:3a9b] 	Host Name . . . . . . . . . . . . : ROSHost
+[MODRUN:ipconfig.all:c:4:b24a] 	Primary DNS Suffix. . . . . . . . : 
+[MODRUN:ipconfig.all:c:4:b24a] 	Primary DNS Suffix. . . . . . . . : 
+[MODRUN:ipconfig.all:c:5:9d1b] 	Node Type . . . . . . . . . . . . : Hybrid
+[MODRUN:ipconfig.all:c:5:9d1b] 	Node Type . . . . . . . . . . . . : Hybrid
+[MODRUN:ipconfig.all:c:6:000a] 	IP Routing Enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:6:000a] 	IP Routing Enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:7:c6c2] 	WINS Proxy enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:7:c6c2] 	WINS Proxy enabled. . . . . . . . : No
+[MODRUN:ipconfig.all:c:8:b49a] 	DNS Suffix Search List. . . . . . : 
+[MODRUN:ipconfig.all:c:8:b49a] 	DNS Suffix Search List. . . . . . : 
+[MODRUN:ipconfig.all:c:9:1cd0] 
+[MODRUN:ipconfig.all:c:9:1cd0] 
+[MODRUN:ipconfig.all:c:10:4fc2] Ethernet Adapter: ?
+[MODRUN:ipconfig.all:c:10:4fc2] Ethernet Adapter: ?
+[MODRUN:ipconfig.all:c:11:1cd2] 
+[MODRUN:ipconfig.all:c:11:1cd2] 
+[MODRUN:ipconfig.all:c:12:263e] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.all:c:12:263e] 	Connection-specific DNS Suffix. . : 
+[MODRUN:ipconfig.all:c:13:37e4] 	Description . . . . . . . . . . . : No more data is available.
+[MODRUN:ipconfig.all:c:13:37e4] 	Description . . . . . . . . . . . : No more data is available.
+[MODRUN:ipconfig.all:c:14:edd5] 	Physical Address. . . . . . . . . : 52-54-00-12-34-56
+[MODRUN:ipconfig.all:c:14:edd5] 	Physical Address. . . . . . . . . : 52-54-00-12-34-56
+[MODRUN:ipconfig.all:c:15:4027] 	DHCP Enabled. . . . . . . . . . . : No
+[MODRUN:ipconfig.all:c:15:4027] 	DHCP Enabled. . . . . . . . . . . : No
+[MODRUN:ipconfig.all:c:16:26c7] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.all:c:16:26c7] 	IPv4 Address. . . . . . . . . . . : 10.0.2.15
+[MODRUN:ipconfig.all:c:17:07c5] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.all:c:17:07c5] 	Subnet Mask . . . . . . . . . . . : 255.255.255.0
+[MODRUN:ipconfig.all:c:18:dad0] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.all:c:18:dad0] 	Default Gateway . . . . . . . . . : 10.0.2.2
+[MODRUN:ipconfig.all:c:19:fed7] 	DNS Servers . . . . . . . . . . . : 10.0.2.3
+[MODRUN:ipconfig.all:c:19:fed7] 	DNS Servers . . . . . . . . . . . : 10.0.2.3
+[MODRUN:ipconfig.all:c:20:1ccd] 
+[MODRUN:ipconfig.all:c:20:1ccd] 
+[MODRUN] exit ipconfig.all c rc=0x00000000 ms=110 records=21
+[MODRUN] exit ipconfig.all c rc=0x00000000 ms=110 records=21
+[MODRUN] start ipconfig.all rust X:\reactos\system32\ipconfig.exe /all
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:0:1cd9] 
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:1:05fd] ReactOS IP Configuration
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:2:1cdb] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:3:1cda] 
+[MODRUN:ipconfig.plain:rust:4:37d8] Ethernet Adapter: net
