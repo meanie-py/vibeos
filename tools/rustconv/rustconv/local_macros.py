@@ -348,12 +348,28 @@ def c_source_location(text: str) -> str:
     return re.sub(r"(?<![\w:])NULL(?![\w(])", "core::ptr::null_mut()", text)
 
 
+def bindgen_field_names(text: str) -> str:
+    """A C field named by a Rust keyword is bindgen's `<kw>_`, never the raw `r#<kw>`.
+
+    The model escapes the keyword the Rust way; the island has bindgen's rename. wininet's
+    req_file_addref (internet.h) wrote `(*req_file).r#ref`, and `ref_` is the field -- the
+    crate's last error on every arch.
+    """
+    from .crate_repair import _BINDGEN_KEYWORDS
+
+    return re.sub(
+        r"\.r#(\w+)\b",
+        lambda m: f".{m.group(1)}_" if m.group(1) in _BINDGEN_KEYWORDS else m.group(0),
+        text,
+    )
+
+
 def render_items(ported: dict[str, str], macros: dict[str, CMacro]) -> dict[str, str]:
     """Each ported item as it stands in the block, `gen:`-stamped (generated_items.py)."""
     out = {}
     for name, text in ported.items():
         m = macros[name]
-        text = c_source_location(text)
+        text = bindgen_field_names(c_source_location(text))
         if m.kind == "fn":
             item = f"// {m.where}: header-inline `{name}`\n#[allow(dead_code)]\n{text}"
         else:

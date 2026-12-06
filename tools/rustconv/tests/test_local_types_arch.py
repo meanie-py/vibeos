@@ -236,3 +236,10 @@ def test_a_crate_whose_macros_stage_never_ran_is_refused(monkeypatch):
     port._require_macros("js", True, "fix")  # the escape hatch
     stages["stages"].append({"stage": "macros", "ported": 0})
     port._require_macros("js", False, "fix")
+
+
+def test_a_macro_body_uses_bindgens_keyword_field_name():
+    """wininet's req_file_addref wrote `(*req_file).r#ref`; the island field is `ref_`."""
+    from rustconv.local_macros import bindgen_field_names
+
+    assert bindgen_field_names("f(&mut (*p).r#ref); (*p).r#foo") == "f(&mut (*p).ref_); (*p).r#foo"
