@@ -8647,7 +8647,9 @@ unsafe extern "system" fn NdrContextHandleUnmarshall(
         let mut ctxt: NDR_SCONTEXT = core::ptr::null_mut();
         ctxt = NdrServerContextNewUnmarshall(pStubMsg, pFormat);
         if (*pFormat.add(1 as usize) as i32) & (HANDLE_PARAM_IS_VIA_PTR as i32) != 0 {
-            *(ppMemory as *mut *mut core::ffi::c_void) = *NDRSContextValue!(ctxt);
+            // `*(void **)ppMemory = NDRSContextValue(ctxt)`: the ADDRESS of userContext, so a
+            // routine taking the handle by pointer (LsarClose(&h)) updates the server's copy.
+            *(ppMemory as *mut *mut core::ffi::c_void) = NDRSContextValue!(ctxt) as *mut core::ffi::c_void;
         } else {
             *(ppMemory as *mut *mut core::ffi::c_void) =
                 *(NDRSContextValue!(ctxt) as *const *mut core::ffi::c_void);
