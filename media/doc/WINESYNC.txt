@@ -26,7 +26,7 @@ sdk/include/psdk/rpcproxy.h     # Synced to Wine-10.0
 
 The following libraries are shared with Wine.
 
-dll/directx/wine/amstream       # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/amstream       # Synced to wine-11.19
 dll/directx/wine/d2d1           # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/d3d10          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/d3d10_1        # Synced to wine-10.1-dev (b00c7619f1b)
@@ -45,7 +45,7 @@ dll/directx/wine/d3dx9_24 => 43 # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/d3dxof         # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/ddraw          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/ddrawex        # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/devenum        # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/devenum        # Synced to wine-11.19
 dll/directx/wine/dinput         # Synced to WineStaging-4.18
 dll/directx/wine/dinput8        # Synced to WineStaging-4.18
 dll/directx/wine/dmband         # Synced to wine-10.1-dev (b00c7619f1b)
@@ -75,7 +75,7 @@ dll/directx/wine/dxgi           # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/dxtrans        # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/dxva2          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/msdmo          # Synced to wine-10.1-dev (b00c7619f1b)
-dll/directx/wine/qcap           # Synced to wine-10.1-dev (b00c7619f1b)
+dll/directx/wine/qcap           # Synced to wine-11.19
 dll/directx/wine/qedit          # Synced to wine-10.1-dev (b00c7619f1b)
 dll/directx/wine/quartz         # Synced to wine-11.19
 dll/directx/wine/wined3d        # Synced to wine-10.1-dev (b00c7619f1b). Built as d3dwine.dll.

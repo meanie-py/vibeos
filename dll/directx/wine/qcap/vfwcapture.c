@@ -189,6 +189,7 @@ static DWORD WINAPI stream_thread(void *arg)
 #else
         ERR("libv4l not implemented: read_frame\n");
         (void)params;
+        IMediaSample_Release(sample); /* the old block broke out holding it */
         break;
 #endif
 
@@ -241,10 +242,9 @@ static HRESULT vfw_capture_start_stream(struct strmbase_filter *iface, REFERENCE
         return hr;
     }
 #else
-        hr = E_NOTIMPL;
-        (void)params;
-        ERR("libv4l not implemented: start\n");
-        return hr;
+    (void)params;
+    ERR("libv4l not implemented: start\n");
+    return E_NOTIMPL;
 #endif
 
     EnterCriticalSection(&filter->state_cs);
@@ -365,14 +365,13 @@ AMStreamConfig_SetFormat(IAMStreamConfig *iface, AM_MEDIA_TYPE *pmt)
 
     params.device = This->device;
     params.mt = pmt;
-#ifndef __REACTOS__
-    hr = V4L_CALL( set_format, &params );
-#else
-    hr = E_NOTIMPL;
+#ifdef __REACTOS__
     (void)params;
-    ERR("libv4l not implemented: start\n");
+    ERR("libv4l not implemented: set_format\n");
+    hr = E_NOTIMPL;
+#else
+    hr = V4L_CALL( set_format, &params );
 #endif
-
     if (SUCCEEDED(hr) && This->filter.graph && This->source.pin.peer)
     {
         hr = IFilterGraph_Reconnect(This->filter.graph, &This->source.pin.IPin_iface);
@@ -405,12 +404,11 @@ static HRESULT WINAPI AMStreamConfig_GetFormat(IAMStreamConfig *iface, AM_MEDIA_
         if ((format = CoTaskMemAlloc(sizeof(VIDEOINFOHEADER))))
         {
             struct get_format_params params = { filter->device, *mt, format };
-#ifndef __REACTOS__
-            V4L_CALL( get_format, &params );
-#else
-            hr = E_NOTIMPL;
+#ifdef __REACTOS__
             (void)params;
             ERR("libv4l not implemented: get_format\n");
+#else
+            V4L_CALL( get_format, &params );
 #endif
             (*mt)->cbFormat = sizeof(VIDEOINFOHEADER);
             (*mt)->pbFormat = (BYTE *)format;
@@ -443,13 +441,12 @@ static HRESULT WINAPI AMStreamConfig_GetNumberOfCapabilities(IAMStreamConfig *if
         return E_POINTER;
 
 #ifdef __REACTOS__
-        *size = sizeof(VIDEO_STREAM_CONFIG_CAPS);
-        (void)params;
-        ERR("libv4l not implemented: get_caps_count\n");
+    (void)params;
+    ERR("libv4l not implemented: get_caps_count\n");
+    *count = 0; /* the old block left it unset */
 #else
-        V4L_CALL( get_caps_count, &params );
+    V4L_CALL( get_caps_count, &params );
 #endif
-    
     *size = sizeof(VIDEO_STREAM_CONFIG_CAPS);
 
     return S_OK;
@@ -468,12 +465,12 @@ static HRESULT WINAPI AMStreamConfig_GetStreamCaps(IAMStreamConfig *iface,
     TRACE("filter %p, index %d, pmt %p, vscc %p.\n", filter, index, pmt, vscc);
 
 #ifdef __REACTOS__
-        (void)count_params;
-        ERR("libv4l not implemented: get_caps_count\n");
-        *pmt = NULL;
-        return E_NOTIMPL;
+    (void)count_params;
+    ERR("libv4l not implemented: get_caps_count\n");
+    *pmt = NULL;
+    return E_NOTIMPL;
 #else
-         V4L_CALL( get_caps_count, &count_params );
+    V4L_CALL( get_caps_count, &count_params );
 #endif
     if (index > count)
         return S_FALSE;
@@ -493,10 +490,10 @@ static HRESULT WINAPI AMStreamConfig_GetStreamCaps(IAMStreamConfig *iface,
     caps_params.format = format;
     caps_params.caps   = (VIDEO_STREAM_CONFIG_CAPS *)vscc;
 #ifdef __REACTOS__
-        (void)caps_params;
-        ERR("libv4l not implemented: get_caps\n");
+    (void)caps_params;
+    ERR("libv4l not implemented: get_caps\n");
 #else
-        V4L_CALL( get_caps, &caps_params );
+    V4L_CALL( get_caps, &caps_params );
 #endif
     mt->cbFormat = sizeof(VIDEOINFOHEADER);
     mt->pbFormat = (BYTE *)format;
@@ -766,7 +763,6 @@ static HRESULT source_query_accept(struct strmbase_pin *pin, const AM_MEDIA_TYPE
     struct check_format_params params = { filter->device, mt };
 
     if (!mt) return E_POINTER;
-
 #ifdef __REACTOS__
     (void)params;
     ERR("libv4l not implemented: check_format\n");
@@ -794,12 +790,10 @@ static HRESULT source_get_media_type(struct strmbase_pin *pin,
 #ifdef __REACTOS__
     (void)params;
     ERR("libv4l not implemented: get_media_type\n");
-    hr = E_NOTIMPL;
-    if (TRUE)
+    if ((hr = E_NOTIMPL) != S_OK)
 #else
     if ((hr = V4L_CALL( get_media_type, &params )) != S_OK)
 #endif
-    if ((hr = V4L_CALL( get_media_type, &params )) != S_OK)
     {
         CoTaskMemFree(format);
         return hr;
@@ -947,15 +941,40 @@ static HRESULT WINAPI video_control_GetMaxAvailableFrameRate(IAMVideoControl *if
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI video_control_GetFrameRateList(IAMVideoControl *iface, IPin *pin, LONG index,
-        SIZE dimensions, LONG *list_size, LONGLONG **frame_rate)
+/* Despite the name this function actually returns a list of frame intervals. */
+static HRESULT WINAPI video_control_GetFrameRateList(IAMVideoControl *iface, IPin *pin,
+        LONG index, SIZE dimensions, LONG *ret_count, LONGLONG **ret_intervals)
 {
     struct vfw_capture *filter = impl_from_IAMVideoControl(iface);
+    struct get_frame_intervals_params params;
+    unsigned int count;
 
-    FIXME("filter %p, pin %p, index %ld, dimensions (%ldx%ld), list size %p, frame rate %p, stub.\n",
-            filter, pin, index, dimensions.cx, dimensions.cy, list_size, frame_rate);
+    TRACE("filter %p, pin %p, index %ld, dimensions (%ldx%ld), ret_count %p, ret_intervals %p.\n",
+            filter, pin, index, dimensions.cx, dimensions.cy, ret_count, ret_intervals);
 
+#ifdef __REACTOS__
+    /* No capture backend: count would be left unset and sized the allocation below. */
+    (void)params;
+    (void)count;
+    ERR("libv4l not implemented: get_frame_intervals\n");
     return E_NOTIMPL;
+#endif
+    params.device = filter->device;
+    params.caps_index = index;
+    params.width = dimensions.cx;
+    params.height = dimensions.cy;
+    params.intervals = NULL;
+    params.count = &count;
+    V4L_CALL( get_frame_intervals, &params );
+
+    if (!(params.intervals = CoTaskMemAlloc(count * sizeof(LONGLONG))))
+        return E_OUTOFMEMORY;
+
+    V4L_CALL( get_frame_intervals, &params );
+
+    *ret_intervals = params.intervals;
+    *ret_count = count;
+    return S_OK;
 }
 
 static const IAMVideoControlVtbl IAMVideoControl_VTable =

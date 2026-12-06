@@ -2017,6 +2017,73 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
 
+_GUARD_RE = re.compile(r"^\s*#\s*(?:pragma\s+once\b|ifndef\s+(\w+)\s*\n\s*#\s*define\s+\1\b)", re.M)
+
+
+def _has_include_guard(text: str) -> bool:
+    """`#pragma once`, or an `#ifndef X` / `#define X` pair, before any other code."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S).lstrip()
+    m = _GUARD_RE.match(code)
+    return m is not None
+
+
+def drop_reincluded_unguarded(
+    wrapper: list[str], closure: Closure, repo_root: Path, findings: list[Finding]
+) -> None:
+    """Drop a wrapper include of an UNGUARDED header that another wrapper line already reaches.
+
+    Each TU includes such a header once; only the merged wrapper can include it twice. qedit's
+    nullrenderer.c includes "wine/strmbase.h" directly while the other TUs reach it through
+    "qedit_private.h"; strmbase.h has no guard, so the merged wrapper redefined every struct
+    in it and the island failed. A guarded header is left alone: a second include is a no-op.
+    """
+    by_name: dict[str, Path] = {}
+    for path, ref in closure.headers.items():
+        if ref.depth == 1:
+            by_name.setdefault(ref.name.replace("\\", "/").lower(), path)
+    rel_to_path = {_rel(p, repo_root): p for p in closure.headers}
+
+    def reaches(src: Path, dst: Path) -> bool:
+        # Walk dst's includers upward: is src among its transitive includers?
+        todo, seen = [dst], {dst}
+        while todo:
+            cur = todo.pop()
+            ref = closure.headers.get(cur)
+            for inc in ref.includers if ref else []:
+                p = rel_to_path.get(inc)
+                if p is None or p in seen:
+                    continue
+                if p == src:
+                    return True
+                seen.add(p)
+                todo.append(p)
+        return False
+
+    lines: list[tuple[str, Path]] = []
+    for line in wrapper:
+        m = _INCLUDE_TARGET_RE.match(line)
+        path = by_name.get(m.group(1).replace("\\", "/").lower()) if m else None
+        if path is not None:
+            lines.append((line, path))
+    # Either order: the direct include may merge before or after the line that reaches it.
+    # Dropping the DIRECT line keeps the header where the reaching header puts it, as in the
+    # TUs that include that header.
+    kept = [p for _, p in lines]
+    for line, path in lines:
+        others = [p for p in kept if p != path]
+        if any(reaches(o, path) for o in others) and not _has_include_guard(_read(path)):
+            kept.remove(path)
+            wrapper.remove(line)
+            findings.append(
+                Finding(
+                    "info",
+                    "UNGUARDED_REINCLUDE_DROPPED",
+                    f"{line.strip()} has no include guard and another wrapper include already "
+                    "reaches it; included once, as each TU does",
+                )
+            )
+
+
 _CONFIG_DIRECTIVE_RE = re.compile(r"^\s*#\s*(define|undef)\b")
 _INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
 
@@ -4324,6 +4391,7 @@ def derive(
             )
             continue
         merge_prologue(wrapper, lines)
+    drop_reincluded_unguarded(wrapper, closure, repo_root, findings)
     flipped_tus = {tus[i] for i in flipped}
     if module.pch_header is not None and any(t not in module.pch_skip for t in tus):
         pch_line = f'#include "{module.pch_header.name}"'

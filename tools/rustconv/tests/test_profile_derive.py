@@ -838,6 +838,28 @@ def test_genuine_conflict_proposes_a_types_stem_split(tmp_path):
     assert "OUT_CRATE_DIR=" in text  # both islands land in the one crate (netapi32 shape)
 
 
+@pytest.mark.parametrize("guarded", [False, True])
+def test_an_unguarded_header_reached_twice_is_included_once(tmp_path, guarded):
+    """qedit: nullrenderer.c includes "wine/strmbase.h", the others reach it via
+    "qedit_private.h". strmbase.h has no guard, so the merged wrapper redefined it."""
+    root = _tree(tmp_path)
+    _write(_mod(tmp_path) / "CMakeLists.txt", CMAKE_USERMODE)
+    body = "struct shared_s { int a; };\n"
+    if guarded:
+        body = "#ifndef _SHARED_H\n#define _SHARED_H\n" + body + "#endif\n"
+    _write(root / "sdk/include/psdk/shared.h", body)
+    _write(_mod(tmp_path) / "priv.h", "#include <shared.h>\n")
+    _write(_mod(tmp_path) / "main.c", '#include "priv.h"\nint main_fn(void){return 0;}\n')
+    _write(_mod(tmp_path) / "helper.c", "#include <shared.h>\nint helper(void){return 0;}\n")
+    dp = derive(_mod(tmp_path), root)
+    wrapper = "\n".join(dp.islands[0].wrapper_inc)
+    dropped = any(f.code == "UNGUARDED_REINCLUDE_DROPPED" for f in dp.findings)
+    # A guarded header is harmless twice and stays exactly as the TUs spelled it.
+    assert ("shared.h" in wrapper) is guarded
+    assert dropped is not guarded
+    assert '"priv.h"' in wrapper
+
+
 def test_co_reachable_headers_are_not_a_conflict(tmp_path):
     """If one .c includes both and compiles, the pair is compatible by construction (§9.108)."""
     root = _basic_module(tmp_path)
