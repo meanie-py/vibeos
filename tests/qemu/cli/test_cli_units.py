@@ -9845,9 +9845,10 @@ def test_a_shared_scanner_fatal_is_said_once_last_and_in_the_summary():
     assert other.stages == []
 
 
-def test_ported_rules_are_the_native_registry():
-    """rustlints.PORTED and the binary's registry must agree: a rule in one and not the
-    other is either never run by check or fails its run as an unknown rule."""
+def test_check_runs_exactly_the_native_registry():
+    """check's source specs come from the binary's registry, so registering a rule is the
+    only step that puts it in the gate (a hand-kept PORTED list used to be a second one,
+    and missing it red-lit check-tooling for a rule that passed check: 282, 2026-12-06)."""
     from tests.qemu.cli import rustlints
 
     repo = Path(__file__).resolve().parents[3]
@@ -9857,12 +9858,8 @@ def test_ported_rules_are_the_native_registry():
         capture_output=True,
         text=True,
     ).stdout.split()
-    assert set(listed) == set(rustlints.PORTED), {
-        "registered, not in PORTED": sorted(set(listed) - rustlints.PORTED),
-        "in PORTED, not registered": sorted(rustlints.PORTED - set(listed)),
-    }
-    names = {name for name, _, _ in lints.source_lint_specs(repo)}
-    assert names >= rustlints.PORTED, sorted(rustlints.PORTED - names)
+    names = [name for name, _, _ in lints.source_lint_specs(repo)]
+    assert names == listed
 
 
 def test_a_replayed_rerere_resolution_is_a_warn_stage():

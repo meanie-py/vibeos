@@ -3890,6 +3890,11 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "lint_rules_accounted": (
+        "it reads this file, not a fixture tree: its unit tests in "
+        "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
+        "UNCOVERED keys and a decoy dict, and one with no UNCOVERED block, which must error."
+    ),
     "vendor_patch_fresh": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
