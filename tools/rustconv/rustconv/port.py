@@ -44,6 +44,7 @@ from . import (
     bank_import,
     bitfield_accessors,
     c2rust_debug_fold,
+    c_pod,
     cohab_stub,
     crate_integrate,
     dead_regions,
@@ -5874,6 +5875,13 @@ def stage_integrate(stem: str) -> None:
                 print(f"integrate: {path.stem}: bitfield accessors for {', '.join(given)}")
             for why in refused:
                 print(f"integrate: {path.stem}: bitfield storage left raw -- {why}")
+        islands = [isl.read_text(errors="replace") for isl in (crate / "src").glob("types_*.rs")]
+        rs_text = path.read_text(errors="replace")
+        new_rs, copied = c_pod.derive_copy(rs_text, islands)
+        if copied:
+            path.write_text(new_rs)
+            changed += 1
+            print(f"integrate: {path.stem}: Copy+Clone for its own C types {', '.join(copied)}")
         wrapped = _option_fn_pointer_typedefs(path, c_pointer_typedefs)
         if wrapped:
             changed += 1

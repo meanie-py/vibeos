@@ -246,6 +246,11 @@ def _strip_vtbl_statics(rust: str) -> str:
     for ln in rust.splitlines():
         if not dropping and _VTBL_STATIC_RE.match(ln):
             dropping, depth = True, 0
+            # ...with its attributes: a `#[no_mangle]` left behind lands on the NEXT item
+            # (d3d10 effect.c: on `pub const TAG_FX10`, "const items should never be
+            # #[no_mangle]").
+            while out and re.match(r"\s*#\[", out[-1]):
+                out.pop()
         if dropping:
             depth += ln.count("[") - ln.count("]") + ln.count("{") - ln.count("}")
             if depth <= 0 and ln.rstrip().endswith(";"):
