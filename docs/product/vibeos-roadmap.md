@@ -165,7 +165,7 @@ Already designed, partially implemented. Transform `_SEH2_TRY`/`_SEH2_EXCEPT` pa
 **What exists:**
 - `probe.rs` API: `probe_read_user`, `probe_write_user` → `Result<T, NTSTATUS>`
 - SE (12 files, 62 sites) + OB (6 files, 35 sites) already migrated
-- Pipeline: `rustconv probe-migrate`
+- Pipeline: the `probe_migrate` library (its CLI entry was removed 2026-12-05)
 
 **What's next:**
 - Full SEH idiomation: function-level C+Rust paired transformation

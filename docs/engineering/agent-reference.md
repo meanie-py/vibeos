@@ -719,9 +719,6 @@ python -m rustconv estimate ntoskrnl/ob/               # Token count + cost esti
 python -m rustconv submit ntoskrnl/ex/uuid.c -o out.rs # Single-file API call
 python -m rustconv submit ntoskrnl/ex/uuid.c --assemble  # Translate + write to crate
 python -m rustconv translate ntoskrnl/ob/file.c        # Single-file synchronous (better for >1000 LOC; batch silently stubs lazy fns)
-python -m rustconv batch ntoskrnl/ob/ -m sonnet        # Batch entire subsystem (smaller files only)
-python -m rustconv probe-migrate se/sqos.rs            # Stage 2: ProbeForRead/Write → Result<T>
-python -m rustconv trace-catalog                        # Generate debugcon trace catalog from inline asm
 python -m rustconv check                                # cargo check ×3 targets
 python -m rustconv candidate-check candidates.json --repair  # Batched x3 candidate oracle
 python -m rustconv substrate-plan path/to/report.json   # Cluster compiler roots by authority
