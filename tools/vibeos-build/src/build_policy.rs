@@ -378,7 +378,11 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
     let mut reasons = Vec::new();
     for line in text.lines() {
         if let Some(c) = edge.captures(line) {
-            edges.push(c[2].trim().to_owned());
+            // `-n` cannot run VerifyGlobs, so it ALWAYS plans the regenerate; whether CMake
+            // really re-runs is settled by the real `ninja build.ninja` pass (regen_reasons).
+            if c[2].trim() != "Re-running CMake..." {
+                edges.push(c[2].trim().to_owned());
+            }
         } else if let Some(why) = line.strip_prefix("ninja explain: ") {
             if !(why.contains("VerifyGlobs.cmake_force") || why.contains("cmake.verify_globs")) {
                 reasons.push(why.trim().to_owned());
@@ -389,6 +393,21 @@ pub fn dry_run_work(stdout: &str, stderr: &str) -> (Vec<String>, Vec<String>) {
         reasons.clear();
     }
     (edges, reasons)
+}
+/// After a REAL `ninja -d explain build.ninja` on a just-built tree: ninja's reasons if it
+/// re-ran CMake (a configure input that is never up to date), else None.
+pub fn regen_reasons(stdout: &str, stderr: &str) -> Option<Vec<String>> {
+    let text = format!("{stdout}\n{stderr}");
+    if !text.contains("Re-running CMake") {
+        return None;
+    }
+    Some(
+        text.lines()
+            .filter_map(|l| l.strip_prefix("ninja explain: "))
+            .filter(|why| !why.contains("VerifyGlobs.cmake_force"))
+            .map(|why| why.trim().to_owned())
+            .collect(),
+    )
 }
 /// The `-D` options that move the cached Rust storage shard counts to the requested
 /// ones; a null request leaves the cached value alone.
@@ -676,12 +695,23 @@ mod tests {
         );
         assert_eq!(reasons.len(), 1);
         assert!(reasons[0].starts_with("expected depfile"));
-        // A stale manifest is work too.
+        // `-n` always plans the regenerate (it cannot run VerifyGlobs): not work by itself.
         let (edges, _) = dry_run_work(
             "[0/2] Re-checking globbed directories...\n[1/2] Re-running CMake...\n",
-            "",
+            why,
         );
-        assert_eq!(edges, ["Re-running CMake..."]);
+        assert!(edges.is_empty(), "{edges:?}");
+    }
+    #[test]
+    fn a_real_regen_pass_reports_why_cmake_reran() {
+        let quiet = "[0/2] Re-checking globbed directories...\n";
+        let force = "ninja explain: output /tmp/vibeos/build-amd64/CMakeFiles/VerifyGlobs.cmake_force of phony edge with no inputs doesn't exist\n";
+        assert_eq!(regen_reasons(quiet, force), None);
+        // 2026-12-06: wow64cpu's configure deps on build-i386 directories.
+        let why = format!("{force}ninja explain: output build.ninja older than most recent input /tmp/vibeos/build-i386/base/applications/regedit (1 vs 2)\n");
+        let reasons = regen_reasons("[1/2] Re-running CMake...\n", &why).unwrap();
+        assert_eq!(reasons.len(), 1);
+        assert!(reasons[0].contains("build-i386/base/applications/regedit"));
     }
     #[test]
     fn ninja_work_counts_executed_edges_only() {

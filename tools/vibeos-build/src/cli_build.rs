@@ -515,6 +515,30 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // to date (an absolute-path depfile, an output rewritten every run, a timestamp from the
     // future) otherwise costs every later build its rebuild in silence: 2bfd14cfd1c's widl
     // depfile relinked 182 targets per build, twice, for a day before anyone asked why.
+    // First the regenerate, for REAL: `-n` cannot run VerifyGlobs, so only an actual pass can
+    // say whether CMake would re-run. It is exactly what the next build would do first.
+    let regen = vec!["ninja".to_owned(), "-d".into(), "explain".into(), "build.ninja".into()];
+    let cp = b.command(regen, "noop-check", 900, true)?;
+    if cp["returncode"] != 0 {
+        b.fail_command("noop-check", &cp, "ninja build.ninja over the built tree failed")?;
+        return b.finish();
+    }
+    if let Some(reasons) =
+        crate::build_policy::regen_reasons(s(&cp, "stdout", ""), s(&cp, "stderr", ""))
+    {
+        b.classify("NOT_CONVERGED")?;
+        let salient: Vec<String> =
+            reasons.iter().take(20).map(|r| format!("ninja explain: {r}")).collect();
+        b.stage(
+            "noop-check",
+            "fail",
+            "CMake re-ran on an unchanged, just-built tree: a configure input is never up to \
+             date (ninja's reasons below)",
+            0,
+            json!(salient),
+        )?;
+        return b.finish();
+    }
     let mut dry = vec!["ninja".to_owned(), "-n".into(), "-d".into(), "explain".into()];
     dry.extend(full_targets.iter().cloned());
     let cp = b.command(dry, "noop-check", 900, true)?;
