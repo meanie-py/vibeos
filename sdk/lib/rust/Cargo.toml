@@ -1447,6 +1447,7 @@ members = [
     "hdaudbus-rust",
     "dmusic-rust",
     "dplayx-rust",
+    "d3drm-rust",
     "cryptext-rust",
     "printui-rust",
     "ntprint-rust",
