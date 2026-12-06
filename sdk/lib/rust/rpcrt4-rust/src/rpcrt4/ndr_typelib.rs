@@ -11,6 +11,24 @@ use crate::rpcrt4::cstub::get_delegating_vtbl;
 use crate::prelude::*;
 use core::ffi::c_void;
 
+// ndr_typelib.c, and the widl -Oicf ndr_types_p.c it reads, #define USE_STUBLESS_PROXY, which
+// gives rpcproxy.h's CInterfaceProxyHeader a leading pStublessProxyInfo. No other TU does, so
+// the crate's island keeps the plain layout (cpsf/cproxy/cstub step past this word BY HAND
+// when TableVersion > 1) and this TU declares its variant here; the items shadow the glob.
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct CInterfaceProxyHeader {
+    pub pStublessProxyInfo: *const c_void,
+    pub piid: *const IID,
+}
+#[repr(C)]
+#[derive(Debug)]
+pub struct CInterfaceProxyVtbl {
+    pub header: CInterfaceProxyHeader,
+    pub Vtbl: __IncompleteArrayField<*mut c_void>,
+}
+const _: () = assert!(core::mem::size_of::<CInterfaceProxyHeader>() == 2 * core::mem::size_of::<*const c_void>());
+
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -76,7 +94,7 @@ extern "C" {
 unsafe extern "C" fn get_ndr_types_proxy_info() -> *const MIDL_STUBLESS_PROXY_INFO {
     return (*(*ndr_types_ProxyFileInfo
         .pProxyVtblList
-        .add(0 as usize)))
+        .add(0 as usize) as *const CInterfaceProxyVtbl))
     .header
     .pStublessProxyInfo as *const MIDL_STUBLESS_PROXY_INFO;
 }

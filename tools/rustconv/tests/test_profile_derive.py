@@ -2229,6 +2229,26 @@ def test_an_exclusion_only_some_tus_define_stays_out_of_the_island():
     assert partial_exclusions([both, both]) == set()
 
 
+def test_a_layout_define_only_some_tus_set_stays_out_of_the_island(tmp_path):
+    """rpcrt4: ndr_typelib.c's USE_STUBLESS_PROXY gave CInterfaceProxyHeader a leading
+    pStublessProxyInfo for all 22 TUs, and every stubless proxy vtable filled one slot late."""
+    from rustconv.profile_derive import partial_layout_defines
+
+    hdr = tmp_path / "rpcproxy.h"
+    hdr.write_text(
+        "typedef struct tagCInterfaceProxyHeader {\n#ifdef USE_STUBLESS_PROXY\n"
+        "  const void *pStublessProxyInfo;\n#endif\n  const IID *piid;\n} CInterfaceProxyHeader;\n"
+        "#ifdef COBJMACROS\n#define IFoo_Bar(p) (p)->lpVtbl->Bar(p)\n#endif\n"
+    )
+    typelib = ["#define COBJMACROS", "#define USE_STUBLESS_PROXY", '#include "rpcproxy.h"']
+    cpsf = ['#include "rpcproxy.h"']
+    assert partial_layout_defines([typelib, cpsf], [hdr]) == {"USE_STUBLESS_PROXY"}
+    # Every TU agreeing is not a per-TU switch, and a define tested outside any struct body
+    # (COBJMACROS) changes no layout.
+    assert partial_layout_defines([typelib, typelib], [hdr]) == set()
+    assert partial_layout_defines([["#define COBJMACROS"], cpsf], [hdr]) == set()
+
+
 def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     # shlwapi_autocomp: target_compile_definitions(... $<TARGET_PROPERTY:shlwapi_shims,
     # COMPILE_DEFINITIONS>) reached gen_driver_types.sh literally and broke the script.

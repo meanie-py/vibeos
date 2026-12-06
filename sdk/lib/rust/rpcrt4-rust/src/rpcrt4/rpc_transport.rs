@@ -2841,10 +2841,14 @@ unsafe extern "C" fn rpcrt4_protseq_sock_get_wait_array(protseq: *mut RpcServerP
             *count = (*count).wrapping_add(1);
         }
         conn = ((*conn).common.protseq_entry.next as *mut u8).offset(
-            -(core::mem::offset_of!(RpcConnection_tcp, common) as isize)
+            -(core::mem::offset_of!(RpcConnection_tcp, common.protseq_entry) as isize)
         ) as *mut RpcConnection_tcp;
     }
 
+    // LIST_FOR_EACH_ENTRY(conn, &protseq->listeners, RpcConnection_tcp, common.protseq_entry):
+    // the container is entry - offset_of!(.., common.protseq_entry) at EVERY step. The
+    // expansion used offset_of!(.., common) for the step and the second walk, so every
+    // listener after the first was a garbage pointer (rpc/server winetests: AV here).
     /* make array of connections */
     objs = realloc(
         objs as *mut core::ffi::c_void,
@@ -2859,7 +2863,7 @@ unsafe extern "C" fn rpcrt4_protseq_sock_get_wait_array(protseq: *mut RpcServerP
     *objs.offset(0 as isize) = (*sockps).mgr_event;
     *count = 1 as core::ffi::c_uint;
     conn = ((*protseq).listeners.next as *mut u8).offset(
-        -(core::mem::offset_of!(RpcConnection_tcp, common) as isize)
+        -(core::mem::offset_of!(RpcConnection_tcp, common.protseq_entry) as isize)
     ) as *mut RpcConnection_tcp;
     while core::ptr::addr_of_mut!((*conn).common.protseq_entry) != core::ptr::addr_of_mut!((*protseq).listeners) {
         if (*conn).sock != -(1 as core::ffi::c_int) {
@@ -2876,7 +2880,7 @@ unsafe extern "C" fn rpcrt4_protseq_sock_get_wait_array(protseq: *mut RpcServerP
             }
         }
         conn = ((*conn).common.protseq_entry.next as *mut u8).offset(
-            -(core::mem::offset_of!(RpcConnection_tcp, common) as isize)
+            -(core::mem::offset_of!(RpcConnection_tcp, common.protseq_entry) as isize)
         ) as *mut RpcConnection_tcp;
     }
     LeaveCriticalSection(core::ptr::addr_of_mut!((*protseq).cs));

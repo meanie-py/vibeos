@@ -54,6 +54,7 @@ pub mod fourcc_literals;
 pub mod gmem_flags;
 pub mod match_arm_break;
 pub mod containing_record_value;
+pub mod list_walk_offset;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -1011,6 +1012,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // The baseline is 19 triaged deliberate exits (goto-to-exit in the C, hand-written Rust).
         Box::new(match_arm_break::MatchArmBreak),
         Box::new(containing_record_value::ContainingRecordValue),
+        Box::new(list_walk_offset::ListWalkOffset),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).

@@ -21951,7 +21951,6 @@ pub type ExtendedProxyFileInfo = ProxyFileInfo;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct tagCInterfaceProxyHeader {
-    pub pStublessProxyInfo: *const ::core::ffi::c_void,
     pub piid: *const IID,
 }
 pub type CInterfaceProxyHeader = tagCInterfaceProxyHeader;
