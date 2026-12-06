@@ -1431,6 +1431,7 @@ members = [
     "winhttp-rust",
     "uxtheme-rust",
     "winmm-rust",
+    "wininet-rust",
 ]
 resolver = "2"
 
