@@ -4153,6 +4153,13 @@ UNCOVERED: dict[str, str] = {
         'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
         "pointers and comments as negatives."
     ),
+    "scan_strcmp_polarity_vs_c": (
+        "pairs each Rust function with its same-module C twin and compares string-compare "
+        "polarity per literal, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/strcmp_polarity_vs_c.rs drives polarities with tftpd's "
+        "inverted netascii/ascii mode test (positive) and its corrected form, truthy C calls "
+        "and unclassed uses (assigned, ordered) as negatives."
+    ),
     "scan_res_named_types": (
         "reads COMMITTED binary resource objects (git ls-files '*.res'), not Rust source, so "
         "a source fixture dir has nothing to offer it. The parser is driven directly in "

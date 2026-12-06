@@ -746,7 +746,10 @@ pub unsafe extern "C" fn processRequest(lpParam: *mut core::ffi::c_void) {
 
                 (*_errno()) = 0;
 
-                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) != 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) != 0 {
+                // C: `!strcasecmp(mode, "netascii") || !strcasecmp(mode, "ascii")`. The translation had
+                // `!= 0 || != 0`, true for EVERY mode, so octet transfers ran in text mode: a read
+                // stopped at the first 0x1A (msvcrt's text-mode EOF) and CRLF was rewritten.
+                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) == 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) == 0 {
                     req.file = fopen(req.path.as_ptr(), b"rt\0".as_ptr() as *const i8);
                 } else {
                     req.file = fopen(req.path.as_ptr(), b"rb\0".as_ptr() as *const i8);
@@ -799,7 +802,7 @@ pub unsafe extern "C" fn processRequest(lpParam: *mut core::ffi::c_void) {
 
                 (*_errno()) = 0;
 
-                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) != 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) != 0 {
+                if _stricmp(req.mode, b"netascii\0".as_ptr() as *const i8) == 0 || _stricmp(req.mode, b"ascii\0".as_ptr() as *const i8) == 0 {
                     req.file = fopen(req.path.as_ptr(), b"wt\0".as_ptr() as *const i8);
                 } else {
                     req.file = fopen(req.path.as_ptr(), b"wb\0".as_ptr() as *const i8);

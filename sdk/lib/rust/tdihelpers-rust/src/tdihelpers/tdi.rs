@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, FILE_FULL_EA_INFORMATION, _IO_STATUS_BLOCK, IoAllocateMdl, IoBuildDeviceIoControlRequest, IoFreeMdl, IoGetRelatedDeviceObject, KEVENT, KeInitializeEvent, KeWaitForSingleObject, MmProbeAndLockPages, _EVENT_TYPE_NotificationEvent, _OBJECT_ATTRIBUTES, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_FULL_EA_INFORMATION, PFILE_OBJECT, PHANDLE, PIO_COMPLETION_ROUTINE, PIO_STATUS_BLOCK, PIRP, PKEVENT, PLARGE_INTEGER, PMDL, PUNICODE_STRING, ZwClose, ZwCreateFile};
+use ntkrnl_sys::ddk::{IoAllocateIrp, IoFreeIrp, MmUnlockPages, _KWAIT_REASON_Executive, FILE_FULL_EA_INFORMATION, _IO_STATUS_BLOCK, IoAllocateMdl, IoBuildDeviceIoControlRequest, IoFreeMdl, IoGetRelatedDeviceObject, KEVENT, KeInitializeEvent, KeWaitForSingleObject, MmProbeAndLockPages, _EVENT_TYPE_NotificationEvent, _OBJECT_ATTRIBUTES, ObReferenceObjectByHandle, PDEVICE_OBJECT, PFILE_FULL_EA_INFORMATION, PFILE_OBJECT, PHANDLE, PIO_COMPLETION_ROUTINE, PIO_STATUS_BLOCK, PIRP, PKEVENT, PLARGE_INTEGER, PMDL, PUNICODE_STRING, ZwClose, ZwCreateFile};
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -297,6 +297,101 @@ pub unsafe extern "C" fn TdiOpenConnectionEndpointFile(
     ExFreePoolWithTag(EaInfo as PVOID, TAG_AFD_EA_INFO);
     return Status;
 }
+// ---- TDI requests that may outlive the thread that issues them ----
+//
+// DIVERGES FROM THE C (tdihelpers/tdi.c, upstream ReactOS identical): the C builds every
+// asynchronous TDI IRP with TdiBuildInternalDeviceControlIrp, i.e. IoBuildDeviceIoControlRequest,
+// which queues the IRP on the CALLING thread (iomgr's IoQueueThreadIrp). When that thread exits,
+// IoCancelThreadIo cancels it. AFD posts a datagram socket's receive from whichever thread called
+// bind(), and PacketSocketRecvComplete re-posts only on success: a server that binds in a worker
+// thread that then ends (tftpd's init thread) never receives another datagram. The same holds
+// for a pended listen, connect or connection receive. Windows' AFD never ties these to the
+// caller's thread, and neither do we now: the IRP comes from IoAllocateIrp (no owning thread),
+// and TdiAsyncComplete does, after the caller's completion routine, what the I/O manager's
+// completion would have done for a threaded IRP (IofCompleteRequest unlocks the MDL chain,
+// IopCompleteRequest frees it and the IRP), then stops completion with MORE_PROCESSING_REQUIRED
+// -- the I/O manager cannot finish an IRP with no thread (IofCompleteRequest queues its final
+// APC to Tail.Overlay.Thread unchecked).
+
+/// The caller's completion routine, kept while TdiAsyncComplete stands in for it.
+#[repr(C)]
+pub struct TdiAsyncCompletion {
+    Routine: PIO_COMPLETION_ROUTINE,
+    Context: PVOID,
+}
+
+const TAG_TDI_ASYNC: u32 = 0x41696454; // 'TdiA'
+const STATUS_MORE_PROCESSING_REQUIRED: NTSTATUS = 0xC0000016u32 as NTSTATUS; // ntstatus.h
+
+/// An IRP for `DeviceObject` that no thread owns, plus its completion record in `*Ctx`.
+/// NULL (and nothing allocated) when either allocation fails.
+unsafe fn TdiAllocateAsyncIrp(
+    DeviceObject: PDEVICE_OBJECT,
+    CompletionRoutine: PIO_COMPLETION_ROUTINE,
+    CompletionContext: PVOID,
+    Ctx: *mut *mut TdiAsyncCompletion,
+) -> PIRP {
+    let Record = ExAllocatePoolWithTag(
+        NonPagedPool as _,
+        core::mem::size_of::<TdiAsyncCompletion>() as SIZE_T,
+        TAG_TDI_ASYNC as ULONG,
+    ) as *mut TdiAsyncCompletion;
+    if Record.is_null() {
+        return core::ptr::null_mut();
+    }
+    let Irp = IoAllocateIrp((*DeviceObject).StackSize, FALSE as _);
+    if Irp.is_null() {
+        ExFreePoolWithTag(Record as PVOID, TAG_TDI_ASYNC as ULONG);
+        return core::ptr::null_mut();
+    }
+    (*Record).Routine = CompletionRoutine;
+    (*Record).Context = CompletionContext;
+    *Ctx = Record;
+    Irp
+}
+
+/// After the TdiBuild* macro set the caller's routine: route completion through ours.
+unsafe fn TdiArmAsyncIrp(Irp: PIRP, Ctx: *mut TdiAsyncCompletion) {
+    ntkrnl_sys::inline::tier1::IoSetCompletionRoutine(
+        Irp,
+        Some(TdiAsyncComplete),
+        Ctx as PVOID,
+        1,
+        1,
+        1,
+    );
+}
+
+/// Disposes of an async IRP that was never sent (no MDL attached yet). A threaded IRP could be
+/// handed to IoCompleteRequest; one with no thread cannot.
+unsafe fn TdiAbandonAsyncIrp(Irp: PIRP, Ctx: *mut TdiAsyncCompletion) {
+    IoFreeIrp(Irp);
+    ExFreePoolWithTag(Ctx as PVOID, TAG_TDI_ASYNC as ULONG);
+}
+
+unsafe extern "system" fn TdiAsyncComplete(
+    DeviceObject: PDEVICE_OBJECT,
+    Irp: PIRP,
+    Context: PVOID,
+) -> NTSTATUS {
+    let Record = Context as *mut TdiAsyncCompletion;
+    let (Routine, RoutineContext) = ((*Record).Routine, (*Record).Context);
+    ExFreePoolWithTag(Record as PVOID, TAG_TDI_ASYNC as ULONG);
+    if let Some(Routine) = Routine {
+        // Its status is advice to the I/O manager, which this IRP never returns to.
+        Routine(DeviceObject, Irp, RoutineContext);
+    }
+    let mut Mdl = (*Irp).MdlAddress;
+    while !Mdl.is_null() {
+        let Next = (*Mdl).Next;
+        MmUnlockPages(Mdl);
+        IoFreeMdl(Mdl);
+        Mdl = Next;
+    }
+    (*Irp).MdlAddress = core::ptr::null_mut();
+    IoFreeIrp(Irp);
+    STATUS_MORE_PROCESSING_REQUIRED
+}
 #[no_mangle]
 pub unsafe extern "C" fn TdiConnect(
     Irp: *mut PIRP,
@@ -321,13 +416,8 @@ pub unsafe extern "C" fn TdiConnect(
         return STATUS_INVALID_PARAMETER;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_CONNECT,
-        DeviceObject,
-        ConnectionObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
     if (*Irp).is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -342,6 +432,8 @@ pub unsafe extern "C" fn TdiConnect(
         ConnectionCallInfo,
         ConnectionReturnInfo,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     return TdiCall(*Irp, DeviceObject, core::ptr::null_mut(), core::ptr::null_mut());
 }
@@ -479,13 +571,8 @@ pub unsafe extern "C" fn TdiListen(
         return STATUS_INVALID_PARAMETER;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_LISTEN,
-        DeviceObject,
-        ConnectionObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
     if (*Irp).is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -500,6 +587,8 @@ pub unsafe extern "C" fn TdiListen(
         *RequestConnectionInfo,
         *ReturnConnectionInfo,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     TdiCall(
         *Irp,
@@ -534,13 +623,8 @@ pub unsafe extern "C" fn TdiAccept(
         return STATUS_INVALID_PARAMETER;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_LISTEN,
-        DeviceObject,
-        AcceptConnectionObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
     if (*Irp).is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -554,6 +638,8 @@ pub unsafe extern "C" fn TdiAccept(
         RequestConnectionInfo,
         ReturnConnectionInfo,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     TdiCall(
         *Irp,
@@ -930,13 +1016,8 @@ pub unsafe extern "C" fn TdiSend(
         return STATUS_INVALID_PARAMETER;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_SEND,
-        DeviceObject,
-        TransportObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
 
     if (*Irp).is_null() {
         DPRINT!("Insufficient resources.\n");
@@ -954,7 +1035,7 @@ pub unsafe extern "C" fn TdiSend(
     );
     if Mdl.is_null() {
         DPRINT!("Insufficient resources.\n");
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -973,7 +1054,7 @@ pub unsafe extern "C" fn TdiSend(
     {
         DPRINT!("MmProbeAndLockPages() failed.\n");
         IoFreeMdl(Mdl);
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -990,6 +1071,8 @@ pub unsafe extern "C" fn TdiSend(
         Flags,
         BufferLength,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     /* Does not block...  The MDL is deleted in the receive completion
        routine. */
@@ -1019,13 +1102,8 @@ pub unsafe extern "C" fn TdiReceive(
         return STATUS_INVALID_PARAMETER;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_RECEIVE,
-        DeviceObject,
-        TransportObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
 
     if (*Irp).is_null() {
         DPRINT!("Insufficient resources.\n");
@@ -1043,7 +1121,7 @@ pub unsafe extern "C" fn TdiReceive(
     );
     if Mdl.is_null() {
         DPRINT!("Insufficient resources.\n");
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -1064,7 +1142,7 @@ pub unsafe extern "C" fn TdiReceive(
     {
         DPRINT!("MmProbeAndLockPages() failed.\n");
         IoFreeMdl(Mdl);
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -1081,6 +1159,8 @@ pub unsafe extern "C" fn TdiReceive(
         Flags,
         BufferLength,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     TdiCall(*Irp, DeviceObject, core::ptr::null_mut(), core::ptr::null_mut());
     // Does not block...  The MDL is deleted in the receive completion
@@ -1113,13 +1193,8 @@ pub unsafe extern "C" fn TdiReceiveDatagram(
         return STATUS_INVALID_PARAMETER;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_RECEIVE_DATAGRAM,
-        DeviceObject,
-        TransportObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
 
     if (*Irp).is_null() {
         DPRINT!("Insufficient resources.\n");
@@ -1138,7 +1213,7 @@ pub unsafe extern "C" fn TdiReceiveDatagram(
     );
     if Mdl.is_null() {
         DPRINT!("Insufficient resources.\n");
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -1157,7 +1232,7 @@ pub unsafe extern "C" fn TdiReceiveDatagram(
     {
         DPRINT!("MmProbeAndLockPages() failed.\n");
         IoFreeMdl(Mdl);
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -1176,6 +1251,8 @@ pub unsafe extern "C" fn TdiReceiveDatagram(
         Addr,
         Flags,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     TdiCall(
         *Irp,
@@ -1218,13 +1295,8 @@ pub unsafe extern "C" fn TdiSendDatagram(
         return STATUS_SUCCESS;
     }
 
-    *Irp = TdiBuildInternalDeviceControlIrp!(
-        TDI_SEND_DATAGRAM,
-        DeviceObject,
-        TransportObject,
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-    );
+    let mut AsyncCtx: *mut TdiAsyncCompletion = core::ptr::null_mut();
+    *Irp = TdiAllocateAsyncIrp(DeviceObject, CompletionRoutine, CompletionContext, &mut AsyncCtx);
 
     if (*Irp).is_null() {
         DPRINT!("Insufficient resources.\n");
@@ -1243,7 +1315,7 @@ pub unsafe extern "C" fn TdiSendDatagram(
 
     if Mdl.is_null() {
         DPRINT!("Insufficient resources.\n");
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -1262,7 +1334,7 @@ pub unsafe extern "C" fn TdiSendDatagram(
     {
         DPRINT!("MmProbeAndLockPages() failed.\n");
         IoFreeMdl(Mdl);
-        IoCompleteRequest(*Irp, IO_NO_INCREMENT);
+        TdiAbandonAsyncIrp(*Irp, AsyncCtx);
         *Irp = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -1279,6 +1351,8 @@ pub unsafe extern "C" fn TdiSendDatagram(
         BufferLength,
         Addr,
     );
+
+    TdiArmAsyncIrp(*Irp, AsyncCtx);
 
     /* Does not block...  The MDL is deleted in the send completion
        routine. */
