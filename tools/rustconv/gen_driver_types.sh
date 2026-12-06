@@ -12202,6 +12202,25 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/lib/crt/include" -I"${SRC}/sdk/include/wine" -I"${SRC}/sdk/lib/crt/include/internal/mingw-w64" -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRTBLD -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  installfreeldr)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from boot/freeldr/install/CMakeLists.txt
+    # (2 compiled TU(s), 151 headers in the include closure, 0 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    # BLOCKLIST_FUNCS, MEASURED: 5 external prototype(s) declared by the include closure, 0 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/boot/freeldr/install"
+    WRAPPER_INC=$'#include <windows.h>\n#include <tchar.h>\n#include <stdio.h>\n#include "install.h"\n#include "volume.h"\n#include "fat.h"\n#include "fat32.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]fat32\.h' --allowlist-file '.*[/\\]fat\.h'
+                  --allowlist-file '.*install[/\\].*\.h' )
+    EXTRA_INC=( -I"${SRC}/boot/freeldr/install" -I"${SRC}/build-i386/boot/freeldr/install" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   *) echo "unknown driver: $DRIVER" >&2; exit 2 ;;
 esac
 

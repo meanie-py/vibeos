@@ -805,6 +805,8 @@ boot/freeldr/freeldr/uefi.cmake	1	# i386:i386trap.S + amd64:misc.S) — is now a
 boot/freeldr/freeldr/uefi.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
 boot/freeldr/freeldr/uefi.cmake	1	# strsafe_shim.c (the variadic RtlStringCb* shim Rust stable can't host) is now
 boot/freeldr/freeldr/uefi.cmake	1	# via libfreeldr_rust_uefi.a, strsafe_shim.c via c_shims, the per-arch asm via
+boot/freeldr/install/CMakeLists.txt	1	# install.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/install.rs)
+boot/freeldr/install/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/volume.rs)
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/assert.c ## Requires a local implementation.
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/bootdata.c ## Requires a local implementation.
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/debug.c ## Requires a local implementation.

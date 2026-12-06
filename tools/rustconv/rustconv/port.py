@@ -533,6 +533,10 @@ def _switch_facts_all_arches(
     for arch in ("amd64", "arm64"):
         if not (REPO / f"build-{arch}").is_dir():
             continue
+        # Built here, but is THIS module? installfreeldr is i386/amd64 only, and its arm64
+        # derive refused on fat.h, which only a configured arch generates.
+        if not pd.configured_targets(REPO, arch, module_dir.resolve()):
+            continue
         other = derive(module_dir, target, arch=arch, usermode=dp.module.is_usermode, stem=stem)
         names |= set(switch_facts(other))
     return sorted(names)

@@ -363,6 +363,14 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
         derived = profile_derive.derive_source(source, repo_root, arch=arch, usermode=True)
     except profile_derive.NoSourceOwner:
         return None
+    except profile_derive.ProfileDeriveError:
+        # A module its parent adds only on some arches (installfreeldr: i386/amd64) still
+        # parses on the others, and its derive there fails on generated headers that arch
+        # never makes -- which refused the i386 translate. Not configured on this arch means
+        # no command here; anything else stays a refusal.
+        if profile_derive.configured_targets(repo_root, arch, source.resolve().parent):
+            raise
+        return None
     cmake = derived.module.module_dir / "CMakeLists.txt"
     if profile_derive._CARGO_USER_RE.search(cmake.read_text(errors="replace")) is None:
         return None

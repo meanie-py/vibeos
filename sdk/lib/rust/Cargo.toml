@@ -1456,6 +1456,7 @@ members = [
     "tftpd-rust",
     "getopt-rust",
     "ucx01000-rust",
+    "installfreeldr-rust",
 ]
 resolver = "2"
 
