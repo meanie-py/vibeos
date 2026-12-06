@@ -457,10 +457,17 @@ fn run_many(
             argv.extend(["--shellcheck".into(), sc.display().to_string()]);
         }
         let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+        // The run's real width (vibeos-lint's pool is min(CPUs, 8) unless told otherwise):
+        // it holds that many broker slots and sizes its pool to what it was granted.
+        let width = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(8);
         let mut full = vec![
             broker.display().to_string(),
             "--kind".into(),
             "lint".into(),
+            "--cpus".into(),
+            width.to_string(),
             "--".into(),
         ];
         full.extend(argv);

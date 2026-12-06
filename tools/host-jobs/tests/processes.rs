@@ -89,6 +89,64 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+/// A `--cpus N` job on a 4-slot broker with no land reserve: it writes the width it was
+/// granted (the argv placeholder, then VIBEOS_HOST_JOB_CPUS) to `<name>.width`, touches
+/// `<name>`, and holds until released.
+fn spawn_wide(f: &Fixture, cpus: &str, name: &str) -> Child {
+    f.command()
+        .env("VIBEOS_HOST_JOB_SLOTS", "4")
+        .env("VIBEOS_HOST_JOB_LAND_RESERVE", "0")
+        .args(["--kind", "lint", "--cpus", cpus, "--", "sh", "-c"])
+        .arg(format!(
+            "echo \"$0 $VIBEOS_HOST_JOB_CPUS\" > '{w}'; touch '{n}'; while test ! -f '{r}'; do sleep .02; done",
+            w = f.0.join(format!("{name}.width")).display(),
+            n = f.0.join(name).display(),
+            r = f.0.join(format!("release-{name}")).display()
+        ))
+        .arg("@HOST_JOB_CPUS@")
+        .spawn()
+        .unwrap()
+}
+#[test]
+fn a_weighted_job_holds_its_width_and_others_wait_for_whole_slots() {
+    let f = Fixture::new();
+    let absent = |name: &str| {
+        thread::sleep(Duration::from_millis(150));
+        assert!(
+            !f.0.join(name).exists(),
+            "{name} started over the slot budget"
+        );
+    };
+    let mut a = spawn_wide(&f, "1", "a");
+    f.wait("a");
+    let mut w = spawn_wide(&f, "3", "w");
+    f.wait("w");
+    assert_eq!(
+        fs::read_to_string(f.0.join("w.width")).unwrap().trim(),
+        "3 3"
+    );
+    // 1 + 3 = 4 of 4: a one-slot job waits for a.
+    let mut b = spawn_wide(&f, "1", "b");
+    absent("b");
+    f.release("a", &mut a);
+    f.wait("b");
+    // w (3) + b (1) hold all 4: a 2-wide job needs w's slots, not just b's one.
+    let mut x = spawn_wide(&f, "2", "x");
+    absent("x");
+    f.release("b", &mut b);
+    absent("x");
+    f.release("w", &mut w);
+    f.wait("x");
+    f.release("x", &mut x);
+    // Wider than the pool is clamped to it, not refused and not over-granted.
+    let mut z = spawn_wide(&f, "99", "z");
+    f.wait("z");
+    assert_eq!(
+        fs::read_to_string(f.0.join("z.width")).unwrap().trim(),
+        "4 4"
+    );
+    f.release("z", &mut z);
+}
 #[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
     let f = Fixture::new();
