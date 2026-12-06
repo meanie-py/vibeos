@@ -1,0 +1,32 @@
+# Wine's conformance suites for amstream (multimedia streams over DirectShow) and qedit
+# (sample grabber, media detector, timeline), both synced to wine-11.19 (tools/wine_pin.py).
+# The C modules' results are the baseline their Rust translations are graded against: run it
+# before the flip and again after, and diff the [APITEST:...] lines.
+#
+# The list is olewinetest's gen_suites.py pointed at these suites (see quartzwinetest).
+name: dshowwinetest
+description: Wine amstream + qedit conformance suites under the apitest sweep runner
+
+build_hint: "tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --rostests --keep-going && python3 tools/payloads/olewinetest/gen_suites.py --arch {arch} --suites amstream,qedit --register amstream,qedit --out-dir tools/payloads/dshowwinetest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/dshowwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/dshowwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/dshowwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/amstream/amstream_winetest.exe
+    dest: bin/amstream_winetest.exe
+  - src: build-{arch}/modules/rostests/winetests/qedit/qedit_winetest.exe
+    dest: bin/qedit_winetest.exe
+  - src: build-{arch}/base/system/regsvr32/regsvr32.exe
+    dest: bin/regsvr32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

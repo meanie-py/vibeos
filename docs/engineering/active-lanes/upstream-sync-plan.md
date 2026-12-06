@@ -36,7 +36,16 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-06, parked for the weekly usage limit; branch `upstream-sync-2`)
+
+- **Landing:** `upstream-sync-2 @ b30c8a220db` is in the integrator's batch 286: the wine-11.19 syncs of amstream, devenum and qcap; the amstream-rust and qedit-rust crates (built, NOT flipped); the `wine/debug.h` debugstr_fourcc guard; and `tools/flipped_upstream_drift.py` with `flipped-drift-queue.md`, which control-plane is fanning out to lanes. Check `./vibeos-cli land-status --tip b30c8a220db`.
+- **In flight at park:** `/tmp/claude-1000/s/609209636234/grade-ds3.sh`, logs `ds3-*.log` beside it. It builds amd64 with rostests, runs the amstream and qedit winetests on the C (`--payload dshowwinetest`), applies the flip stash, runs them again on the Rust, then sets rostests OFF, builds all 3 arches and smokes all 3.
+- **The flip is NOT committed:** it is stash `d8555db27e9a` ("amstream+qedit flip v2 (body first)"), and the script applies it, so the tree may be flipped right now.
+  - Next: compare the C and Rust winetest counts from the two smoke `summary.json`s.
+  - If the Rust is at least as good, commit the flip plus `tools/codegen cargo-cell --clib-recipes`, which clears `clib_recipes_fresh`, and send it to the integrator.
+- **Next after that:** buy qcap and devenum with Haiku, $5 cap each, at their synced C. Then wine_pin d3dx9_36 to 11.19 and buy it.
+
+## Earlier RESUME HERE (2026-12-04, overnight; branch `upstream-sync-2`)
 
 **The 2026-12 sync.** Merge `f10c6e53844` takes upstream `80dec44f649..539b424a612`
 (2026-10-31..12-02, 163 commits, 66 conflicts; every resolution is in its commit message),
