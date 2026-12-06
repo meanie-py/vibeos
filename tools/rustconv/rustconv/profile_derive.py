@@ -3498,6 +3498,32 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     return defs
 
 
+@functools.lru_cache(maxsize=4)
+def _ninja_targets(repo_root: Path, arch: str) -> frozenset[str]:
+    """Every phony target name in `build-<arch>/build.ninja` (empty when unconfigured)."""
+    ninja = repo_root / f"build-{arch}" / "build.ninja"
+    if not ninja.is_file():
+        return frozenset()
+    return frozenset(
+        re.findall(r"^build ([\w.+-]+): phony ", ninja.read_text(errors="replace"), re.M)
+    )
+
+
+def configured_targets(repo_root: Path, arch: str, directory: Path) -> set[str]:
+    """The targets of the nearest CMakeLists at or above *directory* that `build-<arch>`
+    actually configured. A module its parent adds only on some arches (installfreeldr:
+    i386/amd64) still PARSES on the others, and deriving it there fails on generated headers
+    that arch never makes. A leftover binary dir proves nothing (build-arm64 kept one for
+    installfreeldr from before its parent gated it); the generated graph does."""
+    for d in (directory, *directory.parents):
+        cmake = d / "CMakeLists.txt"
+        if cmake.is_file():
+            return _target_names(cmake) & _ninja_targets(repo_root, arch)
+        if d == repo_root:
+            break
+    return set()
+
+
 def derive_source(
     source: Path,
     repo_root: Path,
@@ -3546,6 +3572,12 @@ def derive_source(
         preferred = [item for item in owners if item[0] == preferred_target]
         if preferred:
             owners = preferred
+        # A body-less cargo cell is credited with its `<cell>_shims` OBJECT library's TUs (see
+        # parse_cmakelists), so the two are ONE owner, not rivals: the cell carries the module
+        # type and the shims library is only the compile its link replays. Without this every
+        # unprefered caller (macro_authority) refused installfreeldr's install.c as ambiguous.
+        names = {name for name, _ in owners}
+        owners = [o for o in owners if not (o[0].endswith("_shims") and o[0][:-6] in names)]
         if len(owners) > 1:
             raise ProfileDeriveError(f"{source}: ambiguous CMake owners: {owners}")
         if owners:

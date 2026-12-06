@@ -1846,7 +1846,11 @@ def test_switch_facts_are_collected_on_every_built_arch(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "switch_facts", lambda dp: dp.facts)
     monkeypatch.setattr(port, "derive", lambda *_a, arch, **_k: M(facts=per_arch[arch]))
     dp = M(facts=per_arch["i386"], module=M(is_usermode=False))
+    monkeypatch.setattr(port.pd, "configured_targets", lambda *_a: {"x"})
     assert port._switch_facts_all_arches(dp, tmp_path, None, "x") == ["A", "CmResourceTypeDma"]
+    # Built, but not THIS module (installfreeldr on arm64): that arch is not derived at all.
+    monkeypatch.setattr(port.pd, "configured_targets", lambda *_a: set())
+    assert port._switch_facts_all_arches(dp, tmp_path, None, "x") == ["A"]
 
 
 def test_an_enumerator_the_crate_also_binds_is_spelled_prefixed(tmp_path):
@@ -2722,3 +2726,35 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert not port._unit_stale(state, tu)
     (tmp_path / tu).write_text("int f(void) { return 2; }\n")
     assert port._unit_stale(state, tu)
+
+
+def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monkeypatch):
+    # installfreeldr: the shims list closes on its last source's line, the flipped TUs' comments
+    # carry `(...rs)` parens of their own, and bin2c's fat.c is a live GENERATED source.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    state = {
+        "stem": "ifl",
+        "crate": "ifl-rust",
+        "target": "ifl",
+        "module_dir": "boot/i",
+        "tus": [],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(ifl_shims OBJECT\n"
+        "    # install.c  # replaced by Rust (sdk/lib/rust/ifl-rust/src/install.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/fat.c)\n"
+        "add_cargo_module(ifl ifl-cargo ifl.exe\n    KIND win32exe\n    BODY_CRATE ifl-rust)\n"
+    )
+    build_rs = (
+        "//! The module is C, compiled and linked by reactos-link: there is no Rust body.\n"
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["import:msvcrt", "body"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("ifl_shims", &["boot/i/install.c", "boot/i/fat.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, cml)
+    assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out

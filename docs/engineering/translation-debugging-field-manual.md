@@ -3146,6 +3146,15 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
   `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
   char pointer; baseline empty.
+- **A Rust string literal with no NUL handed to C as `char *`.** Symptom: printf output runs on
+  into unrelated text (rustc packs literals end to end), or nothing visible at all when the
+  next bytes happen to be 0. Cause: `"%s"` and `b"%s"` carry no terminator; only `c"%s"` does.
+  It arrives through an identity `_T!` in an ANSI module (arp: `_tprintf(_T!("  %-22s")
+  .as_ptr() ..)`, `_putts(_T!("").as_ptr() ..)`) and through hand-written `ERR!`/`DbgPrint`
+  formats; 28 sites in 15 crates. Fix: `b"..\0"` or `c".."`. Gate: `scan_unterminated_c_literal`
+  (vibeos-lint); baseline empty. A model that leaves tchar's `_T("..")` as a CALL in an ANSI
+  module (installfreeldr, 26 sites) is the same job undone: lower it to `b"..\0".as_ptr() as
+  *const TCHAR`, never to an identity macro.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a

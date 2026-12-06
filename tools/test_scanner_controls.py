@@ -4146,6 +4146,12 @@ UNCOVERED: dict[str, str] = {
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
     ),
+    "scan_unterminated_c_literal": (
+        "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
+        "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
+        "unterminated _T! formats, an ERR! byte string and a plain str (positives) and "
+        '\\0-terminated, c"..", u16-cast and commented-out lines (negatives).'
+    ),
     "scan_wide_to_narrow_cast": (
         "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "
         "tools/vibeos-lint/src/rules/wide_to_narrow_cast.rs drives scan with tftpd's "

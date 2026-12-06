@@ -1,0 +1,38 @@
+# installfreeldr (boot/freeldr/install -> installfreeldr-rust). The bootcd's FreeLoader
+# installer: it patches a volume's boot sector with fat.bin/fat32.bin, keeping the volume's BPB.
+# Ships on the bootcd only, so the livecd smoke never runs it.
+# probes/installfreeldr.c, staged twice: as installfreeldr_c_probe.exe it runs the pre-flip C
+# (installfreeldr_c.exe, from c_oracle.cmake), as installfreeldr_probe.exe the shipped Rust
+# (installfreeldr.exe); both are staged beside it. Each case runs the installer on a disk
+# IMAGE FILE in %TEMP% and prints the exit code and its output.
+# Built for i386/amd64 only (boot/freeldr/CMakeLists.txt: bootsect has no arm64 sectors).
+module: installfreeldr
+arches: [i386, amd64]
+variants:
+  c: '%SystemRoot%\bin\modrun\installfreeldr_c_probe.exe'
+  rust: '%SystemRoot%\bin\modrun\installfreeldr_probe.exe'
+ninja: [installfreeldr_c, installfreeldr, fat, fat32]
+stage:
+  - {src: 'tools/payloads/modrun/probes/installfreeldr-{arch}.exe', dest: bin/modrun/installfreeldr_c_probe.exe}
+  - {src: 'tools/payloads/modrun/probes/installfreeldr-{arch}.exe', dest: bin/modrun/installfreeldr_probe.exe}
+  - {src: 'build-{arch}/boot/freeldr/install/installfreeldr_c.exe', dest: bin/modrun/installfreeldr_c.exe}
+  - {src: 'build-{arch}/boot/freeldr/install/installfreeldr.exe', dest: bin/modrun/installfreeldr.exe}
+  - {src: 'build-{arch}/boot/freeldr/bootsect/fat.bin', dest: bin/modrun/fat.bin}
+  - {src: 'build-{arch}/boot/freeldr/bootsect/fat32.bin', dest: bin/modrun/fat32.bin}
+cases:
+  # Fails before any write: a missing image, too few arguments. C and Rust byte for byte.
+  - id: errors
+    expect: ['missing_image: exit -1', 'too_few_args: exit -1', 'probe done']
+    timeout: 120
+  # The install itself, the Rust alone: each image is checked against fat.bin/fat32.bin with its
+  # own BPB kept. NOT the C: BackupBootSector writes `<volume>\bootsect.NNN`, which cannot exist
+  # under an image FILE, and the C's `!(GetLastError() != ERROR_ALREADY_EXISTS)` retries every
+  # error but ALREADY_EXISTS forever -- the C hangs here (it did: TIMEOUT on every install case,
+  # 20261206-011827-eqfVVW, with the Rust hanging identically until install.rs fixed the test).
+  - id: install
+    args: install
+    variants:
+      rust: '%SystemRoot%\bin\modrun\installfreeldr_probe.exe'
+    expect: ['fat: exit 0', 'fat: verify ok', 'fat32: verify ok', 'fat_upper: verify ok',
+             'unknown_fs: verify ok', 'Boot sector backup failed. Error code 3', 'probe done']
+    timeout: 180

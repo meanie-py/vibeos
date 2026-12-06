@@ -1445,6 +1445,7 @@ members = [
     "wine2ros-rust",
     "tftpd-rust",
     "getopt-rust",
+    "installfreeldr-rust",
 ]
 resolver = "2"
 

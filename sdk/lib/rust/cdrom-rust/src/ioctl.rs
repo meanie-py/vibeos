@@ -2416,7 +2416,7 @@ pub unsafe extern "system" fn RequestHandleExclusiveAccessLockDevice(
     if fileObject.is_null() {
         status = STATUS_INVALID_HANDLE;
         TracePrint!(TRACE_LEVEL_ERROR, TRACE_FLAG_IOCTL,
-            b"RequestHandleExclusiveAccessLockDevice: FileObject is NULL, cannot grant exclusive access\n".as_ptr() as *const i8);
+            b"RequestHandleExclusiveAccessLockDevice: FileObject is NULL, cannot grant exclusive access\n\0".as_ptr() as *const i8);
     }
 
     if NT_SUCCESS(status) {
@@ -2434,7 +2434,7 @@ pub unsafe extern "system" fn RequestHandleExclusiveAccessLockDevice(
             let ch: u8 = (*exclusiveLock).CallerName[idx as usize];
             if ValidChar(ch) == 0 {
                 TracePrint!(TRACE_LEVEL_ERROR, TRACE_FLAG_IOCTL,
-                    b"RequestHandleExclusiveAccessLockDevice: Invalid characters in caller name\n".as_ptr() as *const i8);
+                    b"RequestHandleExclusiveAccessLockDevice: Invalid characters in caller name\n\0".as_ptr() as *const i8);
                 status = STATUS_INVALID_PARAMETER;
                 break;
             }
@@ -2445,7 +2445,7 @@ pub unsafe extern "system" fn RequestHandleExclusiveAccessLockDevice(
     if NT_SUCCESS(status) {
         if idx == 0 || idx >= CDROM_EXCLUSIVE_CALLER_LENGTH {
             TracePrint!(TRACE_LEVEL_ERROR, TRACE_FLAG_IOCTL,
-                b"RequestHandleExclusiveAccessLockDevice: Not a valid null terminated string.\n".as_ptr() as *const i8);
+                b"RequestHandleExclusiveAccessLockDevice: Not a valid null terminated string.\n\0".as_ptr() as *const i8);
             status = STATUS_INVALID_PARAMETER;
         } else {
             nameLength = idx + 1;
@@ -2458,7 +2458,7 @@ pub unsafe extern "system" fn RequestHandleExclusiveAccessLockDevice(
             IsVolumeMounted(((*deviceExtension).DeviceObject as *mut core::ffi::c_void).cast()) != 0
         {
             TracePrint!(TRACE_LEVEL_ERROR, TRACE_FLAG_IOCTL,
-                b"RequestHandleExclusiveAccessLockDevice: Unable to lock device, file system mounted\n".as_ptr() as *const i8);
+                b"RequestHandleExclusiveAccessLockDevice: Unable to lock device, file system mounted\n\0".as_ptr() as *const i8);
             status = STATUS_INVALID_DEVICE_STATE;
         }
     }
@@ -2471,7 +2471,7 @@ pub unsafe extern "system" fn RequestHandleExclusiveAccessLockDevice(
         );
         if oldOwner.is_null() {
             TracePrint!(TRACE_LEVEL_INFORMATION, TRACE_FLAG_IOCTL,
-                b"RequestHandleExclusiveAccessLockDevice: Entering exclusive mode! Device locked by file object %p\n".as_ptr() as *const i8,
+                b"RequestHandleExclusiveAccessLockDevice: Entering exclusive mode! Device locked by file object %p\n\0".as_ptr() as *const i8,
                 fileObject);
 
             // Zero out the CallerName
@@ -2511,7 +2511,7 @@ pub unsafe extern "system" fn RequestHandleExclusiveAccessLockDevice(
             }
         } else {
             TracePrint!(TRACE_LEVEL_ERROR, TRACE_FLAG_IOCTL,
-                b"RequestHandleExclusiveAccessLockDevice: Unable to lock device, device already locked.\n".as_ptr() as *const i8);
+                b"RequestHandleExclusiveAccessLockDevice: Unable to lock device, device already locked.\n\0".as_ptr() as *const i8);
             status = STATUS_ACCESS_DENIED;
         }
     }

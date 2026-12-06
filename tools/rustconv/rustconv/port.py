@@ -521,6 +521,10 @@ def _switch_facts_all_arches(
     for arch in ("amd64", "arm64"):
         if not (REPO / f"build-{arch}").is_dir():
             continue
+        # Built here, but is THIS module? installfreeldr is i386/amd64 only, and its arm64
+        # derive refused on fat.h, which only a configured arch generates.
+        if not pd.configured_targets(REPO, arch, module_dir.resolve()):
+            continue
         other = derive(module_dir, target, arch=arch, usermode=dp.module.is_usermode, stem=stem)
         names |= set(switch_facts(other))
     return sorted(names)
@@ -3058,17 +3062,31 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
     # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)^\s*\)",
-        cml,
-        re.M | re.S,
-    )
+    # The list may close on its last source's line (`    ${CMAKE_CURRENT_BINARY_DIR}/fat32.c)`,
+    # installfreeldr), not only on a line of its own.
+    # Each flipped TU's comment holds a `(...rs)` of its own, so the closing paren is the first
+    # `)` in CODE, not in a comment.
+    start = re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M)
+    lines: list[str] = []
+    if start:
+        for ln in cml[start.end() :].splitlines():
+            code = ln.split("#", 1)[0]
+            if ")" in code:
+                lines.append(code.split(")", 1)[0])
+                break
+            lines.append(code)
     # Whole live lines only (the flip exploded the list one source per line): a flipped TU
-    # is `# buffer.c  # replaced by Rust (..)`.
+    # is `# buffer.c  # replaced by Rust (..)`. A GENERATED source stays live too: the cell
+    # names `${CMAKE_CURRENT_BINARY_DIR}/fat.c` (bin2c of a boot sector) as `<module>/fat.c`,
+    # and dropping it refused installfreeldr's flip as having "no live source".
     live = [
-        f"{module_rel}/{ln.strip()}"
-        for ln in (shims.group(1).splitlines() if shims else [])
-        if re.fullmatch(r"\s*[\w./-]+\.(?:c|cpp)\s*", ln)
+        f"{module_rel}/{m.group(1)}"
+        for ln in lines
+        if (
+            m := re.fullmatch(
+                r"\s*(?:\$\{CMAKE_CURRENT_BINARY_DIR\}/)?([\w./-]+\.(?:c|cpp))\s*", ln
+            )
+        )
     ]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
@@ -3311,7 +3329,13 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
-        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
+        # The cell's committed clib recipe still lists the flipped TUs, and it is derived from
+        # the compile db that only the next build writes, so it cannot be refreshed here;
+        # `vibeos-cli check` (clib_recipes_fresh) fails until it is (installfreeldr).
+        print(
+            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
+            "--clib-recipes, then ./vibeos-cli gate"
+        )
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
