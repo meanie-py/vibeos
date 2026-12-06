@@ -132,6 +132,33 @@ fn local(func: Node<'_>, src: &str, name: &str) -> Option<bool> {
     found
 }
 
+/// Control cannot reach the end of `node`: it returns or breaks on every path.
+fn always_leaves(node: Node<'_>, src: &str) -> bool {
+    match node.kind() {
+        "return_expression" | "break_expression" => true,
+        "expression_statement" => node.named_child(0).is_some_and(|c| always_leaves(c, src)),
+        "block" => {
+            let mut cursor = node.walk();
+            let last = node
+                .named_children(&mut cursor)
+                .filter(|c| c.kind() != "line_comment" && c.kind() != "block_comment")
+                .last();
+            last.is_some_and(|c| always_leaves(c, src))
+        }
+        "if_expression" => {
+            let cons = node.child_by_field_name("consequence");
+            let alt = node.child_by_field_name("alternative").and_then(|a| a.named_child(0));
+            cons.is_some_and(|c| always_leaves(c, src))
+                && alt.is_some_and(|a| always_leaves(a, src))
+        }
+        _ => false,
+    }
+}
+
+fn has_continue(body: Node<'_>) -> bool {
+    crate::syntax::preorder(body).any(|n| n.kind() == "continue_expression")
+}
+
 fn scan(src: &str, root: Node<'_>, file: &str) -> Vec<String> {
     let mut out = Vec::new();
     for func in crate::syntax::preorder(root).filter(|n| n.kind() == "function_item") {
@@ -172,6 +199,22 @@ fn scan(src: &str, root: Node<'_>, file: &str) -> Vec<String> {
             if idents.iter().any(|v| touches(body, src, v)) {
                 continue;
             }
+            // NOT "the body can break or return": strmbase's lost-step loop could do both.
+            // Two narrower shapes are deliberate:
+            // - every path through the body leaves, so it runs at most once (certutil's
+            //   wmain: `for (n = 1; n < argc; ++n)` whose step is unreachable);
+            // - a C `for (..; flag; ..)` flag loop, `x != 0`, left by a `break` (reg's
+            //   run_copy: `for (i = 0; recurse; i++)`).
+            if always_leaves(body, src) && !has_continue(body) {
+                continue;
+            }
+            let flag = op == "!="
+                && cond
+                    .child_by_field_name("right")
+                    .is_some_and(|r| text(r, src) == "0");
+            if flag && crate::syntax::preorder(body).any(|n| n.kind() == "break_expression") {
+                continue;
+            }
             // Keyed by function, not line, so a baseline survives edits above it.
             let fname = func
                 .child_by_field_name("name")
@@ -204,6 +247,25 @@ mod tests {
                    while i < count {\n        if get(i) != 0 { break; }\n        \
                    TRACE!(\"%u\", 1);\n    }\n    i\n}\n";
         assert_eq!(run(src).len(), 1);
+    }
+
+    #[test]
+    fn a_body_that_always_leaves_or_a_flag_loop_is_deliberate() {
+        // certutil wmain: every path returns, so the missing ++n is unreachable.
+        let once = "fn wmain(argc: i32) -> i32 { let mut n = 1; while n < argc { \
+                    if f(n) { return 0; } if g() { return 1; } else { return 2; } } 0 }";
+        assert!(run(once).is_empty());
+        // reg run_copy: `for (i = 0; recurse; i++)`, left by break.
+        let flag = "fn run_copy(recurse: i32) { let mut i = 0u32; while recurse != 0 { \
+                    if e(i) != 0 { break; } i = i.wrapping_add(1); } }";
+        assert!(run(flag).is_empty());
+        // ...but a counted comparison with a break is still flagged (the strmbase shape),
+        // as is `> 0` with a break (ntobjshex's Skip).
+        let skip = "fn skip(celt: u32) { while celt > 0 { if n() != 0 { break; } } }";
+        assert_eq!(run(skip).len(), 1);
+        // A body that always leaves but can `continue` loops again.
+        let cont = "fn f(n: u32) { let mut i = 0; while i < n { if a() { continue; } return; } }";
+        assert_eq!(run(cont).len(), 1);
     }
 
     #[test]

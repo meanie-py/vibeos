@@ -1687,9 +1687,11 @@ in ntobjshex's `Skip(celt)`, which never decrements `celt`, so it skipped to the
 
 **Fix.** Put the step back at the end of the body, and check any `continue` in it too: a
 `continue` must step as well. `scan_loop_invariant_cond` flags a `while` comparison over locals
-the body never assigns, borrows mutably or names in a macro. Its baseline holds the 3 sites that
-are deliberate (a `for (;flag;)`, a loop that returns on every first pass) or a C defect awaiting
-real code (ramdisk's RamdiskRemoveBusDevice over a stub delete).
+the body never assigns, borrows mutably or names in a macro. A `break` or `return` in the body
+does NOT excuse it (the strmbase loop had both); two narrower shapes do: a body that leaves on
+every path (it runs once), and a C `for (..; flag; ..)` flag loop (`x != 0`) left by a `break`.
+Its baseline is ramdisk's RamdiskRemoveBusDevice, a C defect over a stub delete (roadmap bug
+registry).
 
 ### A list walk that starts at the head it stops at
 

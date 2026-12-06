@@ -657,6 +657,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **ramdisk: removing the bus device with a disk present hangs (OPEN, latent, inherited from
+  the C; found 2026-12-05 by `scan_loop_invariant_cond`; owner: whoever takes ramdisk).**
+  RamdiskRemoveBusDevice (ramdisk.c:1577, and the Rust beside it) loops
+  `while (NextEntry != ListHead)` without advancing NextEntry. It relies on
+  RamdiskDeleteDiskDevice to unlink the drive and release DiskListLock, but that is an
+  `UNIMPLEMENTED_DBGBREAK` stub in both: it debug-breaks, then the loop re-acquires a fast
+  mutex it already holds. Owed: a real RamdiskDeleteDiskDevice, after which the loop
+  re-reads `ListHead->Flink`. The rule's baseline line is the only other record.
 - **x86 payload screenshots show a window that no longer exists (OPEN, found 2026-12-04 by
   research, `fontsel` payload).** On amd64 and i386, every `[X] shot` capture after first
   boot shows the "Please wait... Installing devices" box and its taskbar button, with only
