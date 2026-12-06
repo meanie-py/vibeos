@@ -3967,6 +3967,22 @@ UNCOVERED: dict[str, str] = {
         "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
         "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
     ),
+    "scan_loop_invariant_cond": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/loop_invariant_cond.rs: strmbase's enum_media_types_Next "
+        "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
+        "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
+        "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
+    "scan_hresult_multi_eval": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/hresult_multi_eval.rs: a call handed to "
+        "__HRESULT_FROM_WIN32 and a lowered macro_rules! HRESULT_FROM_WIN32 that repeats $p0 "
+        "must be flagged; a constant, GetLastError(), the #define itself and a `let`-bound "
+        "macro must not."
+    ),
     "scan_guid_alias_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4289,6 +4305,34 @@ UNCOVERED: dict[str, str] = {
         "drives c_definitions/scan_rust with fastfat's MAX_LFN_CHARACTERS over-read as the "
         "positive control, equal/narrower/unknown widths as negatives, and asserts the real "
         "tree is clean."
+    ),
+    "scan_crt_time_width": (
+        "reads msvcrt.spec for its per-arch remapped names and scans Rust extern declarations "
+        "line by line, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/crt_time_width.rs drives remapped/scan with finger's "
+        "`time(*mut i64) -> i64` and crt-shared-rust's unconditional `_finddata_t = "
+        "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
+        "cfg'd aliases as negatives, and skips generated islands."
+    ),
+    "scan_unterminated_c_literal": (
+        "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
+        "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
+        "unterminated _T! formats, an ERR! byte string and a plain str (positives) and "
+        '\\0-terminated, c"..", u16-cast and commented-out lines (negatives).'
+    ),
+    "scan_wide_to_narrow_cast": (
+        "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/wide_to_narrow_cast.rs drives scan with tftpd's "
+        "`TEXT!(['A' as u16, ..].as_ptr()) as *const i8` event names, a sealed wide array "
+        'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
+        "pointers and comments as negatives."
+    ),
+    "scan_strcmp_polarity_vs_c": (
+        "pairs each Rust function with its same-module C twin and compares string-compare "
+        "polarity per literal, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/strcmp_polarity_vs_c.rs drives polarities with tftpd's "
+        "inverted netascii/ascii mode test (positive) and its corrected form, truthy C calls "
+        "and unclassed uses (assigned, ordered) as negatives."
     ),
     "scan_res_named_types": (
         "reads COMMITTED binary resource objects (git ls-files '*.res'), not Rust source, so "

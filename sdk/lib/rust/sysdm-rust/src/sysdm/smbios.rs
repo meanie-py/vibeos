@@ -674,14 +674,18 @@ pub unsafe extern "C" fn GetSystemName(pBuf: PWSTR, cchBuf: usize) -> BOOL {
             }
         }
 
+        // C: `strcmp(tmpstr, " ") && strcmp(tmpstr, "LENOVO") && .. strncmp(tmpstr, "   ", 3)` --
+        // truthy compares, i.e. NOT equal. The translation had `== 0` on all three, so the
+        // condition (equal to " " AND to "LENOVO") never held and the model name never came from
+        // SYS_VERSION. scan_strcmp_polarity_vs_c.
         if !DmiStrings[(SYS_VERSION) as usize].is_null() &&
-            (strcmp(tmpstr.as_ptr(), b" \0".as_ptr() as PCSTR) == 0) &&
-            (strcmp(tmpstr.as_ptr(), b"LENOVO\0".as_ptr() as PCSTR) == 0) &&
+            (strcmp(tmpstr.as_ptr(), b" \0".as_ptr() as PCSTR) != 0) &&
+            (strcmp(tmpstr.as_ptr(), b"LENOVO\0".as_ptr() as PCSTR) != 0) &&
             strstr(tmpstr.as_mut_ptr(), b"LENOVO   \0".as_ptr() as PCSTR).is_null() &&
             strstr(tmpstr.as_mut_ptr(), b"LENOVO PRODUCT\0".as_ptr() as PCSTR).is_null() &&
             strstr(tmpstr.as_mut_ptr(), b"LENOVOPRODUCT\0".as_ptr() as PCSTR).is_null() &&
             strstr(tmpstr.as_mut_ptr(), b"INVALID\0".as_ptr() as PCSTR).is_null() &&
-            strncmp(tmpstr.as_mut_ptr(), b"   \0".as_ptr() as PCSTR, 3) == 0 &&
+            strncmp(tmpstr.as_mut_ptr(), b"   \0".as_ptr() as PCSTR, 3) != 0 &&
             (strlen(tmpstr.as_mut_ptr()) >= 3 || IsDigitStrA(tmpstr.as_mut_ptr()) == 0) &&
             strstr(DmiStrings[(SYS_VERSION) as usize], b"Rev \0".as_ptr() as PCSTR).is_null() &&
             strstr(DmiStrings[(SYS_VERSION) as usize], b"1.\0".as_ptr() as PCSTR).is_null() &&

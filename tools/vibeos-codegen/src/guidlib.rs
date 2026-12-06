@@ -450,9 +450,12 @@ pub fn read(
         for spec in specs {
             let a = archive_path(root, arch, spec);
             if !a.is_file() {
+                // One aggregate target builds every `_c` reference archive: they are
+                // EXCLUDE_FROM_ALL and only livecd depends on it, so a pre-batch build dir or a
+                // fresh worktree lacks all of them at once, not just this one.
                 return Err(format!(
                     "cannot judge: {} is missing (fix: (cd build-{arch} && bash ../tools/canon-run.sh \
-                     ninja {}))",
+                     ninja guid_c_references), which builds {} and every other GUID reference)",
                     a.display(),
                     target_of(spec)
                 ));

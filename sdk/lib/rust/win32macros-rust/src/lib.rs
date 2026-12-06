@@ -1496,6 +1496,44 @@ pub unsafe fn debugstr_guid<T>(id: *const T) -> *const core::ffi::c_char {
 // a crate that calls it. A plain `pub fn` lands in this rlib's own object, which every consumer
 // pulls in for the macros' helpers, and apphelp (no libwine) failed to link `wine_dbg_sprintf`.
 
+/// `debugstr_time`: a REFERENCE_TIME (100 ns units) as seconds, `"1.5"`, `"-0.0000001"`.
+/// The same static inline in Wine's strmbase.h, mfplat_private.h and mf_private.h.
+/// Trailing zeros go, but never the one right after the point.
+/// `#[inline]` like its neighbours: an out-of-line body is codegen'd into EVERY crate that
+/// links this one, and its `wine_dbg_sprintf` import then fails non-Wine links (apphelp).
+#[inline]
+pub unsafe fn debugstr_time(time: i64) -> *const core::ffi::c_char {
+    // C's `-time` on LLONG_MIN wraps to itself; as ULONGLONG that is 2^63, which is the
+    // magnitude. `unsigned_abs` says so directly.
+    let mut abstime: u64 = time.unsigned_abs();
+    let mut buffer = [0u8; 23];
+    let mut rev = [0u8; 23];
+    let (mut i, mut j) = (0usize, 0usize);
+    while abstime != 0 || i <= 8 {
+        buffer[i] = b'0' + (abstime % 10) as u8;
+        i += 1;
+        abstime /= 10;
+        if i == 7 {
+            buffer[i] = b'.';
+            i += 1;
+        }
+    }
+    if time < 0 {
+        buffer[i] = b'-';
+        i += 1;
+    }
+    while i > 0 {
+        i -= 1;
+        rev[j] = buffer[i];
+        j += 1;
+    }
+    while rev[j - 1] == b'0' && rev[j - 2] != b'.' {
+        j -= 1;
+    }
+    rev[j] = 0;
+    unsafe { wine_dbg_sprintf(c"%s".as_ptr(), rev.as_ptr() as *const core::ffi::c_char) }
+}
+
 /// wine/debug.h:228 `wine_dbgstr_longlong`: hex, the high half only when it is nonzero.
 #[inline]
 pub unsafe fn wine_dbgstr_longlong(ll: u64) -> *const core::ffi::c_char {

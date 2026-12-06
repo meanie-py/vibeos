@@ -111,3 +111,9 @@ qemu/snapshots/
 
 # characterize.py serial archives (durable, but never committed)
 /.characterize-*/
+
+# git's merge-driver temp files: .gitattributes routes the census, gen_driver_types.sh and the
+# workspace Cargo.toml through external drivers, which git feeds `.merge_file_XXXXXX` in the
+# CWD (even `git merge-tree`). Ignored so a merge in a tree that is building is not an INPUT
+# (BUILD_INPUTS_MOVED, batch 276) -- warmth.rs's worktree_tree snapshots with `git add -A`.
+.merge_file_*

@@ -3893,6 +3893,38 @@ def assemble(rust: str, model: ModuleModel) -> str:
     return "".join(out)
 
 
+def system_statics(rust: str, model: ModuleModel) -> str:
+    """An ALREADY-assembled static member the model declares stdcall gets `extern "system"`.
+
+    `assemble` decides the ABI when it moves `Class__m` into `impl Class`, and only then; a
+    unit assembled before cpp_model learned to read the convention through a function
+    typedef (`static EVT_WDF_OBJECT_CONTEXT_DESTROY EvtDestroy;`) kept its Rust-ABI method,
+    and integrate's re-assembly never looks at it again. Idempotent."""
+    for cls in model.classes.values():
+        names = [m.rust_name or m.name for m in cls.methods if m.static and m.abi == "system"]
+        if not names:
+            continue
+        alt = "|".join(map(re.escape, names))
+        for imp in list(re.finditer(rf"(?m)^impl {re.escape(cls.name)} \{{", rust)):
+            start = imp.end() - 1
+            depth, end = 0, len(rust)
+            for i in range(start, len(rust)):
+                if rust[i] == "{":
+                    depth += 1
+                elif rust[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end = i
+                        break
+            body = re.sub(
+                rf"(?m)^(\s*pub unsafe )fn ({alt})\b(?=\s*[(<])",
+                r'\1extern "system" fn \2',
+                rust[start:end],
+            )
+            rust = rust[:start] + body + rust[end:]
+    return rust
+
+
 def unthis_globals(rust: str, model: ModuleModel) -> str:
     """`(*this_).selectionModel` -> `selectionModel` where `selectionModel` is a module
     GLOBAL and no class has a field of that name: the lowered C says `selectionModel.x`,

@@ -74,6 +74,7 @@ RULE_C_TRUTHINESS = "c_truthiness"
 RULE_OPTION_FN_CALL = "option_fn_call"
 RULE_UNINIT_LOCAL = "uninit_c_local"
 RULE_MUT_BINDING = "c_mutable_binding"
+RULE_STATIC_INIT_UNSAFE = "local_static_init_unsafe"
 RULE_INFER_WIDEN = "c_integer_widen"
 RULE_OPTION_IS_NULL = "option_fn_is_null"
 RULE_SHADOWED_CONST = "local_shadows_constant"
@@ -102,6 +103,7 @@ RULE_ZERO_FILL_LEN = "zero_fill_array_len"
 RULE_ASSOC_FN_CALL = "assoc_fn_method_call"
 RULE_FN_DEF_ABI = "fn_definition_abi"
 RULE_UNQUALIFIED_ASSOC = "unqualified_assoc_call"
+RULE_TURBOFISH_MACRO = "turbofish_macro_call"
 
 #: Rules driven by rustc diagnostics. ``RULE_WIDTH_ALIAS`` is FIRST on purpose: it and
 #: ``RULE_NUMERIC_CAST`` fire on the same E0308 int->int shape, and the alias is the better
@@ -145,6 +147,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_TRANSMUTE_SOURCE_ABI,
     RULE_VARIADIC_PROMOTION,
     RULE_LOCAL_STATIC_MUT,
+    RULE_STATIC_INIT_UNSAFE,
     RULE_POINTER_NOT_NOT,
     RULE_ZEROED_DEFAULT,
     RULE_ARROW_FIELD,
@@ -1452,6 +1455,16 @@ def _comparison_rule(diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx)
         # Prevent the assignment-cast rule from narrowing a comparison operand.
         ctx.claimed.add((file_name, start, end))
         target = promoted_type(expected, found)
+        if (
+            target is None
+            and operands[1] == (start, end)
+            and found in ("usize", "isize")
+            and _sizeof_valued(data[start:end].decode("utf-8", "replace"), file_name, load)
+        ):
+            # `Size == size_of::<T>()`: C promotes the ULONG to size_t, but the right side is
+            # a struct size -- a small constant every integer type holds -- so comparing in
+            # the field's own type is the same comparison (ucx01000's config/interface sizes).
+            target = expected
         if operands[1] != (start, end) or target is None:
             skipped.append(
                 Skipped(
@@ -1486,6 +1499,22 @@ def _comparison_rule(diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx)
                 )
             )
     return edits, skipped, bool(edits)
+
+
+_SIZEOF_EXPR = re.compile(r"\(?\s*core::mem::size_of(?:_val)?(?:::<.+>)?\(.*\)\s*\)?", re.S)
+
+
+def _sizeof_valued(text: str, file_name: str, load: FileReader) -> bool:
+    """`size_of::<T>()`/`size_of_val(..)`, or a crate constant defined as one in the prelude
+    (`pub const UCX_CONFIG_SIZE_V4: usize = core::mem::size_of::<..>();`)."""
+    text = text.strip()
+    if _SIZEOF_EXPR.fullmatch(text):
+        return True
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]*", text) or "/src/" not in file_name:
+        return False
+    prelude = load(file_name.split("/src/")[0] + "/src/prelude.rs")
+    pat = rb"(?m)^pub const " + text.encode() + rb": usize = core::mem::size_of(?:_val)?\b"
+    return prelude is not None and re.search(pat, prelude) is not None
 
 
 def _numeric_cast_rule(
@@ -2727,16 +2756,27 @@ def _object_deref_rule(
         return [], [], False
     span, file_name, data, _masked, start, end = got
     text = data[start:end].decode("utf-8", "replace")
+    # rustc's span can include one pair of parentheses around the deref: `(*(*x).m)`.
+    wrapped = re.fullmatch(r"\((\s*\*.*)\)", text, re.S)
+    if wrapped is not None and _paren_end(text.encode(), 0) == len(text.encode()) - 1:
+        start, end = start + 1, end - 1
+        text = wrapped.group(1)
     star = re.fullmatch(r"\*\s*([A-Za-z_][\w.]*)", text)
-    if star is None:
+    operand = star.group(1) if star else None
+    if operand is None:
+        # One parenthesised operand: ucx01000's `(*(*(*this_).m_Controller)).m_X` for C++'s
+        # `m_Controller->m_X`, a pointer member dereferenced twice. Whole and balanced only.
+        paren = re.fullmatch(r"\*\s*(\(.*\))", text, re.S)
+        if (
+            paren is not None
+            and _paren_end(paren.group(1).encode(), 0) == len(paren.group(1).encode()) - 1
+        ):
+            operand = paren.group(1)
+    if operand is None:
         return [], [], False
     note = "rustc E0614: the operand is the class object itself, not a pointer to it"
     return (
-        [
-            _simple_edit(
-                RULE_OBJECT_DEREF, file_name, data, start, end, star.group(1), note, span, ctx
-            )
-        ],
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, operand, note, span, ctx)],
         [],
         True,
     )
@@ -2932,6 +2972,369 @@ def _ptr_int_arith_rule(
     note = "rustc E0369: C pointer arithmetic scales by the pointee, as wrapping_add/offset does"
     return (
         [_simple_edit(RULE_OBJECT_DEREF, file_name, data, a0, b1, repl, note, ops[0], ctx)],
+        [],
+        True,
+    )
+
+
+_INT_OP_PTR_RE = re.compile(
+    r"no implementation for `(?P<int>[iu](?:8|16|32|64|size)) (?P<op>[&|^]) \*(?:mut|const) "
+)
+
+
+def _flag_ptr_cast_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0277 `(*f).Flags & (UCX_URB_DEFAULT_PIPE as PULONG)`: a bitwise operand cast to a
+    POINTER. C cannot `&` an integer with a pointer, so the cast is the model's invention
+    (ucx01000's urbroute.cpp: `Function->Flags & UCX_URB_DEFAULT_PIPE`, 4 sites). Casting
+    the constant to the left operand's type instead is C's promoted result exactly: the
+    left operand's high bits are zero, so `(int)l & k == (int)(l & (T)k)`. Only a constant
+    (an ALL-CAPS name) cast directly, parenthesised, after the operator qualifies."""
+    if (diagnostic.get("code") or {}).get("code") != "E0277":
+        return [], [], False
+    m = _INT_OP_PTR_RE.search(str(diagnostic.get("message") or ""))
+    got = _primary_bytes(diagnostic, load) if m else None
+    if m is None or got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    if data[start:end].decode("utf-8", "replace") != m.group("op"):
+        return [], [], False
+    rhs = re.compile(rb"\s*\(\s*([A-Z][A-Z0-9_]*)\s+as\s+[A-Za-z_][\w:]*\s*\)").match(data, end)
+    if rhs is None:
+        return [], [], False
+    note = "rustc E0277: C has no integer-op-pointer; the constant takes the left operand's type"
+    repl = f"({rhs.group(1).decode()} as {m.group('int')})"
+    lo = rhs.start(0) + len(rhs.group(0)) - len(rhs.group(0).lstrip())
+    edit = _simple_edit(RULE_OBJECT_DEREF, file_name, data, lo, rhs.end(), repl, note, span, ctx)
+    return [edit], [], True
+
+
+def _bindgen_union_field_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0609 `no field X on type __BindgenUnionField<T>`: a C union member read through
+    bindgen's union EMULATION, which keeps the payload behind `.as_ref()`/`.as_mut()` --
+    the accessor every existing kmdf-sys consumer spells (cdrom: `Settings.Parallel
+    .as_mut().NumberOfPresentedRequests`). `as_mut` in a write position (`.. = v`, a
+    compound assignment, `addr_of_mut!`), `as_ref` otherwise, so a read through a
+    non-`mut` local stays legal."""
+    if (diagnostic.get("code") or {}).get("code") != "E0609":
+        return [], [], False
+    if "__BindgenUnionField<" not in str(diagnostic.get("message") or ""):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    dot = masked.rfind(b".", 0, start)
+    if dot < 0 or masked[dot + 1 : start].strip():
+        return [], [], False
+    rest = masked[end:]
+    tail = re.match(rb"(?:\s*\.\s*\w+)*\s*(?P<op>[-+*/%&|^]|<<|>>)?=(?!=)", rest)
+    line_head = masked[masked.rfind(b"\n", 0, start) + 1 : start]
+    write = tail is not None or b"addr_of_mut!" in line_head
+    acc = ".as_mut()" if write else ".as_ref()"
+    note = "rustc E0609: bindgen's union emulation keeps the member behind its accessor"
+    edit = _simple_edit(RULE_OBJECT_DEREF, file_name, data, dot, dot, acc, note, span, ctx)
+    return [edit], [], True
+
+
+_MIXED_SIGN_RE = re.compile(
+    r"cannot (?:add|subtract|multiply) `(?P<r>i32|i64|isize)` (?:to|from|by) "
+    r"`(?P<l>u32|u64|usize)`"
+)
+_SAME_RANK = {"i32": "u32", "i64": "u64", "isize": "usize"}
+# One primary operand: a path, optionally a macro or fn call, then fields/indexes/calls.
+_OPERAND_RE = re.compile(rb"\s*(?:[A-Za-z_][\w:]*!?|\()")
+
+
+def _operand_end(masked: bytes, i: int) -> int | None:
+    m = _OPERAND_RE.match(masked, i)
+    if m is None:
+        return None
+    j = m.end()
+    if masked[j - 1 : j] == b"(":
+        j = _paren_end(masked, j - 1)
+        if j < 0:
+            return None
+        j += 1
+    while True:
+        k = j
+        while masked[k : k + 1].isspace():
+            k += 1
+        nxt = masked[k : k + 1]
+        if nxt == b"(":
+            close = _paren_end(masked, k)
+            if close < 0:
+                return None
+            j = close + 1
+        elif nxt == b"." and (dot := re.match(rb"\.\s*[A-Za-z_]\w*", masked[k:])):
+            j = k + dot.end()
+        else:
+            return j
+
+
+def _mixed_sign_arith_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0277 `u32 + i32`: C's usual arithmetic conversions at EQUAL rank make the signed
+    operand unsigned, so `(rhs) as u32` is the C conversion exactly (two's complement).
+    ucx01000: `UCX_USER_HEADER_SIZE + FIELD_OFFSET!(T, F) + Length`, FIELD_OFFSET being
+    LONG. Only a signed RIGHT operand of an unsigned left one, at the same width: anything
+    else changes the result type C computes."""
+    if (diagnostic.get("code") or {}).get("code") != "E0277":
+        return [], [], False
+    m = _MIXED_SIGN_RE.search(str(diagnostic.get("message") or ""))
+    if m is None or _SAME_RANK[m.group("r")] != m.group("l"):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if data[start:end] not in (b"+", b"-", b"*"):
+        return [], [], False
+    stop = _operand_end(masked, end)
+    if stop is None:
+        return [], [], False
+    lo = end + len(data[end:stop]) - len(data[end:stop].lstrip())
+    text = data[lo:stop].decode("utf-8", "replace")
+    note = "C usual arithmetic conversions: at equal rank the signed operand becomes unsigned"
+    edit = _simple_edit(
+        RULE_OBJECT_DEREF, file_name, data, lo, stop, f"({text} as {m.group('l')})", note, span, ctx
+    )
+    return [edit], [], True
+
+
+def _uninferred_as_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0282 on the `_` of `x as _`: nothing names the target. Three shapes where the C
+    meaning is unambiguous (ucx01000, 6 sites):
+      * `x as _ as T` -- the second cast says it; the first is dropped.
+      * `(y as T) & (x as _)` -- a binary operator's other operand is cast to T, and Rust
+        integer operators take one type; `_` is that T.
+      * `M!(.., x as _, ..)` -- a whole macro argument: the macro converts its own operands
+        (`RtlZeroMemory!`'s `$len as usize`, port macros' size_t operands), so the cast is
+        dropped and the macro's conversion is the C one."""
+    if (diagnostic.get("code") or {}).get("code") != "E0282":
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if data[start:end] != b"_":
+        return [], [], False
+    head = re.search(rb"\s+as\s*$", masked[:start])
+    if head is None:
+        return [], [], False
+    cut = head.start()
+    note = "rustc E0282: `as _` had no inference target; the C conversion is named instead"
+    if re.match(rb"\s*as\s+[A-Za-z_(*]", masked[end:]):
+        return (
+            [_simple_edit(RULE_OBJECT_DEREF, file_name, data, cut, end, "", note, span, ctx)],
+            [],
+            True,
+        )
+    # The innermost unclosed `(` around the cast.
+    depth, i = 0, cut - 1
+    while i >= 0:
+        c = masked[i : i + 1]
+        if c in (b")", b"]"):
+            depth += 1
+        elif c in (b"(", b"["):
+            if depth == 0:
+                break
+            depth -= 1
+        i -= 1
+    if i < 0:
+        return [], [], False
+    before = masked[:i]
+    other = re.search(rb"\bas\s+([A-Za-z_]\w*)\s*\)\s*(?:[&|^+*/%-]|<<|>>)\s*$", before)
+    if other is not None and re.match(rb"\s*\)", masked[end:]):
+        ty = other.group(1).decode()
+        return (
+            [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, ty, note, span, ctx)],
+            [],
+            True,
+        )
+    # A macro argument: walk out to the call's `(`, through sibling arguments.
+    depth, j, c = 0, cut - 1, b""
+    while j >= 0:
+        c = masked[j : j + 1]
+        if c in (b")", b"]", b"}"):
+            depth += 1
+        elif c in (b"(", b"[", b"{"):
+            if depth == 0:
+                break
+            depth -= 1
+        j -= 1
+    if j < 0 or c != b"(" or not re.search(rb"[A-Za-z_]\w*!\s*$", masked[:j]):
+        return [], [], False
+    if not re.match(rb"\s*[,)]", masked[end:]):
+        return [], [], False  # not the whole argument
+    return (
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, cut, end, "", note, span, ctx)],
+        [],
+        True,
+    )
+
+
+def _static_address_cast_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """Two spellings of C++'s `&State` (a static object's address) that the translation got
+    wrong, both from smengine.h's state tables in ucx01000:
+      * E0605 `RootHubOff as *const ()`: a cast of the OBJECT to a pointer -- the `&` was
+        dropped. `addr_of!(RootHubOff) as _` takes the address and lets the parameter type
+        it (`addr_of_mut!` for a `*mut`).
+      * E0308 `.. as *const ()` where a typed pointer is expected: `()` is no C type; the
+        cast is to whatever the slot wants, `as _`."""
+    code = (diagnostic.get("code") or {}).get("code")
+    msg = str(diagnostic.get("message") or "")
+    got = _primary_bytes(diagnostic, load) if code in ("E0605", "E0308") else None
+    if got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    text = data[start:end].decode("utf-8", "replace")
+    note = "C++ `&static`: the object's address, typed by the slot it is passed to"
+    if code == "E0605":
+        m = re.fullmatch(r"\s*([A-Za-z_][\w:]*)\s+as\s+\*(const|mut)\s+[^;]+", text)
+        if m is None or not re.match(r"non-primitive cast: `[\w:]+` as `\*(?:const|mut) ", msg):
+            return [], [], False
+        mac = "addr_of_mut" if m.group(2) == "mut" else "addr_of"
+        repl = f"core::ptr::{mac}!({m.group(1)}) as _"
+        return (
+            [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, repl, note, span, ctx)],
+            [],
+            True,
+        )
+    label = str(span.get("label") or "")
+    if not re.search(r"found `\*(?:const|mut) \(\)`", label + msg):
+        return [], [], False
+    m = re.search(r"\s+as\s+\*(?:const|mut)\s+\(\)\s*$", text)
+    if m is None:
+        return [], [], False
+    lo = start + len(text[: m.start()].encode())
+    return (
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, lo, end, " as _", note, span, ctx)],
+        [],
+        True,
+    )
+
+
+def _system_abi_callback_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0308 `expected "system" fn, found "C" fn` (or "stdcall") on a fn item passed where a
+    callback typedef wants one: the definition's ABI pair is the internal-helper rendering
+    (`#[cfg(x86)] extern "stdcall"` / `#[cfg(not)] extern "C"`), but its address is taken
+    for a `"system"` slot (ucx01000: `static IO_COMPLETION_ROUTINE UcxRootHubGetInfoCompletion;`
+    declares it through the typedef). "system" IS stdcall on x86 and C elsewhere, so
+    retyping every same-file definition of the name to "system" changes no calling
+    convention -- only the Rust fn type, which is what the slot compares."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    if not re.search(
+        r'expected \\?"system\\?" fn, found \\?"(?:C|stdcall)\\?" fn', json.dumps(diagnostic)
+    ):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    m = re.fullmatch(
+        r"\s*(?:Some\()?([A-Za-z_]\w*)\)?\s*", data[start:end].decode("utf-8", "replace")
+    )
+    if m is None:
+        return [], [], False
+    name = m.group(1)
+    note = f'`{name}` is a "system" callback: stdcall on x86, C elsewhere -- same convention'
+    edits = [
+        _simple_edit(
+            RULE_OBJECT_DEREF,
+            file_name,
+            data,
+            d.start(),
+            d.start(1),
+            'extern "system"',
+            note,
+            span,
+            ctx,
+        )
+        for d in re.finditer(
+            rb'\bextern\s+"(?:C|stdcall)"(\s+fn\s+' + name.encode() + rb"\s*\()", data
+        )
+    ]
+    return edits, [], bool(edits)
+
+
+_OVERFLOW_LIT_RE = re.compile(r"literal out of range for `(?P<ty>i8|i16|i32|i64)`")
+
+
+def _turbofish_macro_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0423 `found macro M` on `M::<T>(a)`: a macro taking a TYPE argument written as a
+    generic call (ucx01000's `WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE::<UcxStaticStreams>(&P)`
+    for C's `(&P, UcxStaticStreams)`). The type goes last, as the C macro spells it."""
+    if (diagnostic.get("code") or {}).get("code") != "E0423":
+        return [], [], False
+    m = re.search(r"found macro `(\w+)`", str(diagnostic.get("message") or ""))
+    got = _primary_bytes(diagnostic, load) if m else None
+    if m is None or got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    head = re.fullmatch(
+        rf"{re.escape(m.group(1))}::<(.+)>", data[start:end].decode("utf-8", "replace"), re.S
+    )
+    if head is None or data[end : end + 1] != b"(":
+        return [], [], False
+    close = _paren_end(masked, end)
+    if close < 0:
+        return [], [], False
+    args = data[end + 1 : close].decode("utf-8", "replace").strip()
+    if not args:
+        return [], [], False
+    repl = f"{m.group(1)}!({args}, {head.group(1).strip()})"
+    note = "a type-taking macro called as a generic fn; C passes the type as the last argument"
+    return (
+        [
+            _simple_edit(
+                RULE_TURBOFISH_MACRO, file_name, data, start, close + 1, repl, note, span, ctx
+            )
+        ],
+        [],
+        True,
+    )
+
+
+def _unsigned_hex_literal_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """overflowing_literals (deny) on a HEX literal for a signed slot: `Status = 0xFFFFFFFF`
+    into a LONG (ucx01000's isoch packets). In C an unsuffixed hex literal that does not fit
+    `int` is `unsigned int`, and assigning it to a LONG converts the bits -- so it is the
+    same-width unsigned literal, cast: `0xFFFFFFFFu32 as i32`. Decimal literals are left
+    alone; there C picks a wider SIGNED type and the value really does not fit."""
+    if (diagnostic.get("code") or {}).get("code") != "overflowing_literals":
+        return [], [], False
+    m = _OVERFLOW_LIT_RE.search(str(diagnostic.get("message") or ""))
+    got = _primary_bytes(diagnostic, load) if m else None
+    if m is None or got is None:
+        return [], [], False
+    span, file_name, data, _masked, start, end = got
+    lit = data[start:end].decode("utf-8", "replace")
+    if not re.fullmatch(r"0[xX][0-9a-fA-F_]+", lit):
+        return [], [], False
+    ty = m.group("ty")
+    width = int(ty[1:])
+    if int(lit.replace("_", ""), 16) >= 1 << width:
+        return [], [], False  # does not fit the unsigned twin either
+    note = "C: an unsuffixed hex literal past INT_MAX is unsigned; assignment converts the bits"
+    repl = f"({lit}u{width} as {ty})"
+    return (
+        [_simple_edit(RULE_OBJECT_DEREF, file_name, data, start, end, repl, note, span, ctx)],
         [],
         True,
     )
@@ -4702,7 +5105,12 @@ def _const_vtbl_addr_rule(
         rf"(?:(?:core::)?ptr::)?addr_of_mut!\(\s*{name}\s*\)|&raw\s+mut\s+{name}", text.strip()
     )
     before = data[max(0, lo - 200) : lo].decode("utf-8", "replace")
-    if form is None or not re.search(r"\blpVtbl\s*(?:=|:)\s*$", before):
+    # Also a GUID by its SDK name: C's `const GUID` passed by address to an API that only
+    # reads it -- `WDF_QUERY_INTERFACE_CONFIG_INIT(&Config, NULL, &GUID_X, ..)`,
+    # `WdfDeviceCreateDeviceInterface(Device, &GUID_DEVINTERFACE_USB_HUB, NULL)`; ucx01000 had
+    # nine. No C writes through a GUID constant.
+    guid = re.fullmatch(r"(?:GUID|IID|CLSID|FMTID|DEVPROPGUID)_\w+|\w+_GUID", m.group(1))
+    if form is None or not (re.search(r"\blpVtbl\s*(?:=|:)\s*$", before) or guid):
         return [], [], False
     if _in_macro_definition(_mask_lexical(data), lo):
         return [], [], False
@@ -4712,8 +5120,12 @@ def _const_vtbl_addr_rule(
         data,
         lo,
         hi,
-        f"core::ptr::addr_of!({m.group(1)}) as _",
-        "a C `static const` vtable stored into lpVtbl; nothing writes through it",
+        # Already cast (`.. as PGUID`): a second `as _` in front of it cannot be inferred.
+        f"core::ptr::addr_of!({m.group(1)})"
+        + ("" if re.match(rb"\s*as\s", data[hi : hi + 8]) else " as _"),
+        "a C `const GUID` passed by address; nothing writes through it"
+        if guid
+        else "a C `static const` vtable stored into lpVtbl; nothing writes through it",
         site,
         ctx,
     )
@@ -5634,11 +6046,21 @@ def _shadowed_const_rule(
     (`::Name`, `Name::`) and struct-literal keys (`{ Name: ..`) are other namespaces and stay.
     Mentions BEFORE the `let` are still the constant, as in C. setuplib: arcname, filesup.
     """
-    if (diagnostic.get("code") or {}).get("code") != "E0530":
+    code = (diagnostic.get("code") or {}).get("code")
+    # A TYPED `let` reports E0308 instead, with rustc's note that the name "is interpreted as
+    # a constant, not a new binding": ucx01000's `let Isoch: *mut _URB_ISOCH_TRANSFER = ..`
+    # against cppapp's `pub const Isoch: UcxUrbHandler` (C++'s unscoped enumerator). Only a
+    # `let` position is taken below; a match ARM with that note is match_scrutinee's.
+    typed_let = code == "E0308" and "is interpreted as a constant, not a new binding" in (
+        json.dumps(diagnostic)
+    )
+    if code != "E0530" and not typed_let:
         return [], [], False
     # Statics too: taskmgr's `ULONG SessionId;` local met ntdll-sys's glob-imported
     # `static mut SessionId` -- same C scoping, same rename.
-    if not re.search(r"cannot shadow (?:constants|statics)", str(diagnostic.get("message") or "")):
+    if not typed_let and not re.search(
+        r"cannot shadow (?:constants|statics)", str(diagnostic.get("message") or "")
+    ):
         return [], [], False
     span = _primary(diagnostic)
     file_name = str((span or {}).get("file_name") or "")
@@ -5651,6 +6073,8 @@ def _shadowed_const_rule(
     if not re.fullmatch(r"[A-Za-z_]\w*", name) or _in_macro_definition(masked, start):
         return [], [], False
     head = masked[max(0, start - 24) : start]
+    if typed_let and not re.search(rb"\blet\s+(?:mut\s+)?$", head):
+        return [], [], False  # an arm, not a binding
     if re.search(rb"\blet\s+(?:mut\s+)?$", head):
         opening = _enclosing_brace(masked, start)
     elif re.search(rb"[(,]\s*(?:mut\s+)?$", head) and masked[end:].lstrip().startswith(b":"):
@@ -6101,6 +6525,81 @@ def _local_static_mut_rule(
     )
 
 
+_STATIC_HEAD = re.compile(rb"\bstatic\s+(?:mut\s+)?[A-Za-z_]\w*\s*:")
+
+
+def _static_init_unsafe_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0133 in a `static` declared inside an `unsafe fn`: an item does not inherit its
+    enclosing function's unsafety, so the initialiser of a C function-local static -- quartz's
+    DllRegisterServer tables, `{ let mut __lit: REGFILTER2 = core::mem::zeroed(); ..
+    ARRAY_SIZE!(pins) .. }` -- needs its own `unsafe { }`. It is evaluated at compile time,
+    so the block changes no behaviour; it only restates what the C context already was.
+    One wrap per static, as two zero-width inserts so it composes with edits inside it."""
+    if (diagnostic.get("code") or {}).get("code") != "E0133":
+        return [], [], False
+    if "do not inherit unsafety" not in json.dumps(diagnostic):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, _end = got
+    heads = [m for m in _STATIC_HEAD.finditer(masked, 0, start)]
+    if not heads:
+        return [], [], False
+    head = heads[-1]
+    depth, eq, i = 0, None, head.end()
+    while i < start:
+        c = masked[i : i + 1]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            depth -= 1
+        elif c == b"=" and depth == 0 and masked[i + 1 : i + 2] not in (b"=", b">"):
+            eq = i
+            break
+        elif c == b";" and depth == 0:
+            return [], [], False
+        i += 1
+    if eq is None:
+        return [], [], False
+    init = eq + 1
+    while masked[init : init + 1] in (b" ", b"\t", b"\n", b"\r"):
+        init += 1
+    if masked[init : init + 6] == b"unsafe":
+        return [], [], False
+    depth, semi = 0, None
+    for k in range(init, len(masked)):
+        c = masked[k : k + 1]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            depth -= 1
+        elif c == b";" and depth == 0:
+            semi = k
+            break
+    if semi is None or not (init <= start < semi):
+        return [], [], False
+    key = (file_name, init, init)
+    if key in ctx.claimed:
+        return [], [], True
+    ctx.claimed.add(key)
+    why = "rustc E0133: a static item does not inherit its enclosing fn's `unsafe`"
+    return (
+        [
+            _simple_edit(
+                RULE_STATIC_INIT_UNSAFE, file_name, data, init, init, "unsafe { ", why, span, ctx
+            ),
+            _simple_edit(
+                RULE_STATIC_INIT_UNSAFE, file_name, data, semi, semi, " }", why, span, ctx
+            ),
+        ],
+        [],
+        True,
+    )
+
+
 def _pointer_not_not_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -6419,6 +6918,8 @@ def _some_fn_item_rule(
     """A function passed where bindgen types the slot `Option<fn>`: C's implicit conversion of
     a function to its pointer, which is `Some(f)`. rustc's own two-part suggestion, taken only
     when the found side is a fn ITEM (setuplib: nine EnumerateBootStoreEntries callbacks)."""
+    if (diagnostic.get("code") or {}).get("code") == "E0605":
+        return _some_fn_item_cast(diagnostic, load, ctx)
     if (diagnostic.get("code") or {}).get("code") != "E0308":
         return [], [], False
     if "found fn item" not in json.dumps(diagnostic):
@@ -6459,6 +6960,80 @@ def _some_fn_item_rule(
             )
         )
     return edits, [], bool(edits)
+
+
+def _some_fn_item_cast(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """The same conversion written as a CAST: `UcxController::EvtDestroy as Option<unsafe
+    extern "system" fn(..)>` (E0605, non-primitive cast) is `Some(UcxController::EvtDestroy)`.
+    Only a bare path cast straight to `Option<..fn..>`; if the ABIs still differ, the E0308 that
+    follows is fn_definition_abi's (ucx01000: four WDF/KSTART callbacks)."""
+    msg = str(diagnostic.get("message") or "")
+    void = re.search(r"non-primitive cast: `\*(mut|const) c_void` as `Option<[^`]*\bfn\(", msg)
+    if void is not None:
+        return _void_to_fn_pointer(diagnostic, load, ctx, void.group(1))
+    if not re.search(r"non-primitive cast: `[^`]*\bfn\([^`]*\{[^`]+\}` as `Option<", msg):
+        return [], [], False
+    span = next((x for x in diagnostic.get("spans") or [] if x.get("is_primary")), None)
+    if span is None or span.get("expansion"):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    lo, hi = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    text = data[lo:hi].decode("utf-8", "replace")
+    # `as _` too: the message has already proven the inferred target is the Option.
+    # Or a type ALIAS of it (`as PKSTART_ROUTINE`): the message names the resolved Option.
+    m = re.fullmatch(r"\s*([A-Za-z_][\w:]*)\s+as\s+(?:Option<.*>|_|[A-Za-z_][\w:]*)\s*", text, re.S)
+    if m is None or _in_macro_definition(_mask_lexical(data), lo):
+        return [], [], False
+    edit = _simple_edit(
+        RULE_SOME_FN_ITEM,
+        file_name,
+        data,
+        lo,
+        hi,
+        f"Some({m.group(1)})",
+        "rustc E0605: a function cast to an Option<fn> slot; C's implicit &f is Some(f)",
+        span,
+        ctx,
+    )
+    return [edit], [], True
+
+
+def _void_to_fn_pointer(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx, mutability: str
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """C's `(PFN_X)p` on a `PVOID`: `p as PFN_X` is not a legal Rust cast when bindgen types
+    PFN_X `Option<unsafe extern fn>`, but the two have the same size and null is `None`, so
+    `transmute::<*mut c_void, PFN_X>(p)` is the C conversion exactly. ucx01000 keeps three
+    HCD callbacks in `Reserved` PVOID slots of its config structs."""
+    span = next((x for x in diagnostic.get("spans") or [] if x.get("is_primary")), None)
+    if span is None or span.get("expansion"):
+        return [], [], False
+    file_name = str(span.get("file_name") or "")
+    data = load(file_name)
+    if data is None:
+        return [], [], False
+    lo, hi = int(span.get("byte_start") or 0), int(span.get("byte_end") or 0)
+    text = data[lo:hi].decode("utf-8", "replace")
+    m = re.fullmatch(r"(?s)\s*(.+?)\s+as\s+([A-Za-z_][\w:]*|Option<.*>)\s*", text)
+    if m is None or " as " in m.group(1) or _in_macro_definition(_mask_lexical(data), lo):
+        return [], [], False
+    edit = _simple_edit(
+        RULE_SOME_FN_ITEM,
+        file_name,
+        data,
+        lo,
+        hi,
+        f"core::mem::transmute::<*{mutability} core::ffi::c_void, {m.group(2)}>({m.group(1)})",
+        "rustc E0605: C's (PFN)pvoid cast; Option<fn> is pointer-sized with null as None",
+        span,
+        ctx,
+    )
+    return [edit], [], True
 
 
 _C_LITERAL_PTR = re.compile(r"(?:RUSTCONV_WSTR_\w+|b\"(?:[^\"\\]|\\.)*\")\.as_ptr\(\)")
@@ -6847,6 +7422,7 @@ _RULE_TABLE: dict[
     RULE_TRANSMUTE_SOURCE_ABI: _transmute_source_abi_rule,
     RULE_VARIADIC_PROMOTION: _variadic_promotion_rule,
     RULE_LOCAL_STATIC_MUT: _local_static_mut_rule,
+    RULE_STATIC_INIT_UNSAFE: _static_init_unsafe_rule,
     RULE_POINTER_NOT_NOT: _pointer_not_not_rule,
     RULE_ZEROED_DEFAULT: _zeroed_default_rule,
     RULE_ARROW_FIELD: _arrow_field_rule,
@@ -6873,6 +7449,14 @@ _RULE_TABLE: dict[
         _switch_break_rule,
         _integer_handle_is_null_rule,
         _ptr_int_arith_rule,
+        _flag_ptr_cast_rule,
+        _bindgen_union_field_rule,
+        _mixed_sign_arith_rule,
+        _uninferred_as_rule,
+        _static_address_cast_rule,
+        _system_abi_callback_rule,
+        _unsigned_hex_literal_rule,
+        _turbofish_macro_rule,
         _heap_ptr_conversion_rule,
         _com_ptr_receiver_rule,
         _island_enum_path_rule,
@@ -7164,10 +7748,47 @@ def propose_flex_array_edits(
 # --- cross-target agreement -------------------------------------------------------------------
 
 
+_ARCH_OF_TARGET = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+_RE_ITEM_CFG_ARCH = re.compile(r'^#\[cfg\(\s*(not\(\s*)?target_arch\s*=\s*"(\w+)"\s*\)?\s*\)\]\s*$')
+
+
+def compiled_on(data: bytes, offset: int, analysed: Sequence[str]) -> set[str]:
+    """The analysed targets that compile the top-level item holding `offset`.
+
+    abi_enforce renders an internal `NTAPI` helper as a `#[cfg(target_arch = "x86")]` stdcall
+    copy and a `#[cfg(not(..))]` C copy of the same body. A target that compiles the OTHER copy
+    reports nothing at this one -- not because the site compiles there, but because it does not
+    exist there -- and counting that silence as a veto withheld every width-sensitive edit in
+    both copies (ucx01000: 90 such pairs, every `match (*Setup).bRequest` arm red forever).
+    Only a whole-item `cfg(target_arch)` / `cfg(not(target_arch))` is read; anything else
+    means every analysed target compiles it."""
+    text = data[:offset].decode("utf-8", "replace")
+    lines = text.split("\n")
+    i = len(lines) - 1
+    # An item HEAD, by keyword: a multi-line signature's `) -> NTSTATUS {` also sits in
+    # column 0 (rhub.cpp's UcxClassifyRootHubRequest), and is not where its attributes are.
+    item = re.compile(r"(?:pub\b|unsafe\b|extern\b|fn\b|impl\b|static\b|const\b|mod\b)")
+    while i >= 0 and not item.match(lines[i]):
+        i -= 1
+    every = set(analysed)
+    if i < 0:
+        return every
+    j = i - 1
+    while j >= 0 and lines[j].startswith("#["):
+        m = _RE_ITEM_CFG_ARCH.match(lines[j].strip())
+        if m:
+            arch = m.group(2)
+            hit = {t for t in analysed if _ARCH_OF_TARGET.get(t) == arch}
+            return (every - hit) if m.group(1) else hit
+        j -= 1
+    return every
+
+
 def merge_plans(
     plans: Mapping[str, RepairPlan],
     *,
     allow_single_target_width: bool = False,
+    load: FileReader | None = None,
 ) -> MergedPlan:
     """Keep only edits every proposing target agrees on; withhold width-unproven ones.
 
@@ -7217,7 +7838,16 @@ def merge_plans(
         # Sensitivity is a property of the SITE, not of whichever plan happened to be first:
         # `as u32` is pointer-width on i386 and fixed on amd64, so one flag is enough to gate.
         sensitive = any(edit.requires_target_agreement for edit in group)
-        if sensitive and (len(targets) < 2 or set(targets) != set(analysed)):
+        # Only the targets that COMPILE the site can vouch for it or veto it.
+        site_targets = set(analysed)
+        if sensitive and load is not None:
+            data = load(proto.file_name)
+            if data is not None:
+                site_targets = compiled_on(data, proto.byte_start, analysed) or site_targets
+        # Two agreeing targets prove a width; a site that only ONE target compiles at all
+        # (an x86-only copy) is proven by that one.
+        need = 2 if site_targets == set(analysed) else min(2, len(site_targets))
+        if sensitive and (len(targets) < need or set(targets) != site_targets):
             if not allow_single_target_width:
                 withheld.append(
                     Withheld(
@@ -7228,10 +7858,10 @@ def merge_plans(
                         f"`{proto.replacement}` bakes a pointer-width type proven only on "
                         f"{','.join(targets) or 'no target'} (analysed: {','.join(analysed)}). "
                         + (
-                            f"{','.join(sorted(set(analysed) - set(targets)))} reported nothing "
+                            f"{','.join(sorted(site_targets - set(targets)))} reported nothing "
                             "here, which means the site already compiles there — applying this "
                             "would BREAK it. Hand-write the callee's declared type name."
-                            if set(targets) < set(analysed)
+                            if set(targets) < site_targets
                             else "Re-run with the other targets, or hand-write the semantic alias."
                         ),
                     )
@@ -8420,7 +9050,9 @@ def repair_crate(
             )
             for target, run in runs.items()
         }
-        merged = merge_plans(plans, allow_single_target_width=allow_single_target_width)
+        merged = merge_plans(
+            plans, allow_single_target_width=allow_single_target_width, load=reader
+        )
         candidates = list(merged.edits)
         current.withheld.extend(merged.withheld)
         current.skipped.extend(merged.skipped)

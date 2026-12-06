@@ -913,9 +913,16 @@ def _unquote(value: str) -> str:
     return value
 
 
-def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
-    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal."""
-    for _ in range(8):
+def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
+    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
+
+    The cap is carried through the list recursion too: msi's
+    ``set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_)`` makes a list containing its own
+    reference, which recursed until RecursionError while the cap only counted the
+    single-value substitutions.
+    """
+    while budget > 0:
+        budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
             return [_unquote(value)] if _unquote(value) else []
@@ -927,7 +934,7 @@ def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
-        return [x for r in repl for x in _expand(head + r + tail, vars_)]
+        return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
     return [_unquote(value)]
 
 
@@ -1311,8 +1318,14 @@ def parse_cmakelists(
         seen: set[str] = set()
         for a in targets[name][1]:
             m = re.fullmatch(r"\$\{(\w+)\}", a)
+            # A literal entry still carries variables: the DirectMusic DLLs compile dmusic's
+            # shared TUs as `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c`, and
+            # classified unexpanded that became a path under the module dir that does not
+            # exist, so every one of them crashed reading it.
             expanded_entries = (
-                entries_by_var.get(m.group(1), []) if m else [_classify_entry(a, module_dir, None)]
+                entries_by_var.get(m.group(1), [])
+                if m
+                else [_classify_entry(v, module_dir, None) for v in _expand(a, vars_)]
             )
             if m and m.group(1) not in entries_by_var and m.group(1) in vars_:
                 expanded_entries = [_classify_entry(v, module_dir, None) for v in vars_[m.group(1)]]
@@ -1973,6 +1986,17 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+def ansi_c_quoted_lines(lines: list[str]) -> str:
+    """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
+
+    A prologue line is C, and C comments carry apostrophes: wbemprox's builtin.c has
+    ``#include "devpkey.h" /* Wine's setupapi.h pulls it in */``, which ended the
+    WRAPPER_INC string early and ran ``setupapi.h`` as a shell command. Backslashes first,
+    then quotes.
+    """
+    return "\\n".join(ln.replace("\\", "\\\\").replace("'", "\\'") for ln in lines)
+
+
 def merge_prologue(merged: list[str], lines: list[str]) -> None:
     """Fold one TU's prologue into the module wrapper, keeping THAT TU's order.
 
@@ -1989,6 +2013,13 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
     line and inserted at the top, ahead of the define. The island's CRYPT_OID_INFO then had no
     CNG fields, which cost 18 errors. For the same reason a new ``#define``/``#undef`` lands
     before every line that follows it in its own TU and is already merged: it configures them.
+
+    And it lands as LATE as that allows, just before the first of those lines, rather than
+    right after its own predecessor: a define configures every line after it, other TUs'
+    included. rpcrt4's unix_func.c opens ``#define WIN32_NO_STATUS`` / ``#define
+    _INC_WINDOWS`` / ``<windef.h>``; anchored after the merged WIN32_NO_STATUS, the fake
+    windows.h guard landed ahead of rpc_transport.c's ``"ws2tcpip.h"``, so winsock2.h skipped
+    windows.h and the island failed on undeclared ULONG/DWORD.
     """
     anchor = -1
     for i, line in enumerate(lines):
@@ -2000,13 +2031,77 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         if _CONFIG_DIRECTIVE_RE.match(line):
             later = [keys.index(k) for ln in lines[i + 1 :] if (k := _include_key(ln)) in keys]
             if later:
-                at = min(at, min(later))
+                at = min(later)
         merged.insert(at, line)
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
 
 _CONFIG_DIRECTIVE_RE = re.compile(r"^\s*#\s*(define|undef)\b")
 _INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
+
+
+_PRAGMA_ONCE_RE = re.compile(r"^\s*#\s*pragma\s+once\b", re.M)
+_QUOTED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+
+
+def _is_include_guarded(text: str) -> bool:
+    """`#pragma once`, or a file whose first two directives are `#ifndef X` / `#define X`."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if _PRAGMA_ONCE_RE.search(code):
+        return True
+    directives = re.findall(r"^[ \t]*#[ \t]*(\w+)[ \t]*(\w*)", code, re.M)
+    return (
+        len(directives) >= 2
+        and directives[0][0] == "ifndef"
+        and directives[1] == ("define", directives[0][1])
+    )
+
+
+def drop_unguarded_reincludes(wrapper: list[str], dirs: list[Path]) -> list[str]:
+    """Remove each direct include of an UNGUARDED module-local header that another wrapper
+    header already includes, and return the headers removed.
+
+    The wrapper is the union of every TU's prologue, and a union can include a header twice
+    where no single TU does. dmusic's dmobject.c includes "dmobject.h" directly, the other
+    TUs reach it through "dmusic_private.h", and dmobject.h has no guard, so bindgen saw every
+    struct in it defined twice and the island could not be generated. Only quoted includes
+    that resolve under `dirs` are considered: a system header is not ours to second-guess.
+    """
+
+    def resolve(name: str) -> Path | None:
+        for d in dirs:
+            if (d / name).is_file():
+                return (d / name).resolve()
+        return None
+
+    def reaches(start: Path, target: Path, seen: set[Path]) -> bool:
+        if start in seen:
+            return False
+        seen.add(start)
+        for inc in _QUOTED_INCLUDE_RE.findall(_read(start)):
+            local = start.parent / inc
+            sub = local.resolve() if local.is_file() else resolve(inc)
+            if sub is None:
+                continue
+            if sub == target or reaches(sub, target, seen):
+                return True
+        return False
+
+    direct = []
+    for i, line in enumerate(wrapper):
+        m = re.match(r'^\s*#\s*include\s*"([^"]+)"', line)
+        if m and (path := resolve(m.group(1))) is not None:
+            direct.append((i, path))
+    dropped: list[str] = []
+    drop_at: set[int] = set()
+    for i, path in direct:
+        if _is_include_guarded(_read(path)):
+            continue
+        if any(j != i and j not in drop_at and reaches(other, path, set()) for j, other in direct):
+            drop_at.add(i)
+            dropped.append(path.name)
+    wrapper[:] = [ln for k, ln in enumerate(wrapper) if k not in drop_at]
+    return dropped
 
 
 def _include_key(line: str) -> str:
@@ -3138,7 +3233,9 @@ def header_prototypes(path: Path, wanted: frozenset[str]) -> set[str]:
     return found
 
 
-def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
+def resolve_sys_crate(
+    repo_root: Path, module_name: str, usermode: bool, crate_stem: str | None = None
+) -> str:
     """The -sys crate the TRANSLATED CODE will actually glob-import.
 
     `ntdll-sys`/`ntkrnl-sys` is only the default. A module with its own bindgen island —
@@ -3160,6 +3257,34 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     constants already present in `msvcrt-sys` and correct. A partial fix here reads exactly
     like no fix at all, because the symptom is identical.
     """
+    # FIRST the output crate's own Cargo.toml, when that crate exists: it is what the
+    # translation imports (`translate --target` proves the substrate the same way). A crate
+    # merely NAMED like the module is not evidence: hid-sys is the HID parser's DDK island
+    # while hid-rust imports ntdll-sys, and the kernel's dbgprint-rust (ntkrnl-sys) shares a
+    # stem with the user-mode dbgprint.exe, whose crate is dbgprint_app-rust (ntdll-sys).
+    # Both disagreed silently with what their translation imported (module-facts replay,
+    # 2026-12-05). The guesses below remain only for a crate that does not exist yet.
+    if crate_stem:
+        toml = repo_root / "sdk/lib/rust" / f"{crate_stem}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = sorted(set(re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)))
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
+            # A secondary island beside the mode's substrate (ndis-rust: ntkrnl-sys plus
+            # ndis6-sys) leaves the mode's crate as the one the translation imports, which is
+            # also what a kernel TARGETS entry names.
+            primary = "ntdll-sys" if usermode else "ntkrnl-sys"
+            if primary in deps:
+                return primary
+            if len(deps) > 1:
+                raise ProfileDeriveError(
+                    f"{toml.relative_to(repo_root)} declares several -sys crates "
+                    f"({', '.join(deps)}); refusing to guess which one the translation "
+                    "imports. Pass --sys-crate."
+                )
+            # None declared: translate refuses this crate too; fall through to the guesses
+            # rather than fail a derive that a re-port (`--replace-crate`) is about to fix.
     stem = Path(module_name).name
     stems = [stem]
     while "_" in stems[-1]:
@@ -3638,6 +3763,32 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     return defs
 
 
+@functools.lru_cache(maxsize=4)
+def _ninja_targets(repo_root: Path, arch: str) -> frozenset[str]:
+    """Every phony target name in `build-<arch>/build.ninja` (empty when unconfigured)."""
+    ninja = repo_root / f"build-{arch}" / "build.ninja"
+    if not ninja.is_file():
+        return frozenset()
+    return frozenset(
+        re.findall(r"^build ([\w.+-]+): phony ", ninja.read_text(errors="replace"), re.M)
+    )
+
+
+def configured_targets(repo_root: Path, arch: str, directory: Path) -> set[str]:
+    """The targets of the nearest CMakeLists at or above *directory* that `build-<arch>`
+    actually configured. A module its parent adds only on some arches (installfreeldr:
+    i386/amd64) still PARSES on the others, and deriving it there fails on generated headers
+    that arch never makes. A leftover binary dir proves nothing (build-arm64 kept one for
+    installfreeldr from before its parent gated it); the generated graph does."""
+    for d in (directory, *directory.parents):
+        cmake = d / "CMakeLists.txt"
+        if cmake.is_file():
+            return _target_names(cmake) & _ninja_targets(repo_root, arch)
+        if d == repo_root:
+            break
+    return set()
+
+
 def derive_source(
     source: Path,
     repo_root: Path,
@@ -3687,6 +3838,12 @@ def derive_source(
         preferred = [item for item in owners if item[0] == preferred_target]
         if preferred:
             owners = preferred
+        # A body-less cargo cell is credited with its `<cell>_shims` OBJECT library's TUs (see
+        # parse_cmakelists), so the two are ONE owner, not rivals: the cell carries the module
+        # type and the shims library is only the compile its link replays. Without this every
+        # unprefered caller (macro_authority) refused installfreeldr's install.c as ambiguous.
+        names = {name for name, _ in owners}
+        owners = [o for o in owners if not (o[0].endswith("_shims") and o[0][:-6] in names)]
         if len(owners) > 1:
             raise ProfileDeriveError(f"{source}: ambiguous CMake owners: {owners}")
         if owners:
@@ -3895,7 +4052,7 @@ def derive(
         tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
-        repo_root, module.name, module.is_usermode
+        repo_root, module.name, module.is_usermode, module.crate_stem
     )
     sys_enum_prefixes: dict[str, str] = {}
     sys_consts = sys_crate_consts(repo_root, module.is_usermode, arch, sys_crate, sys_enum_prefixes)
@@ -4317,6 +4474,16 @@ def derive(
             )
             continue
         merge_prologue(wrapper, lines)
+    local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    for name in drop_unguarded_reincludes(wrapper, local_dirs):
+        findings.append(
+            Finding(
+                "info",
+                "UNGUARDED_REINCLUDE_DROPPED",
+                f"{name} has no include guard and another wrapper header already includes it; "
+                "its direct line is left out so the island does not define it twice",
+            )
+        )
     flipped_tus = {tus[i] for i in flipped}
     if module.pch_header is not None and any(t not in module.pch_skip for t in tus):
         pch_line = f'#include "{module.pch_header.name}"'
@@ -4641,7 +4808,7 @@ def emit_profile(dp: DerivedProfile) -> str:
     m = dp.module
     rel = m.module_dir.relative_to(dp.env.repo_root)
     multi = len(dp.islands) > 1
-    wrapper = "\\n".join(dp.wrapper_inc)
+    wrapper = ansi_c_quoted_lines(dp.wrapper_inc)
     out: list[str] = []
     # Multi-island profiles use the netapi32 shape: ONE case arm matching every island label,
     # branching WRAPPER_INC/ALLOW_FILES on $DRIVER, with OUT_CRATE_DIR pinned so all islands
@@ -4727,7 +4894,7 @@ def emit_profile(dp: DerivedProfile) -> str:
                 line += f" {leaf}"
             out.append(line)
             out.append(f"      {isl.label})")
-            out.append("        WRAPPER_INC=$'" + "\\n".join(isl.wrapper_inc) + "'")
+            out.append("        WRAPPER_INC=$'" + ansi_c_quoted_lines(isl.wrapper_inc) + "'")
             out.extend("    " + line for line in _allow_files_lines(isl.allow_files, com_bases))
             out.append("        ;;")
         out.append("    esac")

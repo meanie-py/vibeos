@@ -1,7 +1,8 @@
 # lsalib-rust — Rust translation of sdk/lib/lsalib/lsa.c (kernel LSA client lib).
 # crate-type=staticlib → liblsalib_rust.a, linked into ntoskrnl in place of the C
-# `ntlsalib` (the _NTSYSTEM_ variant). The user-mode `lsalib` C variant (secur32)
-# stays C. On ntkrnl-sys + lsass-sys (the LSA LPC message substrate). All 3 arches.
+# `ntlsalib` (the _NTSYSTEM_ variant), and built `--no-default-features --features user`
+# as the user-mode `lsalib` (secur32): the same lsa.c served both, its Zw* calls resolving
+# to ntoskrnl or ntdll. On ntkrnl-sys + lsass-sys (the LSA LPC message substrate). 3 arches.
 
 [package]
 name = "lsalib-rust"
@@ -12,6 +13,13 @@ edition = "2021"
 crate-type = ["staticlib"]
 
 [dependencies]
-panic-common = { path = "../panic-common", features = ["kernel"] }
+panic-common = { path = "../panic-common" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 lsass-sys = { path = "../lsass-sys" }
+
+[features]
+# The panic personality: ntoskrnl links the default; secur32's `lsalib` builds
+# `--no-default-features --features user` (rust_staticlib_variant in sdk/lib/lsalib).
+default = ["kernel"]
+kernel = ["panic-common/kernel"]
+user = ["panic-common/user"]

@@ -214,6 +214,16 @@ def test_a_library_whose_name_contains_rust_is_kept():
     assert "add_delay_importlibs(x_c comdlg32 wintrust)" in out
 
 
+def test_reflip_splits_a_one_line_target():
+    # tftpd: `add_executable(tftpd tftpd.cpp)` before cargo; a per-line pass marked nothing.
+    old = "add_executable(tftpd tftpd.cpp tftpd.rc)\nset_module_type(tftpd win32cui)\n"
+    cml = "add_library(tftpd_shims OBJECT\n    # tftpd.cpp  # replaced by Rust (x)\n)\n"
+    out = co.reflip(old, cml, split_one_line=True)
+    assert "add_executable(tftpd\n    # tftpd.cpp  # replaced by Rust\n    tftpd.rc\n)" in out
+    gen = co.generate(out)
+    assert "add_executable(tftpd_c EXCLUDE_FROM_ALL" in gen and "tftpd.cpp" in gen
+
+
 def test_reflip_keeps_a_list_closing_on_its_last_flipped_entry():
     """imagehlp: `modify.c)` became `# modify.c  # replaced by Rust)`, the `)` inside the
     comment, and the list never closed ("unbalanced parentheses in list(")."""
