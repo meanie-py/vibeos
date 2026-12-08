@@ -40,10 +40,10 @@ use std::sync::LazyLock;
 
 pub struct ConstVsClang;
 
-const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
+pub(crate) const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 /// Builds run at this bind-mount path (tools/canon-run.sh); the compile db spells it.
 const CANON: &str = "/tmp/vibeos";
-const META: &[SourceSet] = &[SourceSet::tracked(
+pub(crate) const META: &[SourceSet] = &[SourceSet::tracked(
     "const-vs-clang-meta",
     &["cmake"],
     &["CMakeLists.txt"],
@@ -1008,7 +1008,7 @@ static SYS_DEP: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The module's C sources: the flip comments name them; failing that, the module directory
 /// the crate's lib.rs says it translates, or the one CMakeLists that names the crate.
-fn twin_tus(
+pub(crate) fn twin_tus(
     root: &Path,
     krate: &str,
     src: &Path,
@@ -1079,7 +1079,7 @@ pub struct Entry {
 }
 
 pub struct CompileDbs {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     tool_root: PathBuf,
     pub arches: Vec<&'static str>,
     by_arch: BTreeMap<&'static str, (HashMap<PathBuf, Vec<usize>>, Vec<Entry>)>,
@@ -1164,13 +1164,13 @@ fn is_source(p: &Path) -> bool {
     p.extension()
         .is_some_and(|e| SOURCE_SUFFIXES.iter().any(|s| e == *s))
 }
-fn is_cxx(p: &Path) -> bool {
+pub(crate) fn is_cxx(p: &Path) -> bool {
     p.extension()
         .is_some_and(|e| e == "cpp" || e == "cc" || e == "cxx")
 }
 
 impl CompileDbs {
-    fn load(root: &Path) -> Result<Self, String> {
+    pub(crate) fn load(root: &Path) -> Result<Self, String> {
         let clang = crate::ast_facts::clang_path(root)?;
         // .../<checkout>/.build-tools/llvm-mingw/bin/clang -> <checkout>
         let tool_root = clang
@@ -1660,7 +1660,7 @@ fn drop_language_flags(argv: Vec<String>) -> Vec<String> {
 }
 
 /// The compile command retargeted at `probe`, diagnostics only.
-fn syntax_argv(argv: &[String], probe: &Path, extra: &[&str]) -> Vec<String> {
+pub(crate) fn syntax_argv(argv: &[String], probe: &Path, extra: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
     for a in argv {
@@ -1778,8 +1778,8 @@ pub fn parse_probe(stderr: &str, names: &[String], cxx: bool) -> Vec<Outcome> {
         .collect()
 }
 
-static CLANG_RUNS: AtomicUsize = AtomicUsize::new(0);
-static CACHE_HITS: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static CLANG_RUNS: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static CACHE_HITS: AtomicUsize = AtomicUsize::new(0);
 static PROBE_SEQ: AtomicUsize = AtomicUsize::new(0);
 
 struct TempDir(PathBuf);
@@ -1806,13 +1806,29 @@ fn run_probe(
     tu: &Path,
     names: &[String],
 ) -> Result<Vec<Outcome>, String> {
+    run_probe_full(root, arch, argv, tu, names).map(|(o, _)| o)
+}
+
+/// `run_probe`, plus the number of errors outside the probe lines: a TU that does not compile
+/// cleanly under the command can hand back recovery values (clang sizes an invalid class 1).
+fn run_probe_full(
+    root: &Path,
+    arch: &str,
+    argv: &[String],
+    tu: &Path,
+    names: &[String],
+) -> Result<(Vec<Outcome>, usize), String> {
     let cxx = is_cxx(tu);
     let source = probe_source(&root.join(tu), names, cxx);
     let stderr = probe_stderr(root, arch, argv, &source, cxx)?;
     if let Some(line) = stderr.lines().find(|l| l.contains("fatal error:")) {
         return Err(line.trim().to_owned());
     }
-    Ok(parse_probe(&stderr, names, cxx))
+    let foreign = stderr
+        .lines()
+        .filter(|l| l.contains(": error: ") && !l.contains("rcvprobe."))
+        .count();
+    Ok((parse_probe(&stderr, names, cxx), foreign))
 }
 
 /// clang's diagnostics for one probe, from the persistent cache when every file the probe
@@ -1930,7 +1946,7 @@ fn stamp_cached(p: &Path) -> Option<(u128, u64)> {
     s
 }
 
-fn stamp(p: &Path) -> Option<(u128, u64)> {
+pub(crate) fn stamp(p: &Path) -> Option<(u128, u64)> {
     let m = std::fs::metadata(p).ok()?;
     let t = m
         .modified()
@@ -1980,7 +1996,8 @@ pub fn make_deps(text: &str) -> Vec<String> {
     out
 }
 
-static LINEMARKER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^# \d+ "([^"]*)""#).unwrap());
+pub(crate) static LINEMARKER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^# \d+ "([^"]*)""#).unwrap());
 
 /// Where each name is defined, from the TU's own `-E -dD` (only run for mismatches).
 fn definition_sites(
@@ -2117,6 +2134,7 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
                     argv,
                     derived,
                     outcomes,
+                    ..
                 } => {
                     if derived {
                         derived_tus.insert(tu.clone());
@@ -2331,17 +2349,19 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
     rep
 }
 
-enum ArchProbe {
+pub(crate) enum ArchProbe {
     NoCommand,
     Failed(String),
     Done {
         argv: Vec<String>,
         derived: bool,
         outcomes: Vec<Outcome>,
+        /// Errors the TU itself produced under the command (not on a probe line).
+        tu_errors: usize,
     },
 }
 
-fn probe_arch(
+pub(crate) fn probe_arch(
     dbs: &CompileDbs,
     arch: &'static str,
     tu: &Path,
@@ -2354,7 +2374,7 @@ fn probe_arch(
         Ok(None) => return ArchProbe::NoCommand,
         Err(e) => return ArchProbe::Failed(e),
     };
-    let mut result = run_probe(&dbs.root, arch, &argv, tu, todo);
+    let mut result = run_probe_full(&dbs.root, arch, &argv, tu, todo);
     if derived {
         // A derived command lacks the INTERFACE include dirs of the libraries the module
         // linked before its cargo conversion (conutils, tdilib, ...). A header whose name
@@ -2369,20 +2389,21 @@ fn probe_arch(
             };
             let at = argv.len() - 1;
             argv.insert(at, format!("-I{}", dir.display()));
-            result = run_probe(&dbs.root, arch, &argv, tu, todo);
+            result = run_probe_full(&dbs.root, arch, &argv, tu, todo);
         }
     }
     match result {
-        Ok(outcomes) => ArchProbe::Done {
+        Ok((outcomes, tu_errors)) => ArchProbe::Done {
             argv,
             derived,
             outcomes,
+            tu_errors,
         },
         Err(e) => ArchProbe::Failed(format!("{} on {arch}: {e}", tu.display())),
     }
 }
 
-fn module_headers(root: &Path, tus: &[PathBuf]) -> String {
+pub(crate) fn module_headers(root: &Path, tus: &[PathBuf]) -> String {
     let dirs: BTreeSet<&Path> = tus.iter().filter_map(|t| t.parent()).collect();
     let mut out = String::new();
     for d in dirs {
