@@ -49,8 +49,9 @@ is a lead.
 - **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325.
 - **Next:**
   1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
-     - Real ports, in order: propsys 46, comdlg32 31 + 17, then d3d11 347 + 51 (new in the rerun; look before d3dx9_36), msi 33 + 60, dmusic 27, ddraw 27, sxs 20, rpcrt4 16, wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - Real ports, in order: propsys 46, comdlg32 31 + 17, msi 33 + 60, dmusic 27, ddraw 27, sxs 20, rpcrt4 16, wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
      - **OLDER_THAN_C (REAL):** comdlg32 `itemdlg.c` and rpcrt4 `cstub.c`. Same shape as stg_prop: the Rust lacks fixes our C had.
+     - **d3d11: 347 changed + 51, real.** Its C (and the Rust translated from it in b619f803169) is the wine-10.0 directx reimport `4513c2d95a3`. The drift follows wined3d's API, and wined3d is untranslated C, also at 10.0. So it needs a wined3d/dxgi/d3d* reimport together, which is control-plane's call. It is not in this queue.
      - **msxml3: 1233 changed, 223 removed.** Wine replaced its XML stack, so this is a re-intake decision, not a drift port. Ask before spending on it.
      - Check-lists only (names can't place them): wordpad 47, dinput 24, wbemprox 22, d3d10 10, activeds 10, plus a handful of 1-4.
      - 19 DLLs are already current.
