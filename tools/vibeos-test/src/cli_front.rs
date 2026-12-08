@@ -382,7 +382,7 @@ pub fn render_jobs(state: &Value) -> String {
         .sum();
     let gib = |k: &str| state[k].as_f64().unwrap_or(0.0) / 1_048_576.0;
     let mut lines = vec![format!(
-        "host jobs: {}/{} CPU slots ({active} running, {granted} granted), \
+        "host jobs: {}/{} CPU slots held by {active} running + {granted} granted jobs, \
          {} waiting; link cap {}; landing (integration) priority, half the slots reserved \
          while a gate is present, every class ages in after 120s",
         held,
@@ -2129,7 +2129,7 @@ mod tests {
         });
         assert_eq!(
             render_jobs(&state),
-            "host jobs: 5/8 CPU slots (2 running, 0 granted), 1 waiting; link cap 2; \
+            "host jobs: 5/8 CPU slots held by 2 running + 0 granted jobs, 1 waiting; link cap 2; \
              landing (integration) priority, half the slots reserved while a gate is \
              present, every class ages in after 120s\n\
              \x20 old-lane reservations leave 6 job slots\n\
