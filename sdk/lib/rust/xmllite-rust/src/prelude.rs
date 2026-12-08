@@ -215,8 +215,6 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port resolve: INITGUID storage (generated) ====
-#[no_mangle]
-pub static IID_IXmlWriter: GUID = GUID { Data1: 0x7279fc88, Data2: 0x709d, Data3: 0x4095, Data4: [0xb6, 0x3d, 0x69, 0xfe, 0x4b, 0x0d, 0x90, 0x30] };
 // ==== end INITGUID storage ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
