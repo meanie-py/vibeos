@@ -10,23 +10,19 @@ stage:
 - src: build-{arch}/base/applications/network/ipconfig/ipconfig_c.exe
   dest: bin/modrun/ipconfig_c.exe
 cases:
-# Only amd64's smoke boots with a NIC; elsewhere there is no adapter to print.
+# Every arch's smoke NIC now comes up through the netstack, which nothing gives the
+# `...\{4D36E972-...}\<adapter>\Connection` key netcfgx's class installer writes for a PnP NIC
+# (fex's arm64 run had one; this suite used to assume only amd64 did). With no key the C prints
+# its UNINITIALISED name buffer (PrintAdapterTypeAndName: `?`), and the Rust names the adapter
+# by its AdapterName (the interface's if_descr) instead. The rust pattern needs a name, so an empty one still fails; with
+# no NIC neither variant prints the line and the declaration is inert.
 - id: plain
-  arches: [i386, arm64]
+  diverge: &friendly
+  - why: 'uninitialised adapter name in the C; the Rust falls back to AdapterName (the interface description)'
+    c: '^Ethernet Adapter:.*$'
+    rust: '^Ethernet Adapter: \S.*$'
 - id: all
   args: /all
-  arches: [i386, arm64]
-- id: plain-nic
-  arches: [amd64]
-  diverge: &friendly
-  # The adapter has no `...\Connection` registry key in the guest, so the C prints its
-  # UNINITIALISED name buffer (PrintAdapterTypeAndName); the Rust zero-fills it.
-  - why: 'uninitialised adapter name'
-    c: '^Ethernet Adapter:.*$'
-    rust: '^Ethernet Adapter:\s*$'
-- id: all-nic
-  args: /all
-  arches: [amd64]
   diverge: *friendly
 - id: bad
   args: /frobnicate

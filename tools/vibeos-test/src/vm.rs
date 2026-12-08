@@ -2341,7 +2341,12 @@ impl VmManager {
             "vm_qmp_wait_event" => json!(vm.qmp.wait_event(text("name")?, dur(timeout())?)?),
             "vm_save_snapshot" => {
                 vm.save_snapshot(a["name"].as_str().unwrap_or("ready"))?;
-                Value::Null
+                // The boot output AS OF the snapshot: save_snapshot drained what the guest
+                // printed between the boot marker and `stop` into it. Every later loadvm
+                // resumes after those bytes, so a caller holding the wait_for_boot copy has
+                // lost them for good (6Lc7Fl: modrun's first case, printed in that window,
+                // graded "not on the media" live and PASS from the saved serial).
+                json!(vm.boot_output)
             }
             "vm_restore_snapshot" => {
                 vm.restore_snapshot(a["name"].as_str().unwrap_or("ready"))?;

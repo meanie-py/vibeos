@@ -5,7 +5,7 @@
 //! drops the handler, and nothing fails until the exception actually arrives. In the
 //! kernel that is a bugcheck (a bad user buffer, or a raise-by-design callee such as
 //! `MmProbeAndLockPages` with nobody to catch it); in user mode the process dies. The tree
-//! has real catches now: `ntkrnl_sys::seh` and `ntdll_sys::seh` (`try_except`, `rpc_try`),
+//! has real catches now: `ntkrnl_sys::seh` and `ntdll_sys::seh` (`try_except`, `rpc_try`, `page_fault_try`),
 //! fastfat's `fat_try_except`, `MmTryProbeAndLockPages`, and validate-first probes
 //! (`ntkrnl_sys::probe`) for the user-pointer class. A function using none of them, whose
 //! twin has an `__except`, is listed.
@@ -481,6 +481,23 @@ mod tests {
         // An exported shim with no C twin is still a helper (cdrom's __SEH2_ProbeAndLockPages).
         let shim = rs.replace("fn IoMetric(", "fn __shim_probe(").replace("IoMetric(1)", "__shim_probe(1)");
         assert!(run(c, &shim).is_empty(), "{:?}", run(c, &shim));
+    }
+
+    #[test]
+    fn wines_except_page_fault_spelling_is_a_real_catch() {
+        // `__EXCEPT_PAGE_FAULT` is ported as `seh::page_fault_try` (kernel32's res.rs,
+        // rtl-actctx's check_actctx); it was missing here and those stayed listed.
+        let c = "static BOOL check(HANDLE h)\n{\n    __TRY { f(h); } __EXCEPT_PAGE_FAULT { } __ENDTRY\n    \
+            return 0;\n}\n";
+        let rs = "unsafe fn check(h: HANDLE) -> BOOL {\n    \
+            ntdll_sys::seh::page_fault_try(|| f(h)).is_some() as BOOL\n}\n";
+        assert!(run(c, rs).is_empty(), "{:?}", run(c, rs));
+        assert_eq!(run(c, "unsafe fn check(h: HANDLE) -> BOOL {\n    f(h);\n    0\n}\n").len(), 1);
+        // ...and as `page_fault_catch` when the handler sets an error instead of returning
+        // (crypt32's decoders: `if page_fault_catch(|| {..}) { SetLastError(..); ret = FALSE; }`).
+        let catch = "unsafe fn check(h: HANDLE) -> BOOL {\n    \
+            if ntdll_sys::seh::page_fault_catch(|| f(h)) { return 0; }\n    1\n}\n";
+        assert!(run(c, catch).is_empty(), "{:?}", run(c, catch));
     }
 
     #[test]
