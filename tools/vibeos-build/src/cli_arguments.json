@@ -3871,7 +3871,7 @@
         },
         "land-status": {
           "prog": "vibeos-cli land-status",
-          "help": "usage: vibeos-cli land-status [-h] [--json] [--tip COMMIT]\n\noptions:\n  -h, --help    show this help message and exit\n  --json\n  --tip COMMIT  answer about ONE commit: LANDED (on origin/master), IN BATCH\n                (merged into the integrator's `integration` branch) or NOT\n                LANDED\n",
+          "help": "usage: vibeos-cli land-status [-h] [--json] [--tip COMMIT] [--set-queue FILE]\n\noptions:\n  -h, --help        show this help message and exit\n  --json\n  --tip COMMIT      answer about ONE commit: LANDED (on origin/master), IN\n                    BATCH (merged into the integrator's `integration` branch),\n                    ACCEPTED (in its accepted queue) or NOT LANDED\n  --set-queue FILE  the integrator's whole accepted queue as JSON ('-' for\n                    stdin), replacing the shared file every worktree reads\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.land:cmd_land_status"
@@ -3896,6 +3896,19 @@
               "dest": "tip",
               "options": [
                 "--tip"
+              ],
+              "nargs": null,
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "set_queue",
+              "options": [
+                "--set-queue"
               ],
               "nargs": null,
               "default": null,
