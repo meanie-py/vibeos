@@ -577,7 +577,8 @@ real incidents.
    `vibeos-cli build` enforces this with an `ISOLATION_FAIL` preflight that refuses a tree
    sharing inodes (build-* at links>1; cargo target at links>2 — cargo hardlinks deps↔final).
 8. **Fleet isolation applies to READS too.** Never resolve *generated* artifacts from a sibling
-   worktree. `verify_signatures`/`verify_offsets`/`verify_offsets_win32k` once fell back to any
+   worktree. The signature and offset verifiers (today the `verify_signatures` lint,
+   `tools/codegen layout-checks` and `scan_struct_vs_clang`) once fell back to any
    sibling carrying a `build-*` dir (it's gitignored, so a fresh worktree
    lacks one) — silently checking THIS tree's Rust against ANOTHER lane's headers at another
    commit. `verify_signatures` picked `vibeos-conformance/build-amd64` and its mismatch count

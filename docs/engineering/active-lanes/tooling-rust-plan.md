@@ -29,7 +29,8 @@ against the Python on a real corpus before the Python was deleted.
   (approved and retired). Every other one-shot-looking file has a live reference, so it
   belongs to (a) or (b). `apply_rustc_suggestions.py` is re-filed as (a): a live warnings
   sweep, owed a native port.
-- **(a) NEXT:** verify_offsets_win32k.py (1166 lines, only referenced by AGENTS.md rule 8),
+- **(a) NEXT** (verify_offsets_win32k.py was RETIRED instead, with control-plane approval;
+  see its commit):
   port_audit.py, apply_rustc_suggestions.py, the vendored.py writers, win10_surface.py.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
