@@ -8,7 +8,7 @@ use core::ffi::c_void;
 // The real definition where it exists, so its signature is checked (a hand-kept extern here
 // went stale when upstream gave it a size argument). Other builds keep the import.
 #[cfg(any(feature = "uefi", feature = "rosload"))]
-use crate::options::AppendBootTimeOptions;
+use crate::advopts::AppendBootTimeOptions;
 #[cfg(not(any(feature = "uefi", feature = "rosload")))]
 extern "C" {
     fn AppendBootTimeOptions(BootOptions: PCHAR, BootOptionsSize: SIZE_T);
@@ -1077,6 +1077,32 @@ unsafe fn WinLdrInitErrataInf(
     return 1u8;
 }
 
+/// winldr.c NtLdrNormalizeOptions: normalize NT boot options in place — every option
+/// re-emitted separated by one space, its leading '/' and any TABs dropped. The kernel's
+/// parsers `strstr` for bare names (NOGUIBOOT, SOS, DEBUGPORT), as Windows'.
+#[no_mangle]
+pub unsafe extern "C" fn NtLdrNormalizeOptions(LoadOptions: PSTR) {
+    let mut NewOptions: PSTR = LoadOptions;
+    let mut Options: PCSTR = LoadOptions;
+    let mut OptionLength: u32 = 0;
+    loop {
+        let Option = crate::ntldropts::NtLdrGetNextOption(&mut Options, &mut OptionLength);
+        if Option.is_null() {
+            break;
+        }
+        if NewOptions > LoadOptions {
+            *NewOptions = b' ' as CHAR;
+            NewOptions = NewOptions.add(1);
+        }
+        // Options only ever move back: what was skipped is at least as long as one space.
+        if (NewOptions as PCSTR) < Option {
+            core::ptr::copy(Option, NewOptions, OptionLength as usize);
+        }
+        NewOptions = NewOptions.add(OptionLength as usize);
+    }
+    *NewOptions = 0;
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn LoadAndBootWindows(
     Argc: u32,
@@ -1154,8 +1180,6 @@ pub unsafe extern "C" fn LoadAndBootWindows(
         RtlStringCbCopyA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
     }
 
-    AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR, BootOptions.len());
-
     if NtLdrGetOption(BootOptions.as_ptr() as PCSTR, b"HAL=\0".as_ptr() as PCSTR).is_null() {
         ArgValue = GetArgumentValue(Argc, Argv, b"Hal\0".as_ptr() as PCSTR);
         if !ArgValue.is_null() && *ArgValue != 0 {
@@ -1170,6 +1194,11 @@ pub unsafe extern "C" fn LoadAndBootWindows(
             RtlStringCbCatA(BootOptions.as_mut_ptr() as PCHAR, core::mem::size_of_val(&BootOptions), ArgValue);
         }
     }
+
+    // Boot-time options go AFTER Hal=/Kernel= (as winldr.c): the x86 HAL override must be
+    // able to remove the `/HAL=` those just added. Then normalize, as the C does.
+    AppendBootTimeOptions(BootOptions.as_mut_ptr() as PCHAR, BootOptions.len());
+    NtLdrNormalizeOptions(BootOptions.as_mut_ptr() as PSTR);
 
     TRACE!("BootOptions: '%s'\n", (BootOptions.as_ptr()) as usize);
 

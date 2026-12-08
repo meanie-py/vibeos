@@ -8,6 +8,7 @@
 // is this crate's own, checked by the compiler.
 #[cfg(not(feature = "rosload"))]
 use crate::inifile::IniGetFileSectionListHead;
+use crate::options::{DisplayBootTimeOptions, FreeLdrSetupMenu};
 #[cfg(feature = "rosload")]
 extern "C" {
     fn IniGetFileSectionListHead() -> PLIST_ENTRY;
@@ -33,8 +34,11 @@ pub type EDIT_OS_ENTRY_PROC = Option<
 pub struct OS_LOADING_METHOD {
     pub BootType: PCSTR,
     pub EditOsEntry: EDIT_OS_ENTRY_PROC,
+    /// The entry type's own F5/F8 menu (upstream bootmgr.c; MenuNTOptions for NT types).
+    pub OsMenu: OS_MENU_PROC,
     pub OsLoader: ARC_ENTRY_POINT,
 }
+pub type OS_MENU_PROC = Option<unsafe extern "C" fn(OperatingSystem: *mut OperatingSystemItem)>;
 pub type POS_LOADING_METHOD = *mut OS_LOADING_METHOD;
 
 // PCSTR (= *const i8) is !Sync; wrap the table.
@@ -76,9 +80,6 @@ extern "C" {
     fn UiGetScreenHeight() -> ULONG;
     fn GetBootMgrInfo() -> *mut BOOTMGRINFO;
 
-    // bootmgr.c → options.c (still C in rosload, Rust in uefi build).
-    fn DoOptionsMenu(OperatingSystem: *mut OperatingSystemItem);
-    fn DisplayBootTimeOptions();
 }
 
 // inifile.rs (and the C) return ULONG; a usize decl read 32 bits nobody wrote on 64-bit.
@@ -93,7 +94,9 @@ unsafe fn IniGetSectionSettingNameSize(SectionId: ULONG_PTR, index: ULONG) -> us
     IniGetSectionSettingNameSize__c(SectionId, index) as usize
 }
 
-// keycodes.h: KEY_F8 = 0x42, KEY_F10 = 0x44
+// keycodes.h
+const KEY_F2: ULONG = 0x3C;
+const KEY_F5: ULONG = 0x3F;
 const KEY_F8: ULONG = 0x42;
 const KEY_F10: ULONG = 0x44;
 
@@ -122,26 +125,31 @@ pub static OSLoadingMethods: OsLoadingMethodsTable<5> = OsLoadingMethodsTable([
     OS_LOADING_METHOD {
         BootType: b"ReactOSSetup\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootReactOSSetup),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadReactOSSetup),
     },
     OS_LOADING_METHOD {
         BootType: b"WindowsNT40\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: None,
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows2003\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"WindowsVista\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
 ]);
@@ -152,21 +160,25 @@ pub static OSLoadingMethods: OsLoadingMethodsTable<4> = OsLoadingMethodsTable([
     OS_LOADING_METHOD {
         BootType: b"ReactOSSetup\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootReactOSSetup),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadReactOSSetup),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows2003\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"WindowsVista\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
 ]);
@@ -369,11 +381,21 @@ unsafe extern "C" fn MainBootMenuKeyPressFilter(
     (*GetBootMgrInfo()).TimeOut = -1i32;
 
     match KeyPress {
-        KEY_F8 => {
-            DoOptionsMenu(
-                (Context as *mut OperatingSystemItem).add(SelectedMenuItem as usize),
-            );
-            DisplayBootTimeOptions();
+        // FreeLdr Setup menu.
+        KEY_F2 => {
+            FreeLdrSetupMenu((Context as *mut OperatingSystemItem).add(SelectedMenuItem as usize));
+            return 1 as BOOLEAN;
+        }
+        // The entry's own advanced boot menu (upstream: F5 as well as F8).
+        KEY_F5 | KEY_F8 => {
+            let os = (Context as *mut OperatingSystemItem).add(SelectedMenuItem as usize);
+            let method = GetOSLoadingMethod((*os).SectionId);
+            if !method.is_null() {
+                if let Some(menu) = (*method).OsMenu {
+                    menu(os);
+                }
+            }
+            DisplayBootTimeOptions(os);
             return 1 as BOOLEAN;
         }
         KEY_F10 => {
@@ -456,11 +478,8 @@ pub unsafe extern "C" fn RunLoader() {
         );
     }
 
-    // DIVERGES until the F2 "Setup and Configuration" menu is ported (upstream
-    // FreeLdrSetupMenu, 9ff4e4b9ef4/bac97c58e25): the existing options menu stands in. It
-    // offers the same no-INI actions (Custom Boot, FreeLdr debugging, Reboot); with no OS
-    // item, its edit-command-line entry does nothing.
-    DoOptionsMenu(core::ptr::null_mut());
+    // Fall back to the FreeLdr setup menu.
+    FreeLdrSetupMenu(core::ptr::null_mut());
     UiMessageBox(b"The system will now reboot.\0".as_ptr() as PCSTR);
     UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
     IniCleanup();
@@ -474,7 +493,9 @@ unsafe fn run_menu(
     mut SelectedOperatingSystem: ULONG,
 ) {
     loop {
+        // Redraw the backdrop, but don't overwrite the boot options line.
         UiDrawBackdrop(UiGetScreenHeight() - 2);
+        DisplayBootTimeOptions(OperatingSystemList.add(SelectedOperatingSystem as usize));
 
         if UiDisplayMenu(
             b"Please select the operating system to start:\0".as_ptr() as PCSTR,

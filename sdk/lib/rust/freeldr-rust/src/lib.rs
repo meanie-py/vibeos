@@ -221,6 +221,10 @@ pub mod uefildr;
 // freeldr.sys (BIOS) does NOT have these (the BIOS path hands off to rosload).
 #[cfg(any(feature = "uefi", feature = "rosload"))]
 pub mod options;
+// ntldr/advopts.c: the NT entries' F5/F8 Advanced Boot Options menu (upstream split it out
+// of options.c, which now holds only the F2 setup menu).
+#[cfg(any(feature = "uefi", feature = "rosload"))]
+pub mod advopts;
 #[cfg(any(feature = "uefi", feature = "rosload"))]
 pub mod oslist;
 #[cfg(any(feature = "uefi", feature = "rosload"))]
