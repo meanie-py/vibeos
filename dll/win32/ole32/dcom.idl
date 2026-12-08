@@ -22,7 +22,9 @@
 #pragma makedep proxy
 #pragma makedep register
 
+#ifndef __REACTOS__ /* see IRemUnknownN below */
 #include "hstring.idl"
+#endif
 #include "wine/orpc.idl"
 
 [
@@ -83,6 +85,12 @@ interface IRemUnknown2 : IRemUnknown
     [out, size_is(cIids)] MInterfacePointer **ppMIF);
 }
 
+#ifndef __REACTOS__
+/* wine-11.19's IRemUnknownN (the Windows 8 DCOM remote-unknown) passes an HSTRING, so its
+ * generated proxy needs the HSTRING_User* marshalers. Wine's ole32 gets those from combase,
+ * which ReactOS's ole32 does not link. IRundown (also new in 11.19) derives from it.
+ * Nothing here implements or calls either, so both stay out of this build (ole32.dll was
+ * undefined HSTRING_UserSize & co.). */
 [
   object,
   uuid(0000013C-0000-0000-C000-000000000046)
@@ -137,6 +145,7 @@ interface IRundown : IRemUnknownN
     [in, size_is(cOid)] OID aOid[],
     [out, size_is(cOid)] BYTE aRundownStatus[]);
 }
+#endif /* __REACTOS__ */
 
 [
   uuid(99fcfec4-5260-101b-bbcb-00aa0021347a),
