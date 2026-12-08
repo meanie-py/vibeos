@@ -52,7 +52,16 @@ against the Python on a real corpus before the Python was deleted.
   rows over all verdicts and shapes: byte-identical on stdout, stderr, exit code and the
   rewritten tree (13,931 edits, 10,300 SKIPs), plus `--skip`, OVERLAP and argument errors. Its
   15 Python tests are ported (+2). apply_dead_assignments.py is a pure exec facade.
-- **(a) NEXT:** the vendored.py writers, then win10_surface.py.
+- **(a) done:** vendored (`tools/codegen vendored`: `--emit`, `--notices`, `--write-stamps`
+  with orphan removal, `--write-crates`, `--licences`, `--grants`, `--declared`,
+  `--suspects`). The audit moved from vibeos-lint to vibeos_codegen::vendor_audit so the CLI
+  and the rule share one implementation. Byte-identical against the last full vendored.py
+  on the real repo (every mode; the two writers left the tree unchanged) and on fixtures.
+  vendored.py keeps only the registry model its four Python importers read, plus an exec
+  facade; test_vendored.py drives the native rule and CLI (61 tests; the 8 that tested
+  helpers with no CLI moved to Rust). Codegen's dev profile now optimizes dependencies
+  (`--notices` 35 s -> 9 s; a one-time dependency rebuild).
+- **(a) NEXT:** win10_surface.py.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in

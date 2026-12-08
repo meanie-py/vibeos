@@ -808,10 +808,10 @@ It is a LINE ledger, not a symbol one: for who backs a specific export ask
 ### Which C is NOT ours — `vendor.yaml`
 
 ```bash
-python3 tools/vendored.py --emit           # the table: 23 trees, ~1.77M lines
-python3 tools/vendored.py                  # --check (a `vibeos-cli check` stage)
-python3 tools/vendored.py --write-stamps   # regenerate the VENDORED markers
-python3 tools/vendored.py --suspects       # uncatalogued foreign-copyright dirs
+tools/codegen vendored --emit              # the table: 23 trees, ~1.77M lines
+./vibeos-cli check                         # the audit (Rust rule vendored_registry)
+tools/codegen vendored --write-stamps      # regenerate the VENDORED markers
+tools/codegen vendored --suspects          # uncatalogued foreign-copyright dirs
 ```
 
 `vendor.yaml` (repo root) is the **only** list of vendored third-party trees — ACPICA,

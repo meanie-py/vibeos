@@ -125,4 +125,25 @@ mod tests {
             b.get(first..(first + 3).min(b.len()))
         );
     }
+    #[test]
+    fn every_tree_has_a_reproducible_grant_or_says_why_not() {
+        // Ported from tools/test_vendored.py: a registry that names a grant it cannot
+        // quote would ship a notices file with a silent hole in it.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        let c = Corpus::new(root.into(), vec![]);
+        let registry = crate::yaml::parse(&read(&c, "vendor.yaml").unwrap()).unwrap();
+        let mut paths = BTreeSet::new();
+        vendor_registry::named_inputs(&registry, &mut paths);
+        let mut snapshot = AuditSnapshot::default();
+        for path in paths {
+            if root.join(&path).is_file() {
+                snapshot.files.insert(path.clone(), read(&c, &path).unwrap());
+            }
+        }
+        let reg = vibeos_codegen::vendor_registry::Registry::parse(&registry).unwrap();
+        for t in &reg.trees {
+            let (source, text) = vendor_registry::license_text(t, &snapshot).unwrap();
+            assert!(!text.trim().is_empty(), "{}: empty licence text from {source}", t.name);
+        }
+    }
 }

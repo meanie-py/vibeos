@@ -2725,7 +2725,7 @@ flight is marked; in-flight lanes live in [`active-lanes/`](active-lanes/).*
   PARAMETER's bound is not a value".
 - **Vendored, by policy (NOT targets):** enumerated in **`vendor.yaml`** at the repo root —
   **25 trees, ~2.07M lines**, gated by `tools/vendored.py` (a stage of `vibeos-cli check`).
-  Run `python3 tools/vendored.py --emit` for the table; do not restate it here, and do not
+  Run `tools/codegen vendored --emit` for the table; do not restate it here, and do not
   hand-maintain a second list anywhere. This entry used to read "ACPICA (~155 `.c`),
   FreeType (~208K LOC)" and was one of three disagreeing lists — the others being
   `external/README-fex-vendor.md` (one tree) and a hardcoded 6-tuple in
