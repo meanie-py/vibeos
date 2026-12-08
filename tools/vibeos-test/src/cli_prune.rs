@@ -365,7 +365,14 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     let n = |p: &Value, k: &str| p[k].as_u64().unwrap_or(0);
     let mut plans: Vec<(PathBuf, Value)> = Vec::new();
     for wt in &worktrees {
-        plans.push((wt.clone(), op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle}))?));
+        // Lanes remove worktrees while a fleet trim runs (2026-12-06: the whole --apply died
+        // "No such file or directory (os error 2)"). One that vanished is skipped by name; an
+        // error on a worktree that is still there stays fatal.
+        match op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle})) {
+            Ok(p) => plans.push((wt.clone(), p)),
+            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
+            Err(e) => return Err(e),
+        }
     }
     plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
     for (wt, p) in &plans {
@@ -398,7 +405,14 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     for (wt, p) in &plans {
         let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
             "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches")});
-        let r = op(f.repo, "trim_apply", json!({"root": wt, "plan": plan}))?;
+        let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": plan})) {
+            Ok(r) => r,
+            Err(_) if vanished(wt) => {
+                println!("  SKIPPED {}: worktree removed during the trim", name(wt));
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         for line in r["failures"].as_array().into_iter().flatten() {
             println!("  FAILED {}", line.as_str().unwrap_or(""));
         }
@@ -410,6 +424,11 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     }
     println!("  freed {}.", fmt_size(freed));
     Ok(u8::from(failures > 0))
+}
+
+/// A worktree that no longer exists: removed by its lane since `git worktree list` named it.
+fn vanished(wt: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(wt), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// `--pin-owner` / `--unpin-owner`: arm or disarm --apply for this checkout.
