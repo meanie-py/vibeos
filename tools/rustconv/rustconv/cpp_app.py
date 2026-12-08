@@ -64,6 +64,18 @@ _FNPTR_RE = re.compile(
 )
 
 
+def _is_member_fn_ptr(c_type: str, model) -> bool:
+    """A pointer to a member function is TWO words in the Itanium ABI clang uses here --
+    `{ fn-or-vtable-offset, this-adjustment }` -- where its Rust rendering, `Option<unsafe fn>`,
+    is one. The field keeps that Rust type (the bodies call through it) and is followed by a
+    zero `__<name>_adj`, so the object is laid out as C++'s: ucx01000's UcxUsbDevice was a
+    word short after m_PendingOperationDone, harmless only while no C++ ever reads it."""
+    c = " ".join(re.sub(r"\bvolatile\b", " ", c_type).split())
+    for ns in _namespaces(model):
+        c = c.replace(f"{ns}::", "")
+    return _MEMFNPTR_RE.match(c) is not None
+
+
 def short(name: str) -> str:
     """A class's short name; ATL's window templates are their CWindow (cpp_model)."""
     return atl_base_alias(name)
@@ -1167,6 +1179,8 @@ def _render_class(
             rust_type(f.c_type, model, field=True), cls, h.island_names, frozenset(h.by_short)
         )
         lines.append(f"    pub {_ident(f.name)}: {ty},")
+        if _is_member_fn_ptr(f.c_type, model):
+            lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
     lines.append("")
     if island_owned:
@@ -2851,18 +2865,26 @@ def _struct_literal(
     if b is None:
         return None
     names = (fields or {}).get(ty)
+    adj: list[str] = []
     if not names:
         mod = model.classes.get(ty) or next(
             (c for c in model.classes.values() if short(c.name) == ty), None
         )
         names = [f.name for f in mod.fields if not f.static] if mod is not None else None
+        # A member-function pointer's second word (`_is_member_fn_ptr`): zero, a non-virtual
+        # member's this-adjustment.
+        adj = [
+            f"__{f.name}_adj: 0"
+            for f in (mod.fields if mod is not None else [])
+            if not f.static and _is_member_fn_ptr(f.c_type, model)
+        ]
     if not names:
         return None
     rendered = [_static_element(e, cls, model, consts) for e in _brace_items(b.group(1))]
     if len(rendered) > len(names) or None in rendered:
         return None
     rendered += ["unsafe { core::mem::zeroed() }"] * (len(names) - len(rendered))
-    body = ", ".join(f"{n}: {r}" for n, r in zip(names, rendered, strict=True))
+    body = ", ".join([*(f"{n}: {r}" for n, r in zip(names, rendered, strict=True)), *adj])
     return f"{ty} {{ {body} }}"
 
 
@@ -3100,7 +3122,9 @@ def _aggregate_static_text(g, h: Hierarchy, model: ModuleModel) -> str | None:
             else f"{_ident(f.name)}: ({_c_sizeof(_strip_ns(v, model), model)}) as _"
             for f, v in zip(fields, vals, strict=False)
         ]
-        if len(vals) < len(fields):
+        if len(vals) < len(fields) or any(
+            not f.static and _is_member_fn_ptr(f.c_type, model) for f in fields
+        ):
             parts.append("..unsafe { core::mem::zeroed() }")
         return f"{cls.name} {{ {', '.join(parts)} }}"
 
@@ -4531,6 +4555,8 @@ def _class_api(cls: ClassModel, h: Hierarchy, model: ModuleModel) -> str:
     for f in cls.fields:
         if not f.static:
             lines.append(f"    pub {_ident(f.name)}: {rust_type(f.c_type, model, field=True)},")
+            if _is_member_fn_ptr(f.c_type, model):
+                lines.append(f"    pub __{f.name}_adj: isize,")
     lines.append("}")
     lines.append(f"// methods, called on a `{cls.name}` object `o` as `o.m(args)`:")
     reached = external_reached(model) if cls.external else set()

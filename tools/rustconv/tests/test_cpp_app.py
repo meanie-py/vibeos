@@ -2061,3 +2061,19 @@ def test_a_method_alias_macro_is_also_a_wrapper_method(tmp_path):
     assert "self.FindTranslatedEntry((CmResourceTypePort) as _, n)" in out
     assert "pub unsafe fn NumberOfPorts(&mut self) -> ULONG" in out
     assert "Unrelated" not in out
+
+
+def test_a_member_function_pointer_is_two_words():
+    """Itanium lays a pointer to member function out as { fn, this-adjustment }; the Rust
+    `Option<unsafe fn>` is one word, so ucx01000's UcxUsbDevice was short after
+    m_PendingOperationDone. The predicate that adds the zero `__<name>_adj` word:"""
+    from rustconv import cpp_app
+    from rustconv.cpp_model import ModuleModel
+
+    m = ModuleModel()
+    assert cpp_app._is_member_fn_ptr("void (UcxUsbDevice::*)()", m)
+    assert cpp_app._is_member_fn_ptr(
+        "SM_RESULT (ControllerResetMachine::*)(CrEvent) __attribute__((thiscall))", m
+    )
+    assert not cpp_app._is_member_fn_ptr("void (*)(void)", m)
+    assert not cpp_app._is_member_fn_ptr("PVOID", m)
