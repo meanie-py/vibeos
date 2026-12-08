@@ -9702,6 +9702,25 @@ output path; CMake's OLD CMP0116 policy passes it through without normalization.
 output when supporting OLD. Do not drop the depfile: the real bindgen warm/cold
 fixture proves a nested-header-only constant/layout edit then stays stale.
 
+### A build script that REPLAYS a ninja COMMAND rewrites the real edge's depfile
+
+**Symptom:** two consecutive `ninja livecd` runs with no source change both regenerate
+`lsa_s.c`/`sam_s.c`/`winreg_s.c`/`svcctl_s.c` and relink lsasrv, samsrv, services and
+winlogon. A gate's `ninja-reaffirm` never reaches a no-op, and its "relinked N targets
+invalidated by the optional passes" happens even when no optional pass ran.
+
+**Cause:** the `*-stub` crates' build script (`reactos_link::generate_rpc_stub_rust`)
+replays the widl edge's whole COMMAND with only `-o` redirected to OUT_DIR. That COMMAND
+also carries `--depfile <build>/<name>.c.d` and a chained
+`&& cmake -E cmake_transform_depfile … <build>/CMakeFiles/d/<hash>.d`, so the replay
+rewrote ninja's own depfile for the real edge, naming the OUT_DIR `.c`. Ninja then sees
+a depfile that mentions a different output, calls the edge dirty, and regenerates it. The
+next cell build replays it again (`rerun-if-changed` on build.ninja), so the loop never ends.
+
+**Fix:** a replay writes only under OUT_DIR. Redirect `--depfile` too, and keep only
+`cd … && widl …`, dropping every chained step after it. More generally, when you replay a
+build COMMAND, enumerate EVERY path it writes, not just the ones you meant to move.
+
 ### A configure dependency on a file that does not exist yet is silently dropped
 
 **Symptom:** a file admitted by `if(EXISTS)` at configure time (a WoW64 guest, a stress

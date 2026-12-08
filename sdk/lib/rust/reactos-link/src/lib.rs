@@ -3688,16 +3688,40 @@ fn widl_command_from_ninja(ninja: &str, name: &str) -> Option<String> {
     None
 }
 
-/// Rewrite the two `-o <path>.{c,h}` outputs of a replayed `widl` command to our
-/// OUT_DIR paths (leaving the `-H <name>.h` include-name hint + all `-I`/`-D`/
-/// flags untouched). Whitespace-split is safe: ReactOS build paths have no spaces.
+/// Rewrite a replayed `widl` command so it writes ONLY under our OUT_DIR: the two
+/// `-o <path>.{c,h}` outputs and the `--depfile` go to `gen_c`/`gen_h`/`gen_c.d`
+/// (the `-H <name>.h` include-name hint and all `-I`/`-D` flags stay), and every
+/// `&&` step after widl is dropped. cmake's COMMAND chains
+/// `&& cmake -E cmake_transform_depfile <build>/<name>.c.d <build>/CMakeFiles/d/<hash>.d`,
+/// and replaying that rewrote NINJA's depfile for the real edge, now naming our
+/// OUT_DIR `.c` — so ninja saw an edge whose depfile mentions a different output,
+/// called it dirty, regenerated the stub and relinked services/winlogon/lsasrv/
+/// samsrv on EVERY ninja run, and the next cell build (`rerun-if-changed`
+/// build.ninja) replayed it again (2026-12-08: a gate's reaffirm never reached a
+/// no-op). Whitespace-split is safe: ReactOS build paths have no spaces.
 fn rewrite_widl_outputs(cmd: &str, name: &str, gen_c: &str, gen_h: &str) -> String {
     let dot_c = format!("/{name}.c");
     let dot_h = format!("/{name}.h");
+    let gen_d = format!("{gen_c}.d");
+    // Keep `cd <dir> && <widl ...>` and nothing after it.
+    let mut steps = Vec::new();
+    for step in cmd.split(" && ") {
+        steps.push(step);
+        if step.split_whitespace().next().is_some_and(|w| w.ends_with("/widl") || w == "widl") {
+            break;
+        }
+    }
+    let cmd = steps.join(" && ");
     let parts: Vec<&str> = cmd.split_whitespace().collect();
     let mut out: Vec<String> = Vec::with_capacity(parts.len());
     let mut i = 0;
     while i < parts.len() {
+        if parts[i] == "--depfile" && i + 1 < parts.len() {
+            out.push("--depfile".to_string());
+            out.push(gen_d.clone());
+            i += 2;
+            continue;
+        }
         if parts[i] == "-o" && i + 1 < parts.len() {
             let t = parts[i + 1];
             out.push("-o".to_string());
@@ -3805,6 +3829,34 @@ fn transform_cc(cmd: &str, obj: &str) -> Vec<String> {
         j += 1;
     }
     out
+}
+
+#[cfg(test)]
+mod widl_replay_tests {
+    use super::rewrite_widl_outputs;
+
+    #[test]
+    fn the_replay_writes_nothing_outside_out_dir() {
+        // (A trailing `\` continues the literal: the line break and indent vanish.)
+        let cmd = "cd /tmp/vibeos/base/system/services && /tmp/vibeos/build-amd64/host-tools/bin/widl \
+            -I/tmp/vibeos/sdk/include -m64 --win64 -s \
+            --depfile /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c.d \
+            -o /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c -H svcctl_s.h \
+            /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl \
+            && /usr/bin/cmake -E cmake_transform_depfile Ninja gccdepfile /tmp/vibeos \
+            /tmp/vibeos/base/system/services /tmp/vibeos/build-amd64 \
+            /tmp/vibeos/build-amd64/base/system/services \
+            /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c.d \
+            /tmp/vibeos/build-amd64/CMakeFiles/d/7d86.d";
+        let out = rewrite_widl_outputs(&cmd, "svcctl_s", "/o/svcctl_s.c", "/o/svcctl_s.h");
+        assert!(!out.contains("build-amd64/base"), "{out}");
+        assert!(!out.contains("cmake_transform_depfile"), "{out}");
+        assert!(!out.contains("CMakeFiles/d"), "{out}");
+        assert!(out.starts_with("cd /tmp/vibeos/base/system/services && "), "{out}");
+        assert!(out.contains("--depfile /o/svcctl_s.c.d -o /o/svcctl_s.c -H svcctl_s.h"), "{out}");
+        // widl's own path is a READ, not an output: it stays.
+        assert!(out.contains("/tmp/vibeos/build-amd64/host-tools/bin/widl"), "{out}");
+    }
 }
 
 #[cfg(test)]
