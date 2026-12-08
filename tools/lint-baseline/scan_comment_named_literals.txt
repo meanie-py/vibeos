@@ -1,4 +1,3 @@
-sdk/lib/rust/advapi32-rust/src/prelude.rs:396: comment-literal advapi32-rust 0x0039_0008 labelled METHOD_BUFFERED, which the C makes 0 on amd64,arm64,i386
 sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2309: comment-literal buslogic-rust 1 labelled ScsiQuerySupportedControlTypes, which the C makes 0 on amd64,arm64,i386
 sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2311: comment-literal buslogic-rust 1 labelled ScsiRestartAdapter, which the C makes 2 on amd64,arm64,i386
 sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2312: comment-literal buslogic-rust 0 labelled ScsiSetBootConfig, which the C makes 3 on amd64,arm64,i386
