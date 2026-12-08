@@ -47,7 +47,7 @@ add_cargo_module(ntkrnlmp ntkrnlmp-cargo ntkrnlmp.exe
     BODY_CRATE kernel-rust
     EXTRA_DEPENDS
         ntoskrnl_vista cportlib csq ${PSEH_LIB} arbiter cmlib ntlsalib rtl
-        ${ROSSYM_LIB} libcntpr setjmp wdmguid poguid ioevent
+        ${ROSSYM_LIB} libcntpr setjmp
         hal kdcom bootvid
         # See ntoskrnl/CMakeLists.txt: the cargo link consumes kdcom/bootvid's
         # import libs by path, which nothing else in the closure builds — wire

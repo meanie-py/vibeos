@@ -68,22 +68,37 @@ pub fn run_capture(
 pub fn interop_launch_failed(stderr: &str) -> bool {
     stderr.contains("UtilAcceptVsock")
 }
-fn ps(script: &str) -> Result<String> {
-    let mut attempt = 0;
-    loop {
-        let (code, out, err) = run_capture(
-            "powershell.exe",
-            &["-NoProfile".into(), "-Command".into(), script.into()],
-            Duration::from_secs(30),
-        )?;
-        if code == 0 {
-            return Ok(out);
+/// `run` again while `never_launched` says interop never started it: up to 5 attempts, 1, 2,
+/// 4 and 8 s apart. The accept timeout tracks host load, so one fixed retry (what each caller
+/// had, 1 or 2 tries) fails under a sustained burst: bench_services_control's handoff test hit
+/// it twice in a row at load ~60 on 2026-12-06 and passed 2/2 alone. Any other result, success
+/// or a real failure, returns at once.
+pub fn retry_interop<T>(mut run: impl FnMut() -> T, never_launched: impl Fn(&T) -> bool) -> T {
+    let mut result = run();
+    for pause in [1, 2, 4, 8] {
+        if !never_launched(&result) {
+            break;
         }
-        attempt += 1;
-        if attempt >= 2 || !interop_launch_failed(&err) {
-            return Err(Error::new(format!("PowerShell exited {code}: {err}")));
-        }
+        std::thread::sleep(Duration::from_secs(pause));
+        result = run();
     }
+    result
+}
+fn ps(script: &str) -> Result<String> {
+    let (code, out, err) = retry_interop(
+        || {
+            run_capture(
+                "powershell.exe",
+                &["-NoProfile".into(), "-Command".into(), script.into()],
+                Duration::from_secs(30),
+            )
+        },
+        |r| matches!(r, Ok((code, _, err)) if *code != 0 && interop_launch_failed(err)),
+    )?;
+    if code == 0 {
+        return Ok(out);
+    }
+    Err(Error::new(format!("PowerShell exited {code}: {err}")))
 }
 pub fn win_path(path: &Path) -> Result<String> {
     let s = path.to_str().ok_or("non-UTF8 Windows staging path")?;
@@ -390,6 +405,35 @@ pub fn dispatch(_root: &Path, r: &Value) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn interop_retries_only_a_launch_that_never_happened_and_gives_up_after_five() {
+        let mut n = 0;
+        let r = retry_interop(
+            || {
+                n += 1;
+                if n < 3 {
+                    "UtilAcceptVsock"
+                } else {
+                    "ok"
+                }
+            },
+            |r| interop_launch_failed(r),
+        );
+        assert_eq!((r, n), ("ok", 3));
+        let mut n = 0;
+        let r = retry_interop(
+            || {
+                n += 1;
+                "exit 1: real failure"
+            },
+            |r| interop_launch_failed(r),
+        );
+        assert_eq!(
+            (r, n),
+            ("exit 1: real failure", 1),
+            "a real failure is not retried"
+        );
+    }
     #[test]
     fn only_an_interop_launch_failure_is_retried() {
         assert!(interop_launch_failed(

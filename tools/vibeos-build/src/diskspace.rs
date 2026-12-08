@@ -136,24 +136,38 @@ fn floor_bytes(policy: &Value) -> u64 {
 /// no running session. The file wins over `VIBEOS_DISK_BACKING_MOUNTS` (colon-separated) so a
 /// stale export cannot override it. Neither means unarmed, right for a bare-metal host.
 pub fn backing_mounts(file: &Path, env: &Env) -> Result<Vec<PathBuf>> {
-    match fs::read_to_string(file) {
-        Ok(text) => Ok(text
+    Ok(backing_pairs(file, env)?.into_iter().map(|(host, _)| host).collect())
+}
+
+/// Each backing line is `<host volume> [<guest mount it backs>]`; the guest defaults to `/`.
+/// Only a job writing to THAT guest filesystem can grow the host volume. 2026-12-06: every
+/// build was charged its full budget against C: as well, because the file lists C: (under
+/// the root ext4) — while builds write only to /data, a FIXED vhdx on G: that never grows
+/// C:. A refused build at 187 GiB free was half that double charge.
+pub fn backing_pairs(file: &Path, env: &Env) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let lines: Vec<String> = match fs::read_to_string(file) {
+        Ok(text) => text
             .lines()
-            .map(|l| l.split('#').next().unwrap_or("").trim())
-            .filter(|p| !p.is_empty())
-            .map(PathBuf::from)
-            .collect()),
-        Err(e) if not_found(&e) => Ok(env
+            .map(|l| l.split('#').next().unwrap_or("").trim().to_owned())
+            .collect(),
+        Err(e) if not_found(&e) => env
             .get("VIBEOS_DISK_BACKING_MOUNTS")
-            .map(|raw| {
-                raw.split(':')
-                    .filter(|p| !p.is_empty())
-                    .map(PathBuf::from)
-                    .collect()
-            })
-            .unwrap_or_default()),
-        Err(e) => Err(e.into()),
-    }
+            .map(|raw| raw.split(':').map(str::to_owned).collect())
+            .unwrap_or_default(),
+        Err(e) => return Err(e.into()),
+    };
+    Ok(lines
+        .iter()
+        .filter_map(|l| {
+            let mut words = l.split_whitespace();
+            let host = words.next()?;
+            Some((PathBuf::from(host), PathBuf::from(words.next().unwrap_or("/"))))
+        })
+        .collect())
+}
+
+fn device_of(p: &Path) -> Option<u64> {
+    fs::metadata(nearest_existing(p)).ok().map(|m| m.dev())
 }
 
 /// Free bytes on the filesystem holding `path` (statvfs `f_bavail`, as `shutil.disk_usage`).
@@ -215,8 +229,24 @@ pub fn volume_paths(repo: &Path, env: &Env, tmpdir: &Path, backing: &Path) -> Re
                 .map_or("/tmp/vibeos-cli", String::as_str),
         ),
     ];
-    paths.extend(backing_mounts(backing, env)?);
+    let charged = backing_for(&paths, backing_pairs(backing, env)?);
+    paths.extend(charged);
     Ok(paths)
+}
+
+/// The backing hosts a job writing to `paths` can grow: those whose guest filesystem is one
+/// of `paths`' devices. A guest we cannot stat is charged anyway — over-reserving is the
+/// safe error.
+fn backing_for(paths: &[PathBuf], pairs: Vec<(PathBuf, PathBuf)>) -> Vec<PathBuf> {
+    let written: Vec<Option<u64>> = paths.iter().map(|p| device_of(p)).collect();
+    pairs
+        .into_iter()
+        .filter(|(_, guest)| {
+            let guest = device_of(guest);
+            guest.is_none() || written.contains(&guest)
+        })
+        .map(|(host, _)| host)
+        .collect()
 }
 
 fn try_lock(f: &File) -> io::Result<bool> {
@@ -282,16 +312,46 @@ pub fn live(root: &Path, reap: bool) -> Result<Vec<Value>> {
         {
             return Err(bad("invalid reserved byte count"));
         }
+        let consumed = &meta["consumed"];
+        if !(consumed.is_null()
+            || consumed
+                .as_object()
+                .is_some_and(|c| c.values().all(|n| n.as_u64().is_some())))
+        {
+            return Err(bad("invalid consumed byte count"));
+        }
         leases.push(meta);
     }
     Ok(leases)
 }
 
+/// What live leases still hold on `device`: each budget minus what that job has already
+/// written there (`consumed`), which `free` no longer shows. Charging the whole budget
+/// counted a running build's writes twice — once gone from `free`, once still reserved.
+/// `consumed` is refreshed only now and then, so between refreshes it is stale LOW and this
+/// over-reserves: the safe direction.
 fn reserved_on(leases: &[Value], device: &str) -> u64 {
     leases
         .iter()
-        .filter_map(|l| l["reservations"][device].as_u64())
+        .map(|l| {
+            let budget = l["reservations"][device].as_u64().unwrap_or(0);
+            budget.saturating_sub(l["consumed"][device].as_u64().unwrap_or(0))
+        })
         .sum()
+}
+
+/// Devices where a lease has written more than it reserved: `(device, consumed, reserved)`.
+/// A job past its budget means the budget is wrong (REQUESTS), not that the job is.
+pub fn overruns(meta: &Value) -> Vec<(String, u64, u64)> {
+    meta["consumed"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(d, c)| {
+            let (c, r) = (c.as_u64()?, meta["reservations"][d].as_u64().unwrap_or(0));
+            (c > r).then(|| (d.clone(), c, r))
+        })
+        .collect()
 }
 fn gib(n: u64) -> String {
     format!("{:.1}", n as f64 / GIB)
@@ -370,8 +430,39 @@ pub fn claim(root: &Path, kind: &str, volumes: &[Value]) -> Result<Value> {
 /// next claim reaps the file. Field for field what `diskspace.reserve` writes.
 pub struct Lease {
     path: PathBuf,
-    _file: File,
+    file: File,
+    /// Bytes on disk: a rewrite pads to at least this, so the file never shrinks.
+    written: usize,
     pub meta: Value,
+}
+
+impl Lease {
+    /// Record that this job has now written `bytes` to `device`, which admission then stops
+    /// charging against its budget. Rewritten in place under the admission lock (a claim
+    /// reads leases only under it), padded with spaces to the old length — trailing
+    /// whitespace is valid JSON — so no reader ever sees a shorter, truncated file.
+    pub fn record_consumed(&mut self, root: &Path, device: &str, bytes: u64) -> Result<()> {
+        use std::os::unix::fs::FileExt;
+        if !self.meta["consumed"].is_object() {
+            self.meta["consumed"] = json!({});
+        }
+        self.meta["consumed"][device] = json!(bytes);
+        let mut text = self.meta.to_string();
+        while text.len() < self.written {
+            text.push(' ');
+        }
+        let lock = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(root.join("admission.lock"))?;
+        // SAFETY: flock on a descriptor we own; released when `lock` drops at return.
+        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        self.file.write_all_at(text.as_bytes(), 0)?;
+        self.written = text.len();
+        Ok(())
+    }
 }
 
 impl Drop for Lease {
@@ -420,9 +511,11 @@ pub fn claim_lease(root: &Path, kind: &str, volumes: &[Value], worktree: &Path) 
         .create_new(true)
         .open(&path)
         .map_err(unavailable)?;
+    let length = meta.to_string().len();
     let lease = |file| Lease {
         path: path.clone(),
-        _file: file,
+        file,
+        written: length,
         meta: meta.clone(),
     };
     if !try_lock(&file).map_err(unavailable)? {
@@ -810,6 +903,59 @@ mod tests {
     }
 
     #[test]
+    fn a_backing_host_is_charged_only_to_jobs_writing_to_the_guest_it_backs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("backing");
+        fs::write(&file, "# comment\n/mnt/c\n/mnt/g  /proc   # elsewhere\n").unwrap();
+        let pairs = backing_pairs(&file, &Env::new()).unwrap();
+        assert_eq!(
+            pairs,
+            vec![
+                (PathBuf::from("/mnt/c"), PathBuf::from("/")),
+                (PathBuf::from("/mnt/g"), PathBuf::from("/proc")),
+            ]
+        );
+        let written = vec![tmp.path().to_path_buf()];
+        let on_tmp = vec![(PathBuf::from("/host"), tmp.path().join("not-yet-created"))];
+        assert_eq!(backing_for(&written, on_tmp), vec![PathBuf::from("/host")]);
+        let on_proc = vec![(PathBuf::from("/host"), PathBuf::from("/proc"))];
+        assert!(backing_for(&written, on_proc).is_empty(), "/proc is never a build's device");
+    }
+
+    #[test]
+    fn what_a_running_build_has_written_is_not_charged_twice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let (floor, build) = (20u64 << 30, 12u64 << 30);
+        let mut first = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
+        // It has since written 10 GiB, which `free` already shows gone.
+        first.record_consumed(&root, "1", 10 << 30).unwrap();
+        let free = floor + (2 << 30) + build + (1 << 30);
+        assert!(free < floor + build + build, "the old full charge refused this");
+        let second = claim_lease(&root, "build", &volume(free), tmp.path()).unwrap();
+        assert_eq!(live(&root, false).unwrap().len(), 2);
+        // Without the record it is contention, as before.
+        drop(second);
+        first.record_consumed(&root, "1", 0).unwrap();
+        let err = claim_lease(&root, "build", &volume(free), tmp.path()).err().unwrap();
+        assert_eq!(err.kind.as_deref(), Some("contention"));
+    }
+
+    #[test]
+    fn a_rewritten_lease_stays_readable_and_reports_an_overrun() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let mut lease = claim_lease(&root, "build", &volume(ONE_BUILD), tmp.path()).unwrap();
+        lease.record_consumed(&root, "1", 123_456_789_012).unwrap();
+        lease.record_consumed(&root, "1", 1).unwrap(); // shorter text: padded, never torn
+        let seen = live(&root, false).unwrap();
+        assert_eq!(seen[0]["consumed"]["1"], json!(1));
+        assert!(overruns(&lease.meta).is_empty());
+        lease.record_consumed(&root, "1", 13 << 30).unwrap();
+        assert_eq!(overruns(&lease.meta), vec![("1".into(), 13 << 30, 12 << 30)]);
+    }
+
+    #[test]
     fn a_lease_is_live_while_held_and_gone_when_dropped() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("disk");
@@ -859,7 +1005,7 @@ mod tests {
             "one waiting notice, not one per poll: {heard:?}"
         );
         assert!(heard[0].starts_with("disk admission: waiting for other jobs' reservations ("));
-        let t = std::time::Instant::now();
+        let mut t = test_budget::fixed(std::time::Duration::from_secs(5));
         let full = reserve(
             &root,
             "build",
@@ -872,7 +1018,7 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(full.kind.as_deref(), Some("admission"));
-        assert!(t.elapsed().as_secs_f64() < 5.0, "a full disk does not wait");
+        t.check(|| "a full disk does not wait".into());
     }
 
     #[test]

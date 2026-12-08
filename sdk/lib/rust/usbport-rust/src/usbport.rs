@@ -938,6 +938,25 @@ pub unsafe extern "system" fn USBPORT_QueueDoneTransfer(
     FdoDevice = (*(*Transfer).Endpoint).FdoDevice;
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
+    // A miniport completing a transfer from inside its own AbortTransfer: usbport's
+    // DmaEndpointPaused is about to move this transfer to CancelList, so going on would
+    // complete it twice and cross-link TransferList into DoneTransferList, which hangs a later
+    // walk. Stop here, at the store, naming the transfer (as Windows' usbport does for miniport
+    // contract violations, BUGCODE_USB_DRIVER P1=3).
+    if ((*Transfer).Flags & TRANSFER_FLAG_IN_MINIPORT_ABORT) != 0 {
+        DbgPrint(
+            b"USBPORT_QueueDoneTransfer: miniport completed Transfer %p during its AbortTransfer\n\0".as_ptr() as *const i8,
+            Transfer,
+        );
+        KeBugCheckEx(
+            BUGCODE_USB_DRIVER,
+            3,
+            Transfer as ULONG_PTR,
+            (*Transfer).Endpoint as ULONG_PTR,
+            0,
+        );
+    }
+
     RemoveEntryList(core::ptr::addr_of_mut!((*Transfer).TransferLink));
     (*Transfer).USBDStatus = USBDStatus;
 

@@ -8,7 +8,26 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (parked 2026-11-08, fleet wind-down)
+## RESUME HERE (parked 2026-12-06, weekly-usage pause)
+
+Nothing is sent to the integrator yet; everything is committed (no wip).
+- **tooling-batch-a @ 96fa6187ee5**: fresh-worktree build/check/check-tooling provision the
+  llvm-mingw link; a blocked WoW64 stage is a HARD fail (opt-out `--no-wow64-stage`);
+  interlock declared natively (cli_front.rs) so maintenance.py can retire; cargo-postbuild-copies
+  + build_event_on_custom_target lint. `check` OK at 9ede6c6c2de. NEXT: one check-tooling in a
+  BUILT worktree (an unbuilt one fails the header probes by design), then send the merge line.
+- **noop-check @ 5afd3266e26**: verification builds were stopped mid-i386; redo them, then send.
+- **freeldr-archal @ e2eac7aa52e** (vibeos-fatal; contains freeldr-drift e116c9ea658):
+  Tier-4 drift ports + ArcHalDeviceName + GPT disk-sector units. The first gate died on
+  CARGO_CHECK_FAIL (a misplaced `#[no_mangle]`, fixed in e116c9ea658); its regate was stopped.
+  NEXT: gate it, then apply ~/vibeos-rust-staging/freeldr-drift/missing-ini.py (staged,
+  uncompiled), gate again.
+- Tier-4 triage tables: ~/vibeos-rust-staging/freeldr-drift/*.md. Fold the verdicts into
+  flipped-drift-queue.md once b30c8a220db lands. Record the MCFG-scan skip reason in its row:
+  it would report 0 buses on q35.
+- Owed after that, in control-plane's order: GPT header detection + BIOS-GPT, then menus, BGRT and Apple GIP.
+
+## Earlier RESUME (parked 2026-11-08, fleet wind-down)
 
 Where it stopped: item 4. `build`'s Python helpers are down from 27 to 11 (see "Progress"
 under item 4). No uncommitted work; nothing paid; nothing only in /tmp.
@@ -247,9 +266,9 @@ prove live transport behavior.
 Done so far: the merge train is retired (item 2 note above; about 3,000 lines of Python
 and ~90 tests gone). Next: decide which commands go native whole (`build`, `smoke` and
 `check` first), then a native front door for parse, the maintenance activity lock, disk
-admission and the exit line. Retention's fleet check greps a lane's `__main__.py` for
-`with maintenance.activity(REPO):`, so a native front door must declare its interlock
-another way before retention is enabled anywhere.
+admission and the exit line. The native door declares its interlock with
+`ACTIVITY_INTERLOCK` in `cli_front.rs`, which retention's fleet check reads alongside
+`__main__.py` (`retention::doors_take_lock`, below).
 
 Survey (2026-11-08). The big commands are already native-sequenced: `build` runs
 `cli_build_entry_*` in vibeos-build and calls back into Python for 33 named callbacks
@@ -284,11 +303,12 @@ Progress (2026-11-08), `build`'s 27 helpers down to 11:
   - Trap, fixed in `f84bab2a10f`: each hop used to see `os.environ` as it stood at that
     moment, which includes the build environment's SOURCE_DATE_EPOCH overlay.
     `dispatch_env` hands the environment a mechanism leaves behind to the next one.
-- Still Python helpers: `failure_hook` (a finalize hook), `wrap`, `retire_build_refs`,
-  `classify` (hostdisk ENOSPC detail), `cohab_rels`, `payload_roots`, `prune`,
-  `binary_lints`, `source_lints`, `stamp` and `staleness` (provenance).
-- The facts behind the mechanisms are next: about 25 `build_fact` kinds, mostly `canon`,
-  `provenance` and the payload compiler.
+- Helpers and facts: DONE in the native door. Checked 2026-12-06: `cli_build_door.rs`
+  answers every `build_fact` kind and every `build_helper` (failure_hook, wrap,
+  retire_build_refs, classify, cohab_rels, payload_roots, prune, binary/source lints,
+  stamp, staleness) in-session. The Python versions below are the fallback door's only.
+- (History) the facts behind the mechanisms were about 25 `build_fact` kinds, mostly
+  `canon`, `provenance` and the payload compiler.
   - 2026-12-04: seven pure facades are answered in-session (`cli_build::NativeFacts`):
     cache_value, source_epoch, canon_path, configure_cmd, rust_targets, rust_archives,
     workspace_targets. Kinds Python tests monkeypatch stay with the host.
@@ -380,7 +400,8 @@ reserved `vibeos-cli: exit=N` last line.
   One deliberate difference: rows with equal grade and count now come in (source, arch,
   sig) order. Python's order there was set-iteration order, which varies with
   PYTHONHASHSEED. `days` prints as Python's `%g` (`py_g`), and health now uses it too.
-- `land` (plain) is native; `land --direct` stays on the Python door with `land_lock`.
+- `land` is native, `land --direct` included (routed after batch 278, see below);
+  `VIBEOS_LAND_DOOR=python` sends `--direct` back to the Python door.
 - `gate` is hosted natively (`cli_gate.rs`) and reachable as `tools/test-infra cli gate`,
   but deliberately NOT routed: it is the integrator's critical path and the push-stamp
   minter, so the integrator cuts it over between batches and keeps Python as fallback.
@@ -487,7 +508,165 @@ reserved `vibeos-cli: exit=N` last line.
   The gate's builds run `./vibeos-cli build` (gate_child.rs:486), so routing `build` flips
   them too. Parity must therefore also cover their flags: --no-check, --artifact-store
   [-verify], --no-wow64-stage, --reconcile-sticky, --keep-going and --kmtests.
-- After that: `pi4` and `pi5`, once payload_stamp and debug_owner have native owners.
+- The rest, ordered by USE. Usage inventory, from the fleet's outcome ledger
+  (`<fleet root>/vibeos-ledger.jsonl`, one row per finalized run, 2026-12-05): of the
+  commands still on the Python door, `difftest` dominates (2587 runs, 118 in the last 14
+  days), then `pi5-boot` 135 / `pi4-boot` 47 (+ doctor), `install-smoke` 55, `stress` 50
+  (0 in 14 days), the `winref-*` family ~85, `rr`/`checkpoint-*` ~40, `host-clock` and
+  `windows-cleanup` 4 each. Re-run the count before choosing; don't trust this line.
+  - `difftest`: door DONE, unrouted (e391b384ac2, `cli_difftest.rs`). Parity on a tree
+    with no build-amd64 (32 stages, every drift check red), `--only rtl-difftest` and both
+    refusals: IDENTICAL modulo durations and the panicking thread id rustc prints. Owed:
+    a green tree (needs build-amd64).
+  - `pi4`/`pi5`: door DONE, unrouted (e0559e96133). payload_stamp and debug_owner were
+    already native (cli_controller.rs). Every subcommand was a native `bench_` op;
+    `run_controller` grew a `bench` family through the Router. Parity on the read-only
+    surface (status, `lease show`, doctor incl. summary stages, `stage --freeldr-ini`,
+    `pi5 serial status`, usage refusals): IDENTICAL, bar a live Pico USB counter that
+    ticked between runs. Owed: `boot` and `stage` (they write the medium: the Pi 4's USB
+    stick is disposable, the Pi 5's SD card is NOT).
+  - `install-smoke`: door DONE, unrouted (9d4a8fb6ac6). Refusal parity IDENTICAL; a real
+    install's parity owed.
+  - `stress`: door DONE, unrouted (872691f0db2), a real port: each boot is
+    `smoke_one_boot` through the Router in-process, with the profile's knobs in the boot's
+    request env (config.rs reads them from there, not the process env). Two Python-door bugs
+    are NOT reproduced. (1) Its pinner matched QEMUs by Python's pid, but the VMs belonged
+    to the native server (uid `vibeos-<server pid>-`, vm.rs:669), so `starved-smp` could
+    never apply. (2) A bad `--profile`/`--sample-pcs` raised `SystemExit("<reason>")`, which
+    `_cli_exit_code` turns into exit 1 with the reason swallowed. Parity: the stale-media
+    refusal IDENTICAL; real boots owed. Its first draft read `stale` off the staleness
+    record, but in Python that is a PROPERTY (`not fresh or media_missing`). So the stale
+    tree booted 15 times and preserved 13 bogus LAUNCH_FAIL dirs into the flake farm
+    (removed). Check a Python dataclass for @property before porting a field read.
+  - `winref`: door DONE, unrouted (b566564a26f, `cli_winref.rs`), a real port: the console
+    socket, QMP through the native `QmpClient`, the boot/power-off watch, install, overlay
+    runs, kmtest/apitest staging and grading, logs, maint, snapshot/restore. The kmtest
+    lists still come from `tools/payloads/kmtest/test_kmtest_lists.py`, so the testlist
+    parser keeps one copy. Parity, all IDENTICAL: status, every refusal, `--regrade` of a
+    kmtest and an apitest run (table and column files too), and kmtest staging against a
+    real build-amd64 stopped at a missing base (`VIBEOS_WINREF_DIR` → an empty dir). Owed:
+    a real boot (`winref run` with a tiny payload).
+  - Small doors, all unrouted, in `cli_misc.rs` unless noted. Each was checked against the
+    Python door for stdout, exit code and summary.json:
+    - `lint`, `reap`, `windows-cleanup` (271fd297cac): IDENTICAL on `--list-rules`, a green
+      and a red `--rules` run, `reap --dry-run` and `windows-cleanup --dry-run`.
+    - `build-bench`: usage error IDENTICAL; a real benchmark owed.
+    - `sym` (b9a677665a7): IDENTICAL on the failed-index path; resolution against a real
+      index owed.
+    - `repro` (6b9e5bc81aa): compare/report/diff-dirs IDENTICAL. `verify` now builds through
+      `./vibeos-cli`, so it follows the routed build door; its two cold builds are owed.
+    - `host-policy` (506b521dfc7, `cli_front.rs`): the preview is IDENTICAL; the mutating
+      flags change live fleet policy and were not run. Bug fixed in BOTH doors: the blocker
+      scan matched front-door processes by the argv element `tests.qemu.cli`, so a
+      native-door smoke was invisible to the cutover refusal.
+    - `host-clock` (480fc4e3138): IDENTICAL on the refusal and on a real 3s measurement;
+      `--fix-wsl` (it disables a system service) was not run.
+    - `cargo-swap` (d21026a8a50): IDENTICAL on an arch skip and a failing swap; a green
+      boot-swap owed.
+    - `rr` (278ce38e957): IDENTICAL on list, prune, info, breaks, wedge and the refusals;
+      record/replay owed.
+    - `debug` (0ca596b9e6f): IDENTICAL on `diff`, an unknown verb and `status`; `debug start`
+      owed.
+  - `checkpoint` (a65b592d3d3, `cli_checkpoint.rs`): one VM in an in-process `VmManager`,
+    its request built around the native `vm_arch_config`; verify's proof uses a small GDB
+    remote client. Parity, IDENTICAL: inspect of the four existing bundles (all refuse with
+    "QEMU build changed"), a missing bundle, a bad name, an existing name, stale media, and
+    `--gdb --repeat 2`. A bad `--fail-on` is checked with fancy_regex, the engine the watch
+    uses, so its error text differs from Python's. Owed: a real capture, run and verify.
+  - `gdb` (`cli_gdb.rs`): `start` detaches the smoke VM to the session owner exactly as
+    Python did (`vm_detach`); a detached VM's stop is a no-op, so dropping our VmManager
+    leaves it running. Parity on synthetic runs: `ps`, `status`, both `wait-for` outcomes
+    and `stop` IDENTICAL, manifest bytes included. Python dies with a traceback on an
+    unknown run or a bash-toolkit manifest; the native door prints that message and exits
+    with the same code. Owed: `start`, `run-until`, `inspect` and `probe` on a live VM.
+  - `prune` + `retention` (`cli_prune.rs`): only the glue moved (lock, printout, delete loop).
+    Every decision was already native in prune.rs, trim.rs, run_retention.rs and retention.rs.
+    `retention` skips the command's shared activity lease, as `__main__` exempts it, because
+    `--run` takes the host lock exclusive. maintenance.py stays: it is the protocol reference
+    scheduled retention compares every lane against. Parity ran against scratch
+    VIBEOS_HOSTLOCK_DIR / VIBEOS_ARTIFACT_ROOT / HOME. 18 cases IDENTICAL in stdout, exit
+    code and resulting file tree: every refusal, `--runs` dry and `--apply` (2 runs
+    deleted, same survivors), `--pin-owner`, `--unpin-owner`, `--apply` with no owner,
+    `retention` show and no-policy, `--disable` (failing systemctl), `--enable` (busy
+    fleet) and `--run` (no owner). A full prune or trim `--apply` was never run against the
+    real fleet.
+  - `artifact-store` (`cli_artifact_store.rs` + `cli_inventory.rs`): the store, supervisor,
+    discovery, history, economics and executor were already native. `inventory`'s
+    `measure` (rust_storage_report.py) is ported in full: the openat walk with no
+    symlink following, identity checks around each hash, alias revalidation, and the
+    report in Python's key order. Parity: 16 cases. Stdout was identical on all of
+    them except `gc --keep-dead-refs`, whose protected-action set moved while three
+    lanes' supervisors wrote the store; back to back, the two doors' reports were
+    byte-identical. The `plan` (bodies, `--worktree` x2, `--revision`) and `inventory`
+    reports (hash, no-hash, missing root) were byte-identical with times masked; the
+    `--revision` report also differs in its random history tempdir. Fixed in both doors:
+    `inventory` read a top-level `errors` key the report never has, so an incomplete
+    survey exited 0; its test mocked the same wrong shape. Owed: `prepare`, `experiment`,
+    `build-body` and `repair` beyond their refusals.
+  - Every `vibeos-cli` command now has a native body. Routing, in groups as their parity
+    completes, each with its own fallback through ONE wrapper line:
+    `VIBEOS_<CMD>_DOOR=python` (upper-cased, `-` as `_`; `gate`/`check` keep their names,
+    `smoke|boot` share `VIBEOS_SMOKE_DOOR`).
+    - Group A, routed: lint, reap, windows-cleanup, repro, host-clock, prune, retention,
+      artifact-store, winref (a real `winref run` IDENTICAL: output, console, 36 shots).
+    - Group B, routed after a live sweep on one amd64 build (vibeos-batch, both doors back
+      to back, 2026-12-05): checkpoint (capture/inspect/verify/run), gdb (start, ps,
+      run-until, inspect, probe, stop on live VMs), stress (a real baseline boot),
+      install-smoke (a real install: same verdict and stage, 58 vs 60 min), difftest (32
+      stages, same single red), sym (a real index), debug (start/status/stop, TCG),
+      build-bench (the same child build refusal and summary schema). All IDENTICAL bar
+      ports, staging paths, durations, and backtraces taken at different guest moments.
+    - rr and build, routed (route-build). rr: an arm64 record (--payload none), info and
+      replay through both doors, all rc=0 with trace guards passed; each replays its own
+      trace. build: the door matrix on one tree (vibeos-lint, 2026-12-05). Headers, gate,
+      gate --defer/--restage and plain builds on i386/amd64/arm64, plus
+      --artifact-store-verify: IDENTICAL verdicts and stage lists. The one stage diff
+      (`instr-config` on amd64 gates) is run order: Python ran first and set the cmake
+      cache. verify-i386 first exposed the Path-arg bug (fixed in f21d7531e96) and then
+      passed with the same 19 stages. Native was faster in every pair that finished:
+      gate-arm64 1517s -> 329s.
+    - Still unrouted:
+      - pi4/pi5: native door done; they stay routed to Python until `stage`/`boot` parity
+        runs on the Pi 4 bench. Everything up to the netboot wait is IDENTICAL. That run
+        needs a DAYTIME slot with the user, with the serial console wired to the Pi 4 (it
+        was on the Pi 5 at the last run, 2026-12-05): hardware runs are weekday
+        work-with-the-user items and the bench stays off overnight fleet-wide
+        (control-plane, 2026-12-07). Pi 4 only; never write the Pi 5's SD card.
+    - host-policy, routed after a scratch run of every mutating flag through both doors
+      (VIBEOS_BUILD_POLICY_DIR + VIBEOS_HOSTLOCK_DIR at fresh dirs: preview, --pause,
+      --resume, --apply, --rollback). stdout and every written file were IDENTICAL, bar the
+      live drain-process list. The run found one divergence, now fixed: native `heal` wrote the
+      seeded policy in serde's sorted key order, Python in the example's. --apply/--rollback
+      refused in both doors on the live fleet's drains. That interlock reads the real
+      process table and was deliberately not bypassed. The success path writes the same
+      native trial op's output through `json.dumps(indent=2)` in Python and its port
+      `py_json_indent` in native, so the same bytes.
+      - cargo-swap: RETIRED (control-plane's OK, 2026-12-05). Its boot-swap-smoke.sh swapped the
+        cargo-built ntdll over the cmake one, but the build has linked ntdll through cargo
+        (`Cargo-linking ntdll.dll [reactos-link]`) for a long time, so it swaps cargo for
+        cargo. It is also broken in both doors (raw `ninja` outside canon-run.sh, so
+        /tmp/vibeos is empty), and the fleet ledger has zero runs of it.
+    - `build` last, after its door matrix.
+    Then the Python front door retires (`python -m tests.qemu.cli` and the facades), keeping
+    only leaves with a named external-API reason.
+  - `land --direct` is NATIVE (batch 281, 2026-12-06, the first native landing; 280 went
+    through VIBEOS_LAND_DOOR=python as agreed).
+    Refusal parity, measured before routing, against a scratch bare origin (`bash
+    tools/vibeos-test/parity/land_direct.sh <dir>`): identical through both doors in 16
+    scenarios, modulo preflight stage order: dirty, detached, nothing to land, dry run,
+    docs-only push, origin ahead (merge + push), merge conflict, premerge conflict, cold
+    refusal, red gate, green gate, stale/partial/fresh stamp, push race against a lock
+    bypasser (pre-push hook moves origin; both refuse, origin left as the bypasser set it),
+    and the land lock held by a live foreign holder (identical LAND_LOCK_BUSY text).
+  - SOAK CRITERION for retiring the Python front door (control-plane, 2026-12-06), all of:
+    (1) 5 landed batches through the native land/gate doors, counted from 280;
+    (2) 72 h of fleet ledger with zero deliberate `VIBEOS_*_DOOR=python` uses (A/B runs
+    excluded); (3) no open bug naming a native-door-only failure. Build-time parity is
+    already shown (A/B, `~/vibeos-rust-staging/build-door-ab-20261206-020851.tsv`), so
+    performance is not a criterion. Retire by DELETING the fallback, not by hiding it
+    behind a flag nobody tests: an untested fallback is a silent degradation.
+  Routing: each gets its own `VIBEOS_<CMD>_DOOR=python` fallback once its owed parity runs.
+  The gate's difftest lane runs `./vibeos-cli difftest`, so it flips with the wrapper.
 - `kill` is fifth, on a new reusable native `Run` (`vibeos-test/src/cli_run.rs`: artifact
   dir, stages, verdict, summary.json, ledger, rendered summary, all through the same
   `cli_artifacts` operations Python's `Run` calls). A side-by-side harness ran 12
@@ -503,7 +682,9 @@ reserved `vibeos-cli: exit=N` last line.
     `qemu/ps`, which the listing actually used, never did.
   - `VIBEOS_QEMU_LOCK_DIR` is honoured, as killvm already did; `qemu/ps` hardcoded the dir.
   `qemu/ps` itself stays for direct callers.
-- Still on Python: the retention interlock noted above.
+- The retention interlock is native on both sides: retention's fleet check
+  (`retention::doors_take_lock`) and the native door's lock. Only the Python door's own
+  `maintenance.activity` remains, and it goes when that door is retired.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
   still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health`, `conformance.conformance`, `tooling.check_tooling` and `flakes.flake_report`). Delete them when that path is retired.
 
@@ -515,6 +696,15 @@ removing facades; update documentation and tests with each cutover.
 Acceptance: maintained commands run through the native front door, source/media
 freshness checks and broker ownership remain enforced, and retained Python leaves
 have an explicit external-API reason.
+
+### Owed lint fixes (lint-rs)
+
+- `scan_irql_balance` sleep edges are NAME-ONLY across crates: any same-named fn anywhere
+  in the workspace (sdhc/vioblk/scsidisk's waiting `fn transfer`) makes a caller "may
+  sleep". smp-bringup fixed the comment-token half (47d1b395272: edges now skip comments).
+  Then irql-edges (dcb348a0153, batch 275) resolved an edge to the caller's own crate first,
+  falling back to name-only only for a name the crate does not define. Findings: 9 before,
+  9 after.
 
 ### 5. Translation tooling, last
 
@@ -537,6 +727,12 @@ ledger, docs and tools that invoke it). Then keep only the live paths plus what 
 protocol requires: seals, the resume cache, audits, spend controls, `profile_derive`,
 `crate-repair`, `port`. Paid artifacts in `.responses/` must stay replayable through
 whatever replaces it.
+
+**Usage inventory done (2026-12-05): `rustconv-usage-inventory.md`** has the method, the
+table and the script. Of 81 entry points, 25 ran in the last 30 days, 29 ran only before
+that, and 30 never ran. The `port` front end alone has 549 of the last 30 days' calls.
+The re-architecture targets that live core; the 30 never-run entries are the first to cut.
+Cut them only with the user's OK, since some (`seh-*`, `cost_ledger`) may encode protocol.
 
 ## Delivery discipline
 

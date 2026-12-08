@@ -26,7 +26,7 @@ response is cached to `tools/rustconv/out/seh_llm_lower_cache.json`
 keyed by (file, function, source-hash). Re-runs reuse the cache and
 never re-spend; a changed function invalidates only its own entry.
 
-CLI: `python -m rustconv seh-llm-lower [--apply] [--model M]
+Removed CLI (2026-12-05, never run): `rustconv seh-llm-lower [--apply] [--model M]
       [--only FILE] [--oracle]`.
 """
 

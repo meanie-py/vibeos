@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:c:dxguid", "engine:c:dx10guid", "engine:uuid", "import:d3d10_1", "import:d3dcompiler_47", "import:d3dx9_36", "import:gdi32", "import:kernel32_vista", "import:ntdll_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:oldnames", "engine:delayimp_rust"],
-        "x86_64" => &["engine:wine", "engine:c:dxguid", "engine:c:dx10guid", "engine:uuid", "import:d3d10_1", "import:d3dcompiler_47", "import:d3dx9_36", "import:gdi32", "import:kernel32_vista", "import:ntdll_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:oldnames", "engine:delayimp_rust"],
-        "aarch64" => &["engine:wine", "engine:c:dxguid", "engine:c:dx10guid", "engine:uuid", "import:d3d10_1", "import:d3dcompiler_47", "import:d3dx9_36", "import:gdi32", "import:kernel32_vista", "import:ntdll_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:oldnames", "engine:delayimp_rust"],
+        "x86" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "import:d3d10_1", "import:d3dcompiler_47", "import:d3dx9_36", "import:gdi32", "import:kernel32_vista", "import:ntdll_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:oldnames", "engine:delayimp_rust"],
+        "x86_64" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "import:d3d10_1", "import:d3dcompiler_47", "import:d3dx9_36", "import:gdi32", "import:kernel32_vista", "import:ntdll_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:oldnames", "engine:delayimp_rust"],
+        "aarch64" => &["engine:wine", "engine:dxguid", "engine:dx10guid", "engine:uuid", "import:d3d10_1", "import:d3dcompiler_47", "import:d3dx9_36", "import:gdi32", "import:kernel32_vista", "import:ntdll_vista", "import:msvcrt", "import:kernel32", "import:ntdll", "import:windowscodecs", "body", "engine:oldnames", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

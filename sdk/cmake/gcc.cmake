@@ -1039,7 +1039,7 @@ function(add_cargo_module _target _crate _output)
     elseif(_acm_KIND STREQUAL "kernelexe")
         # Kernel EXE (ntoskrnl.exe / ntkrnlmp.exe): set_module_type(kernel) applies
         # native-pefixup --kernel (NOT --kerneldll) + the i386 lld forwarder fix.
-        # Exactly the post-link ntoskrnl-cargo/boot-swap-smoke.sh applies (×3 boot).
+        # The post-link the retired ntoskrnl boot-swap proved boot-equivalent (×3).
         set(_postlink COMMAND $<TARGET_FILE:native-pefixup> --kernel __ACM_OUT__)
         set(_postdep native-pefixup)
         if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")

@@ -494,7 +494,7 @@ unsafe fn StartupWindowThread(lpParam: LPVOID) -> u32 {
         DUPLICATE_SAME_ACCESS,
     ) == 0
     {
-        ERR!(b"Duplicating handle failed!\n".as_ptr() as *const i8);
+        ERR!(b"Duplicating handle failed!\n\0".as_ptr() as *const i8);
         // Release the (INFINITE-)waiting caller BEFORE tearing down — otherwise a
         // pre-window failure wedges winlogon forever (see FreeStatusMsg + the
         // GUIDisplayStatusMessage bounded-wait note).
@@ -504,7 +504,7 @@ unsafe fn StartupWindowThread(lpParam: LPVOID) -> u32 {
     }
 
     if SetThreadDesktop(hDesk) == 0 {
-        ERR!(b"Setting thread desktop failed!\n".as_ptr() as *const i8);
+        ERR!(b"Setting thread desktop failed!\n\0".as_ptr() as *const i8);
         SetEvent((*msg).StartupEvent);
         FreeStatusMsg(msg);
         return 0;

@@ -46,7 +46,7 @@ pub fn rust_outcome(qname: &str, reply: &[u8]) -> String {
             }
             s
         }
-        Answer::Alias { target } => format!("ALIAS {}", text(&target)),
+        Answer::Alias { target, .. } => format!("ALIAS {}", text(&target)),
         Answer::NxDomain => "NX".into(),
         Answer::NoData => "NODATA".into(),
         Answer::Truncated => "TC".into(),

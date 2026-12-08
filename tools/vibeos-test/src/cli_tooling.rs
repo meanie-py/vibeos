@@ -139,6 +139,10 @@ fn tooling(repo: &Path, env: &Environment, run: &mut Run, options: &Value) -> Re
 
 /// `vibeos-cli check-tooling`.
 pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    // Its marshal/codegen compile tests and the mingw-vtable scanner control use the real
+    // toolchain, so a fresh worktree needs the link `build` and `check` make. Without it they
+    // failed ENOENT (2026-12-06, a never-built worktree).
+    vibeos_build::cli_canon::ensure_toolchain(repo, env)?;
     let mut run = Run::new("check-tooling", "all")?;
     let options: serde_json::Map<String, Value> = ["no_tests", "no_types", "skip_generated"]
         .iter()

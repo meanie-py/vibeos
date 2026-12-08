@@ -85,7 +85,15 @@ fn compared(text: &str, rust: bool, camel_ok: &dyn Fn(&str) -> bool) -> BTreeMap
         let name = name.trim_start_matches('_');
         let camel = name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
             && name.chars().any(|c| c.is_ascii_lowercase());
-        if constant_like(name) || (camel && camel_ok(name)) {
+        // A C++ scoped enum member: C's `UcxTransferType::Control` is bindgen's
+        // `UcxTransferType_Control` in the Rust. Counted as the member the C names.
+        let member = name
+            .rsplit_once('_')
+            .map(|(_, m)| m)
+            .filter(|m| rust && camel && !m.is_empty() && !constant_like(name) && camel_ok(m));
+        if let Some(m) = member {
+            *out.entry(m.to_owned()).or_insert(0) += 1;
+        } else if constant_like(name) || (camel && camel_ok(name)) {
             *out.entry(name.to_owned()).or_insert(0) += 1;
         }
     };
@@ -275,6 +283,20 @@ mod tests {
             &idx
         )
         .is_empty());
+    }
+
+    #[test]
+    fn a_scoped_enum_member_is_its_bindgen_spelling() {
+        // ucx01000's UcxCheckTransferAgainstPipe: a C++ `switch` became an if-chain over URB
+        // constants, and `UcxTransferType::Interrupt` became `UcxTransferType_Interrupt`.
+        let c = "USBD_STATUS UcxCheck(PURB Urb, const UcxPipe* Pipe)\n{\n    switch (Urb->Function)\n    {\n        case URB_FUNCTION_CONTROL_TRANSFER:\n            if (Pipe->TransferType != UcxTransferType::Control)\n                return 1;\n            break;\n        case URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER:\n            if (Pipe->TransferType != UcxTransferType::Bulk && Pipe->TransferType != UcxTransferType::Interrupt)\n                return 1;\n            break;\n    }\n    return 0;\n}\n";
+        let rust = "unsafe extern \"C\" fn UcxCheck(Urb: PURB, Pipe: *const UcxPipe) -> USBD_STATUS {\n    let Function = (*Urb).Function;\n    if Function == (URB_FUNCTION_CONTROL_TRANSFER as u16) || Function == (URB_FUNCTION_CONTROL_TRANSFER_EX as u16) {\n        if (*Pipe).TransferType != UcxTransferType_Control {\n            return 1;\n        }\n    } else if Function == (URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER as u16) {\n        if (*Pipe).TransferType != UcxTransferType_Bulk && (*Pipe).TransferType != UcxTransferType_Interrupt {\n            return 1;\n        }\n    }\n    0\n}\n";
+        let out = scan(
+            rust,
+            Path::new("sdk/lib/rust/crypt32-rust/src/crypt32/collectionstore.rs"),
+            &index(c),
+        );
+        assert!(out.is_empty(), "{out:?}");
     }
 
     #[test]

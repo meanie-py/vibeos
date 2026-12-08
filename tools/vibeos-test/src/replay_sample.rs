@@ -435,7 +435,10 @@ fn drain_backoff(retry: u32) -> Duration {
 /// Completed block requests across every device, from `query-blockstats`. Any counter
 /// that moves while the VM is stopped means the stop itself completed a request.
 fn block_completions(fp: &mut Fingerprinter) -> Result<u64> {
-    let r = fp.qmp.execute("query-blockstats", json!({})).map_err(qerr)?;
+    let r = fp
+        .qmp
+        .execute("query-blockstats", json!({}))
+        .map_err(qerr)?;
     let rows = r
         .get("return")
         .unwrap_or(&r)
@@ -875,11 +878,11 @@ mod tests {
         )
         .unwrap();
         fp.connect(&socket, Duration::from_secs(1)).unwrap();
-        let start = Instant::now();
+        let mut start = test_budget::fixed(Duration::from_secs(5));
         let error = record_loop(&mut fp, 0.1, &temp.path().join(SAMPLES_FILE)).unwrap_err();
         assert_eq!(error.kind.as_deref(), Some("QmpError"));
         assert!(error.message.contains("unsupported pmemsave"));
-        assert!(start.elapsed() < Duration::from_secs(5));
+        start.check(|| "the rejected capture was not cancelled promptly".into());
         assert!(!fs::read_dir(temp.path()).unwrap().any(|e| e
             .unwrap()
             .path()

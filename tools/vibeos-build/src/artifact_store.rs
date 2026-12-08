@@ -2519,11 +2519,11 @@ mod tests {
         };
         let path = tx.stage.clone();
         let copy = store.clone();
-        let started = std::time::Instant::now();
+        let mut started = test_budget::fixed(std::time::Duration::from_secs(5));
         let report = std::thread::spawn(move || copy.gc(true, 0.0, None).unwrap())
             .join()
             .unwrap();
-        assert!(started.elapsed().as_secs() < 5);
+        started.check(|| "gc waited for a live producer".into());
         assert!(report["staging"].as_array().unwrap().is_empty());
         store
             .abort_build(tx, "FixtureError", "producer failed")

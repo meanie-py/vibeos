@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/mfreadwrite/mf_classes_r.o", "body", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:uuid", "engine:c:mfuuid", "engine:oldnames", "import:mf", "import:mfplat", "import:ole32", "import:kernelbase", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust"],
-        "x86_64" => &["dll/win32/mfreadwrite/mf_classes_r.o", "body", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:uuid", "engine:c:mfuuid", "engine:oldnames", "import:mf", "import:mfplat", "import:ole32", "import:kernelbase", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust"],
-        "aarch64" => &["dll/win32/mfreadwrite/mf_classes_r.o", "body", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:uuid", "engine:c:mfuuid", "engine:oldnames", "import:mf", "import:mfplat", "import:ole32", "import:kernelbase", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust"],
+        "x86" => &["dll/win32/mfreadwrite/mf_classes_r.o", "body", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:uuid", "engine:mfuuid", "engine:oldnames", "import:mf", "import:mfplat", "import:ole32", "import:kernelbase", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust"],
+        "x86_64" => &["dll/win32/mfreadwrite/mf_classes_r.o", "body", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:uuid", "engine:mfuuid", "engine:oldnames", "import:mf", "import:mfplat", "import:ole32", "import:kernelbase", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["dll/win32/mfreadwrite/mf_classes_r.o", "body", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:uuid", "engine:mfuuid", "engine:oldnames", "import:mf", "import:mfplat", "import:ole32", "import:kernelbase", "import:msvcrt", "import:kernel32", "import:kernel32_vista", "import:ntdll", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

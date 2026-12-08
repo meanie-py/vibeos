@@ -84,7 +84,9 @@ extern "C" {
     pub fn strerror(err: c_int) -> *mut c_char; // msvcrt-crt-rust/src/msvcrt/errno.rs
     pub fn strlen(s: *const c_char) -> usize; // browser-rust/src/prelude.rs
     pub fn strrchr(s: *const u8, c: c_int) -> *mut u8; // ucrt-rust/src/cvt/format.rs
-    pub fn time(t: *mut i64) -> i64; // syssetup-rust/src/prelude.rs
+    // msvcrt exports `time` as _time32 on win32 and _time64 on win64: declare it over the
+    // island's time_t. An `i64` signature read a garbage high half (EDX) on i386.
+    pub fn time(t: *mut time_t) -> time_t;
     pub fn vfprintf(FILE: *mut FILE, format: *const i8, valist: va_list) -> i32; // msvcrt-crt-rust/src/msvcrt/file.rs
 }
 extern "system" {

@@ -326,11 +326,13 @@ fn deref_type(
     for field in &parts[1..] {
         let found = match &ty {
             CType::Anon(body) => field_in(field, body),
-            CType::Named(name) => match struct_body_any(name, file, headers) {
-                Some(body) => field_in(field, body),
-                None => declared_with(field, &[file, headers], r";|\[")
-                    .map(|(t, s, a)| (CType::Named(t), s + usize::from(a))),
-            },
+            // No body in reach (msi's `struct wire_record`, defined in winemsi.idl): unknown.
+            // Taking the first same-named field declared anywhere instead is the namesake
+            // hazard above -- it read `ret->fields[0]` as MSIRECORD's `MSIFIELD fields[1]` and
+            // flagged marshal_record's correct size_of::<wire_field>() (batch 276b).
+            CType::Named(name) => {
+                struct_body_any(name, file, headers).and_then(|body| field_in(field, body))
+            }
         };
         (ty, stars) = found?;
     }
@@ -875,6 +877,21 @@ mod tests {
             "{got:?}"
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_base_struct_with_no_body_in_reach_is_not_judged_by_a_namesake_field() {
+        // msi's marshal_record (batch 276b): `sizeof(ret->fields[0])` with `ret` a
+        // `struct wire_record *` -- defined in winemsi.idl, so no body the rule can read. The
+        // old fallback took the first `fields` declared ANYWHERE: msipriv.h's
+        // `MSIFIELD fields[1]` in MSIRECORD, and flagged a correct size_of::<wire_field>().
+        let h = "typedef struct tagMSIFIELD\n{\n    UINT type;\n    union\n    {\n        INT iVal;\n        LPWSTR szwVal;\n        IStream *stream;\n    } u;\n    int len;\n} MSIFIELD;\n\ntypedef struct tagMSIRECORD\n{\n    MSIOBJECTHDR hdr;\n    UINT count;\n    UINT64 cookie;\n    MSIFIELD fields[1];\n} MSIRECORD;\n";
+        let c = "#include \"image_private.h\"\nstruct wire_record *marshal_record(MSIHANDLE handle)\n{\n    struct wire_record *ret;\n    ret = midl_user_allocate(sizeof(*ret) + rec->count * sizeof(ret->fields[0]));\n    return ret;\n}\n";
+        let rs = "unsafe extern \"C\" fn marshal_record(handle: MSIHANDLE) -> *mut wire_record {\n    let mut ret: *mut wire_record;\n    ret = midl_user_allocate(size_of::<wire_record>() + n * core::mem::size_of::<wire_field>()) as *mut wire_record;\n    let f = (*rec).fields.as_ptr() as *const MSIFIELD;\n    ret\n}\n";
+        let (root, idx) = dbghelp_tree("nobody", c, h);
+        let got = scan(rs, Path::new(PE_RS_PATH), &idx, &root);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(got.is_empty(), "{got:?}");
     }
 
     #[test]

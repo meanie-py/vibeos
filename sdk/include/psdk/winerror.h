@@ -195,10 +195,22 @@
 #define SCODE_SEVERITY(sc)      (((sc) >> 31) & 0x1)
 
 #define __HRESULT_FROM_WIN32(x)   ((HRESULT)(x) > 0 ? ((HRESULT) (((x) & 0x0000FFFF) | (FACILITY_WIN32 << 16) | 0x80000000)) : (HRESULT)(x) )
+/* HRESULT_FROM_WIN32 evaluates its argument ONCE, as Wine's and the Windows SDK's inline
+ * function does. The old __REACTOS__ `#define HRESULT_FROM_WIN32(x) __HRESULT_FROM_WIN32(x)`
+ * evaluated it up to three times: HRESULT_FROM_WIN32(RegDeleteKeyW(..)) deleted the key, then
+ * called again for the `: (HRESULT)(x)` arm and returned the raw ERROR_FILE_NOT_FOUND
+ * (quartz's UnregisterFilter). Under __REACTOS__ the helper returns `long` and the macro casts
+ * to the includer's HRESULT, so __ROS_LONG64__ modules keep their LONG-based HRESULT.
+ * Constant contexts -- case labels, static initialisers, the error defines -- must use the
+ * __HRESULT_FROM_WIN32 macro above, which is what they get. */
+#ifndef RC_INVOKED
 #ifdef __REACTOS__
-#define HRESULT_FROM_WIN32(x) __HRESULT_FROM_WIN32(x)
-#endif
-#ifndef __REACTOS__
+static __inline long __ros_HRESULT_FROM_WIN32(unsigned long x)
+{
+    return (long)x > 0 ? (long)((x & 0x0000FFFF) | (FACILITY_WIN32 << 16) | 0x80000000) : (long)x;
+}
+#define HRESULT_FROM_WIN32(x) ((HRESULT)__ros_HRESULT_FROM_WIN32((unsigned long)(x)))
+#else
 #ifndef _HRESULT_DEFINED
 #define _HRESULT_DEFINED
 #if !defined(__LP64__) && !defined(WINE_NO_LONG_TYPES)
@@ -211,7 +223,8 @@ static inline HRESULT HRESULT_FROM_WIN32(unsigned int x)
 {
     return (HRESULT)x > 0 ? ((HRESULT) ((x & 0x0000FFFF) | (FACILITY_WIN32 << 16) | 0x80000000)) : (HRESULT)x;
 }
-#endif // !__REACTOS__
+#endif /* __REACTOS__ */
+#endif /* !RC_INVOKED */
 #define FACILITY_NT_BIT         0x10000000
 #define HRESULT_FROM_NT(x)      ((HRESULT) ((x) | FACILITY_NT_BIT))
 
@@ -3434,8 +3447,8 @@ static inline HRESULT HRESULT_FROM_WIN32(unsigned int x)
 /* the codes 4000-40ff are reserved for OLE */
 #undef NOERROR  /* arpa/nameser_compat.h defines this */
 
-#define E_NOT_SUFFICIENT_BUFFER                            HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)
-#define E_NOT_VALID_STATE                                  HRESULT_FROM_WIN32(ERROR_INVALID_STATE)
+#define E_NOT_SUFFICIENT_BUFFER                            __HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)
+#define E_NOT_VALID_STATE                                  __HRESULT_FROM_WIN32(ERROR_INVALID_STATE)
 
 #ifdef RC_INVOKED
 #define _HRESULT_TYPEDEF_(x) (x)

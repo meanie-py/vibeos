@@ -7,7 +7,7 @@
 name: wmiwinetest
 description: Wine wbemprox conformance suite under the apitest sweep runner
 
-build_hint: "tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --rostests --keep-going && python3 tools/payloads/olewinetest/gen_suites.py --arch {arch} --suites wbemprox --register X:\\reactos\\system32\\wbem\\wbemprox --out-dir tools/payloads/wmiwinetest"
+build_hint: "./vibeos-cli build --arch {arch} --winetests wbemprox  (the sweep lists are build.sh's, run by the payload builder)"
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe

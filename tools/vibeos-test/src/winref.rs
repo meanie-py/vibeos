@@ -35,7 +35,8 @@ fn usage(message: String) -> Error {
     }
 }
 
-/// The QEMU command line. The VM has no network device (no updates, no drift between runs)
+/// The QEMU command line. The VM has no network device (no updates, no drift between runs;
+/// `winref run --net` adds a user-mode NIC to one throwaway overlay)
 /// and no USB controller: every `WHPX: Unexpected VP exit code 4` came right after `Ignoring
 /// request for interrupt vector 0`, an MSI fired before its vector was programmed, and the
 /// tablet's controller was the only optional MSI source. QMP and COM1 dial back to listeners
@@ -78,7 +79,16 @@ pub fn launch_argv(a: &Value) -> Result<Vec<String>> {
         "-device".into(),
         "ide-hd,drive=hd0,bus=ide.0".into(),
         "-nic".into(),
-        "none".into(),
+        // `--net` (winref run only): a user-mode NIC for probes that need a real network.
+        // DNS RCODEs (NXDOMAIN, NODATA) cannot be measured offline. e1000e has an inbox
+        // Windows 11 driver; the overlay is discarded after the run, so the base image
+        // never sees a network.
+        if a["net"] == true {
+            "user,model=e1000e"
+        } else {
+            "none"
+        }
+        .into(),
         "-chardev".into(),
         format!(
             "socket,id=qmp0,host=127.0.0.1,port={},server=off",
@@ -857,6 +867,13 @@ mod tests {
         assert!(launch_argv(&once)
             .unwrap()
             .contains(&"-no-reboot".to_owned()));
+        assert!(argv.windows(2).any(|w| w == ["-nic", "none"]));
+        let mut net = a.clone();
+        net["net"] = json!(true);
+        assert!(launch_argv(&net)
+            .unwrap()
+            .windows(2)
+            .any(|w| w == ["-nic", "user,model=e1000e"]));
         let six = json!({"cds": ["1", "2", "3", "4", "5", "6"]});
         let mut a6 = a.clone();
         a6["cds"] = six["cds"].clone();

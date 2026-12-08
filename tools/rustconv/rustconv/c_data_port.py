@@ -840,6 +840,36 @@ def _render(node: dict, qual: str, ctx: Ctx, indent: str) -> str:
     ):
         ref = inner if ik == "DeclRefExpr" else _strip(inner["inner"][0])[0]
         index = ""
+        if ref.get("kind") == "MemberExpr" and not ref.get("isArrow"):
+            # `&table[2].props` (usp10's script_props): a member of an element of a named
+            # array. As a byte offset from the table, so the static initializer neither
+            # indexes nor dereferences a `static mut`: element * size + offset_of!(member).
+            member = ref.get("name")
+            elem_node, _ = _strip(ref["inner"][0])
+            if elem_node.get("kind") != "ArraySubscriptExpr" or not member:
+                raise DataPortError(
+                    f"{ctx.where}: address of a member of something other than an array element"
+                )
+            base, base_casts = _strip(elem_node["inner"][0])
+            bname = base.get("referencedDecl", {}).get("name")
+            if base.get("kind") != "DeclRefExpr" or "ArrayToPointerDecay" not in base_casts:
+                raise DataPortError(
+                    f"{ctx.where}: address of a member of an element of something other than a "
+                    "named array"
+                )
+            try:
+                at = clang_int(elem_node["inner"][1])
+            except Exception as e:
+                raise DataPortError(
+                    f"{ctx.where}: address of an array element at a non-constant index"
+                ) from e
+            elem = rust_type(elem_node["type"]["qualType"].replace("const ", "").strip())
+            ctx.refs.add(bname)
+            return (
+                f"(&raw const {bname} as *const u8).wrapping_add({at} * "
+                f"core::mem::size_of::<{elem}>() + core::mem::offset_of!({elem}, {member})) "
+                f"as {rust_type(qual)}"
+            )
         if ref.get("kind") == "ArraySubscriptExpr":
             # `&table[2]` (kbdjpn's `&aVkToBits[0]`): an element of a named array, at an index
             # clang evaluates. Not `&raw const table[2]`: indexing a `static mut` is a use of it,
@@ -1220,6 +1250,17 @@ def _with_bitfields(
     `_bitfield_align_N` and padding beside them) and says where each one lives in its
     accessor: `self._bitfield_1.get_const::<OFFSETusize, WIDTHu8>()`. That accessor IS the
     layout, so it is read from the island rather than re-derived from C's rules."""
+    # C reaches a tagged struct by its typedef (SCRIPT_STATE), and bindgen keeps the struct
+    # under its tag (`pub struct tag_SCRIPT_STATE` + `pub type SCRIPT_STATE = tag_...;`):
+    # follow the alias chain to the struct that owns the accessors.
+    seen = {rust_name}
+    while (alias := re.search(rf"pub type {re.escape(rust_name)} = (\w+);", ctx.island)) and (
+        re.search(rf"pub struct {re.escape(rust_name)} \{{", ctx.island) is None
+    ):
+        rust_name = alias.group(1)
+        if rust_name in seen:
+            break
+        seen.add(rust_name)
     m = re.search(rf"pub struct {re.escape(rust_name)} \{{(.*?)\n\}}", ctx.island, re.S)
     impl = re.search(rf"impl {re.escape(rust_name)} \{{(.*?)\n\}}\n", ctx.island, re.S)
     if m is None or impl is None:
@@ -1267,7 +1308,9 @@ def _with_bitfields(
                     f"__BindgenBitfieldUnit::new([{', '.join(map(str, data))}]) /* {shown} */",
                 )
             )
-        elif fname.startswith("_bitfield_align_"):
+        elif fname.startswith("_bitfield_align_") or fname == "_bindgen_align":
+            # Zero-sized alignment carriers; newer bindgen names the struct-level one
+            # `_bindgen_align: [u16; 0]` (usp10's SCRIPT_STATE).
             out.append((fname, "[]"))
         elif fname.startswith("__bindgen_padding_"):
             out.append((fname, "unsafe { core::mem::zeroed() }"))
@@ -1343,10 +1386,14 @@ def tables(
     crate_src: Path,
     headers: tuple[str, ...] = (),
     scope_tables: bool = True,
+    only: tuple[str, ...] = (),
 ) -> list[Table]:
     """The TU's data tables on `arch`. `headers` (path suffixes such as `marshalling/forms.h`)
     adds the statics DEFINED in those headers of the TU's include closure; `scope_tables=False`
-    drops the TU's own directory, leaving only them."""
+    drops the TU's own directory, leaving only them. `only` restricts the port to the named
+    statics -- for a CODE TU whose tables need the deterministic port (usp10's bit-field
+    scriptInformation) while its other statics came through translation; a name the TU does
+    not define fails."""
     ast = clang_ast(repo, arch, tu)
     _ENUMS.clear()
     _ENUMS.update(enum_constants(ast))
@@ -1375,9 +1422,13 @@ def tables(
     ctx.island = island.read_text() if island.is_file() else ""
     out: list[Table] = []
     referenced = _crate_references(crate_src)
+    found: set[str] = set()
     for d in ast.get("inner", []):
         if d.get("kind") != "VarDecl" or not d.get("init"):
             continue
+        if only and d.get("name") not in only:
+            continue
+        found.add(d.get("name", ""))
         f = _decl_file(d)
         if f is None:
             continue
@@ -1429,6 +1480,8 @@ def tables(
                 f"{t.name}: the C defines {t.length} elements but the crate island declares "
                 f"{lengths[t.name]} ({arch}) -- the island is stale or the TU's flags differ"
             )
+    if missing := sorted(set(only) - found):
+        raise DataPortError(f"{tu.name}: --only names no initialized static here: {missing}")
     return out
 
 
@@ -1705,16 +1758,17 @@ def port(
     scope_tables: bool = True,
     per_arch: bool = False,
     public: bool = False,
+    only: tuple[str, ...] = (),
 ) -> dict[str, str]:
     """Generate on every arch and require one answer -- or, with `per_arch`, one answer per
     group of agreeing arches under `#[cfg(target_arch)]` (never a silent pick of one arch)."""
     if per_arch:
-        per = {a: tables(repo, a, tu, crate_src, headers, scope_tables) for a in arches}
+        per = {a: tables(repo, a, tu, crate_src, headers, scope_tables, only) for a in arches}
         return render_module(tu, merge_arches(per), repo, public)
     outs = {}
     for arch in arches:
         outs[arch] = render_module(
-            tu, tables(repo, arch, tu, crate_src, headers, scope_tables), repo, public
+            tu, tables(repo, arch, tu, crate_src, headers, scope_tables, only), repo, public
         )
     first = outs[arches[0]]
     for arch in arches[1:]:
@@ -1752,6 +1806,12 @@ def main(argv: list[str] | None = None) -> int:
         "--headers-only", action="store_true", help="port ONLY --header statics, not the TU's own"
     )
     p.add_argument("--per-arch", action="store_true", help="cfg'd variants where arches differ")
+    p.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        help="port only this static (repeatable): a code TU's tables, its code translated",
+    )
     p.add_argument("--public", action="store_true", help="C statics become `pub`, not `pub(super)`")
     p.add_argument(
         "--no-mod",
@@ -1770,6 +1830,7 @@ def main(argv: list[str] | None = None) -> int:
             not a.headers_only,
             a.per_arch,
             a.public,
+            tuple(a.only),
         )
     except DataPortError as e:
         print(f"data-port: {e}")

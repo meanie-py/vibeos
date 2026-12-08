@@ -76,7 +76,22 @@ fn scan_text(text: &str) -> Vec<usize> {
             _ if stack.last().is_some_and(|(k, _)| *k == "arm") => {
                 let (_, arm_open) = *stack.last().unwrap();
                 let after = clean[m.end()..].trim_start();
-                if !after.starts_with('}') || clean[arm_open + 1..m.start()].trim().is_empty() {
+                if !after.starts_with('}') {
+                    continue;
+                }
+                // An arm that is ONLY `break;` fires when the nearest loop is a `while`/`for`:
+                // that is C's `case X: break;` inside a C `while`, mistranslated (rpcrt4's
+                // `FC_PAD => { break; }` ended its whole format walk at the first pad byte).
+                // In a `loop {}` it is the translation of `goto exit` out of a
+                // `do .. while (TRUE)` or a `goto repeat` scanner (win32k's WaitExit,
+                // ftfd's flag scan): a meant exit.
+                if clean[arm_open + 1..m.start()].trim().is_empty()
+                    && stack[..stack.len() - 1]
+                        .iter()
+                        .rev()
+                        .find(|(k, _)| *k == "loop" || *k == "loop-kw")
+                        .is_some_and(|(k, _)| *k == "loop-kw")
+                {
                     continue;
                 }
                 if !stack[..stack.len() - 1]
@@ -106,6 +121,18 @@ mod tests {
     fn the_mf_session_shape_fires() {
         let text = "fn f() {\n    while i < n {\n        match kind {\n            SOURCE => {\n                check(node);\n                break;\n            }\n            _ => {}\n        }\n        release(node);\n    }\n}\n";
         assert_eq!(scan_text(text), vec![6]);
+    }
+
+    #[test]
+    fn an_arm_that_is_only_break_fires_in_a_while() {
+        let text = "fn f() {\n    while *p != END {\n        match *p {\n            PAD => {\n                break;\n            }\n            _ => {}\n        }\n        p = p.add(1);\n    }\n}\n";
+        assert_eq!(scan_text(text), vec![5]);
+    }
+
+    #[test]
+    fn a_break_only_arm_in_a_loop_is_a_goto_exit() {
+        let text = "fn f() {\n    loop {\n        p = p.add(1);\n        match *p {\n            A => { flags |= 1; }\n            _ => {\n                break;\n            }\n        }\n    }\n}\n";
+        assert!(scan_text(text).is_empty());
     }
 
     #[test]

@@ -87,11 +87,22 @@ pub const SHELL_LESS_FLAG: &str = "--vibeos-shell-less";
 
 /// Whether `arg` is an input rustc put on the link line rather than the engine: the
 /// bin crate's codegen units, rustc's `symbols.o`, the sysroot's `rsbegin.o`/`rsend.o`,
-/// and every rlib (the bin's dependencies, `core`, `compiler_builtins`).
+/// and rustc's rlibs (the bin's dependencies, `core`, `compiler_builtins`).
 pub fn is_rustc_input(arg: &str) -> bool {
     !arg.starts_with('-')
-        && re(r"(\.rcgu\.o|[/\\]rustc[^/\\]*[/\\]symbols\.o|[/\\]lib[/\\]rustlib[/\\][^/\\]+[/\\]lib[/\\](self-contained[/\\])?rs(begin|end)\.o|\.rlib)$")
+        && (re(r"(\.rcgu\.o|[/\\]rustc[^/\\]*[/\\]symbols\.o|[/\\]lib[/\\]rustlib[/\\][^/\\]+[/\\]lib[/\\](self-contained[/\\])?rs(begin|end)\.o)$")
             .is_match(arg)
+            || is_rustc_rlib(arg))
+}
+
+/// An rlib rustc itself passes: a dependency in cargo's `deps/` (`lib<crate>-<hash>.rlib`) or
+/// the sysroot's `lib/rustlib/<target>/lib/*.rlib`. Any other `.rlib` on the line was put there
+/// by the engine, and the shell-less filter must not drop it: it once silently removed a GUID
+/// archive (`out/body-storage/.../libuuid_rust.rlib`) from rshell.dll's link, so every IID came
+/// up undefined with no word about why.
+fn is_rustc_rlib(arg: &str) -> bool {
+    re(r"([/\\]deps[/\\]lib[^/\\]+-[0-9a-f]+|[/\\]lib[/\\]rustlib[/\\][^/\\]+[/\\]lib[/\\][^/\\]+)\.rlib$")
+        .is_match(arg)
 }
 
 /// A shell-less link's argv: `argv` without [`SHELL_LESS_FLAG`] and without rustc's
@@ -105,6 +116,19 @@ pub fn shell_less(argv: &[String]) -> Result<Option<Vec<String>>> {
     if let Some(rsp) = argv.iter().find(|a| a.starts_with('@')) {
         return Err(Error::new(format!(
             "link-guard: {SHELL_LESS_FLAG} link reads a response file ({rsp}), which may hold rustc's inputs; expand it here before filtering"
+        )));
+    }
+    let foreign: Vec<&String> = argv
+        .iter()
+        .filter(|a| !a.starts_with('-') && a.ends_with(".rlib") && !is_rustc_rlib(a))
+        .collect();
+    if !foreign.is_empty() {
+        return Err(Error::new(format!(
+            "link-guard: {SHELL_LESS_FLAG} link of {} has an .rlib that is not one of rustc's own \
+             (not in a deps/ dir as lib<crate>-<hash>.rlib, nor the sysroot), so it cannot tell \
+             whether to drop it: {}. Pass an engine archive under an .a name",
+            output_of(argv),
+            foreign.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
         )));
     }
     let kept: Vec<String> = argv
@@ -260,6 +284,27 @@ mod tests {
                 "-o", "/t/deps/lz32-0ab.exe",
             ])
         );
+    }
+    #[test]
+    fn a_shell_less_link_refuses_an_rlib_that_is_not_rustcs() {
+        let e = shell_less(&v(&[
+            "/t/deps/rshell-0ab.rshell.1c2d-cgu.0.rcgu.o",
+            "/t/deps/libpanic_lean-bef97803ae945116.rlib",
+            "/t/build/rshell-cargo-5749/out/body-storage/e636/libuuid_rust.rlib",
+            "--vibeos-shell-less",
+            "-o", "/t/deps/rshell-0ab.dll",
+        ]))
+        .unwrap_err();
+        let e = e.to_string();
+        assert!(e.contains("body-storage/e636/libuuid_rust.rlib"), "{e}");
+        assert!(!e.contains("libpanic_lean"), "{e}");
+    }
+    #[test]
+    fn rustcs_own_rlibs_are_recognised() {
+        assert!(is_rustc_input("/t/deps/libpanic_lean-9f.rlib"));
+        assert!(is_rustc_input("/r/lib/rustlib/x86_64-pc-windows-gnu/lib/libcore-6018603b0a83ce5b.rlib"));
+        assert!(!is_rustc_input("/t/out/body-storage/e636/libuuid_rust.rlib"));
+        assert!(!is_rustc_input("/t/deps/libuuid_rust.rlib"));
     }
     #[test]
     fn a_shell_less_link_with_no_bin_object_is_refused() {

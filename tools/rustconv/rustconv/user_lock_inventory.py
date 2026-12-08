@@ -45,7 +45,7 @@ Shapes (what the translator is told to do):
 - REVIEW        — conditional/late enter, or a return path that skips
   the leave. → keep explicit enter/leave + a manual-review TODO.
 
-CLI: `python -m rustconv user-locks [path] [--json] [--write-sidecars]
+Removed CLI (2026-12-05, never run): `rustconv user-locks [path] [--json] [--write-sidecars]
       [--oracle]`  (mirrors `gdi-locks`).
 """
 

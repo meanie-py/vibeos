@@ -8,7 +8,7 @@ from rustconv.dead_regions import never_compiled_lines
 from rustconv.scanner import scan_file
 
 
-@pytest.mark.parametrize("command", [cli.cmd_submit, cli.cmd_batch])
+@pytest.mark.parametrize("command", [cli.cmd_submit])
 def test_legacy_paid_entries_require_explicit_opt_out(command):
     with pytest.raises(ValueError, match="unsafe-unprotected"):
         command(SimpleNamespace())

@@ -1861,9 +1861,39 @@ def _merged_root(parser, source: bytes) -> _Root:
     return _Root(out)
 
 
+_RE_FORCEINLINE = re.compile(r"\b(?:FORCEINLINE|__forceinline)\b")
+
+
+def _rescan_forceinline(
+    path: Path, result: ScanResult, force_cpp: bool, resolve_reactos: bool
+) -> ScanResult:
+    """`FORCEINLINE UcxXrbPreamble* NTAPI UcxXrbFromUrb(..)` -- the macro before a pointer to
+    a type tree-sitter has never seen -- yields no function node at all (`FORCEINLINE PCHAR*`
+    and `static UcxXrbPreamble*` both parse). ucx01000's clientxrb.h lost it that way and the
+    cppapp `.hpp` unit went on with 3 of 4 bodies. Rescanned with the macro spelled `inline`
+    (same length, so every line and column holds), but ONLY when the plain scan lost a body,
+    and only the functions it lost are taken: a body that scanned already keeps its exact
+    text, and with it its banked translation."""
+    if not result.unextracted:
+        return result
+    raw = path.read_text(errors="replace")
+    if not _RE_FORCEINLINE.search(raw):
+        return result
+    text = _RE_FORCEINLINE.sub(lambda m: "inline".ljust(len(m.group(0))), raw)
+    again = _scan_file(path, force_cpp=force_cpp, _resolve_reactos=resolve_reactos, _text=text)
+    have = {f.name for f in result.functions}
+    found = [f for f in again.functions if f.name not in have]
+    if not found or len(again.unextracted) >= len(result.unextracted):
+        return result
+    result.functions.extend(found)
+    result.unextracted = list(again.unextracted)
+    return result
+
+
 def scan_file(path: Path, *, force_cpp: bool = False, _resolve_reactos: bool = False) -> ScanResult:
     """Parse a C/C++ source file and extract structural information."""
     result = _scan_file(path, force_cpp=force_cpp, _resolve_reactos=_resolve_reactos)
+    result = _rescan_forceinline(path, result, force_cpp, _resolve_reactos)
     if _resolve_reactos or force_cpp or path.suffix.lower() != ".c":
         return result
     raw = path.read_text(errors="replace")

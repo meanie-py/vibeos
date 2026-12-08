@@ -77,6 +77,8 @@ def test_headers_stops_after_prime(tmp_path, monkeypatch):
     args = SimpleNamespace(headers_only=True, no_wow64_stage=True, incremental=False)
     monkeypatch.setattr(build.warmth, "worktree_tree", lambda *a: "tree")
     monkeypatch.setattr(build.canon, "available", lambda: False)
+    # canonize asks for the toolchain before anything else; a tmp repo has none
+    monkeypatch.setattr(build.canon, "ensure_toolchain", lambda *a: True)
     monkeypatch.setattr(build.cachecfg, "make", lambda *a: None)
     monkeypatch.setattr(build.cachecfg, "cache_enabled", lambda *a: False)
     monkeypatch.setattr(build.hostlock.buildpolicy, "read", lambda *a: None)

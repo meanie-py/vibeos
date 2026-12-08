@@ -233,3 +233,30 @@ def test_cargo_cell_refuses_foreign_build_symlink(tmp_path):
 def test_cargo_cell_rejects_incomplete_or_conflicting_modes(args):
     result = run("cargo-cell", *args)
     assert result.returncode != 0
+
+
+def test_wrapper_execs_its_copy_even_after_the_copy_is_unlinked(tmp_path):
+    """tools/codegen execs its private copy through an fd opened under the flock, so another
+    caller may unlink that copy before our exec. Run the wrapper's own tail with the copy
+    deleted in the window: an O_CLOEXEC fd (or exec by path) would fail here with ENOENT."""
+    text = (REPO / "tools/codegen").read_text()
+    start = text.index("exec {binfd}<")
+    tail = text[start:]
+    assert tail.rstrip().endswith('"$@"'), tail
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    own = bindir / "vibeos-codegen-own"
+    shutil.copy("/bin/echo", own)
+    other = bindir / "vibeos-codegen-other"
+    shutil.copy("/bin/echo", other)
+    # Unlink our own copy between opening the fd and the exec, the window a concurrent
+    # caller's sweep could hit.
+    tail = tail.replace("flock -u", 'rm -f "$bin"\nflock -u', 1)
+    script = (
+        f"set -euo pipefail\ncache={tmp_path}\nbin={own}\nrepo=R\n"
+        f'exec {{lock}}>"{tmp_path}/lock"\nflock "$lock"\n{tail}'
+    )
+    p = subprocess.run(["bash", "-c", script, "codegen", "hello"], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert p.stdout.split() == ["--root", "R", "hello"]
+    assert not own.exists() and not other.exists(), "the sweep keeps only the caller's own copy"

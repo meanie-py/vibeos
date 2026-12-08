@@ -44,6 +44,22 @@ def test_wine_version_dll_through_the_host_profile(tmp_path):
     reason="reactos-amd64 host profile needs this worktree's generated headers: "
     "./vibeos-cli build --arch amd64",
 )
+def test_getopt_through_a_shared_driver_that_calls_back_into_the_graded_code(tmp_path):
+    """getopt_env.c's driver calls getopt/optind: the genuine TU's own names, never traps.
+
+    Also the K&R definitions getopt.c is written in, waived for the genuine TU only."""
+    report = grade(DATA / "getopt.json", tmp_path / "getopt")
+    assert report["status"] == "pass", report
+    assert report["mismatches"] == 0
+    assert not {"getopt", "getopt_long", "optind", "optarg"} & set(report["c_traps"])
+    assert all(m["detected"] for m in report["mutants"])
+
+
+@pytest.mark.skipif(
+    not (DATA.parents[3] / "build-amd64/sdk/include/psdk/winnt.h").is_file(),
+    reason="reactos-amd64 host profile needs this worktree's generated headers: "
+    "./vibeos-cli build --arch amd64",
+)
 @pytest.mark.parametrize("name", ["normaliz_ascii", "normaliz_unicode"])
 def test_normaliz_idn_through_the_env_probe(tmp_path, name):
     """The probe grades what the return value cannot: an error code, a leaked block."""

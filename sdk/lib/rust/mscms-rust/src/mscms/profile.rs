@@ -853,7 +853,7 @@ pub unsafe extern "system" fn UninstallColorProfileA(machine: *const i8, profile
 
 #[no_mangle]
 pub unsafe extern "system" fn UninstallColorProfileW(machine: PCWSTR, profile: PCWSTR, delete: i32) -> i32 {
-    TRACE!(b"( %s, %x )\n".as_ptr() as *const i8, debugstr_w(profile), delete);
+    TRACE!(b"( %s, %x )\n\0".as_ptr() as *const i8, debugstr_w(profile), delete);
     if !machine.is_null() || profile.is_null() {
         return 0;
     }

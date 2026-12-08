@@ -220,5 +220,10 @@ list(APPEND SOURCE
     undoc.c
 )
 
-add_library(uuid ${SOURCE})
-add_dependencies(uuid psdk)
+# uuid is Rust: sdk/lib/rust/uuid-rust, whose src/defs.rs `tools/codegen guid-lib`
+# generates from the C below. The C is that generator's input and nothing else, so it is built on
+# demand only (`ninja uuid_c`); `uuid` (consumers link and depend on it as before) is the Rust
+# archive, at the path the C one had, libuuid.a.
+add_library(uuid_c STATIC EXCLUDE_FROM_ALL ${SOURCE})
+add_dependencies(uuid_c psdk)
+guid_data_library(uuid)

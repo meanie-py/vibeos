@@ -273,7 +273,7 @@ pub unsafe extern "C" fn DetailVolume(argc: INT, argv: *mut PWSTR) -> EXIT_CODE 
     let mut bDiskFound: i32 = FALSE;
     let mut bPrintHeader: i32 = TRUE;
 
-    DPRINT!(b"DetailVolume()\n".as_ptr() as *const i8);
+    DPRINT!(b"DetailVolume()\n\0".as_ptr() as *const i8);
 
     if argc > 2 {
         ConResPuts(StdErr, (IDS_ERROR_INVALID_ARGS) as u32);

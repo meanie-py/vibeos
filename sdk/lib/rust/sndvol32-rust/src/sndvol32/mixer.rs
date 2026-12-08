@@ -636,12 +636,12 @@ pub unsafe extern "C" fn SndMixerEnumLines(mut Mixer: PSND_MIXER, mut EnumProc: 
         let mut Line: PSND_MIXER_DESTINATION = core::ptr::null_mut();
         Line = (*Mixer).Lines;
         while !Line.is_null() {
-            if !(EnumProc.unwrap_unchecked())(
+            if (EnumProc.unwrap_unchecked())(
                 Mixer,
                 &raw mut (*Line).Info,
                 (*Line).DisplayControls,
                 Context,
-            ) != 0
+            ) == 0
             {
                 return (FALSE) as BOOL;
             }

@@ -23,14 +23,19 @@ enum S {
     Net,
 }
 
-fn ex(s: S) -> Exchange {
+fn ex(s: S, qname: &Name) -> Exchange {
     match s {
         S::A(last) => {
             let mut addrs = [[0u8; 4]; MAX_ADDRS];
             addrs[0] = [10, 0, 0, last];
-            Exchange::Answer(Answer::Addrs { addrs, count: 1, canonical: Name::root(), ttl: 60 })
+            Exchange::Answer(Answer::Addrs { addrs, count: 1, canonical: *qname, ttl: 60, chain: Chain::new() })
         }
-        S::Alias(t) => Exchange::Answer(Answer::Alias { target: crate::testkit::name(t) }),
+        S::Alias(t) => {
+            let target = crate::testkit::name(t);
+            let mut chain = Chain::new();
+            chain.push(qname, target, 30);
+            Exchange::Answer(Answer::Alias { target, chain })
+        }
         S::Nx => Exchange::Answer(Answer::NxDomain),
         S::NoData => Exchange::Answer(Answer::NoData),
         S::ServFail => Exchange::Answer(Answer::ServerError { rcode: 2 }),
@@ -64,11 +69,11 @@ impl Transport for Fake {
         assert_eq!(&query[..2], &id.to_be_bytes(), "the query must carry the id the reply is matched on");
         self.ids.push(id);
         self.log.push(format!("udp{server} {}", txt(qname)));
-        ex(Self::look(&self.udp, server, qname))
+        ex(Self::look(&self.udp, server, qname), qname)
     }
     fn tcp(&mut self, server: usize, _query: &[u8], _id: u16, qname: &Name) -> Exchange {
         self.log.push(format!("tcp{server} {}", txt(qname)));
-        ex(Self::look(&self.tcp, server, qname))
+        ex(Self::look(&self.tcp, server, qname), qname)
     }
     fn random_id(&mut self) -> Option<u16> {
         self.next_id += 0x1357;
@@ -169,6 +174,46 @@ fn aliases_are_requeried_and_bounded() {
     f.udp.push((0, "b.example", S::Alias("a.example")));
     assert_eq!(first_octet(resolve_a(&mut f, &cfg(1, None), b"a.example")), Err(Error::AliasLoop));
     assert_eq!(f.log.len(), MAX_REQUERY);
+}
+
+/// Measured on Windows 11 (winref 20261205-083529-K73DX1): an alias whose target has no A
+/// records is a success carrying the CNAME, and the target asked directly is NODATA.
+#[test]
+fn nodata_behind_an_alias_is_the_alias() {
+    let mut f = Fake::new();
+    f.udp.push((0, "ipv6.example", S::Alias("ipv6.l.example")));
+    f.udp.push((0, "ipv6.l.example", S::NoData));
+    let found = resolve_a(&mut f, &cfg(1, None), b"ipv6.example").unwrap();
+    assert_eq!(found.count, 0);
+    assert_eq!(found.chain.len(), 1);
+    assert_eq!(txt(found.chain.owner(0)), "ipv6.example");
+    assert_eq!(txt(found.chain.target(0)), "ipv6.l.example");
+    assert_eq!(found.chain.ttl(0), 30);
+    assert_eq!(txt(&found.canonical), "ipv6.l.example");
+    let mut f = Fake::new();
+    f.udp.push((0, "ipv6.l.example", S::NoData));
+    assert!(matches!(resolve_a(&mut f, &cfg(1, None), b"ipv6.l.example"), Err(Error::NoData)));
+    // A found alias ends the search: the second candidate is never asked.
+    let dom = Name::from_text(b"corp.example").unwrap().0;
+    let mut f = Fake::new();
+    f.udp.push((0, "host.corp.example", S::Alias("gone.example")));
+    f.udp.push((0, "gone.example", S::NoData));
+    assert_eq!(resolve_a(&mut f, &cfg(1, Some(&dom)), b"host").unwrap().count, 0);
+    assert_eq!(f.log, ["udp0 host.corp.example", "udp0 gone.example"]);
+}
+
+#[test]
+fn the_chain_spans_requeries_in_order() {
+    let mut f = Fake::new();
+    f.udp.push((0, "www.example", S::Alias("cdn.example.net")));
+    f.udp.push((0, "cdn.example.net", S::Alias("edge.example.org")));
+    f.udp.push((0, "edge.example.org", S::A(9)));
+    let found = resolve_a(&mut f, &cfg(1, None), b"www.example").unwrap();
+    assert_eq!(found.addrs[0][3], 9);
+    let links: Vec<_> = (0..found.chain.len())
+        .map(|i| format!("{}>{}", txt(found.chain.owner(i)), txt(found.chain.target(i))))
+        .collect();
+    assert_eq!(links, ["www.example>cdn.example.net", "cdn.example.net>edge.example.org"]);
 }
 
 #[test]

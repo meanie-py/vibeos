@@ -78,6 +78,26 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     let flags = a["flags"].as_object().ok_or("missing canonical flags")?;
     let values = a.get("values").and_then(Value::as_object);
     let sticky = strings(&a["sticky"]);
+    // The toolchain link first, whatever this build dir's state: an already-configured dir
+    // (copied, or configured by an older tool) and a legacy no-userns build both returned
+    // before reaching it, and the WoW64 guest builder that runs next compiles with it, so
+    // a fresh worktree needed `.build-tools/llvm-mingw` made by hand (control-plane,
+    // 2026-12-06). ensure_toolchain is idempotent and links the sibling llvm-mingw-* dir.
+    if c.fact("toolchain", json!({}))? != true {
+        c.classify("CMAKE_CONFIGURE_FAIL")?;
+        c.stage(
+            "canonize",
+            "fail",
+            "no llvm-mingw toolchain found",
+            0,
+            json!([
+                ".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir",
+                "fix: unpack llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64 beside the worktrees \
+                 (or point VIBEOS_ROOT at the dir holding it)"
+            ]),
+        )?;
+        return Ok(Value::Null);
+    }
     if c.fact("canonical", json!({}))? == true {
         let mut stale = BTreeMap::new();
         for (k, on) in flags {
@@ -185,17 +205,6 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
             json!([]),
         )?;
         return Ok(json!(false));
-    }
-    if c.fact("toolchain", json!({}))? != true {
-        c.classify("CMAKE_CONFIGURE_FAIL")?;
-        c.stage(
-            "canonize",
-            "fail",
-            "no llvm-mingw toolchain found",
-            0,
-            json!([".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir"]),
-        )?;
-        return Ok(Value::Null);
     }
     let mut carried = strings(&c.fact("carried", json!({}))?);
     for (k, on) in flags {
@@ -412,15 +421,22 @@ fn refresh_guests(c: &mut Context<'_>, a: &Value) -> Result<Value> {
         return Ok(json!(true));
     }
     let blocker = c.fact("refresh_blocker", json!({}))?;
+    // A HARD failure, not a skip: skipping produced amd64/arm64 media without the WoW64
+    // guests, which then smoked green with less coverage than the lane believed. Opting out
+    // is `--no-wow64-stage`, explicit in the command line and in summary.json.
     if let Some(blocker) = blocker.as_str().filter(|s| !s.is_empty()) {
+        c.classify("GUEST_BUILD_FAIL")?;
         c.stage(
             stage,
-            "skip",
-            format!("{} guest(s) need building but {blocker}", todo.len()),
+            "fail",
+            format!(
+                "{} guest(s) need building but {blocker} (or opt out explicitly: --no-wow64-stage)",
+                todo.len()
+            ),
             0,
             json!([]),
         )?;
-        return Ok(json!(true));
+        return Ok(json!(false));
     }
     let deferred = strings(&c.fact("guests_deferred", json!({"todo":todo}))?);
     let builder = c.fact("guest_builder", json!({}))?;
@@ -1052,6 +1068,8 @@ mod sticky_tests {
             self.calls.push((op.into(), a.clone()));
             Ok(match (op, a["kind"].as_str().unwrap_or("")) {
                 ("build_fact", "canonical") => json!(true),
+                // canonize now provisions the toolchain link before anything else.
+                ("build_fact", "toolchain") => json!(true),
                 ("build_fact", "cache_value") => {
                     json!(if a["arguments"]["key"] == "ENABLE_ROSTESTS_APITESTS" { "ON" } else { "OFF" })
                 }
@@ -1091,5 +1109,30 @@ mod sticky_tests {
         let cmd = gate.iter().find(|(op, _)| op == "command").expect("reconfigure");
         assert!(cmd.1["argv"].to_string().contains("-DENABLE_ROSTESTS_APITESTS=OFF"), "{}", cmd.1);
         assert!(!gate.iter().any(|(op, a)| op == "stage" && a["name"] == "sticky"));
+    }
+    struct Blocked {
+        calls: Vec<(String, Value)>,
+    }
+    impl Host for Blocked {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            self.calls.push((op.into(), a.clone()));
+            Ok(match (op, a["kind"].as_str().unwrap_or("")) {
+                ("build_fact", "guests_to_refresh") => json!(["win32 (absent)"]),
+                ("build_fact", "refresh_blocker") => json!("build i386 first: ./vibeos-cli build --arch i386"),
+                _ => Value::Null,
+            })
+        }
+    }
+    #[test]
+    fn an_unbuildable_wow64_stage_fails_the_build_rather_than_shipping_media_without_guests() {
+        let mut host = Blocked { calls: Vec::new() };
+        let mut c = Context { host: &mut host, repo: Path::new("/r"), build: "/b".into(), env: json!({}) };
+        assert_eq!(refresh_guests(&mut c, &json!({})).unwrap(), json!(false));
+        let st = host.calls.iter().find(|(op, a)| op == "stage" && a["name"] == "wow64-guests").unwrap();
+        assert_eq!(st.1["status"], "fail");
+        let d = st.1["detail"].as_str().unwrap();
+        assert!(d.contains("--arch i386") && d.contains("--no-wow64-stage"), "{d}");
+        assert!(host.calls.iter().any(|(op, a)| op == "set_run" && a["classification"] == "GUEST_BUILD_FAIL"));
+        assert!(!host.calls.iter().any(|(op, _)| op == "command"), "never runs the builder");
     }
 }

@@ -36,6 +36,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import facts
+
 # Toolchain is content-addressed and commit-independent, so it may be shared across
 # worktrees; generated artifacts (the .obj tree) must not be -- see AGENTS.md worktree law.
 LLVM_NM_REL = Path(".build-tools") / "llvm-mingw" / "bin" / "llvm-nm"
@@ -205,25 +207,17 @@ def cmake_lists_under(repo: Path, target_dir: str) -> list[Path]:
     return sorted(root.rglob("CMakeLists.txt")) if root.is_dir() else []
 
 
-def is_live_in_cmake(repo: Path, tu: str, target_dir: str) -> bool:
-    """Is `tu` still an UNCOMMENTED entry in some CMakeLists under `target_dir`?
+def is_live_in_cmake(repo: Path, tu: str) -> bool:
+    """Does a target still compile `tu`? Asked of the native module-facts (`facts.tu_live`).
 
     ninja does not delete the object of a source you remove from a list, so a flipped TU keeps
     a stale `.obj` on disk indefinitely. Measuring against that reports a TU that already left
     the build as though it were still live, with a full set of consumers -- the exact opposite
-    of the answer. Ask CMake, not the object tree.
+    of the answer. Ask CMake, not the object tree. The former reader here ("any uncommented
+    line ends in the basename") missed every one-line `add_library(x a.c b.c)` (456 live TUs
+    read as flipped) and every source list in an `include()`d .cmake (132 crt files).
     """
-    name = Path(tu).name
-    for cml in cmake_lists_under(repo, target_dir):
-        for raw in cml.read_text(errors="replace").splitlines():
-            line = raw.strip()
-            if line.startswith("#"):
-                continue
-            # Match the path as written in the list, not a bare substring: `CNetFolder.cpp`
-            # must not be satisfied by a comment mentioning `folders/CNetFolder.cpp`.
-            if line.split("#", 1)[0].strip().endswith(name):
-                return True
-    return False
+    return facts.tu_live(repo, tu)
 
 
 def measure(
@@ -245,9 +239,9 @@ def measure(
             f"object tree not found: {link_root}\nfix: ./vibeos-cli build --arch {arch}"
         )
 
-    if target_dir and not is_live_in_cmake(repo, tu, target_dir):
+    if target_dir and not is_live_in_cmake(repo, tu):
         raise AlreadyFlippedError(
-            f"{tu} is not an uncommented entry in any CMakeLists under {target_dir}.\n"
+            f"{tu} is not a live source of any target (module-facts --tu {tu} --live).\n"
             f"It has already left the build, so there is no closure to measure -- any .obj\n"
             f"still on disk is a leftover ninja does not clean up, and measuring it would\n"
             f"report the TU as live with a full set of consumers."

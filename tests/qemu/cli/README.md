@@ -367,6 +367,14 @@ faulting symbol come from the payload's serial, so `farm-report` families a
 1-in-20 netstack 0xA under one payload like any boot failure. Each record carries
 `payload`. A payload the arch cannot run is refused before the first boot.
 
+**`--workers N` and `--polite`.** `--workers N` runs N boot loops per arch on one shared
+`--boots` budget (each record carries `worker`; `farm-report` pools them into one rate per
+arch), and each boot still takes a broker permit, so N workers mean at most N permits for
+that arch. `--polite` asks before every boot, per worker. Read its output by the closing
+tally (`polite: yielded K checks (about M min)`), not by counting lines: a worker prints
+`polite: yielding: <reason>` only when its reason CHANGES, so one line can stand for many
+consecutive checks (a 20-minute 2-worker soak printed 5 lines for 8 yields).
+
 ### `flake-report [--days N] [--arch A] [--source smoke|conformance] [--min K] [--json]`
 **Which fleet failures are flakes.** `farm-report` reads only `farm` soaks; the fleet
 runs `smoke`/`gate`/`conformance`, so this reads the durable ledger (every run) plus the
@@ -689,22 +697,6 @@ ntdll and ntdll_vista are now normal Cargo-linked shipping targets. The regular
 build, binary checks and three-architecture smoke gate exercise those links.
 Strict lint retains committed-artifact drift checks and does not rebuild those
 modules in a competing Cargo target directory.
-
-### `cargo-swap --arch X [--module all|ntdll|ntdll_vista|ntoskrnl]`
-**The runtime gate for the cargo-driven modules.** Boot-swaps each cargo-built
-module into the real livecd and boots it to the smoke marker via `vibeos-cli
-smoke` — proving the cargo link is runtime-equivalent to cmake's, not just the
-same PE shape. Wraps each module's `boot-swap-smoke.sh` (which owns the build /
-swap / cmp-or-sha-assert that the iso carries the cargo bytes / restore-cmake-on-
-exit mechanics) and aggregates one verdict + `summary.json`. Covers:
-- **ntdll / ntdll_vista** (x86) — `sdk/lib/rust/ntdll-cargo/boot-swap-smoke.sh`.
-- **ntoskrnl** (i386 only) — `sdk/lib/rust/ntoskrnl-cargo/boot-swap-smoke.sh`,
-  which also applies the kernel post-link (`native-pefixup --kernel` + the i386
-  forwarder fix) the standalone cargo link doesn't.
-
-x86 only — arm64 has no livecd for the swap (skips cleanly); ntoskrnl skips on
-amd64 (i386-only PoC). Slow (boots QEMU per module) — run it before trusting a
-cargo-drive handoff, not in the hot loop.
 
 ### `install-smoke --arch amd64-bios`
 **Setup, end to end.** Builds `bootcdregtest.iso`, installs it unattended onto a blank 4 GB
@@ -1189,7 +1181,6 @@ RUN=$(./vibeos-cli debug start amd64 --gdb | tail -1)
 | Build the right media for an arch (warm/cold, classified failures) | `vibeos-cli build` |
 | Watch a specific boot marker fast | `vibeos-cli boot` |
 | Lint gate (NEW-vs-baseline) + binary checks | `vibeos-cli check [--strict]` |
-| Prove a cargo-driven module boots (ntdll DLLs / ntoskrnl) | `vibeos-cli cargo-swap` |
 | Prove the bootcd still installs and the installed disk boots | `vibeos-cli install-smoke --arch amd64-bios` |
 | Interactive/ad-hoc single GDB op on a live run-id | `qemu/inspect.sh` (or `vibeos-cli debug inspect`) |
 | Raw interactive launcher (serial/GUI/`--debug`) | `qemu/run.sh` |

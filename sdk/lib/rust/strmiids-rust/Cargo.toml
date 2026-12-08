@@ -1,0 +1,14 @@
+# strmiids-rust: the GUID data library `strmiids` as Rust. src/defs.rs is generated from the C reference
+# archive `strmiids_c` by `tools/codegen guid-lib --all --write` (vibeos_codegen::guidlib::CRATES);
+# never edit it by hand, the guid_libs_fresh lint compares it. Linked as reactos-link's
+# `engine:strmiids` and cmake's `strmiids` (sdk/cmake's guid_data_library). The workspace profile gives
+# this package codegen-units above its GUID count: one archive member per GUID, as in the C.
+# An rlib, not a staticlib: data needs no panic handler or core, so the archive holds nothing
+# but GUIDs and can never win another module's symbol (src/lib.rs says how that bit twice).
+[package]
+name = "strmiids-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]

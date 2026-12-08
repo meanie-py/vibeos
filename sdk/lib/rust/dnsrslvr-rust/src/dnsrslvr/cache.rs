@@ -20,6 +20,26 @@ macro_rules! DnsCacheUnlock {
         LeaveCriticalSection(core::ptr::addr_of_mut!(DnsCache.Lock))
     };
 }
+/// Whether an entry keyed by `owner` (its first record's name) answers a query for `name`.
+/// dnsapi names records as Windows 11 does, without the trailing dot (winref
+/// 20261205-090127-DHlmtS: `one.one.one.one` for the absolute query `one.one.one.one.`), so
+/// one trailing dot on either side is not part of the name. The C compared the strings
+/// whole, which was right only while dnsapi echoed the caller's string as every owner.
+unsafe fn names_match(owner: LPCWSTR, name: LPCWSTR) -> bool {
+    if owner.is_null() || name.is_null() {
+        return false;
+    }
+    let bare = |p: LPCWSTR| {
+        let mut n = wcslen(p);
+        if n > 1 && *p.add(n - 1) == b'.' as u16 {
+            n -= 1;
+        }
+        n
+    };
+    let n = bare(owner);
+    n == bare(name) && _wcsnicmp(owner, name, n) == 0
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheInitialize() {
     DbgPrint(b"DnsIntCacheInitialize()\n\0".as_ptr() as *const c_char);
@@ -84,7 +104,7 @@ pub unsafe extern "C" fn DnsIntFlushCacheEntry(pszName: LPCWSTR, wType: WORD) ->
         let next_entry: *mut LIST_ENTRY = (*entry).Flink;
         let cache_entry: *mut RESOLVER_CACHE_ENTRY = (entry as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
         let record_ptr: *mut DNS_RECORD = (*cache_entry).Record;
-        if _wcsicmp((*record_ptr).pName, pszName) == 0 && (*cache_entry).bHostsFileEntry == (0u8) as i32 {
+        if names_match((*record_ptr).pName, pszName) && (*cache_entry).bHostsFileEntry == (0u8) as i32 {
             if wType == (DNS_TYPE_ANY) as u16 || (*record_ptr).wType == wType {
                 DnsIntCacheRemoveEntryItem(cache_entry);
             }
@@ -113,7 +133,7 @@ pub unsafe extern "C" fn DnsIntCacheGetEntryByName(
             .sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink))
             as *mut RESOLVER_CACHE_ENTRY;
 
-        if _wcsicmp((*(*CacheEntry).Record).pName, Name) == 0 {
+        if names_match((*(*CacheEntry).Record).pName, Name) {
             *Record = DnsRecordSetCopyEx(
                 (*CacheEntry).Record,
                 DnsCharSetUnicode,
@@ -148,7 +168,7 @@ pub unsafe extern "C" fn DnsIntCacheRemoveEntryByName(Name: LPCWSTR) -> i32 {
         CacheEntry = (NextEntry as usize - offset) as *mut RESOLVER_CACHE_ENTRY;
 
         /* Check if this is the Catalog Entry ID we want */
-        if _wcsicmp((*(*CacheEntry).Record).pName, Name) == 0 {
+        if names_match((*(*CacheEntry).Record).pName, Name) {
             /* Remove the entry */
             DnsIntCacheRemoveEntryItem(CacheEntry);
             Ret = 1;
@@ -169,7 +189,26 @@ pub unsafe extern "C" fn DnsIntCacheAddEntry(Record: PDNS_RECORDW, bHostsFileEnt
     DnsCacheLock!();
     let entry = HeapAlloc(GetProcessHeap(), 0, (core::mem::size_of::<RESOLVER_CACHE_ENTRY>()) as SIZE_T) as *mut RESOLVER_CACHE_ENTRY;
     if entry.is_null() {
+        // The C returned here still holding the lock, so the next lookup deadlocked the
+        // service.
+        DnsCacheUnlock!();
         return;
+    }
+    // A resolved entry REPLACES an older one for the same name. The C only appended, and a
+    // query whose answer is owned by another name never hits (a search-list join asks
+    // `host` and is answered for `host.corp.example`), so every repeat of it added another
+    // copy for the life of the service. Hosts-file entries are loaded once and kept apart.
+    if bHostsFileEntry == 0 && !Record.is_null() {
+        let head = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
+        let mut link = (*head).Flink;
+        while link != head {
+            let next = (*link).Flink;
+            let old = (link as *mut u8).sub(core::mem::offset_of!(RESOLVER_CACHE_ENTRY, CacheLink)) as *mut RESOLVER_CACHE_ENTRY;
+            if (*old).bHostsFileEntry == 0 && names_match((*(*old).Record).pName, (*Record).pName) {
+                DnsIntCacheRemoveEntryItem(old);
+            }
+            link = next;
+        }
     }
     (*entry).bHostsFileEntry = (bHostsFileEntry) as i32;
     (*entry).Record = DnsRecordSetCopyEx(Record, DnsCharSetUnicode, DnsCharSetUnicode);

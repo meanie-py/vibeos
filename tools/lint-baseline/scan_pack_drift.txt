@@ -2,3 +2,5 @@ boot/freeldr/freeldr/machpc.c: pack-drift PNP_DOCK_INFO is pshpack1 in the C, #[
 boot/freeldr/freeldr/uefildr.h: pack-drift ACPI_BIOS_DATA is pshpack1 in the C, #[repr(C)] in the Rust
 dll/directx/wine/wined3d/wined3d_private.h: pack-drift color_fixup_desc is pshpack2 in the C, #[repr(C)] in the Rust
 dll/win32/mmdrv/mmddk.h: pack-drift joyrange_tag is pshpack1 in the C, #[repr(C)] in the Rust
+dll/win32/rpcrt4/ndr_stubless.h: pack-drift _NDR_PARAM_OI_BASETYPE is pshpack1 in the C, #[repr(C)] in the Rust
+dll/win32/rpcrt4/rpc_defs.h: pack-drift RpcResultList is pshpack1 in the C, #[repr(C)] in the Rust

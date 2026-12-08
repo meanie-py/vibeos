@@ -214,6 +214,16 @@ def test_a_library_whose_name_contains_rust_is_kept():
     assert "add_delay_importlibs(x_c comdlg32 wintrust)" in out
 
 
+def test_reflip_splits_a_one_line_target():
+    # tftpd: `add_executable(tftpd tftpd.cpp)` before cargo; a per-line pass marked nothing.
+    old = "add_executable(tftpd tftpd.cpp tftpd.rc)\nset_module_type(tftpd win32cui)\n"
+    cml = "add_library(tftpd_shims OBJECT\n    # tftpd.cpp  # replaced by Rust (x)\n)\n"
+    out = co.reflip(old, cml, split_one_line=True)
+    assert "add_executable(tftpd\n    # tftpd.cpp  # replaced by Rust\n    tftpd.rc\n)" in out
+    gen = co.generate(out)
+    assert "add_executable(tftpd_c EXCLUDE_FROM_ALL" in gen and "tftpd.cpp" in gen
+
+
 def test_reflip_keeps_a_list_closing_on_its_last_flipped_entry():
     """imagehlp: `modify.c)` became `# modify.c  # replaced by Rust)`, the `)` inside the
     comment, and the list never closed ("unbalanced parentheses in list(")."""
@@ -238,6 +248,36 @@ def test_an_untouched_list_the_oracle_names_is_carried_into_it():
         "set(PCH_SKIP_SOURCE_C_ORACLE\n    ${CMAKE_CURRENT_BINARY_DIR}/imagehlp_stubs.c\n)" in out
     )
     assert "${SOURCE_C_ORACLE} ${PCH_SKIP_SOURCE_C_ORACLE} imagehlp.rc" in out
+
+
+def test_a_list_named_inside_a_copied_list_is_copied_first_with_its_source_properties():
+    """rpcrt4: PCH_SKIP_SOURCE holds ${RPCRT4_SEH_SOURCE}, which the flip emptied. The oracle
+    configured and linked with cstub.c/ndr_stubless.c/rpc_server.c simply absent, and the
+    per-source _USE_NATIVE_SEH that makes their __EXCEPT live was dropped."""
+    old = (
+        "list(APPEND SOURCE\n    cproxy.c)\n"
+        "set(RPCRT4_SEH_SOURCE\n    cstub.c\n    rpc_server.c)\n"
+        'if(ARCH STREQUAL "amd64")\n'
+        "    set_source_files_properties(${RPCRT4_SEH_SOURCE} PROPERTIES\n"
+        "        COMPILE_DEFINITIONS _USE_NATIVE_SEH)\n"
+        "endif()\n"
+        "list(APPEND PCH_SKIP_SOURCE\n    ${RPCRT4_SEH_SOURCE}\n    thunks.c)\n"
+        "add_library(rpcrt4 MODULE ${SOURCE} ${PCH_SKIP_SOURCE} rpcrt4.rc)\n"
+    )
+    cml = (
+        "# cproxy.c  # replaced by Rust (x)\n# cstub.c  # replaced by Rust (y)\n"
+        "# rpc_server.c  # replaced by Rust (z)\n# thunks.c  # replaced by Rust (w)\n"
+        "add_cargo_module(rpcrt4)\n"
+    )
+    out = co.generate(co.reflip(old, cml))
+    seh = out.index("set(RPCRT4_SEH_SOURCE_C_ORACLE\n    cstub.c\n    rpc_server.c\n)")
+    pch = out.index("set(PCH_SKIP_SOURCE_C_ORACLE\n    ${RPCRT4_SEH_SOURCE_C_ORACLE}\n")
+    assert seh < pch  # CMake expands ${X} when set() runs
+    assert "${RPCRT4_SEH_SOURCE}" not in out
+    assert (
+        "set_source_files_properties(${RPCRT4_SEH_SOURCE_C_ORACLE} PROPERTIES "
+        "COMPILE_DEFINITIONS _USE_NATIVE_SEH)" in out
+    )
 
 
 def test_the_oracle_links_the_modules_registry_object_instead_of_regenerating_it():

@@ -1,9 +1,13 @@
 
 include_directories(${REACTOS_SOURCE_DIR}/sdk/include/reactos/subsys)
 
-# lsalib (user-mode variant, consumed by secur32) stays C — kept on disk.
-add_library(lsalib lsa.c)
-add_dependencies(lsalib xdk)
+# lsalib (the user-mode variant, consumed by secur32) is the same Rust, built with its `user`
+# panic personality: an INTERFACE library over the archive, as ntlsalib below.
+# add_library(lsalib lsa.c)  # body replaced by Rust (lsalib-rust); kept on disk
+rust_staticlib_variant(lsalib_user_rust lsalib-rust "user" FALSE)
+add_library(lsalib INTERFACE)
+add_dependencies(lsalib xdk rust_lsalib_user_rust)
+target_link_libraries(lsalib INTERFACE ${lsalib_user_rust_LIB})
 
 # ============================================================================
 # ntlsalib (the kernel _NTSYSTEM_ variant, linked into ntoskrnl) — Rust cohab

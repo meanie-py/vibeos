@@ -444,7 +444,7 @@ Reports assembled from reruns are parity evidence, not combined benchmarks.
 
 Retired Python lint entrypoints are removed. Separate write/report APIs remain:
 `strip_msvc_cmake.py --write`, `null_offset_to_offset_of.py --apply`, cohab census,
-`rustconv.fix_constants --fix`, and `rustconv.shell32_inventory`. The translation
+and `rustconv.shell32_inventory`. The translation
 pipeline retains pure loop checks in `tools/loop_patterns.py`. Their dedicated
 utility tests remain; source controls exercise the shipping Rust plugins.
 

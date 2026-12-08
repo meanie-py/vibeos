@@ -1,0 +1,20 @@
+# rpcrt4 (dll/win32/rpcrt4 -> rpcrt4-rust): the RPC runtime and NDR engine. Smoke reaches only
+# the format types the boot's own IDL happens to use, and the port's first boot showed that is
+# not enough: four pshpack1 format headers laid out unpacked, and an FC_PAD that ended the
+# complex-struct walk.
+# probes/rpcrt4.c, staged twice: as rpcrt4_c.exe it loads the pre-flip C (rpcrt4_c.dll, from
+# c_oracle.cmake) beside it, as rpcrt4_probe.exe the system rpcrt4.dll. Wire bytes, lengths,
+# return and raised codes only, so the outputs must match byte for byte.
+module: rpcrt4
+variants:
+  c: '%SystemRoot%\bin\modrun\rpcrt4_c.exe'
+  rust: '%SystemRoot%\bin\modrun\rpcrt4_probe.exe'
+ninja: [rpcrt4_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/rpcrt4-{arch}.exe', dest: bin/modrun/rpcrt4_c.exe}
+  - {src: 'tools/payloads/modrun/probes/rpcrt4-{arch}.exe', dest: bin/modrun/rpcrt4_probe.exe}
+  - {src: 'build-{arch}/dll/win32/rpcrt4/rpcrt4_c.dll', dest: bin/modrun/rpcrt4_c.dll}
+cases:
+  - id: ndr
+    expect: ['== bogus_struct', '== range_high', 'raised 000006c6', '== status', 'probe done']
+    timeout: 120

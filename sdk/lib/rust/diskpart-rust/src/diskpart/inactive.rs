@@ -4,7 +4,7 @@ use core::ffi::c_void;
 pub unsafe extern "C" fn inactive_main(argc: INT, argv: *mut PWSTR) -> EXIT_CODE {
     let mut Status: i32 = 0;
 
-    DPRINT!(b"Inactive()\n".as_ptr() as *const i8);
+    DPRINT!(b"Inactive()\n\0".as_ptr() as *const i8);
 
     if CurrentDisk.is_null() {
         ConResPuts(StdOut, IDS_SELECT_NO_DISK);

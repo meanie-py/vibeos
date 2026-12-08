@@ -201,6 +201,15 @@ pointer returns, concurrent interleavings, and fixture scripts that depend on no
 remain unsupported in this scope. Stateful fixture contracts use the full Rust source module so
 the checked `extern` declarations stay in scope.
 
+An API the argument kinds cannot express (an argv array in, process globals out) can be
+graded through a driver in `c_env`: `c_env` is linked into BOTH executables, so ONE driver's
+calls bind to the genuine C in one and to the Rust candidate's `#[no_mangle]` exports in the
+other, and no logic is written twice. `getopt.json` does this: the graded function is
+`getopt_drive(case, step, mode)`, which builds argv from fixed tables, resets getopt, calls it
+and packs the observation; `c_env_probe` adds what the return cannot carry (argv order,
+warning text). Names the environment calls back into are the genuine TU's own definitions,
+so they are never trapped, and a Rust side that does not export one fails to link.
+
 `c_include_dirs`, `c_prelude` and `rust_support` name explicit, reviewed host support files;
 the tool invents no stubs. A `rust_support` module may also be shipping code the selected shims
 call (`compress.json` compiles `lznt1.rs` that way); a mutant with `"module": "<support key>"`

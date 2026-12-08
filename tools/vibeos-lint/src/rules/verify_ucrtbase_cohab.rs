@@ -412,6 +412,73 @@ fn source_changed_at(root: &Path, files: &BTreeMap<PathBuf, &SourceFile>) -> Opt
         .collect::<Vec<_>>();
     crate::freshness::content_changed_at(root, &owned)
 }
+/// Was `build`'s archive provably built from THIS tree's content? Judged by the build
+/// stamp vibeos-cli writes (`head_sha`, the commit the build ran on), never by timestamps.
+/// A time comparison can only say a build ran AFTER a change, not that its tree CONTAINED
+/// it: vibeos-batch's build-arm64 ran at 08:15 from a branch without 65560ea1053 (05:48,
+/// which declared `scalbf`), passed the time check, and was then judged — reporting a
+/// takeover export "missing" that this tree's sources define. Returns why not, or None.
+fn built_elsewhere(
+    root: &Path,
+    build: &Path,
+    files: &BTreeMap<PathBuf, &SourceFile>,
+) -> Option<String> {
+    let stamp = std::fs::read_to_string(build.join(".vibeos-build-stamp.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+    let Some(head) = stamp
+        .as_ref()
+        .and_then(|s| s["head_sha"].as_str())
+        .filter(|h| !h.is_empty())
+        .map(str::to_owned)
+    else {
+        return Some(
+            "has no build stamp naming the commit it was built from (a headers-only or raw \
+             ninja build since?), so which tree built it is unknown"
+                .into(),
+        );
+    };
+    let short = &head[..head.len().min(12)];
+    let known = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "-e", &format!("{head}^{{commit}}")])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !known {
+        return Some(format!(
+            "was built from commit {short}, which this tree does not contain"
+        ));
+    }
+    let mut paths: Vec<String> = archive_crates(files)
+        .iter()
+        .map(|c| format!("sdk/lib/rust/{c}"))
+        .collect();
+    paths.push("tools/ucrt-takeover.yaml".into());
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["diff", "--name-only", &head, "--"])
+        .args(&paths)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return Some(format!("git diff against its build commit {short} failed"));
+    }
+    let changed: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    if changed.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "was built from commit {short}, and {} of its inputs differ in this tree ({}{})",
+        changed.len(),
+        changed[0],
+        if changed.len() > 1 { ", ..." } else { "" }
+    ))
+}
 fn stale_against(
     root: &Path,
     files: &BTreeMap<PathBuf, &SourceFile>,
@@ -604,6 +671,12 @@ fn check_archive(
         let Some(archive) = archive_path(root, &build) else {
             continue;
         };
+        if let Some(why) = built_elsewhere(root, &build, files) {
+            findings.push(format!(
+                "build-{arch}: cannot judge: libcrt_shared_cargo.a {why}. fix: ./vibeos-cli build --arch {arch}"
+            ));
+            continue;
+        }
         if let Some(what) = stale_against(root, files, &archive) {
             // A verdict about an archive older than its sources is a verdict about another
             // tree: refuse it loudly instead of skipping (a silent skip is a green nobody
@@ -808,6 +881,9 @@ fn burndown_stale(
     let Some(archive) = archive_path(root, &root.join(format!("build-{arch}"))) else {
         return Some("no libcrt_shared_cargo.a in the build".into());
     };
+    if let Some(why) = built_elsewhere(root, &root.join(format!("build-{arch}")), files) {
+        return Some(format!("libcrt_shared_cargo.a {why}"));
+    }
     if let Some(why) = stale_against(root, files, &archive) {
         return Some(why);
     }
@@ -937,6 +1013,83 @@ mod tests {
             .iter()
             .map(|(p, f)| (p.clone(), f))
             .collect()
+    }
+
+    #[test]
+    fn provenance_not_time_decides_which_tree_built_the_archive() {
+        let t = std::env::temp_dir().join(format!("ucrt-cohab-prov-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let src = t.join("sdk/lib/rust/crt-shared-cargo/src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("../Cargo.toml"),
+            "[package]\nname=\"crt-shared-cargo\"\n",
+        )
+        .unwrap();
+        std::fs::write(src.join("lib.rs"), "// v1\n").unwrap();
+        std::fs::create_dir_all(t.join("tools")).unwrap();
+        std::fs::write(t.join("tools/ucrt-takeover.yaml"), "a: 1\n").unwrap();
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(&t)
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
+            String::from_utf8_lossy(&out.stdout).trim().to_owned()
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "."]);
+        git(&["commit", "-qm", "base"]);
+        let built = git(&["rev-parse", "HEAD"]);
+        let build = t.join("build-arm64");
+        std::fs::create_dir_all(&build).unwrap();
+        let fs = files(&[(
+            "sdk/lib/rust/crt-shared-cargo/Cargo.toml",
+            "[package]\nname=\"crt-shared-cargo\"\n",
+        )]);
+        // No stamp: which tree built it is unknown.
+        assert!(built_elsewhere(&t, &build, &fs)
+            .unwrap()
+            .contains("no build stamp"));
+        let stamp = |head: &str| {
+            std::fs::write(
+                build.join(".vibeos-build-stamp.json"),
+                format!("{{\"head_sha\":\"{head}\"}}"),
+            )
+            .unwrap()
+        };
+        stamp(&built);
+        assert_eq!(
+            built_elsewhere(&t, &build, &fs),
+            None,
+            "built from exactly this content"
+        );
+        // An unrelated commit after the build does not matter...
+        std::fs::write(t.join("other.txt"), "x").unwrap();
+        git(&["add", "other.txt"]);
+        git(&["commit", "-qm", "unrelated"]);
+        assert_eq!(built_elsewhere(&t, &build, &fs), None);
+        // ...but a takeover declaration the build never saw does, whatever the clocks say.
+        std::fs::write(t.join("tools/ucrt-takeover.yaml"), "a: 1\nscalbf: 2\n").unwrap();
+        git(&["commit", "-qam", "declare scalbf"]);
+        let why = built_elsewhere(&t, &build, &fs).unwrap();
+        assert!(why.contains("tools/ucrt-takeover.yaml"), "{why}");
+        // A stamp naming a commit this tree lacks (another lane's build).
+        stamp("0123456789abcdef0123456789abcdef01234567");
+        assert!(built_elsewhere(&t, &build, &fs)
+            .unwrap()
+            .contains("does not contain"));
+        let _ = std::fs::remove_dir_all(&t);
     }
 
     #[test]

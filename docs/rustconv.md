@@ -17,9 +17,6 @@ python -m rustconv submit ntoskrnl/ex/uuid.c -o out.rs
 # Translate and write directly to crate
 python -m rustconv submit ntoskrnl/ex/uuid.c --assemble
 
-# Batch-translate a subsystem
-python -m rustconv batch ntoskrnl/ob/ -m sonnet
-
 # Check all 3 targets compile
 python -m rustconv check
 
@@ -63,14 +60,6 @@ python -m rustconv submit ntoskrnl/ex/uuid.c -m gemini-flash   # use Gemini
 ```
 Sends the file to an LLM for translation. With `--assemble`, writes the output directly into the `ntoskrnl-rust/src/{subsystem}/` crate.
 
-#### `batch` — Batch-translate a directory
-```bash
-python -m rustconv batch ntoskrnl/ob/ -m sonnet
-python -m rustconv batch ntoskrnl/ob/ --exclude obhandle.c obref.c
-python -m rustconv batch ntoskrnl/ob/ -s ob  # explicit subsystem name
-```
-Translates all C files in a directory. Supports exclusion lists. Uses batch API for cost efficiency.
-
 #### `translate` — Function-by-function translation
 ```bash
 python -m rustconv translate ntoskrnl/ex/uuid.c -m sonnet
@@ -86,34 +75,7 @@ python -m rustconv estimate ntoskrnl/ex/uuid.c      # single file
 python -m rustconv estimate ntoskrnl/ob/             # whole subsystem
 ```
 
-### Post-Processing
-
-#### `pp` — Run postprocessor
-```bash
-python -m rustconv pp se/token.rs           # single file
-python -m rustconv pp se/                    # whole subsystem
-python -m rustconv pp se/token.rs --dry-run  # preview changes
-```
-Applies safe mechanical fixes to LLM-generated Rust: type name underscore-prefixing, import fixes, enum variant name prefixing. Context-free transforms only.
-
-#### `probe-migrate` — Migrate ProbeForRead/Write to Rust probe API
-```bash
-python -m rustconv probe-migrate se/sqos.rs           # single file
-python -m rustconv probe-migrate se/ -m haiku          # batch with Haiku
-python -m rustconv probe-migrate se/sqos.rs --scan-only  # show probe sites
-python -m rustconv probe-migrate se/sqos.rs --dry-run    # preview
-```
-Migrates bare `ProbeForRead`/`ProbeForWrite` calls to the Rust-native probe API (`ntkrnl-sys/src/probe.rs`) which returns `Result<T, NTSTATUS>`.
-
 ### Verification Tools
-
-#### `verify_constants` — Check constant values
-```bash
-python -m rustconv.verify_constants                    # check all files
-python -m rustconv.verify_constants --fix              # auto-fix mismatches
-python -m rustconv.verify_constants path/to/file.rs    # single file
-```
-Cross-checks Rust `const` values against C `#define` values from kernel headers (4,633 constants). Catches pool tag endianness errors, wrong STATUS codes, wrong flag values. Skips arch-dependent constants.
 
 #### `verify_abi` — Check calling conventions
 ```bash
@@ -137,15 +99,6 @@ python -m rustconv check
 ```
 Runs `cargo check` for all 3 targets (`aarch64-pc-windows-gnullvm`, `x86_64-pc-windows-gnu`, `i686-pc-windows-gnu`). Reports structured errors.
 
-#### `shims` — Generate C shim files
-```bash
-python -m rustconv shims ob                  # generate for ob subsystem
-python -m rustconv shims ob -o shims.c       # write to file
-python -m rustconv shims ob --write          # write to default location
-python -m rustconv shims ob --check          # check existing shims are up to date
-```
-Generates C shim wrappers for FORCEINLINE/macro functions from TOML manifests in `data/shims/`.
-
 #### `seh-classify` — Classify SEH blocks
 ```bash
 python -m rustconv seh-classify ntoskrnl/ob/          # classify directory
@@ -164,22 +117,6 @@ python -m rustconv objdiff --critical-only             # only show breaking diff
 python -m rustconv objdiff --deep                      # include section-level detail
 ```
 Compares exported symbols, calling conventions, and parameter counts between C `.obj` files and Rust `.a` archive members.
-
-#### `extern-audit` — Audit extern declarations
-```bash
-python -m rustconv extern-audit                        # audit all
-python -m rustconv extern-audit --json                 # JSON output
-python -m rustconv extern-audit --fix                  # auto-fix critical issues
-python -m rustconv extern-audit --dry-run              # preview fixes
-```
-Checks extern block declarations in Rust files against `#[no_mangle]` definitions for convention mismatches.
-
-#### `trace-catalog` — Generate debugcon trace catalog
-```bash
-python -m rustconv trace-catalog                       # default arch
-python -m rustconv trace-catalog --arch i386           # specific arch
-```
-Scans Rust kernel source for inline asm `out 0xe9, al` trace points and generates JSON catalogs (`data/trace_catalog_{arch}.json`) for debugcon boot failure triage.
 
 ## Model Shortcuts
 

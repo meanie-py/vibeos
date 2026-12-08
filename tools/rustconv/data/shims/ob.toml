@@ -1,5 +1,5 @@
 # Shim manifest for ob subsystem
-# Used by `python -m rustconv shims ob` to generate ob_rust_shims.c
+# Used by rustconv.shim_generator (its `shims` CLI was removed 2026-12-05) to generate ob_rust_shims.c
 #
 # [forceinline] — FORCEINLINE static inline functions renamed via Phase 1 #define
 # [macro] — C macro functions that need trampoline wrappers

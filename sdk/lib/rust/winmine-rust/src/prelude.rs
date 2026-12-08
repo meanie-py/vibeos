@@ -91,7 +91,9 @@ extern "C" {
     pub fn rand() -> c_int; // cmd-rust/src/prelude.rs
     pub fn ros_dbg_log( cls: ::core::ffi::c_uint, ch: *mut __wine_debug_channel, file: *const ::core::ffi::c_char, func: *const ::core::ffi::c_char, line: ::core::ffi::c_int, format: *const ::core::ffi::c_char, ... ) -> ::core::ffi::c_int; // winegdi-rust/src/types_i386.rs
     pub fn srand(seed: c_uint); // dhcpcsvc-rust/src/prelude.rs
-    pub fn time(t: *mut i64) -> i64; // finger-rust/src/prelude.rs
+    // msvcrt exports `time` as _time32 on win32 and _time64 on win64: declare it over the
+    // island's time_t. An `i64` signature read a garbage high half (EDX) on i386.
+    pub fn time(t: *mut time_t) -> time_t;
     pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs
 }
 extern "system" {

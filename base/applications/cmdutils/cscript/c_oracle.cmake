@@ -2,14 +2,14 @@
 # CMakeLists changes. The module's pre-flip C as cscript_c:
 # the runtime oracle the Rust is diffed against (tools/payloads/modrun). Built only
 # on request (`ninja <target>_c`), never shipped.
-set(SOURCE_C_ORACLE
-    ${wscript_folder}/arguments.c
-    ${wscript_folder}/host.c
-    ${wscript_folder}/main.c
-    ${wscript_folder}/precomp.h
-)
 set(wscript_folder_C_ORACLE
     ${REACTOS_SOURCE_DIR}/base/applications/cmdutils/wscript
+)
+set(SOURCE_C_ORACLE
+    ${wscript_folder_C_ORACLE}/arguments.c
+    ${wscript_folder_C_ORACLE}/host.c
+    ${wscript_folder_C_ORACLE}/main.c
+    ${wscript_folder_C_ORACLE}/precomp.h
 )
 add_executable(cscript_c EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} rsrc.rc)
 target_link_libraries(cscript_c uuid wine oldnames)

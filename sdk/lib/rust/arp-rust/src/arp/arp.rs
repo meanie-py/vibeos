@@ -46,7 +46,7 @@ pub unsafe extern "C" fn DoFormatMessage() -> DWORD {
         );
 
         if RetVal != 0 {
-            _tprintf(_T!("%s").as_ptr() as *const core::ffi::c_char, lpMsgBuf);
+            _tprintf(_T!("%s\0").as_ptr() as *const core::ffi::c_char, lpMsgBuf);
             LocalFree(lpMsgBuf as HLOCAL);
             /* return number of TCHAR's stored in output buffer
              * excluding '\0' - as FormatMessage does*/
@@ -121,12 +121,12 @@ pub unsafe extern "C" fn PrintEntries(pIpAddRow: PMIB_IPNETROW) -> DWORD {
 
     /* print IP addresses */
     inaddr.S_un.S_addr = (*pIpAddRow).dwAddr as ULONG;
-    _tprintf(_T!("  %-22s").as_ptr() as *const TCHAR, inet_ntoa(inaddr as in_addr));
+    _tprintf(_T!("  %-22s\0").as_ptr() as *const TCHAR, inet_ntoa(inaddr as in_addr));
 
     /* print MAC address */
     _stprintf(
         core::ptr::addr_of_mut!(cMacAddr) as *mut TCHAR,
-        _T!("%02x-%02x-%02x-%02x-%02x-%02x").as_ptr() as *const TCHAR,
+        _T!("%02x-%02x-%02x-%02x-%02x-%02x\0").as_ptr() as *const TCHAR,
         (*pIpAddRow).bPhysAddr[0] as ::core::ffi::c_int,
         (*pIpAddRow).bPhysAddr[1] as ::core::ffi::c_int,
         (*pIpAddRow).bPhysAddr[2] as ::core::ffi::c_int,
@@ -134,7 +134,7 @@ pub unsafe extern "C" fn PrintEntries(pIpAddRow: PMIB_IPNETROW) -> DWORD {
         (*pIpAddRow).bPhysAddr[4] as ::core::ffi::c_int,
         (*pIpAddRow).bPhysAddr[5] as ::core::ffi::c_int,
     );
-    _tprintf(_T!("%-22s").as_ptr() as *const TCHAR, core::ptr::addr_of_mut!(cMacAddr) as *mut TCHAR);
+    _tprintf(_T!("%-22s\0").as_ptr() as *const TCHAR, core::ptr::addr_of_mut!(cMacAddr) as *mut TCHAR);
 
     /* print cache type */
     match (*pIpAddRow).__bindgen_anon_1.dwType {
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn PrintEntries(pIpAddRow: PMIB_IPNETROW) -> DWORD {
         }
         _ => {}
     }
-    _putts(_T!("").as_ptr() as *const TCHAR);
+    _putts(_T!("\0").as_ptr() as *const TCHAR);
     return NO_ERROR;
 }
 #[no_mangle]

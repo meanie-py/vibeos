@@ -1792,8 +1792,10 @@ add_custom_target(rust_foo DEPENDS ${{LIB}})
     fn engine_tables_are_strictly_loaded_from_converter_source() {
         let libs = engine_table().unwrap();
         let deps = engine_deps_table().unwrap();
-        assert_eq!(libs.len(), 48);
-        assert_eq!(deps.len(), 24);
+        // 48/24, plus the GUID data libraries that became crates: strmiids, mfuuid, dmoguids
+        // and dx10guid now have explicit `engine:<lib>` entries (dx10guid one in deps too).
+        assert_eq!(libs.len(), 52);
+        assert_eq!(deps.len(), 25);
         assert_eq!(
             libs.get("sdk/lib/conutils/libconutils.a")
                 .map(String::as_str),

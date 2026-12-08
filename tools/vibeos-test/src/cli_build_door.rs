@@ -46,6 +46,7 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
         dir_lock: None,
         source_locks: Vec::new(),
         reservation: None,
+        growth: None,
         supervisor: None,
     };
     let request = door.entry_kwargs();
@@ -73,6 +74,9 @@ struct Door<'a> {
     dir_lock: Option<fs::File>,
     source_locks: Vec<fs::File>,
     reservation: Option<vibeos_build::diskspace::Lease>,
+    /// What the build dir has grown by since the reservation, recorded on the lease so
+    /// admission stops charging it twice (diskspace::reserved_on).
+    growth: Option<Growth>,
     supervisor: Option<rt::Supervisor>,
 }
 
@@ -268,9 +272,47 @@ impl Door<'_> {
 
     fn close_resources(&mut self) {
         self.reservation = None;
+        self.growth = None;
         self.source_locks.clear();
         self.dir_lock = None;
         self.policy_lock = None;
+    }
+
+    /// Re-measure the build dir's growth and record it on the lease, at most once a minute
+    /// (a du of a 100 GiB tree is seconds, and runs outside the admission lock). Called after
+    /// every command, so configure and each ninja step land a fresh number; stale between
+    /// commands, which over-reserves — the safe direction. A failed measurement keeps the
+    /// last number for the same reason.
+    fn refresh_growth(&mut self) {
+        let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
+            return;
+        };
+        if g.last.elapsed() < Duration::from_secs(60) {
+            return;
+        }
+        g.last = Instant::now();
+        let Ok(now) = vibeos_build::prune::disk_usage_bytes(&self.build_dir) else {
+            return;
+        };
+        if lease.record_consumed(&g.root, &g.device, now.saturating_sub(g.baseline)).is_err() {
+            return;
+        }
+        if g.warned {
+            return;
+        }
+        if let Some((device, used, budget)) = vibeos_build::diskspace::overruns(&lease.meta).pop() {
+            g.warned = true;
+            let gib = |n: u64| n as f64 / vibeos_build::diskspace::GIB;
+            let detail = format!(
+                "this build has written {:.1} GiB to device {device}, past its {:.1} GiB \
+                 reservation: the build budget in diskspace::REQUESTS is too small",
+                gib(used),
+                gib(budget)
+            );
+            if let Ok(run) = self.bindings.run() {
+                run.add(crate::cli_run::Stage::new("disk-overrun", "warn", detail));
+            }
+        }
     }
 
     /// `diskspace.reserve(repo, "build")`, held until `build_reservation_close`.
@@ -291,6 +333,13 @@ impl Door<'_> {
             let _ = std::io::stdout().flush();
         })?;
         self.reservation = Some(lease);
+        // The baseline, so a warm tree's existing bytes are not mistaken for this build's.
+        let device = std::fs::metadata(self.repo()).map(|m| std::os::unix::fs::MetadataExt::dev(&m).to_string());
+        if let Ok(device) = device {
+            let baseline = vibeos_build::prune::disk_usage_bytes(&self.build_dir).unwrap_or(0);
+            let last = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+            self.growth = Some(Growth { root, device, baseline, last, warned: false });
+        }
         Ok(())
     }
 
@@ -466,7 +515,7 @@ impl Door<'_> {
                 let order = crate::cli_check::registry_order(&runner)?;
                 let specs = crate::cli_check::source_specs(&repo, &order, &python);
                 let run = self.bindings.run()?;
-                crate::cli_check::source_lints(run, &repo, &env, &specs, false, None, None, &python)?;
+                crate::cli_check::source_lints(run, &repo, &env, &specs, false, None, None, &python, false)?;
                 Ok(Value::Null)
             }
             "stamp" => {
@@ -550,6 +599,7 @@ impl Host for Door<'_> {
             }
             "build_reservation_close" => {
                 self.reservation = None;
+                self.growth = None;
                 Ok(Value::Null)
             }
             "build_locked" => self.locked(&a),
@@ -563,6 +613,7 @@ impl Host for Door<'_> {
                     self.dir_lock.take(),
                     std::mem::take(&mut self.source_locks),
                     self.reservation.take(),
+                    self.growth.take(),
                     self.supervisor.take(),
                 );
                 let result = vibeos_build::cli_build_entry::dispatch(
@@ -572,7 +623,7 @@ impl Host for Door<'_> {
                 );
                 self.close_supervisor();
                 self.close_resources();
-                (self.policy_lock, self.dir_lock, self.source_locks, self.reservation, self.supervisor) = outer;
+                (self.policy_lock, self.dir_lock, self.source_locks, self.reservation, self.growth, self.supervisor) = outer;
                 result
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
@@ -597,7 +648,22 @@ impl Host for Door<'_> {
                 }
                 self.bindings.call(op, a)
             }
+            "command" => {
+                let result = self.bindings.call(op, a);
+                self.refresh_growth();
+                result
+            }
             _ => self.bindings.call(op, a),
         }
     }
+}
+
+/// The build dir's growth since its disk reservation: `device` is the lease key it is
+/// recorded under (the build dir lives on the worktree's device).
+struct Growth {
+    root: PathBuf,
+    device: String,
+    baseline: u64,
+    last: Instant,
+    warned: bool,
 }

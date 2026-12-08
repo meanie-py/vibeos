@@ -96,7 +96,7 @@ pub unsafe extern "C" fn SelectPartition(argc: INT, argv: *mut PWSTR) -> EXIT_CO
     let mut ulValue: u32;
     let mut PartNumber: u32 = 1;
 
-    DPRINT!(b"Select Partition()\n".as_ptr() as *const i8);
+    DPRINT!(b"Select Partition()\n\0".as_ptr() as *const i8);
 
     if argc > 3 {
         ConResPuts(StdErr, (IDS_ERROR_INVALID_ARGS) as u32);

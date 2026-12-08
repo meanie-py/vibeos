@@ -71,9 +71,9 @@ impl Fixture {
             .unwrap()
     }
     fn wait(&self, name: &str) {
-        let end = Instant::now() + Duration::from_secs(10);
+        let mut end = test_budget::fixed(Duration::from_secs(10));
         while !self.0.join(name).exists() {
-            assert!(Instant::now() < end, "missing {name}");
+            end.check(|| format!("missing {name}"));
             thread::sleep(Duration::from_millis(10));
         }
     }
@@ -88,6 +88,64 @@ impl Drop for Fixture {
         let _ = self.1.wait();
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+/// A `--cpus N` job on a 4-slot broker with no land reserve: it writes the width it was
+/// granted (the argv placeholder, then VIBEOS_HOST_JOB_CPUS) to `<name>.width`, touches
+/// `<name>`, and holds until released.
+fn spawn_wide(f: &Fixture, cpus: &str, name: &str) -> Child {
+    f.command()
+        .env("VIBEOS_HOST_JOB_SLOTS", "4")
+        .env("VIBEOS_HOST_JOB_LAND_RESERVE", "0")
+        .args(["--kind", "lint", "--cpus", cpus, "--", "sh", "-c"])
+        .arg(format!(
+            "echo \"$0 $VIBEOS_HOST_JOB_CPUS\" > '{w}'; touch '{n}'; while test ! -f '{r}'; do sleep .02; done",
+            w = f.0.join(format!("{name}.width")).display(),
+            n = f.0.join(name).display(),
+            r = f.0.join(format!("release-{name}")).display()
+        ))
+        .arg("@HOST_JOB_CPUS@")
+        .spawn()
+        .unwrap()
+}
+#[test]
+fn a_weighted_job_holds_its_width_and_others_wait_for_whole_slots() {
+    let f = Fixture::new();
+    let absent = |name: &str| {
+        thread::sleep(Duration::from_millis(150));
+        assert!(
+            !f.0.join(name).exists(),
+            "{name} started over the slot budget"
+        );
+    };
+    let mut a = spawn_wide(&f, "1", "a");
+    f.wait("a");
+    let mut w = spawn_wide(&f, "3", "w");
+    f.wait("w");
+    assert_eq!(
+        fs::read_to_string(f.0.join("w.width")).unwrap().trim(),
+        "3 3"
+    );
+    // 1 + 3 = 4 of 4: a one-slot job waits for a.
+    let mut b = spawn_wide(&f, "1", "b");
+    absent("b");
+    f.release("a", &mut a);
+    f.wait("b");
+    // w (3) + b (1) hold all 4: a 2-wide job needs w's slots, not just b's one.
+    let mut x = spawn_wide(&f, "2", "x");
+    absent("x");
+    f.release("b", &mut b);
+    absent("x");
+    f.release("w", &mut w);
+    f.wait("x");
+    f.release("x", &mut x);
+    // Wider than the pool is clamped to it, not refused and not over-granted.
+    let mut z = spawn_wide(&f, "99", "z");
+    f.wait("z");
+    assert_eq!(
+        fs::read_to_string(f.0.join("z.width")).unwrap().trim(),
+        "4 4"
+    );
+    f.release("z", &mut z);
 }
 #[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
@@ -344,12 +402,12 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
             })
             .count()
     };
-    let end = Instant::now() + Duration::from_secs(10);
+    let mut end = test_budget::fixed(Duration::from_secs(10));
     while count() < 8 {
-        assert!(Instant::now() < end, "pool did not fill");
+        end.check(|| "pool did not fill".into());
         thread::sleep(Duration::from_millis(10));
     }
-    let registered_deadline = Instant::now() + Duration::from_secs(10);
+    let mut registered_deadline = test_budget::fixed(Duration::from_secs(10));
     let status = loop {
         let result = f.command().arg("--status").output().unwrap();
         assert!(result.status.success(), "status query failed: {result:?}");
@@ -370,10 +428,8 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
                 "launcher exited before release-all"
             );
         }
-        assert!(
-            Instant::now() < registered_deadline,
-            "only {registered}/24 launchers registered: {status}"
-        );
+        registered_deadline
+            .check(|| format!("only {registered}/24 launchers registered: {status}"));
         thread::sleep(Duration::from_millis(10));
     };
     assert_eq!(
@@ -456,7 +512,7 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         }
         waiters.0.push(command.spawn().unwrap());
     }
-    let end = Instant::now() + Duration::from_secs(20);
+    let mut end = test_budget::fixed(Duration::from_secs(20));
     loop {
         let registered = fs::read_dir(f.0.join("jobs")).unwrap().count();
         for child in &mut waiters.0 {
@@ -468,10 +524,7 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         if registered == 145 {
             break;
         }
-        assert!(
-            Instant::now() < end,
-            "only {registered}/145 runners registered"
-        );
+        end.check(|| format!("only {registered}/145 runners registered"));
         thread::sleep(Duration::from_millis(20));
     }
     // The exact resource which broke cold fleet builds is absent entirely.
@@ -487,7 +540,11 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
     // contended handoff below does. A fixed 5 s budget measured the host instead
     // of the scheduler: under a merge-queue gate plus four fleet builds it failed
     // at 127/144 and rejected lanes that had not touched host-jobs (2026-10-04).
-    let baseline = {
+    // The probe is 48 uncontended runner starts x 3: what one contended handoff below costs.
+    // It runs once here, before the release, and again at expiry if the budget runs out,
+    // because a baseline taken only BEFORE the contention measured a host that load then
+    // slowed (failed at load ~55 on 2026-12-05, passing 5/5 alone).
+    let probe = || {
         let solo = Fixture::new();
         let t0 = Instant::now();
         for _ in 0..48 {
@@ -501,14 +558,15 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         }
         t0.elapsed() * 3
     };
-    f.release("blocker", &mut blocker);
     // A normal completion must wake the next cohort immediately. The former
     // wake-all/full-scan convoy took over 12 seconds here (against a baseline of
     // about 1 s), and one-second timeout driven handoffs would take minutes; both
     // stay far outside three baselines plus slack, while scheduler noise scales
     // with the baseline it inflates.
-    let budget = (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5));
-    let deadline = Instant::now() + budget;
+    let mut deadline = test_budget::Budget::scaled(probe, |baseline| {
+        (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5))
+    });
+    f.release("blocker", &mut blocker);
     loop {
         let mut finished = 0;
         for child in &mut waiters.0 {
@@ -520,11 +578,9 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
         if finished == 144 {
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "only {finished}/144 normal handoffs completed in {budget:?} (uncontended baseline \
-             {baseline:?}); possible admission convoy or missed wake"
-        );
+        deadline.check(|| {
+            format!("only {finished}/144 normal handoffs completed; possible admission convoy or missed wake")
+        });
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -553,11 +609,11 @@ fn killed_unclaimed_grant_is_reclaimed_by_ticket_lock() {
         .args(["--kind", "compile", "--", "true"])
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut deadline = test_budget::fixed(Duration::from_secs(10));
     while fs::read_to_string(format!("/proc/{}/wchan", stopped.id())).unwrap_or_default()
         != "futex_do_wait"
     {
-        assert!(Instant::now() < deadline, "waiter never slept");
+        deadline.check(|| "waiter never slept".into());
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(unsafe { kill(stopped.id() as i32, 19) }, 0); // stop only this test's sleeping waiter
@@ -575,7 +631,7 @@ fn killed_unclaimed_grant_is_reclaimed_by_ticket_lock() {
         .spawn()
         .unwrap();
     f.release("blocker", &mut blocker);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut deadline = test_budget::fixed(Duration::from_secs(10));
     loop {
         let granted = fs::read_dir(f.0.join("jobs")).unwrap().any(|p| {
             let p = p.unwrap().path();
@@ -590,10 +646,7 @@ fn killed_unclaimed_grant_is_reclaimed_by_ticket_lock() {
         if granted {
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "stopped waiter was not granted its slot"
-        );
+        deadline.check(|| "stopped waiter was not granted its slot".into());
         thread::sleep(Duration::from_millis(10));
     }
     assert!(

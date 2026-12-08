@@ -165,6 +165,16 @@ typedef struct {
   DWORD IP6Dword[4];
 } IP6_ADDRESS, *PIP6_ADDRESS, DNS_IP6_ADDRESS, *PDNS_IP6_ADDRESS;
 
+/* The DATAW union below is marshalled by dnsrslvr's RPC interface (DnsResolver,
+ * R_ResolverQuery). A bare LPWSTR there is a pointer to ONE wchar, so every name in a
+ * returned record reached the caller cut to its first character (a CNAME target read
+ * "g" for "github.com"). For MIDL/WIDL each such name is a [string]; C sees plain LPWSTR. */
+#if defined(__midl) || defined(__WIDL__)
+#define DNS_RPC_STRING [string]
+#else
+#define DNS_RPC_STRING
+#endif
+
 #pragma pack(push, 1)
 
 typedef struct _DnsAddr
@@ -278,8 +288,8 @@ typedef struct {
 } DNS_MINFO_DATAA, *PDNS_MINFO_DATAA;
 
 typedef struct {
-  LPWSTR pNameMailbox;
-  LPWSTR pNameErrorsMailbox;
+  DNS_RPC_STRING LPWSTR pNameMailbox;
+  DNS_RPC_STRING LPWSTR pNameErrorsMailbox;
 } DNS_MINFO_DATAW, *PDNS_MINFO_DATAW;
 
 typedef struct {
@@ -289,7 +299,7 @@ typedef struct {
 } DNS_MX_DATAA, *PDNS_MX_DATAA;
 
 typedef struct {
-  LPWSTR pNameExchange;
+  DNS_RPC_STRING LPWSTR pNameExchange;
   WORD wPreference;
   WORD Pad;
 } DNS_MX_DATAW, *PDNS_MX_DATAW;
@@ -316,7 +326,7 @@ typedef struct {
 } DNS_PTR_DATAA, *PDNS_PTR_DATAA;
 
 typedef struct {
-  LPWSTR pNameHost;
+  DNS_RPC_STRING LPWSTR pNameHost;
 } DNS_PTR_DATAW, *PDNS_PTR_DATAW;
 
 typedef struct {
@@ -356,8 +366,8 @@ typedef struct {
 } DNS_SOA_DATAA, *PDNS_SOA_DATAA;
 
 typedef struct {
-  LPWSTR pNamePrimaryServer;
-  LPWSTR pNameAdministrator;
+  DNS_RPC_STRING LPWSTR pNamePrimaryServer;
+  DNS_RPC_STRING LPWSTR pNameAdministrator;
   DWORD dwSerialNo;
   DWORD dwRefresh;
   DWORD dwRetry;
@@ -374,7 +384,7 @@ typedef struct {
 } DNS_SRV_DATAA, *PDNS_SRV_DATAA;
 
 typedef struct {
-  LPWSTR pNameTarget;
+  DNS_RPC_STRING LPWSTR pNameTarget;
   WORD wPriority;
   WORD wWeight;
   WORD wPort;
@@ -489,7 +499,7 @@ typedef struct {
 } DNS_DS_DATA;
 
 typedef struct {
-  LPWSTR pNextDomainName;
+  DNS_RPC_STRING LPWSTR pNextDomainName;
   WORD wTypeBitMapsLength;
   WORD wPad;
   BYTE TypeBitMaps[1];
@@ -519,9 +529,10 @@ typedef struct {
   DWORD dwTimeSigned;
   WORD wKeyTag;
   WORD Pad;
-  LPWSTR pNameSigner;
+  DNS_RPC_STRING LPWSTR pNameSigner;
   BYTE Signature[1];
 } DNS_RRSIG_DATAW;
+#undef DNS_RPC_STRING
 
 #if defined(__midl) || defined(__WIDL__)
 typedef [switch_type(unsigned short )] union DNS_DATAW {

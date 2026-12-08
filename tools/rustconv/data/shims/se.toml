@@ -1,5 +1,5 @@
 # Shim manifest for se subsystem
-# Used by `python -m rustconv shims se` to generate se_rust_shims.c
+# Used by rustconv.shim_generator (its `shims` CLI was removed 2026-12-05) to generate se_rust_shims.c
 
 [forceinline]
 # se.h FORCEINLINE security descriptor helpers

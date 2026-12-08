@@ -133,6 +133,9 @@
 #define TRANSFER_FLAG_SUBMITED   0x00000008
 #define TRANSFER_FLAG_ABORTED    0x00000010
 #define TRANSFER_FLAG_ISO        0x00000020
+/* VibeOS: set across the miniport's AbortTransfer call. An abort must never complete the
+   transfer (usbport completes it via CancelList); QueueDoneTransfer bugchecks if it does. */
+#define TRANSFER_FLAG_IN_MINIPORT_ABORT 0x00000040
 #define TRANSFER_FLAG_DEVICE_GONE 0x00000080
 #define TRANSFER_FLAG_SPLITED    0x00000100
 #define TRANSFER_FLAG_COMPLETED  0x00000200

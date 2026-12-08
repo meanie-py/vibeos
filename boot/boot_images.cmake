@@ -215,6 +215,14 @@ else()
         DEPENDS native-mkisofs ${ISO_HYBRID_DEPENDS}
         VERBATIM)
 endif()
+# The C GUID reference archives (sdk/cmake/rust-crate-deps.cmake guid_c_reference) ship
+# nothing, but guid_libs_fresh reads them, and vibeos-cli builds `livecd`, not ALL: poguid_c,
+# ioevent_c and mfuuid_c have no consumer on the media, so nothing else builds them. The
+# target is created while sdk/include configures, before boot; later additions still count.
+if(TARGET guid_c_references)
+    add_dependencies(livecd guid_c_references)
+endif()
+
 
 ## HybridCD
 # Create the file list

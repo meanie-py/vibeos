@@ -6,8 +6,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The compiled regex for a constant pattern, compiled once per thread. `args()` and
+/// `statements()` run per CMake statement, and recompiling there made one module-facts
+/// lookup over crt's 22 included .cmake files take 18 s in the debug build `tools/codegen`
+/// runs. A `Regex` clone shares the compiled program.
 fn re(s: &str) -> Regex {
-    Regex::new(s).expect("constant regex")
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<String, Regex>> =
+            Default::default();
+    }
+    CACHE.with(|c| {
+        c.borrow_mut()
+            .entry(s.to_owned())
+            .or_insert_with(|| Regex::new(s).expect("constant regex"))
+            .clone()
+    })
 }
 fn edge_text(why: &str, arch: &str) -> String {
     match why {

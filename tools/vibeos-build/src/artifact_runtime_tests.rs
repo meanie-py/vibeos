@@ -672,7 +672,9 @@ fn native_broker_command_is_compile_only_and_uses_native_executor() {
     let broker = h.repo.join(".cache/host-jobs/host-jobs");
     let log = h._temp.path().join("broker-args");
     fs::write(&broker,format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nprintf '{{\"done\":true}}' > '{}/report.json'\n",log.display(),output.display())).unwrap();
-    let r = execute(&broker, &output).unwrap();
+    // Not held, explicitly: check-tooling runs this suite inside a host-jobs slot, and
+    // `execute` reading the ambient VIBEOS_HOST_JOB_HELD would skip the broker under test.
+    let r = execute_with(&broker, &output, false, |_| unreachable!("held path")).unwrap();
     assert_eq!(r["done"], true);
     let args = fs::read_to_string(&log).unwrap();
     let args: Vec<_> = args.lines().collect();

@@ -69,13 +69,24 @@ pub unsafe extern "system" fn R_ResolverQuery(
     if pszName.is_null() || wType == 0 || ppResultRecords.is_null() {
         return ERROR_INVALID_PARAMETER;
     }
-    if (dwFlags & DNS_QUERY_WIRE_ONLY) != 0 && (dwFlags & DNS_QUERY_NO_WIRE_QUERY) != 0 {
+    // Asking to skip the cache AND the wire leaves nothing to ask. Windows 11 rejects
+    // BYPASS_CACHE | NO_WIRE_QUERY with ERROR_INVALID_PARAMETER (winref
+    // 20261204-104521-Y7gWZt), as the C already did for WIRE_ONLY | NO_WIRE_QUERY.
+    if (dwFlags & (DNS_QUERY_WIRE_ONLY | DNS_QUERY_BYPASS_CACHE)) != 0 && (dwFlags & DNS_QUERY_NO_WIRE_QUERY) != 0 {
         return ERROR_INVALID_PARAMETER;
     }
     let mut Status: u32 = ERROR_SUCCESS;
     if dwFlags & DNS_QUERY_WIRE_ONLY != 0 {
         DPRINT!("DNS query!\n");
         Status = Query_Main(pszName, wType, dwFlags, ppResultRecords);
+    } else if dwFlags & DNS_QUERY_BYPASS_CACHE != 0 {
+        // The C never read BYPASS_CACHE, so a query that asked to skip the cache was
+        // answered from it. Ask the wire; the answer still refreshes the cache.
+        DPRINT!("DNS query, cache bypassed!\n");
+        Status = Query_Main(pszName, wType, dwFlags, ppResultRecords);
+        if Status == ERROR_SUCCESS {
+            DnsIntCacheAddEntry(*ppResultRecords, 0u8);
+        }
     } else if dwFlags & DNS_QUERY_NO_WIRE_QUERY != 0 {
         DPRINT!("DNS cache query!\n");
         Status = DnsIntCacheGetEntryByName(pszName, wType, dwFlags, ppResultRecords);

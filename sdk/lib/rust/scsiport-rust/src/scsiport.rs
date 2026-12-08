@@ -2027,7 +2027,7 @@ pub unsafe extern "system" fn ScsiPortIsr(
         ServiceContext as *mut SCSI_PORT_DEVICE_EXTENSION;
 
     if InternalDebugLevel != 0 {
-        DbgPrint(b"ScsiPortIsr() called!\n".as_ptr() as *const i8);
+        DbgPrint(b"ScsiPortIsr() called!\n\0".as_ptr() as *const i8);
     }
 
     // Interrupt-storm detector (serial, exponential threshold prints only —

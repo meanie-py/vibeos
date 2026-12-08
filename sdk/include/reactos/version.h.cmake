@@ -22,6 +22,12 @@
 
 #define COPYRIGHT_YEAR "@COPYRIGHT_YEAR@"
 
+/* The Windows version the OS reports (see version.cmake); kernel32.rc's file version. */
+#define VIBEOS_NT_VERSION_MAJOR     @VIBEOS_NT_VERSION_MAJOR@
+#define VIBEOS_NT_VERSION_MINOR     @VIBEOS_NT_VERSION_MINOR@
+#define VIBEOS_NT_VERSION_BUILD     @VIBEOS_NT_VERSION_BUILD@
+#define VIBEOS_NT_VERSION_RC        "@VIBEOS_NT_VERSION_MAJOR@.@VIBEOS_NT_VERSION_MINOR@.@VIBEOS_NT_VERSION_BUILD@.0\0"
+
 #endif
 
 /* EOF */

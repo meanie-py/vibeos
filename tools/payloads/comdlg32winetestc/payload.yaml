@@ -1,0 +1,29 @@
+# comdlg32's runtime oracle: Wine's comdlg32 suite (comdlg32winetest's list) against the pre-flip
+# C. build.sh builds comdlg32_c.dll (`python -m rustconv.c_oracle dll/win32/comdlg32`) and a copy
+# of the test exe whose "comdlg32" strings read "comdlg3c" (same length; see shlwapiwinetestc).
+# DLLs the suite loads that import comdlg32 themselves still bind the shipping
+# comdlg32: only the exe's own calls reach the C. Diff the [APITEST:...] lines of the two runs.
+name: comdlg32winetestc
+description: Wine comdlg32 conformance suite against comdlg32's pre-flip C (the Rust port's oracle)
+
+build_hint: "generate comdlg32winetest's list first (its build.sh); bash tools/payloads/comdlg32winetestc/build.sh {arch} does the rest"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/comdlg32winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/comdlg32winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/comdlg32winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: tools/payloads/comdlg32winetestc/comdlg32_winetest_c-{arch}.exe
+    dest: bin/comdlg32_winetest.exe
+  - src: tools/payloads/comdlg32winetestc/comdlg32_c-{arch}.dll
+    dest: bin/comdlg3c.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

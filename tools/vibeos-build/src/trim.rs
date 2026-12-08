@@ -797,7 +797,14 @@ fn unit_profile(p: &Path) -> Option<&Path> {
 }
 
 pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
-    let root = fs::canonicalize(root)?;
+    // A root removed since planning (a lane removed its worktree) has nothing left to free.
+    let root = match fs::canonicalize(root) {
+        Ok(r) => r,
+        Err(e) if not_found(&e) => {
+            return Ok(Applied { freed: 0, failures: Vec::new(), busy: Vec::new() });
+        }
+        Err(e) => return Err(e.into()),
+    };
     let (mut freed, mut failures) = (0, Vec::new());
     // Profile dir -> its held lock, or None when a build holds it. Held until we return, so
     // no cargo starts in a profile while units are leaving it.
@@ -1019,6 +1026,20 @@ mod tests {
         let done = apply(t.path(), &plan).unwrap();
         assert!(done.busy.is_empty() && done.freed > 0);
         assert!(!prof.join(format!(".fingerprint/l-{DIR_B}")).exists());
+    }
+
+    #[test]
+    fn a_worktree_removed_after_planning_frees_nothing_and_is_not_an_error() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path().join("lane");
+        let cache = wt.join(".cache/binary-facts-rust");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("k"), b"0123456789").unwrap();
+        let plan = plan_worktree(&wt, now() + 3.0 * 86400.0, 24.0).unwrap();
+        assert!(!plan.paths.is_empty());
+        fs::remove_dir_all(&wt).unwrap(); // the lane's `git worktree remove`
+        let done = apply(&wt, &plan).unwrap();
+        assert_eq!((done.freed, done.failures.len()), (0, 0));
     }
 
     #[test]

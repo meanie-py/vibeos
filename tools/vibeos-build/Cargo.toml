@@ -19,3 +19,6 @@ tempfile = "=3.23.0"
 toml = { version = "=0.8.14", default-features = false, features = ["parse"] }
 yaml-rust = "=0.4.5"
 fancy-regex = "=0.14.0"
+
+[dev-dependencies]
+test-budget = { path = "../test-budget" }

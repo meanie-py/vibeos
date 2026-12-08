@@ -76,13 +76,13 @@ pub unsafe extern "C" fn ShowDeviceProblemWizard(
     let mut Ret: BOOL = (FALSE) as BOOL;
 
     /* Get the device instance id */
-    if !SetupDiGetDeviceInstanceId(
+    if SetupDiGetDeviceInstanceId(
         hDevInfo,
         DevInfoData,
         szDeviceInstanceId.as_mut_ptr(),
         256,
         core::ptr::null_mut(),
-    ) != 0
+    ) == 0
     {
         return (FALSE) as BOOL;
     }

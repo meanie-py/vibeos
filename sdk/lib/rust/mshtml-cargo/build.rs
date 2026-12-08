@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:c:strmiids", "engine:oldnames", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:c:strmiids", "engine:oldnames", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:c:strmiids", "engine:oldnames", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
+        "x86" => &["engine:uuid", "engine:wine", "engine:strmiids", "engine:oldnames", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
+        "x86_64" => &["engine:uuid", "engine:wine", "engine:strmiids", "engine:oldnames", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
+        "aarch64" => &["engine:uuid", "engine:wine", "engine:strmiids", "engine:oldnames", "import:wininet", "import:urlmon", "import:shlwapi", "import:shell32", "import:ole32", "import:oleaut32", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
         _ => unreachable!(),
     };
 

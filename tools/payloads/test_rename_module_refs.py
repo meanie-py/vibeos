@@ -1,6 +1,7 @@
 """rename_module_refs: every way a test exe names the module, not just `name.dll`."""
 
 import importlib.util
+import struct
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
@@ -48,3 +49,50 @@ def test_export_forwarders_are_renamed():
     assert b"\x00_msxmlc.DllCanUnloadNow\x00" in out
     assert b"notmsxml3.X" in out
     assert counts["forwarder msxml3.*"] == 2
+
+
+def _pe(rdata: bytes, data_sec: bytes, text: bytes, wide: bool) -> bytes:
+    """A minimal PE: .rdata at RVA 0x1000, .data at 0x2000, .text (executable) at 0x3000."""
+    base = 0x140000000 if wide else 0x400000
+    opt_size = 240 if wide else 224
+    hdr = bytearray(0x400)
+    hdr[0:2] = b"MZ"
+    struct.pack_into("<I", hdr, 0x3C, 0x80)
+    hdr[0x80:0x84] = b"PE\x00\x00"
+    struct.pack_into("<HH", hdr, 0x84, 0x8664 if wide else 0x14C, 3)
+    struct.pack_into("<H", hdr, 0x94, opt_size)
+    opt = 0x98
+    struct.pack_into("<H", hdr, opt, 0x20B if wide else 0x10B)
+    if wide:
+        struct.pack_into("<Q", hdr, opt + 24, base)
+    else:
+        struct.pack_into("<I", hdr, opt + 28, base)
+    secs = [(b".rdata", 0x1000, rdata, 0x40000040), (b".data", 0x2000, data_sec, 0xC0000040),
+            (b".text", 0x3000, text, 0x60000020)]
+    body = b""
+    for i, (name, va, raw, chars) in enumerate(secs):
+        raw = raw.ljust(0x200, b"\x00")
+        o = opt + opt_size + 40 * i
+        hdr[o : o + 8] = name.ljust(8, b"\x00")
+        struct.pack_into("<IIII", hdr, o + 8, len(raw), va, len(raw), 0x400 + len(body))
+        struct.pack_into("<I", hdr, o + 36, chars)
+        body += raw
+    return bytes(hdr) + body
+
+
+def test_the_suite_name_a_testlist_points_at_is_spared():
+    """usp10's one suite is named usp10: renaming it left the C exe with no such test."""
+    for wide in (False, True):
+        base = 0x140000000 if wide else 0x400000
+        fmt = "<Q" if wide else "<I"
+        rdata = b"\x00usp10\x00\x00\x00usp10\x00\x00\x00usp10.dll\x00"
+        # .data's testlist {name, func} points at the first `usp10` (RVA 0x1001); .text's
+        # push imm32 of the second (RVA 0x1009) is a GetModuleHandleA("usp10") argument.
+        data_sec = struct.pack(fmt, base + 0x1001) + struct.pack(fmt, base + 0x3000)
+        text = b"\x68" + struct.pack("<I", (base + 0x1009) & 0xFFFFFFFF)
+        img = _pe(rdata, data_sec, text, wide)
+        out, counts = rmr.rename(img, "usp10", "usp1c")
+        assert out[0x401:0x407] == b"usp10\x00", "the suite name must survive"
+        assert out[0x409:0x40F] == b"usp1c\x00", "the module lookup must be renamed"
+        assert b"usp1c.dll" in out
+        assert counts["ascii usp10"] == 1

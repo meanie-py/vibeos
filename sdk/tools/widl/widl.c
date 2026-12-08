@@ -139,6 +139,10 @@ static const char *libdir;
 static const char *includedir;
 static struct strarray dlldirs;
 static char *output_name;
+#ifdef __REACTOS__
+/* --depfile: where to list the files this run read, as prerequisites of output_name. */
+static char *depfile_name;
+#endif
 static const char *sysroot = "";
 
 static FILE *idfile;
@@ -168,6 +172,9 @@ enum {
     SYSROOT_OPTION,
     WIN32_OPTION,
     WIN64_OPTION,
+#ifdef __REACTOS__
+    DEPFILE_OPTION,
+#endif
 };
 
 static const char short_options[] =
@@ -178,6 +185,9 @@ static const struct long_option long_options[] = {
     { "app_config", 0, APP_CONFIG_OPTION },
     { "dlldata", 1, DLLDATA_OPTION },
     { "dlldata-only", 0, DLLDATA_ONLY_OPTION },
+#ifdef __REACTOS__
+    { "depfile", 1, DEPFILE_OPTION },
+#endif
     { "help", 0, PRINT_HELP },
     { "local-stubs", 1, LOCAL_STUBS_OPTION },
     { "nostdinc", 0, NOSTDINC_OPTION },
@@ -495,6 +505,11 @@ static void option_callback( int optc, char *optarg )
       do_everything = 0;
       do_dlldata = 1;
       break;
+#ifdef __REACTOS__
+    case DEPFILE_OPTION:
+      depfile_name = xstrdup(optarg);
+      break;
+#endif
     case LOCAL_STUBS_OPTION:
       do_everything = 0;
       local_stubs_name = xstrdup(optarg);
@@ -856,6 +871,13 @@ int main(int argc,char *argv[])
   ret = parser_parse();
   close_all_inputs();
   if (ret) exit(1);
+#ifdef __REACTOS__
+  if (depfile_name)
+  {
+      if (!output_name) error( "--depfile needs -o: the depfile names the output\n" );
+      if (wpp_write_depfile( depfile_name, output_name )) error( "Could not write %s\n", depfile_name );
+  }
+#endif
 
   /* Everything has been done successfully, don't delete any files.  */
   set_everything(FALSE);

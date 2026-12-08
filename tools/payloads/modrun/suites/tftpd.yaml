@@ -1,0 +1,21 @@
+# tftpd (base/services/tftpd -> tftpd-rust). A service nothing on the livecd starts, so smoke
+# never runs its 1,015-line processRequest -- the function that took nine purchases and shipped
+# a hand-fixed `break 'outer` that would have ended the service after one request.
+# probes/tftpd.c, staged twice: as tftpd_c_probe.exe it starts the pre-flip C (tftpd_c.exe,
+# from c_oracle.cmake) beside it, as tftpd_probe.exe the system tftpd.exe; either way it writes
+# the server's ini and home dir, runs `-v` on 127.0.0.1:6969 and plays a TFTP client: reads,
+# options, netascii, a write and read-back, overwrite refusal, malformed requests. It prints
+# values only, so the outputs must match byte for byte.
+module: tftpd
+variants:
+  c: '%SystemRoot%\bin\modrun\tftpd_c_probe.exe'
+  rust: '%SystemRoot%\bin\modrun\tftpd_probe.exe'
+ninja: [tftpd_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/tftpd-{arch}.exe', dest: bin/modrun/tftpd_c_probe.exe}
+  - {src: 'tools/payloads/modrun/probes/tftpd-{arch}.exe', dest: bin/modrun/tftpd_probe.exe}
+  - {src: 'build-{arch}/base/services/tftpd/tftpd_c.exe', dest: bin/modrun/tftpd_c.exe}
+cases:
+  - id: transfers
+    expect: ['server ready', 'rrq_small', 'wrq_new', 'probe done']
+    timeout: 240

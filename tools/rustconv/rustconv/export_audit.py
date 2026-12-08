@@ -71,7 +71,7 @@ _RE_SIG_MODS = re.compile(
 
 
 def _prefix_of(text: str, fn_at: int) -> tuple[str, str | None]:
-    """The attributes attached to the `fn` at `fn_at`, and its declared ABI.
+    r"""The attributes attached to the `fn` at `fn_at`, and its declared ABI.
 
     Read by walking BACK over whole lines rather than with one regex anchored at the end of
     the preceding text. That regex could satisfy its anchor by letting `#\[[\s\S]*?\]` swallow

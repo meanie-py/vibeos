@@ -699,6 +699,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "test-budget"
+version = "0.1.0"
+
+[[package]]
 name = "toml"
 version = "0.8.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -799,6 +803,7 @@ dependencies = [
  "shlex",
  "similar",
  "tempfile",
+ "test-budget",
  "vibeos-bench",
  "vibeos-build",
  "yaml-rust",

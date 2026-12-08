@@ -1,0 +1,13 @@
+# winref 20261205-090127-DHlmtS: Windows 11 with a user-mode NIC (winref run --net; slirp DNS 10.0.2.3). Each record is type:owner, a CNAME also >target. 'empty' names the VM's own host, so it differs per machine.
+dnsq
+  nxdomain               status=9003
+  nodata                 ok a_records>0=0 types=5:ipv6.google.com>ipv6.l.google.com
+  nodata, no alias       status=9501
+  exists                 ok a_records>0=1 types=1:one.one.one.one,1:one.one.one.one
+  exists, absolute       ok a_records>0=1 types=1:one.one.one.one,1:one.one.one.one
+  alias to A             ok a_records>0=1 types=5:www.github.com>github.com,1:github.com
+  double dot             status=123
+  empty                  ok a_records>0=1 types=1:winref-vm
+  label 64               status=123
+  nxdomain, no wire      status=87
+dnsq done

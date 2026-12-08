@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wine", "engine:c:dmoguids", "engine:c:strmiids", "engine:uuid", "import:user32", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "x86_64" => &["engine:wine", "engine:c:dmoguids", "engine:c:strmiids", "engine:uuid", "import:user32", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
-        "aarch64" => &["engine:wine", "engine:c:dmoguids", "engine:c:strmiids", "engine:uuid", "import:user32", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86" => &["engine:wine", "engine:dmoguids", "engine:strmiids", "engine:uuid", "import:user32", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "x86_64" => &["engine:wine", "engine:dmoguids", "engine:strmiids", "engine:uuid", "import:user32", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
+        "aarch64" => &["engine:wine", "engine:dmoguids", "engine:strmiids", "engine:uuid", "import:user32", "import:advapi32", "import:ole32", "import:msvcrt", "import:kernel32", "import:ntdll", "body", "engine:oldnames"],
         _ => unreachable!(),
     };
 

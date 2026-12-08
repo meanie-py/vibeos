@@ -9,7 +9,9 @@ own derived include path and defines.
 from pathlib import Path
 from types import SimpleNamespace
 
-from rustconv import macro_authority, profile_derive
+import pytest
+
+from rustconv import facts, macro_authority, profile_derive
 
 
 def _module(tmp_path: Path, cargo: bool) -> Path:
@@ -24,7 +26,7 @@ def _module(tmp_path: Path, cargo: bool) -> Path:
     return mod
 
 
-def _patch(monkeypatch, tmp_path: Path, mod: Path) -> None:
+def _patch(monkeypatch, tmp_path: Path, mod: Path, unicode: bool | None = True) -> None:
     base = [
         "clang",
         "--target=x86_64-w64-mingw32",
@@ -46,9 +48,11 @@ def _patch(monkeypatch, tmp_path: Path, mod: Path) -> None:
             definitions=["-D_WIN32_WINNT=0x600"],
         ),
         env=SimpleNamespace(search=[(mod, "quote"), (tmp_path / "sdk" / "include", "system")]),
-        ver_defs=["-DUNICODE"],
+        # A cell's CMake parse never yields UNICODE: set_module_type is gone after the flip.
+        ver_defs=[],
     )
     monkeypatch.setattr(profile_derive, "derive_source", lambda *_a, **_k: derived)
+    monkeypatch.setattr(facts, "module_unicode", lambda _src: unicode)
 
 
 def test_the_module_include_path_and_defines_replace_the_base_tus(tmp_path, monkeypatch):
@@ -64,7 +68,7 @@ def test_the_module_include_path_and_defines_replace_the_base_tus(tmp_path, monk
     assert not any("elsewhere" in a or a.endswith("ufat.c") for a in argv)
     assert "-c" not in argv and "-o" not in argv
     assert "-D_WIN32_WINNT=0x502" not in argv and "-D_WIN32_WINNT=0x600" in argv
-    assert f"-I{mod}" in argv and "-DUNICODE" in argv
+    assert f"-I{mod}" in argv and "-DUNICODE" in argv and "-D_UNICODE" in argv
 
 
 def test_a_module_that_still_compiles_c_through_cmake_gets_none(tmp_path, monkeypatch):
@@ -83,3 +87,15 @@ def test_ntoskrnl_is_left_to_the_kernel_entry(tmp_path, monkeypatch):
     kfile.parent.mkdir(parents=True)
     kfile.write_text("")
     assert macro_authority._derived_cargo_user_entry(tmp_path, "amd64", kfile) is None
+
+
+def test_unicode_comes_from_the_native_answer_not_the_cells_cmake(tmp_path, monkeypatch):
+    """90 UNICODE cells were synthesized ANSI: their CMake has no set_module_type left."""
+    mod = _module(tmp_path, cargo=True)
+    src = mod / "tcpipconf_notify.c"
+    _patch(monkeypatch, tmp_path, mod, unicode=False)
+    argv = macro_authority._derived_cargo_user_entry(tmp_path, "amd64", src)
+    assert argv is not None and "-DUNICODE" not in argv and "-D_UNICODE" not in argv
+    _patch(monkeypatch, tmp_path, mod, unicode=None)
+    with pytest.raises(macro_authority.MacroAuthorityError, match="UNICODE is unsettled"):
+        macro_authority._derived_cargo_user_entry(tmp_path, "amd64", src)

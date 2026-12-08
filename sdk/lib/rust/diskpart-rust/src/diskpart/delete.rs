@@ -195,7 +195,7 @@ pub unsafe extern "C" fn DeletePartition(argc: INT, argv: *mut PWSTR) -> EXIT_CO
     let mut i: i32;
     let mut bOverride: i32 = FALSE;
 
-    DPRINT!(b"DeletePartition()\n".as_ptr() as *const i8);
+    DPRINT!(b"DeletePartition()\n\0".as_ptr() as *const i8);
 
     if CurrentDisk.is_null() {
         ConResPuts(StdOut, IDS_SELECT_NO_DISK);
@@ -214,7 +214,7 @@ pub unsafe extern "C" fn DeletePartition(argc: INT, argv: *mut PWSTR) -> EXIT_CO
             RUSTCONV_WSTR_D2A0BCF54203.as_ptr(),
         ) == 0
         {
-            DPRINT!(b"NOERR\n".as_ptr() as *const i8);
+            DPRINT!(b"NOERR\n\0".as_ptr() as *const i8);
             ConPuts(StdOut, RUSTCONV_WSTR_D0A2099852D5.as_ptr());
         }
         i += 1;
@@ -233,7 +233,7 @@ pub unsafe extern "C" fn DeletePartition(argc: INT, argv: *mut PWSTR) -> EXIT_CO
             RUSTCONV_WSTR_AD1FFBB38714.as_ptr(),
         ) == 0
         {
-            DPRINT!(b"OVERRIDE\n".as_ptr() as *const i8);
+            DPRINT!(b"OVERRIDE\n\0".as_ptr() as *const i8);
             bOverride = TRUE;
         } else {
             ConResPuts(StdErr, IDS_ERROR_INVALID_ARGS);

@@ -1,0 +1,31 @@
+# Wine's rpcrt4 conformance suite (cstub, generated, ndr_marshall, rpc, rpc_async, server)
+# run by the apitest sweep runner. rpcrt4 is a Wine import, so Wine's suite is its spec; it
+# grades the rpcrt4-rust port against the pre-flip C (run this payload on both and diff the
+# [APITEST:] lines). The generated list registers
+# ole32/oleaut32/... first (cstub marshals proxies through ole32), hence regsvr32. `server` re-launches rpcrt4_winetest.exe as its own RPC server over
+# ncalrpc/ncacn_np/ncacn_ip_tcp, so it drives the transports, the stubless client
+# (NdrClientCall2's thunks) and the server dispatch end to end.
+name: rpcwinetest
+description: Wine rpcrt4 conformance suite under the apitest sweep runner
+
+build_hint: "./vibeos-cli build --arch {arch} --winetests rpcrt4  (the sweep lists are build.sh's, run by the payload builder)"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/rpcwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/rpcwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/rpcwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/rpcrt4/rpcrt4_winetest.exe
+    dest: bin/rpcrt4_winetest.exe
+  - src: build-{arch}/base/system/regsvr32/regsvr32.exe
+    dest: bin/regsvr32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

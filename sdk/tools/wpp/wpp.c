@@ -30,6 +30,11 @@
 #include <stdarg.h>
 #include <time.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
 #include "../tools.h"
 #include "utils.h"
 #include "wpp_private.h"
@@ -317,6 +322,56 @@ char *wpp_find_include(const char *name, const char *parent_name)
     return wpp_lookup(name, !!parent_name, parent_name);
 }
 
+#ifdef __REACTOS__
+/* Every file opened, for wpp_write_depfile. Without it a build system cannot know that an
+ * IDL's output depends on the headers it includes: editing windns.h left dnsrslvr's RPC
+ * stubs marshalling the old layout on every warm build. */
+static struct strarray opened_files;
+
+/* `path` as the depfile must name it: absolute. widl runs from whatever directory its rule
+ * chose (the proxy rule runs in the SOURCE dir with a bare `foo.idl`), while CMake (CMP0116)
+ * resolves a relative depfile path against the BUILD dir, so a relative entry names a file
+ * that never exists and Ninja holds the stub dirty forever: actxprxy and quartz relinked on
+ * every build (2026-12-06). getcwd keeps the caller's spelling (/tmp/vibeos/...), which a
+ * realpath would not. */
+static char *dep_path( const char *path )
+{
+    char cwd[4096];
+
+#ifdef _WIN32
+    if (path[0] && (path[1] == ':' || path[0] == '\\' || path[0] == '/')) return xstrdup( path );
+    if (!_getcwd( cwd, sizeof(cwd) )) return xstrdup( path );
+#else
+    if (path[0] == '/') return xstrdup( path );
+    if (!getcwd( cwd, sizeof(cwd) )) return xstrdup( path );
+#endif
+    while (path[0] == '.' && (path[1] == '/' || path[1] == '\\')) path += 2;
+    return strmake( "%s/%s", cwd, path );
+}
+
+int wpp_write_depfile( const char *depfile, const char *target )
+{
+    unsigned int i;
+    const char *p;
+    FILE *f = fopen( depfile, "w" );
+
+    if (!f) return 1;
+    fprintf( f, "%s:", target );
+    for (i = 0; i < opened_files.count; i++)
+    {
+        fputs( " \\\n ", f );
+        for (p = opened_files.str[i]; *p; p++)
+        {
+            if (*p == ' ' || *p == '#') fputc( '\\', f );
+            else if (*p == '$') fputc( '$', f );
+            fputc( *p, f );
+        }
+    }
+    fputc( '\n', f );
+    return fclose( f ) != 0;
+}
+#endif
+
 void *pp_open_include(const char *name, int type, const char *parent_name, char **newpath)
 {
     char *path;
@@ -329,6 +384,9 @@ void *pp_open_include(const char *name, int type, const char *parent_name, char 
     {
         if (pp_status.debug)
             printf("Going to include <%s>\n", path);
+#ifdef __REACTOS__
+        strarray_add( &opened_files, dep_path( path ) );
+#endif
         if (newpath) *newpath = path;
         else free( path );
         return fp;
@@ -624,6 +682,9 @@ int wpp_parse( const char *input, FILE *output )
         ppy_error("Could not open %s\n", input);
 
     pp_status.input = input ? xstrdup(input) : NULL;
+#ifdef __REACTOS__
+    if (input) strarray_add( &opened_files, dep_path( input ) );
+#endif
 
     ppy_out = output;
     fprintf(ppy_out, "# 1 \"%s\" 1\n", input ? input : "");

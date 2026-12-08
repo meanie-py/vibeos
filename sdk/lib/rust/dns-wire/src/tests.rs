@@ -63,7 +63,8 @@ fn query_layout() {
 #[test]
 fn well_formed_a() {
     match answer(&simple_a(), "WWW.example.com").unwrap() {
-        Answer::Addrs { addrs, count, canonical, ttl } => {
+        Answer::Addrs { addrs, count, canonical, ttl, chain } => {
+            assert!(chain.is_empty());
             assert_eq!(count, 2);
             assert_eq!(addrs[0], [192, 0, 2, 1]);
             assert_eq!(addrs[1], [192, 0, 2, 2]);
@@ -77,10 +78,16 @@ fn well_formed_a() {
 #[test]
 fn cname_chain_followed_in_one_reply() {
     match answer(&chain_reply(), "www.example.com").unwrap() {
-        Answer::Addrs { addrs, count, canonical, .. } => {
+        Answer::Addrs { addrs, count, canonical, chain, .. } => {
             assert_eq!(count, 1);
             assert_eq!(addrs[0], [198, 51, 100, 7]);
             assert!(canonical.eq_ignore_case(&name("c.example.com")));
+            // The links in chain order, whatever order the reply held them in.
+            assert_eq!(chain.len(), 2);
+            assert!(chain.owner(0).eq_ignore_case(&name("www.example.com")));
+            assert!(chain.target(0).eq_ignore_case(&name("b.example.com")));
+            assert!(chain.owner(1).eq_ignore_case(&name("b.example.com")));
+            assert!(chain.target(1).eq_ignore_case(&name("c.example.com")));
         }
         _ => panic!("expected chain to resolve"),
     }
@@ -96,7 +103,12 @@ fn cname_without_target_data_is_alias() {
         .raw(t.wire())
         .done();
     match answer(&m, "www.example.com").unwrap() {
-        Answer::Alias { target } => assert!(target.eq_ignore_case(&t)),
+        Answer::Alias { target, chain } => {
+            assert!(target.eq_ignore_case(&t));
+            assert_eq!(chain.len(), 1);
+            assert!(chain.owner(0).eq_ignore_case(&name("www.example.com")));
+            assert_eq!(chain.ttl(0), 60);
+        }
         _ => panic!("expected alias"),
     }
 }

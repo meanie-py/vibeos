@@ -73,16 +73,27 @@ pub const _MB_CP_LOCK: c_int = 25;
 //     # define _finddatai64_t  _finddata64_t
 //     #endif
 //
-// The build DEFINES `_USE_32BIT_TIME_T` — read out of its own compile_commands.json entry for
-// dir.c, not assumed. That is worth stating because the `#else` reads like the modern default
-// and is the arm you would pick by eye: taking it would give `_findfirst` a struct whose
-// `time_create`/`time_access`/`time_write` are 64-bit while its caller passes 32-bit ones, so
-// every timestamp AND the `size` field behind them come back garbage, with nothing failing to
-// compile. Re-derive these four if the module's flags ever change.
+// The top-level CMakeLists.txt defines `_USE_32BIT_TIME_T` on i386 ONLY (`if(ARCH STREQUAL
+// "i386")`), so each arch takes a different arm. These were once all the 32-bit arm, read from
+// dir.c's i386 compile line: on amd64/arm64 that gave `_findfirst` a struct with 32-bit
+// timestamps while every caller, compiled without the define, lays out 64-bit ones, so
+// `size` and `name` (offset 20 vs 36) came back garbage with nothing failing to compile.
+#[cfg(target_arch = "x86")]
 pub type _finddata_t = _finddata32_t;
+#[cfg(target_arch = "x86")]
 pub type _finddatai64_t = _finddata32i64_t;
+#[cfg(target_arch = "x86")]
 pub type _wfinddata_t = _wfinddata32_t;
+#[cfg(target_arch = "x86")]
 pub type _wfinddatai64_t = _wfinddata32i64_t;
+#[cfg(not(target_arch = "x86"))]
+pub type _finddata_t = _finddata64i32_t;
+#[cfg(not(target_arch = "x86"))]
+pub type _finddatai64_t = _finddata64_t;
+#[cfg(not(target_arch = "x86"))]
+pub type _wfinddata_t = _wfinddata64i32_t;
+#[cfg(not(target_arch = "x86"))]
+pub type _wfinddatai64_t = _wfinddata64_t;
 /// `dll/win32/msvcrt/mtdll.h:36`: `#define _ENV_LOCK 12`. environ.c takes it around every
 /// mutation of the four environment blocks. Transcribed from the module's OWN mtdll.h, which
 /// is the header environ.c includes — the lock NUMBERS differ between crt and ucrt copies, and

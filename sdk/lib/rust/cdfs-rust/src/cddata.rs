@@ -590,10 +590,10 @@ pub unsafe extern "C" fn CdSetThreadContext(
     if !condition {
         #[cfg(not(feature = "reactos"))]
         {
-            condition = !IoWithinStackLimits(
+            condition = IoWithinStackLimits(
                 CurrentThreadContext as usize,
                 core::mem::size_of::<THREAD_CONTEXT>() as u32,
-            ) != 0;
+            ) == 0;
         }
         #[cfg(feature = "reactos")]
         {

@@ -161,7 +161,7 @@ substrate did not expose, while `Open` needed Rust ABI/type adaptation.
 
 ### Cross-language semantic skeleton
 
-`rustconv skeleton-check corpus.json` now parses each source C/C++ worker and candidate Rust
+`rustconv skeleton-check corpus.json` (CLI entry removed 2026-12-05; the `semantic_skeleton` library remains) parsed each source C/C++ worker and candidate Rust
 worker with tree-sitter and compares a normalized ordered control skeleton. It records
 branch/loop/return shape and a fuzzy sequence score while ignoring language-specific syntax
 and expressions. This corpus was 20/20 exact on normalized control skeletons; fuzzy scores

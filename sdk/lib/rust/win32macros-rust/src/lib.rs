@@ -934,6 +934,17 @@ macro_rules! RTL_CONSTANT_STRING {
     }};
 }
 
+/// `ntdef.h` — `DECLARE_CONST_UNICODE_STRING(name, L"..")` declares a `const UNICODE_STRING`
+/// over a static buffer. A translation writes it as an expression,
+/// `let KeyName = DECLARE_CONST_UNICODE_STRING!(KeyName, BUF.as_ptr());`, so this is
+/// `RTL_CONSTANT_STRING` of the source -- the name is the `let`'s, not the macro's.
+#[macro_export]
+macro_rules! DECLARE_CONST_UNICODE_STRING {
+    ($name:ident, $s:expr $(,)?) => {
+        $crate::RTL_CONSTANT_STRING!($s)
+    };
+}
+
 /// `basetsd.h` — `UlongToPtr(ul)` = `(PVOID)(ULONG_PTR)(ul)`: zero-extended, never sign-extended.
 #[macro_export]
 macro_rules! UlongToPtr {
@@ -1384,6 +1395,17 @@ pub unsafe fn wine_dbgstr_rect<T>(rect: *const T) -> *const core::ffi::c_char {
     }
 }
 
+/// wine/debug.h `wine_dbgstr_point`: two `LONG`s on every target, so any island's `POINT`
+/// passes in (generic, as `wine_dbgstr_rect`). `#[inline]` for the import reason below.
+#[inline]
+pub unsafe fn wine_dbgstr_point<T>(pt: *const T) -> *const core::ffi::c_char {
+    if pt.is_null() {
+        return c"(null)".as_ptr();
+    }
+    let p = unsafe { &*(pt as *const [i32; 2]) };
+    unsafe { wine_dbg_sprintf(c"(%ld,%ld)".as_ptr(), p[0] as core::ffi::c_long, p[1] as core::ffi::c_long) }
+}
+
 /// wine/debug.h:194 `wine_dbgstr_fourcc`: `'DXT1'` when all four bytes print, else hex.
 /// `#[inline]` like every helper here that calls an import: a plain `pub fn` is compiled into
 /// this rlib, and its `wine_dbg_sprintf` reference then reached apphelp, which imports none
@@ -1416,6 +1438,44 @@ pub unsafe fn debugstr_guid<T>(id: *const T) -> *const core::ffi::c_char {
 // Every item from here that calls libwine is `#[inline]` or generic, so it is codegened only in
 // a crate that calls it. A plain `pub fn` lands in this rlib's own object, which every consumer
 // pulls in for the macros' helpers, and apphelp (no libwine) failed to link `wine_dbg_sprintf`.
+
+/// `debugstr_time`: a REFERENCE_TIME (100 ns units) as seconds, `"1.5"`, `"-0.0000001"`.
+/// The same static inline in Wine's strmbase.h, mfplat_private.h and mf_private.h.
+/// Trailing zeros go, but never the one right after the point.
+/// `#[inline]` like its neighbours: an out-of-line body is codegen'd into EVERY crate that
+/// links this one, and its `wine_dbg_sprintf` import then fails non-Wine links (apphelp).
+#[inline]
+pub unsafe fn debugstr_time(time: i64) -> *const core::ffi::c_char {
+    // C's `-time` on LLONG_MIN wraps to itself; as ULONGLONG that is 2^63, which is the
+    // magnitude. `unsigned_abs` says so directly.
+    let mut abstime: u64 = time.unsigned_abs();
+    let mut buffer = [0u8; 23];
+    let mut rev = [0u8; 23];
+    let (mut i, mut j) = (0usize, 0usize);
+    while abstime != 0 || i <= 8 {
+        buffer[i] = b'0' + (abstime % 10) as u8;
+        i += 1;
+        abstime /= 10;
+        if i == 7 {
+            buffer[i] = b'.';
+            i += 1;
+        }
+    }
+    if time < 0 {
+        buffer[i] = b'-';
+        i += 1;
+    }
+    while i > 0 {
+        i -= 1;
+        rev[j] = buffer[i];
+        j += 1;
+    }
+    while rev[j - 1] == b'0' && rev[j - 2] != b'.' {
+        j -= 1;
+    }
+    rev[j] = 0;
+    unsafe { wine_dbg_sprintf(c"%s".as_ptr(), rev.as_ptr() as *const core::ffi::c_char) }
+}
 
 /// wine/debug.h:228 `wine_dbgstr_longlong`: hex, the high half only when it is nonzero.
 #[inline]

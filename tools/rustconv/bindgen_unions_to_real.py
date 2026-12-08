@@ -98,16 +98,16 @@ _INCOMPLETE_ARRAY_RE = re.compile(
     r'^#\[derive\(Default\)\]\n(pub struct __IncompleteArrayField<T>\()', re.M)
 
 
-def transform(text: str) -> str:
+def transform(text: str, derive_only: bool = False) -> str:
     # Step 1 makes every local struct `Copy`, and a struct that ends in a C flexible array
     # holds bindgen's `__IncompleteArrayField<T>`, which bindgen derives only `Default` for:
     # legide's island then had 19 E0204 + 13 `Clone` errors of its own. It is a zero-sized
     # marker (`PhantomData<T>, [T; 0]`), so Copy/Clone are sound for any `T: Copy`.
     text = _INCOMPLETE_ARRAY_RE.sub(r'#[derive(Default, Copy, Clone)]\n\1', text)
-    return _transform(text)
+    return _transform(text, derive_only)
 
 
-def _transform(text: str) -> str:
+def _transform(text: str, derive_only: bool = False) -> str:
     lines = coalesce_unionfields(text.splitlines(keepends=False))
     out = []
     i = 0
@@ -132,7 +132,12 @@ def _transform(text: str) -> str:
             body.append(lines[j])
             j += 1
         # lines[j] is the closing brace (or EOF)
-        is_union = any('pub bindgen_union_field' in b for b in body)
+        # derive_only (--derive-only): step 1 alone. kmdf-sys keeps the emulation, which
+        # cdrom's 597 accessor sites are written against, but bindgen derived Copy for
+        # almost none of its structs -- so every island embedding a WDF value struct
+        # (ucx01000's PO_FX_DEVICE, WDF_OBJECT_ATTRIBUTES members) failed E0204/Clone.
+        # `__BindgenUnionField<T>` is Copy for every T, so the derive closure still holds.
+        is_union = not derive_only and any('pub bindgen_union_field' in b for b in body)
 
         # Does this struct already carry a #[derive(...)] in the attr block above?
         has_derive = False
@@ -235,13 +240,16 @@ def _unwrap_union_accessors(text: str) -> str:
 
 
 def main(argv):
+    derive_only = '--derive-only' in argv
+    argv = [a for a in argv if a != '--derive-only']
     if len(argv) < 2:
-        print('usage: bindgen_unions_to_real.py <types_*.rs> [...]', file=sys.stderr)
+        print('usage: bindgen_unions_to_real.py [--derive-only] <types_*.rs> [...]',
+              file=sys.stderr)
         return 2
     for path in argv[1:]:
         with open(path) as f:
             src = f.read()
-        dst = transform(src)
+        dst = transform(src, derive_only)
         _assert_not_mangled(path, src, dst)
         with open(path, 'w') as f:
             f.write(dst)

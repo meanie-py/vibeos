@@ -543,17 +543,25 @@ def _doubled_after_unseal(rust: str, sealed: SealedCalls) -> list[str]:
 
     Only flagged when the inner call is the outer's ENTIRE argument list, which is the
     corruption's signature; a genuine `f(f(x), y)` is left alone.
+
+    Read on the SEALED text, before substitution: the corruption is a literal NAME around a
+    token for that same NAME. riched20's C really nests `para_next( para_next( c.para ) )` --
+    two sealed calls, two tokens -- and after substitution it reads exactly like the
+    corruption, so the post-unseal scan rejected seven correct bodies in five TUs (every
+    sample identically, the tell of a wrong checker).
     """
+    by_token = {call.placeholder: call.original for call in sealed.calls}
     found: list[str] = []
-    for name in sorted({call.original for call in sealed.calls}):
-        for m in re.finditer(rf"\b{re.escape(name)}\s*\(", rust):
+    for name in sorted(set(by_token.values())):
+        for m in re.finditer(rf"(?<![\w])(?:r#)?{re.escape(name)}\s*\(", rust):
             open_paren = m.end() - 1
             try:
                 close = _match_paren(rust, open_paren)
             except ValueError:
                 continue
             inner = rust[open_paren + 1 : close].strip()
-            if re.fullmatch(rf"{re.escape(name)}\s*\(.*\)", inner, re.S):
+            tok = re.fullmatch(r"(__RUSTCONV_CALL_\d+__)\s*\(.*\)", inner, re.S)
+            if tok and by_token.get(tok.group(1)) == name:
                 found.append(name)
                 break
     return found
@@ -1071,15 +1079,15 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         raise CallSealError(
             "model damaged deterministic call envelope (" + "; ".join(findings) + ")"
         )
-    for call in sealed.calls:
-        # A C identifier that is a Rust keyword (`fn`, a function-pointer local) restores
-        # as a raw identifier, the spelling the rest of the body already uses.
-        name = f"r#{call.original}" if call.original in _RUST_KEYWORDS else call.original
-        rust = rust.replace(call.placeholder, name)
     doubled = _doubled_after_unseal(rust, sealed)
     if doubled:
         raise CallSealError(
             "model damaged deterministic call envelope (callee written BOTH by name and by "
             "token, so unsealing produced NAME(NAME(..)): " + ", ".join(doubled) + ")"
         )
+    for call in sealed.calls:
+        # A C identifier that is a Rust keyword (`fn`, a function-pointer local) restores
+        # as a raw identifier, the spelling the rest of the body already uses.
+        name = f"r#{call.original}" if call.original in _RUST_KEYWORDS else call.original
+        rust = rust.replace(call.placeholder, name)
     return rust
