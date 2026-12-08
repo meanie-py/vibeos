@@ -1,0 +1,23 @@
+# itss (dll/win32/itss -> itss-rust). Wine's suite (payloads itsswinetest / itsswinetestc)
+# grades the protocol; this probe adds what the port changed by hand: every stream of Wine's
+# test CHM read whole and FNV-hashed (lzx.c's bitstream/Huffman macros, re-expressed over the
+# caller's locals), IStream seeks through each STREAM_SEEK_* arm, ms-its:/mk:@MSITStore:
+# monikers bound to storage (the ITSS_StgOpenStorage call whose arguments the translation had
+# swapped), and IInternetProtocolInfo::ParseUrl's PARSE_* arms.
+# probes/itss.c, staged twice: as itss_c.exe it loads the pre-flip C (itss_c.dll, from
+# c_oracle.cmake) beside it, as itss_probe.exe the system itss.dll; both reach their module
+# through its own DllGetClassObject, not the registry. Values only, byte-for-byte diff.
+module: itss
+variants:
+  c: '%SystemRoot%\bin\modrun\itss_c.exe'
+  rust: '%SystemRoot%\bin\modrun\itss_probe.exe'
+ninja: [itss_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/itss-{arch}.exe', dest: bin/modrun/itss_c.exe}
+  - {src: 'tools/payloads/modrun/probes/itss-{arch}.exe', dest: bin/modrun/itss_probe.exe}
+  - {src: 'build-{arch}/dll/win32/itss/itss_c.dll', dest: bin/modrun/itss_c.dll}
+  - {src: 'modules/rostests/winetests/itss/data.chm', dest: bin/modrun/itss_data.chm}
+cases:
+  - id: probe
+    expect: ['itstorage 00000000', 'open chm 00000000', 'bindtostorage 00000000', 'probe done']
+    timeout: 180
