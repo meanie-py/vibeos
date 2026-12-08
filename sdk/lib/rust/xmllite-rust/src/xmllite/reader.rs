@@ -106,22 +106,8 @@ pub static mut IID_IXmlReader: GUID = _GUID {
     ],
 };
 
-#[no_mangle]
-pub static mut IID_IXmlReaderInput: GUID = _GUID {
-    Data1: 0xb3ccc9b as ::core::ffi::c_int as ::core::ffi::c_uint,
-    Data2: 0x9214 as ::core::ffi::c_ushort,
-    Data3: 0x428b as ::core::ffi::c_ushort,
-    Data4: [
-        0xa2 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xae as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xef as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x3a as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xa8 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0x71 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xaf as ::core::ffi::c_int as ::core::ffi::c_uchar,
-        0xda as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    ],
-};
+// IID_IXmlReaderInput: its storage is guid.c's (the INITGUID TU), here an extern declaration only.
+pub use super::guid::IID_IXmlReaderInput;
 
 static mut xml_encoding_map: [xml_encoding_data; 3] = unsafe {
     [
