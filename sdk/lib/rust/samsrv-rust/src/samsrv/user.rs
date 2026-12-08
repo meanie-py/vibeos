@@ -634,6 +634,9 @@ unsafe fn SampRemoveUserFromDomainAliases(
                     Status = SampRegDeleteValue(UserIdMembersKeyHandle, UserSidString);
                     SampRegCloseKey(&mut UserIdMembersKeyHandle);
                     deleteFailed = !NT_SUCCESS(Status);
+                    if !deleteFailed {
+                        crate::samsrv::utils::SampDeleteMembersKeyIfEmpty(UserIdKeyHandle);
+                    }
                 }
 
                 // The C breaks out of the loop before closing this on a failed delete,

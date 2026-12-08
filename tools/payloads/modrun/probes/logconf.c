@@ -24,6 +24,8 @@ typedef struct {
     USHORT Flags;
     union {
         struct { LARGE_INTEGER Start; ULONG Length; } Port;
+        /* KAFFINITY is pointer-sized: this arm makes the descriptor 20 bytes on 64-bit. */
+        struct { ULONG Level, Vector; ULONG_PTR Affinity; } Interrupt;
         struct { ULONG DataSize, Reserved1, Reserved2; } DeviceSpecificData;
     } u;
 } PARTIAL;
@@ -45,10 +47,12 @@ typedef struct {
     IO_LIST List[1];
 } REQ_LIST;
 
-/* The Windows ABI sizes, the same on all three arches: a drift here would grade a correct
- * service MISMATCH. */
-_Static_assert(sizeof(PARTIAL) == 16, "CM_PARTIAL_RESOURCE_DESCRIPTOR");
-_Static_assert(sizeof(FULL) == 32, "CM_FULL_RESOURCE_DESCRIPTOR");
+/* The Windows ABI sizes: a drift here would grade a correct service MISMATCH. The partial
+ * descriptor is 16 bytes on i386 and 20 on amd64/arm64 (its Interrupt arm's KAFFINITY);
+ * the IO descriptor is 32 everywhere. */
+#define PTR_EXTRA (sizeof(void *) == 8 ? 4 : 0)
+_Static_assert(sizeof(PARTIAL) == 16 + PTR_EXTRA, "CM_PARTIAL_RESOURCE_DESCRIPTOR");
+_Static_assert(sizeof(FULL) == 32 + PTR_EXTRA, "CM_FULL_RESOURCE_DESCRIPTOR");
 _Static_assert(sizeof(IO_DESC) == 32, "IO_RESOURCE_DESCRIPTOR");
 _Static_assert(sizeof(IO_LIST) == 40, "IO_RESOURCE_LIST");
 _Static_assert(FIELD_OFFSET(REQ_LIST, List) == 32, "IO_RESOURCE_REQUIREMENTS_LIST.List");

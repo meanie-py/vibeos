@@ -3,8 +3,11 @@
 # so the expectations state what the C means (probes/samalias.c has the detail):
 # - NetUserDel drops the user from every alias in every domain (SampRemoveUserFromAllAliases,
 #   upstream e46f4bb1a1e; the translation had the FIXME stub it replaced);
-# - SamRemoveMemberFromForeignDomain drops a foreign SID from the domain's aliases
+# - SamRemoveMemberFromForeignDomain drops a foreign SID (RID >= 1000: samrpc refuses
+#   special accounts) from the domain's aliases
 #   (SampRemoveMemberFromAllAliases; the C deletes from the wrong key and keeps it).
+# Membership is read as raw SIDs (SamGetMembersInAlias): NetLocalGroupGetMembers goes
+# through LsaLookupSids, which would grade LSA's name lookups instead of samsrv.
 module: samsrv
 variants:
   rust: '%SystemRoot%\bin\modrun\samalias.exe'
@@ -15,17 +18,19 @@ cases:
     expect:
       - 'useradd 0'
       - 'grpadd 0'
-      - 'add to grp 0'
+      - 'account domain 00000000'
+      - 'open domains 00000000'
+      - 'rids found 1'
+      - 'open aliases 00000000'
+      - 'add to grp 00000000'
       - 'add to users ok'
       - 'before delete: grp has user 1, users has user 1'
       - 'userdel 0'
       - 'after delete: grp has user 0, users has user 0'
-      - 'add interactive 0'
-      - 'before remove: grp has interactive 1'
-      - 'account domain 00000000'
-      - 'open domain 00000000'
+      - 'add foreign 00000000'
+      - 'before remove: grp has foreign 1'
       - 'remove foreign 00000000'
-      - 'after remove: grp has interactive 0'
+      - 'after remove: grp has foreign 0'
       - 'grpdel 0'
       - 'probe done'
     timeout: 120

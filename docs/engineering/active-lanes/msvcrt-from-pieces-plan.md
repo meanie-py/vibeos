@@ -36,7 +36,7 @@ Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
 | desk/effappdlg.c, theme.c, appearance.c | 56746c29df0 | Effects "Use large icons" applies Shell Icon Size (32/48/custom) | REAL, ported (tri-state checkbox, Shell Icon Size written in ApplyScheme, preview refresh). Found alongside: 7 desk dialog procs stored their data pointer as `((p as isize) as i32)`, truncated on 64-bit; fixed, and scan_ptr_long_narrowed now gates the class |
 | desk/background.c | 3016c40dc72 249be9ecdd3 | skip a deleted wallpaper file; selection revert | mirrored (early return + DestroyIcon in background.rs) |
 | sysdm/performance.c | 2290d0e7855 | header move (shlwapi_undoc) | cosmetic |
-| umpnpmgr/rpcserver.c | 46e69e6e507 | PNP_FreeLogConf deletes one requirements list | REAL, ported (mirrors the REG_RESOURCE_LIST branch). Ungraded: a guest oracle needs the C umpnpmgr as the system PnP service |
+| umpnpmgr/rpcserver.c | 46e69e6e507 | PNP_FreeLogConf deletes one requirements list | REAL, ported (mirrors the REG_RESOURCE_LIST branch). Graded without an oracle by modrun suite `umpnpmgr` (probes/logconf.c): a registry-only devnode, each CM_Free_Log_Conf compared byte for byte with the value the C leaves |
 | wkssvc/domain.c | 71ee75477e2 | NetGetJoinInformation: OOM -> error, outputs only on success | REAL, ported (locals, outputs on success only; copies Name.Length bytes + NUL where the C wcscpy()s a UNICODE_STRING; netapi32's half was already in) |
 | cmd/window.c | 4d1f0148bed | WINDOW/ACTIVATE `/close` posts WM_CLOSE | dead in both: WINDOW/ACTIVATE/MSGBOX are under `#ifdef NT4_INTERNAL_COMMANDS` (config.h), undefined, so window.rs/msgbox.rs being preamble-only is correct |
 | setup/lib/bootsup.c, filesup.c | f94c10416ee | FreeLoader files SYSTEM+HIDDEN+READONLY | REAL, ported (SetupSetFileAttributes in filesup.rs; a reinstall still overwrites: SetupCopyFile resets a read-only target and retries) |
@@ -54,7 +54,25 @@ Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
 | shell32 iconcache.c | cb3fc7e5326 | IDI_SHELL_DOCUMENT -> IDI_SHELL_FILE | cosmetic (same id 1), followed so scan_res_id_vs_c stays exact |
 | tcpsvcs/{skelserver,tcpsvcs,echo,discard}.c, dnsrslvr/hostsfile.c, sysdm/{hardprof,startrec,userprofile}.c, syssetup/logfile.c | 1cf31524d50 | swprintf -> _swprintf (C spelling only) | cosmetic: each Rust declares the 2-arg `swprintf`, and msvcrt.spec maps `swprintf` to `_swprintf` ("Non-conforming swprintf"), the same export |
 
-Owed (control-plane, 2026-12-08): **lost-function census**. the Python prototype is parked at `refs/wip/lost-fn-census` (not on the branch: no new Python lint checkers) (a flipped TU's C function defs absent from its Rust). Its hits are #if-dead noise until it reads preprocessed C (compile_commands + `clang -E`); then port it to a vibeos-lint rule.
+| samsrv/user.c | e46f4bb1a1e | SampRemoveUserFromAllAliases (deleted user leaves its aliases) | REAL, ported by hand: the Rust had the FIXME stub upstream replaced, so NetUserDel left the SID in every alias. Found by scan_lost_functions. Alongside, domain.c's SampRemoveMemberFromAllAliases deletes from the alias key instead of its Members subkey (a C bug), fixed. Grading it unmasked three more C bugs, all fixed: RPC names used as PCWSTR without a terminator (11 sites, `utils::ZName`); an alias with no Members key could be neither listed nor deleted; SampDeleteAccountDbObject deletes Members through a closed handle (field manual, "Fixing one C bug can unmask another"). modrun suite `samsrv` (probes/samalias.c). Seen in passing: on i386 only, advapi32 LookupAccountNameW fails with 1783 (RPC_X_BAD_STUB_DATA); LSA's lane, not yet triaged |
+
+**Lost-function census: done (2026-12-08)** as the vibeos-lint binary rule `scan_lost_functions`
+(`./vibeos-cli lint --arch <a> --rules scan_lost_functions`): the flipped C read with
+`clang -E` under sign_compare's borrowed flags, the TU's own lines only. A review list, not a
+gate. amd64 first run: 1333 flipped TUs, 204 definitions in 38 TUs unnamed by their crate.
+Reviewed so far: samsrv (REAL, above). Still to triage: shell32 shellpath.c (89 of 145),
+shellstring.c, pidl.c, ole32 stg_prop.c, oleaut32 typelib.c, acpi osl.c, ndis config.c,
+freeldr winldr.c/tui.c, ole32 moniker.c DestroyRunningObjectTable, shell32 shellord.c
+SHELL32_RunControlPanel. The appcompat shims (names built by macros), Wine debug dumpers
+and one-caller helpers are expected entries. The Python prototype stays parked at
+`refs/wip/lost-fn-census` as the history of the method.
+
+### Spend tally (control-plane's queue of 2026-12-08: shellbars, core residue)
+
+| item | paid | note |
+|---|---|---|
+| shellbars prep (derive/scaffold/island/cppapp/integrate/estimate) | $0.00 | translate: 132 fns, est. ~$0.15-0.40 Haiku; held for cpp-cluster's cpp_app to land first |
+| samsrv aliases, umpnpmgr LogConf grading, scan_lost_functions | $0.00 | hand-written |
 
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 

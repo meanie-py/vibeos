@@ -5718,6 +5718,34 @@ which correctly fixed the first bug and turned the second into a hang.
 guarding. Here, code that only ran because a comparison now succeeds. In particular, check
 any `index--; continue;` for whether the loop body actually removed the entry.
 
+A second case, in samsrv (2026-12). Its alias code assumes an alias's `Members` subkey exists
+only while the alias has members: `SampRemoveMemberFromAlias` deletes it with the last
+member. That assumption hid two more bugs. `SampDeleteAccountDbObject` deletes `Members`
+through a handle it has just closed, so it could only work if the key was already gone. And
+`SampGetMembersInAlias`/`SampRemoveAllMembersFromAlias` treat a missing key as an error, so
+an alias whose last member was removed one at a time can be neither listed nor deleted.
+Porting upstream's "deleted user leaves its aliases" path and fixing domain.c's foreign-member
+removal tripped both in turn: first `STATUS_CANNOT_DELETE` (an empty key left behind), then
+`STATUS_OBJECT_NAME_NOT_FOUND` (the key correctly deleted). The fix is in the readers: no key
+means no members. **Check what a container's ABSENCE means to every reader before you add a
+path that empties it.**
+
+### A counted RPC string handed on as a `PCWSTR` is read past its end
+**Symptom.** A SAM call succeeds from netapi32 and fails from another client given the same
+name: `SamLookupNamesInDomain` maps nothing, so `SamOpenAlias` gets RID 0 and returns
+`STATUS_OBJECT_NAME_NOT_FOUND`.
+**Cause.** An `RPC_UNICODE_STRING` is marshalled `[size_is(MaximumLength/2),
+length_is(Length/2)]`, so the server gets `Length/2` characters and no terminator. samsrv's C
+passes `Name->Buffer` to helpers taking `PCWSTR` (`SampRegQueryValue`,
+`SampCheckAccountNameInDomain`, `SampSetAccountNameInDomain`), and these `wcslen` it. A
+client using `RtlInitUnicodeString` leaves one spare, usually zero slot. A client with
+`MaximumLength == Length`, which MS-SAMR allows, does not, so the helpers read past the
+allocation. The translation inherited all 11 sites.
+**Fix.** samsrv-rust's `utils::ZName` makes a NUL-terminated heap copy at the RPC boundary,
+used by lookup, create and rename. Graded by modrun suite `samsrv`, whose probe sends names
+with no spare slot. **Generalize:** in any `*srv` RPC server, grep for `->Buffer` of an
+RPC-received string passed as a `PCWSTR`.
+
 ### A driver's `ERR`/`WARN` stripped before translation, so its error paths fail in silence
 
 **Symptom:** a driver fails or degrades with no message at all. On arm64 every AHCI port's
