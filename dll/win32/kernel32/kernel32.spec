@@ -817,6 +817,7 @@
 @ stdcall -version=0xA00+ IsValidNLSVersion(long wstr ptr)
 @ stdcall -version=0x501-0x502 IsValidUILanguage(long)
 @ stdcall IsWow64Process(ptr ptr)
+@ stdcall IsWow64Process2(ptr ptr ptr)
 @ stdcall K32EmptyWorkingSet(long) EmptyWorkingSet
 @ stdcall K32EnumDeviceDrivers(ptr long ptr) EnumDeviceDrivers
 @ stdcall K32EnumPageFilesA(ptr ptr) EnumPageFilesA
@@ -1615,7 +1616,6 @@
 @ stub -version=0xA00+ IsProcessCritical # -> api-ms-win-core-processthreads-l1-1-2.IsProcessCritical
 @ stub -version=0xA00+ IsUserCetAvailableInEnvironment # -> api-ms-win-core-sysinfo-l1-2-6.IsUserCetAvailableInEnvironment
 @ stub -version=0xA00+ IsWow64GuestMachineSupported # -> api-ms-win-core-wow64-l1-1-2.IsWow64GuestMachineSupported
-@ stdcall IsWow64Process2(ptr ptr ptr)
 @ stub -version=0xA00+ LoadAppInitDlls
 @ stub -version=0xA00+ LoadEnclaveData # -> api-ms-win-core-enclave-l1-1-0.LoadEnclaveData
 @ stub -version=0xA00+ LoadPackagedLibrary
