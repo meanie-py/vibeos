@@ -117,6 +117,8 @@ pub struct HandConst {
     pub arches: Option<BTreeSet<&'static str>>,
     /// A `#[cfg]` this file does not understand: the const is listed, never compared.
     pub cfg_unknown: bool,
+    /// Repo-relative file, when not the crate's prelude (a module file's own const).
+    pub file: Option<PathBuf>,
 }
 
 /// One boolean per line of `text`: is it inside a generated block?
@@ -143,15 +145,31 @@ pub fn generated_lines(text: &str) -> Vec<bool> {
 static DECL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*pub(?:\([^)\n]*\))?[ \t]+const[ \t]+([A-Za-z_]\w*)[ \t]*:").unwrap()
 });
+/// A module file's FILE-SCOPE const, public or not: jscript.rs's private-looking
+/// `SUPPORTED_OPTIONS = 0x1 | 0x4 | 0x8` (the C's #define is 0xE) lived outside the prelude,
+/// where this rule never looked (2026-12-08). Indented consts (fn-local, impl-associated) are
+/// not translations of a C #define often enough to compare.
+static MODULE_DECL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^(?:pub(?:\([^)\n]*\))?[ \t]+)?const[ \t]+([A-Za-z_]\w*)[ \t]*:").unwrap()
+});
 
 /// Every `pub const NAME: T = expr;` of `text`; `all` keeps the generated blocks' too.
 pub fn consts(text: &str, all: bool) -> Vec<HandConst> {
+    consts_by(text, all, &DECL)
+}
+
+/// Every file-scope `[pub] const NAME: T = expr;` of a module file (generated blocks skipped).
+pub fn module_consts(text: &str) -> Vec<HandConst> {
+    consts_by(text, false, &MODULE_DECL)
+}
+
+fn consts_by(text: &str, all: bool, decl: &Regex) -> Vec<HandConst> {
     let generated = generated_lines(text);
     let blank = crate::twins::blank_rust(text);
     let bytes = blank.as_bytes();
     let mut out = Vec::new();
     let (mut line_count, mut counted) = (0usize, 0usize);
-    for m in DECL.captures_iter(&blank) {
+    for m in decl.captures_iter(&blank) {
         let whole = m.get(0).unwrap();
         // Counted incrementally: a 2 MB bindgen island holds tens of thousands of consts.
         line_count += blank[counted..whole.start()].matches('\n').count();
@@ -197,6 +215,7 @@ pub fn consts(text: &str, all: bool) -> Vec<HandConst> {
             line: line + 1,
             arches,
             cfg_unknown,
+            file: None,
         });
     }
     out
@@ -801,6 +820,27 @@ impl Table {
                 .or_insert_with(|| m[2].trim().to_owned());
         }
     }
+    /// `add`, reading file-scope consts of any visibility (a module file's).
+    pub fn add_all(&mut self, text: &str, file: &Path) {
+        for mut c in module_consts(text) {
+            c.file = Some(file.to_path_buf());
+            self.consts.entry(c.name.clone()).or_default().push(c);
+        }
+    }
+    /// `get`, preferring a definition in `file`: two modules may each define the name
+    /// (reactos.c and drivepage.c each #define IDS_LIST_COLUMN_FIRST, differently).
+    fn get_from(&self, name: &str, arch: &str, file: Option<&PathBuf>) -> Option<&HandConst> {
+        if let Some(f) = file {
+            if let Some(c) = self.consts.get(name)?.iter().find(|c| {
+                c.file.as_ref() == Some(f)
+                    && !c.cfg_unknown
+                    && c.arches.as_ref().is_none_or(|a| a.contains(arch))
+            }) {
+                return Some(c);
+            }
+        }
+        self.get(name, arch)
+    }
     fn get(&self, name: &str, arch: &str) -> Option<&HandConst> {
         self.consts
             .get(name)?
@@ -957,7 +997,19 @@ fn unit_of(
     let src = dir.join("src");
     let prelude_text = std::fs::read_to_string(src.join("prelude.rs"))
         .map_err(|e| format!("{}: {e}", src.join("prelude.rs").display()))?;
-    let hand = consts(&prelude_text, false);
+    let mut hand = consts(&prelude_text, false);
+    let mut module_texts = Vec::new();
+    for f in module_files(&src) {
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            continue;
+        };
+        let rel = f.strip_prefix(root).unwrap().to_path_buf();
+        for mut h in module_consts(&text) {
+            h.file = Some(rel.clone());
+            hand.push(h);
+        }
+        module_texts.push((rel, text));
+    }
     if hand.is_empty() {
         return Ok(None);
     }
@@ -968,6 +1020,10 @@ fn unit_of(
     let mut sys = Vec::new();
     if !tus.is_empty() {
         own.add(&prelude_text);
+        // After the prelude: a module const may name a sibling module's, but the prelude wins.
+        for (rel, t) in &module_texts {
+            own.add_all(t, rel);
+        }
         if let Ok(t) = std::fs::read_to_string(src.join("types.rs")) {
             types.add(&t);
         }
@@ -1000,6 +1056,41 @@ fn unit_of(
         unicode,
         tus,
     }))
+}
+
+/// The crate's non-generated module `.rs` files: not the prelude, types/bindgen islands, lib.rs.
+fn module_files(src: &Path) -> Vec<PathBuf> {
+    fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+        v.sort();
+        for p in v {
+            if p.is_dir() {
+                walk(&p, out);
+                continue;
+            }
+            let n = p.file_name().unwrap().to_string_lossy();
+            if !n.ends_with(".rs")
+                || n == "prelude.rs"
+                || n == "lib.rs"
+                || n.starts_with("types")
+                || n.contains("bindgen_")
+                || n.starts_with("island_")
+            {
+                continue;
+            }
+            let head = std::fs::read_to_string(&p).unwrap_or_default();
+            if head.lines().take(3).any(|l| {
+                l.contains("automatically generated by rust-bindgen") || l.contains("@generated")
+            }) {
+                continue;
+            }
+            out.push(p);
+        }
+    }
+    let mut out = Vec::new();
+    walk(src, &mut out);
+    out
 }
 
 static SYS_DEP: LazyLock<Regex> = LazyLock::new(|| {
@@ -2309,6 +2400,58 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
         return rep;
     }
 
+    // A module file's own const answers to the TU that file translates (status.rs <->
+    // status.c), not to whichever TU declares the name first: comctl32's header.c and
+    // status.c each #define their own VERT_BORDER, and secur32's ntlm.c and kerberos.c their
+    // own CAPS. A name that TU does not declare falls back to the crate-wide answer.
+    let mut by_tu: BTreeMap<&PathBuf, BTreeSet<String>> = BTreeMap::new();
+    for h in &u.hand {
+        let Some(file) = &h.file else { continue };
+        let Some(fstem) = file.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        if let Some(tu) = u
+            .tus
+            .iter()
+            .find(|t| t.file_stem().is_some_and(|s| s.to_string_lossy() == fstem))
+        {
+            by_tu.entry(tu).or_default().insert(h.name.clone());
+        }
+    }
+    let mut own_got: HashMap<(PathBuf, String), BTreeMap<&'static str, (Outcome, PathBuf)>> =
+        HashMap::new();
+    for (tu, names) in &by_tu {
+        let todo: Vec<String> = names.iter().cloned().collect();
+        let per_arch: Vec<_> = dbs
+            .arches
+            .par_iter()
+            .map(|&arch| (arch, probe_arch(dbs, arch, tu, stem, u.unicode, &todo)))
+            .collect();
+        for (arch, r) in per_arch {
+            if let ArchProbe::Done { outcomes, .. } = r {
+                for (n, o) in todo.iter().zip(outcomes) {
+                    if o != Outcome::Undeclared {
+                        own_got
+                            .entry(((*tu).clone(), n.clone()))
+                            .or_default()
+                            .insert(arch, (o, (*tu).clone()));
+                    }
+                }
+            }
+        }
+    }
+    let answer = |h: &HandConst| -> Option<&BTreeMap<&'static str, (Outcome, PathBuf)>> {
+        let own = h.file.as_ref().and_then(|f| {
+            let fstem = f.file_stem()?.to_string_lossy().into_owned();
+            let tu = u
+                .tus
+                .iter()
+                .find(|t| t.file_stem().is_some_and(|s| s.to_string_lossy() == fstem))?;
+            own_got.get(&(tu.clone(), h.name.clone()))
+        });
+        own.or_else(|| got.get(&h.name))
+    };
+
     // name -> (rust per arch)
     let mut mismatches: Vec<(&HandConst, Vec<(&'static str, i128, i128, u32)>, PathBuf)> =
         Vec::new();
@@ -2320,7 +2463,7 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
             ));
             continue;
         }
-        let Some(per) = got.get(&h.name) else {
+        let Some(per) = answer(h) else {
             rep.no_c += 1;
             continue;
         };
@@ -2449,9 +2592,10 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
         let uniform = bad
             .iter()
             .all(|&(_, r, c, b)| same_mod(r, rv, b.min(bits)) && same_mod(c, cv, b.min(bits)));
-        let probed: BTreeSet<_> = got[&h.name]
-            .keys()
-            .copied()
+        let probed: BTreeSet<_> = answer(h)
+            .map(|m| m.keys().copied().collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter()
             .filter(|a| h.arches.as_ref().is_none_or(|s| s.contains(a)))
             .collect();
         let on = if uniform && bad.len() == probed.len() {
@@ -2473,7 +2617,7 @@ fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
         };
         rep.findings.push(format!(
             "{}:{}: const-vs-clang {} {}: {} = {} (rust) but the C compiles it to {} ({}{site}){on}",
-            u.prelude.display(),
+            h.file.as_ref().unwrap_or(&u.prelude).display(),
             h.line,
             u.krate,
             h.name,
@@ -2595,6 +2739,7 @@ impl Unit {
         path: &str,
         depth: usize,
         this: &str,
+        from: Option<&PathBuf>,
     ) -> Option<Result<i128, String>> {
         let segs: Vec<&str> = path.split("::").collect();
         let name = *segs.last()?;
@@ -2603,7 +2748,7 @@ impl Unit {
         let mut found: Option<HandConst> = None;
         if sys_named.is_none() {
             if name != this && !segs.contains(&"types") {
-                found = self.own.get(name, arch).cloned();
+                found = self.own.get_from(name, arch, from).cloned();
             }
             found = found
                 .or_else(|| self.types.get(name, arch).cloned())
@@ -2626,7 +2771,7 @@ impl Unit {
 
     fn fold(&self, c: &HandConst, arch: &'static str, depth: usize) -> Result<i128, String> {
         let alias = |n: &str| self.alias(arch, n);
-        let lookup = |p: &str, d: usize| self.resolve(arch, p, d, &c.name);
+        let lookup = |p: &str, d: usize| self.resolve(arch, p, d, &c.name, c.file.as_ref());
         let env = Env {
             arch,
             aliases: &alias,
@@ -2689,6 +2834,25 @@ fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_module_files_file_scope_consts_are_read_at_any_visibility() {
+        let t = "pub const SUPPORTED_OPTIONS: DWORD = 0x1 | 0x4 | 0x8;\n\
+                 const PRIVATE_ONE: u32 = 7;\n\
+                 fn f() {\n    const LOCAL: u32 = 1;\n}\n\
+                 impl X {\n    pub const ASSOC: u32 = 2;\n}\n";
+        let got: Vec<(String, String)> =
+            module_consts(t).into_iter().map(|h| (h.name, h.expr)).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("SUPPORTED_OPTIONS".into(), "0x1 | 0x4 | 0x8".into()),
+                ("PRIVATE_ONE".into(), "7".into()),
+            ]
+        );
+        // The prelude reader keeps its old meaning: `pub` only, indentation allowed.
+        assert_eq!(consts(t, false).len(), 2);
+    }
 
     fn fold(expr: &str, arch: &str) -> Result<i128, String> {
         let aliases: HashMap<String, String> = [
