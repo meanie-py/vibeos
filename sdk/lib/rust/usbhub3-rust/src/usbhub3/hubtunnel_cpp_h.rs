@@ -416,7 +416,7 @@ pub unsafe extern "system" fn HubUsb4AssignPortMappings(Hub: *mut HubFdo) -> NTS
             }
 
             WdfStringGetUnicodeString((*Port).m_Usb4HostName, core::ptr::addr_of_mut!(Name));
-            Status = RtlStringCbPrintfExW(
+            Status = RtlStringCbPrintfExW!(
                 Cursor,
                 Remaining,
                 core::ptr::addr_of_mut!(End),

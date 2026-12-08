@@ -1296,7 +1296,8 @@ pub use ntkrnl_sys::ddk::MmLockPagableDataSection;
 
 /// xdk/rtlfuncs.h: RtlCheckBit is a FORCEINLINE on amd64 (bindgen declares it) but a MACRO
 /// elsewhere -- the bit at BP of the bitmap's 32-bit words.
-#[cfg(not(target_arch = "x86_64"))]
+/// Nothing exports it on ANY arch -- the amd64 FORCEINLINE included (undefined at link there
+/// when this was `cfg(not(x86_64))`) -- so every arch gets the macro's body.
 #[inline]
 pub unsafe fn RtlCheckBit(BitMapHeader: PRTL_BITMAP, BitPosition: ULONG) -> BOOLEAN {
     (((*(*BitMapHeader).Buffer.cast::<LONG>().add((BitPosition / 32) as usize))

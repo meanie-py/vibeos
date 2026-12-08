@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{RtlSecureZeroMemory};
+use crate::prelude::RtlSecureZeroMemory;
 use core::ffi::c_void;
 unsafe extern "system" fn HubSha1Rotate(Value: ULONG, Bits: ULONG) -> ULONG {
     (Value << Bits) | (Value >> (32 - Bits))
@@ -144,5 +144,5 @@ pub unsafe extern "system" fn HubSha1Final(Context: *mut HubSha1, Digest: PUCHAR
         Index += 1;
     }
 
-    RtlSecureZeroMemory(Context as PVOID, (core::mem::size_of::<HubSha1>()) as _);
+    RtlSecureZeroMemory(Context as PVOID, (core::mem::size_of::<HubSha1>()) as SIZE_T);
 }

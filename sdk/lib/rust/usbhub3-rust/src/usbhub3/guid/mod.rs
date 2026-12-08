@@ -7,6 +7,7 @@ mod fdo;
 mod hubchild;
 mod hubguid;
 mod hubport;
+mod devpkey;
 
 #[allow(unused_imports)]
 pub(super) use childpdo::*;
@@ -14,3 +15,4 @@ pub(super) use fdo::*;
 pub(super) use hubchild::*;
 pub(super) use hubguid::*;
 pub(super) use hubport::*;
+pub(super) use devpkey::*;

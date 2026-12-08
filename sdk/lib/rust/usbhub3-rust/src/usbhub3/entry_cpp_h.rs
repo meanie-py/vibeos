@@ -23,7 +23,10 @@ use ntkrnl_sys::ddk::{ACCESS_MASK, MmGetSystemRoutineAddress, PDRIVER_OBJECT, PU
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-pub const Microsoft_USBD_Compat_Version: u32 = 0x110;
+// entry.cpp:16 `extern "C" const ULONG Microsoft_USBD_Compat_Version`: DATA the .spec exports
+// (`@ extern`), so a const (no storage) left the export unresolved.
+#[no_mangle]
+pub static Microsoft_USBD_Compat_Version: ULONG = 0x110;
 
 
 unsafe extern "system" fn HubQueryRegistryULong(Key: WDFKEY, Name: PCWSTR, Value: PULONG) -> NTSTATUS {

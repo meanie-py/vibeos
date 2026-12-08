@@ -5,8 +5,9 @@ use crate::prelude::*;
 use ntkrnl_sys::ddk::{ANSI_STRING, GUID, PCANSI_STRING, PCSTR};
 use core::ffi::c_void;
 
-extern "system" {
-    fn WdfMemoryGetBuffer(Memory: WDFMEMORY, BufferSize: *mut usize) -> PVOID;
+// strncmp is cdecl (ntoskrnl's CRT export): "system" decorated it _strncmp@12 on i386.
+// WdfMemoryGetBuffer comes from kmdf-sys's dispatch, through the prelude.
+extern "C" {
     fn strncmp(s1: PCSTR, s2: PCSTR, n: usize) -> core::ffi::c_int;
 }
 
