@@ -139,6 +139,36 @@ def load_state(stem: str) -> dict:
     return state
 
 
+def _refresh_clib_recipes() -> None:
+    """Re-derive the cargo cells' `<target>_shims` recipes after a flip.
+
+    The flipped cell's recipes still list the C the flip commented out, and they derive from
+    build-<arch>'s compile database, so each existing tree is reconfigured first (`ninja
+    build.ninja` re-runs cmake on the new CMakeLists). This was a printed "next:" step, and
+    it was missed on wintrust, xmllite and itss in one day: clib_recipes_fresh failed each
+    gate. An arch with no build-<arch> is configured by its first build; say so."""
+    missing = []
+    for arch in ("i386", "amd64", "arm64"):
+        bdir = REPO / f"build-{arch}"
+        if not (bdir / "build.ninja").is_file():
+            missing.append(arch)
+            continue
+        subprocess.run(
+            ["bash", str(REPO / "tools" / "canon-run.sh"), "ninja", "build.ninja"],
+            cwd=bdir,
+            check=True,
+        )
+    subprocess.run(
+        [str(REPO / "tools" / "codegen"), "cargo-cell", "--clib-recipes"], cwd=REPO, check=True
+    )
+    print("flip: shim clib recipes re-derived (tools/codegen cargo-cell --clib-recipes)")
+    if missing:
+        print(
+            f"flip: no build-{{{','.join(missing)}}}: re-run `tools/codegen cargo-cell "
+            "--clib-recipes` after their first configure"
+        )
+
+
 def _record(state: dict, stage: str, started: float, **result) -> None:
     state["stages"].append(
         {
@@ -3501,13 +3531,8 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
-        # The cell's `<target>_shims` recipes still list the C the flip commented out; they
-        # derive from build-<arch>'s compile database, so only a reconfigured tree can
-        # re-derive them (clib_recipes_fresh fails until then).
-        print(
-            "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
-            "--clib-recipes, then ./vibeos-cli gate"
-        )
+        _refresh_clib_recipes()
+        print("next: ./vibeos-cli build on each arch, then ./vibeos-cli gate")
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
     for cell in _repoint_cargo_cells(state["target"], state["crate"], keeps_c):
@@ -7362,8 +7387,9 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                     "(port it, or import it from a shared crate), not an extern"
                     + (
                         f"; OR it is in a static lib not built in any build-<arch> "
-                        f"({', '.join(unbuilt)}): build their archives (`grep '^build .*lib<name>.a'"
-                        " build.ninja` names the ninja target) and re-run resolve"
+                        f"({', '.join(unbuilt)}): build their archives "
+                        "(`grep '^build .*lib<name>.a' build.ninja` names the ninja target) "
+                        "and re-run resolve"
                         if unbuilt
                         else ""
                     )
