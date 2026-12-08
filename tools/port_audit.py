@@ -194,6 +194,8 @@ class Row:
     wine_live_lines: int = 0
     wine_twin_lines: int = 0
     live_dirs: collections.Counter = field(default_factory=collections.Counter)
+    #: Live C lines per directory: what "which module next" is ranked by (TUs are not size).
+    live_dir_lines: collections.Counter = field(default_factory=collections.Counter)
 
     @property
     def total_lines(self) -> int:
@@ -451,6 +453,7 @@ def survey(repo: Path = REPO, arches=ARCHES) -> tuple[dict[str, Row], dict[str, 
         if provenance(rel, registry, winesync) == "wine":
             row.wine_live_lines += n
         row.live_dirs[str(Path(rel).parent)] += 1
+        row.live_dir_lines[str(Path(rel).parent)] += n
 
     skip = {".git", "target", "obj-i386", "obj-amd64", "obj-arm64"}
 
@@ -654,8 +657,9 @@ def main(argv: list[str] | None = None) -> int:
         if row is None:
             sys.stderr.write(f"no surface named {args.detail!r}; have: {sorted(rows)}\n")
             return 2
-        for d, n in row.live_dirs.most_common():
-            print(f"{n:5d}  {d}")
+        print(f"{'lines':>7}  {'TUs':>4}  directory")
+        for d, lines in row.live_dir_lines.most_common():
+            print(f"{lines:7d}  {row.live_dirs[d]:4d}  {d}")
         return 0
     if args.json:
         print(
