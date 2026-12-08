@@ -244,7 +244,7 @@ pub unsafe fn report_denial(
     // Every distinct shape (desired, withheld, refused/trimmed, path) is printed the first
     // time it occurs, whatever the count: a sampled log hid which kinds of object were being
     // denied, and each kind needs its own verdict (caller asks too much / object unlabelled).
-    static SEEN: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
+    static SEEN: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
     let n = N.fetch_add(1, Ordering::Relaxed) + 1;
     // The type's read/execute mapping tells apart the types that share a write class
     // (event, section, semaphore and timer all write 0x2).
@@ -254,7 +254,8 @@ pub unsafe fn report_denial(
         ^ ((via_api as u64) << 62)
         ^ ((gr as u64).rotate_left(17))
         ^ ((gx as u64).rotate_left(41))
-        ^ image_hash().rotate_left(7); // per image: a probe's shape must not mask Chrome's
+        ^ image_hash().rotate_left(7) // per image: a probe's shape must not mask Chrome's
+        ^ (caller().0 as u64).rotate_left(29); // per process: one renderer must not mask the next
     let mut new_shape = false;
     for slot in SEEN.iter() {
         match slot.compare_exchange(0, key, Ordering::Relaxed, Ordering::Relaxed) {
