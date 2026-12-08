@@ -2453,6 +2453,21 @@ E_NOINTERFACE and the engine access-violated (`20261208-144139-XS8Eif-smoke-i386
 cfg'd aliases in the prelude (ieflip batch 5). The lint's fixture set: urlmon's user agent,
 dbghelp's `cpu_arm64`, and these IIDs.
 
+Status of (2), 2026-12-08: DONE as `scan_comment_named_literals` (comment-literals, accepted
+in the integrator's batch). It found 15 real bugs beyond cdrom. Its sibling, `scan_const_vs_clang`
+widened to module-file consts (const-module-consts 88c62ea190b), found 34 more: 30 in cdrom and
+ucx01000, fixed on cpp-cluster-followup 4c2959ab330, plus mmebuddy, oleaut32, wbemprox and ws2help.
+
+4. **A const whose C twin is a `C_ASSERT` operand** (owed, from rustconv-speedrun). cdrom's
+   DVD_*_KEY_LENGTH values were recalled as 8/0xC/0x10. The C's are
+   `sizeof(DVD_COPY_PROTECT_KEY) + payload`, guarded by
+   `C_ASSERT(sizeof(DVD_COPY_PROTECT_KEY) <= LEN)`, so the Rust sized each key transfer
+   smaller than the 0x18-byte header written into the same buffer. The rule: for every C
+   `C_ASSERT`/`static_assert` whose operands name a constant the Rust redefines, require the
+   same relation as a Rust `const _: () = assert!(..)` (or evaluate it in the lint through
+   the existing clang probe and flag the Rust value that violates it). Fixture: cdrom's
+   ioctl.rs DVD lengths before 4c2959ab330.
+
 ### 2026-12-08 — owed: a lane's own check must be able to judge struct/const-vs-clang
 
 `scan_struct_vs_clang` and `scan_const_contradictions`' clang probes report "cannot judge:
