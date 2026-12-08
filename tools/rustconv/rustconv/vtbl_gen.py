@@ -467,11 +467,26 @@ def _resolve_reactos_conditionals(text: str) -> str:
     """
     out: list[str] = []
     stack: list[bool | None] = []  # True: this arm is live; False: dead; None: undecided
+    # A directive's own comment, which may run onto later lines: devenum's mediacatenum.c has
+    # `#ifdef __REACTOS__ /* parent is used ... needs\n  KEY_CREATE_SUB_KEY ... */`. Compared
+    # with the comment attached, the arm stayed undecided, both `if (` heads reached
+    # tree-sitter, and every table after it was lost (three COM objects with no methods).
+    # While it runs, a continuation line follows its directive: blanked when that was decided.
+    in_comment = False
     for line in text.split("\n"):
+        if in_comment:
+            in_comment = "*/" not in line
+            out.append("" if out[-1] == "" else line)
+            continue
         m = _PP_LINE.match(line)
         dead = any(a is False for a in stack)
         if m:
-            kind, rest = m.group(1), m.group(2).strip()
+            kind, rest = m.group(1), m.group(2)
+            rest = re.sub(r"/\*.*?\*/", " ", rest)
+            if "/*" in rest:
+                rest = rest[: rest.index("/*")]
+                in_comment = True
+            rest = rest.split("//", 1)[0].strip()
             decided: bool | None = None
             if kind == "ifdef" and rest == "__REACTOS__":
                 decided = True

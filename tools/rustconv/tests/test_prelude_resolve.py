@@ -720,6 +720,27 @@ def test_a_delay_imported_library_is_an_export_authority(tmp_path):
     assert names is not None and {"Sleep", "SelectPartition"} <= names
 
 
+def test_a_cargo_cells_delay_import_is_an_export_authority(tmp_path):
+    # ...and the same once the module is a cargo cell: devenum's build.rs delay-imports
+    # msvfw32, and resolve refused ICInfo/ICOpen/ICGetInfo/ICClose as "a header inline".
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "lib").mkdir()
+    cell = repo / "sdk" / "lib" / "rust" / "app-cargo"
+    cell.mkdir(parents=True)
+    (repo / "app" / "CMakeLists.txt").write_text(
+        "add_cargo_module(app app-cargo app.dll KIND win32dll)\n"
+    )
+    (cell / "build.rs").write_text(
+        '.delay_import_lib("lib/msvfw32.spec", "msvfw32.dll", "msvfw32")\n'
+        '.import_lib("lib/kernel32.spec", "kernel32.dll", "kernel32")\n'
+    )
+    (repo / "lib" / "kernel32.spec").write_text("@ stdcall Sleep(long)\n")
+    (repo / "lib" / "msvfw32.spec").write_text("@ stdcall ICClose(long)\n")
+    names = pr.module_exports(repo / "app", repo)
+    assert names is not None and {"Sleep", "ICClose"} <= names
+
+
 def test_a_consensus_copy_nothing_names_is_not_live(tmp_path):
     from rustconv.prelude_resolve import BEGIN, END, Item, live_copies
 

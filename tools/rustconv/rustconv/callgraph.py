@@ -88,7 +88,6 @@ def extract_call_graph(scan: ScanResult, spec_exports: dict | None = None) -> li
     if spec_exports is None:
         spec_exports = {}
 
-
     parser = Parser(C_LANG)
     deps: list[FunctionDep] = []
     seen_names: dict[str, int] = {}

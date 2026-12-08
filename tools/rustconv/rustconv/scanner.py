@@ -2042,9 +2042,12 @@ def _scan_live(path: Path, live: str, result: ScanResult, lost: set[str]) -> Sca
     if local_macros:
         live = re.sub(
             r"(?m)^([A-Za-z_]\w*\s*\([^;{}\n]*\))[ \t]*$",
-            lambda m: m[1] + ";"
-            if m[1].count("(") == m[1].count(")") and re.match(r"\w+", m[1])[0] in local_macros
-            else m[0],
+            lambda m: (
+                m[1] + ";"
+                if m[1].count("(") == m[1].count(")")
+                and m[1].split("(", 1)[0].strip() in local_macros
+                else m[0]
+            ),
             live,
         )
     retry = _scan_file(path, force_cpp=False, _resolve_reactos=False, _text=live)
