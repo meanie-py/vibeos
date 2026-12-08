@@ -2613,17 +2613,14 @@ mod tests {
                     .spawn()
                     .unwrap(),
             );
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(10));
             let descendant = loop {
                 if let Ok(bytes) = fs::read_to_string(temp.path().join("descendant.pid")) {
                     if let Ok(pid) = bytes.trim().parse::<i32>() {
                         break pid;
                     }
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "signal control worker never started"
-                );
+                started.check(|| "signal control worker never started".into());
                 assert!(
                     runner.0.try_wait().unwrap().is_none(),
                     "signal control runner exited before worker startup"
@@ -2636,15 +2633,12 @@ mod tests {
                 .parse()
                 .unwrap();
             assert_eq!(unsafe { libc::kill(runner.0.id() as i32, signal) }, 0);
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(10));
             let status = loop {
                 if let Some(status) = runner.0.try_wait().unwrap() {
                     break status;
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "signal control runner failed to stop"
-                );
+                started.check(|| "signal control runner failed to stop".into());
                 std::thread::sleep(Duration::from_millis(20));
             };
             assert_eq!(status.code(), Some(2));
@@ -2896,7 +2890,7 @@ mod tests {
                 command.env("VIBEOS_EXECUTOR_NAMESPACE_FIXTURE", "1");
             }
             let mut runner = TestChild(command.spawn().unwrap());
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(15));
             loop {
                 let ready = if supervisor {
                     temp.path().join("descendant.pid").exists()
@@ -2906,10 +2900,9 @@ mod tests {
                 if ready {
                     break;
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(15),
-                    "owner-death worker failed to start (supervisor={supervisor})"
-                );
+                started.check(|| {
+                    format!("owner-death worker failed to start (supervisor={supervisor})")
+                });
                 if runner.0.try_wait().unwrap().is_some() {
                     let mut message = String::new();
                     runner
@@ -2944,19 +2937,20 @@ mod tests {
             );
             let status = runner.0.wait().unwrap();
             assert_eq!(status.signal(), Some(libc::SIGKILL));
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(10));
             loop {
                 if descendants.iter().all(|pid| terminated(*pid)) {
                     break;
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "owner death left live descendants: {:?}",
-                    descendants
-                        .iter()
-                        .filter(|pid| !terminated(**pid))
-                        .collect::<Vec<_>>()
-                );
+                started.check(|| {
+                    format!(
+                        "owner death left live descendants: {:?}",
+                        descendants
+                            .iter()
+                            .filter(|pid| !terminated(**pid))
+                            .collect::<Vec<_>>()
+                    )
+                });
                 std::thread::sleep(Duration::from_millis(20));
             }
             // Poll to the same deadline rather than try once: under host load (batch 276b's
@@ -2964,11 +2958,8 @@ mod tests {
             // listed descendant reaped, and the one-shot flock read that as a leak. A lease that
             // really survives the subtree never frees, so it still fails here.
             while unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "inherited lease survived subtree termination (supervisor={supervisor}); {}",
-                    lease_holders(&temp.path().join("lease.lock"))
-                );
+                started.check(|| format!("inherited lease survived subtree termination (supervisor={supervisor}); {}",
+                    lease_holders(&temp.path().join("lease.lock"))));
                 std::thread::sleep(Duration::from_millis(20));
             }
             let report = read_json(&temp.path().join("report.json")).unwrap();

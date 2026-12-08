@@ -1,0 +1,10 @@
+[package]
+name = "test-budget"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Wall-clock test budgets that re-measure the host before failing"
+
+[dependencies]
+
+[workspace]

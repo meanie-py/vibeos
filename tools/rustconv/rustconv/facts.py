@@ -51,3 +51,24 @@ def module_unicode(source: Path) -> bool | None:
         value = (facts or {}).get("unicode", {}).get("value")
         _UNICODE[key] = value if isinstance(value, bool) else None
     return _UNICODE[key]
+
+
+def tu_live(repo: Path, tu: str) -> bool:
+    """`module-facts --tu <tu> --live`: whether a target still compiles ``tu``.
+
+    The nearest CMakeLists naming the file decides, after splicing its literal
+    ``include(x.cmake)`` files and expanding its source-list variables: live only when a
+    target that list feeds names it as an uncommented source. A flip comment that names the
+    file (``# x.c — replaced by Rust``) is not a source.
+    """
+    out = subprocess.run(
+        ["bash", str(CODEGEN), "module-facts", "--root", str(repo), "--tu", tu, "--live"],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    if out.returncode != 0:
+        raise RuntimeError(
+            f"module-facts --tu {tu} --live exited {out.returncode}: {out.stderr.strip()}"
+        )
+    return bool(json.loads(out.stdout)["live"])
