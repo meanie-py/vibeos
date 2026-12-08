@@ -1152,6 +1152,20 @@ def test_refresh_names_what_it_is_missing(tmp_path):
     assert ladder.refresh_blocker(repo) is None
 
 
+def test_a_half_built_i386_tree_blocks_on_the_importlibs_the_script_links(tmp_path):
+    """kernel32's importlib alone passed the blocker; the builder then failed on user32's
+    (vibeos-batch, 2026-12-06: an i386 build killed at its time budget)."""
+    repo = _built_tree(tmp_path)
+    _buildable(repo)
+    user32 = "win32ss/user/user32/CMakeFiles/libuser32.dir/libuser32.a"
+    (repo / ladder.GUEST_BUILDER).write_text(f'#!/bin/sh\ncc x.c "$I386_BUILD/{user32}"\n')
+    blocker = ladder.refresh_blocker(repo) or ""
+    assert f"build-i386/{user32}" in blocker and "--arch i386" in blocker, blocker
+    (repo / "build-i386" / user32).parent.mkdir(parents=True)
+    (repo / "build-i386" / user32).write_bytes(b"")
+    assert ladder.refresh_blocker(repo) is None
+
+
 def test_only_x64_guests_are_deferred_and_only_without_amd64_importlibs(tmp_path):
     repo = tmp_path
     todo = ["selfmod64 (absent)", "apc64 (tools/fex/hello-compute/Apc64.c is newer)"]
@@ -1251,16 +1265,19 @@ def test_build_stage_fails_on_x64_guests_once_amd64_has_importlibs(tmp_path):
     assert run.classification == "GUEST_BUILD_FAIL" and "apc64" in run.stages[-1].detail
 
 
-def test_build_stage_skips_loudly_without_an_i386_tree(tmp_path):
-    """Not this build's failure -- amd64 media is complete without guests -- but
-    the stage that could have built them says why it did not."""
+def test_build_stage_fails_loudly_without_an_i386_tree(tmp_path):
+    """A HARD failure, not a skip: skipping shipped media without the WoW64 guests,
+    which then smoked green with less coverage than the lane believed. The stage
+    names what is missing and the explicit opt-out."""
     from tests.qemu.cli import build
 
     repo = _built_tree(tmp_path)
     (repo / "build-fex-hello" / "reg32.exe").unlink()
     run = _FakeRun()
-    assert build._refresh_wow64_guests(run, repo) is True
-    assert run.stages[-1].status == "skip" and "toolchain" in run.stages[-1].detail
+    assert build._refresh_wow64_guests(run, repo) is False
+    detail = run.stages[-1].detail
+    assert run.stages[-1].status == "fail" and "toolchain" in detail, detail
+    assert "--no-wow64-stage" in detail, detail
 
 
 @mtools
