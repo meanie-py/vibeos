@@ -157,14 +157,16 @@ pub unsafe extern "C" fn EfiEntry(
     );
 
     // Upstream 7a80c49e561: a failed allocation used to make the stack top 0x32000 + NULL.
-    const STACK_SIZE: SIZE_T = 0x32000;
-    let stack_mem = MmAllocateMemoryWithType(STACK_SIZE, LoaderOsloaderStack as ULONG);
+    // Upstream uefildr.c's OS loader stack, NOT multiboot.h's 0x4000 STACK_SIZE: a separate name so
+    // the two numbers cannot be mistaken for one define (scan_shadowed_c_define).
+    const UEFI_LOADER_STACK_SIZE: SIZE_T = 0x32000;
+    let stack_mem = MmAllocateMemoryWithType(UEFI_LOADER_STACK_SIZE, LoaderOsloaderStack as ULONG);
     if stack_mem.is_null() {
         UiMessageBoxCritical(b"Unable to allocate OS loader stack.\0".as_ptr() as *const i8);
         Reboot();
     }
     // Stacks grow downward: the initial stack pointer is the TOP of the region.
-    BasicStack = (stack_mem as ULONG_PTR + STACK_SIZE as ULONG_PTR) as PVOID;
+    BasicStack = (stack_mem as ULONG_PTR + UEFI_LOADER_STACK_SIZE as ULONG_PTR) as PVOID;
     let conout = (*SystemTable).ConOut as *mut EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
     ((*conout).OutputString.unwrap())(
         conout,
