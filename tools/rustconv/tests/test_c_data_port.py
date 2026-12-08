@@ -665,3 +665,52 @@ def test_an_incomplete_island_array_does_not_contradict_the_definition():
     assert not cdp._island_length_disagrees(None, 15)
     assert not cdp._island_length_disagrees(15, 15)
     assert cdp._island_length_disagrees(14, 15)
+
+
+@pytest.mark.skipif(_clang() is None, reason="no clang on this host")
+def test_initguid_instantiates_devpropkeys_the_crate_uses(tmp_path):
+    # usbhub3's guid.cpp: <initguid.h> + devpkey.h make every DEFINE_DEVPROPKEY a selectany
+    # definition in that TU. Ported, data-port kept only GUIDs, and the four DEVPKEY_* the
+    # driver reads were undefined at link on all three arches.
+    repo = tmp_path
+    inc = repo / "inc"
+    inc.mkdir()
+    (inc / "devpkey.h").write_text(
+        "typedef struct _GUID { unsigned long Data1; unsigned short Data2, Data3;"
+        " unsigned char Data4[8]; } GUID;\n"
+        "typedef GUID DEVPROPGUID;\n"  # the real header's field type: a typedef of a typedef
+        "typedef struct _DEVPROPKEY { DEVPROPGUID fmtid; unsigned long pid; } DEVPROPKEY;\n"
+        "#define DEFINE_DEVPROPKEY(n, l, w1, w2, b1, b2, b3, b4, b5, b6, b7, b8, p) \\\n"
+        "  __attribute__((selectany)) extern const DEVPROPKEY n = "
+        "{ { l, w1, w2, { b1, b2, b3, b4, b5, b6, b7, b8 } }, p }\n"
+        "DEFINE_DEVPROPKEY(DEVPKEY_Used, 0xa45c254e,0xdf1c,0x4efd,0x80,0x20,0x67,0xd1,0x46,"
+        "0xa8,0x50,0xe0, 2);\n"
+        "DEFINE_DEVPROPKEY(DEVPKEY_Unused, 1,2,3,4,5,6,7,8,9,10,11, 5);\n"
+        "DEFINE_DEVPROPKEY(DEVPKEY_Prelude, 1,2,3,4,5,6,7,8,9,10,11, 6);\n"
+    )
+    base = repo / "base"
+    base.mkdir()
+    tu = base / "guid.c"
+    tu.write_text("#include <devpkey.h>\n")
+    (repo / "build-amd64").mkdir()
+    (repo / "build-amd64" / "compile_commands.json").write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(repo),
+                    "file": str(tu),
+                    "command": f"{_clang()} --target=x86_64-w64-mingw32 -I{inc} -c {tu} -o t.o",
+                }
+            ]
+        )
+    )
+    crate = repo / "src"
+    (crate / "m").mkdir(parents=True)
+    (crate / "m" / "a.rs").write_text("fn f() { g(&DEVPKEY_Used); g(&DEVPKEY_Prelude); }\n")
+    # resolve's GUID block already gave this one storage in the prelude: not twice
+    (crate / "prelude.rs").write_text("#[no_mangle]\npub static DEVPKEY_Prelude: DEVPROPKEY = X;\n")
+    text = "\n".join(cdp.port(repo, tu, crate, ("amd64",)).values())
+    assert "DEVPKEY_Used: DEVPROPKEY" in text
+    assert "Data1: 2757502286" in text and "pid: 2" in text
+    assert "DEVPKEY_Unused" not in text  # only what the crate uses
+    assert "DEVPKEY_Prelude" not in text

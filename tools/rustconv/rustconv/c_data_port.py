@@ -192,13 +192,15 @@ def records(ast: dict) -> dict[str, Rec]:
     (`A__bindgen_ty_1`: the parent's name, then the anonymous records in declaration order)."""
     by_id: dict[str, dict] = {}
     names: dict[str, str] = {}  # record id -> bindgen's name, for top-level records
-    aliases: dict[str, str] = {}  # typedef name -> record id
+    aliases: dict[str, str] = {}  # typedef name -> record id (or another typedef's id)
+    typedef_ids: dict[str, str] = {}  # typedef decl id -> its name
     for d in _top(ast):
         if d.get("kind") in _RECORD_KINDS and d.get("completeDefinition"):
             by_id[d["id"]] = d
             if d.get("name"):
                 names.setdefault(d["id"], d["name"])
         elif d.get("kind") == "TypedefDecl":
+            typedef_ids[d["id"]] = d["name"]
             inner = json.dumps(d.get("inner", []))
             owned = re.search(r'"ownedTagDecl":\s*\{"id":\s*"(0x[0-9a-f]+)"', inner)
             if owned and owned.group(1) not in names:
@@ -235,6 +237,12 @@ def records(ast: dict) -> dict[str, Rec]:
             out[rust] = r
             out[f"{d.get('tagUsed', 'struct')} {rust}"] = r
     for alias, rid in aliases.items():
+        # A typedef of a typedef (devpropdef.h's `typedef GUID DEVPROPGUID`) names the inner
+        # TYPEDEF's decl, not a record: follow the chain to the record it ends at.
+        seen: set[str] = set()
+        while rid in typedef_ids and rid not in seen:
+            seen.add(rid)
+            rid = aliases.get(typedef_ids[rid], rid)
         rust = names.get(rid)
         if rust in out:
             out.setdefault(alias, out[rust])
@@ -1386,7 +1394,14 @@ def _island_lengths(crate_src: Path, arch: str) -> dict[str, int]:
     }
 
 
-_GUID_TYPES = {"const GUID", "const IID", "const CLSID", "const struct _GUID"}
+# What `#include <initguid.h>` instantiates from a header: DEFINE_GUID's GUIDs, and devpropdef.h's
+# DEFINE_DEVPROPKEY (a selectany DEVPROPKEY under the same INITGUID switch). usbhub3's guid.cpp
+# instantiated four DEVPKEY_* from devpkey.h this way; ported without them, all four were
+# undefined at link on every arch.
+_GUID_TYPES = {
+    "const GUID", "const IID", "const CLSID", "const struct _GUID",
+    "const DEVPROPKEY", "const struct _DEVPROPKEY",
+}
 
 
 def _crate_references(crate_src: Path) -> set[str]:
@@ -1415,6 +1430,16 @@ def _crate_references(crate_src: Path) -> set[str]:
                 names.discard(alias)
                 names.add(src)
     return names
+
+
+def _prelude_statics(crate_src: Path) -> set[str]:
+    """Statics the crate's prelude already DEFINES -- resolve's GUID block writes header GUIDs
+    there as `#[no_mangle]` storage. Emitting the same header instance again is a duplicate
+    symbol (usbhub3: seven GUIDs both places once DEVPROPKEYs widened the header path)."""
+    prelude = crate_src / "prelude.rs"
+    if not prelude.is_file():
+        return set()
+    return set(re.findall(r"(?m)^pub static (?:mut )?(\w+)\s*:", prelude.read_text(errors="replace")))
 
 
 def tables(
@@ -1460,6 +1485,7 @@ def tables(
     ctx.island = island.read_text() if island.is_file() else ""
     out: list[Table] = []
     referenced = _crate_references(crate_src)
+    defined = _prelude_statics(crate_src)
     found: set[str] = set()
     for d in _top(ast):
         if d.get("kind") != "VarDecl" or not d.get("init"):
@@ -1484,7 +1510,7 @@ def tables(
             if is_guid and d["name"].startswith("__uuid__")
             else [d["name"]]
         )
-        guid = is_guid and any(n in referenced for n in names)
+        guid = is_guid and any(n in referenced and n not in defined for n in names)
         if (
             not in_header
             and not guid
