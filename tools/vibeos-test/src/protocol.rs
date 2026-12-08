@@ -549,6 +549,13 @@ impl Default for QmpClient {
 }
 fn qmp_io_error(error: std::io::Error) -> Error {
     use std::io::ErrorKind;
+    // A socket read deadline (SO_RCVTIMEO) expiring is WouldBlock on Linux, which prints as
+    // "Resource temporarily unavailable (os error 11)": say that the reply was late instead,
+    // so a slow savevm reads as a timeout rather than as a transport fault.
+    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
+        return Error::new(format!("QMP reply did not arrive before the socket deadline ({error})"))
+            .with_kind("QmpTimeout");
+    }
     let closed = matches!(
         error.kind(),
         ErrorKind::BrokenPipe
@@ -707,6 +714,17 @@ impl QmpClient {
     }
     pub fn hmp(&mut self, command: &str) -> Result<String> {
         let v = self.execute("human-monitor-command", json!({"command-line":command}))?;
+        Ok(v["return"].as_str().unwrap_or("").to_owned())
+    }
+    /// `hmp` with a bulk deadline: savevm/loadvm write or read the guest's whole RAM, which
+    /// outruns the interactive 10 s deadline on a large guest (the Chrome payload) on a loaded
+    /// host.
+    pub fn hmp_with_timeout(&mut self, command: &str, timeout: Duration) -> Result<String> {
+        let v = self.execute_with_timeout(
+            "human-monitor-command",
+            json!({"command-line":command}),
+            timeout,
+        )?;
         Ok(v["return"].as_str().unwrap_or("").to_owned())
     }
     pub fn events_snapshot(&self) -> Value {
@@ -968,5 +986,37 @@ mod bulk_timeout_controls {
             assert_eq!(socket.read_timeout().unwrap(), baseline.0);
             assert_eq!(socket.write_timeout().unwrap(), baseline.1);
         }
+    }
+}
+
+#[cfg(test)]
+mod reply_deadline_controls {
+    use super::*;
+    #[test]
+    fn a_late_reply_is_a_timeout_not_eagain() {
+        let (client, _server) = UnixStream::pair().unwrap();
+        let mut qmp = QmpClient::new();
+        qmp.timeout = Duration::from_millis(50);
+        client.set_read_timeout(Some(qmp.timeout)).unwrap();
+        qmp.stream = Some(Stream::Unix(client));
+        let e = qmp.hmp("savevm ready").unwrap_err();
+        assert_eq!(e.kind.as_deref(), Some("QmpTimeout"), "{e:?}");
+        assert!(!e.message.starts_with("Resource temporarily"), "{e:?}");
+    }
+
+    #[test]
+    fn a_bulk_deadline_outlasts_the_interactive_one() {
+        let (client, mut server) = UnixStream::pair().unwrap();
+        let mut qmp = QmpClient::new();
+        qmp.timeout = Duration::from_millis(50);
+        client.set_read_timeout(Some(qmp.timeout)).unwrap();
+        qmp.stream = Some(Stream::Unix(client));
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            writeln!(server, "{}", json!({"return":""})).unwrap();
+            server
+        });
+        assert_eq!(qmp.hmp_with_timeout("savevm ready", Duration::from_secs(10)).unwrap(), "");
+        drop(late.join());
     }
 }
