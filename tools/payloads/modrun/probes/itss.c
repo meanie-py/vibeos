@@ -13,7 +13,7 @@
  *  - storage.rs's STREAM_SEEK_SET/CUR/END match arms (profile_derive flagged the bare enum
  *    names) and short reads after seeks;
  *  - moniker.rs's ITSS_StgOpenStorage call, whose snbExclude/reserved the translation had
- *    swapped: ms-its: display-name parsing and BindToStorage;
+ *    swapped: @MSITStore: display-name parsing and BindToStorage;
  *  - protocol.rs's ParseUrl PARSE_CANONICALIZE / PARSE_SECURITY_URL arms, and the 0x80041001
  *    (INET_E_DEFAULT_ACTION-style) return. */
 #define COBJMACROS
@@ -340,15 +340,22 @@ int main(void)
     lstrcatW(chm, L"itss_data.chm");
 
     storage();
-    lstrcpyW(url, L"ms-its:");
+    /* moniker.c's ParseDisplayName takes `@MSITStore:<file>::<path>` only: every other
+     * spelling is MK_E_SYNTAX before ITSS_StgOpenStorage is reached (kept as one case). */
+    lstrcpyW(url, L"@MSITStore:");
     lstrcatW(url, chm);
-    lstrcatW(url, L"::/index.html");
+    lstrcatW(url, L"::/blank.html");
     moniker(url);
-    lstrcpyW(url, L"mk:@MSITStore:");
+    lstrcpyW(url, L"@msitstore:");
     lstrcatW(url, chm);
     lstrcatW(url, L"::/no-such.html");
     moniker(url);
-    moniker(L"ms-its:no-such.chm::/x.htm");
+    moniker(L"@MSITStore:no-such.chm::/x.htm");
+    moniker(L"@MSITStore:no-separator.chm");
+    lstrcpyW(url, L"ms-its:");
+    lstrcatW(url, chm);
+    lstrcatW(url, L"::/blank.html");
+    moniker(url);
     protocol_info();
 
     CoUninitialize();

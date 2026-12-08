@@ -1,7 +1,7 @@
 # itss (dll/win32/itss -> itss-rust). Wine's suite (payloads itsswinetest / itsswinetestc)
 # grades the protocol; this probe adds what the port changed by hand: every stream of Wine's
 # test CHM read whole and FNV-hashed (lzx.c's bitstream/Huffman macros, re-expressed over the
-# caller's locals), IStream seeks through each STREAM_SEEK_* arm, ms-its:/mk:@MSITStore:
+# caller's locals), IStream seeks through each STREAM_SEEK_* arm, @MSITStore:
 # monikers bound to storage (the ITSS_StgOpenStorage call whose arguments the translation had
 # swapped), and IInternetProtocolInfo::ParseUrl's PARSE_* arms.
 # probes/itss.c, staged twice: as itss_c.exe it loads the pre-flip C (itss_c.dll, from
