@@ -551,10 +551,11 @@ fn qmp_io_error(error: std::io::Error) -> Error {
     use std::io::ErrorKind;
     // A socket read deadline (SO_RCVTIMEO) expiring is WouldBlock on Linux, which prints as
     // "Resource temporarily unavailable (os error 11)": say that the reply was late instead,
-    // so a slow savevm reads as a timeout rather than as a transport fault.
+    // so a slow savevm reads as a timeout. The kind stays QmpTransport, which the recorders
+    // classify on; wait_event keys on "timed out".
     if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-        return Error::new(format!("QMP reply did not arrive before the socket deadline ({error})"))
-            .with_kind("QmpTimeout");
+        return Error::new(format!("QMP reply timed out: none before the socket deadline ({error})"))
+            .with_kind("QmpTransport");
     }
     let closed = matches!(
         error.kind(),
@@ -1000,8 +1001,8 @@ mod reply_deadline_controls {
         client.set_read_timeout(Some(qmp.timeout)).unwrap();
         qmp.stream = Some(Stream::Unix(client));
         let e = qmp.hmp("savevm ready").unwrap_err();
-        assert_eq!(e.kind.as_deref(), Some("QmpTimeout"), "{e:?}");
-        assert!(!e.message.starts_with("Resource temporarily"), "{e:?}");
+        assert!(e.message.starts_with("QMP reply timed out"), "{e:?}");
+        assert_eq!(e.kind.as_deref(), Some("QmpTransport"), "{e:?}");
     }
 
     #[test]
