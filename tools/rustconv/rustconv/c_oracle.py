@@ -263,6 +263,18 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         if v in every and v not in lists
     }
     lists = {**lists, **{v: every[v] for v in used}}
+    # ... and, transitively, a list one of THOSE names: rpcrt4's PCH_SKIP_SOURCE holds
+    # ${RPCRT4_SEH_SOURCE}, which the flip emptied, so the oracle lost cstub.c, ndr_stubless.c
+    # and rpc_server.c while still configuring and linking (the C was simply absent).
+    grew = True
+    while grew:
+        grew = False
+        for entries in list(lists.values()):
+            for e in entries:
+                for v in re.findall(r"\$\{(\w+)\}", e):
+                    if v in every and v not in lists:
+                        lists[v] = every[v]
+                        grew = True
 
     defined = _defined_targets(cml)
 
@@ -297,6 +309,15 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
             body.append(f"{cmd.name}({cmd.args.strip()})")
             continue
         target = _target_of(cmd)
+        if cmd.name == "set_source_files_properties" and any(
+            f"${{{v}}}" in cmd.args for v in lists
+        ):
+            # Per-SOURCE configuration of a copied list names no target, so the target filter
+            # below dropped it: rpcrt4's oracle compiled its RPC-contract TUs without
+            # _USE_NATIVE_SEH, i.e. with every __EXCEPT dead -- not the C that shipped.
+            words = [r for w in _words(cmd.args) if (r := rewrite(w)) is not None]
+            body.append(f"{cmd.name}({' '.join(words)})")
+            continue
         if cmd.name in _SKIP or cmd.name.startswith("rust_") or target not in oracle:
             continue
         raw = _words(cmd.args)
@@ -350,9 +371,26 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         "# the runtime oracle the Rust is diffed against (tools/payloads/modrun). Built only",
         "# on request (`ninja <target>_c`), never shipped.",
     ]
-    for v, entries in sorted(lists.items()):
+    # Dependency order, then by name: CMake expands ${X} when set() runs, so a list naming
+    # another must come after it (PCH_SKIP_SOURCE after RPCRT4_SEH_SOURCE, not before).
+    order: list[str] = []
+
+    def visit(v: str) -> None:
+        if v in order:
+            return
+        order.append("")  # placeholder against a cycle
+        for e in lists[v]:
+            for w in re.findall(r"\$\{(\w+)\}", e):
+                if w in lists and w != v:
+                    visit(w)
+        order.remove("")
+        order.append(v)
+
+    for v in sorted(lists):
+        visit(v)
+    for v, entries in ((v, lists[v]) for v in order):
         head.append(f"set({v}_C_ORACLE")
-        head += [f"    {e}" for e in entries]
+        head += [f"    {rewrite(e) or e}" for e in entries]
         head.append(")")
     return "\n".join(head + body) + "\n"
 

@@ -2236,6 +2236,33 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_tu_listed_twice_leaves_every_list(tmp_path, monkeypatch):
+    # rpcrt4 names cstub.c in a SEH-flags set() AND in its shims list. Commenting only the
+    # first mention left the C live in the shims list beside its Rust: a duplicate link.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/ds").mkdir(parents=True)
+    state = {
+        "stem": "ds",
+        "crate": "ds-rust",
+        "target": "ds",
+        "module_dir": "dll/ds",
+        "tus": ["dll/ds/a.c", "dll/ds/b.c"],
+        "usermode": True,
+    }
+    cml = (
+        "set(DS_SEH_SOURCE\n    a.c)\n"
+        "# ds.dll is C, and cargo compiles and links it:\n"
+        "add_library(ds_shims OBJECT\n    b.c\n    a.c)\n"
+        "add_cargo_module(ds ds-cargo ds.dll\n    KIND win32dll\n    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    assert new.count("# a.c  # replaced by Rust (r/a.rs)") == 2
+    assert port._live_shim_sources(new, "ds") == ["rust_cohab_stub.c"]
+    assert port.flip_cmake(new, state) == new  # idempotent
+
+
 def test_a_body_less_flip_keeps_generated_sources_and_a_closing_paren_on_the_last_line(
     tmp_path, monkeypatch
 ):

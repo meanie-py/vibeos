@@ -25,6 +25,14 @@ use vibeos_build::{
 /// they read `with maintenance.activity(REPO):` in the Python `__main__.py`; a lane whose
 /// native door lacks it is refused, since commands routed here would run unlocked.
 pub const ACTIVITY_INTERLOCK: u32 = 1;
+/// The maintenance interlock protocol this door implements, and that it holds its own
+/// worktree's lock shared for every command (so `prune --only <lane>` can lock just that
+/// one). Scheduled retention reads both from every lane's copy of this file
+/// (`retention::native_protocol` / `worktree_locks`); they replace `maintenance.py`'s
+/// `INTERLOCK_PROTOCOL` / `WORKTREE_LOCKS` when the Python door is retired. Literals, since
+/// they are read as TEXT from other lanes' checkouts; a test pins them to this binary's.
+pub const INTERLOCK_PROTOCOL: u32 = 1;
+pub const WORKTREE_LOCKS: u32 = 1;
 
 /// Commands whose body is fully native. The wrapper's routing `case` lists the same names.
 pub const NATIVE: &[&str] = &[
@@ -365,12 +373,19 @@ pub fn render_jobs(state: &Value) -> String {
     let rows = state["jobs"].as_array().unwrap_or(&empty);
     let count = |s: &str| rows.iter().filter(|r| r["state"] == s).count();
     let (active, granted) = (count("active"), count("granted"));
+    // A `--cpus N` job holds N slots; one without the field holds one.
+    let width = |r: &Value| r["cpu_weight"].as_u64().unwrap_or(1).max(1);
+    let held: u64 = rows
+        .iter()
+        .filter(|r| r["state"] == "active" || r["state"] == "granted")
+        .map(width)
+        .sum();
     let gib = |k: &str| state[k].as_f64().unwrap_or(0.0) / 1_048_576.0;
     let mut lines = vec![format!(
         "host jobs: {}/{} CPU slots ({active} running, {granted} granted), \
          {} waiting; link cap {}; landing (integration) priority, half the slots reserved \
          while a gate is present, every class ages in after 120s",
-        active + granted,
+        held,
         py_str(&state["cpu_slots"]),
         rows.len() - active - granted,
         py_str(&state["link_slots"]),
@@ -400,8 +415,12 @@ pub fn render_jobs(state: &Value) -> String {
         } else {
             &row["cwd"]
         };
+        let cpus = match width(row) {
+            1 => String::new(),
+            n => format!(" cpus={n}"),
+        };
         lines.push(format!(
-            "  {} {} pid={} owner={} {} {}",
+            "  {} {}{cpus} pid={} owner={} {} {}",
             py_str(&row["state"]),
             py_str(&row["kind"]),
             py_str(&row["pid"]),
@@ -2104,18 +2123,21 @@ mod tests {
                  "job_class":"lane","repo":"/r","cwd":"/c"},
                 {"state":"waiting","kind":"cargo","pid":11,"owner_pid":null,
                  "job_class":"integration","repo":null,"cwd":"/c"},
+                {"state":"active","kind":"lint","pid":12,"owner_pid":9,"cpu_weight":4,
+                 "job_class":"lane","repo":"/r","cwd":"/c"},
             ],
         });
         assert_eq!(
             render_jobs(&state),
-            "host jobs: 1/8 CPU slots (1 running, 0 granted), 1 waiting; link cap 2; \
+            "host jobs: 5/8 CPU slots (2 running, 0 granted), 1 waiting; link cap 2; \
              landing (integration) priority, half the slots reserved while a gate is \
              present, every class ages in after 120s\n\
              \x20 old-lane reservations leave 6 job slots\n\
              \x20 memory: 1.0/2.0 GiB reserved; 3.0 GiB available, 0.5 GiB headroom\n\
              \x20 job observations: /x/metrics.jsonl\n\
              \x20 active build pid=10 owner=9 lane /r\n\
-             \x20 waiting cargo pid=11 owner=None integration /c"
+             \x20 waiting cargo pid=11 owner=None integration /c\n\
+             \x20 active lint cpus=4 pid=12 owner=9 lane /r"
         );
     }
 
@@ -2199,6 +2221,17 @@ mod tests {
             .collect();
         items.sort();
         items
+    }
+
+    #[test]
+    fn this_door_declares_the_interlock_retention_reads_from_it() {
+        assert_eq!(INTERLOCK_PROTOCOL, vibeos_build::retention::INTERLOCK_PROTOCOL);
+        let me = include_str!("cli_front.rs");
+        assert_eq!(vibeos_build::retention::native_protocol(me), Some(INTERLOCK_PROTOCOL));
+        // No Python door, no maintenance.py: still compatible, still per-worktree lockable.
+        assert!(vibeos_build::retention::worktree_locks("", "", Some(me)));
+        let lane = serde_json::json!([{"path": "/native-only", "front": me}]);
+        assert!(vibeos_build::retention::incompatible(b"", lane.as_array().unwrap()).is_empty());
     }
 
     #[test]
