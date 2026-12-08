@@ -95,6 +95,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "pytest".into(),
                 target.into(),
                 "-q".into(),
+                // pytest-timeout with a re-measure at expiry (tools/pytest_plugins/host_budget.py):
+                // the flat 300s failed real-compile tests on load alone, three runs in a day.
+                "-p".into(),
+                "host_budget".into(),
             ];
             if target == "tools/test_build_invalidation.py"
                 || (pkg == "tools/rustconv" && target == "tests")
@@ -149,7 +153,11 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         )?;
         env.insert(
             "PYTHONPATH".into(),
-            repo.join(pp).to_string_lossy().into_owned(),
+            format!(
+                "{}:{}",
+                repo.join(pp).display(),
+                repo.join("tools/pytest_plugins").display()
+            ),
         );
         args["env"] = json!(env);
     }
