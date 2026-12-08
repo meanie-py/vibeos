@@ -146,9 +146,17 @@ unsafe extern "C" fn SptiInitializeOutputBuffer(Irp: PIRP) {
     }
 }
 
+/// `OriginalIrp` is the caller's IOCTL. The C passes the context's OWN irp to
+/// SptiInitializeOutputBuffer, which is fresh from IoAllocateIrp: its current stack location
+/// is one past the end of its stack array (outside the allocation), so the in/out lengths it
+/// compares are whatever pool bytes follow, and its SystemBuffer is NULL. Usually the garbage
+/// compares out <= in and nothing happens; when it does not, the C zeroes through a NULL base
+/// and the Rust panics in write_bytes (first seen from a WoW64 caller, sptiprobe). The output
+/// tail it means to clear is the caller's buffered IOCTL buffer, so that is what it gets.
 unsafe extern "C" fn SptiCallDriver(
     DeviceObject: PDEVICE_OBJECT,
     IrpContext: PPASSTHROUGH_IRP_CONTEXT,
+    OriginalIrp: PIRP,
 ) -> NTSTATUS {
     let Irp: PIRP = (*IrpContext).Irp;
     let mut Event: KEVENT = core::mem::zeroed();
@@ -156,7 +164,7 @@ unsafe extern "C" fn SptiCallDriver(
 
     PAGED_CODE!();
 
-    SptiInitializeOutputBuffer(Irp);
+    SptiInitializeOutputBuffer(OriginalIrp);
 
     // TODO: Send the IRP in an asynchronous way (do not block the user app thread)
     KeInitializeEvent(
@@ -976,7 +984,7 @@ pub unsafe extern "C" fn SptiHandleAtaPassthru(
             break 'Cleanup;
         }
 
-        Status = SptiCallDriver(DeviceObject, IrpContext);
+        Status = SptiCallDriver(DeviceObject, IrpContext, Irp);
 
         Srb = core::ptr::addr_of_mut!((*IrpContext).Srb);
 
@@ -1120,7 +1128,7 @@ pub unsafe extern "C" fn SptiHandleScsiPassthru(
             break 'cleanup;
         }
 
-        Status = SptiCallDriver(DeviceObject, IrpContext);
+        Status = SptiCallDriver(DeviceObject, IrpContext, Irp);
 
         Srb = core::ptr::addr_of_mut!((*IrpContext).Srb);
 
