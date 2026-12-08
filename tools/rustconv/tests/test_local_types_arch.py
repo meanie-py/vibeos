@@ -304,3 +304,13 @@ def test_guid_c_exclusion_defines_are_partial():
     api = ["#include <windows.h>"]
     # WIN32_NO_STATUS is the ntstatus.h pairing, not an exclusion: it stays.
     assert partial_exclusions([guid, api]) == {"_INC_WINDOWS", "COM_NO_WINDOWS_H"}
+
+
+def test_a_qualified_option_fn_pointer_spells_void_star():
+    """avifil32 AVISaveA: AVISAVECALLBACK = ::core::option::Option<fn> stuck the trampoline."""
+    from rustconv.variadic_shim import c_primitive
+
+    maps = [
+        {"AVISAVECALLBACK": '::core::option::Option<unsafe extern "system" fn(arg1: INT) -> BOOL>'}
+    ]
+    assert c_primitive("AVISAVECALLBACK", maps) == "void *"

@@ -379,6 +379,9 @@ def c_primitive(rust_type: str, maps: list[dict[str, str]]) -> str:
     for aliases in maps:
         t = rust_type.strip()
         for _ in range(12):
+            # bindgen spells a nullable fn pointer `::core::option::Option<..>` (avifil32's
+            # AVISAVECALLBACK), a translation the bare `Option<..>`: both are one pointer.
+            t = re.sub(r"^(?:::)?(?:core|std)::option::", "", t)
             if t.startswith(("*mut", "*const", "&", "Option<")):
                 seen.add("void *")
                 break
