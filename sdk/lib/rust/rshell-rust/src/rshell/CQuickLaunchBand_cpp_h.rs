@@ -5,13 +5,6 @@ pub static CPP_COM_WSTR_3C54CA45E645: [WCHAR; 16] = [0x0043, 0x0068, 0x006F, 0x0
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-#[no_mangle]
-pub static CLSID_QuickLaunchBand: GUID = GUID {
-    Data1: 0x260cb95d,
-    Data2: 0x4544,
-    Data3: 0x44f6,
-    Data4: [0xa0, 0x79, 0x57, 0x5b, 0xaa, 0x60, 0xb7, 0x2f],
-};
 
 
 

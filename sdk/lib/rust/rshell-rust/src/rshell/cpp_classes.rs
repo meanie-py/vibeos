@@ -32,12 +32,72 @@ pub(crate) use ATLTRACE;
 /// A pure virtual reached at runtime: the C++ runtime's `_purecall` terminates the process.
 pub fn cpp_pure_virtual_call(what: &str) -> ! { panic!("pure virtual call: {}", what) }
 
+extern "C" {
+    #[cfg_attr(target_pointer_width = "32", link_name = "_Znaj")]
+    #[cfg_attr(target_pointer_width = "64", link_name = "_Znay")]
+    fn __cxx_op_new_array(n: usize) -> *mut core::ffi::c_void;
+}
 /// `operator new` for a class: storage, constructed by the caller.
 pub unsafe fn cpp_alloc<T>() -> *mut T { calloc(1, core::mem::size_of::<T>()) as *mut T }
 pub unsafe fn cpp_free(p: *mut core::ffi::c_void) { free(p) }
 /// `new T[n]` (trivial T: no cookie, no per-element construction).
-pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize = n.try_into().unwrap_or(0); calloc(n.max(1), core::mem::size_of::<T>()) as *mut T }
+pub unsafe fn cpp_new_array<T>(n: impl TryInto<usize>) -> *mut T { let n: usize = n.try_into().unwrap_or(0); __cxx_op_new_array(n.max(1) * core::mem::size_of::<T>()) as *mut T }
 pub unsafe fn cpp_delete_array<T>(p: *mut T) { if !p.is_null() { free(p as *mut _); } }
+
+/// `IShellFolderBand`: an interface the module declares in C++, laid out as WIDL would.
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct IShellFolderBandVtbl {
+    pub QueryInterface: Option<unsafe extern "system" fn(This: *mut IShellFolderBand, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT>,
+    pub AddRef: Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
+    pub Release: Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
+    pub InitializeSFB: Option<unsafe extern "system" fn(This: *mut IShellFolderBand, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE) -> HRESULT>,
+    pub SetBandInfoSFB: Option<unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT>,
+    pub GetBandInfoSFB: Option<unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT>,
+}
+#[repr(C)]
+#[derive(Copy, Clone, Debug)]
+pub struct IShellFolderBand {
+    pub lpVtbl: *mut IShellFolderBandVtbl,
+}
+impl IShellFolderBand {
+    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT {
+        match (*self.lpVtbl).QueryInterface {
+            Some(f) => f(self, riid, ppvObject),
+            None => panic!("IShellFolderBand::QueryInterface: null vtable slot"),
+        }
+    }
+    pub unsafe fn AddRef(&mut self) -> ULONG {
+        match (*self.lpVtbl).AddRef {
+            Some(f) => f(self),
+            None => panic!("IShellFolderBand::AddRef: null vtable slot"),
+        }
+    }
+    pub unsafe fn Release(&mut self) -> ULONG {
+        match (*self.lpVtbl).Release {
+            Some(f) => f(self),
+            None => panic!("IShellFolderBand::Release: null vtable slot"),
+        }
+    }
+    pub unsafe fn InitializeSFB(&mut self, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE) -> HRESULT {
+        match (*self.lpVtbl).InitializeSFB {
+            Some(f) => f(self, psf, pidl),
+            None => panic!("IShellFolderBand::InitializeSFB: null vtable slot"),
+        }
+    }
+    pub unsafe fn SetBandInfoSFB(&mut self, pbi: PBANDINFOSFB) -> HRESULT {
+        match (*self.lpVtbl).SetBandInfoSFB {
+            Some(f) => f(self, pbi),
+            None => panic!("IShellFolderBand::SetBandInfoSFB: null vtable slot"),
+        }
+    }
+    pub unsafe fn GetBandInfoSFB(&mut self, pbi: PBANDINFOSFB) -> HRESULT {
+        match (*self.lpVtbl).GetBandInfoSFB {
+            Some(f) => f(self, pbi),
+            None => panic!("IShellFolderBand::GetBandInfoSFB: null vtable slot"),
+        }
+    }
+}
 
 /// `IWinEventHandler`: an interface the module declares in C++, laid out as WIDL would.
 #[repr(C)]
@@ -50,7 +110,7 @@ pub struct IWinEventHandlerVtbl {
     pub IsWindowOwner: Option<unsafe extern "system" fn(This: *mut IWinEventHandler, hWnd: HWND) -> HRESULT>,
 }
 #[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub struct IWinEventHandler {
     pub lpVtbl: *mut IWinEventHandlerVtbl,
 }
@@ -297,6 +357,7 @@ pub unsafe fn CRShellClassFactory__new_in_0(__p: *mut CRShellClassFactory) -> *m
 pub unsafe fn CRShellClassFactory__new_0() -> *mut CRShellClassFactory { CRShellClassFactory__new_in_0(cpp_alloc::<CRShellClassFactory>()) }
 pub unsafe fn CRShellClassFactory__delete(p: *mut CRShellClassFactory) { if p.is_null() { return; } core::ptr::drop_in_place(p); cpp_free(p as *mut core::ffi::c_void); }
 
+pub static mut CLSID_QuickLaunchBand: GUID = { let mut __lit: GUID = unsafe { core::mem::zeroed() }; unsafe { __lit.Data1 = (638368093i64) as _; __lit.Data2 = (17732i64) as _; __lit.Data3 = (17654i64) as _; __lit.Data4[0] = (160i64) as _; __lit.Data4[1] = (121i64) as _; __lit.Data4[2] = (87i64) as _; __lit.Data4[3] = (91i64) as _; __lit.Data4[4] = (170i64) as _; __lit.Data4[5] = (96i64) as _; __lit.Data4[6] = (183i64) as _; __lit.Data4[7] = (47i64) as _; } __lit };
 pub static mut gModule: atl_rust::dll::CComModule = atl_rust::dll::CComModule::new();
 
 pub type _CreatorClass = CQuickLaunchBand__CreatorClass;

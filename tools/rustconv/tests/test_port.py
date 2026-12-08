@@ -1328,6 +1328,24 @@ def test_the_islands_call_wrappers_go_with_an_interface_cppapp_lays_out(tmp_path
     assert "pub use crate::rshell::cpp_classes::IWinEventHandler;" in text
 
 
+def test_an_island_reexport_follows_a_static_cppapp_now_renders(tmp_path):
+    # rshell: CLSID_QuickLaunchBand moved from the unit into cpp_classes.rs, and the island
+    # still re-exported the unit's copy, which drop_generated_statics had removed (E0603).
+    src = tmp_path / "src"
+    src.mkdir()
+    island = src / "types_amd64.rs"
+    island.write_text(
+        "pub use crate::rshell::CQuickLaunchBand_cpp_h::CLSID_QuickLaunchBand;\n"
+        "pub use crate::rshell::misc_cpp_h::KeepMe;\n"
+    )
+    generated = "pub static mut CLSID_QuickLaunchBand: GUID = GUID { Data1: 0 };\n"
+    assert port._defer_island_classes(src, "rshell", generated) == ["CLSID_QuickLaunchBand"]
+    assert island.read_text() == (
+        "pub use crate::rshell::cpp_classes::CLSID_QuickLaunchBand; // port cppapp owns it\n"
+        "pub use crate::rshell::misc_cpp_h::KeepMe;\n"
+    )
+
+
 def test_resolve_wires_a_dependencys_pub_definitions_once(tmp_path):
     crate = _dep_tree(tmp_path)
     found = port._dep_definitions({"cicMemFree", "private_one", "Nowhere"}, crate)

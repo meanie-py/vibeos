@@ -20802,11 +20802,7 @@ pub struct BANDINFOSFB {
     pub pidl: PIDLIST_ABSOLUTE,
 }
 pub type PBANDINFOSFB = *mut BANDINFOSFB;
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderBand {
-    pub lpVtbl: *mut IShellFolderBandVtbl,
-}
+pub use crate::rshell::cpp_classes::IShellFolderBand; // port cppapp owns it
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tagSLOTITEMDATA {
@@ -25241,7 +25237,7 @@ pub struct CDataObjectHIDA {
 pub struct SHELL_GetSettingImpl {
     pub ss: SHELLSTATE,
 }
-pub use crate::rshell::CQuickLaunchBand_cpp_h::CLSID_QuickLaunchBand;
+pub use crate::rshell::cpp_classes::CLSID_QuickLaunchBand; // port cppapp owns it
 pub use crate::rshell::cpp_classes::CQuickLaunchBand; // port cppapp owns it
 pub type CQuickLaunchBand__CreatorClass = ATL_CComCreator2;
 
@@ -28874,16 +28870,7 @@ pub struct IDockingWindowSiteVtbl {
     pub RequestBorderSpaceDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
     pub SetBorderSpaceDW: ::core::option::Option< unsafe extern "system" fn( This: *mut IDockingWindowSite, punkObj: *mut IUnknown, pbw: LPCBORDERWIDTHS, ) -> HRESULT, >,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct IShellFolderBandVtbl {
-    pub QueryInterface: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderBand, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void, ) -> HRESULT, >,
-    pub AddRef: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
-    pub Release: ::core::option::Option<unsafe extern "system" fn(This: *mut IShellFolderBand) -> ULONG>,
-    pub InitializeSFB: ::core::option::Option< unsafe extern "system" fn( This: *mut IShellFolderBand, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE, ) -> HRESULT, >,
-    pub SetBandInfoSFB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
-    pub GetBandInfoSFB: ::core::option::Option< unsafe extern "system" fn(This: *mut IShellFolderBand, pbi: PBANDINFOSFB) -> HRESULT, >,
-}
+pub use crate::rshell::cpp_classes::IShellFolderBandVtbl; // port cppapp owns it
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct IQueryAssociationsVtbl {
@@ -44950,44 +44937,6 @@ impl IDockingWindowSite {
         match (*self.lpVtbl).SetBorderSpaceDW {
             Some(f) => f(self, punkObj, pbw),
             None => panic!("IDockingWindowSite::SetBorderSpaceDW: null vtable slot"),
-        }
-    }
-}
-impl IShellFolderBand {
-    pub unsafe fn QueryInterface(&mut self, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
-        match (*self.lpVtbl).QueryInterface {
-            Some(f) => f(self, riid, ppv),
-            None => panic!("IShellFolderBand::QueryInterface: null vtable slot"),
-        }
-    }
-    pub unsafe fn AddRef(&mut self) -> ULONG {
-        match (*self.lpVtbl).AddRef {
-            Some(f) => f(self),
-            None => panic!("IShellFolderBand::AddRef: null vtable slot"),
-        }
-    }
-    pub unsafe fn Release(&mut self) -> ULONG {
-        match (*self.lpVtbl).Release {
-            Some(f) => f(self),
-            None => panic!("IShellFolderBand::Release: null vtable slot"),
-        }
-    }
-    pub unsafe fn InitializeSFB(&mut self, psf: *mut IShellFolder, pidl: PCIDLIST_ABSOLUTE) -> HRESULT {
-        match (*self.lpVtbl).InitializeSFB {
-            Some(f) => f(self, psf, pidl),
-            None => panic!("IShellFolderBand::InitializeSFB: null vtable slot"),
-        }
-    }
-    pub unsafe fn SetBandInfoSFB(&mut self, pbi: PBANDINFOSFB) -> HRESULT {
-        match (*self.lpVtbl).SetBandInfoSFB {
-            Some(f) => f(self, pbi),
-            None => panic!("IShellFolderBand::SetBandInfoSFB: null vtable slot"),
-        }
-    }
-    pub unsafe fn GetBandInfoSFB(&mut self, pbi: PBANDINFOSFB) -> HRESULT {
-        match (*self.lpVtbl).GetBandInfoSFB {
-            Some(f) => f(self, pbi),
-            None => panic!("IShellFolderBand::GetBandInfoSFB: null vtable slot"),
         }
     }
 }

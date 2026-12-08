@@ -2124,3 +2124,21 @@ def test_a_member_function_pointer_is_two_words():
     )
     assert not cpp_app._is_member_fn_ptr("void (*)(void)", m)
     assert not cpp_app._is_member_fn_ptr("PVOID", m)
+
+
+def test_a_dropped_generated_static_takes_its_attributes():
+    text = (
+        "// ---- file-scope preamble (translated) ----\n"
+        "#[no_mangle]\n"
+        "pub static CLSID_X: GUID = GUID { Data1: 1, Data4: [0; 8] };\n"
+        "\n"
+        "#[no_mangle]\n"
+        "pub unsafe extern \"system\" fn Keep() {}\n"
+    )
+    got = cpp_app.drop_generated_statics(text, {"CLSID_X"})
+    assert got == (
+        "// ---- file-scope preamble (translated) ----\n"
+        "\n"
+        "#[no_mangle]\n"
+        "pub unsafe extern \"system\" fn Keep() {}\n"
+    )

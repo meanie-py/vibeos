@@ -766,9 +766,11 @@ def _ret(m: Method, model: ModuleModel) -> str:
 def drop_generated_statics(text: str, generated: set[str]) -> str:
     """Remove a translated unit's own definition of a static that cpp_classes.rs renders
     (aggregate_static): two definitions are E0428, and the model's copy is the one that
-    guessed the field names."""
+    guessed the field names. The item's attribute lines go with it: rshell's
+    `#[no_mangle]` above CLSID_QuickLaunchBand stayed behind and bound itself to whatever
+    item came next."""
     out, i = [], 0
-    for m in re.finditer(r"^pub static (?:mut )?(\w+)\s*:", text, re.M):
+    for m in re.finditer(r"^(?:[ \t]*#\[[^\]\n]*\][ \t]*\n)*pub static (?:mut )?(\w+)\s*:", text, re.M):
         if m.group(1) not in generated or m.start() < i:
             continue
         depth, j = 0, m.end()

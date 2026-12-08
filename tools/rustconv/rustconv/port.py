@@ -1556,7 +1556,23 @@ def _defer_island_classes(src: Path, stem: str, generated: str) -> list[str]:
                 dep or f"pub use crate::{stem}::cpp_classes::{m.group(1)}; // port cppapp owns it"
             )
             done.add(m.group(1))
-        island.write_text("\n".join(out))
+        text = "\n".join(out)
+        # ...and a static cpp_classes renders (aggregate_static) that the island re-exports
+        # from the unit that used to define it: drop_generated_statics takes the unit's copy,
+        # so the re-export must follow the definition (rshell's CLSID_QuickLaunchBand was
+        # left naming CQuickLaunchBand_cpp_h, E0603).
+        statics = set(re.findall(r"^pub static (?:mut )?(\w+)\s*:", generated, re.M))
+
+        def _follow(m: re.Match[str]) -> str:
+            if m.group(2) not in statics or m.group(1) == "cpp_classes":
+                return m.group(0)
+            done.add(m.group(2))
+            return f"pub use crate::{stem}::cpp_classes::{m.group(2)}; // port cppapp owns it"
+
+        text = re.sub(
+            rf"^pub use crate::{re.escape(stem)}::(\w+)::(\w+);[^\n]*$", _follow, text, flags=re.M
+        )
+        island.write_text(text)
     return sorted(done)
 
 
