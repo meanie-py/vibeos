@@ -202,7 +202,12 @@ pub fn verdicts(text: &str) -> Result<BTreeMap<String, u64>> {
         if seen.contains_key(&c[1]) {
             continue;
         }
+        // Only this process's lifetime: from its created line up to the next created line
+        // naming the same PID. PIDs are reused here (spawn32 and fexprobe saw 704 twice),
+        // so a record before the line, or after a later reuse, belongs to another process.
         let after = &text[c.get(0).map_or(0, |m| m.end())..];
+        let reuse = re(&format!(r"created \(PID {}\b", &c[2]));
+        let after = &after[..reuse.find(after).map_or(after.len(), |m| m.start())];
         let term = re(&format!(
             r"\[PROC-TERM\] PID={} ExitStatus=0x([0-9a-fA-F]+)",
             &c[2]
@@ -967,6 +972,12 @@ mod tests {
         assert!(!verdicts("[WINLOGON] x.exe created (PID 9)\n")
             .unwrap()
             .contains_key("x"));
+        // The guest's own record never printed, and a later process reused the PID: not its.
+        let r = "[WINLOGON] x.exe created (PID 9) - waiting\n\
+                 [WINLOGON] y.exe created (PID 9) - waiting\n\
+                 [PROC-TERM] PID=9 ExitStatus=0x0000600D\n";
+        assert!(!verdicts(r).unwrap().contains_key("x"));
+        assert_eq!(verdicts(r).unwrap().get("y"), Some(&0x600d));
     }
     #[test]
     fn native_x86_never_borrows_arm64_media() {
