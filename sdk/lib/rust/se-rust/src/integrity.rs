@@ -257,14 +257,18 @@ pub unsafe fn report_denial(
         ^ image_hash().rotate_left(7) // per image: a probe's shape must not mask Chrome's
         ^ (caller().0 as u64).rotate_left(29); // per process: one renderer must not mask the next
     let mut new_shape = false;
+    // Claim the first empty slot, or stop at this key's own: a slot holding another key
+    // is skipped.
     for slot in SEEN.iter() {
-        match slot.compare_exchange(0, key, Ordering::Relaxed, Ordering::Relaxed) {
+        let held = match slot.compare_exchange(0, key, Ordering::Relaxed, Ordering::Relaxed) {
             Ok(_) => {
                 new_shape = true;
-                break;
+                key
             }
-            Err(k) if k == key => break,
-            Err(_) => {}
+            Err(k) => k,
+        };
+        if held == key {
+            break;
         }
     }
     if new_shape || n <= 16 || n % 256 == 0 {
@@ -388,8 +392,8 @@ extern "system" {
 /// Set a live token object's label to `rid` (no-write-up), through the ordinary
 /// set-security path, so the relabel rules apply (lowering is always allowed).
 pub unsafe fn label_token_object(token: PTOKEN, rid: ULONG) -> NTSTATUS {
-    const TAG: ULONG = u32::from_le_bytes(*b"SeIl");
-    let sacl = match merge_sacl(&[], Some((rid, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)), ntkrnl_sys::mm::PagedPool, TAG) {
+    const TAG_SE_INTEGRITY: ULONG = u32::from_le_bytes(*b"SeIl");
+    let sacl = match merge_sacl(&[], Some((rid, SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)), ntkrnl_sys::mm::PagedPool, TAG_SE_INTEGRITY) {
         Ok(p) => p,
         Err(e) => return e,
     };
@@ -401,6 +405,6 @@ pub unsafe fn label_token_object(token: PTOKEN, rid: ULONG) -> NTSTATUS {
     if st >= 0 {
         st = ObSetSecurityObjectByPointer(token as PVOID, LABEL_SECURITY_INFORMATION, &mut sd as *mut _ as PSECURITY_DESCRIPTOR);
     }
-    ExFreePoolWithTag(sacl as PVOID, TAG);
+    ExFreePoolWithTag(sacl as PVOID, TAG_SE_INTEGRITY);
     st
 }
