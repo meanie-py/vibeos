@@ -441,14 +441,28 @@ unsafe extern "C" fn SptiInitializeApt(
 
     PAGED_CODE!();
 
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    StructSize = core::mem::size_of::<ATA_PASS_THROUGH_EX>() as ULONG;
-    *TaskFile = (((Apt as ULONG_PTR)
-        .wrapping_add(core::mem::offset_of!(ATA_PASS_THROUGH_EX, PreviousTaskFile) as ULONG_PTR)) as _);
-    IsNativeStructSize = TRUE;
+    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm: a WoW64 caller's
+    // ATA_PASS_THROUGH_EX32 / _DIRECT32. Live on every 64-bit kernel here, because this tree
+    // runs WoW64 on amd64 and arm64 whether or not BUILD_WOW64_ENABLED is spelled.
+    #[cfg(target_pointer_width = "64")]
+    let Wow64Caller = crate::types::IoIs32bitProcess(Irp) != 0;
+    #[cfg(not(target_pointer_width = "64"))]
+    let Wow64Caller = false;
+    if Wow64Caller {
+        #[cfg(target_pointer_width = "64")]
+        {
+            StructSize = core::mem::size_of::<ATA_PASS_THROUGH_EX32>() as ULONG;
+            *TaskFile = (Apt as ULONG_PTR)
+                .wrapping_add(core::mem::offset_of!(ATA_PASS_THROUGH_EX32, PreviousTaskFile) as ULONG_PTR)
+                as _;
+            IsNativeStructSize = FALSE;
+        }
+    } else {
+        StructSize = core::mem::size_of::<ATA_PASS_THROUGH_EX>() as ULONG;
+        *TaskFile = (((Apt as ULONG_PTR)
+            .wrapping_add(core::mem::offset_of!(ATA_PASS_THROUGH_EX, PreviousTaskFile) as ULONG_PTR)) as _);
+        IsNativeStructSize = TRUE;
+    }
     
 
     if (*IoStack).Parameters.DeviceIoControl.InputBufferLength < StructSize {
@@ -484,13 +498,21 @@ unsafe extern "C" fn SptiInitializeApt(
     }
 
     /* Retrieve the data buffer or the data buffer offset */
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    DBG_UNREFERENCED_LOCAL_VARIABLE!(IsNativeStructSize);
-
-    (*AptData).BufferOffset = (*Apt).DataBufferOffset;
+    // Divergence from the C's WoW64 arm, which copies sizeof(ULONG32) from
+    // FIELD_OFFSET(ATA_PASS_THROUGH_EX, DataBufferOffset) for BOTH layouts. That native field
+    // is a ULONG_PTR aligned to offset 24, while ATA_PASS_THROUGH_EX32's (and _DIRECT32's
+    // DataBuffer) is a ULONG32 at offset 20, so the C would hand a 32-bit caller the first
+    // four bytes of its PreviousTaskFile as the data buffer. Read the 32-bit struct's own
+    // field and zero-extend it, as the union's other half expects.
+    if IsNativeStructSize == 0 {
+        #[cfg(target_pointer_width = "64")]
+        {
+            (*AptData).BufferOffset =
+                (*(Apt as *const ATA_PASS_THROUGH_EX32)).DataBufferOffset as ULONG_PTR;
+        }
+    } else {
+        (*AptData).BufferOffset = (*Apt).DataBufferOffset;
+    }
     
 
     if (*Apt).DataTransferLength != 0 {
@@ -654,18 +676,34 @@ unsafe extern "C" fn SptiInitializeSpt(
 
     PAGED_CODE!();
 
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    StructSize = core::mem::size_of::<SCSI_PASS_THROUGH>() as ULONG;
-    SenseInfoOffsetPtr = ((Spt as ULONG_PTR)
-        .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, SenseInfoOffset) as ULONG_PTR))
-        as PVOID as PULONG;
-    *Cdb = ((Spt as ULONG_PTR)
-        .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, Cdb) as ULONG_PTR))
-        as PVOID as PUCHAR;
-    IsNativeStructSize = TRUE;
+    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm: a WoW64 caller's
+    // SCSI_PASS_THROUGH32 / _DIRECT32 (see SptiInitializeApt for why it is live here).
+    #[cfg(target_pointer_width = "64")]
+    let Wow64Caller = crate::types::IoIs32bitProcess(Irp) != 0;
+    #[cfg(not(target_pointer_width = "64"))]
+    let Wow64Caller = false;
+    if Wow64Caller {
+        #[cfg(target_pointer_width = "64")]
+        {
+            StructSize = core::mem::size_of::<SCSI_PASS_THROUGH32>() as ULONG;
+            SenseInfoOffsetPtr = (Spt as ULONG_PTR)
+                .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH32, SenseInfoOffset) as ULONG_PTR)
+                as PULONG;
+            *Cdb = (Spt as ULONG_PTR)
+                .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH32, Cdb) as ULONG_PTR)
+                as PUCHAR;
+            IsNativeStructSize = FALSE;
+        }
+    } else {
+        StructSize = core::mem::size_of::<SCSI_PASS_THROUGH>() as ULONG;
+        SenseInfoOffsetPtr = ((Spt as ULONG_PTR)
+            .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, SenseInfoOffset) as ULONG_PTR))
+            as PVOID as PULONG;
+        *Cdb = ((Spt as ULONG_PTR)
+            .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, Cdb) as ULONG_PTR))
+            as PVOID as PUCHAR;
+        IsNativeStructSize = TRUE;
+    }
     
 
     if (*IoStack).Parameters.DeviceIoControl.InputBufferLength < StructSize {
@@ -701,13 +739,20 @@ unsafe extern "C" fn SptiInitializeSpt(
     }
 
     /* Retrieve the data buffer or the data buffer offset */
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    DBG_UNREFERENCED_LOCAL_VARIABLE!(IsNativeStructSize);
-
-    (*SptData).BufferOffset = (*Spt).DataBufferOffset;
+    // Divergence from the C's WoW64 arm, which copies sizeof(ULONG32) from
+    // FIELD_OFFSET(SCSI_PASS_THROUGH, DataBufferOffset) for BOTH layouts: the native field is
+    // a ULONG_PTR aligned to offset 24, SCSI_PASS_THROUGH32's (and _DIRECT32's DataBuffer) a
+    // ULONG32 at offset 20, so the C would take the caller's SenseInfoOffset as its data
+    // buffer. Read the 32-bit struct's own field, zero-extended.
+    if IsNativeStructSize == 0 {
+        #[cfg(target_pointer_width = "64")]
+        {
+            (*SptData).BufferOffset =
+                (*(Spt as *const SCSI_PASS_THROUGH32)).DataBufferOffset as ULONG_PTR;
+        }
+    } else {
+        (*SptData).BufferOffset = (*Spt).DataBufferOffset;
+    }
     
     *SenseInfoOffset = *SenseInfoOffsetPtr;
 
