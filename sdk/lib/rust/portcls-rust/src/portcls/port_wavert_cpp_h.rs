@@ -91,13 +91,13 @@ impl CPortWaveRT {
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_IPortEvents)) != false
         {
-            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base0) as PPORTEVENTS) as PVOID;
+            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base1) as PPORTEVENTS) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_ISubdevice)) != false
         {
-            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSUBDEVICE) as PVOID;
+            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base2) as PSUBDEVICE) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
@@ -239,7 +239,7 @@ impl CPortWaveRT {
             DPRINT!("IPortWaveRT_fnNewRegistryKey called w/o initialized\n");
             return STATUS_UNSUCCESSFUL;
         }
-        return PcNewRegistryKey(OutRegistryKey, OuterUnknown, RegistryKeyType, DesiredAccess, ((*this_).m_pDeviceObject).cast(), (core::ptr::addr_of_mut!((*this_).__base0.__base0) as *mut ISubdevice).cast(), ObjectAttributes, CreateOptions, Disposition);
+        return PcNewRegistryKey(OutRegistryKey, OuterUnknown, RegistryKeyType, DesiredAccess, ((*this_).m_pDeviceObject).cast(), (core::ptr::addr_of_mut!((*this_).__base0.__base2) as *mut ISubdevice).cast(), ObjectAttributes, CreateOptions, Disposition);
     }
     pub unsafe fn NewIrpTarget(&mut self, OutTarget: *mut *mut IIrpTarget, Name: PCWSTR, Unknown: PUNKNOWN, PoolType: POOL_TYPE, DeviceObject: PDEVICE_OBJECT, Irp: PIRP, CreateObject: *mut KSOBJECT_CREATE) -> NTSTATUS {
         let this_: *mut Self = self;

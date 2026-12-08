@@ -347,13 +347,13 @@ impl CPortPinWavePci {
         }
 
         if IsEqualGUIDAligned(refiid, &IID_IServiceSink) != false {
-            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSERVICESINK) as PVOID;
+            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base1) as PSERVICESINK) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
 
         if IsEqualGUIDAligned(refiid, &IID_IPortWavePciStream) != false {
-            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base0) as PPORTWAVEPCISTREAM) as PVOID;
+            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base2) as PPORTWAVEPCISTREAM) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
@@ -428,7 +428,7 @@ impl CPortPinWavePci {
 
         if !(*this_).m_ServiceGroup.is_null() {
             // remove member from service group
-            (*(*this_).m_ServiceGroup).RemoveMember(core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSERVICESINK);
+            (*(*this_).m_ServiceGroup).RemoveMember(core::ptr::addr_of_mut!((*this_).__base0.__base1) as PSERVICESINK);
 
             // do not release service group, it is released by the miniport object
             (*this_).m_ServiceGroup = core::ptr::null_mut();
@@ -595,7 +595,7 @@ impl CPortPinWavePci {
         Status = (*(*this_).m_Miniport).NewStream(core::ptr::addr_of_mut!((*this_).m_Stream),
                                        core::ptr::null_mut(),
                                        NonPagedPool,
-                                       (core::ptr::addr_of_mut!((*this_).__base0.__base0)) as PPORTWAVEPCISTREAM,
+                                       (core::ptr::addr_of_mut!((*this_).__base0.__base2)) as PPORTWAVEPCISTREAM,
                                        (*ConnectDetails).PinId,
                                        Capture,
                                        (*this_).m_Format,
@@ -691,7 +691,7 @@ impl CPortPinWavePci {
 
         if !(*this_).m_ServiceGroup.is_null()
         {
-            Status = (*(*this_).m_ServiceGroup).AddMember((core::ptr::addr_of_mut!((*this_).__base0.__base0)) as PSERVICESINK);
+            Status = (*(*this_).m_ServiceGroup).AddMember((core::ptr::addr_of_mut!((*this_).__base0.__base1)) as PSERVICESINK);
             if !NT_SUCCESS!(Status)
             {
                 // free references

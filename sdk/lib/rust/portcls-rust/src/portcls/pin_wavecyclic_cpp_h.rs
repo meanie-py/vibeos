@@ -465,7 +465,7 @@ impl CPortPinWaveCyclic {
 
         if IsEqualGUIDAligned(refiid, core::ptr::addr_of!(IID_IServiceSink))
         {
-            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSERVICESINK as PUNKNOWN as PVOID);
+            *Output = (core::ptr::addr_of_mut!((*this_).__base0.__base1) as PSERVICESINK as PUNKNOWN as PVOID);
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
@@ -623,7 +623,7 @@ impl CPortPinWaveCyclic {
 
         if !(*this_).m_ServiceGroup.is_null() {
             // remove member from service group
-            (*(*this_).m_ServiceGroup).RemoveMember(core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSERVICESINK);
+            (*(*this_).m_ServiceGroup).RemoveMember(core::ptr::addr_of_mut!((*this_).__base0.__base1) as PSERVICESINK);
 
             // do not release service group, it is released by the miniport object
             (*this_).m_ServiceGroup = core::ptr::null_mut();
@@ -802,7 +802,7 @@ impl CPortPinWaveCyclic {
         (*Subdevice).Release();
 
         // add ourselves to service group
-        Status = (*(*this_).m_ServiceGroup).AddMember((core::ptr::addr_of_mut!((*this_).__base0.__base0)) as PSERVICESINK);
+        Status = (*(*this_).m_ServiceGroup).AddMember((core::ptr::addr_of_mut!((*this_).__base0.__base1)) as PSERVICESINK);
         if !NT_SUCCESS!(Status)
         {
             DPRINT!("Failed to add pin to service group\n");

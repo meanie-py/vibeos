@@ -106,13 +106,13 @@ impl CPortWaveCyclic {
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_IPortEvents)) != false
         {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base1) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_ISubdevice)) != false
         {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base2) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
@@ -230,7 +230,7 @@ impl CPortWaveCyclic {
         let this_: *mut Self = self;
         PC_ASSERT_IRQL_EQUAL!(PASSIVE_LEVEL);
 
-        return PcNewRegistryKey(OutRegistryKey, OuterUnknown, RegistryKeyType, DesiredAccess, ((*this_).m_pDeviceObject).cast(), (core::ptr::addr_of_mut!((*this_).__base0.__base0) as *mut ISubdevice).cast(), ObjectAttributes, CreateOptions, Disposition);
+        return PcNewRegistryKey(OutRegistryKey, OuterUnknown, RegistryKeyType, DesiredAccess, ((*this_).m_pDeviceObject).cast(), (core::ptr::addr_of_mut!((*this_).__base0.__base2) as *mut ISubdevice).cast(), ObjectAttributes, CreateOptions, Disposition);
     }
     pub unsafe fn Notify(&mut self, ServiceGroup: PSERVICEGROUP) {
         let this_: *mut Self = self;

@@ -197,11 +197,11 @@ impl CPortTopology {
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         } else if IsEqualGUIDAligned(refiid, &IID_IPortEvents) {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base2) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         } else if IsEqualGUIDAligned(refiid, &IID_ISubdevice) {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base1) as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         } else if IsEqualGUIDAligned(refiid, &IID_IPortClsVersion) {
@@ -314,7 +314,7 @@ impl CPortTopology {
                                 RegistryKeyType,
                                 DesiredAccess,
                                 ((*this_).m_pDeviceObject).cast(),
-                                (core::ptr::addr_of_mut!((*this_).__base0.__base0) as *mut ISubdevice).cast(),
+                                (core::ptr::addr_of_mut!((*this_).__base0.__base1) as *mut ISubdevice).cast(),
                                 ObjectAttributes,
                                 CreateOptions,
                                 Disposition);

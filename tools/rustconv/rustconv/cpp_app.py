@@ -39,6 +39,7 @@ from .cpp_model import (
     Field,
     Method,
     ModuleModel,
+    _is_interface,
     atl_base_alias,
     short_name,
 )
@@ -4390,6 +4391,102 @@ def c_linkage_statics(rust: str, model: ModuleModel) -> str:
             flags=re.M,
         )
     return rust
+
+
+def interface_paths(cls: ClassModel, model: ModuleModel) -> dict[str, str]:
+    """Each COM interface `cls` derives from -> the field path of its subobject, as cppapp
+    lays bases out (`__baseK` in declaration order, nested through non-interface bases such
+    as portcls's `CUnknownImpl<IPortTopology, ISubdevice, IPortEvents>`). An interface's own
+    ancestors share its subobject; the FIRST base reaching one wins, as C++'s conversion of
+    `this` to an ambiguous `IUnknown*` is spelled through the primary base everywhere."""
+    out: dict[str, str] = {}
+
+    def ancestors(i: ClassModel, path: str) -> None:
+        out.setdefault(i.name, path)
+        for b in i.bases:
+            a = model.classes.get(short(b.name))
+            if a is not None:
+                ancestors(a, path)
+
+    def walk(c: ClassModel, prefix: str, seen: frozenset[str]) -> None:
+        for k, b in enumerate(c.bases):
+            sub = model.classes.get(short(b.name))
+            if sub is None or sub.name in seen:
+                continue
+            path = f"{prefix}__base{k}"
+            if _is_interface(sub):
+                ancestors(sub, path)
+            else:
+                walk(sub, path + ".", seen | {sub.name})
+
+    walk(cls, "", frozenset({cls.name}))
+    return out
+
+
+_THIS_BASE = re.compile(
+    r"addr_of_mut!\(\(\*this_\)\.((?:__base\d+\.)*__base\d+)\)"
+    r"(?P<cast>\)?\s*as\s+(?:\*mut\s+(?P<ptr>\w+)|(?P<td>P[A-Z0-9_]+)\b))?"
+)
+
+
+def secondary_base_casts(rust: str, model: ModuleModel) -> str:
+    """`PSUBDEVICE(this)` inside a class with several COM interfaces is the address of the
+    ISubdevice SUBOBJECT, not of the object: each interface has its own vptr. Workers spelled
+    every such cast `addr_of_mut!((*this_).__base0.__base0)`, the primary interface, and
+    portcls shipped it in all eight multi-interface classes (21 sites): PcRegisterSubdevice
+    then called ISubdevice methods through IPortTopology's vtable, so ac97's topology never
+    registered on amd64, and on i386 the arity mismatch of those stdcall slots unbalanced the
+    stack until InstallSubdevice returned to 0 (BUGCHECK 0x1E at EIP 0).
+
+    The right subobject is read off the cast where the worker kept its type (`as PSERVICESINK`,
+    `as *mut ISubdevice`), else off the QueryInterface branch it answers (`IID_ISubdevice`).
+    A site naming no interface of the class is left as written."""
+    impl = re.compile(r"(?m)^impl (\w+) \{\n")
+    marks = list(impl.finditer(rust))
+    if not marks:
+        return rust
+    out = [rust[: marks[0].start()]]
+    for n, m in enumerate(marks):
+        end = marks[n + 1].start() if n + 1 < len(marks) else len(rust)
+        block = rust[m.start() : end]
+        cls = model.classes.get(m.group(1))
+        paths = interface_paths(cls, model) if cls is not None else {}
+        if len(set(paths.values())) > 1:
+            block = _fix_block(block, paths)
+        out.append(block)
+    return "".join(out)
+
+
+def _iface_of(name: str, paths: dict[str, str]) -> str | None:
+    """`ISubdevice` or its pointer typedef `PSUBDEVICE` -> the interface's model name."""
+    for i in paths:
+        if name == i or name.upper() == "P" + i[1:].upper():
+            return i
+    return None
+
+
+def _fix_block(block: str, paths: dict[str, str]) -> str:
+    def repl(m: re.Match) -> str:
+        named = m.group("ptr") or m.group("td")
+        if named in ("PVOID", "c_void"):
+            named = None  # `as PVOID` says nothing about which subobject
+        iface = _iface_of(named, paths) if named else None
+        if iface is None and named is None:
+            # Untyped (`as PVOID`): the QueryInterface branch this site answers.
+            head = block[: m.start()]
+            ifs = list(re.finditer(r"\bif\b", head))
+            cond = head[ifs[-1].start() :] if ifs else ""
+            cond = cond[: cond.find("{")] if "{" in cond else cond
+            hits = {paths[i] for i in re.findall(r"IID_(\w+)", cond) if i in paths}
+            if len(hits) == 1:
+                path = hits.pop()
+                return m.group(0).replace(m.group(1), path, 1)
+            return m.group(0)
+        if iface is None:
+            return m.group(0)
+        return m.group(0).replace(m.group(1), paths[iface], 1)
+
+    return _THIS_BASE.sub(repl, block)
 
 
 def ccomptr_new_addrefs(rust: str) -> str:

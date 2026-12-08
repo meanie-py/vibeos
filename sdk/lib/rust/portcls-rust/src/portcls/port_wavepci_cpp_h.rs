@@ -98,19 +98,19 @@ impl CPortWavePci {
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_IServiceSink)) != false
         {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSERVICESINK as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base3) as PSERVICESINK as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_IPortEvents)) != false
         {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PPORTEVENTS as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base1) as PPORTEVENTS as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
         else if IsEqualGUIDAligned(refiid as *const IID, core::ptr::addr_of!(IID_ISubdevice)) != false
         {
-            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSUBDEVICE as PVOID;
+            *Output = core::ptr::addr_of_mut!((*this_).__base0.__base2) as PSUBDEVICE as PVOID;
             (*(*Output as PUNKNOWN)).AddRef();
             return STATUS_SUCCESS;
         }
@@ -213,7 +213,7 @@ impl CPortWavePci {
             (*this_).m_ServiceGroup = ServiceGroup;
 
             // add ourselves to service group which is called when miniport receives an isr
-            (*(*this_).m_ServiceGroup).AddMember(core::ptr::addr_of_mut!((*this_).__base0.__base0) as PSERVICESINK);
+            (*(*this_).m_ServiceGroup).AddMember(core::ptr::addr_of_mut!((*this_).__base0.__base3) as PSERVICESINK);
 
             // increment reference on service group
             (*(*this_).m_ServiceGroup).AddRef();
@@ -256,7 +256,7 @@ impl CPortWavePci {
                                 RegistryKeyType,
                                 DesiredAccess,
                                 ((*this_).m_pDeviceObject).cast(),
-                                (core::ptr::addr_of_mut!((*this_).__base0.__base0) as *mut ISubdevice).cast(),
+                                (core::ptr::addr_of_mut!((*this_).__base0.__base2) as *mut ISubdevice).cast(),
                                 ObjectAttributes,
                                 CreateOptions,
                                 Disposition);

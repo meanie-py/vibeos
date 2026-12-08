@@ -589,12 +589,12 @@ impl CMiniportDMusUART {
         else
         if IsEqualGUIDAligned(Interface as *const IID as *const GUID, &IID_IMusicTechnology as *const IID as *const GUID) != false
         {
-            *Object = (addr_of_mut!((*this_).__base0.__base0) as PMUSICTECHNOLOGY as PVOID);
+            *Object = (addr_of_mut!((*this_).__base0.__base1) as PMUSICTECHNOLOGY as PVOID);
         }
         else
         if IsEqualGUIDAligned(Interface as *const IID as *const GUID, &IID_IPowerNotify as *const IID as *const GUID) != false
         {
-            *Object = (addr_of_mut!((*this_).__base0.__base0) as PPOWERNOTIFY as PVOID);
+            *Object = (addr_of_mut!((*this_).__base0.__base2) as PPOWERNOTIFY as PVOID);
         }
         else
         {

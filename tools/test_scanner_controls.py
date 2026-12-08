@@ -4397,6 +4397,14 @@ UNCOVERED: dict[str, str] = {
         "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
         "list nobody inserts under a lock (negatives)."
     ),
+    "scan_cpp_secondary_base_cast": (
+        "pairs each cppapp class's `__baseK` layout with the `this` subobject casts in its "
+        "impl blocks, crate by crate, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/cpp_secondary_base_cast.rs drives run with portcls's "
+        "CPortTopology answering IID_IPortEvents/IID_ISubdevice and passing PcNewRegistryKey "
+        "the primary `__base0.__base0` (positives), the corrected subobjects, and zipfldr's "
+        "IShellFolder reached through its IShellFolder2 field (negatives)."
+    ),
     "scan_nt_version_sync": (
         "compares two fixed files (sdk/include/reactos/version.cmake against ex-rust's init.rs), "
         "so a fixture dir would only restate its unit tests. "
