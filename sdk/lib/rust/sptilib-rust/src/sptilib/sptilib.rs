@@ -146,9 +146,17 @@ unsafe extern "C" fn SptiInitializeOutputBuffer(Irp: PIRP) {
     }
 }
 
+/// `OriginalIrp` is the caller's IOCTL. The C passes the context's OWN irp to
+/// SptiInitializeOutputBuffer, which is fresh from IoAllocateIrp: its current stack location
+/// is one past the end of its stack array (outside the allocation), so the in/out lengths it
+/// compares are whatever pool bytes follow, and its SystemBuffer is NULL. Usually the garbage
+/// compares out <= in and nothing happens; when it does not, the C zeroes through a NULL base
+/// and the Rust panics in write_bytes (first seen from a WoW64 caller, sptiprobe). The output
+/// tail it means to clear is the caller's buffered IOCTL buffer, so that is what it gets.
 unsafe extern "C" fn SptiCallDriver(
     DeviceObject: PDEVICE_OBJECT,
     IrpContext: PPASSTHROUGH_IRP_CONTEXT,
+    OriginalIrp: PIRP,
 ) -> NTSTATUS {
     let Irp: PIRP = (*IrpContext).Irp;
     let mut Event: KEVENT = core::mem::zeroed();
@@ -156,7 +164,7 @@ unsafe extern "C" fn SptiCallDriver(
 
     PAGED_CODE!();
 
-    SptiInitializeOutputBuffer(Irp);
+    SptiInitializeOutputBuffer(OriginalIrp);
 
     // TODO: Send the IRP in an asynchronous way (do not block the user app thread)
     KeInitializeEvent(
@@ -441,14 +449,28 @@ unsafe extern "C" fn SptiInitializeApt(
 
     PAGED_CODE!();
 
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    StructSize = core::mem::size_of::<ATA_PASS_THROUGH_EX>() as ULONG;
-    *TaskFile = (((Apt as ULONG_PTR)
-        .wrapping_add(core::mem::offset_of!(ATA_PASS_THROUGH_EX, PreviousTaskFile) as ULONG_PTR)) as _);
-    IsNativeStructSize = TRUE;
+    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm: a WoW64 caller's
+    // ATA_PASS_THROUGH_EX32 / _DIRECT32. Live on every 64-bit kernel here, because this tree
+    // runs WoW64 on amd64 and arm64 whether or not BUILD_WOW64_ENABLED is spelled.
+    #[cfg(target_pointer_width = "64")]
+    let Wow64Caller = crate::types::IoIs32bitProcess(Irp) != 0;
+    #[cfg(not(target_pointer_width = "64"))]
+    let Wow64Caller = false;
+    if Wow64Caller {
+        #[cfg(target_pointer_width = "64")]
+        {
+            StructSize = core::mem::size_of::<ATA_PASS_THROUGH_EX32>() as ULONG;
+            *TaskFile = (Apt as ULONG_PTR)
+                .wrapping_add(core::mem::offset_of!(ATA_PASS_THROUGH_EX32, PreviousTaskFile) as ULONG_PTR)
+                as _;
+            IsNativeStructSize = FALSE;
+        }
+    } else {
+        StructSize = core::mem::size_of::<ATA_PASS_THROUGH_EX>() as ULONG;
+        *TaskFile = (((Apt as ULONG_PTR)
+            .wrapping_add(core::mem::offset_of!(ATA_PASS_THROUGH_EX, PreviousTaskFile) as ULONG_PTR)) as _);
+        IsNativeStructSize = TRUE;
+    }
     
 
     if (*IoStack).Parameters.DeviceIoControl.InputBufferLength < StructSize {
@@ -484,13 +506,21 @@ unsafe extern "C" fn SptiInitializeApt(
     }
 
     /* Retrieve the data buffer or the data buffer offset */
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    DBG_UNREFERENCED_LOCAL_VARIABLE!(IsNativeStructSize);
-
-    (*AptData).BufferOffset = (*Apt).DataBufferOffset;
+    // Divergence from the C's WoW64 arm, which copies sizeof(ULONG32) from
+    // FIELD_OFFSET(ATA_PASS_THROUGH_EX, DataBufferOffset) for BOTH layouts. That native field
+    // is a ULONG_PTR aligned to offset 24, while ATA_PASS_THROUGH_EX32's (and _DIRECT32's
+    // DataBuffer) is a ULONG32 at offset 20, so the C would hand a 32-bit caller the first
+    // four bytes of its PreviousTaskFile as the data buffer. Read the 32-bit struct's own
+    // field and zero-extend it, as the union's other half expects.
+    if IsNativeStructSize == 0 {
+        #[cfg(target_pointer_width = "64")]
+        {
+            (*AptData).BufferOffset =
+                (*(Apt as *const ATA_PASS_THROUGH_EX32)).DataBufferOffset as ULONG_PTR;
+        }
+    } else {
+        (*AptData).BufferOffset = (*Apt).DataBufferOffset;
+    }
     
 
     if (*Apt).DataTransferLength != 0 {
@@ -654,18 +684,34 @@ unsafe extern "C" fn SptiInitializeSpt(
 
     PAGED_CODE!();
 
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    StructSize = core::mem::size_of::<SCSI_PASS_THROUGH>() as ULONG;
-    SenseInfoOffsetPtr = ((Spt as ULONG_PTR)
-        .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, SenseInfoOffset) as ULONG_PTR))
-        as PVOID as PULONG;
-    *Cdb = ((Spt as ULONG_PTR)
-        .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, Cdb) as ULONG_PTR))
-        as PVOID as PUCHAR;
-    IsNativeStructSize = TRUE;
+    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm: a WoW64 caller's
+    // SCSI_PASS_THROUGH32 / _DIRECT32 (see SptiInitializeApt for why it is live here).
+    #[cfg(target_pointer_width = "64")]
+    let Wow64Caller = crate::types::IoIs32bitProcess(Irp) != 0;
+    #[cfg(not(target_pointer_width = "64"))]
+    let Wow64Caller = false;
+    if Wow64Caller {
+        #[cfg(target_pointer_width = "64")]
+        {
+            StructSize = core::mem::size_of::<SCSI_PASS_THROUGH32>() as ULONG;
+            SenseInfoOffsetPtr = (Spt as ULONG_PTR)
+                .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH32, SenseInfoOffset) as ULONG_PTR)
+                as PULONG;
+            *Cdb = (Spt as ULONG_PTR)
+                .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH32, Cdb) as ULONG_PTR)
+                as PUCHAR;
+            IsNativeStructSize = FALSE;
+        }
+    } else {
+        StructSize = core::mem::size_of::<SCSI_PASS_THROUGH>() as ULONG;
+        SenseInfoOffsetPtr = ((Spt as ULONG_PTR)
+            .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, SenseInfoOffset) as ULONG_PTR))
+            as PVOID as PULONG;
+        *Cdb = ((Spt as ULONG_PTR)
+            .wrapping_add(core::mem::offset_of!(SCSI_PASS_THROUGH, Cdb) as ULONG_PTR))
+            as PVOID as PUCHAR;
+        IsNativeStructSize = TRUE;
+    }
     
 
     if (*IoStack).Parameters.DeviceIoControl.InputBufferLength < StructSize {
@@ -701,13 +747,20 @@ unsafe extern "C" fn SptiInitializeSpt(
     }
 
     /* Retrieve the data buffer or the data buffer offset */
-    // The C's `#if defined(_WIN64) && defined(BUILD_WOW64_ENABLED)` arm (32-bit callers on a
-    // 64-bit kernel) is compiled on no arch here -- nothing defines BUILD_WOW64_ENABLED -- so
-    // only its #else is ported. It needs IoIs32bitProcess and the *32 structs, neither of which
-    // i386 has.
-    DBG_UNREFERENCED_LOCAL_VARIABLE!(IsNativeStructSize);
-
-    (*SptData).BufferOffset = (*Spt).DataBufferOffset;
+    // Divergence from the C's WoW64 arm, which copies sizeof(ULONG32) from
+    // FIELD_OFFSET(SCSI_PASS_THROUGH, DataBufferOffset) for BOTH layouts: the native field is
+    // a ULONG_PTR aligned to offset 24, SCSI_PASS_THROUGH32's (and _DIRECT32's DataBuffer) a
+    // ULONG32 at offset 20, so the C would take the caller's SenseInfoOffset as its data
+    // buffer. Read the 32-bit struct's own field, zero-extended.
+    if IsNativeStructSize == 0 {
+        #[cfg(target_pointer_width = "64")]
+        {
+            (*SptData).BufferOffset =
+                (*(Spt as *const SCSI_PASS_THROUGH32)).DataBufferOffset as ULONG_PTR;
+        }
+    } else {
+        (*SptData).BufferOffset = (*Spt).DataBufferOffset;
+    }
     
     *SenseInfoOffset = *SenseInfoOffsetPtr;
 
@@ -931,7 +984,7 @@ pub unsafe extern "C" fn SptiHandleAtaPassthru(
             break 'Cleanup;
         }
 
-        Status = SptiCallDriver(DeviceObject, IrpContext);
+        Status = SptiCallDriver(DeviceObject, IrpContext, Irp);
 
         Srb = core::ptr::addr_of_mut!((*IrpContext).Srb);
 
@@ -1075,7 +1128,7 @@ pub unsafe extern "C" fn SptiHandleScsiPassthru(
             break 'cleanup;
         }
 
-        Status = SptiCallDriver(DeviceObject, IrpContext);
+        Status = SptiCallDriver(DeviceObject, IrpContext, Irp);
 
         Srb = core::ptr::addr_of_mut!((*IrpContext).Srb);
 
