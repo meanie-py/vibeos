@@ -529,7 +529,7 @@ Pattern for flipping a **widl-generated RPC server DLL** (a `.idl` → `<iface>_
 | **`<iface>-stub`** | staticlib | The generated Rust RPC server stub that **replaces** `<iface>_s.c`. Its `build.rs` calls `reactos_link::generate_rpc_stub_rust("<idl>", "<iface>_s", "<c-target>")`. Deps `midl-rt`. Mirror `sdk/lib/rust/svcctl-stub/`. |
 | **`<mod>-rust`** | staticlib | The translated method bodies: `#[no_mangle] pub unsafe extern "system" fn FooXxx(...)` + `*_HANDLE_rundown` context-rundowns + `MIDL_user_allocate`/`MIDL_user_free`. Mirror `sdk/lib/rust/services-rust/src/rpcserver.rs`. |
 
-`tools/widl_to_rust.py` transliterates the widl `<iface>_s.c` → `.rs` against the `sdk/lib/rust/midl-rt/` substrate (ABI-asserted `repr(C)` mirrors of `MIDL_STUB_DESC`/`MIDL_SERVER_INFO`/`RPC_SERVER_INTERFACE`/`RPC_DISPATCH_TABLE`). `generate_rpc_stub_rust` reads the **compiled `_s.c.obj`** via `llvm-nm` to recover exact per-arch symbol decorations — this is what solves the i386 `@N` decoration problem automatically.
+`tools/codegen widl-to-rust` (`tools/vibeos-codegen/src/widl_rust.rs`, the native port of the retired `widl_to_rust.py`) transliterates the widl `<iface>_s.c` → `.rs` against the `sdk/lib/rust/midl-rt/` substrate (ABI-asserted `repr(C)` mirrors of `MIDL_STUB_DESC`/`MIDL_SERVER_INFO`/`RPC_SERVER_INTERFACE`/`RPC_DISPATCH_TABLE`). `generate_rpc_stub_rust` reads the **compiled `_s.c.obj`** via `llvm-nm` to recover exact per-arch symbol decorations — this is what solves the i386 `@N` decoration problem automatically.
 
 **Cohab flip:** comment the translated `.c` bodies out of `dll/win32/<mod>/CMakeLists.txt`, **drop `${CMAKE_CURRENT_BINARY_DIR}/<iface>_s.c`** from the sources, link the three Rust staticlibs.
 
@@ -542,7 +542,7 @@ Pattern for flipping a **widl-generated RPC server DLL** (a `.idl` → `<iface>_
 - **Link is the oracle for cross-file exports.** rustconv occasionally emits a cross-file C function as a *private* Rust fn (no `#[no_mangle]`) → undefined symbol at DLL link. A stale DLL can falsely boot green — always confirm `ninja <mod>` rc=0 **and** `undefined symbol` count 0 ×3. Fix: restore `#[no_mangle] pub extern "C"`.
 - **The lone DUMMY_PSEH site.** These modules typically have exactly one `_SEH2_EXCEPT` that validates a caller handle and **mutates an output in the except body** → must become dead code under `USE_DUMMY_PSEH`; validate the pointer/signature in safe Rust *before* the deref, never rely on the catch.
 
-**Reference files:** `tools/widl_to_rust.py` · `sdk/lib/rust/midl-rt/src/lib.rs` · `sdk/lib/rust/svcctl-stub/build.rs` · `sdk/lib/rust/services-rust/src/rpcserver.rs` · `sdk/lib/rust/reactos-link/src/lib.rs` (`generate_rpc_stub_rust`) · `sdk/cmake/widl-support.cmake`.
+**Reference files:** `tools/vibeos-codegen/src/widl_rust.rs` · `sdk/lib/rust/midl-rt/src/lib.rs` · `sdk/lib/rust/svcctl-stub/build.rs` · `sdk/lib/rust/services-rust/src/rpcserver.rs` · `sdk/lib/rust/reactos-link/src/lib.rs` (`generate_rpc_stub_rust`) · `sdk/cmake/widl-support.cmake`.
 
 ### Differential-fuzz parity harness (`rtl-difftest` pattern)
 

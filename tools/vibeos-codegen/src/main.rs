@@ -8,6 +8,7 @@ mod marshal_cli;
 mod module_cli;
 mod nls_cli;
 mod payload_cli;
+mod widl_cli;
 mod wow64_cli;
 use std::path::{Path, PathBuf};
 use std::{fs, io::Write};
@@ -30,6 +31,8 @@ Generators: apisets-table, bugcodes, bugcodes-h, error-tables, winerror-consts,
 --arch ARCH     Required for resources; repeat or use comma-separated architectures.
 --module NAME   ntdll-res module selection (default: ntdll,ntdll_vista).
 --jobs-json     Show resource recipes without executing them.
+
+RPC: widl-to-rust C_FILE --symobj OBJ --arch ARCH [--nm NM] -o OUT (widl server stub → Rust).
 
 Binding commands: com-macros, enum-consts, ioctl-consts, ks386-inc, ref-protos,
                   rpc-guards, delaylib. See tools/vibeos-codegen/README.md.
@@ -416,13 +419,16 @@ fn main() -> std::process::ExitCode {
             .chain(facts_cli::NAMES)
             .chain(nls_cli::NAMES)
             .chain(guid_cli::NAMES)
+            .chain(widl_cli::NAMES)
         {
             println!("{name}");
         }
         return 0.into();
     }
     let name = command_name(&args);
-    match if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
+    match if name.is_some_and(|n| widl_cli::NAMES.contains(&n)) {
+        widl_cli::run(args)
+    } else if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
         guid_cli::run(args)
     } else if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {
         nls_cli::run(args)

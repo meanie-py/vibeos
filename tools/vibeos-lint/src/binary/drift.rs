@@ -416,8 +416,6 @@ fn first_obj(dir: &Path, filename: &str) -> Result<Option<PathBuf>, String> {
 }
 fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
     let nm = ctx.root.join(".build-tools/llvm-mingw/bin/llvm-nm");
-    let py = python();
-    let w2r = ctx.root.join("tools/widl_to_rust.py");
     for (stub, rs_template, c_template, obj_dir) in WIDL_STUBS {
         let src = ctx.root.join(fmt_arch(c_template, arch));
         let object_root = ctx.root.join(fmt_arch(obj_dir, arch));
@@ -443,22 +441,27 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
             );
             continue;
         }
-        let tmp = TempDir::new()?;
-        let dst = tmp.path().join("out.rs");
-        let args = vec![
-            w2r.to_string_lossy().into_owned(),
-            src.to_string_lossy().into_owned(),
-            "--symobj".into(),
-            obj.to_string_lossy().into_owned(),
-            "--arch".into(),
-            arch.to_owned(),
-            "--nm".into(),
-            nm.to_string_lossy().into_owned(),
-            "-o".into(),
-            dst.to_string_lossy().into_owned(),
-        ];
-        let output = command(&ctx.root, &py, &args, Some(&ctx.root))?;
-        if !output.status.success() || !dst.exists() {
+        // In-process `tools/codegen widl-to-rust` (vibeos_codegen::widl_rust): the companion
+        // header beside the .c, the symbols from nm.
+        let regenerated = (|| -> Result<String, String> {
+            let c = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+            let header = fs::read_to_string(src.with_extension("h")).unwrap_or_default();
+            let listing = command(
+                &ctx.root,
+                &nm.to_string_lossy(),
+                &[obj.to_string_lossy().into_owned()],
+                Some(&ctx.root),
+            )?;
+            let nm_text = String::from_utf8_lossy(&listing.stdout);
+            vibeos_codegen::widl_rust::translate(&vibeos_codegen::widl_rust::Input {
+                c: &c,
+                header: &header,
+                nm: &nm_text,
+                arch,
+            })
+            .map(|out| out.rust)
+        })();
+        let Ok(regenerated) = regenerated else {
             add(
                 rows,
                 "widl .rs",
@@ -467,7 +470,7 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
                 "widl_to_rust replay failed",
             );
             continue;
-        }
+        };
         if !committed.exists() {
             add(
                 rows,
@@ -482,10 +485,7 @@ fn check_widl_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Resu
             rows,
             "widl .rs",
             format!("{stub}.{arch}"),
-            if compare_text(
-                &committed,
-                &fs::read_to_string(&dst).map_err(|e| e.to_string())?,
-            )? {
+            if compare_text(&committed, &regenerated)? {
                 OK
             } else {
                 DRIFT

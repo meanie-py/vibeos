@@ -3444,7 +3444,7 @@ fn read_json_string(b: &[u8], start: usize) -> (String, usize) {
 /// emitted `.rs` (for a stub crate's `build.rs` to hand to `include!`). This is
 /// the Rust-output counterpart of the `rpc_server_stub` link method: instead of
 /// compiling widl's generated C and linking it, we transliterate it to Rust
-/// (via `tools/widl_to_rust.py`, against the `midl-rt` crate) so the stub is
+/// (via `tools/codegen widl-to-rust`, against the `midl-rt` crate) so the stub is
 /// pure Rust with no C in the tree.
 ///
 /// Steps (all in `OUT_DIR/rpc-<name>/`):
@@ -3453,7 +3453,7 @@ fn read_json_string(b: &[u8], start: usize) -> (String, usize) {
 ///   2. Compile `<name>.c` → `<name>.o` (compile_commands.json replay) PURELY to
 ///      read the exact per-arch external symbol decorations (i386 stdcall `@N`,
 ///      incl. by-value struct params) — the `.o` is never linked.
-///   3. Run `widl_to_rust.py` (`--symobj <name>.o --arch <a> --nm <llvm-nm>`)
+///   3. Run `tools/codegen widl-to-rust` (`--symobj <name>.o --arch <a> --nm <llvm-nm>`)
 ///      → `<name>.rs`.
 ///
 /// `name` is the stub base (e.g. `svcctl_s`); `c_marker` the cmake target whose
@@ -3473,7 +3473,7 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
     // host-tools `widl`, no `build.ninja`, and no `compile_commands.json` — the
     // three inputs the regenerate path below needs (widl codegen + the widl
     // command + the decoration compile). Fall back to the committed per-arch stub
-    // `.rs` (the deterministic widl→widl_to_rust.py output), exactly the WS2/WS3
+    // `.rs` (the deterministic widl→`codegen widl-to-rust` output), exactly the WS2/WS3
     // pattern: the cmake build regenerates it below (so it can never go stale),
     // the committed copy is used ONLY when there is no cmake build at all.
     // Regen: build services-cargo / winlogon-cargo with a configured build-<arch>
@@ -3535,22 +3535,30 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
         .unwrap_or_else(|e| panic!("compile {name}.c for decorations: {e}"));
     assert!(st.success(), "decoration compile failed for {name}");
 
-    // 3. transliterate to Rust
+    // 3. transliterate to Rust (`tools/codegen widl-to-rust`; no Python on the build path).
     let nm = repo_root.join(".build-tools/llvm-mingw/bin/llvm-nm");
-    let script = repo_root.join("tools/widl_to_rust.py");
-    let st = Command::new("python3")
-        .arg(&script)
+    let st = Command::new(repo_root.join("tools/codegen"))
+        .arg("widl-to-rust")
         .arg(&gen_c)
         .arg("--symobj").arg(&gen_o)
         .arg("--arch").arg(arch.name)
         .arg("--nm").arg(&nm)
         .arg("-o").arg(&gen_rs)
         .traced_status()
-        .unwrap_or_else(|e| panic!("run widl_to_rust.py for {name}: {e}"));
-    assert!(st.success(), "widl_to_rust.py failed for {name}");
+        .unwrap_or_else(|e| panic!("codegen widl-to-rust for {name}: {e}"));
+    assert!(st.success(), "codegen widl-to-rust failed for {name}");
 
     println!("cargo:rerun-if-changed={}", repo_root.join(idl_rel).display());
-    println!("cargo:rerun-if-changed={}", script.display());
+    for dep in [
+        "tools/codegen",
+        "rust-toolchain.toml",
+        "tools/vibeos-codegen/Cargo.toml",
+        "tools/vibeos-codegen/Cargo.lock",
+        "tools/vibeos-codegen/src/widl_rust.rs",
+        "tools/vibeos-codegen/src/widl_cli.rs",
+    ] {
+        println!("cargo:rerun-if-changed={}", repo_root.join(dep).display());
+    }
     println!("cargo:rerun-if-changed={}", ninja_path.display());
     gen_rs
 }

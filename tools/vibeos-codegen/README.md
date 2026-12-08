@@ -118,6 +118,7 @@ Seven more commands replace the corresponding Python implementations:
 | `ks386-inc` | local i386 generated headers | committed i386 assembly constants |
 | `ref-protos` | `file.c` and its local amd64 object | CRT reference prototypes and rename exclusions |
 | `rpc-guards` | `--header FILE [--prelude HEADER] --out-c FILE --out-h FILE` | SEH wrappers for WIDL stubs |
+| `widl-to-rust` | `C_FILE --symobj OBJ --arch ARCH [--nm NM] -o OUT` | widl RPC server stub (`<iface>_s.c`) as Rust against `midl-rt`; run by the `*-stub` crates' build scripts and the `committed_drift` lint |
 | `delaylib` | `--def FILE --arch ARCH --out FILE [--clang TOOL] [--ar TOOL]` | compiled delay-import archive |
 
 These commands require explicit selection; `--all` still covers only the twelve text
