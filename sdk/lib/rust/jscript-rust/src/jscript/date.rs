@@ -2962,7 +2962,7 @@ unsafe extern "C" fn Date_getYear(ctx: *mut script_ctx_t, vthis: jsval_t, flags:
 unsafe extern "C" fn Date_setYear(ctx: *mut script_ctx_t, vthis: jsval_t, flags: WORD, argc: u32, argv: *mut jsval_t, r: *mut jsval_t) -> HRESULT {
     let mut date: *mut DateInstance;
     let mut t: DOUBLE;
-    let mut year: DOUBLE = core::mem::zeroed();
+    let mut year: DOUBLE = 0.0;
     let mut hres: HRESULT;
 
     date = date_this(vthis);

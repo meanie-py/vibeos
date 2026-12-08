@@ -875,7 +875,7 @@ unsafe extern "C" fn set_data(ctx: *mut script_ctx_t, vthis: jsval_t, argc: core
     let mut hres: HRESULT;
     let mut offset: DWORD;
     let mut data: *mut BYTE;
-    let mut n: core::ffi::c_double = core::mem::zeroed();
+    let mut n: core::ffi::c_double = 0.0;
 
     view = dataview_this(vthis);
     if view.is_null() {
