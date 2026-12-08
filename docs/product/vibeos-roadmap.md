@@ -657,6 +657,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 
 ## Known bugs & flakes (live registry)
 
+- **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
+  2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
+  CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
+  child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
+  child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
+  width; a 64-bit child needs the 64-bit layout, which Windows gets from
+  NtCreateUserProcess doing the work kernel-side. The reverse direction (x86-64 guest
+  starting `syswow64\hello32.exe`) works (wow64-x64-guest-design.md, spawn64 rung 9).
+  sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
+  CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
+  64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
@@ -767,6 +778,21 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  **2026-12-08 (rpi-bringup): now the dump COMPLETES, then crashpad terminates its target with
+  `0x80000003`** (`[PS] kill: pid A (chrome.exe) terminates pid B (chrome.exe)
+  status=0x80000003`, right after a burst of crashpad `GetThreadDescription` warnings; ~30
+  `[EXIT-THR] ... 0x80000003` follow). No run times out: every sweep run still exits, and none
+  exits 0xc0000008. Rate, measured: master + the RtlGenRandom fix 3 of 4 boots
+  (`20261208-080021-YTspjV`, in runs S, i1 and i2); with integrity-v2 3 of 4
+  (`20261208-071658-mg2Jcv`, `20261208-064109-jPyQuI`); older master boots 2 of 5. So it
+  is pre-existing, not integrity's, and not sandbox-specific. It is not a hang: the crashed
+  process is Chrome's FIRST CRASHPAD HANDLER, and the killer is the `--monitor-self` handler
+  watching it. The payload's dumpinfo of the YTspjV run-S dump reads `ptype = crashpad-handler`,
+  `exception code=0x80000003 addr=chrome_elf.dll+0x11d0c1` (an official-build CHECK is an
+  int3), stack through ntdll+0x5d665 and chrome_elf+0x17a322/0x17a192. No log line names the
+  CHECK. Owed: symbolize chrome_elf+0x11d0c1 against Chrome for Testing 157.0.8103.38's
+  symbols, which should name the crashpad call that fails here (likely the same class as the
+  NtClose stall above). A kill on a PLAIN boot would be new: nothing runs crashpad there.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:

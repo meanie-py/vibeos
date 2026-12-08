@@ -13,6 +13,7 @@ pub mod data;
 pub mod delay;
 pub mod global_barrier;
 pub mod guidlib;
+pub mod layout_checks;
 pub mod marshal;
 pub mod messages;
 pub mod module_facts;
@@ -26,6 +27,7 @@ pub mod source_walk;
 pub mod tables;
 pub mod ucrt_cases;
 pub mod unorm;
+pub mod widl_rust;
 pub mod wow64;
 
 use std::path::{Path, PathBuf};
