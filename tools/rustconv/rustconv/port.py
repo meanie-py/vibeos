@@ -3087,25 +3087,29 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     puts a Rust body (mstask-cargo)."""
     target, crate = state["target"], state["crate"]
     module_rel = state["module_dir"]
-    if f'.rust_staticlib("{crate}")' in build_rs:
-        return build_rs
     out = build_rs.replace(
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",
         f"//! The body is {crate}; reactos-link builds the PE.",
     )
     # To the list's OWN closing line: each flipped TU's comment holds a `(...rs)` of its own.
-    shims = re.search(
-        rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*?)^\s*\)",
-        cml,
-        re.M | re.S,
-    )
+    # The list's OWN closing paren, by depth: jscript's ends `${..}/parser.tab.c)` on the
+    # source's line, and a `^\s*\)` search ran on into the next command's.
+    head = re.search(rf"^add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b", cml, re.M)
+    body = ""
+    if head is not None:
+        depth, i = 1, head.end()
+        while i < len(cml) and depth:
+            depth += {"(": 1, ")": -1}.get(cml[i], 0)
+            i += 1
+        body = cml[head.end() : i - 1]
     # Whole live lines only (the flip exploded the list one source per line): a flipped TU
-    # is `# buffer.c  # replaced by Rust (..)`.
-    live = [
-        f"{module_rel}/{ln.strip()}"
-        for ln in (shims.group(1).splitlines() if shims else [])
-        if re.fullmatch(r"\s*[\w./-]+\.(?:c|cpp)\s*", ln)
-    ]
+    # is `# buffer.c  # replaced by Rust (..)`. A generated source (`${CMAKE_CURRENT_BINARY_DIR}/
+    # parser.tab.c`) is named module-relative, as the cell generator writes it.
+    live = []
+    for ln in body.splitlines():
+        src = ln.strip().replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
+        if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", src):
+            live.append(f"{module_rel}/{src}")
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
@@ -3113,6 +3117,11 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
         raise PortError(f"flip: {target}'s cell has no c_from_compile_db({target}_shims, ..)")
     listed = ", ".join(f'"{p}"' for p in live)
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), out, count=1)
+    # A cell that already links the body still needs its C list trimmed: jscript-cargo linked
+    # jscript-rust for decode_source alone while replaying all 26 C TUs, and returning early
+    # here left every flipped TU compiled and linked ahead of the Rust that replaced it.
+    if f'.rust_staticlib("{crate}")' in out:
+        return out
     if "    Linker::new(target_json)\n" not in out:
         raise PortError(f"flip: {target}'s cell has no `Linker::new(target_json)` to extend")
     if state.get("usermode", True) is False:

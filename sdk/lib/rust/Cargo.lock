@@ -4439,8 +4439,12 @@ dependencies = [
 name = "jscript-rust"
 version = "0.1.0"
 dependencies = [
- "com-sys",
+ "conutils-h",
+ "ntdll-sys",
  "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]

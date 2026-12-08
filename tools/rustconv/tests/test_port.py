@@ -2210,6 +2210,39 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, monkeypatch):
+    # jscript-cargo linked jscript-rust (for decode_source) while replaying every C TU; the
+    # "already links the crate" early return left all 26 flipped TUs in the cell's compile.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/js").mkdir(parents=True)
+    state = {
+        "stem": "js",
+        "crate": "js-rust",
+        "target": "js",
+        "module_dir": "dll/js",
+        "tus": ["dll/js/a.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(js_shims OBJECT a.c ${CMAKE_CURRENT_BINARY_DIR}/gen.tab.c)\n"
+        "add_cargo_module(js js-cargo js.dll\n    KIND win32dll\n    BODY_CRATE js-rust\n"
+        "    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    build_rs = (
+        '        "x86" => &["x.o", "body", "engine:uuid"],\n'
+        "    Linker::new(target_json)\n"
+        '        .rust_staticlib("js-rust")\n'
+        '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    assert out.count('.rust_staticlib("js-rust")') == 1
+    assert '&["x.o", "body", "engine:uuid"]' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
 def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypatch):
     # hdaudbus: a cargo-linked KMDF-era driver. Its generated link order had no "body" at all
     # (reactos-link links the Rust archive only there), and a kernel body needs i386's no-SSE

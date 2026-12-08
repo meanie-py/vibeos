@@ -121,10 +121,8 @@ pub const PROPF_METHOD: u32 = 0x0100;
 // sdk/include/psdk/guiddef.h:98 `#define IID_NULL GUID_NULL`; ks.h:106 GUID_NULL is the all-zero GUID.
 pub const GUID_NULL: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
 pub static IID_NULL: GUID = GUID_NULL;
-// wchar.h: the wide memchr the C calls (msvcrt export).
-extern "C" {
-    pub fn wmemchr(s: *const u16, c: u16, n: usize) -> *mut u16;
-}
+// wchar.h's wmemchr is a header inline, not an msvcrt export (win32macros-rust says why).
+pub use win32macros_rust::wmemchr;
 // dll/win32/jscript/jsval.h:81-97. The layout guard is `__i386__` (JSVAL_DOUBLE_LAYOUT_PTR32), so the
 // 32-bit variant reads `.u.s.<field>` and the 64-bit variant reads the flat `.type_` / `.u.<field>`.
 // Each expands to a raw PLACE pointer, because the translated call sites write `*__JSVAL_X(p) = v`.
