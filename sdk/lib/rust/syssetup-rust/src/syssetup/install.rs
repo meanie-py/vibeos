@@ -1423,8 +1423,7 @@ unsafe extern "C" fn PreprocessUnattend(IsInstall: BOOL) {
     let mut bDefaultThemesOff: BOOL;
 
     if IsInstall != 0 {
-        GetSystemDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
-        wcscat(szPath.as_mut_ptr(), w!("\\$winnt$.inf") as PCWSTR);
+        GetSetupInfPath(szPath.as_mut_ptr(), _countof!(szPath));
     } else {
         GetWindowsDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
         wcscat(szPath.as_mut_ptr(), w!("\\unattend.inf") as PCWSTR);
@@ -1464,6 +1463,51 @@ unsafe extern "C" fn PreprocessUnattend(IsInstall: BOOL) {
         core::ptr::null_mut(),
         if bDefaultThemesOff != 0 { core::ptr::null() } else { szValue.as_ptr() }
     );
+
+    if IsInstall != 0 {
+        ProcessDetachedProgram(szPath.as_ptr());
+    }
+}
+
+/// Upstream 30b02d038e0: the INF's [GuiUnattended] DetachedProgram (+ Arguments), started
+/// before installation. Both are environment-expanded and joined with one space.
+unsafe fn ProcessDetachedProgram(pszInf: PCWSTR) {
+    let mut szInfApp: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szInfArg: [WCHAR; MAX_PATH as usize * 3] = [0; MAX_PATH as usize * 3];
+    let mut szCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+
+    if GetPrivateProfileStringW(
+        w!("GuiUnattended") as PCWSTR,
+        w!("DetachedProgram") as PCWSTR,
+        w!("") as PCWSTR,
+        szInfApp.as_mut_ptr(),
+        szInfApp.len() as DWORD,
+        pszInf,
+    ) == 0
+        || szInfApp[0] == 0
+    {
+        return;
+    }
+    // The returned count includes the NUL, so szCmd[cch - 1] is where the space goes.
+    let cch = ExpandEnvironmentStringsW(szInfApp.as_ptr(), szCmd.as_mut_ptr(), (szCmd.len() - 1) as DWORD) as usize;
+    // The C indexes szCmd[cch] unchecked; a count past the buffer means the expansion did not
+    // fit (nothing was written), so append arguments only to one that did.
+    if GetPrivateProfileStringW(
+        w!("GuiUnattended") as PCWSTR,
+        w!("Arguments") as PCWSTR,
+        w!("") as PCWSTR,
+        szInfArg.as_mut_ptr(),
+        szInfArg.len() as DWORD,
+        pszInf,
+    ) != 0
+        && cch != 0
+        && cch < szCmd.len()
+    {
+        szCmd[cch - 1] = b' ' as WCHAR;
+        szCmd[cch] = 0;
+        ExpandEnvironmentStringsW(szInfArg.as_ptr(), szCmd.as_mut_ptr().add(cch), (szCmd.len() - cch) as DWORD);
+    }
+    RunCommandAndWait(szCmd.as_mut_ptr());
 }
 unsafe extern "C" fn CommonInstall() -> BOOL {
     let mut hThread: HANDLE = core::ptr::null_mut();

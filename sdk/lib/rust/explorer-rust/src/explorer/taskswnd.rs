@@ -47,6 +47,8 @@ pub type HIMAGELIST = *mut c_void;
 
 // --- precomp.h tray window messages ---
 const TSWM_UPDATETASKBARPOS: UINT = WM_USER + 2;
+/// Sent by the tray for Win+<digit> (upstream 00a09fd24aa): wParam = MAKEWPARAM(task index, MOD_*).
+const TSWM_ACTIVATETASKINDEX: UINT = WM_USER + 88;
 const TWM_SETTINGSCHANGED: UINT = WM_USER + 300;
 const TWM_OPENSTARTMENU: UINT = WM_USER + 260;
 
@@ -313,6 +315,15 @@ extern "system" {
 extern "system" {
     fn InternalGetWindowText(hwnd: HWND, pString: LPWSTR, cchMaxCount: INT) -> INT;
     fn SwitchToThisWindow(hwnd: HWND, fUnknown: BOOL);
+    fn GetModuleFileNameExW(hProcess: HANDLE, hModule: HMODULE, lpFilename: LPWSTR, nSize: DWORD) -> DWORD;
+    fn ShellExecuteW(
+        hwnd: HWND,
+        lpOperation: LPCWSTR,
+        lpFile: LPCWSTR,
+        lpParameters: LPCWSTR,
+        lpDirectory: LPCWSTR,
+        nShowCmd: INT,
+    ) -> HINSTANCE;
     fn Rectangle(hdc: HDC, left: INT, top: INT, right: INT, bottom: INT) -> BOOL;
 }
 // shell32 / shlwapi undoc (stdcall)
@@ -2096,6 +2107,76 @@ unsafe fn HandleButtonClick(this: *mut CTaskSwitchWnd, wIndex: WORD) -> BOOL {
     0
 }
 
+/// The image path of the process that owns `hWnd`.
+unsafe fn SHELL_GetImageFileNameByWindow(hWnd: HWND, pszPath: LPWSTR, cchPath: DWORD) -> BOOL {
+    let mut dwProcessId: DWORD = 0;
+    if GetWindowThreadProcessId(hWnd, &mut dwProcessId) == 0 {
+        return 0;
+    }
+    // TODO (upstream): PROCESS_QUERY_LIMITED_INFORMATION once NT6 kernel32 support exists.
+    let hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, dwProcessId);
+    if hProcess.is_null() {
+        return 0;
+    }
+    let bSuccess = GetModuleFileNameExW(hProcess, core::ptr::null_mut(), pszPath, cchPath) != 0;
+    CloseHandle(hProcess);
+    bSuccess as BOOL
+}
+
+/// TSWM_ACTIVATETASKINDEX (upstream 00a09fd24aa): Win+<digit> activates the Nth task;
+/// Win+Shift starts a new instance of it (Win+Shift+Ctrl: as administrator, "runas"),
+/// Win+Alt opens its system menu at the button, Win+Ctrl is reserved for the Superbar.
+unsafe fn OnActivateTaskIndex(this: *mut CTaskSwitchWnd, wParam: WPARAM) -> LRESULT {
+    let dwAccelerators = ((wParam >> 16) & 0xFFFF) as UINT;
+    let pTaskItem = FindTaskItemByIndex(this, (wParam & 0xFFFF) as INT);
+    if pTaskItem.is_null() || IsWindow((*pTaskItem).hWnd) == 0 {
+        return TRUE as LRESULT;
+    }
+    if dwAccelerators & MOD_SHIFT == MOD_SHIFT {
+        let mut szExecutablePath = [0u16; MAX_PATH as usize];
+        if SHELL_GetImageFileNameByWindow(
+            (*pTaskItem).hWnd,
+            szExecutablePath.as_mut_ptr(),
+            szExecutablePath.len() as DWORD,
+        ) == 0
+        {
+            return FALSE as LRESULT;
+        }
+        let szVerb = if dwAccelerators & MOD_CONTROL == MOD_CONTROL { w!("runas").as_ptr() } else { w!("open").as_ptr() };
+        ShellExecuteW(
+            core::ptr::null_mut(),
+            szVerb,
+            szExecutablePath.as_ptr(),
+            core::ptr::null(),
+            core::ptr::null(),
+            SW_SHOWNORMAL as INT,
+        );
+        return TRUE as LRESULT;
+    } else if dwAccelerators & MOD_ALT == MOD_ALT {
+        // TODO (upstream): a jump list once implemented; the system menu at the button for now.
+        let mut rcItem: RECT = core::mem::zeroed();
+        let mut rcToolbar: RECT = core::mem::zeroed();
+        tb_get_item_rect((*this).m_TaskBar.m_hWnd, (*pTaskItem).Index, &mut rcItem);
+        GetWindowRect((*this).m_TaskBar.m_hWnd, &mut rcToolbar);
+        OffsetRect(&mut rcItem, rcToolbar.left, rcToolbar.top);
+        SendMessageCallbackW(
+            (*pTaskItem).hWnd,
+            WM_POPUPSYSTEMMENU,
+            0,
+            MAKELPARAM(rcItem.left, rcItem.top),
+            Some(SendAsyncProc),
+            pTaskItem as usize as ULONG_PTR,
+        );
+    } else if dwAccelerators & MOD_CONTROL == MOD_CONTROL {
+        // TODO (upstream): the task's last window, once the Superbar exists.
+        return FALSE as LRESULT;
+    } else {
+        // Same as clicking the button: minimise the active task, else switch to it.
+        HandleTaskItemClick(this, pTaskItem);
+    }
+    TRUE as LRESULT
+}
+
 // SendAsyncProc (arch-split SENDASYNCPROC).
 unsafe extern "system" fn SendAsyncProc(hwnd: HWND, _uMsg: UINT, _dwData: ULONG_PTR, _lResult: LRESULT) {
     PostMessageW(hwnd, WM_NULL, 0, 0);
@@ -2635,6 +2716,7 @@ unsafe fn CTaskSwitchWnd_process(
         WM_COMMAND => lResult = OnCommand(this, uMsg, wParam, lParam, &mut bHandled),
         WM_NOTIFY => lResult = OnNotify(this, uMsg, wParam, lParam, &mut bHandled),
         x if x == TSWM_UPDATETASKBARPOS => lResult = OnUpdateTaskbarPos(this, uMsg, wParam, lParam, &mut bHandled),
+        x if x == TSWM_ACTIVATETASKINDEX => lResult = OnActivateTaskIndex(this, wParam),
         x if x == TWM_SETTINGSCHANGED => lResult = OnTaskbarSettingsChanged(this, uMsg, wParam, lParam, &mut bHandled),
         WM_CONTEXTMENU => lResult = OnContextMenu(this, uMsg, wParam, lParam, &mut bHandled),
         WM_TIMER => lResult = OnTimer(this, uMsg, wParam, lParam, &mut bHandled),

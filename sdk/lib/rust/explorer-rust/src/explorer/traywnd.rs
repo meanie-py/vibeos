@@ -37,6 +37,7 @@ unsafe fn DPA_GetPtrCount(hdpa: HDPA) -> i32 {
     *(hdpa as *const i32)
 }
 use explorer_sys::globals::*;
+use explorer_sys::externs::{ILFree, SHCloneSpecialIDList, SHGetValueW, HKEY_CURRENT_USER};
 use explorer_sys::server::{
     get_window_this, interlocked_decrement, interlocked_increment, register_class_once,
     set_window_this, wndproc_nccreate_this, CloseThemeData, GET_X_LPARAM, GET_Y_LPARAM, HIWORD,
@@ -93,6 +94,10 @@ const IDHK_PREV_TASK: UINT = 0x1fc;
 const IDHK_SYS_PROPERTIES: UINT = 0x1fd;
 const IDHK_DESKTOP: UINT = 0x1fe;
 const IDHK_PAGER: UINT = 0x1ff;
+/// Win+<digit> with any of the modifier sets below (upstream 00a09fd24aa); one id, the digit
+/// and modifiers come back in WM_HOTKEY's lParam.
+const IDHK_ACTIVATE_TASK: UINT = 0x209;
+const TSWM_ACTIVATETASKINDEX: UINT = WM_USER + 88;
 
 // resource.h ids
 const IDB_START: u16 = 143;
@@ -259,6 +264,35 @@ extern "system" {
         pClipRect: *const RECT,
     ) -> HRESULT;
 }
+
+// Tray commands (upstream 628fc9d4639): setupapi's CM_Request_Eject_PC (cfgmgr32.h, WINAPI),
+// shlwapi's SHCreateThread, shell32's ShellExecuteExW.
+extern "system" {
+    fn CM_Request_Eject_PC() -> DWORD;
+    fn SHCreateThread(
+        pfnThreadProc: Option<unsafe extern "system" fn(*mut c_void) -> DWORD>,
+        pData: *mut c_void,
+        flags: DWORD,
+        pfnCallback: Option<unsafe extern "system" fn(*mut c_void) -> DWORD>,
+    ) -> BOOL;
+    fn ShellExecuteExW(pExecInfo: *mut SHELLEXECUTEINFOW) -> BOOL;
+}
+const TRAYCMD_EJECT: UINT = 410; // undocshell.h
+const TRAYCMD_RELOAD_STARTMENUCFG: UINT = 41061;
+const CTF_INSIST: DWORD = 0x0001;
+const REST_NOSETFOLDERS: u32 = 0x0000_0010;
+const CSIDL_CONTROLS: INT = 0x0003;
+const CSIDL_PRINTERS: INT = 0x0004;
+const CSIDL_DRIVES: INT = 0x0011;
+const SEE_MASK_INVOKEIDLIST: ULONG = 0x0000_000C;
+const BM_CLICK: UINT = 245;
+/// shlguid.h CLSID_MenuBand (also CGID_MenuBand), {5b4dae26-b807-11d0-9815-00c04fd91972}.
+static CLSID_MenuBand: IID = IID {
+    Data1: 0x5b4d_ae26,
+    Data2: 0xb807,
+    Data3: 0x11d0,
+    Data4: [0x98, 0x15, 0x00, 0xc0, 0x4f, 0xd9, 0x19, 0x72],
+};
 
 // shell32 undoc (stdcall)
 extern "system" {
@@ -1788,7 +1822,58 @@ unsafe fn tw_save_state(this: *mut CTrayWindow) {
     }
 }
 
+/// Upstream 3b58b347bc1: tell the Start Menu band to reload its configuration.
+unsafe fn tw_refresh_start_menu_settings(this: *mut CTrayWindow) {
+    IUnknown_Exec(
+        (*this).m_StartMenuPopup as *mut IUnknown,
+        &CLSID_MenuBand,
+        0x1000_0000,
+        0,
+        null_mut(),
+        null_mut(),
+    );
+}
+
+/// Upstream 628fc9d4639: open a shell folder by CSIDL (Explore view when asked).
+unsafe fn tw_show_folder(csidl: INT, b_explore: bool) {
+    let mut sei: SHELLEXECUTEINFOW = core::mem::zeroed();
+    sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as DWORD;
+    sei.fMask = SEE_MASK_INVOKEIDLIST as _;
+    if b_explore {
+        sei.lpVerb = w!("explore").as_ptr();
+    }
+    sei.nShow = SW_SHOWNORMAL as INT;
+    sei.lpIDList = SHCloneSpecialIDList(null_mut(), csidl, FALSE as BOOL) as _;
+    if !sei.lpIDList.is_null() {
+        ShellExecuteExW(&mut sei);
+        ILFree(sei.lpIDList as LPITEMIDLIST);
+    }
+}
+
+unsafe extern "system" fn tw_eject_thread_proc(_arg: *mut c_void) -> DWORD {
+    CM_Request_Eject_PC();
+    0
+}
+
 unsafe fn tw_do_exit_windows(this: *mut CTrayWindow) -> LRESULT {
+    // Upstream 628fc9d4639: the "no shut down" policy.
+    if SHRestricted(REST_NOCLOSE) != 0 {
+        return 0;
+    }
+    // Upstream 3b58b347bc1: reload the Start Menu settings first, unless
+    // HKCU\...\Explorer\Advanced\StartMenuForceRefresh exists (Shift forces it anyway).
+    if GetAsyncKeyState(VK_SHIFT as i32) < 0
+        || SHGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced").as_ptr(),
+            w!("StartMenuForceRefresh").as_ptr(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        ) == 0
+    {
+        tw_refresh_start_menu_settings(this);
+    }
     tw_save_state(this);
     ExitWindowsDialog((*this).m_hWnd);
     if (GetKeyState(VK_CONTROL as i32) & 0x8000u16 as i16) != 0
@@ -2012,7 +2097,7 @@ unsafe fn tw_handle_hot_key(this: *mut CTrayWindow, id: DWORD) -> LRESULT {
             tw_exec_resource_cmd(this, IDS_HELP_COMMAND as i32);
         }
         IDHK_EXPLORE => {
-            ShellExecuteW(null_mut(), null(), w!("explorer.exe").as_ptr(), w!("/e ,").as_ptr(), null(), 1);
+            tw_show_folder(CSIDL_DRIVES, true);
         }
         IDHK_FIND => {
             SHFindFiles(null(), null());
@@ -2042,7 +2127,10 @@ unsafe fn tw_handle_hot_key(this: *mut CTrayWindow, id: DWORD) -> LRESULT {
 
 unsafe fn tw_handle_command(this: *mut CTrayWindow, u_command: UINT) -> LRESULT {
     match u_command {
-        TRAYCMD_STARTMENU => {}
+        TRAYCMD_STARTMENU => {
+            SetForegroundWindow((*this).m_hWnd);
+            SendMessageW((*this).m_StartButton.m_hWnd, BM_CLICK, 0, 0);
+        }
         TRAYCMD_RUN_DIALOG => {
             tw_hide_start_menu(this);
             tw_display_run_file_dlg(this);
@@ -2065,6 +2153,9 @@ unsafe fn tw_handle_command(this: *mut CTrayWindow, u_command: UINT) -> LRESULT 
         }
         TRAYCMD_DATE_AND_TIME => {
             ShellExecuteW((*this).m_hWnd, null(), w!("timedate.cpl").as_ptr(), null(), null(), SW_NORMAL as INT);
+        }
+        TRAYCMD_EJECT => {
+            SHCreateThread(Some(tw_eject_thread_proc), null_mut(), CTF_INSIST, None);
         }
         TRAYCMD_TASKBAR_PROPERTIES => {
             tw_display_properties(this);
@@ -2091,13 +2182,28 @@ unsafe fn tw_handle_command(this: *mut CTrayWindow, u_command: UINT) -> LRESULT 
         TRAYCMD_HELP_AND_SUPPORT => {
             tw_exec_resource_cmd(this, IDS_HELP_COMMAND as i32);
         }
-        TRAYCMD_CONTROL_PANEL => {}
+        TRAYCMD_CONTROL_PANEL => {
+            if SHRestricted(REST_NOSETFOLDERS) == 0 {
+                tw_show_folder(CSIDL_CONTROLS, false);
+            }
+        }
         TRAYCMD_SHUTDOWN_DIALOG => {
             tw_do_exit_windows(this);
         }
-        TRAYCMD_PRINTERS_AND_FAXES => {}
+        TRAYCMD_PRINTERS_AND_FAXES => {
+            if SHRestricted(REST_NOSETFOLDERS) == 0 {
+                tw_show_folder(CSIDL_PRINTERS, false);
+            }
+        }
         TRAYCMD_LOCK_DESKTOP => {}
-        TRAYCMD_SWITCH_USER_DIALOG => {}
+        TRAYCMD_SWITCH_USER_DIALOG => {
+            // As upstream: DisconnectWindowsDialog is still a FIXME in shell32.
+            UpdateWindow((*this).m_hWnd);
+            Sleep(100);
+        }
+        TRAYCMD_RELOAD_STARTMENUCFG => {
+            tw_refresh_start_menu_settings(this);
+        }
         x if x == IDM_SEARCH || x == TRAYCMD_SEARCH_FILES => {
             SHFindFiles(null(), null());
         }
@@ -3518,6 +3624,18 @@ unsafe fn on_create(this: *mut CTrayWindow, b_handled: *mut BOOL) -> LRESULT {
             let key = ((*wk >> 16) & 0xFF) as UINT; // LOBYTE(HIWORD)
             RegisterHotKey((*this).m_hWnd, (*wk & 0xFFFF) as i32, modk, key);
         }
+        // The C lists these 50 MAKELONGs by hand: '1'..'9','0' under each modifier set.
+        for modk in [
+            MOD_WIN,
+            MOD_WIN | MOD_ALT,
+            MOD_WIN | MOD_CONTROL,
+            MOD_WIN | MOD_SHIFT,
+            MOD_WIN | MOD_CONTROL | MOD_SHIFT,
+        ] {
+            for key in b"1234567890" {
+                RegisterHotKey((*this).m_hWnd, IDHK_ACTIVATE_TASK as i32, modk as UINT, *key as UINT);
+            }
+        }
     }
 
     // audiosrv broadcasts this when an audio device arrives or leaves. A broadcast reaches
@@ -4081,7 +4199,17 @@ unsafe fn on_set_zorder(this: *mut CTrayWindow, w_param: WPARAM) -> LRESULT {
     ) as LRESULT
 }
 
-unsafe fn on_hotkey(this: *mut CTrayWindow, w_param: WPARAM) -> LRESULT {
+unsafe fn on_hotkey(this: *mut CTrayWindow, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+    if w_param as UINT == IDHK_ACTIVATE_TASK {
+        // lParam = MAKELPARAM(MOD_*, VK): '1'..'9','0' -> task 0..9.
+        let i_task = ((((l_param as usize >> 16) & 0xFFFF) as u32).wrapping_sub(b'0' as u32) + 9) % 10;
+        SendMessageW(
+            (*this).m_TaskSwitch,
+            TSWM_ACTIVATETASKINDEX,
+            (i_task | ((l_param as u32 & 0xFFFF) << 16)) as WPARAM,
+            0,
+        );
+    }
     tw_handle_hot_key(this, w_param as DWORD)
 }
 
@@ -4588,7 +4716,7 @@ unsafe fn tw_process(
         WM_MOUSEMOVE | WM_NCMOUSEMOVE => l_result = on_mouse_move(this, uMsg, wParam, lParam),
         x if x == WM_APP_TRAYDESTROY => l_result = on_app_tray_destroy(this),
         WM_CLOSE => l_result = on_do_exit_windows(this),
-        WM_HOTKEY => l_result = on_hotkey(this, wParam),
+        WM_HOTKEY => l_result = on_hotkey(this, wParam, lParam),
         WM_NCCALCSIZE => l_result = on_nc_calc_size(this, wParam, lParam, &mut b_handled),
         WM_INITMENUPOPUP => l_result = on_init_menu_popup(this, wParam),
         WM_ACTIVATE => l_result = on_activate(this, wParam),

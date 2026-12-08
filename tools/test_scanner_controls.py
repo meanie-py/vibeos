@@ -4349,6 +4349,13 @@ UNCOVERED: dict[str, str] = {
         "nolint, a NULL-instance system icon and an unmapped crate (negatives), plus a C file "
         "in a module subdirectory."
     ),
+    "scan_ptr_long_narrowed": (
+        "a single-line text pattern, fully exercised by the unit test in "
+        "tools/vibeos-lint/src/rules/ptr_long_narrowed.rs: desk's "
+        "((g as isize) as i32) and a usize->u32 SetClassLongPtrW (positives), an exact "
+        "LONG_PTR store, a 32-bit style value, a commented line and a narrowing outside any "
+        "*LongPtr call (negatives); a fixture dir would only restate it."
+    ),
     "scan_invented_constants": (
         "needs the real tree on BOTH sides: the self-labelled Rust const and the C module "
         "that crate translates. A synthetic fixture would only prove the regex fires. Its "

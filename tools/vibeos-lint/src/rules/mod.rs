@@ -116,6 +116,7 @@ pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod rawdylib_linkname;
 pub mod res_id_vs_c;
+pub mod ptr_long_narrowed;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
 pub mod varargs_spec_arity;
@@ -1105,6 +1106,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // the Rust's LoadImage quietly returns NULL -- the logon dialog lost its banner with every
         // gate green. Baseline EMPTY.
         Box::new(res_id_vs_c::ResIdVsC),
+        // `SetWindowLongPtr(h, DWLP_USER, ((p as isize) as i32) as LPARAM)`: the C's (LONG_PTR)p
+        // read as LONG. Exact on i386, a truncated pointer on amd64/arm64 -- seven desk property
+        // pages stored their state that way. Baseline EMPTY.
+        Box::new(ptr_long_narrowed::PtrLongNarrowed),
         // An index into a bindgen `__bindgen_padding_N` array to reach a member bindgen could
         // not name. Its element type is the generator's choice: a regeneration turned
         // THRDESKHEAD's [u64; 3] into [u8; 24], user32's `head.__bindgen_padding_0[2]` became one

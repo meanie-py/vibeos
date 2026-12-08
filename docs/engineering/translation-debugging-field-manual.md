@@ -520,6 +520,16 @@ leaves the model's pointer size alone. Sweep for it with the banks: a body whose
 calls later. `scan_calloc_elem_type` (`vibeos-cli check`, baseline empty) flags a
 `calloc(n, size_of::<T>()) as *mut U` with a character-sized `T` and a wider `U`.
 
+
+### `(LONG_PTR)p` read as `(LONG)p`: a pointer stored through `SetWindowLongPtr` cut to 32 bits
+**Symptom:** none yet on any boot; found by reading. Seven desk property pages stored their
+GLOBALS/page data with `SetWindowLongPtr(hwndDlg, DWLP_USER, ((g as isize) as i32) as LPARAM)`.
+**Cause:** the translation spelled the C's `(LONG_PTR)g` as if LONG_PTR were LONG. It is exact on
+i386; on amd64/arm64 it keeps the low 32 bits and sign-extends them, so `GetWindowLongPtr` returns
+a different pointer whenever the heap block is above 2 GiB. It survives only because those heaps
+happen to start low. **Fix:** `g as LONG_PTR`, which is exact everywhere. `scan_ptr_long_narrowed`
+fails any pointer-width-to-32-bit cast inside a `Set{Window,Class}LongPtr` call. netid's per-arch
+copies were correct (the i386 copy's i32 *is* LONG_PTR) and now say `as LONG_PTR` too.
 ### Per-arch provider differs, so a single-arch link check misses it
 `KeRaiseIrql`/`KeLowerIrql` are provided by **ntoskrnl on i386** (plus fastcall
 `@KfRaiseIrql@4`), by **hal on arm64** (halstubs), and by **neither on amd64** — so routing a
