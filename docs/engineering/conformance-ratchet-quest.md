@@ -2423,3 +2423,25 @@ body) reached from csrss. The sweep after it was clean and identical to the firs
    line; left as is.
 3. HidPDescription's preparsed-data layout, only if something needs Windows' bytes.
 4. The WS03-column rows that move at the version flip (above).
+
+### 2026-12-08 — owed: three static checks for translation-bug classes the C oracles found
+
+The Wine-suite grades of the flipped winedlls/iecells/ieflip modules against their pre-flip C
+found these classes. Each has hit at least once and has no static check yet. Owed as
+`tools/vibeos-lint/src/rules/` plugins:
+
+1. **Collapsed arch `#if` selection** (two instances). A C `#if defined(__i386__) /
+   __x86_64__ / __aarch64__` chain comes out as ONE unconditional arm, with no `cfg`, because
+   the translation saw a single arch's preprocessing. urlmon session.c:556-561 hard-coded the
+   x64 user agent on arm64. dbghelp.c:169-181 hard-wired `dbghelp_current_cpu = &cpu_arm64`
+   on every arch, so the amd64 stack walk never used .pdata (211a4e1f7c3). `cfg_vs_c` cannot
+   see this: it validates only the `#[cfg(target_arch)]` that already exist, and only inside
+   fn bodies (dbghelp's was a file-scope static). The rule: walk each C twin for `#if`
+   chains keyed on arch macros (fn bodies AND file-scope initializers), and flag the Rust
+   binding when it has no `target_arch` cfg covering the same partition.
+2. **Literal mislabelled by a `/* NAME */` comment** (urlmon `CoInternetGetSecurityUrlEx`:
+   `1 /* Uri_CREATE_ALLOW_IMPLICIT_WILDCARD_SCHEME */`, which is really 0x2). The rule: for
+   `<int> /* IDENT */` in Rust, resolve IDENT in the crate's island and flag a value mismatch.
+3. **Signed char used as a table index** (wininet urlcache: `(x as i32 ^ k) as usize` over a
+   `c_char`, where the C indexes with `unsigned char`; it panicked). Repo-wide it is only
+   urlcache today, so this is deferred until mshtml lands and can be measured again.
