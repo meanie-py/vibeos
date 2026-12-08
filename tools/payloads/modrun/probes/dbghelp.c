@@ -289,7 +289,19 @@ static void minidump(void)
     printf("minidump write %d\n", ok);
     if (!ok) { CloseHandle(file); DeleteFileW(path); return; }
     map = CreateFileMappingW(file, NULL, PAGE_READONLY, 0, 0, NULL);
-    view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+    view = map ? MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0) : NULL;
+    /* MiniDumpReadDumpStream reads the header unguarded, in Windows as in Wine, so a failed
+     * map would crash BOTH variants identically and hide everything after it. Report it as a
+     * value instead: it is an OS (section) failure, not a dbghelp one, and C and Rust print
+     * the same line. */
+    if (!view)
+    {
+        printf("  minidump map failed %lu (mapping %s)\n", GetLastError(), map ? "ok" : "failed");
+        if (map) CloseHandle(map);
+        CloseHandle(file);
+        DeleteFileW(path);
+        return;
+    }
 
     if (pMiniDumpReadDumpStream(view, SystemInfoStream, &dir, &stream, &size))
     {
