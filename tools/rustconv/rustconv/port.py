@@ -3276,7 +3276,7 @@ _SSE_BODY_HEAD = (
 )
 
 
-_PANIC_COMMON_CALL = "    panic_common::panic_common(env!(\"CARGO_PKG_NAME\"), info)\n"
+_PANIC_COMMON_CALL = '    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)\n'
 
 
 def _flip_cell_panic_handler(cargo_toml: str, main_rs: str, usermode: bool) -> tuple[str, str]:
@@ -3292,7 +3292,9 @@ def _flip_cell_panic_handler(cargo_toml: str, main_rs: str, usermode: bool) -> t
     common = f'panic-common = {{ path = "../panic-common", features = ["{feature}"] }}\n'
     deps = re.compile(r"\[dependencies\]\n.*?(?=\[build-dependencies\])", re.S)
     if not deps.search(cargo_toml):
-        raise PortError("flip: the cell's Cargo.toml has no [dependencies] before [build-dependencies]")
+        raise PortError(
+            "flip: the cell's Cargo.toml has no [dependencies] before [build-dependencies]"
+        )
     cargo_toml = deps.sub(lambda m: "[dependencies]\n" + common, cargo_toml, count=1)
     handler = re.compile(r"(fn panic\(info: &core::panic::PanicInfo\) -> ! \{\n).*?\n\}\n", re.S)
     if not handler.search(main_rs):
@@ -3699,8 +3701,9 @@ def stage_flip(stem: str) -> None:
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
         cargo_toml, main_rs = build_rs.parent / "Cargo.toml", build_rs.parent / "src" / "main.rs"
         if cargo_toml.is_file() and main_rs.is_file():
+            usermode = state.get("usermode", True) is not False
             toml_new, main_new = _flip_cell_panic_handler(
-                cargo_toml.read_text(), main_rs.read_text(), state.get("usermode", True) is not False
+                cargo_toml.read_text(), main_rs.read_text(), usermode
             )
             if (toml_new, main_new) != (cargo_toml.read_text(), main_rs.read_text()):
                 cargo_toml.write_text(toml_new)

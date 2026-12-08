@@ -2480,16 +2480,20 @@ unsafe extern "C" fn convert_accept_types(accept_types: *mut *const i8) -> *mut 
     }
     count = 0;
     while !(*types).is_null() {
-        if !(*types).is_null() && **types as i32 != 0 {
-            TRACE!("accept type: %s\n", debugstr_a(*types));
-            count = count.wrapping_add(1);
-        }
-        if _SEH2_Volatile0 != 0
-            || 0 as i32 != 0
-                && _SEH2_VolatileExceptionCode as NTSTATUS == 0xc0000005 as u32 as NTSTATUS
-        {
-            WARN!("invalid accept type pointer\n");
-            invalid_pointer = (TRUE as i32);
+        // http.c:1353 __TRY / __EXCEPT_PAGE_FAULT: a caller's accept-type pointer that does
+        // not read is a NULL result, not a crash. The translation had kept the arm as dead
+        // code behind `_SEH2_Volatile0`, so a bad pointer faulted the caller.
+        let t = *types;
+        match ntdll_sys::seh::page_fault_try(|| !t.is_null() && *t as i32 != 0) {
+            Some(true) => {
+                TRACE!("accept type: %s\n", debugstr_a(t));
+                count = count.wrapping_add(1);
+            }
+            Some(false) => {}
+            None => {
+                WARN!("invalid accept type pointer\n");
+                invalid_pointer = (TRUE as i32);
+            }
         }
         types = types.offset(1);
     }

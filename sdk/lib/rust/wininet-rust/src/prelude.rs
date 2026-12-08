@@ -218,7 +218,7 @@ extern "C" {
     pub fn sscanf(s: *const i8, fmt: *const i8, ...) -> i32; // arp-rust/src/prelude.rs // gen:449a48721d25
     pub fn strdup(s: *const c_char) -> *mut c_char; // crt-shared-rust/src/prelude.rs // gen:edf6026ca4a7
     pub fn stricmp(a: *const c_char, b: *const c_char) -> c_int; // d3dwine-rust/src/prelude.rs // gen:b740f9408c11
-    pub fn time(t: *mut i64) -> i64; // finger-rust/src/prelude.rs // gen:3ec0b87a2087
+    pub fn time(t: *mut time_t) -> time_t; // msvcrt's is _time32 on i386, _time64 elsewhere // finger-rust/src/prelude.rs // gen:3ec0b87a2087
     pub fn towlower(c: u16) -> u16; // cleanmgr-rust/src/prelude.rs // gen:fc55c20856b2
     pub fn wcscmp(a: *const u16, b: *const u16) -> c_int; // apphelp-rust/src/prelude.rs // gen:6f1e26b8a292
     pub fn wcscspn(s: *const u16, set: *const u16) -> usize; // comctl32-rust/src/prelude.rs // gen:9dfd97657af6
