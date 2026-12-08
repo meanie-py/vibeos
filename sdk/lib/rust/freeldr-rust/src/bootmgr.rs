@@ -4,6 +4,14 @@
 //
 // Note: UEFIBOOT is always defined for this Rust copy (uefildr.efi),
 // so OSLoadingMethods omits BootSector/Linux on i386/amd64.
+// rosload imports Ini* from freeldr.sys (lib.rs gates `inifile` off there); everywhere else it
+// is this crate's own, checked by the compiler.
+#[cfg(not(feature = "rosload"))]
+use crate::inifile::IniGetFileSectionListHead;
+#[cfg(feature = "rosload")]
+extern "C" {
+    fn IniGetFileSectionListHead() -> PLIST_ENTRY;
+}
 use ntkrnl_sys::base::*;
 use crate::frldr::*;
 use ntkrnl_sys::ddk::{PCCHAR, PCSTR, PSTR};
@@ -393,9 +401,11 @@ pub unsafe extern "C" fn RunLoader() {
     // This Rust file is built only when UEFIBOOT is in effect.
     let _ = LoadBootDeviceDriver as *const ();
 
+    // Upstream bf26ae38a54: a missing or empty FREELDR.INI no longer ends in a reboot. Each
+    // failure is reported and the loader falls back to a setup menu, so a broken INI can
+    // still custom-boot, enable debugging, or reboot on purpose.
     if IniFileInitialize() == 0 {
         UiMessageBoxCritical(b"Error initializing .ini file.\0".as_ptr() as PCSTR);
-        return;
     }
     LoadSettings(core::ptr::null());
 
@@ -403,51 +413,66 @@ pub unsafe extern "C" fn RunLoader() {
 
     if UiInitialize(1 as BOOLEAN) == 0 {
         UiMessageBoxCritical(b"Unable to initialize UI.\0".as_ptr() as PCSTR);
-        return;
     }
 
-    OperatingSystemList = InitOperatingSystemList(
-        core::ptr::addr_of_mut!(OperatingSystemCount),
-        core::ptr::addr_of_mut!(DefaultOperatingSystem),
-    );
-    if OperatingSystemList.is_null() {
-        UiMessageBox(
-            b"Unable to read operating systems section in freeldr.ini.\nPress ENTER to reboot.\0"
-                .as_ptr() as PCSTR,
+    'fallback: {
+        // No FREELDR.INI at all: nothing else below can do anything.
+        if IsListEmpty(IniGetFileSectionListHead()) {
+            break 'fallback;
+        }
+
+        UiShowMessageBoxesInSection((*GetBootMgrInfo()).FrLdrSection as ULONG_PTR);
+
+        OperatingSystemList = InitOperatingSystemList(
+            core::ptr::addr_of_mut!(OperatingSystemCount),
+            core::ptr::addr_of_mut!(DefaultOperatingSystem),
         );
-        UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
-        IniCleanup();
-        return;
-    }
-    if OperatingSystemCount == 0 {
-        UiMessageBox(
-            b"There were no operating systems listed in freeldr.ini.\nPress ENTER to reboot.\0"
-                .as_ptr() as PCSTR,
+        if OperatingSystemList.is_null() || OperatingSystemCount == 0 {
+            UiMessageBox(b"There are no operating systems listed in freeldr.ini.\0".as_ptr() as PCSTR);
+            break 'fallback;
+        }
+
+        OperatingSystemDisplayNames = FrLdrTempAlloc(
+            core::mem::size_of::<PCSTR>() * OperatingSystemCount as usize,
+            TAG_OSNAME_LIST,
+        ) as *mut PCSTR;
+        if OperatingSystemDisplayNames.is_null() {
+            break 'fallback;
+        }
+
+        i = 0;
+        while i < OperatingSystemCount {
+            *OperatingSystemDisplayNames.add(i as usize) =
+                (*OperatingSystemList.add(i as usize)).LoadIdentifier;
+            i += 1;
+        }
+
+        return run_menu(
+            OperatingSystemList,
+            OperatingSystemDisplayNames,
+            OperatingSystemCount,
+            DefaultOperatingSystem,
+            SelectedOperatingSystem,
         );
-        UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
-        IniCleanup();
-        return;
     }
 
-    OperatingSystemDisplayNames = FrLdrTempAlloc(
-        core::mem::size_of::<PCSTR>() * OperatingSystemCount as usize,
-        TAG_OSNAME_LIST,
-    ) as *mut PCSTR;
-    if OperatingSystemDisplayNames.is_null() {
-        UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
-        IniCleanup();
-        return;
-    }
+    // DIVERGES until the F2 "Setup and Configuration" menu is ported (upstream
+    // FreeLdrSetupMenu, 9ff4e4b9ef4/bac97c58e25): the existing options menu stands in. It
+    // offers the same no-INI actions (Custom Boot, FreeLdr debugging, Reboot); with no OS
+    // item, its edit-command-line entry does nothing.
+    DoOptionsMenu(core::ptr::null_mut());
+    UiMessageBox(b"The system will now reboot.\0".as_ptr() as PCSTR);
+    UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
+    IniCleanup();
+}
 
-    i = 0;
-    while i < OperatingSystemCount {
-        *OperatingSystemDisplayNames.add(i as usize) =
-            (*OperatingSystemList.add(i as usize)).LoadIdentifier;
-        i += 1;
-    }
-
-    UiShowMessageBoxesInSection((*GetBootMgrInfo()).FrLdrSection as ULONG_PTR);
-
+unsafe fn run_menu(
+    OperatingSystemList: *mut OperatingSystemItem,
+    OperatingSystemDisplayNames: *mut PCSTR,
+    OperatingSystemCount: ULONG,
+    DefaultOperatingSystem: ULONG,
+    mut SelectedOperatingSystem: ULONG,
+) {
     loop {
         UiDrawBackdrop(UiGetScreenHeight() - 2);
 

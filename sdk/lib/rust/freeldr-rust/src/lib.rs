@@ -267,6 +267,8 @@ pub mod winldr_arm64;
 // headless = arch-neutral loader logic — DEFINED in rosload (rosload.cmake
 // owns the C copies; flipping = these Rust modules take over). Always on.
 pub mod setupldr;
+// GPT through the generic sector reader: every firmware path (upstream disk/part_gpt.c).
+pub mod gpt;
 pub mod inffile;
 pub mod headless;
 // drivemap is BIOS-only (x86 BIOS Int13 drive remapping); UEFI's stubs.c

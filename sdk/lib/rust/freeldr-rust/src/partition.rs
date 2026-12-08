@@ -288,30 +288,14 @@ unsafe fn DiskGetBrfrPartitionEntry(
 #[no_mangle]
 pub unsafe extern "C" fn DiskDetectPartitionType(DriveNumber: UCHAR) {
     let mut MasterBootRecord: MASTER_BOOT_RECORD = core::mem::zeroed();
-    let mut Index: ULONG;
-    let mut PartitionCount: ULONG = 0;
-    let mut ThisPartitionTableEntry: PPARTITION_TABLE_ENTRY;
-    let mut GPTProtect: BOOLEAN = 0u8;
     let mut PartitionTableEntry: PARTITION_TABLE_ENTRY = core::mem::zeroed();
 
     if DiskReadBootRecord(DriveNumber, 0, &mut MasterBootRecord) != 0 {
         DiskPartitionType[DriveNumber as usize] = PARTITION_STYLE_MBR;
 
-        Index = 0;
-        while Index < 4 {
-            ThisPartitionTableEntry = &mut MasterBootRecord.PartitionTable[Index as usize];
-
-            if (*ThisPartitionTableEntry).SystemIndicator != PARTITION_ENTRY_UNUSED {
-                PartitionCount += 1;
-
-                if Index == 0 && (*ThisPartitionTableEntry).SystemIndicator == PARTITION_GPT {
-                    GPTProtect = 1u8;
-                }
-            }
-            Index += 1;
-        }
-
-        if PartitionCount == 1 && GPTProtect != 0 {
+        // Upstream 00ed55bcbac: GPT is a valid header at LBA 1, not a protective-MBR shape.
+        // The shape test called a hybrid MBR "MBR" and a stale 0xEE entry with no header "GPT".
+        if crate::gpt::read_header(DriveNumber).is_some() {
             DiskPartitionType[DriveNumber as usize] = PARTITION_STYLE_GPT;
         }
         TRACE!("Drive 0x%X partition type %s\n", (DriveNumber) as usize, (if DiskPartitionType[DriveNumber as usize] == PARTITION_STYLE_MBR {
@@ -380,10 +364,10 @@ pub unsafe extern "C" fn DiskGetPartitionEntry(
             {
                 return UefiGetGptPartitionEntry(DriveNumber, PartitionNumber, PartitionTableEntry);
             }
+            // The BIOS loader had no GPT at all (a GPT boot disk ended in 0x7B).
             #[cfg(not(feature = "uefi"))]
             {
-                FIXME!("DiskGetPartitionEntry() unimplemented for GPT\n");
-                return 0u8;
+                return crate::gpt::get_entry(DriveNumber, PartitionNumber, PartitionTableEntry);
             }
         }
         PARTITION_STYLE_RAW => {

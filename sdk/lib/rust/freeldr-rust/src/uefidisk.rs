@@ -365,6 +365,11 @@ pub unsafe extern "C" fn UefiGetGptPartitionEntry(
     }
 
     BlockSize = (*(*BlockIo).Media).BlockSize;
+    // A header with the right signature and revision but a bad entry size was a
+    // division-by-zero panic here (the C divides unchecked too).
+    if !crate::gpt::entry_size_ok(GptHeader.SizeOfPartitionEntry, BlockSize) {
+        return 0u8;
+    }
     EntriesPerBlock = BlockSize / GptHeader.SizeOfPartitionEntry;
     EntryLba = GptHeader.PartitionEntryLba + (EntryIndex / EntriesPerBlock) as ULONGLONG;
     EntryOffset = (EntryIndex % EntriesPerBlock) * GptHeader.SizeOfPartitionEntry;
