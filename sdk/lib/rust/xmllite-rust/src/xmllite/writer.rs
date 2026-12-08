@@ -1220,8 +1220,9 @@ unsafe extern "system" fn xmlwriter_WriteAttributeString(
         return S_OK;
     }
 
-    /* Predefined "xml" prefix. */
-    if prefix_len != 0 && wcscmp(prefix, RUSTCONV_WSTR_415A7A584334.as_ptr()) != 0 {
+    /* Predefined "xml" prefix. (C: `!wcscmp(prefix, L"xml")`, i.e. EQUAL to "xml"; the
+     * translation had inverted it, so every other prefix took this arm.) */
+    if prefix_len != 0 && wcscmp(prefix, RUSTCONV_WSTR_415A7A584334.as_ptr()) == 0 {
         /* Valid "space" value is enforced. */
         if wcscmp(local, RUSTCONV_WSTR_C0C3C6C72909.as_ptr()) == 0
             && is_valid_xml_space_value(value) == 0
