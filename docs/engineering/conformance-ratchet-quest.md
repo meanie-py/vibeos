@@ -2445,3 +2445,18 @@ found these classes. Each has hit at least once and has no static check yet. Owe
 3. **Signed char used as a table index** (wininet urlcache: `(x as i32 ^ k) as usize` over a
    `c_char`, where the C indexes with `unsigned char`; it panicked). Repo-wide it is only
    urlcache today, so this is deferred until mshtml lands and can be measured again.
+
+### 2026-12-08 — owed: a lane's own check must be able to judge struct/const-vs-clang
+
+`scan_struct_vs_clang` and `scan_const_contradictions`' clang probes report "cannot judge:
+generated header X not built (the gate judges it after its builds)" when a lane's build dirs
+lack a header a build step GENERATES (ole32's dcom.h, rapps' rappsmsg.h). Consequence: the
+first judgement of such a module happens in the integrator's gate, and it reds whichever
+batch happens to carry the lint. layout-lints was bounced from batch 293 on 10 such rows.
+Four were real ole32 bugs (oletls short by its tail field, a `[u16; 16]` that should be
+BYTE[16] written into the CompObj stream, and an older-Wine ROT refcount whose Release wiped
+the table), all fixed in 0a590c89900, and nobody could have seen them before the gate. The
+manual fix, `bash ../tools/canon-run.sh ninja dll/win32/ole32/dcom.h` in each `build-<arch>`,
+took seconds. Owed: have the cannot-judge path name the generated output's ninja target, and
+have `vibeos-cli check` build those targets under the build broker (or offer `--prepare`) so
+"cannot judge" stops being reachable on a lane with configured build dirs.
