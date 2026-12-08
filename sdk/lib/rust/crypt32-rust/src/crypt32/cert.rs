@@ -1,3 +1,4 @@
+use crate::crypt32::store::CertControlStore;
 use crate::crypt32::encode::CRYPT_AsnEncodePubKeyInfoNoNull;
 use crate::crypt32::chain::CRYPT_IsCertificateSelfSigned;
 use crate::crypt32::crl::CertCreateCRLContext;
@@ -168,11 +169,8 @@ pub struct BitField {
 
 pub const BITS_PER_DWORD: usize = core::mem::size_of::<DWORD>() * 8;
 
-pub type UuidCreateFunc = Option<unsafe extern "system" fn(*mut UUID) -> RPC_STATUS>;
 
-pub type UuidToStringFunc = Option<unsafe extern "system" fn(*mut UUID, *mut *mut u8) -> RPC_STATUS>;
 
-pub type RpcStringFreeFunc = Option<unsafe extern "system" fn(*mut *mut u8) -> RPC_STATUS>;
 
 #[no_mangle]
 pub unsafe extern "system" fn CertAddEncodedCertificateToStore(
@@ -350,6 +348,9 @@ unsafe extern "C" fn add_cert_to_store(store: *mut WINECRYPT_CERTSTORE, cert: *c
         CERT_STORE_ADD_ALWAYS => {}
         CERT_STORE_ADD_NEW => {
             if !existing.is_null() {
+                TRACE!("found matching certificate, not adding\n");
+                // wine-11.x: the find's reference on `existing` is released on every path
+                CertFreeCertificateContext(existing as PCCERT_CONTEXT);
                 SetLastError((CRYPT_E_EXISTS) as DWORD);
                 return (FALSE) as BOOL;
             }
@@ -370,7 +371,9 @@ unsafe extern "C" fn add_cert_to_store(store: *mut WINECRYPT_CERTSTORE, cert: *c
             if !existing.is_null() {
                 Context_CopyProperties(existing as *const core::ffi::c_void, cert as *const core::ffi::c_void);
                 if !ret_context.is_null() {
-                    *ret_context = CertDuplicateCertificateContext(existing as PCCERT_CONTEXT);
+                    *ret_context = existing as PCCERT_CONTEXT;
+                } else {
+                    CertFreeCertificateContext(existing as PCCERT_CONTEXT);
                 }
                 return (TRUE) as BOOL;
             }
@@ -378,6 +381,8 @@ unsafe extern "C" fn add_cert_to_store(store: *mut WINECRYPT_CERTSTORE, cert: *c
         CERT_STORE_ADD_NEWER => {
             if !existing.is_null() && CompareFileTime(core::ptr::addr_of!((*(*existing).pCertInfo).NotBefore),
              core::ptr::addr_of!((*(*cert).pCertInfo).NotBefore)) >= 0 {
+                TRACE!("existing certificate is newer, not adding\n");
+                CertFreeCertificateContext(existing as PCCERT_CONTEXT);
                 SetLastError((CRYPT_E_EXISTS) as DWORD);
                 return (FALSE) as BOOL;
             }
@@ -386,6 +391,8 @@ unsafe extern "C" fn add_cert_to_store(store: *mut WINECRYPT_CERTSTORE, cert: *c
             if !existing.is_null() {
                 if CompareFileTime(core::ptr::addr_of!((*(*existing).pCertInfo).NotBefore),
                  core::ptr::addr_of!((*(*cert).pCertInfo).NotBefore)) >= 0 {
+                    TRACE!("existing certificate is newer, not adding\n");
+                    CertFreeCertificateContext(existing as PCCERT_CONTEXT);
                     SetLastError((CRYPT_E_EXISTS) as DWORD);
                     return (FALSE) as BOOL;
                 }
@@ -411,8 +418,17 @@ unsafe extern "C" fn add_cert_to_store(store: *mut WINECRYPT_CERTSTORE, cert: *c
         use_link,
     );
     if ret == 0 {
+        CertFreeCertificateContext(existing as PCCERT_CONTEXT);
         return (FALSE) as BOOL;
     }
+
+    // wine-11.x: a persisted store (registry/file) writes the change now
+    CertControlStore(
+        store as HCERTSTORE,
+        CERT_STORE_CTRL_COMMIT_FORCE_FLAG,
+        CERT_STORE_CTRL_COMMIT,
+        core::ptr::null(),
+    );
 
     if inherit_props != 0 {
         Context_CopyProperties(context_ptr(new_context), existing as *const core::ffi::c_void);
@@ -422,6 +438,10 @@ unsafe extern "C" fn add_cert_to_store(store: *mut WINECRYPT_CERTSTORE, cert: *c
         *ret_context = context_ptr(new_context) as PCCERT_CONTEXT;
     } else if !new_context.is_null() {
         Context_Release(new_context);
+    }
+
+    if !existing.is_null() {
+        CertFreeCertificateContext(existing as PCCERT_CONTEXT);
     }
 
     TRACE!("returning %d\n", ret);
@@ -890,6 +910,44 @@ unsafe extern "C" fn CertContext_GetProperty(
     return ret;
 }
 
+/// The CNG algorithm string for a certificate signature OID (wine-11.x).
+unsafe extern "C" fn get_cng_sign_alg(oid: *const core::ffi::c_char) -> *const WCHAR {
+    static CNG_RSA_SHA1: [WCHAR; 9] = [b'R' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'1' as WCHAR, 0];
+    static CNG_RSA_SHA256: [WCHAR; 11] = [b'R' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'2' as WCHAR, b'5' as WCHAR, b'6' as WCHAR, 0];
+    static CNG_RSA_SHA384: [WCHAR; 11] = [b'R' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'3' as WCHAR, b'8' as WCHAR, b'4' as WCHAR, 0];
+    static CNG_RSA_SHA512: [WCHAR; 11] = [b'R' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'5' as WCHAR, b'1' as WCHAR, b'2' as WCHAR, 0];
+    static CNG_ECDSA_SHA256: [WCHAR; 13] = [b'E' as WCHAR, b'C' as WCHAR, b'D' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'2' as WCHAR, b'5' as WCHAR, b'6' as WCHAR, 0];
+    static CNG_ECDSA_SHA384: [WCHAR; 13] = [b'E' as WCHAR, b'C' as WCHAR, b'D' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'3' as WCHAR, b'8' as WCHAR, b'4' as WCHAR, 0];
+    static CNG_ECDSA_SHA512: [WCHAR; 13] = [b'E' as WCHAR, b'C' as WCHAR, b'D' as WCHAR, b'S' as WCHAR, b'A' as WCHAR, b'/' as WCHAR, b'S' as WCHAR, b'H' as WCHAR, b'A' as WCHAR, b'5' as WCHAR, b'1' as WCHAR, b'2' as WCHAR, 0];
+    use crate::types as t;
+    let is = |o: &[u8]| strcmp(oid, o.as_ptr() as *const core::ffi::c_char) == 0;
+
+    if is(t::szOID_RSA_SHA1RSA) || is(t::szOID_OIWSEC_sha1RSASign) {
+        return CNG_RSA_SHA1.as_ptr();
+    }
+    if is(t::szOID_RSA_SHA256RSA) {
+        return CNG_RSA_SHA256.as_ptr();
+    }
+    if is(t::szOID_RSA_SHA384RSA) {
+        return CNG_RSA_SHA384.as_ptr();
+    }
+    if is(t::szOID_RSA_SHA512RSA) {
+        return CNG_RSA_SHA512.as_ptr();
+    }
+    if is(t::szOID_ECDSA_SHA256) {
+        return CNG_ECDSA_SHA256.as_ptr();
+    }
+    if is(t::szOID_ECDSA_SHA384) {
+        return CNG_ECDSA_SHA384.as_ptr();
+    }
+    if is(t::szOID_ECDSA_SHA512) {
+        return CNG_ECDSA_SHA512.as_ptr();
+    }
+
+    FIXME!("unhandled oid %s\n", debugstr_a(oid));
+    return core::ptr::null();
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CertGetCertificateContextProperty(
     pCertContext: PCCERT_CONTEXT,
@@ -924,18 +982,67 @@ pub unsafe extern "system" fn CertGetCertificateContextProperty(
                 &raw mut size,
             );
             if ret != 0 {
-                ret = CertContext_CopyParam(
-                    pvData,
-                    pcbData,
-                    &raw mut keyContext.__bindgen_anon_1.hCryptProv as *const core::ffi::c_void,
-                    core::mem::size_of::<HCRYPTPROV>() as DWORD,
-                );
+                // wine-11.x: a CNG key context has no CAPI provider handle
+                if keyContext.dwKeySpec == CERT_NCRYPT_KEY_SPEC as DWORD {
+                    SetLastError(CRYPT_E_NOT_FOUND as DWORD);
+                    ret = (FALSE as i32);
+                } else {
+                    ret = CertContext_CopyParam(
+                        pvData,
+                        pcbData,
+                        &raw mut keyContext.__bindgen_anon_1.hCryptProv as *const core::ffi::c_void,
+                        core::mem::size_of::<HCRYPTPROV>() as DWORD,
+                    );
+                }
+            }
+        }
+        CERT_NCRYPT_KEY_HANDLE_PROP_ID => {
+            // wine-11.x: the CNG twin of CERT_KEY_PROV_HANDLE_PROP_ID
+            let mut keyContext: CERT_KEY_CONTEXT = core::mem::zeroed();
+            let mut size: DWORD = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
+            ret = CertContext_GetProperty(
+                cert,
+                CERT_KEY_CONTEXT_PROP_ID as DWORD,
+                &raw mut keyContext as *mut core::ffi::c_void,
+                &raw mut size,
+            );
+            if ret != 0 {
+                if keyContext.dwKeySpec != CERT_NCRYPT_KEY_SPEC as DWORD {
+                    SetLastError(CRYPT_E_NOT_FOUND as DWORD);
+                    ret = (FALSE as i32);
+                } else {
+                    // the C copies through the hCryptProv member; same union storage
+                    ret = CertContext_CopyParam(
+                        pvData,
+                        pcbData,
+                        &raw mut keyContext.__bindgen_anon_1.hCryptProv as *const core::ffi::c_void,
+                        core::mem::size_of::<HCRYPTPROV>() as DWORD,
+                    );
+                }
+            } else {
+                SetLastError(CRYPT_E_NOT_FOUND as DWORD);
             }
         }
         CERT_KEY_PROV_INFO_PROP_ID => {
             ret = CertContext_GetProperty(cert, dwPropId, pvData, pcbData);
             if ret != 0 && !pvData.is_null() {
                 fix_KeyProvInfoProperty(pvData as *mut CRYPT_KEY_PROV_INFO);
+            }
+        }
+        CERT_SIGN_HASH_CNG_ALG_PROP_ID => {
+            let alg: *const WCHAR =
+                get_cng_sign_alg((*(*cert).ctx.pCertInfo).SignatureAlgorithm.pszObjId);
+
+            if !alg.is_null() {
+                ret = CertContext_CopyParam(
+                    pvData,
+                    pcbData,
+                    alg as *const core::ffi::c_void,
+                    ((lstrlenW(alg) + 1) as usize * core::mem::size_of::<WCHAR>()) as DWORD,
+                );
+            } else {
+                SetLastError(CRYPT_E_NOT_FOUND as DWORD);
+                ret = (FALSE as i32);
             }
         }
         _ => {
@@ -1140,6 +1247,26 @@ unsafe extern "C" fn CertContext_SetProperty(
                     core::ptr::addr_of_mut!(keyContext) as *const core::ffi::c_void,
                 );
             }
+            CERT_NCRYPT_KEY_HANDLE_PROP_ID => {
+                // wine-11.x: a CNG key handle is stored as a key context tagged
+                // CERT_NCRYPT_KEY_SPEC (hNCryptKey shares the union with hCryptProv)
+                if pvData.is_null() {
+                    ContextPropertyList_RemoveProperty(
+                        (*cert).base.properties,
+                        CERT_KEY_CONTEXT_PROP_ID as DWORD,
+                    );
+                    ret = (TRUE as i32);
+                } else {
+                    let mut keyContext: CERT_KEY_CONTEXT = core::mem::zeroed();
+                    keyContext.cbSize = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
+                    keyContext.__bindgen_anon_1.hNCryptKey = pvData as NCRYPT_KEY_HANDLE as ULONG_PTR;
+                    keyContext.dwKeySpec = CERT_NCRYPT_KEY_SPEC as DWORD;
+                    ret = CertContext_SetKeyContextProperty(
+                        (*cert).base.properties,
+                        core::ptr::addr_of!(keyContext),
+                    );
+                }
+            }
             _ => {
                 FIXME!("%ld: stub\n", dwPropId);
                 ret = (FALSE as i32);
@@ -1218,17 +1345,29 @@ unsafe extern "C" fn CRYPT_AcquirePrivateKeyFromProvInfo(
         }
     }
     if ret != 0 {
+        let mut flags: DWORD = (if (dwFlags & CRYPT_ACQUIRE_SILENT_FLAG as DWORD) != 0 {
+            CRYPT_SILENT
+        } else {
+            0
+        }) as DWORD;
         ret = CryptAcquireContextW(
             phCryptProv,
             (*info).pwszContainerName as LPCWSTR,
             (*info).pwszProvName as LPCWSTR,
             (*info).dwProvType,
-            (if (dwFlags & CRYPT_ACQUIRE_SILENT_FLAG as DWORD) != 0 {
-                CRYPT_SILENT
-            } else {
-                0
-            }) as DWORD,
+            flags,
         );
+        if ret == 0 {
+            // wine-11.x: a key imported machine-wide (PFX import with CRYPT_MACHINE_KEYSET)
+            flags |= CRYPT_MACHINE_KEYSET as DWORD;
+            ret = CryptAcquireContextW(
+                phCryptProv,
+                (*info).pwszContainerName as LPCWSTR,
+                (*info).pwszProvName as LPCWSTR,
+                (*info).dwProvType,
+                flags,
+            );
+        }
         if ret != 0 {
             let mut i: DWORD = 0;
             i = 0 as DWORD;
@@ -5147,62 +5286,56 @@ unsafe extern "C" fn CRYPT_MakeCertInfo(
     }
 }
 
+/// A fresh UUID string, for a key container nobody else uses (wine-11.x; shared with pfx.c's
+/// import_key, which used to fall back to the per-user default container and so let a
+/// second PFX import overwrite the first one's private key).
+pub(crate) unsafe extern "C" fn CRYPT32_AllocateUniqueContainerName() -> *mut WCHAR {
+    let mut uuid: UUID = core::mem::zeroed();
+    let mut uuid_str: RPC_WSTR = core::ptr::null_mut();
+    let mut ret: *mut WCHAR = core::ptr::null_mut();
+    let status: RPC_STATUS;
+
+    status = UuidCreate(&raw mut uuid);
+    if status != RPC_S_OK as RPC_STATUS && status != RPC_S_UUID_LOCAL_ONLY as RPC_STATUS {
+        return core::ptr::null_mut();
+    }
+    if UuidToStringW(&raw const uuid, &raw mut uuid_str) != RPC_S_OK as RPC_STATUS {
+        return core::ptr::null_mut();
+    }
+
+    ret = CryptMemAlloc(
+        ((lstrlenW(uuid_str as LPCWSTR) + 1) as usize).wrapping_mul(core::mem::size_of::<WCHAR>())
+            as ULONG,
+    ) as *mut WCHAR;
+    if !ret.is_null() {
+        lstrcpyW(ret as LPWSTR, uuid_str as LPCWSTR);
+    }
+    RpcStringFreeW(&raw mut uuid_str);
+    return ret;
+}
+
 unsafe extern "C" fn CRYPT_CreateKeyProv() -> HCRYPTPROV {
     let mut hProv: HCRYPTPROV = 0;
-    let rpcrt: HMODULE = LoadLibraryW(RUSTCONV_WSTR_4F4BD8B79C6A.as_ptr()) as HMODULE;
+    let container: *mut WCHAR = CRYPT32_AllocateUniqueContainerName();
 
-    if !rpcrt.is_null() {
-        let uuidCreate: UuidCreateFunc = core::mem::transmute::<FARPROC, UuidCreateFunc>(
-            GetProcAddress(rpcrt as HINSTANCE, b"UuidCreate\0".as_ptr() as LPCSTR),
-        );
-        let uuidToString: UuidToStringFunc = core::mem::transmute::<FARPROC, UuidToStringFunc>(
-            GetProcAddress(rpcrt as HINSTANCE, b"UuidToStringA\0".as_ptr() as LPCSTR),
-        );
-        let rpcStringFree: RpcStringFreeFunc = core::mem::transmute::<FARPROC, RpcStringFreeFunc>(
-            GetProcAddress(rpcrt as HINSTANCE, b"RpcStringFreeA\0".as_ptr() as LPCSTR),
-        );
-
-        if (uuidCreate).map_or(0, |f| f as usize) as usize != 0 && (uuidToString).map_or(0, |f| f as usize) as usize != 0 && (rpcStringFree).map_or(0, |f| f as usize) as usize != 0 {
-            let mut uuid: UUID = _GUID {
-                Data1: 0,
-                Data2: 0,
-                Data3: 0,
-                Data4: [0; 8],
-            };
-            let mut status: RPC_STATUS = (uuidCreate.unwrap_unchecked())(&raw mut uuid);
-
-            if status == RPC_S_OK || status == (RPC_S_UUID_LOCAL_ONLY as RPC_STATUS) {
-                let mut uuidStr: *mut core::ffi::c_uchar = core::ptr::null_mut();
-
-                status = (uuidToString.unwrap_unchecked())(&raw mut uuid, &raw mut uuidStr);
-                if status == RPC_S_OK {
-                    let mut ret: BOOL = CryptAcquireContextA(
-                        &raw mut hProv,
-                        uuidStr as LPCSTR,
-                        (MS_DEF_PROV_A).as_ptr(),
-                        PROV_RSA_FULL,
-                        CRYPT_NEWKEYSET,
-                    );
-
-                    if ret != 0 {
-                        let mut key: HCRYPTKEY = 0;
-
-                        ret = CryptGenKey(
-                            hProv,
-                            AT_SIGNATURE,
-                            0,
-                            &raw mut key,
-                        );
-                        if ret != 0 {
-                            CryptDestroyKey(key);
-                        }
-                    }
-                    (rpcStringFree.unwrap_unchecked())(&raw mut uuidStr);
-                }
-            }
-        }
-        FreeLibrary(rpcrt);
+    if container.is_null() {
+        return 0;
     }
+
+    if CryptAcquireContextW(
+        &raw mut hProv,
+        container as LPCWSTR,
+        MS_STRONG_PROV_W.as_ptr(),
+        PROV_RSA_FULL as DWORD,
+        CRYPT_NEWKEYSET as DWORD,
+    ) != 0
+    {
+        let mut key: HCRYPTKEY = 0;
+        if CryptGenKey(hProv, AT_SIGNATURE as ALG_ID, 0, &raw mut key) != 0 {
+            CryptDestroyKey(key);
+        }
+    }
+    CryptMemFree(container as LPVOID);
     return hProv;
 }
 

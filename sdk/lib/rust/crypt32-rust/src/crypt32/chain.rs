@@ -18,6 +18,8 @@ use crate::crypt32::decode::CryptDecodeObjectEx;
 use crate::crypt32::oid::CryptFreeOIDFunctionAddress;
 use crate::crypt32::oid::CryptGetOIDFunctionAddress;
 use crate::crypt32::oid::CryptInitOIDFunctionSet;
+use crate::crypt32::encode::szOID_APPLICATION_CERT_POLICIES;
+use crate::crypt32::store::CertControlStore;
 use crate::crypt32::main::CryptMemAlloc;
 use crate::crypt32::main::CryptMemFree;
 use crate::crypt32::main::CryptMemRealloc;
@@ -2535,7 +2537,11 @@ pub unsafe extern "C" fn CRYPT_CreateChainEngine(mut root: HCERTSTORE, mut syste
     let mut worldStores: [HCERTSTORE; 4] =
         [core::ptr::null_mut(); 4];
 
-    if root.is_null() {
+    // wine-11.x: the engine takes its own reference to a caller's root (10.0 consumed it, so
+    // every caller had to CertDuplicateStore first)
+    if !root.is_null() {
+        root = CertDuplicateStore(root);
+    } else {
         if (*config).cbSize as usize >= core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG>()
             && !(*config).hExclusiveRoot.is_null()
         {
@@ -2551,9 +2557,10 @@ pub unsafe extern "C" fn CRYPT_CreateChainEngine(mut root: HCERTSTORE, mut syste
                 RUSTCONV_WSTR_45D9BF3DA53D.as_ptr() as *const core::ffi::c_void,
             );
         }
-        if root.is_null() {
-            return core::ptr::null_mut();
-        }
+    }
+
+    if root.is_null() {
+        return core::ptr::null_mut();
     }
 
     engine = CryptMemAlloc(core::mem::size_of::<CertificateChainEngine>() as ULONG)
@@ -2657,6 +2664,8 @@ unsafe extern "C" fn get_chain_engine(mut handle: HCERTCHAINENGINE, mut allow_de
                 CertFreeCertificateChainEngine(handle);
             }
         }
+        // wine-11.x: pick up root/CA changes made since the default engine was built
+        CertControlStore((*default_cu_engine).hWorld, 0, CERT_STORE_CTRL_RESYNC, core::ptr::null());
         return default_cu_engine;
     }
     if handle == HCCE_LOCAL_MACHINE {
@@ -2678,6 +2687,8 @@ unsafe extern "C" fn get_chain_engine(mut handle: HCERTCHAINENGINE, mut allow_de
                 CertFreeCertificateChainEngine(handle);
             }
         }
+        // wine-11.x: pick up root/CA changes made since the default engine was built
+        CertControlStore((*default_lm_engine).hWorld, 0, CERT_STORE_CTRL_RESYNC, core::ptr::null());
         return default_lm_engine;
     }
     return handle as *mut CertificateChainEngine;
@@ -2699,11 +2710,33 @@ pub unsafe extern "system" fn CertCreateCertificateChainEngine(
 ) -> BOOL {
     let mut ret: BOOL;
 
+    TRACE!("(%p, %p)\n", pConfig, phChainEngine);
+    TRACE!("cbSize %lu\n", (*pConfig).cbSize);
+    TRACE!("hRestrictedRoot %p\n", (*pConfig).hRestrictedRoot);
+    TRACE!("hRestrictedTrust %p\n", (*pConfig).hRestrictedTrust);
+    TRACE!("hRestrictedOther %p\n", (*pConfig).hRestrictedOther);
+    TRACE!("cAdditionalStore %lu\n", (*pConfig).cAdditionalStore);
+    TRACE!("dwFlags %lx\n", (*pConfig).dwFlags);
+    TRACE!("dwUrlRetrievalTimeout %lu\n", (*pConfig).dwUrlRetrievalTimeout);
+    TRACE!("MaximumCachedCertificates %lu\n", (*pConfig).MaximumCachedCertificates);
+    TRACE!("CycleDetectionModulus %lu\n", (*pConfig).CycleDetectionModulus);
+    // CERT_CHAIN_ENGINE_CONFIG_NO_EXCLUSIVE_FLAGS (chain.c-local): the full config minus its
+    // trailing dwExclusiveFlags, which is exactly where that field starts.
     if (*pConfig).cbSize as usize != core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG_NO_EXCLUSIVE_ROOT>()
-     && (*pConfig).cbSize as usize != core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG>() as usize
+        && (*pConfig).cbSize as usize != core::mem::offset_of!(CERT_CHAIN_ENGINE_CONFIG, dwExclusiveFlags)
+        && (*pConfig).cbSize as usize != core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG>()
     {
         SetLastError(E_INVALIDARG as DWORD);
         return FALSE as BOOL;
+    }
+
+    if (*pConfig).cbSize as usize == core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG>() {
+        TRACE!("hExclusiveRoot %p\n", (*pConfig).hExclusiveRoot);
+        TRACE!("hExclusiveTrustedPeople %p\n", (*pConfig).hExclusiveTrustedPeople);
+        TRACE!("dwExclusiveFlags %lx\n", (*pConfig).dwExclusiveFlags);
+        if (*pConfig).dwExclusiveFlags != 0 {
+            FIXME!("dwExclusiveFlags %lx not supported\n", (*pConfig).dwExclusiveFlags);
+        }
     }
     ret = CRYPT_CheckRestrictedRoot((*pConfig).hRestrictedRoot);
     if ret == 0 {
@@ -4869,29 +4902,33 @@ unsafe extern "C" fn dump_netscape_cert_type(mut ext: *const CERT_EXTENSION) {
 }
 
 unsafe extern "C" fn dump_extension(ext: *const CERT_EXTENSION) {
+    // `!strcmp(...)` in the C: an equal OID picks the dumper. This port had every test
+    // inverted, so each extension was handed to the first decoder whose OID it did NOT match.
     WINE_TRACE_!(__wine_dbch_chain, "%s (%scritical)\n", debugstr_a((*ext).pszObjId as *const i8),
      if (*ext).fCritical != 0 { "" } else { "not " });
-    if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME.as_ptr()) != 0 {
+    if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME.as_ptr()) == 0 {
         dump_alt_name(b"subject alt name\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME.as_ptr()) == 0 {
         dump_alt_name(b"issuer alt name\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS.as_ptr()) == 0 {
         dump_basic_constraints(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_KEY_USAGE.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_KEY_USAGE.as_ptr()) == 0 {
         dump_key_usage(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME2.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_SUBJECT_ALT_NAME2.as_ptr()) == 0 {
         dump_alt_name(b"subject alt name 2\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME2.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_ISSUER_ALT_NAME2.as_ptr()) == 0 {
         dump_alt_name(b"issuer alt name 2\0" as *const u8 as LPCSTR, ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS2.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_BASIC_CONSTRAINTS2.as_ptr()) == 0 {
         dump_basic_constraints2(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_NAME_CONSTRAINTS.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_NAME_CONSTRAINTS.as_ptr()) == 0 {
         dump_name_constraints(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_CERT_POLICIES.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_CERT_POLICIES.as_ptr()) == 0 {
         dump_cert_policies(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_ENHANCED_KEY_USAGE.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_APPLICATION_CERT_POLICIES.as_ptr()) == 0 {
+        FIXME!("szOID_APPLICATION_CERT_POLICIES\n");
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_ENHANCED_KEY_USAGE.as_ptr()) == 0 {
         dump_enhanced_key_usage(ext);
-    } else if strcmp((*ext).pszObjId as *const i8, szOID_NETSCAPE_CERT_TYPE.as_ptr()) != 0 {
+    } else if strcmp((*ext).pszObjId as *const i8, szOID_NETSCAPE_CERT_TYPE.as_ptr()) == 0 {
         dump_netscape_cert_type(ext);
     }
 }
@@ -4990,11 +5027,6 @@ unsafe extern "C" fn CRYPT_KeyUsageValid(engine: *mut CertificateChainEngine, ce
         );
         if ret == 0 {
             return (FALSE) as BOOL;
-        } else if usage.cbData > 2 {
-            /* The key usage extension only defines 9 bits => no more than 2
-             * bytes are needed to encode all known usages.
-             */
-            return (FALSE) as BOOL;
         } else {
             /* The only bit relevant to chain validation is the keyCertSign
              * bit, which is always in the least significant byte of the
@@ -5088,6 +5120,12 @@ unsafe extern "C" fn CRYPT_CriticalExtensionsSupported(mut cert: PCCERT_CONTEXT)
             } else if strcmp(
                 oid as *const ::core::ffi::c_char,
                 szOID_CERT_POLICIES.as_ptr(),
+            ) == 0
+            {
+                ret = TRUE as BOOL;
+            } else if strcmp(
+                oid as *const ::core::ffi::c_char,
+                szOID_APPLICATION_CERT_POLICIES.as_ptr(),
             ) == 0
             {
                 ret = TRUE as BOOL;
@@ -6334,16 +6372,14 @@ unsafe extern "C" fn CRYPT_VerifyChainRevocation(
                     );
                     let mut error: DWORD = 0;
                     match (revocationStatus.dwError) as i32 {
-                        CRYPT_E_NO_REVOCATION_CHECK
+                        CRYPT_E_REVOCATION_OFFLINE
+                        | CRYPT_E_NO_REVOCATION_CHECK
                         | CRYPT_E_NO_REVOCATION_DLL
                         | CRYPT_E_NOT_IN_REVOCATION_DATABASE => {
                             /* If the revocation status is unknown, it's assumed
                              * to be offline too.
                              */
                             error = (CERT_TRUST_REVOCATION_STATUS_UNKNOWN | CERT_TRUST_IS_OFFLINE_REVOCATION) as DWORD;
-                        }
-                        CRYPT_E_REVOCATION_OFFLINE => {
-                            error = CERT_TRUST_IS_OFFLINE_REVOCATION as DWORD;
                         }
                         CRYPT_E_REVOKED => {
                             error = CERT_TRUST_IS_REVOKED as DWORD;
@@ -6660,6 +6696,28 @@ pub unsafe extern "system" fn CertFindChainInStore(
 ) -> PCCERT_CHAIN_CONTEXT {
     // FIXME("(%p, %08lx, %08lx, %ld, %p, %p): stub\n", store, certEncodingType, findFlags, findType, findPara, prevChainContext);
     core::ptr::null()
+}
+
+unsafe extern "C" fn find_chain_first_element_with_error(
+    chain: PCCERT_CHAIN_CONTEXT,
+    error: DWORD,
+    chain_idx: *mut LONG,
+    element_idx: *mut LONG,
+) -> BOOL {
+    let mut i: DWORD = 0;
+
+    while i < (*chain).cChain {
+        let simple = *(*chain).rgpChain.add(i as usize);
+        if (*simple).cElement != 0
+            && (**(*simple).rgpElement).TrustStatus.dwErrorStatus & error != 0
+        {
+            *chain_idx = i as LONG;
+            *element_idx = 0;
+            return TRUE as BOOL;
+        }
+        i += 1;
+    }
+    return FALSE as BOOL;
 }
 
 unsafe extern "C" fn find_element_with_error(
@@ -7339,6 +7397,7 @@ unsafe extern "system" fn verify_ssl_policy(
         );
     } else if (*pChainContext).TrustStatus.dwErrorStatus & CERT_TRUST_IS_NOT_VALID_FOR_USAGE as DWORD != 0
         && (checks & SECURITY_FLAG_IGNORE_WRONG_USAGE as DWORD) == 0
+        && (baseChecks & CERT_CHAIN_POLICY_IGNORE_WRONG_USAGE_FLAG as DWORD) == 0
     {
         (*pPolicyStatus).dwError = CERT_E_WRONG_USAGE as DWORD;
         find_element_with_error(
@@ -7350,23 +7409,24 @@ unsafe extern "system" fn verify_ssl_policy(
     } else if (*pChainContext).TrustStatus.dwErrorStatus & CERT_TRUST_IS_REVOKED as DWORD != 0
         && (checks & SECURITY_FLAG_IGNORE_REVOCATION as DWORD) == 0
     {
-        (*pPolicyStatus).dwError = CERT_E_REVOKED as DWORD;
+        (*pPolicyStatus).dwError = CRYPT_E_REVOKED as DWORD;
         find_element_with_error(
             pChainContext,
             CERT_TRUST_IS_REVOKED as DWORD,
             core::ptr::addr_of_mut!((*pPolicyStatus).lChainIndex),
             core::ptr::addr_of_mut!((*pPolicyStatus).lElementIndex),
         );
-    } else if (*pChainContext).TrustStatus.dwErrorStatus & CERT_TRUST_IS_OFFLINE_REVOCATION as DWORD != 0
+    } else if (*pChainContext).TrustStatus.dwErrorStatus & CERT_TRUST_REVOCATION_STATUS_UNKNOWN as DWORD != 0
         && (checks & SECURITY_FLAG_IGNORE_REVOCATION as DWORD) == 0
-    {
-        (*pPolicyStatus).dwError = CERT_E_REVOCATION_FAILURE as DWORD;
-        find_element_with_error(
+        && (baseChecks & CERT_CHAIN_POLICY_IGNORE_END_REV_UNKNOWN_FLAG as DWORD) == 0
+        && find_chain_first_element_with_error(
             pChainContext,
-            CERT_TRUST_IS_OFFLINE_REVOCATION as DWORD,
+            CERT_TRUST_REVOCATION_STATUS_UNKNOWN as DWORD,
             core::ptr::addr_of_mut!((*pPolicyStatus).lChainIndex),
             core::ptr::addr_of_mut!((*pPolicyStatus).lElementIndex),
-        );
+        ) != 0
+    {
+        (*pPolicyStatus).dwError = CRYPT_E_REVOCATION_OFFLINE as DWORD;
     } else if (*pChainContext).TrustStatus.dwErrorStatus & CERT_TRUST_HAS_NOT_SUPPORTED_CRITICAL_EXT as DWORD != 0 {
         (*pPolicyStatus).dwError = CERT_E_CRITICAL as DWORD;
         find_element_with_error(
@@ -7569,7 +7629,7 @@ pub unsafe extern "system" fn CertVerifyCertificateChainPolicy(
             set = CryptInitOIDFunctionSet(
                 (CRYPT_OID_VERIFY_CERTIFICATE_CHAIN_POLICY_FUNC).as_ptr(), 0);
         }
-        CryptGetOIDFunctionAddress(set, X509_ASN_ENCODING, szPolicyOID, 0,
+        CryptGetOIDFunctionAddress(set, 0, szPolicyOID, 0,
             &raw mut verifyPolicy as *mut *mut core::ffi::c_void, &raw mut hFunc);
     }
     if let Some(verifyPolicy) = verifyPolicy {

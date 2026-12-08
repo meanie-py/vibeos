@@ -1,6 +1,8 @@
 use crate::crypt32::chain::CRYPT_CreateChainEngine;
 use crate::crypt32::regstore::CRYPT_RegReadSerializedFromReg;
-use crate::crypt32::regstore::CRYPT_SerializeContextsToReg;
+use crate::crypt32::regstore::{CRYPT_HashToStr, CRYPT_RegDeleteFromReg, CRYPT_SerializeContextToReg};
+use crate::crypt32::cert::CertCreateCertificateContext;
+use crate::crypt32::store::{CertDeleteCertificateFromStore, CertEnumCertificatesInStore};
 use crate::crypt32::cert::CertAddCertificateContextToStore;
 use crate::crypt32::cert::CertAddEncodedCertificateToStore;
 use crate::crypt32::cert::CertFindCertificateInStore;
@@ -6608,7 +6610,7 @@ pub struct CONST_BLOB {
 unsafe impl Sync for CONST_BLOB {}
 
 unsafe extern "C" fn trust_status_to_str(mut status: DWORD) -> *const ::core::ffi::c_char {
-    static mut messages: [C2RustUnnamed_17; 18] = unsafe {
+    static mut messages: [C2RustUnnamed_17; 19] = unsafe {
         [
             C2RustUnnamed_17 {
                 flag: CERT_TRUST_IS_NOT_TIME_VALID as DWORD,
@@ -6718,6 +6720,12 @@ unsafe extern "C" fn trust_status_to_str(mut status: DWORD) -> *const ::core::ff
                     *b"no issuance policy\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
                 ),
             },
+            C2RustUnnamed_17 {
+                flag: CERT_TRUST_IS_PARTIAL_CHAIN as DWORD,
+                text: ::core::mem::transmute::<[u8; 32], [::core::ffi::c_char; 32]>(
+                    *b"partial chain\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                ),
+            },
         ]
     };
     static mut buf: [::core::ffi::c_char; 1024] = [0; 1024];
@@ -6772,143 +6780,139 @@ unsafe extern "C" fn get_cert_common_name(mut cert: PCCERT_CONTEXT) -> *const ::
     return name;
 }
 
-unsafe extern "C" fn check_and_store_certs(
-    mut cached: HCERTSTORE,
-    mut new: HCERTSTORE,
-    mut to: HCERTSTORE,
-) {
-    let mut root_count: DWORD = 0 as DWORD;
-    let mut chainEngineConfig: CERT_CHAIN_ENGINE_CONFIG = _CERT_CHAIN_ENGINE_CONFIG {
-        cbSize: ::core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG>() as DWORD,
-        hRestrictedRoot: 0 as _,
-        hRestrictedTrust: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        hRestrictedOther: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        cAdditionalStore: 0,
-        rghAdditionalStore: ::core::ptr::null_mut::<HCERTSTORE>(),
-        dwFlags: 0,
-        dwUrlRetrievalTimeout: 0,
-        MaximumCachedCertificates: 0,
-        CycleDetectionModulus: 0,
-        hExclusiveRoot: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        hExclusiveTrustedPeople: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        dwExclusiveFlags: 0,
-    };
-    let mut engine: HCERTCHAINENGINE = ::core::ptr::null_mut::<::core::ffi::c_void>();
-
-    CertDuplicateStore(to);
-    engine = CRYPT_CreateChainEngine(
-        to,
-        CERT_SYSTEM_STORE_CURRENT_USER as DWORD,
-        &raw mut chainEngineConfig,
-    );
-    if !engine.is_null() {
-        let mut cert: PCCERT_CONTEXT = ::core::ptr::null::<CERT_CONTEXT>();
-
-        loop {
-            cert = CertEnumCertificatesInStore(new, cert);
-            if !cert.is_null() {
-                let mut chainPara: CERT_CHAIN_PARA = _CERT_CHAIN_PARA {
-                    cbSize: ::core::mem::size_of::<CERT_CHAIN_PARA>() as DWORD,
-                    RequestedUsage: _CERT_USAGE_MATCH {
-                        dwType: 0 as DWORD,
-                        Usage: _CTL_USAGE {
-                            cUsageIdentifier: 0,
-                            rgpszUsageIdentifier: ::core::ptr::null_mut::<LPSTR>(),
-                        },
-                    },
-                    ..core::mem::zeroed()
-                };
-                let mut chain: PCCERT_CHAIN_CONTEXT = ::core::ptr::null::<CERT_CHAIN_CONTEXT>();
-                let mut ret: BOOL = 0;
-
-                ret = CertGetCertificateChain(
-                    engine,
-                    cert,
-                    ::core::ptr::null_mut::<_FILETIME>(),
-                    cached,
-                    &raw mut chainPara,
-                    CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL as DWORD,
-                    NULL,
-                    &raw mut chain,
-                );
-                if ret == 0 {
-                    TRACE!(
-                        "rejecting %s: %s\n",
-                        get_cert_common_name(cert),
-                        "chain creation failed"
-                    );
-                } else {
-                    let mut allowedErrors: DWORD = (CERT_TRUST_IS_UNTRUSTED_ROOT
-                        | CERT_TRUST_IS_NOT_VALID_FOR_USAGE
-                        | CERT_TRUST_INVALID_BASIC_CONSTRAINTS
-                        | CERT_TRUST_IS_NOT_TIME_VALID) as DWORD;
-                    if (*chain).TrustStatus.dwErrorStatus & !allowedErrors != 0 {
-                        TRACE!(
-                            "rejecting %s: %s\n",
-                            get_cert_common_name(cert),
-                            trust_status_to_str(
-                                (*chain).TrustStatus.dwErrorStatus
-                                    & !(CERT_TRUST_IS_UNTRUSTED_ROOT as DWORD)
-                            )
-                        );
-                    } else {
-                        let mut i: DWORD = 0;
-                        let mut j: DWORD = 0;
-                        i = 0 as DWORD;
-                        while i < (*chain).cChain {
-                            j = 0 as DWORD;
-                            while j < (**(*chain).rgpChain.offset(i as isize)).cElement {
-                                if CertAddCertificateContextToStore(
-                                    to,
-                                    (**(**(*chain).rgpChain.offset(i as isize))
-                                        .rgpElement
-                                        .offset(j as isize))
-                                    .pCertContext,
-                                    CERT_STORE_ADD_NEW as DWORD,
-                                    ::core::ptr::null_mut::<PCCERT_CONTEXT>(),
-                                ) != 0
-                                {
-                                    root_count = root_count.wrapping_add(1);
-                                }
-                                j = j.wrapping_add(1);
-                            }
-                            i = i.wrapping_add(1);
-                        }
-                    }
-                    CertFreeCertificateChain(chain);
-                }
-            }
-            if cert.is_null() {
-                break;
-            }
-        }
-        CertFreeCertificateChainEngine(engine);
+/// `L"..."` of an ASCII byte string literal (NUL included in `N`), at compile time.
+const fn ascii_wide<const N: usize>(s: &[u8; N]) -> [u16; N] {
+    let mut out = [0u16; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = s[i] as u16;
+        i += 1;
     }
-    ERR!("Added %ld root certificates\n", root_count);
+    out
 }
 
-unsafe extern "C" fn add_ms_root_certs(to: HCERTSTORE, cached: HCERTSTORE) {
-    let mut cert: PCCERT_CONTEXT = core::ptr::null_mut();
-    let mut existing: PCCERT_CONTEXT = core::ptr::null_mut();
+static HOST_IMPORTED_CERTIFICATES_KEY: [u16; 39] =
+    ascii_wide(b"Software\\Wine\\HostImportedCertificates\0");
+
+/// wine-11.x: `cached` holds every root; the ones flagged new (CERT_FIRST_USER_PROP_ID = 1)
+/// are chain-checked against it and the accepted ones written to `key` one by one.
+unsafe extern "C" fn check_and_store_certs(cached: HCERTSTORE, key: HKEY, import_key: HKEY) {
+    let mut root_count: DWORD = 0;
+    let mut chainEngineConfig: CERT_CHAIN_ENGINE_CONFIG = core::mem::zeroed();
+    let engine: HCERTCHAINENGINE;
+    let mut cert: PCCERT_CONTEXT = core::ptr::null();
+
+    chainEngineConfig.cbSize = core::mem::size_of::<CERT_CHAIN_ENGINE_CONFIG>() as DWORD;
+
+    TRACE!("\n");
+
+    engine = CRYPT_CreateChainEngine(cached, CERT_SYSTEM_STORE_CURRENT_USER as DWORD, &raw mut chainEngineConfig);
+    if engine.is_null() {
+        return;
+    }
+
+    loop {
+        cert = CertEnumCertificatesInStore(cached, cert);
+        if cert.is_null() {
+            break;
+        }
+        let allowed_errors: DWORD = (CERT_TRUST_IS_UNTRUSTED_ROOT
+            | CERT_TRUST_IS_NOT_VALID_FOR_USAGE
+            | CERT_TRUST_INVALID_BASIC_CONSTRAINTS
+            | CERT_TRUST_IS_NOT_TIME_VALID) as DWORD;
+        let mut chainPara: CERT_CHAIN_PARA = core::mem::zeroed();
+        let mut chain: PCCERT_CHAIN_CONTEXT = core::ptr::null();
+        let mut size: DWORD;
+        let mut is_new: ::core::ffi::c_int = 0;
+
+        chainPara.cbSize = core::mem::size_of::<CERT_CHAIN_PARA>() as DWORD;
+
+        size = core::mem::size_of::<::core::ffi::c_int>() as DWORD;
+        if CertGetCertificateContextProperty(
+            cert,
+            CERT_FIRST_USER_PROP_ID as DWORD,
+            &raw mut is_new as *mut ::core::ffi::c_void,
+            &raw mut size,
+        ) == 0
+        {
+            ERR!("CERT_FIRST_USER_PROP_ID property absent for cert %p.\n", cert);
+            continue;
+        }
+        if is_new == 0 {
+            continue;
+        }
+
+        if CertGetCertificateChain(
+            engine,
+            cert,
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            &raw mut chainPara,
+            CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL as DWORD,
+            NULL,
+            &raw mut chain,
+        ) == 0
+        {
+            TRACE!("rejecting %s: chain creation failed.\n", get_cert_common_name(cert));
+            continue;
+        }
+
+        /* The certificate chain verification only allows certain
+         * invalid CA certs if they're installed locally:  CA
+         * certs missing the key usage extension, and CA certs
+         * missing the basic constraints extension.  Of course
+         * there's a chicken and egg problem:  we have to accept
+         * them here in order for them to be accepted later.
+         * Expired, locally installed certs are also allowed here,
+         * because we don't know (yet) what date will be checked
+         * for an item signed by one of these certs.
+         * Thus, accept certs with any of the allowed errors.
+         */
+        if (*chain).TrustStatus.dwErrorStatus & !allowed_errors != 0 {
+            TRACE!(
+                "rejecting %s: %s\n",
+                get_cert_common_name(cert),
+                trust_status_to_str(
+                    (*chain).TrustStatus.dwErrorStatus & !(CERT_TRUST_IS_UNTRUSTED_ROOT as DWORD)
+                )
+            );
+        } else {
+            /* Clear custom property so it is not serialized and seen by apps. */
+            CertSetCertificateContextProperty(cert, CERT_FIRST_USER_PROP_ID as DWORD, 0, core::ptr::null());
+            mark_cert_imported(import_key, cert);
+            CRYPT_SerializeContextToReg(key, 0, pCertInterface, cert as *const ::core::ffi::c_void);
+            root_count += 1;
+        }
+        CertFreeCertificateChain(chain);
+    }
+    CertFreeCertificateChainEngine(engine);
+    TRACE!("Added %ld root certificates\n", root_count);
+}
+
+/// wine-11.x: the built-in MS roots go straight to the registry unless already cached; a
+/// cached one is flagged "not new" so the chain pass skips it.
+unsafe extern "C" fn add_ms_root_certs(key: HKEY, cached: HCERTSTORE) {
+    let mut cert: PCCERT_CONTEXT;
+    let mut existing: PCCERT_CONTEXT;
     let mut i: DWORD;
+    let mut is_new: ::core::ffi::c_int = 0;
+    let exists_blob: CRYPT_DATA_BLOB = CRYPT_DATA_BLOB {
+        cbData: core::mem::size_of::<::core::ffi::c_int>() as DWORD,
+        pbData: &raw mut is_new as *mut BYTE,
+    };
+
+    TRACE!("\n");
 
     i = 0;
     while i < ARRAY_SIZE!(msRootCerts) as DWORD {
         'body: {
-            if CertAddEncodedCertificateToStore(
-                to,
+            cert = CertCreateCertificateContext(
                 X509_ASN_ENCODING,
                 msRootCerts[i as usize].pb,
                 msRootCerts[i as usize].cb,
-                CERT_STORE_ADD_NEW,
-                core::ptr::addr_of_mut!(cert),
-            ) == 0
-            {
-                WARN!(
-                    "adding root cert %ld failed: %08lx\n",
-                    i,
-                    GetLastError()
-                );
+            );
+            if cert.is_null() {
+                WARN!("adding root cert %ld failed: %08lx\n", i, GetLastError());
                 break 'body;
             }
             existing = CertFindCertificateInStore(
@@ -6920,8 +6924,17 @@ unsafe extern "C" fn add_ms_root_certs(to: HCERTSTORE, cached: HCERTSTORE) {
                 core::ptr::null_mut(),
             );
             if !existing.is_null() {
-                CertDeleteCertificateFromStore(existing);
+                // through the blob's pointer, the one CertSetCertificateContextProperty reads
+                *(exists_blob.pbData as *mut ::core::ffi::c_int) = 0;
+                CertSetCertificateContextProperty(
+                    existing,
+                    CERT_FIRST_USER_PROP_ID as DWORD,
+                    0,
+                    &raw const exists_blob as *const core::ffi::c_void,
+                );
                 CertFreeCertificateContext(existing);
+            } else {
+                CRYPT_SerializeContextToReg(key, 0, pCertInterface, cert as *const core::ffi::c_void);
             }
             CertFreeCertificateContext(cert);
         }
@@ -6929,59 +6942,113 @@ unsafe extern "C" fn add_ms_root_certs(to: HCERTSTORE, cached: HCERTSTORE) {
     }
 }
 
-unsafe extern "C" fn read_trusted_roots_from_known_locations(
-    store: HCERTSTORE,
-    cached: HCERTSTORE,
-    delete: *mut BOOL,
-) {
-    let mut new: HCERTSTORE = core::ptr::null_mut();
+unsafe extern "C" fn get_cert_context_hash(cert: *const CERT_CONTEXT, sha1_hash: *mut BYTE, hash_str: *mut WCHAR) {
+    let mut size: DWORD = 20;
+
+    CertGetCertificateContextProperty(
+        cert,
+        CERT_HASH_PROP_ID as DWORD,
+        sha1_hash as *mut ::core::ffi::c_void,
+        &raw mut size,
+    );
+    CRYPT_HashToStr(sha1_hash, hash_str);
+}
+
+unsafe extern "C" fn mark_cert_imported(import_key: HKEY, cert: *const CERT_CONTEXT) {
+    let mut hash_str: [WCHAR; 20 * 2 + 1] = [0; 20 * 2 + 1];
+    let mut sha1_hash: [BYTE; 20] = [0; 20];
+    let value: DWORD = 1;
+
+    get_cert_context_hash(cert, sha1_hash.as_mut_ptr(), hash_str.as_mut_ptr());
+    RegSetValueExW(
+        import_key,
+        hash_str.as_ptr(),
+        0,
+        REG_DWORD,
+        &raw const value as *const BYTE,
+        core::mem::size_of::<DWORD>() as DWORD,
+    );
+}
+
+/* Reads certificates from the list of known locations into store.  Stops when
+ * any location contains any certificates, to prevent spending unnecessary time
+ * adding redundant certificates, e.g. when both a certificate bundle and
+ * individual certificates exist in the same directory.
+ */
+/// wine-11.x: reconciles the registry with the host roots -- new host certs are chain-checked
+/// and written, certs this machine imported from the host and the host no longer has are
+/// deleted (each tracked under HKLM\Software\Wine\HostImportedCertificates by SHA-1).
+unsafe extern "C" fn sync_trusted_roots_from_known_locations(key: HKEY, cached: HCERTSTORE) {
     let mut needed: DWORD = 0;
     let mut size: DWORD = 0;
     let mut params: enum_root_certs_params = enum_root_certs_params {
         buffer: core::ptr::null_mut(),
-        size: 2048 as DWORD,
-        needed: core::ptr::addr_of_mut!(needed),
+        size: 2048,
+        needed: &raw mut needed,
     };
     let mut prov: HCRYPTPROV = 0;
     let mut hash: HCRYPTHASH = 0;
     let mut hashval: [BYTE; 20] = [0; 20];
-    let mut hashlen: DWORD = 0;
+    let mut hashlen: DWORD;
     let mut hash_blob: CRYPT_HASH_BLOB = CRYPT_HASH_BLOB {
         cbData: core::mem::size_of::<[BYTE; 20]>() as DWORD,
-        pbData: core::ptr::addr_of_mut!(hashval) as *mut BYTE,
+        pbData: hashval.as_mut_ptr(),
     };
-    let mut exists_blob: CRYPT_DATA_BLOB = CRYPT_DATA_BLOB {
-        cbData: 0 as DWORD,
-        pbData: core::ptr::null_mut(),
+    let mut is_new: ::core::ffi::c_int = 0;
+    let exists_blob: CRYPT_DATA_BLOB = CRYPT_DATA_BLOB {
+        cbData: core::mem::size_of::<::core::ffi::c_int>() as DWORD,
+        pbData: &raw mut is_new as *mut BYTE,
     };
     let mut cert: PCCERT_CONTEXT = core::ptr::null();
-    let mut existing: PCCERT_CONTEXT = core::ptr::null();
-    let mut existing_count: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    let mut new_count: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
-    let mut cached_count: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    let mut existing: PCCERT_CONTEXT;
+    let mut existing_count: ::core::ffi::c_uint = 0;
+    let mut new_count: ::core::ffi::c_uint = 0;
+    let mut deleted_count: ::core::ffi::c_uint = 0;
+    let mut sha1_hash: [BYTE; 20] = [0; 20];
+    let mut import_key: HKEY = core::ptr::null_mut();
+    let mut hash_str: [WCHAR; 20 * 2 + 1] = [0; 20 * 2 + 1];
+    let mut value: DWORD = 0;
 
-    new = CertOpenStore(
-        CERT_STORE_PROV_MEMORY as LPCSTR,
-        X509_ASN_ENCODING as DWORD,
-        0 as HCRYPTPROV_LEGACY,
-        CERT_STORE_CREATE_NEW_FLAG as DWORD,
-        core::ptr::null(),
-    );
-    if new.is_null() {
-        return;
-    }
-
-    existing = core::ptr::null();
-    loop {
-        existing = CertEnumCertificatesInStore(cached, existing);
-        if existing.is_null() {
-            break;
+    if RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        HOST_IMPORTED_CERTIFICATES_KEY.as_ptr(),
+        0,
+        KEY_ALL_ACCESS as REGSAM,
+        &raw mut import_key,
+    ) != 0
+    {
+        // As the C's __REACTOS__ branch: wine builds the key as `_tmp` and renames it into
+        // place, but our advapi32's RegRenameKey is a stub, so create the final key directly
+        // (an interrupted first run re-marks next time).
+        if RegCreateKeyExW(
+            HKEY_LOCAL_MACHINE,
+            HOST_IMPORTED_CERTIFICATES_KEY.as_ptr(),
+            0,
+            core::ptr::null_mut(),
+            0,
+            KEY_ALL_ACCESS,
+            core::ptr::null_mut(),
+            &raw mut import_key,
+            core::ptr::null_mut(),
+        ) != 0
+        {
+            return;
         }
-        cached_count = cached_count.wrapping_add(1);
+
+        /* If the key is absent existing certificates were added by an older Wine version, mark
+         * all cached certificates as imported so they can be deleted when deleted on host. */
+        cert = core::ptr::null();
+        loop {
+            cert = CertEnumCertificatesInStore(cached, cert);
+            if cert.is_null() {
+                break;
+            }
+            mark_cert_imported(import_key, cert);
+        }
     }
 
     CryptAcquireContextW(
-        core::ptr::addr_of_mut!(prov),
+        &raw mut prov,
         core::ptr::null(),
         core::ptr::null(),
         PROV_RSA_FULL as DWORD,
@@ -6989,41 +7056,24 @@ unsafe extern "C" fn read_trusted_roots_from_known_locations(
     );
     params.buffer = CryptMemAlloc(params.size as ULONG) as *mut ::core::ffi::c_void;
     // The C is a while: its `continue` skips ++new_count on purpose (a cached cert is not new).
-    while __reactos_call_unix_enum_root_certs(core::ptr::addr_of_mut!(params) as *mut ::core::ffi::c_void) == 0 { // nolint: dowhile-continue
+    while __reactos_call_unix_enum_root_certs(&raw mut params as *mut ::core::ffi::c_void) == 0 { // nolint: dowhile-continue
         if needed > params.size {
             CryptMemFree(params.buffer as LPVOID);
             params.buffer = CryptMemAlloc(needed as ULONG) as *mut ::core::ffi::c_void;
             params.size = needed;
             continue;
         }
-        CryptCreateHash(
-            prov,
-            CALG_SHA1 as ALG_ID,
-            0 as HCRYPTKEY,
-            0 as DWORD,
-            core::ptr::addr_of_mut!(hash),
-        );
-        CryptHashData(
-            hash,
-            params.buffer as *const BYTE,
-            needed,
-            0 as DWORD,
-        );
+        CryptCreateHash(prov, CALG_SHA1 as ALG_ID, 0, 0, &raw mut hash);
+        CryptHashData(hash, params.buffer as *const BYTE, needed, 0);
         hashlen = core::mem::size_of::<[BYTE; 20]>() as DWORD;
-        CryptGetHashParam(
-            hash,
-            HP_HASHVAL as DWORD,
-            core::ptr::addr_of_mut!(hashval) as *mut BYTE,
-            core::ptr::addr_of_mut!(hashlen),
-            0 as DWORD,
-        );
+        CryptGetHashParam(hash, HP_HASHVAL as DWORD, hashval.as_mut_ptr(), &raw mut hashlen, 0);
         CryptDestroyHash(hash);
         existing = CertFindCertificateInStore(
             cached,
             X509_ASN_ENCODING as DWORD,
-            0 as DWORD,
+            0,
             CERT_FIND_SHA1_HASH as DWORD,
-            core::ptr::addr_of_mut!(hash_blob) as *const ::core::ffi::c_void,
+            &raw mut hash_blob as *const ::core::ffi::c_void,
             core::ptr::null(),
         );
         if !existing.is_null() {
@@ -7033,129 +7083,102 @@ unsafe extern "C" fn read_trusted_roots_from_known_locations(
                 existing,
                 CERT_FIRST_USER_PROP_ID as DWORD,
                 core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(size),
+                &raw mut size,
             ) == 0
             {
+                *(exists_blob.pbData as *mut ::core::ffi::c_int) = 0;
                 if CertSetCertificateContextProperty(
                     existing,
                     CERT_FIRST_USER_PROP_ID as DWORD,
-                    0 as DWORD,
-                    core::ptr::addr_of_mut!(exists_blob) as *const ::core::ffi::c_void,
+                    0,
+                    &raw const exists_blob as *const ::core::ffi::c_void,
                 ) == 0
                 {
                     ERR!("Failed to set property.\n");
                 }
-                existing_count = existing_count.wrapping_add(1);
+                existing_count += 1;
             }
             CertFreeCertificateContext(existing);
             continue;
         }
+
         CertAddEncodedCertificateToStore(
-            new,
+            cached,
             X509_ASN_ENCODING as DWORD,
             params.buffer as *const BYTE,
             needed,
             CERT_STORE_ADD_ALWAYS as DWORD,
-            core::ptr::addr_of_mut!(cert),
+            &raw mut cert,
         );
-        /* Add to cached so we can catch duplicates and check_and_store_certs() has the full chains. */
-        CertAddCertificateContextToStore(
-            cached,
-            cert,
-            CERT_STORE_ADD_ALWAYS as DWORD,
-            core::ptr::null_mut(),
-        );
+        *(exists_blob.pbData as *mut ::core::ffi::c_int) = 1;
         if CertSetCertificateContextProperty(
             cert,
             CERT_FIRST_USER_PROP_ID as DWORD,
-            0 as DWORD,
-            core::ptr::addr_of_mut!(exists_blob) as *const ::core::ffi::c_void,
+            0,
+            &raw const exists_blob as *const ::core::ffi::c_void,
         ) == 0
         {
             ERR!("Failed to set property.\n");
         }
         CertFreeCertificateContext(cert);
-        new_count = new_count.wrapping_add(1);
+        new_count += 1;
     }
     CryptMemFree(params.buffer as LPVOID);
-    CryptReleaseContext(prov, 0 as DWORD);
+    CryptReleaseContext(prov, 0);
 
-    if existing_count < cached_count {
-        /* Some certs were removed on host. Clean up the cache and add all the certificates so cert chains
-         * get revalidated. The certs present on host are now in 'cached' store and are marked with
-         * CERT_FIRST_USER_PROP_ID property. */
-
-        *delete = TRUE as BOOL;
-        existing_count = 0 as ::core::ffi::c_uint;
-        existing = core::ptr::null();
-        loop {
-            existing = CertEnumCertificatesInStore(cached, existing);
-            if existing.is_null() {
-                break;
-            }
-            if CertGetCertificateContextProperty(
-                existing,
-                CERT_FIRST_USER_PROP_ID as DWORD,
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(size),
-            ) == 0
-            {
-                continue;
-            }
-            CertAddCertificateContextToStore(
-                new,
-                existing,
-                CERT_STORE_ADD_NEW as DWORD,
-                core::ptr::null_mut(),
-            );
-            new_count = new_count.wrapping_add(1);
+    cert = core::ptr::null();
+    loop {
+        cert = CertEnumCertificatesInStore(cached, cert);
+        if cert.is_null() {
+            break;
         }
-    }
-    if new_count != 0 {
-        /* Clear custom property so it is not serialized and seen by apps. */
+        if CertGetCertificateContextProperty(
+            cert,
+            CERT_FIRST_USER_PROP_ID as DWORD,
+            core::ptr::null_mut(),
+            &raw mut size,
+        ) != 0
+        {
+            continue;
+        }
+
+        get_cert_context_hash(cert, sha1_hash.as_mut_ptr(), hash_str.as_mut_ptr());
+        size = core::mem::size_of::<DWORD>() as DWORD;
+        if RegQueryValueExW(
+            import_key,
+            hash_str.as_ptr(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            &raw mut value as *mut BYTE,
+            &raw mut size,
+        ) != 0
+        {
+            TRACE!("key %s is not imported, not deleting.\n", debugstr_w(hash_str.as_ptr()));
+            continue;
+        }
+        deleted_count += 1;
+        CRYPT_RegDeleteFromReg(key, sha1_hash.as_ptr());
+        RegDeleteValueW(import_key, hash_str.as_ptr());
+        /* Delete from cached so deleted certs do not participate in chain verification. */
+        CertDeleteCertificateFromStore(cert);
+        /* Restart enumeration as it is broken by deleting cert from store. */
         cert = core::ptr::null();
-        loop {
-            cert = CertEnumCertificatesInStore(new, cert);
-            if cert.is_null() {
-                break;
-            }
-            CertSetCertificateContextProperty(
-                cert,
-                CERT_FIRST_USER_PROP_ID as DWORD,
-                0 as DWORD,
-                core::ptr::null(),
-            );
-        }
-        check_and_store_certs(cached, new, store);
     }
 
-    CertCloseStore(new, 0 as DWORD);
+    if new_count != 0 {
+        check_and_store_certs(cached, key, import_key);
+    }
+
+    RegCloseKey(import_key);
+    TRACE!("existing %u, deleted %u, new %u.\n", existing_count, deleted_count, new_count);
 }
 
-unsafe extern "C" fn create_root_store(cached: HCERTSTORE, delete: *mut BOOL) -> HCERTSTORE {
-    let mut memStore: HCERTSTORE = CertOpenStore(
-        CERT_STORE_PROV_MEMORY,
-        X509_ASN_ENCODING,
-        0,
-        CERT_STORE_CREATE_NEW_FLAG,
-        core::ptr::null_mut(),
-    );
-    *delete = (FALSE as i32);
-    if !memStore.is_null() {
-        add_ms_root_certs(memStore, cached);
-        read_trusted_roots_from_known_locations(memStore, cached, delete);
-    }
-    WINE_TRACE!("returning %p\n", memStore);
-    return memStore;
-}
 #[no_mangle]
 pub unsafe extern "C" fn CRYPT_ImportSystemRootCertsToReg() {
-    let mut store: HCERTSTORE = core::ptr::null_mut();
-    let mut reg: HCERTSTORE = core::ptr::null_mut();
+    let mut cached: HCERTSTORE = core::ptr::null_mut();
     let mut key: HKEY = core::ptr::null_mut();
     let mut rc: LONG = 0;
     let mut hsem: HANDLE = core::ptr::null_mut();
-    let mut delete: BOOL = 0;
 
     static mut root_certs_imported: BOOL = (FALSE as i32);
 
@@ -7195,39 +7218,25 @@ pub unsafe extern "C" fn CRYPT_ImportSystemRootCertsToReg() {
             break 'done;
         }
 
-        reg = CertOpenStore(
+        cached = CertOpenStore(
             CERT_STORE_PROV_MEMORY,
             X509_ASN_ENCODING,
             0,
             CERT_STORE_CREATE_NEW_FLAG,
             core::ptr::null_mut(),
         );
-        if reg.is_null() {
+        if cached.is_null() {
             ERR!("Failed to create memory store.\n");
             break 'done;
         }
-        CRYPT_RegReadSerializedFromReg(key, CERT_STORE_CERTIFICATE_CONTEXT_FLAG, reg, CERT_STORE_ADD_ALWAYS);
-
-        store = create_root_store(reg, &raw mut delete);
-        if store.is_null() {
-            ERR!("Failed to create root store\n");
-            break 'done;
-        }
-        if delete != 0 && RegDeleteTreeW(key, core::ptr::null_mut()) != 0 {
-            ERR!("Error deleting key.\n");
-        }
-        if CRYPT_SerializeContextsToReg(key, 0, pCertInterface, store) == 0 {
-            ERR!(
-                "Failed to import system certs into registry, %08lx\n",
-                GetLastError()
-            );
-        }
+        CRYPT_RegReadSerializedFromReg(key, CERT_STORE_CERTIFICATE_CONTEXT_FLAG, cached, CERT_STORE_ADD_ALWAYS);
+        add_ms_root_certs(key, cached);
+        sync_trusted_roots_from_known_locations(key, cached);
     }
 
     // done:
     RegCloseKey(key);
-    CertCloseStore(store, 0);
-    CertCloseStore(reg, 0);
+    CertCloseStore(cached, 0);
     root_certs_imported = (TRUE as i32);
     ReleaseSemaphore(hsem, 1, core::ptr::null_mut());
     CloseHandle(hsem);

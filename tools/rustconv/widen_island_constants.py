@@ -30,8 +30,10 @@ import subprocess
 import sys
 
 _DEFINE = re.compile(r'^\s*#\s*define\s+([A-Za-z_]\w*)\s+L"((?:[^"\\]|\\\\)*)"\s*(?://.*|/\*.*)?$')
+# `=\s*b"`, not `= b"`: rustfmt wraps a long one onto the next line (wincrypt.h's
+# MS_ENH_RSA_AES_PROV_W, 54 bytes), and those were left as narrow bytes under a _W name.
 _NARROW = re.compile(
-    r"^(?P<head>pub const (?P<name>[A-Za-z_]\w*): )&\[u8; (?P<n>\d+)\] = "
+    r"^(?P<head>pub const (?P<name>[A-Za-z_]\w*): )&\[u8; (?P<n>\d+)\] =\s*"
     r'b"(?P<body>(?:[^"\\]|\\.)*)";',
     re.M,
 )

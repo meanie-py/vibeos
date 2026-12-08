@@ -132,7 +132,24 @@ extern "C" {
     pub fn wine_dbg_sprintf(format: *const ::core::ffi::c_char, ...) -> *const ::core::ffi::c_char; // winegdi-rust/src/types_i386.rs // gen:64f2d13938b7
     pub fn wsprintfW(arg1: LPWSTR, arg2: LPCWSTR, ...) -> ::core::ffi::c_int; // aclui-rust/src/types_i386.rs // gen:4bffac11aa02
 }
+/// rpcdce.h: `typedef unsigned short *RPC_WSTR` (rpcdce.h is outside the island)
+pub type RPC_WSTR = *mut u16;
 extern "system" { // was "stdcall" (i386-island copy): "system" is stdcall on i386, portable elsewhere
+    // rpcrt4 (delay-imported; RPC_ENTRY is __stdcall), for CRYPT32_AllocateUniqueContainerName
+    pub fn UuidCreate(Uuid: *mut UUID) -> RPC_STATUS;
+    pub fn UuidToStringW(Uuid: *const UUID, StringUuid: *mut RPC_WSTR) -> RPC_STATUS;
+    pub fn RpcStringFreeW(String: *mut RPC_WSTR) -> RPC_STATUS;
+    // ncrypt (imported), for PFXExportCertStoreEx
+    pub fn NCryptExportKey(
+        hKey: NCRYPT_KEY_HANDLE,
+        hExportKey: NCRYPT_KEY_HANDLE,
+        pszBlobType: LPCWSTR,
+        pParameterList: *mut core::ffi::c_void, // NCryptBufferDesc *, always NULL here
+        pbOutput: *mut BYTE,
+        cbOutput: DWORD,
+        pcbResult: *mut DWORD,
+        dwFlags: DWORD,
+    ) -> SECURITY_STATUS;
     pub fn InitializeCriticalSectionEx( lpCriticalSection: LPCRITICAL_SECTION, dwSpinCount: u32, Flags: u32, ) -> BOOL; // msvcrt-sys/src/bindgen_i386.rs // gen:90fdae6c8e87
 }
 extern "system" {
@@ -201,6 +218,7 @@ extern "system" {
     pub fn RegDeleteKeyA(hKey: HKEY, lpSubKey: LPCSTR) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:f0125c1c036d
     pub fn RegDeleteKeyW(hKey: HKEY, lpSubKey: LPCWSTR) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:76786a34a2a4
     pub fn RegDeleteTreeW(arg1: HKEY, arg2: LPCWSTR) -> LSTATUS; // fontext-rust/src/types_i386.rs // gen:7e9cdd05f4e1
+    pub fn RegDeleteValueW(hKey: HKEY, lpValueName: LPCWSTR) -> LSTATUS; // rootstore.c (wine-11.x)
     pub fn RegEnumKeyA(hKey: HKEY, dwIndex: DWORD, lpName: LPSTR, cchName: DWORD) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:86f9323c9285
     pub fn RegEnumKeyExW( hKey: HKEY, dwIndex: DWORD, lpName: LPWSTR, lpcchName: LPDWORD, lpReserved: LPDWORD, lpClass: LPWSTR, lpcchClass: LPDWORD, lpftLastWriteTime: PFILETIME, ) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:8762af9c2c00
     pub fn RegEnumKeyW(hKey: HKEY, dwIndex: DWORD, lpName: LPWSTR, cchName: DWORD) -> LSTATUS; // ddraw-rust/src/types_i386.rs // gen:28185a2f7567
@@ -221,6 +239,20 @@ extern "system" {
     pub fn TlsGetValue(arg1: DWORD) -> PVOID; // aclui-rust/src/types_i386.rs // gen:b6c80b186b22
     pub fn TlsSetValue(arg1: DWORD, arg2: PVOID) -> BOOL; // aclui-rust/src/types_i386.rs // gen:3adc17cda88c
     pub fn WaitForSingleObject(hHandle: HANDLE, dwMilliseconds: DWORD) -> DWORD; // aclui-rust/src/types_i386.rs // gen:0d4f240a125e
+    // regstore.c (wine-11.x): a resync re-reads the registry only after it changed
+    pub fn RegNotifyChangeKeyValue(
+        hKey: HKEY,
+        bWatchSubtree: BOOL,
+        dwNotifyFilter: DWORD,
+        hEvent: HANDLE,
+        fAsynchronous: BOOL,
+    ) -> LSTATUS;
+    pub fn CreateEventW(
+        lpEventAttributes: *mut core::ffi::c_void, // LPSECURITY_ATTRIBUTES
+        bManualReset: BOOL,
+        bInitialState: BOOL,
+        lpName: LPCWSTR,
+    ) -> HANDLE;
     pub fn WideCharToMultiByte( arg1: UINT, arg2: DWORD, arg3: LPCWSTR, arg4: ::core::ffi::c_int, arg5: LPSTR, arg6: ::core::ffi::c_int, arg7: LPCSTR, arg8: LPBOOL, ) -> ::core::ffi::c_int; // desk-rust/src/types_i386.rs // gen:0e129f7cfff2
     pub fn WriteFile( arg1: HANDLE, arg2: LPCVOID, arg3: DWORD, arg4: LPDWORD, arg5: LPOVERLAPPED, ) -> BOOL; // aclui-rust/src/types_i386.rs // gen:5af3a6d97065
     pub fn lstrcatW(lpString1: LPWSTR, lpString2: LPCWSTR) -> LPWSTR; // aclui-rust/src/types_i386.rs // gen:09f7e4d3dd9f
@@ -460,6 +492,7 @@ pub const CRYPT_E_FILE_ERROR: HRESULT = ((0x80092003u32) as HRESULT); // gen:ae9
 pub const CRYPT_E_HASH_VALUE: HRESULT = ((0x80091007u32) as HRESULT); // gen:6e4ebee6dd70
 pub const CRYPT_E_INVALID_IA5_STRING: HRESULT = ((0x80092022u32) as HRESULT); // gen:5d10c62b8ec3
 pub const CRYPT_E_INVALID_INDEX: HRESULT = ((0x80091008u32) as HRESULT); // gen:2f4ee6e4937d
+pub const CRYPT_E_ATTRIBUTES_MISSING: HRESULT = ((0x8009100Fu32) as HRESULT); // winerror.h (msg.c, wine-11.x)
 pub const CRYPT_E_INVALID_MSG_TYPE: HRESULT = ((0x80091004u32) as HRESULT); // gen:d6d740d0f471
 pub const CRYPT_E_INVALID_NUMERIC_STRING: HRESULT = ((0x80092020u32) as HRESULT); // gen:767e1e01582e
 pub const CRYPT_E_INVALID_PRINTABLE_STRING: HRESULT = ((0x80092021u32) as HRESULT); // gen:b4a9d23d34ad
@@ -483,11 +516,13 @@ pub const HCCE_LOCAL_MACHINE: HCERTCHAINENGINE = 0x1usize as HCERTCHAINENGINE; /
 pub const LOCALE_SYSTEM_DEFAULT: DWORD = ((((((((0x0) as USHORT)) as DWORD) << 16) | ((((((((((0x02) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as DWORD))) as DWORD); // gen:2e6e0be784d6
 pub const NOERROR: HRESULT = ((0) as HRESULT); // gen:e8f751a60ae6
 pub const NTE_BAD_ALGID: HRESULT = ((0x80090008u32) as HRESULT); // gen:294cfca1f4f8
+pub const NTE_NOT_FOUND: HRESULT = ((0x80090011u32) as HRESULT); // winerror.h (pfx.c, wine-11.x)
 pub const NTE_BAD_FLAGS: HRESULT = ((0x80090009u32) as HRESULT); // gen:2efa8f945900
 pub const NTE_BAD_KEYSET: HRESULT = ((0x80090016u32) as HRESULT); // gen:42e4382c654b
 pub const NTE_BAD_SIGNATURE: HRESULT = ((0x80090006u32) as HRESULT); // gen:caae06333d02
 pub const NTE_EXISTS: HRESULT = ((0x8009000Fu32) as HRESULT); // gen:51a7553449dc
 pub const NTE_NO_KEY: HRESULT = ((0x8009000Du32) as HRESULT); // gen:91cd44810d90
+pub const PKCS_ATTRIBUTE: LPCSTR = 22usize as LPCSTR; // wincrypt.h ((LPCSTR)22) (msg.c, wine-11.x)
 pub const PKCS_ATTRIBUTES: LPCSTR = 0x30usize as LPCSTR; // gen:516e36a84d87
 pub const PKCS_CONTENT_INFO: LPCSTR = 0x21usize as LPCSTR; // gen:b813dd8afd31
 pub const PKCS_CTL: LPCSTR = 0x25usize as LPCSTR; // gen:8106b1dc6519
