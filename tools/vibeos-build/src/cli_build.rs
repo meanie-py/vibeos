@@ -147,7 +147,9 @@ impl Build<'_> {
         } else {
             cmd
         };
-        self.host.call("command",json!({"argv":cmd,"cwd":if canonical{self.dir.clone()}else{self.repo.to_owned()},"env":self.env,"stage":stage,"timeout":timeout}))
+        self.host.call("command",json!({"argv":cmd,"cwd":if canonical{self.dir.clone()}else{self.repo.to_owned()},"env":self.env,"stage":stage,"timeout":timeout,
+            // A build's budget is an idle-host one: under fleet load ninja is slow, not hung.
+            "load_scaled":true}))
     }
     fn fail_command(&mut self, name: &str, cp: &Value, detail: &str) -> Result<()> {
         let classified = self.helper(

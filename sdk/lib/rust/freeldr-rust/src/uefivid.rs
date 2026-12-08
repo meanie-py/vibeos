@@ -1,4 +1,4 @@
-#[allow(unused_imports)] use crate::{ERR, TRACE};
+#[allow(unused_imports)] use crate::{ERR, TRACE, WARN};
 #[allow(dead_code, non_upper_case_globals)] const DbgDefaultChannel: u32 = crate::frldr::DPRINT_UI; // uefivid.c: DBG_DEFAULT_CHANNEL(UI)
 use ntkrnl_sys::base::*;
 use crate::frldr::*;
@@ -126,8 +126,7 @@ static mut EfiPixelMasks: [EFI_PIXEL_BITMASK; 5] = [
     EFI_PIXEL_BITMASK { RedMask: 0, GreenMask: 0, BlueMask: 0, ReservedMask: 0 },
 ];
 
-#[no_mangle]
-pub unsafe extern "C" fn UefiInitializeVideo() -> EFI_STATUS {
+unsafe fn UefiInitializeGop() -> EFI_STATUS {
     let mut Status: EFI_STATUS;
     let mut gop: *mut EFI_GRAPHICS_OUTPUT_PROTOCOL = core::ptr::null_mut();
 
@@ -186,8 +185,160 @@ pub unsafe extern "C" fn UefiInitializeVideo() -> EFI_STATUS {
     {
         ERR!("Couldn't initialize video framebuffer\n");
         Status = EFI_UNSUPPORTED;
+    } else {
+        UefiInitializeBgrtLogo();
     }
     Status
+}
+
+// AppleGraphInfo.h: Macs whose firmware has no GOP publish the framebuffer through this.
+#[no_mangle]
+pub static mut AppleGraphInfoProtocol: EFI_GUID = EFI_GUID {
+    Data1: 0xe316e100,
+    Data2: 0x0751,
+    Data3: 0x4c49,
+    Data4: [0x90, 0x56, 0x48, 0x6c, 0x7e, 0x47, 0x29, 0x03],
+};
+
+#[repr(C)]
+struct APPLE_GRAPH_INFO_PROTOCOL {
+    GetInfo: Option<
+        unsafe extern "C" fn(
+            This: *mut APPLE_GRAPH_INFO_PROTOCOL,
+            BaseAddress: *mut UINT64,
+            FrameBufferSize: *mut UINT64,
+            BytesPerRow: *mut UINT32,
+            Width: *mut UINT32,
+            Height: *mut UINT32,
+            Depth: *mut UINT32,
+        ) -> EFI_STATUS,
+    >,
+}
+
+unsafe fn UefiInitializeAppleGraphics() -> EFI_STATUS {
+    let mut apple: *mut APPLE_GRAPH_INFO_PROTOCOL = core::ptr::null_mut();
+    let mut Status = ((*(*GlobalSystemTable).BootServices).LocateProtocol).unwrap()(
+        &raw mut AppleGraphInfoProtocol as *mut _,
+        core::ptr::null_mut(),
+        &mut apple as *mut _ as *mut *mut c_void,
+    );
+    if Status != EFI_SUCCESS || apple.is_null() {
+        ERR!("Failed to find Apple Graphics Info with status %d\n", Status as usize);
+        return Status;
+    }
+    // A protocol whose one slot is null has nothing to tell us.
+    let Some(get_info) = (*apple).GetInfo else {
+        return EFI_UNSUPPORTED;
+    };
+    let (mut base, mut size): (UINT64, UINT64) = (0, 0);
+    let (mut bytes_per_row, mut width, mut height, mut depth): (UINT32, UINT32, UINT32, UINT32) = (0, 0, 0, 0);
+    Status = get_info(apple, &mut base, &mut size, &mut bytes_per_row, &mut width, &mut height, &mut depth);
+    if Status != EFI_SUCCESS {
+        ERR!("Failed to get graphics info from Apple Screen Info: %d\n", Status as usize);
+        return Status;
+    }
+
+    // Every device that needs Apple Graphics Info is PixelBlueGreenRedReserved8BitPerColor.
+    VramAddress = base as ULONG_PTR;
+    VramSize = size as ULONG;
+    if VidFbInitializeVideo(
+        &raw mut FrameBufferData,
+        VramAddress,
+        VramSize,
+        width,
+        height,
+        bytes_per_row / 4,
+        depth,
+        core::ptr::addr_of_mut!(EfiPixelMasks[PixelBlueGreenRedReserved8BitPerColor as usize]) as PPIXEL_BITMASK,
+    ) == 0
+    {
+        ERR!("Couldn't initialize video framebuffer\n");
+        return EFI_UNSUPPORTED;
+    }
+    UefiInitializeBgrtLogo();
+    Status
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn UefiInitializeVideo() -> EFI_STATUS {
+    let mut Status = UefiInitializeGop();
+    if Status == EFI_SUCCESS {
+        return Status;
+    }
+    TRACE!("Failed to detect GOP, trying Apple Graphics Info\n");
+    Status = UefiInitializeAppleGraphics();
+    if Status == EFI_SUCCESS {
+        return Status;
+    }
+    // Neither GOP nor Apple Graphics Info: probably a UGA-only system.
+    ERR!("Cannot find framebuffer!\n");
+    Status
+}
+
+/// The firmware boot logo, ready to redraw: uefivid.c UEFI_BGRT_LOGO. `file` is the whole
+/// BMP in firmware memory, which stays mapped and untouched while the loader runs.
+struct BgrtLogo {
+    file: &'static [u8],
+    bitmap: crate::bgrt::Bitmap,
+    orientation: u8,
+    x: crate::bgrt::Axis,
+    y: crate::bgrt::Axis,
+}
+
+static mut UefiBgrtLogo: Option<BgrtLogo> = None;
+
+unsafe fn UefiInitializeBgrtLogo() {
+    use crate::bgrt;
+    UefiBgrtLogo = None;
+    let fb = FrameBufferData;
+    if fb.is_null() || (*fb).BitsPerPixel != 32 || (*fb).ScreenWidth == 0 || (*fb).ScreenHeight == 0 {
+        return;
+    }
+    let Some(table) = crate::uefihw::UefiFindAcpiTable(b"BGRT") else {
+        TRACE!("No BGRT table found\n");
+        return;
+    };
+    let Some(g) = bgrt::bgrt(table, usize::MAX as u64) else {
+        WARN!("BGRT table is unusable (invalid, not a bitmap, or out of reach)\n");
+        return;
+    };
+    let header = core::slice::from_raw_parts(g.logo_address as usize as *const u8, 6);
+    let Some(size) = bgrt::bmp_file_size(header) else {
+        WARN!("BGRT logo does not contain a BMP signature\n");
+        return;
+    };
+    let file = core::slice::from_raw_parts(g.logo_address as usize as *const u8, size as usize);
+    let Some(bitmap) = bgrt::bitmap(file) else {
+        WARN!("BGRT BMP is not an uncompressed 24/32-bit image inside its file\n");
+        return;
+    };
+    let rotated = bgrt::rotated_size(&bitmap, g.orientation);
+    let (x, y) = bgrt::placement(rotated, ((*fb).ScreenWidth, (*fb).ScreenHeight), &g);
+    TRACE!(
+        "BGRT logo ready: %lux%lu rot=%u @ (%lu,%lu) -> %lux%lu\n",
+        bitmap.width as usize, bitmap.height as usize, g.orientation as usize * 90,
+        x.1 as usize, y.1 as usize, x.2 as usize, y.2 as usize
+    );
+    UefiBgrtLogo = Some(BgrtLogo { file, bitmap, orientation: g.orientation, x, y });
+}
+
+/// Redraw the logo over the console while the progress bar shows (the C's condition): the
+/// loading screen then looks like the firmware's.
+unsafe fn UefiDrawBgrtLogo() {
+    let Some(logo) = (*(&raw const UefiBgrtLogo)).as_ref() else { return };
+    let fb = FrameBufferData;
+    if crate::ui::UiProgressBar.Show == 0 || logo.x.2 == 0 || logo.y.2 == 0 || fb.is_null() || (*fb).BitsPerPixel != 32 {
+        return;
+    }
+    let pitch = (*fb).PixelsPerScanLine as usize * 4;
+    for row in 0..logo.y.2 {
+        let dst = (VramAddress as usize + (logo.y.1 + row) as usize * pitch + logo.x.1 as usize * 4) as *mut u32;
+        for col in 0..logo.x.2 {
+            let (sx, sy) = crate::bgrt::source(&logo.bitmap, logo.orientation, logo.x.0 + col, logo.y.0 + row);
+            let at = crate::bgrt::pixel_at(&logo.bitmap, sx, sy);
+            core::ptr::write_volatile(dst.add(col as usize), crate::bgrt::xrgb(&logo.file[at..at + 3]));
+        }
+    }
 }
 
 #[cfg_attr(feature = "uefi", no_mangle)]
@@ -221,6 +372,7 @@ pub unsafe extern "C" fn UefiVideoGetBufferSize() -> u32 {
 #[cfg_attr(feature = "uefi", no_mangle)]
 pub unsafe extern "C" fn UefiVideoCopyOffScreenBufferToVRAM(Buffer: PVOID) {
     FbConsCopyOffScreenBufferToVRAM(Buffer);
+    UefiDrawBgrtLogo();
 }
 
 #[cfg_attr(feature = "uefi", no_mangle)]

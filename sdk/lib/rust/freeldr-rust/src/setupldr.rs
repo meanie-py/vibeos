@@ -5,6 +5,9 @@ use crate::frldr::*;
 use ntkrnl_sys::ddk::{ARC_STATUS, PCSTR, PLOADER_PARAMETER_BLOCK, PSETUP_LOADER_BLOCK, PSTR, RtlCreateUnicodeStringFromAsciiz, RtlFreeUnicodeString, RtlInitEmptyUnicodeString, UINT8, _UNICODE_STRING, PLIST_ENTRY, PCUNICODE_STRING};
 // freeldr_ddk_imports dropped (not in ddk): PLOADER_SYSTEM_BLOCK
 use core::ffi::c_void;
+// The real definitions, so their signatures are compiler-checked: hand-kept externs here
+// had drifted (u32 for a u16 version, a missing SystemPartition argument).
+use crate::winldr::{AllocateAndInitLPB, LoadAndBootWindowsCommon};
 
 // INF cache types live in inffile.rs (rustconv dropped the cross-module use)
 use crate::inffile::{HINF, PINFCONTEXT, INFCONTEXT};
@@ -59,6 +62,14 @@ pub use ntkrnl_sys::ddk::_ARC_CODES_ENOEXEC as ENOEXEC;
 pub use ntkrnl_sys::ddk::_ARC_CODES_ESUCCESS as ESUCCESS;
 pub use ntkrnl_sys::ddk::_TYPE_OF_MEMORY_LoaderRegistryData as LoaderRegistryData;
 
+use crate::ntldropts::NtLdrUpdateOptions;
+use crate::winldr::NtLdrNormalizeOptions;
+#[cfg(any(feature = "uefi", feature = "rosload"))]
+use crate::advopts::AppendBootTimeOptions;
+#[cfg(not(any(feature = "uefi", feature = "rosload")))]
+extern "C" {
+    fn AppendBootTimeOptions(BootOptions: PSTR, BootOptionsSize: SIZE_T);
+}
 extern "C" {
     fn InfFindFirstLine(InfHandle: HINF, Section: PCSTR, Key: PCSTR, InfContext: PINFCONTEXT) -> BOOLEAN;
     fn InfGetDataField(InfContext: PINFCONTEXT, FieldIndex: u32, Data: *mut PCSTR) -> BOOLEAN;
@@ -71,10 +82,8 @@ extern "C" {
     // address whose low byte is 0 reads "absent"; only the pointer width is safe.
     fn NtLdrGetOptionExN(options: PCSTR, option: PCSTR, length: u32, OptionLength: *mut ULONG) -> usize;
     fn RTL_NUMBER_OF(arr: *const core::ffi::c_void) -> usize;
-    fn AllocateAndInitLPB(version: u32, LoaderBlock: *mut PLOADER_PARAMETER_BLOCK);
     fn InfCloseFile(InfHandle: HINF);
     fn InfOpenFile(InfHandle: *mut HINF, FileName: PCSTR, ErrorLine: *mut u32) -> u8;
-    fn LoadAndBootWindowsCommon(version: u32, LoaderBlock: PLOADER_PARAMETER_BLOCK, BootOptions: PCSTR, BootPath: PCSTR) -> ARC_STATUS;
     fn RamDiskInitialize(arg1: u8, BootOptions: PCSTR, SystemPartition: PCSTR) -> ARC_STATUS;
     fn UiDrawBackdrop(height: u32);
     fn UiDrawProgressBarCenter(text: PCSTR);
@@ -334,92 +343,6 @@ unsafe fn SetupLdrScanBootDrivers(
     }
 }
 
-#[no_mangle]
-pub unsafe fn NtLdrUpdateLoadOptions(
-    LoadOptions: PSTR,
-    BufferSize: u32,
-    Append: u8,
-    OptionsToAdd: *const PCSTR,
-    OptionsToRemove: *const PCSTR,
-) {
-    let mut NextOptions: PCSTR;
-    let mut NextOpt: PCSTR;
-    let mut Options: PSTR;
-    let mut Option: PSTR;
-    let mut NextOptLength: u32 = 0;
-    let mut OptionLength: u32 = 0;
-
-    if LoadOptions.is_null() || BufferSize == 0 {
-        return;
-    }
-
-    let mut remove_ptr = OptionsToRemove;
-    while !remove_ptr.is_null() && !(*remove_ptr).is_null() {
-        NextOptions = *remove_ptr;
-        loop {
-            NextOpt = NtLdrGetNextOption(
-                core::ptr::addr_of_mut!(NextOptions),
-                core::ptr::addr_of_mut!(NextOptLength),
-            );
-            if NextOpt.is_null() {
-                break;
-            }
-
-            Options = LoadOptions;
-            loop {
-                Option = NtLdrGetNextOption(
-                    core::ptr::addr_of_mut!(Options) as *mut PCSTR,
-                    core::ptr::addr_of_mut!(OptionLength),
-                ) as PSTR;
-                if Option.is_null() {
-                    break;
-                }
-
-                if OptionLength >= NextOptLength
-                    && _strnicmp(Option, NextOpt, NextOptLength as usize) == 0
-                {
-                    if OptionLength == NextOptLength
-                        || *NextOpt.offset((NextOptLength - 1) as isize) == b'=' as i8
-                        || *NextOpt.offset((NextOptLength - 1) as isize) == b':' as i8
-                    {
-                        while Option > LoadOptions
-                            && (*Option.offset(-1) == b'/' as i8
-                                || *Option.offset(-1) == b' ' as i8
-                                || *Option.offset(-1) == b'\t' as i8)
-                        {
-                            Option = Option.offset(-1);
-                        }
-
-                        if Option > LoadOptions
-                            && *Option.offset(-1) != b' ' as i8
-                            && *Option.offset(-1) != b'\t' as i8
-                            && *Options != 0
-                        {
-                            *Option = b' ' as i8;
-                            Option = Option.offset(1);
-                        }
-
-                        core::ptr::copy(
-                            Options,
-                            Option,
-                            (strlen(Options) + 1) as usize,
-                        );
-
-                        Options = Option;
-                    }
-                }
-            }
-        }
-        remove_ptr = remove_ptr.offset(1);
-    }
-
-    let mut add_ptr = OptionsToAdd;
-    while !add_ptr.is_null() && !(*add_ptr).is_null() {
-        NtLdrAddOptions(LoadOptions, BufferSize, Append, *add_ptr);
-        add_ptr = add_ptr.offset(1);
-    }
-}
-
 unsafe fn NtLdrGetHigherPriorityOptions(
     BootOptions: PCSTR,
     ExtraOptions: *mut PSTR,
@@ -658,7 +581,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
     if !NtLdrGetOption(BootOptions, b"SIFOPTIONSOVERRIDE\0".as_ptr() as PCSTR).is_null() {
         let OptionsToRemove: [PCSTR; 2] = [b"SIFOPTIONSOVERRIDE\0".as_ptr() as PCSTR, core::ptr::null()];
         RtlStringCbCopyA(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len(), BootOptions);
-        NtLdrUpdateLoadOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, core::ptr::null(), OptionsToRemove.as_ptr());
+        NtLdrUpdateOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, core::ptr::null(), OptionsToRemove.as_ptr());
         BootOptions = UserBootOptions.as_ptr() as PCSTR;
     } else {
         let mut LoadOptions: PCSTR = core::ptr::null();
@@ -716,7 +639,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
             OptionsToAdd[0] = DbgLoadOptions as PSTR;
             OptionsToRemove[2] = DbgLoadOptions as PSTR;
-            NtLdrUpdateLoadOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, OptionsToAdd.as_ptr() as *const PCSTR, OptionsToRemove.as_ptr() as *const PCSTR);
+            NtLdrUpdateOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, OptionsToAdd.as_ptr() as *const PCSTR, OptionsToRemove.as_ptr() as *const PCSTR);
 
             if !ExtraOptions.is_null() {
                 FrLdrHeapFree(ExtraOptions as *mut core::ffi::c_void, 0x544F4F42);
@@ -735,7 +658,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
         OptionsToAdd[0] = BootOptions as PSTR;
         OptionsToRemove[1] = BootOptions as PSTR;
-        NtLdrUpdateLoadOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, OptionsToAdd.as_ptr() as *const PCSTR, OptionsToRemove.as_ptr() as *const PCSTR);
+        NtLdrUpdateOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len() as u32, 0u8, OptionsToAdd.as_ptr() as *const PCSTR, OptionsToRemove.as_ptr() as *const PCSTR);
 
         if !ExtraOptions.is_null() {
             FrLdrHeapFree(ExtraOptions as *mut core::ffi::c_void, 0x544F4F42);
@@ -746,6 +669,13 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
         BootOptions = UserBootOptions.as_ptr() as PCSTR;
     }
+
+    // setupldr.c: append the F8 boot-time options and normalize, AFTER both branches. The
+    // port had neither, so Safe Mode / Debugging Mode chosen on a setup entry never reached
+    // the kernel.
+    AppendBootTimeOptions(UserBootOptions.as_mut_ptr() as PSTR, UserBootOptions.len());
+    NtLdrNormalizeOptions(UserBootOptions.as_mut_ptr() as PSTR);
+    BootOptions = UserBootOptions.as_ptr() as PCSTR;
 
     TRACE!("BootOptions: '%s'\n", (BootOptions) as usize);
 
@@ -781,7 +711,7 @@ pub unsafe extern "C" fn LoadReactOSSetup(
 
     UiDrawStatusText(b"The Setup program is starting...\0".as_ptr() as PCSTR);
 
-    return LoadAndBootWindowsCommon(0x0502, LoaderBlock, BootOptions, BootPath.as_ptr() as PCSTR);
+    return LoadAndBootWindowsCommon(0x0502, LoaderBlock, BootOptions, SystemPartition, BootPath.as_ptr() as PCSTR);
 }
 
 

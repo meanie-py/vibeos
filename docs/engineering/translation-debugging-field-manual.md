@@ -672,7 +672,7 @@ blind here — **the arity matches**; only the width is wrong, and that bucket w
 "mostly benign return-register width" (below), which is true for *returns* and false for
 arguments.
 
-**Whole-crate fix (fastfat, 2026-10-11).** `tools/extern_to_use.py <src> NAMES` turns every
+**Whole-crate fix (fastfat, 2026-10-11).** `tools/codegen extern-to-use <src> NAMES` turns every
 redeclaration of a crate-defined fn into `use crate::<module>::<fn>`. With `--to externs` it
 points them at one canonical declaration of an external symbol instead. Then build: each type
 error is a call site that disagreed with the truth. `rustconv crate-repair` takes the
@@ -926,7 +926,7 @@ reported **3,790** phantom findings against a true count of 15, and the identica
 Rust, assume `->` is there to ruin it.
 
 ### Collapsing a clashing extern to ONE declaration: attributes, struct copies, alias spellings
-Symptom: `tools/extern_to_use.py` (one canonical declaration plus `use` everywhere else) leaves a
+Symptom: `tools/codegen extern-to-use` (one canonical declaration plus `use` everywhere else) leaves a
 crate that won't compile, or that compiles and binds a different symbol. Three causes, one per
 kind of residue (2026-10-17, about 30 crates):
 - **The attributes belong to the declaration.** menuband declared `GetWindowLongPtrW` under
@@ -949,7 +949,7 @@ kind of residue (2026-10-17, about 30 crates):
   from `MENUITEMINFOW` to `tagMENUITEMINFOW` would bless a second layout without checking it
   (void, `char` signedness, COM upcasts and one name under two paths still cast).
 - **A crate's own export, declared `extern` by its callers, is collapsed onto the definition**
-  (`extern_to_use.py --census <json> --crate X sdk/lib/rust` -- `src` is the rust root there,
+  (`tools/codegen extern-to-use sdk/lib/rust --census <json> --crate X` -- `src` is the rust root there,
   and an empty crate is now a hard error, not 0 found). The errors that follow are calls that
   disagreed with their OWN crate's definition: shell32's `SHGetSetSettings` took shellord's
   bit-exact SHELLSTATE while every caller held the island's, and `SH_CreatePropertySheetPageEx`
@@ -957,7 +957,7 @@ kind of residue (2026-10-17, about 30 crates):
 - **A `#[link_name = "T"]` alias is the same symbol under another Rust name.** shell32's 99
   `_RustBridge` aliases once bound C++ forwarders that have since moved into Rust, and kernel32
   calls went through `#[link_name = "HeapAlloc"] fn cpp_com_HeapAlloc(..)` in 60 modules, each
-  with its own SIZE_T. `extern_to_use.py <src> --bridges` turns each into
+  with its own SIZE_T. `tools/codegen extern-to-use <src> --bridges` turns each into
   `use crate::<home>::T as N;`, where home is the crate's own `#[no_mangle]` definition, or the
   island when it declares T on all three arches. It never binds a crate fn that is not exported
   under T (shell32's generic `cfs_folder::HeapAlloc` helper is not kernel32's), never rewrites
@@ -9711,6 +9711,25 @@ output path; CMake's OLD CMP0116 policy passes it through without normalization.
 output when supporting OLD. Do not drop the depfile: the real bindgen warm/cold
 fixture proves a nested-header-only constant/layout edit then stays stale.
 
+### A build script that REPLAYS a ninja COMMAND rewrites the real edge's depfile
+
+**Symptom:** two consecutive `ninja livecd` runs with no source change both regenerate
+`lsa_s.c`/`sam_s.c`/`winreg_s.c`/`svcctl_s.c` and relink lsasrv, samsrv, services and
+winlogon. A gate's `ninja-reaffirm` never reaches a no-op, and its "relinked N targets
+invalidated by the optional passes" happens even when no optional pass ran.
+
+**Cause:** the `*-stub` crates' build script (`reactos_link::generate_rpc_stub_rust`)
+replays the widl edge's whole COMMAND with only `-o` redirected to OUT_DIR. That COMMAND
+also carries `--depfile <build>/<name>.c.d` and a chained
+`&& cmake -E cmake_transform_depfile … <build>/CMakeFiles/d/<hash>.d`, so the replay
+rewrote ninja's own depfile for the real edge, naming the OUT_DIR `.c`. Ninja then sees
+a depfile that mentions a different output, calls the edge dirty, and regenerates it. The
+next cell build replays it again (`rerun-if-changed` on build.ninja), so the loop never ends.
+
+**Fix:** a replay writes only under OUT_DIR. Redirect `--depfile` too, and keep only
+`cd … && widl …`, dropping every chained step after it. More generally, when you replay a
+build COMMAND, enumerate EVERY path it writes, not just the ones you meant to move.
+
 ### A configure dependency on a file that does not exist yet is silently dropped
 
 **Symptom:** a file admitted by `if(EXISTS)` at configure time (a WoW64 guest, a stress
@@ -13165,7 +13184,7 @@ handed raw to an in/out callee (samsrv `&raw mut Length`) compiles and reads gar
 because the borrow is now the read rustc counts. Never delete a dead store when a pointer
 to the variable can exist at it, i.e. one taken earlier in the fn or anywhere in a loop
 around it. Never trust definite-init for a variable raw-borrowed anywhere in its fn.
-`tools/apply_dead_assignments.py` encodes both rules and prints such sites as SKIP.
+`tools/codegen apply-dead-assignments` encodes both rules and prints such sites as SKIP.
 
 ### Lints as permanent gates
 `tools/` carries the deterministic detectors; all are wired into `vibeos-cli check` at **0 NEW

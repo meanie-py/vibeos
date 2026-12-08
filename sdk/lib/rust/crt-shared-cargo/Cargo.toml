@@ -15,7 +15,7 @@
 # Microsoft UCRT bodies, because `--allow-multiple-definition` raises no diagnostic. A
 # dependency edge that does not exist cannot be got wrong by a build flag.
 #
-# `tools/verify_ucrtbase_cohab.py` asserts that property against the built archive rather
+# the `verify_ucrtbase_cohab` lint asserts that property against the built archive rather
 # than trusting this comment.
 [package]
 name = "crt-shared-cargo"
@@ -43,7 +43,7 @@ panic-common = { path = "../panic-common", features = ["user"] }
 #
 # This does NOT weaken the crate's guarantee. cnt-rust's only dependencies are the `libm`
 # registry crate and `musl-math` (which has none), so the edge cannot reach msvcrt-crt-rust, which is the one thing this crate
-# exists to keep out -- `tools/verify_ucrtbase_cohab.py` walks the graph and asserts it rather
+# exists to keep out -- the `verify_ucrtbase_cohab` lint walks the graph and asserts it rather
 # than trusting the claim. The 66 are graded in cnt-difftest, per-arch: bit-exact against the C
 # sdk/lib/crt/math compiles, except log10/pow (upstream's placeholders, now libm's), which are
 # graded against correctly rounded values.
