@@ -125,6 +125,37 @@ def _forwarded_va_list(body: str) -> str:
             continue
         body = body[: d.end()] + start.sub(f"{v} = *(ap_list as *mut {ty});", body[d.end() :])
         body = re.sub(rf"\s*va_end!\s*\(\s*{v}\s*\)\s*;", "", body)
+    return _pulled_va_list(body)
+
+
+# C's `va_arg(vl, T)` on a local list. The model spells the type either as the C does or as
+# `core::mem::size_of::<T>()` (avifil32's AVISaveA pulled `va_arg(vl, size_of::<PAVISTREAM>())`,
+# E0425 on all three arches: there is no `va_arg` in Rust).
+_VA_ARG_CALL = (
+    r"\bva_arg\s*!?\s*\(\s*{v}\s*,\s*"
+    r"(?:(?:::)?(?:core|std)::mem::size_of::<(?P<sz>[^()]+?)>\s*\(\s*\)|(?P<ty>[^(),]+?))\s*\)"
+)
+
+
+def _pulled_va_list(body: str) -> str:
+    """A local list the body only PULLS from (C `va_list vl; va_start(vl, x); .. va_arg(vl, T)`)
+    becomes the caller's list as `VaArgs`, each `va_arg` its `.arg::<T>()`. `_forwarded_va_list`
+    bound it as a by-value copy of `*ap_list`, right for a list handed on to a `v*printf`, but
+    then nothing implements the pulls. A list that is ALSO used any other way is left as it is:
+    mixing the pullers with a forwarded copy is a decision, not a rewrite."""
+    for d in re.finditer(
+        r"let\s+mut\s+(?P<v>[A-Za-z_]\w*)\s*:\s*va_list\s*=\s*\*\(ap_list as \*mut va_list\);",
+        body,
+    ):
+        v = d.group("v")
+        pull = re.compile(_VA_ARG_CALL.format(v=re.escape(v)))
+        rest = body[d.end() :]
+        if not pull.search(rest) or re.search(rf"\b{v}\b", pull.sub("", rest)):
+            continue
+        rest = pull.sub(
+            lambda m, v=v: f"{v}.arg::<{(m.group('sz') or m.group('ty')).strip()}>()", rest
+        )
+        return body[: d.start()] + f"let mut {v} = varargs_rust::VaArgs::from_ptr(ap_list);" + rest
     return body
 
 
@@ -192,6 +223,7 @@ def rewrite(text: str) -> Rewrite:
         ):
             body = "{\n    let mut " + arg + ": va_list = core::mem::zeroed();" + body[1:]
         body, forwarded = _forwarding_locals(body)
+        body = _pulled_va_list(body)
         if re.search(rf"\b{arg}\b", body) and arg not in forwarded:
             out.refused[name] = (
                 f"`{arg}` is passed on, not walked (forwarding a va_list): write this one by hand"
