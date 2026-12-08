@@ -236,11 +236,11 @@ fn powershell(script: &str) -> Result<String> {
         .stdin(Stdio::null());
         checked(c, 30, "PowerShell").map(|s| s.replace('\r', ""))
     };
-    // Once more only when interop never launched it (see backend::interop_launch_failed).
-    match run() {
-        Err(e) if crate::backend::interop_launch_failed(&e.to_string()) => run(),
-        r => r,
-    }
+    // Again only while interop never launched it (see backend::retry_interop).
+    crate::backend::retry_interop(run, |r| {
+        r.as_ref()
+            .is_err_and(|e| crate::backend::interop_launch_failed(&e.to_string()))
+    })
 }
 fn winpath(p: &Path) -> Result<String> {
     let mut c = Command::new("wslpath");
@@ -1220,7 +1220,9 @@ fn foreign_serial(c: &Config) -> Result<Option<(String, u32)>> {
         return Ok(None);
     };
     let live = proc_stat(pid).is_some_and(|(_, s)| s != 'Z');
-    if live && value(&state, "status") == "LISTENING" && value(&state, "port").starts_with(&endpoint)
+    if live
+        && value(&state, "status") == "LISTENING"
+        && value(&state, "port").starts_with(&endpoint)
     {
         return Ok(Some((other.into(), pid)));
     }

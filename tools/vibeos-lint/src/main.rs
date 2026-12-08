@@ -206,7 +206,13 @@ fn run() -> Result<(), String> {
         .transpose()?;
     // Each worker may hold a large generated-source AST. Leave room for other
     // lanes and avoid multiplying parser peaks by every logical CPU on the host.
-    let jobs = match jobs {
+    // Under the broker (`host-jobs --cpus N`, as `check` runs us) the granted width is the
+    // budget: spawning past it is load the broker admitted nobody for.
+    let granted = std::env::var("VIBEOS_HOST_JOB_CPUS")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|&n| n > 0);
+    let jobs = match jobs.or(granted) {
         Some(jobs) => jobs,
         None => std::thread::available_parallelism()
             .map_err(|e| format!("available CPU parallelism: {e}"))?

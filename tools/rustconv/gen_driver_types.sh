@@ -11401,7 +11401,9 @@ case "$DRIVER" in
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/rpcrt4"
-    WRAPPER_INC=$'#include <assert.h>\n#include <stdlib.h>\n#include <stdarg.h>\n#include <stdio.h>\n#include <string.h>\n#include "ntstatus.h"\n#include <limits.h>\n#define COBJMACROS\n#define WIN32_NO_STATUS\n#include "ws2tcpip.h"\n#define _INC_WINDOWS\n#include "windef.h"\n#include <winsock2.h>\n#include "winbase.h"\n#include "winnls.h"\n#include "winerror.h"\n#include "winsvc.h"\n#include "excpt.h"\n#include "wininet.h"\n#include "winuser.h"\n#include "winnt.h"\n#include "wine/winternl.h"\n#include "ntsecapi.h"\n#include "iptypes.h"\n#include "iphlpapi.h"\n#include "winternl.h"\n#include "winioctl.h"\n#include "rpc.h"\n#include "ole2.h"\n#include "midles.h"\n#define USE_STUBLESS_PROXY\n#include "ndrtypes.h"\n#include "winreg.h"\n#include "objbase.h"\n#include "oaidl.h"\n#include "rpcproxy.h"\n#include "cpsf.h"\n#include "ndr_misc.h"\n#include "rpc_assoc.h"\n#include "ndr_stubless.h"\n#include "wine/asm.h"\n#include "wine/debug.h"\n#include "initguid.h"\n#include "ndr_types.h"\n#include "wine/exception.h"\n#include "rpcndr.h"\n#include "rpcdcep.h"\n#include "rpcasync.h"\n#include "rpc_binding.h"\n#include "epm.h"\n#include "epm_guard.h"\n#include "rpc_server.h"\n#include "rpc_defs.h"\n#include "rpc_message.h"\n#include "epm_towers.h"\n#include "ncastatus.h"\n#include "secext.h"\n#include "cguid.h"\n#include "wine/list.h"'
+    # No USE_STUBLESS_PROXY: only ndr_typelib.c defines it, and it re-lays CInterfaceProxyHeader
+    # (profile_derive PARTIAL_LAYOUT_DEFINE). ndr_typelib.rs declares its stubless header locally.
+    WRAPPER_INC=$'#include <assert.h>\n#include <stdlib.h>\n#include <stdarg.h>\n#include <stdio.h>\n#include <string.h>\n#include "ntstatus.h"\n#include <limits.h>\n#define COBJMACROS\n#define WIN32_NO_STATUS\n#include "ws2tcpip.h"\n#define _INC_WINDOWS\n#include "windef.h"\n#include <winsock2.h>\n#include "winbase.h"\n#include "winnls.h"\n#include "winerror.h"\n#include "winsvc.h"\n#include "excpt.h"\n#include "wininet.h"\n#include "winuser.h"\n#include "winnt.h"\n#include "wine/winternl.h"\n#include "ntsecapi.h"\n#include "iptypes.h"\n#include "iphlpapi.h"\n#include "winternl.h"\n#include "winioctl.h"\n#include "rpc.h"\n#include "ole2.h"\n#include "midles.h"\n#include "ndrtypes.h"\n#include "winreg.h"\n#include "objbase.h"\n#include "oaidl.h"\n#include "rpcproxy.h"\n#include "cpsf.h"\n#include "ndr_misc.h"\n#include "rpc_assoc.h"\n#include "ndr_stubless.h"\n#include "wine/asm.h"\n#include "wine/debug.h"\n#include "initguid.h"\n#include "ndr_types.h"\n#include "wine/exception.h"\n#include "rpcndr.h"\n#include "rpcdcep.h"\n#include "rpcasync.h"\n#include "rpc_binding.h"\n#include "epm.h"\n#include "epm_guard.h"\n#include "rpc_server.h"\n#include "rpc_defs.h"\n#include "rpc_message.h"\n#include "epm_towers.h"\n#include "ncastatus.h"\n#include "secext.h"\n#include "cguid.h"\n#include "wine/list.h"'
     ALLOW_FILES=( --allowlist-file '.*[/\\]cguid\.h' --allowlist-file '.*[/\\]epm_c\.h'
                   --allowlist-file '.*[/\\]epm_guard\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
@@ -11434,7 +11436,9 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]winsvc\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
                   --allowlist-file '.*[/\\]ws2tcpip\.h'
-                  --allowlist-file '.*rpcrt4[/\\].*\.h' )
+                  --allowlist-file '.*rpcrt4[/\\].*\.h'
+                  --allowlist-file '.*[/\\]sspi\.h'
+                  --allowlist-file '.*[/\\]wtypes\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
     UNBLOCK="IStream PIStream IStreamVtbl IStreamVtbl PIStreamVtbl tagSTATSTG STATSTG PSTATSTG"

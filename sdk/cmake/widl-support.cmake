@@ -1,3 +1,9 @@
+# Every function below records this when defined (include() scopes it to this file): see
+# _widl_depfile for why the WIDL depfiles need CMake to rewrite them.
+if(POLICY CMP0116)
+    cmake_policy(SET CMP0116 NEW)
+endif()
+
 include(${CMAKE_CURRENT_LIST_DIR}/codegen.cmake)
 
 #idl files support
@@ -50,8 +56,22 @@ endfunction()
 # mismatch with no compile error. widl --depfile (ReactOS) lists what wpp opened, and Ninja
 # reads it as the command's implicit inputs. Sets ${__flag_var} to the widl flag and
 # ${__args_var} to the add_custom_command arguments; both empty off Ninja.
+#
+# Ninja accepts a depfile only when its target is the output spelled as Ninja knows it,
+# build-root-relative. widl writes the absolute `-o` path (/tmp/vibeos/build-<arch>/...), so
+# under CMP0116 OLD (cmake_minimum_required 3.17) Ninja reported "expected depfile ... to
+# mention" the stub's relative name, and held every stub dirty: each build, and
+# again in its ninja-reaffirm pass, regenerated ~30 RPC stubs, recompiled their *_shims and
+# relinked 182 targets (~5 minutes of a no-change amd64 build, 2026-12-06). CMP0116 NEW has
+# CMake rewrite custom-command depfiles to Ninja's spelling. It is set at the top of this
+# file because a function runs under the policies in force where it was DEFINED.
 function(_widl_depfile __output __flag_var __args_var)
-    if(CMAKE_GENERATOR MATCHES "Ninja")
+    if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT POLICY CMP0116)
+        message(WARNING "widl: CMake ${CMAKE_VERSION} cannot rewrite depfiles (CMP0116 needs 3.20); "
+            "RPC stubs will not rebuild when a header their IDL includes changes")
+        set(${__flag_var} "" PARENT_SCOPE)
+        set(${__args_var} "" PARENT_SCOPE)
+    elseif(CMAKE_GENERATOR MATCHES "Ninja")
         set(${__flag_var} --depfile ${__output}.d PARENT_SCOPE)
         set(${__args_var} DEPFILE ${__output}.d PARENT_SCOPE)
     else()

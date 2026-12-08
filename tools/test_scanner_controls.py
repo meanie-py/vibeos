@@ -3080,7 +3080,63 @@ _EXTCOPY_GOOD = """\
 use crate::wow64::Wow64pBTCpuSetContext;
 """
 
+# wall_clock_test_asserts. Seeded from 2026-12-06: host-jobs'
+# more_than_128_waiters_work_with_low_file_descriptor_limit and artifact_executor's lease
+# test failed at load ~40-55 with a fixed `elapsed() < d`, red-lighting batches that never
+# touched them. GOOD: the same wait through test_budget, a LOWER bound (load only helps it),
+# and an upper bound outside test code.
+_WALLCLOCK_BAD = """
+#[test]
+fn waiters_finish() {
+    let t0 = std::time::Instant::now();
+    run_waiters();
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5), "too slow");
+}
+"""
+_WALLCLOCK_GOOD = """
+pub fn deadline_ok(t0: std::time::Instant) -> bool {
+    t0.elapsed() < std::time::Duration::from_secs(5)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waiters_finish() {
+        let budget = test_budget::fixed(std::time::Duration::from_secs(5));
+        run_waiters();
+        budget.check("waiters");
+        let t0 = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(10));
+    }
+}
+"""
+
 CONTROLS: list[Control] = [
+    Control(
+        # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
+        name="build_event_on_custom_target",
+        script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
+        bad={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(TARGET rshell POST_BUILD\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll)\n'
+        },
+        good={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(OUTPUT ../explorer/rshell.dll\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll\n'
+            "  DEPENDS rshell.dll rshell)\nadd_library(legide MODULE a.c)\n"
+            "add_custom_command(TARGET legide POST_BUILD COMMAND p)\n"
+        },
+    ),
+    Control(
+        name="wall_clock_test_asserts",
+        script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
+        bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
+        good={"tools/host-jobs/src/lease.rs": _WALLCLOCK_GOOD},
+        pass_files=True,
+    ),
     Control(
         name="scan_sizeof_pointer",
         script="tools/scan_sizeof_pointer.py",
@@ -3890,6 +3946,11 @@ CONTROLS: list[Control] = [
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
 # from both this set and CONTROLS fails test_every_lint_is_accounted_for.
 UNCOVERED: dict[str, str] = {
+    "lint_rules_accounted": (
+        "it reads this file, not a fixture tree: its unit tests in "
+        "tools/vibeos-lint/src/rules/lint_rules_accounted.rs feed it a ledger with Controls, "
+        "UNCOVERED keys and a decoy dict, and one with no UNCOVERED block, which must error."
+    ),
     "vendor_patch_fresh": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4235,6 +4296,21 @@ UNCOVERED: dict[str, str] = {
         "pin the once-through `loop { match }` switch idiom, an expression arm, a break of a "
         "loop nested in the arm, and `break;` inside a string."
     ),
+    "scan_containing_record_value": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/containing_record_value.rs. Its "
+        "fire cases are the shape that shipped (rpcrt4's impl_from_IRpcStubBuffer, lpVtbl's "
+        "value minus offset_of!(.., lpVtbl)) and a double-cast wrapping_sub; its must-not cases "
+        "pin addr_of_mut!/&raw mut/& receivers, fastfat's IrpSp->DeviceObject (a pointer TO the "
+        "container's member), and a pointer field minus another field's offset."
+    ),
+    "scan_list_walk_offset": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_offset.rs. Its fire "
+        "case is the shape that shipped (rpcrt4's rpcrt4_protseq_sock_get_wait_array, a walk "
+        "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
+        "the corrected walk and another variable's container arithmetic near the loop."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
@@ -4314,6 +4390,20 @@ UNCOVERED: dict[str, str] = {
         "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
         "cfg'd aliases as negatives, and skips generated islands."
     ),
+    "scan_unlocked_list_pop": (
+        "a cross-function scan of Rust sources keyed on one list field, so a fixture dir would "
+        "only restate its unit tests. tools/vibeos-lint/src/rules/unlocked_list_pop.rs drives "
+        "scan with usbport's MapTransferList flush in both argument forms and under a different "
+        "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
+        "list nobody inserts under a lock (negatives)."
+    ),
+    "scan_nt_version_sync": (
+        "compares two fixed files (sdk/include/reactos/version.cmake against ex-rust's init.rs), "
+        "so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/nt_version_sync.rs drives compare with version.cmake bumped "
+        "to 26100 against init.rs at 22631 and an NtBuildLab at 19045 (positives), the agreeing "
+        "pair (negative), and an unparseable side on either end (must error, not pass)."
+    ),
     "scan_unterminated_c_literal": (
         "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
         "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
@@ -4365,7 +4455,7 @@ def _run(ctl: Control, root: Path) -> tuple[int, str]:
     # corpus and cross-file collection, rather than a retained Python oracle.
     from tests.qemu.cli import rustlints
 
-    if ctl.name in rustlints.PORTED:
+    if ctl.name in rustlints.registry(REPO):
         runner = rustlints.ensure(REPO)
         targets = sorted(root.rglob(f"*{ctl.file_suffix}")) if ctl.pass_files else [root]
         assert targets, f"{ctl.name}: fixture produced no {ctl.file_suffix} files"

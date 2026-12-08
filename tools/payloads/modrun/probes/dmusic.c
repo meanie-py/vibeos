@@ -286,6 +286,21 @@ static void ports(IDirectMusic8 *dm)
         caps.dwSize = sizeof(caps);
         HR("port caps", IDirectMusicPort_GetCaps(port, &caps));
         printf("  class %lu type %lu\n", caps.dwClass, caps.dwType);
+        {
+            static const DWORD at[][2] = {{1, 0}, {1, 9}, {1, 15}, {0, 0}, {2, 0}, {1, 16}};
+            DWORD i, prio;
+            /* Unreached while dmsynth is unbuilt (CreatePort fails without a synth); live once
+             * it is. The port has one channel group of 16 channels. `invalid` adds the out-of-range
+             * ones: the C indexes group[g - 1].channel[c] unchecked and reads out of bounds;
+             * the Rust answers E_INVALIDARG. */
+            for (i = 0; i < (invalid ? 6 : 3); i++)
+            {
+                prio = 0xdeadbeef;
+                hr = IDirectMusicPort_GetChannelPriority(port, at[i][0], at[i][1], &prio);
+                printf("  priority g%lu c%lu hr=%08lx prio=%08lx\n", at[i][0], at[i][1],
+                       (unsigned long)hr, (unsigned long)(SUCCEEDED(hr) ? prio : 0));
+            }
+        }
         HR("port activate", IDirectMusicPort_Activate(port, TRUE));
         HR("port deactivate", IDirectMusicPort_Activate(port, FALSE));
         printf("port release %lu\n", IDirectMusicPort_Release(port));

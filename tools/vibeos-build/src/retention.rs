@@ -65,7 +65,17 @@ pub fn owner_refusal(dir: &Path, repo: &Path) -> Option<String> {
 /// without it is still fully compatible with them and only ever pruned the global way.
 pub fn worktree_locks(maintenance: &str, main: &str, front: Option<&str>) -> bool {
     let declared = Regex::new(r"(?m)^WORKTREE_LOCKS = 1\s*$").unwrap();
-    declared.is_match(maintenance) && doors_take_lock(Some(main), front)
+    let native = Regex::new(r"(?m)^pub const WORKTREE_LOCKS: u32 = 1;\s*$").unwrap();
+    (declared.is_match(maintenance) || front.is_some_and(|f| native.is_match(f)))
+        && doors_take_lock(Some(main), front)
+}
+
+/// The protocol a lane's NATIVE door declares (`pub const INTERLOCK_PROTOCOL: u32 = N;` in
+/// `cli_front.rs`). It is what remains once `maintenance.py` is retired with the Python door,
+/// so a lane without that file is judged by this; a lane that has both must agree.
+pub fn native_protocol(front: &str) -> Option<u32> {
+    let declared = Regex::new(r"(?m)^pub const INTERLOCK_PROTOCOL: u32 = (\d+);\s*$").unwrap();
+    declared.captures(front).and_then(|c| c[1].parse().ok())
 }
 
 /// Whether EVERY door a lane's CLI has takes the activity lock for its commands, and it has
@@ -105,14 +115,23 @@ pub fn protocol_of(text: &[u8]) -> Option<u32> {
 /// agrees. Every lane is checked, including idle ones: a lane can start a build the moment
 /// an exclusive lock releases.
 pub fn incompatible(reference: &[u8], lanes: &[Value]) -> Vec<String> {
-    let want = protocol_of(reference);
+    // An empty reference is a checkout whose maintenance.py is gone: its native declaration,
+    // which is this binary's, is the protocol every lane must speak.
+    let want = if reference.is_empty() { Some(INTERLOCK_PROTOCOL) } else { protocol_of(reference) };
     lanes
         .iter()
         .filter(|lane| {
-            let code = lane["maintenance"].as_str().map(str::as_bytes);
+            let code = lane["maintenance"].as_str().map(str::as_bytes).filter(|c| !c.is_empty());
+            let native = lane["front"].as_str().and_then(native_protocol);
             let takes_lock = doors_take_lock(lane["main"].as_str(), lane["front"].as_str());
-            let agrees =
-                code.is_some_and(|c| c == reference || (want.is_some() && protocol_of(c) == want));
+            let python_agrees =
+                code.map(|c| !reference.is_empty() && c == reference || (want.is_some() && protocol_of(c) == want));
+            let native_agrees = native.map(|n| Some(n) == want);
+            // Each declaration present must agree, and at least one must be present.
+            let agrees = match (python_agrees, native_agrees) {
+                (None, None) => false,
+                (p, n) => p.unwrap_or(true) && n.unwrap_or(true),
+            };
             !(takes_lock && agrees)
         })
         .map(|lane| lane["path"].as_str().unwrap_or("").to_owned())
@@ -267,6 +286,28 @@ mod tests {
             json!({"path": "/old-native", "maintenance": "INTERLOCK_PROTOCOL = 1\n", "main": py, "front": old_native}),
         ];
         assert_eq!(incompatible(b"INTERLOCK_PROTOCOL = 1\n", &lanes), ["/old-native"]);
+    }
+
+    #[test]
+    fn a_lane_whose_python_door_is_retired_is_judged_by_its_native_declaration() {
+        let py = "    with maintenance.activity(REPO):\n";
+        let decl = |n: u32| {
+            format!("pub const ACTIVITY_INTERLOCK: u32 = 1;\npub const INTERLOCK_PROTOCOL: u32 = {n};\n")
+        };
+        let old_py = "INTERLOCK_PROTOCOL = 1\n";
+        let lanes = [
+            json!({"path": "/native-only", "front": decl(1)}),
+            json!({"path": "/native-v2", "front": decl(2)}),
+            json!({"path": "/disagree", "maintenance": "INTERLOCK_PROTOCOL = 2\n", "main": py, "front": decl(1)}),
+            json!({"path": "/both", "maintenance": old_py, "main": py, "front": decl(1)}),
+            json!({"path": "/undeclared", "front": "pub const ACTIVITY_INTERLOCK: u32 = 1;\n"}),
+        ];
+        let bad = ["/native-v2", "/disagree", "/undeclared"];
+        assert_eq!(incompatible(old_py.as_bytes(), &lanes), bad, "a checkout that still has maintenance.py");
+        assert_eq!(incompatible(b"", &lanes), bad, "a checkout whose maintenance.py is gone");
+        assert_eq!(native_protocol("// pub const INTERLOCK_PROTOCOL: u32 = 1;\n"), None);
+        assert!(worktree_locks("", "", Some("pub const ACTIVITY_INTERLOCK: u32 = 1;\npub const WORKTREE_LOCKS: u32 = 1;\n")));
+        assert!(!worktree_locks("", "", Some("pub const ACTIVITY_INTERLOCK: u32 = 1;\n")));
     }
 
     #[test]
