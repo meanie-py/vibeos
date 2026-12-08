@@ -130,6 +130,7 @@ unsafe fn DbgAddDebugChannel(channel: *mut i8, level: *mut i8, op: i8) -> u8 {
 // investigation; the [FLDR] boot-phase stamps ride on this channel).
 
 static mut DebugInitialized: bool = false;
+const MAX_COM_PORTS: ULONG = 4; // rs232.c
 static mut DbgComPort: ULONG = 0; // 0 = probe COM4..COM1 (rs232.rs)
 static mut DbgBaudRate: ULONG = 115200;
 
@@ -140,27 +141,28 @@ unsafe fn c_strstr(hay: *const i8, needle: &[u8]) -> *const i8 {
     let mut p = hay;
     while *p != 0 {
         let mut i = 0usize;
-        while i < needle.len() && *p.add(i) as u8 == needle[i] { i += 1; }
+        // Case-blind, as the C's search of its _strupr'd copy is: `debugport=com1` works.
+        while i < needle.len() && (*p.add(i) as u8).eq_ignore_ascii_case(&needle[i]) { i += 1; }
         if i == needle.len() { return p; }
         p = p.add(1);
     }
     core::ptr::null()
 }
 
-unsafe fn c_hex(mut p: *const i8) -> ULONG {
-    if *p == b'0' as i8 && (*p.add(1) == b'x' as i8 || *p.add(1) == b'X' as i8) {
+/// strtoul(p, NULL, 0): `0x` hex, a leading `0` octal, else decimal.
+unsafe fn c_strtoul0(mut p: *const i8) -> ULONG {
+    while *p == b' ' as i8 { p = p.add(1); }
+    let radix = if *p == b'0' as i8 && (*p.add(1) as u8).eq_ignore_ascii_case(&b'x') {
         p = p.add(2);
-    }
+        16
+    } else if *p == b'0' as i8 {
+        8
+    } else {
+        10
+    };
     let mut v: ULONG = 0;
-    loop {
-        let c = *p as u8;
-        let d = match c {
-            b'0'..=b'9' => c - b'0',
-            b'a'..=b'f' => c - b'a' + 10,
-            b'A'..=b'F' => c - b'A' + 10,
-            _ => break,
-        };
-        v = v.wrapping_mul(16).wrapping_add(d as ULONG);
+    while let Some(d) = (*p as u8 as char).to_digit(radix) {
+        v = v.wrapping_mul(radix).wrapping_add(d);
         p = p.add(1);
     }
     v
@@ -201,13 +203,16 @@ pub unsafe extern "C" fn DebugInit(DebugString: PCSTR) {
                 let com = c_strstr(q, b"COM");
                 if com == q {
                     DebugPort |= RS232;
-                    // COMn, or COM:0x<port> (the kernel's KD accepts the same).
-                    let v = if *com.add(3) == b':' as i8 {
-                        c_hex(com.add(4))
+                    // COMn, or COM:<port address> (the kernel's KD accepts the same).
+                    // A COM NUMBER past COM4 is ignored, as in the C: passed on, rs232
+                    // would take COM5 for I/O port 5 and probe the DMA controller.
+                    if *com.add(3) == b':' as i8 {
+                        let v = c_strtoul0(com.add(4));
+                        if v != 0 { DbgComPort = v; }
                     } else {
-                        c_atol(com.add(3))
-                    };
-                    if v != 0 { DbgComPort = v; }
+                        let v = c_atol(com.add(3));
+                        if v > 0 && v <= MAX_COM_PORTS { DbgComPort = v; }
+                    }
                 }
             }
             port = c_strstr(q, b"DEBUGPORT");
