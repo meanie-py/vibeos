@@ -1014,6 +1014,7 @@ pub struct CTrayWindow {
     m_DesktopWnd: HWND,
     m_Rebar: HWND,
     m_TaskSwitch: HWND,
+    m_WinMMDevChgMsg: UINT,
     m_TrayNotify: HWND,
     m_TrayNotifyInstance: *mut IUnknown, // CComPtr
     m_Position: DWORD,
@@ -3519,6 +3520,10 @@ unsafe fn on_create(this: *mut CTrayWindow, b_handled: *mut BOOL) -> LRESULT {
         }
     }
 
+    // audiosrv broadcasts this when an audio device arrives or leaves. A broadcast reaches
+    // only top-level windows, so the task switch (whose mixer it re-opens) gets it from here.
+    (*this).m_WinMMDevChgMsg = RegisterWindowMessageW(w!("winmm_devicechange").as_ptr());
+
     TRUE as LRESULT
 }
 
@@ -4440,6 +4445,7 @@ unsafe fn tw_ctor(this: *mut CTrayWindow) {
     (*this).m_DesktopWnd = null_mut();
     (*this).m_Rebar = null_mut();
     (*this).m_TaskSwitch = null_mut();
+    (*this).m_WinMMDevChgMsg = 0;
     (*this).m_TrayNotify = null_mut();
     (*this).m_TrayNotifyInstance = null_mut();
     (*this).m_Position = 0;
@@ -4588,6 +4594,12 @@ unsafe fn tw_process(
         WM_ACTIVATE => l_result = on_activate(this, wParam),
         WM_SETFOCUS => l_result = on_set_focus(this),
         WM_GETMINMAXINFO => l_result = on_get_min_max_info(this, lParam),
+        // MESSAGE_HANDLER(m_WinMMDevChgMsg, OnWinMMDeviceChange): CTaskSwitchWnd does not
+        // receive the broadcast directly.
+        x if (*this).m_WinMMDevChgMsg != 0 && x == (*this).m_WinMMDevChgMsg => {
+            SendMessageW((*this).m_TaskSwitch, uMsg, wParam, lParam);
+            l_result = TRUE as LRESULT;
+        }
         x if x == TWM_SETTINGSCHANGED => l_result = on_taskbar_settings_changed(this, uMsg, wParam, lParam),
         x if x == TWM_OPENSTARTMENU => l_result = on_open_start_menu(this),
         x if x == TWM_DOEXITWINDOWS => l_result = on_do_exit_windows(this),

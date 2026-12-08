@@ -33,6 +33,7 @@ use explorer_sys::server::{
     wndproc_nccreate_this, CloseThemeData, DrawThemeParentBackground, GET_X_LPARAM, GET_Y_LPARAM,
     IsAppThemed, IsThemeActive, OpenThemeData, SetWindowTheme, CW_USEDEFAULT, HTHEME, LOWORD,
 };
+use crate::explorer::mediabtns::{self, CMultimediaBackend};
 use crate::explorer::settings::g_TaskbarSettings;
 use explorer_sys::types::TaskbarSettings;
 use winsrv_sys::w;
@@ -967,6 +968,7 @@ pub struct CTaskSwitchWnd {
     m_TaskBar: CTaskToolbar,
     m_Tray: *mut ITrayWindow, // CComPtr
     m_ShellHookMsg: UINT,
+    m_WinMMDevChgMsg: UINT,
     m_TaskItemCount: WORD,
     m_AllocatedTaskItems: WORD,
     m_TaskGroups: *mut TASK_GROUP,
@@ -982,6 +984,7 @@ pub struct CTaskSwitchWnd {
     m_ButtonSize: SIZE,
     m_uHardErrorMsg: UINT,
     m_HardErrorThread: CHardErrorThread,
+    m_Mixer: CMultimediaBackend,
 }
 
 // --- ITrayWindow vtbl call helpers (iface_consumed! only gives QI/AddRef/Rel) ---
@@ -1870,6 +1873,16 @@ unsafe fn OnCreate(this: *mut CTaskSwitchWnd, _uMsg: UINT, _wParam: WPARAM, _lPa
 
     UpdateButtonsSize(this, 0);
 
+    // WinMM is needed to change system volume via media buttons.
+    (*this).m_WinMMDevChgMsg = RegisterWindowMessageW(w!("winmm_devicechange").as_ptr());
+    mediabtns::Initialize(&mut (*this).m_Mixer);
+
+    1
+}
+
+/// An audio device was added or removed: re-open the mixer.
+unsafe fn OnWinMMDeviceChange(this: *mut CTaskSwitchWnd, _uMsg: UINT, _wParam: WPARAM, _lParam: LPARAM, _bHandled: *mut BOOL) -> LRESULT {
+    mediabtns::Initialize(&mut (*this).m_Mixer);
     1
 }
 
@@ -1977,15 +1990,17 @@ unsafe fn InvokeRegistryAppKeyCommand(uAppCmd: UINT) -> BOOL {
     bResult
 }
 
-unsafe fn HandleAppCommand(_this: *mut CTaskSwitchWnd, _wParam: WPARAM, lParam: LPARAM) -> BOOL {
+unsafe fn HandleAppCommand(this: *mut CTaskSwitchWnd, _wParam: WPARAM, lParam: LPARAM) -> BOOL {
     let uAppCmd = GET_APPCOMMAND_LPARAM(lParam);
     if InvokeRegistryAppKeyCommand(uAppCmd) != 0 {
         return 1;
     }
     match uAppCmd {
-        APPCOMMAND_VOLUME_MUTE | APPCOMMAND_VOLUME_DOWN | APPCOMMAND_VOLUME_UP => {
-            // TODO: mixer API. FIXME.
-            1
+        // TODO (upstream): when MMDevAPI arrives, try
+        // IMMDeviceEnumerator::GetDefaultAudioEndpoint first and fall back to WinMM.
+        APPCOMMAND_VOLUME_MUTE => mediabtns::Mute(&mut (*this).m_Mixer) as BOOL,
+        APPCOMMAND_VOLUME_DOWN | APPCOMMAND_VOLUME_UP => {
+            mediabtns::AdjustVolume(&mut (*this).m_Mixer, uAppCmd, hProcessHeap) as BOOL
         }
         APPCOMMAND_BROWSER_SEARCH => SHFindFiles(core::ptr::null(), core::ptr::null()),
         _ => 0,
@@ -2553,6 +2568,7 @@ unsafe fn CTaskSwitchWnd_ctor(this: *mut CTaskSwitchWnd) {
     CTaskToolbar_ctor(&mut (*this).m_TaskBar);
     (*this).m_Tray = core::ptr::null_mut();
     (*this).m_ShellHookMsg = 0;
+    (*this).m_WinMMDevChgMsg = 0;
     (*this).m_TaskItemCount = 0;
     (*this).m_AllocatedTaskItems = 0;
     (*this).m_TaskGroups = core::ptr::null_mut();
@@ -2567,6 +2583,7 @@ unsafe fn CTaskSwitchWnd_ctor(this: *mut CTaskSwitchWnd) {
     (*this).m_nRudeAppValidationCounter = 0;
     (*this).m_ButtonSize = SIZE { cx: 0, cy: 0 };
     CHardErrorThread_ctor(&mut (*this).m_HardErrorThread);
+    mediabtns::CMultimediaBackend_ctor(&mut (*this).m_Mixer);
     (*this).m_uHardErrorMsg = RegisterWindowMessageW(w!("HardError").as_ptr());
 }
 
@@ -2583,6 +2600,7 @@ unsafe fn CTaskSwitchWnd_delete(this: *mut CTaskSwitchWnd) {
         return;
     }
     // ~CTaskSwitchWnd: members with non-trivial dtors run in reverse order.
+    mediabtns::CMultimediaBackend_dtor(&mut (*this).m_Mixer);
     CHardErrorThread_dtor(&mut (*this).m_HardErrorThread);
     if !(*this).m_Tray.is_null() {
         (*((*this).m_Tray as *mut IUnknown)).Release();
@@ -2629,6 +2647,10 @@ unsafe fn CTaskSwitchWnd_process(
         // MESSAGE_HANDLER(m_ShellHookMsg, OnShellHook) — dynamic id.
         x if (*this).m_ShellHookMsg != 0 && x == (*this).m_ShellHookMsg => {
             lResult = OnShellHook(this, uMsg, wParam, lParam, &mut bHandled)
+        }
+        // MESSAGE_HANDLER(m_WinMMDevChgMsg, OnWinMMDeviceChange) — dynamic id.
+        x if (*this).m_WinMMDevChgMsg != 0 && x == (*this).m_WinMMDevChgMsg => {
+            lResult = OnWinMMDeviceChange(this, uMsg, wParam, lParam, &mut bHandled)
         }
         _ => bHandled = 0,
     }

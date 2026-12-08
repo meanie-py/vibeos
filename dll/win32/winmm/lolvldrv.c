@@ -66,6 +66,42 @@ UINT	MMDRV_GetNum(UINT type)
 }
 
 /**************************************************************************
+ * 				MMDRV_GetNumRescan		[internal]
+ *
+ * The *GetNumDevs entry points. MMDRV_Init runs once, at process attach, and a
+ * driver that cannot load then (wdmaud.drv, whose DRV_LOAD fails while sysaudio
+ * and the audio device are not up yet) is never retried. So a process that
+ * started before the audio stack never saw a device for its whole lifetime: on
+ * a boot where PnP installs the sound card after logon, explorer's volume keys
+ * stayed dead even after audiosrv announced the device (winmm_devicechange).
+ * When a type has no devices, re-run MMDRV_Init. MMDRV_Install skips every driver
+ * already loaded (by name), so only the ones that missed start-up are tried, and
+ * MMDRV_InitPerType appends their IDs and rebuilds the translation tables.
+ * Throttled to once a second, so a machine with no audio at all does not reload
+ * drivers on every query. Not used by MMDRV_Alloc's own count check.
+ */
+UINT	MMDRV_GetNumRescan(UINT type)
+{
+    static DWORD dwLastRescan;
+    DWORD now;
+    UINT count = MMDRV_GetNum(type);
+
+    if (count)
+        return count;
+
+    now = GetTickCount();
+    EnterCriticalSection(&WINMM_cs);
+    if (!dwLastRescan || now - dwLastRescan >= 1000)
+    {
+        dwLastRescan = now ? now : 1;
+        TRACE("no %s devices: rescanning the MME drivers\n", llTypes[type].typestr);
+        MMDRV_Init();
+    }
+    LeaveCriticalSection(&WINMM_cs);
+    return MMDRV_GetNum(type);
+}
+
+/**************************************************************************
  * 				MMDRV_Message			[internal]
  */
 DWORD  MMDRV_Message(LPWINE_MLD mld, UINT wMsg, DWORD_PTR dwParam1,

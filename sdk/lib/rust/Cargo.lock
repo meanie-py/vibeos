@@ -3270,6 +3270,7 @@ dependencies = [
  "explorer-sys",
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winsrv-sys",
 ]
 
