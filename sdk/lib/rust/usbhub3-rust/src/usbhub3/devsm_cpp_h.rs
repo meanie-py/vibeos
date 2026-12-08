@@ -106,17 +106,17 @@ impl DeviceMachine {
     pub unsafe fn Wait(&mut self, Target: *const SmState_DeviceMachine_DsmEvent, Next: Option<unsafe fn(&mut DeviceMachine, DsmEvent) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Next = Next;
-        return SmTransition(Target);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Target);
     }
     pub unsafe fn AtPassive(&mut self, Then: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Then = Then;
-        return (*this_).__base0.SmTransition(&DeviceMachine__PassiveStep);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__PassiveStep);
     }
     pub unsafe fn EndWith(&mut self, Result: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Result = Result;
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__Ending));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__Ending));
     }
     pub unsafe fn OnShared(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -131,7 +131,7 @@ impl DeviceMachine {
     }
     pub unsafe fn EnterEnding(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmReturn((*this_).m_Result);
+        return SmMachine_DeviceMachine_DsmEvent::SmReturn((*this_).m_Result);
     }
     pub unsafe fn EnterDisablingPort(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -188,22 +188,22 @@ impl DeviceMachine {
     pub unsafe fn EnterNotifyingReset(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).NotifyDeviceReset();
-        SmHandled()
+        SmMachine_DeviceMachine_DsmEvent::SmHandled()
     }
     pub unsafe fn EnterReadingFirstDescriptor(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).ReadFirstDescriptor();
-        return (*this_).__base0.SmHandled();
+        return SmMachine_DeviceMachine_DsmEvent::SmHandled();
     }
     pub unsafe fn CallWait(&mut self, Target: *const SmState_DeviceMachine_DsmEvent, Next: Option<unsafe fn(&mut DeviceMachine, DsmEvent) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Next = Next;
-        return (*this_).__base0.SmCall(Target);
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(Target);
     }
     pub unsafe fn CallAtPassive(&mut self, Then: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Then = Then;
-        return (*this_).__base0.SmCall(DeviceMachine__PassiveStep);
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(DeviceMachine__PassiveStep);
     }
     pub unsafe fn DeleteThen(&mut self, After: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -264,7 +264,7 @@ impl DeviceMachine {
     pub unsafe fn EndDetachedOnTimer(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_TimerFired {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).EndWith(DsmEvent_PortDetached);
@@ -294,13 +294,13 @@ impl DeviceMachine {
     pub unsafe fn CallStep(&mut self, Then: Option<unsafe fn(&mut DeviceMachine) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_Then = Then;
-        return (*this_).__base0.SmCall(DeviceMachine__Starting);
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(DeviceMachine__Starting);
     }
     pub unsafe fn EnterRequesting(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         let adjusted_this = (this_ as *mut u8).offset((*this_).__m_Start_adj) as *mut DeviceMachine;
         ((*this_).m_Start.unwrap_unchecked())(&mut *adjusted_this);
-        (*this_).__base0.SmHandled()
+        SmMachine_DeviceMachine_DsmEvent::SmHandled()
     }
     pub unsafe fn Request(&mut self, Target: *const SmState_DeviceMachine_DsmEvent, Start: Option<unsafe fn(&mut DeviceMachine)>, Next: Option<unsafe fn(&mut DeviceMachine, DsmEvent) -> SM_RESULT>) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -320,7 +320,7 @@ impl DeviceMachine {
     pub unsafe fn EnterSuspendingPort(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).RequestPortSuspend();
-        return (*this_).__base0.SmHandled();
+        return SmMachine_DeviceMachine_DsmEvent::SmHandled();
     }
     pub unsafe fn EnterResumingPort(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -330,7 +330,7 @@ impl DeviceMachine {
     pub unsafe fn ForwardStreams(&mut self, ReturnTo: *const SmState_DeviceMachine_DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_ReturnTo = ReturnTo;
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__ForwardingStreams));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ForwardingStreams));
     }
     pub unsafe fn EnterForwardingStreams(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -340,19 +340,19 @@ impl DeviceMachine {
     pub unsafe fn EnterDisablingEndpoints(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).DisableAllEndpoints();
-        return SmHandled();
+        return SmMachine_DeviceMachine_DsmEvent::SmHandled();
     }
     pub unsafe fn OnForwardingStreams(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerRequestDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         if (*this_).m_ReturnTo.is_null() {
             return ((*this_).m_Resume.unwrap_unchecked())(&mut *this_);
         }
 
-        return (*this_).__base0.SmTransition((*this_).m_ReturnTo);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition((*this_).m_ReturnTo);
     }
     pub unsafe fn CancelTransferAndEnd(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -362,7 +362,7 @@ impl DeviceMachine {
     pub unsafe fn EndOnTransferCanceled(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != DsmEvent_TransferDone) && (Event != DsmEvent_TransferFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).EndWith((*this_).m_HubEvent);
@@ -385,7 +385,7 @@ impl DeviceMachine {
     pub unsafe fn DeleteOnceDisabled(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).AtPassive(Some(DeviceMachine::DeleteDeviceThen));

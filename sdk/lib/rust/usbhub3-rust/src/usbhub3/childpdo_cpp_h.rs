@@ -2614,7 +2614,7 @@ unsafe extern "system" fn HubPdoCreateNamed(Init: *mut PWDFDEVICE_INIT, Device: 
     loop {
         Status = RtlStringCchPrintfW!(
             core::ptr::addr_of_mut!(Buffer) as *mut u16,
-            RTL_NUMBER_OF!(core::ptr::addr_of_mut!(Buffer)),
+            RTL_NUMBER_OF!(Buffer),
             CPP_COM_WSTR_2B53B2675772.as_ptr(),
             Index,
         );

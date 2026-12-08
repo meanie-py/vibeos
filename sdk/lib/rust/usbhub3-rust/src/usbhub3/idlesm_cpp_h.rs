@@ -107,10 +107,10 @@ impl IdleMachine {
     pub unsafe fn OnNoRequest(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == IdleEvent_Cleanup {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
+            return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
     }
     pub unsafe fn OnReady(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -119,35 +119,35 @@ impl IdleMachine {
                 (*this_).HoldNew();
                 if (*this_).ArmCancel((*this_).m_HeldIrp) != 0 {
                     (*this_).m_FollowUp = IdleMachine_IDLE_FOLLOW_UP_FollowUpWorkItem;
-                    return (*this_).__base0.SmTransition(&IdleMachine__AwaitingWorkItem);
+                    return SmMachine_IdleMachine_IdleEvent::SmTransition(&IdleMachine__AwaitingWorkItem);
                 }
 
                 /* Already canceled; the IRP was marked pending, so return pending */
                 (*this_).FinishHeld(STATUS_CANCELLED);
                 (*this_).m_ReturnPending = TRUE;
-                return (*this_).__base0.SmHandled();
+                return SmMachine_IdleMachine_IdleEvent::SmHandled();
             }
             IdleEvent_RequestCanceled | IdleEvent_WorkItemRan => {
-                return (*this_).__base0.SmHandled();
+                return SmMachine_IdleMachine_IdleEvent::SmHandled();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
             }
         }
     }
     pub unsafe fn OnSuspendUnsupported(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != IdleEvent_RequestSubmitted {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
         }
 
         (*this_).HoldNew();
         if (*this_).ArmCancel((*this_).m_HeldIrp) != 0 {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__Parked));
+            return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__Parked));
         }
 
         (*this_).FinishHeld(STATUS_CANCELLED);
-        return (*this_).__base0.SmHandled();
+        return SmMachine_IdleMachine_IdleEvent::SmHandled();
     }
     pub unsafe fn OnParked(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -173,13 +173,13 @@ impl IdleMachine {
         match Event {
             IdleEvent_RequestSubmitted => {
                 (*this_).RejectNew(STATUS_DEVICE_BUSY);
-                return (*this_).__base0.SmHandled();
+                return SmMachine_IdleMachine_IdleEvent::SmHandled();
             }
             IdleEvent_WorkItemRan => {
-                return (*this_).__base0.SmHandled();
+                return SmMachine_IdleMachine_IdleEvent::SmHandled();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
             }
         }
     }
@@ -207,13 +207,13 @@ impl IdleMachine {
     pub unsafe fn OnAwaitingWorkItem(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != IdleEvent_WorkItemRan {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
         }
 
         (*this_).m_PowerChange = IdleMachine_IDLE_POWER_CHANGE_PowerUnchanged;
         (*this_).m_CancelSeen = FALSE;
         (*this_).m_FollowUp = IdleMachine_IDLE_FOLLOW_UP_FollowUpCallback;
-        return (*this_).__base0.SmTransition(IdleMachine__CallbackRunning as *const core::ffi::c_void);
+        return SmMachine_IdleMachine_IdleEvent::SmTransition(IdleMachine__CallbackRunning as *const core::ffi::c_void);
     }
     pub unsafe fn OnCallbackRunning(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -230,25 +230,25 @@ impl IdleMachine {
                         IdleMachine_IDLE_POWER_CHANGE_PowerDown
                     };
                 }
-                return (*this_).__base0.SmHandled();
+                return SmMachine_IdleMachine_IdleEvent::SmHandled();
             }
 
             IdleEvent_RequestCanceled => {
                 /* A second cancel is not expected */
                 if (*this_).m_CancelSeen != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
                 }
 
                 (*this_).m_CancelSeen = TRUE;
-                return (*this_).__base0.SmHandled();
+                return SmMachine_IdleMachine_IdleEvent::SmHandled();
             }
 
             IdleEvent_Cleanup => {
-                return (*this_).__base0.SmTransition(IdleMachine__CallbackRemoved);
+                return SmMachine_IdleMachine_IdleEvent::SmTransition(IdleMachine__CallbackRemoved);
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
             }
         }
     }
@@ -257,15 +257,15 @@ impl IdleMachine {
         match Event {
             IdleEvent_RequestCanceled => {
                 (*this_).FinishHeld(STATUS_CANCELLED);
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__Ready) as *const SmState_IdleMachine_IdleEvent);
+                return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__Ready) as *const SmState_IdleMachine_IdleEvent);
             }
 
             IdleEvent_Cleanup => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__AwaitingCancelRemoved) as *const SmState_IdleMachine_IdleEvent);
+                return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__AwaitingCancelRemoved) as *const SmState_IdleMachine_IdleEvent);
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
             }
         }
     }
@@ -289,19 +289,19 @@ impl IdleMachine {
     pub unsafe fn OnCallbackRemoved(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == IdleEvent_ClientCallbackFinished {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
+            return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
     }
     pub unsafe fn OnAwaitingCancelRemoved(&mut self, Event: IdleEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != IdleEvent_RequestCanceled {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_IdleMachine_IdleEvent::SmUnhandled();
         }
 
         (*this_).FinishHeld(STATUS_NO_SUCH_DEVICE);
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
+        return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
     }
     pub unsafe fn FinishHeld(&mut self, Status: NTSTATUS) {
         let this_: *mut Self = self;
@@ -332,11 +332,11 @@ impl IdleMachine {
     pub unsafe fn ReleaseForRemoval(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).DisarmCancel((*this_).m_HeldIrp) == 0 {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__AwaitingCancelRemoved));
+            return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__AwaitingCancelRemoved));
         }
 
         (*this_).FinishHeld(STATUS_NO_SUCH_DEVICE);
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
+        return SmMachine_IdleMachine_IdleEvent::SmTransition(core::ptr::addr_of!(IdleMachine__Gone));
     }
     pub unsafe fn EndCallback(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;

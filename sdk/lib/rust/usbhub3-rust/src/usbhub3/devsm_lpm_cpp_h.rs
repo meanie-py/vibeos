@@ -84,7 +84,7 @@ impl DeviceMachine {
                 return (*this_).LpmLatencyTooLarge();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -127,7 +127,7 @@ impl DeviceMachine {
     pub unsafe fn LpmCleanedUpAfterDetach(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).EndWith(DsmEvent_PortDetached);
@@ -277,7 +277,7 @@ impl DeviceMachine {
                 return (*this_).LpmLatencyTooLarge();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }

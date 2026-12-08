@@ -422,7 +422,7 @@ unsafe extern "system" fn HubConfigCheckDuplicates(Config: *mut HubConfiguration
 
                 if ((*Endpoint).bmAttributes & USB_ENDPOINT_TYPE_MASK) == USB_ENDPOINT_TYPE_CONTROL {
                     Map = 0;
-                } else if USB_ENDPOINT_DIRECTION_IN((*Endpoint).bEndpointAddress) != 0 {
+                } else if USB_ENDPOINT_DIRECTION_IN!((*Endpoint).bEndpointAddress) != 0 {
                     Map = 1;
                 } else {
                     Map = 2;

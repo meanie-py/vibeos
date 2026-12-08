@@ -156,7 +156,7 @@ impl DeviceMachine {
     pub unsafe fn Zero20TimerFlushedOnDetach(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_TimerFired {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).DisableAndDelete(Some(DeviceMachine::EndDetached));
@@ -180,7 +180,7 @@ impl DeviceMachine {
     pub unsafe fn Zero20FirstDescriptorRead(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != DsmEvent_TransferDone) && (Event != DsmEvent_TransferFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         if (*this_).FirstDescriptorValid() != 0 {
@@ -389,7 +389,7 @@ impl DeviceMachine {
                 return (*this_).DeleteThen(Some(DeviceMachine::EndFailed));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }

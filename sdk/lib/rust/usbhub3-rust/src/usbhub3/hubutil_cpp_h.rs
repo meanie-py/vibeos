@@ -3,7 +3,7 @@ use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, KeWaitForSingleObject, LARGE_INTE
 use core::ffi::c_void;
 #[no_mangle]
 pub unsafe extern "system" fn HubWaitForPnpEvent(Event: PKEVENT, What: PCSTR, Object: WDFOBJECT) {
-    let mut Timeout: LARGE_INTEGER = RTL_CONSTANT_LARGE_INTEGER(-60 * 1000 * 1000 * 10);
+    let mut Timeout: LARGE_INTEGER = RTL_CONSTANT_LARGE_INTEGER!(-60 * 1000 * 1000 * 10);
     let mut Minutes: ULONG = 0;
 
     PAGED_CODE!();

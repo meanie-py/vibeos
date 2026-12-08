@@ -4378,6 +4378,75 @@ def qualify_static_calls(rust: str, model: ModuleModel) -> str:
     return re.sub(rf"(?<![\w.:>])({alt})\s*\(", fix, rust)
 
 
+def _static_owners(cls: ClassModel, model: ModuleModel) -> dict[str, str]:
+    """Static method name -> the Rust type that declares it, for `cls` and its bases. A
+    name two different bases declare is ambiguous (as in C++) and left out."""
+    found: dict[str, set[str]] = {}
+    seen: set[str] = set()
+
+    def walk(c: ClassModel) -> None:
+        if c.name in seen:
+            return
+        seen.add(c.name)
+        for m in c.methods:
+            if m.static:
+                found.setdefault(m.rust_name or m.name, set()).add(short(c.name))
+        for b in c.bases:
+            base = model.classes.get(b.name)
+            if base is not None:
+                walk(base)
+
+    walk(cls)
+    own = {m.rust_name or m.name for m in cls.methods if m.static}
+    return {
+        n: short(cls.name) if n in own else next(iter(o))
+        for n, o in found.items()
+        if n in own or len(o) == 1
+    }
+
+
+_IMPL_HEAD = re.compile(r"(?m)^impl\s+(\w+)\s*\{[ \t]*$")
+
+
+def inherited_static_calls(rust: str, model: ModuleModel) -> str:
+    """Inside `impl Cls`, a call to a STATIC member of Cls or of one of its bases names its
+    owner. usbhub3's state handlers call smengine.h's `SmHandled()` / `SmTransition(&S)`
+    (statics of `SmMachine<M, E>`) bare or as `(*this_).__base0.SmUnhandled()`: 615
+    E0599s, because Deref reaches a base's METHODS but an associated fn has no receiver.
+    Four instantiations declare them, so `qualify_static_calls` (one owner module-wide)
+    cannot choose; the enclosing impl's class does. A receiver is dropped only when it is a
+    plain `this_` / `self` place, which has no effect to lose."""
+    by_rust = {short(c.name): c for c in model.classes.values()}
+    out, pos = [], 0
+    for head in _IMPL_HEAD.finditer(rust):
+        if head.start() < pos:
+            continue
+        cls = by_rust.get(head.group(1))
+        end = rust.find("\n}", head.end())
+        if cls is None or end < 0:
+            continue
+        owners = _static_owners(cls, model)
+        if not owners:
+            continue
+        alt = "|".join(sorted(map(re.escape, owners), key=len, reverse=True))
+        body = rust[head.end() : end]
+        body = re.sub(
+            rf"(?:\(\*this_\)|\(\*self\)|this_|self)(?:\.__base\d+)*\.({alt})\s*\(",
+            lambda m, owners=owners: f"{owners[m.group(1)]}::{m.group(1)}(",
+            body,
+        )
+
+        def bare(m: re.Match, body: str = body, owners: dict = owners) -> str:
+            if re.search(r"\bfn\s+$", body[max(0, m.start() - 8) : m.start()]):
+                return m.group(0)
+            return f"{owners[m.group(1)]}::{m.group(0)}"
+
+        body = re.sub(rf"(?<![\w.:>])({alt})\s*\(", bare, body)
+        out.append(rust[pos : head.end()] + body)
+        pos = end
+    return "".join(out) + rust[pos:]
+
+
 def _reached_by_calls(model: ModuleModel, ext: list[ClassModel]) -> set[tuple[str, str]]:
     """External reach from the calls the AST RESOLVED (cpp_lower records them), not from
     names: `img.Attach(..)` on a CImageDx no longer reaches CImage::Attach. mspaint reached

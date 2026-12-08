@@ -109,7 +109,7 @@ unsafe extern "system" fn HubDeviceFailureExpected(
 unsafe extern "system" fn HubDeviceTransferFailed(Child: *mut HubChild, Status: NTSTATUS) -> DsmEvent {
     let Setup: *const UCHAR = (*Child).m_Control.Urb.SetupPacket as *const UCHAR;
     let UrbStatus: USBD_STATUS = (*Child).m_Control.Urb.Hdr.Status;
-    let Type: UCHAR = XFER_TYPE(*Setup.add(0 as usize)) as UCHAR;
+    let Type: UCHAR = XFER_TYPE!(*Setup.add(0 as usize)) as UCHAR;
     let Request: UCHAR = *Setup.add(1 as usize);
     let Value: USHORT = (*Setup.add(2 as usize) as USHORT)
         | ((*Setup.add(3 as usize) as USHORT) << 8);

@@ -212,7 +212,7 @@ impl DeviceMachine {
                 return (*this_).EndWith(DsmEvent_PortDetached);
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -248,17 +248,17 @@ impl DeviceMachine {
         match Event {
             DsmEvent_PortSuspendDone => {
                 (*this_).DereferenceDevicePower();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__HubSuspended));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__HubSuspended));
             }
             DsmEvent_PortDetached => {
                 return (*this_).EndWith(DsmEvent_PortDetached);
             }
             DsmEvent_PortFault => {
                 (*this_).DereferenceDevicePower();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__HubSuspendedPortOff));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__HubSuspendedPortOff));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -309,7 +309,7 @@ impl DeviceMachine {
                 return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__AwaitingPort), Some(DeviceMachine::HubResumeEndedForSuspend));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }

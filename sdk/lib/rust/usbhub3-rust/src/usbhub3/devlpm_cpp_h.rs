@@ -108,7 +108,7 @@ unsafe extern "system" fn HubChildU1FromPipes(Child: *mut HubChild, Timeout: PUC
         Index = 0;
         while Index < (*Interface).PipeCount {
             Endpoint = (*core::ptr::addr_of!((*Interface).Pipes[0]).add(Index as usize)).Descriptor;
-            Latency = if USB_ENDPOINT_DIRECTION_IN((*Endpoint).bEndpointAddress) != 0 {
+            Latency = if USB_ENDPOINT_DIRECTION_IN!((*Endpoint).bEndpointAddress) != 0 {
                 (*Child).m_Sel.U1Sel
             } else {
                 (*Child).m_HostU1ExitLatency
@@ -176,7 +176,7 @@ unsafe extern "system" fn HubChildU2FromPipes(
         Index = 0;
         while Index < (*Interface).PipeCount {
             Endpoint = (*(*Interface).Pipes.as_mut_ptr().add(Index as usize)).Descriptor;
-            Latency = if USB_ENDPOINT_DIRECTION_IN((*Endpoint).bEndpointAddress) != 0 {
+            Latency = if USB_ENDPOINT_DIRECTION_IN!((*Endpoint).bEndpointAddress) != 0 {
                 (*Child).m_Sel.U2Sel
             } else {
                 (*Child).m_HostU2ExitLatency

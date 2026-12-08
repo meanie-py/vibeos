@@ -102,19 +102,19 @@ impl PortMachine {
             }
 
             PortEvent_ChangeOverCurrentCleared => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__PoweringPort));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__PoweringPort));
             }
 
             PortEvent_ChangeResetDone | PortEvent_ChangeDisabled | PortEvent_ChangeResumed | PortEvent_ChangeError => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Disconnected));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Disconnected));
             }
 
             PortEvent_ChangeNeedsHubReset => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).ResetHubThen(core::ptr::addr_of!(PortMachine__EmptyHubResetWait));
             }
@@ -128,11 +128,11 @@ impl PortMachine {
                     return (*this_).PowerDown(core::ptr::addr_of!(PortMachine__OffEmpty));
                 }
                 (*this_).m_ArmForEmpty = TRUE;
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ArmingWake));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ArmingWake));
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -228,7 +228,7 @@ impl PortMachine {
                     }
 
                     _ => {
-                        SM_BREAK("Port error response not valid here");
+                        SM_BREAK!("Port error response not valid here");
                         return SmMachine_PortMachine_PortEvent::SmHandled();
                     }
                 }
@@ -321,7 +321,7 @@ impl PortMachine {
                     }
 
                     _ => {
-                        SM_BREAK("Port error response not valid here");
+                        SM_BREAK!("Port error response not valid here");
                         return SmMachine_PortMachine_PortEvent::SmHandled();
                     }
                 }
@@ -360,18 +360,18 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeError | PortEvent_ChangeResetDone | PortEvent_ChangeDisabled | PortEvent_ChangeResumed => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return (*this_).__base0.SmTransition(PortMachine__OverCurrentWait as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__OverCurrentWait as usize as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_ChangeConnect => {
-                return (*this_).__base0.SmTransition(PortMachine__OverCurrentWait as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__OverCurrentWait as usize as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_ChangeNeedsHubReset => {
                 if !((*this_).m_Usb3 != 0) {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 (*this_).RequestHubReset();
                 let Target: *const SmState_PortMachine_PortEvent = if (*this_).StopTimer() != 0 {
@@ -379,7 +379,7 @@ impl PortMachine {
                 } else {
                     PortMachine__EmptyHubResetTimerWait as usize as *const SmState_PortMachine_PortEvent
                 };
-                return (*this_).__base0.SmTransition(Target);
+                return SmMachine_PortMachine_PortEvent::SmTransition(Target);
             }
 
             PortEvent_ChangeOverCurrentCleared => {
@@ -392,17 +392,17 @@ impl PortMachine {
 
             PortEvent_TimerExpired => {
                 if (*this_).OverCurrentPersists() != 0 {
-                    return (*this_).__base0.SmTransition(PortMachine__NotifyingOverCurrent as usize as *const SmState_PortMachine_PortEvent);
+                    return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__NotifyingOverCurrent as usize as *const SmState_PortMachine_PortEvent);
                 }
-                return (*this_).__base0.SmTransition(PortMachine__PoweringPort as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__PoweringPort as usize as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_HubStopping | PortEvent_HubSuspending => {
-                return (*this_).__base0.SmTransition(PortMachine__FlushBeforeOffEmpty as usize as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(PortMachine__FlushBeforeOffEmpty as usize as *const SmState_PortMachine_PortEvent);
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -411,23 +411,23 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeError | PortEvent_ChangeResetDone | PortEvent_ChangeDisabled | PortEvent_ChangeResumed => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return (*this_).__base0.SmTransition(&PortMachine__UserResetWait);
+                return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__UserResetWait);
             }
 
             PortEvent_ChangeConnect => {
-                return (*this_).__base0.SmTransition(&PortMachine__UserResetWait);
+                return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__UserResetWait);
             }
 
             PortEvent_ChangeNeedsHubReset => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 (*this_).CancelUserOverCurrentReset();
                 (*this_).RequestHubReset();
                 (*this_).__base0.SmDiscardQueued(PortEvent_UserOverCurrentReset);
-                return (*this_).__base0.SmTransition(&PortMachine__EmptyHubResetWait);
+                return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__EmptyHubResetWait);
             }
 
             PortEvent_ChangeOverCurrent => {
@@ -437,11 +437,11 @@ impl PortMachine {
             PortEvent_ChangeOverCurrentCleared => {
                 (*this_).CancelUserOverCurrentReset();
                 (*this_).__base0.SmDiscardQueued(PortEvent_UserOverCurrentReset);
-                return (*this_).__base0.SmTransition(&PortMachine__PoweringPort);
+                return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__PoweringPort);
             }
 
             PortEvent_UserOverCurrentReset => {
-                return (*this_).__base0.SmTransition(&PortMachine__PoweringPort);
+                return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__PoweringPort);
             }
 
             PortEvent_HubStopping | PortEvent_HubSuspending => {
@@ -451,7 +451,7 @@ impl PortMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -513,7 +513,7 @@ impl PortMachine {
     pub unsafe fn OnFlushBeforeOff(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != PortEvent_TimerExpired {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).__base0.SmCurrent() == core::ptr::addr_of!(PortMachine__FlushBeforeOffAttached) as *const SmState_PortMachine_PortEvent {
@@ -551,17 +551,17 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeError | PortEvent_ChangeDisabled | PortEvent_ChangeResetDone | PortEvent_ChangeResumed => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).HandleConnectedFault(core::ptr::addr_of!(PortMachine__Enabled) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_DisableRequest => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisablingOnRequest) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisablingOnRequest) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_SuspendRequest => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__SendingSuspend) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SendingSuspend) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_HibernateRequest => {
@@ -569,7 +569,7 @@ impl PortMachine {
                 if (*this_).m_Usb3 == 0 {
                     (*this_).RecordPortSuspended();
                 }
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Suspended) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Suspended) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_ResetRequest => {
@@ -584,12 +584,12 @@ impl PortMachine {
                     return (*this_).CycleDetach();
                 }
                 (*this_).DisconnectDevice();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisablingForCycle) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisablingForCycle) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_WarmResetRequest => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).TakeInterruptForReset(
                     core::ptr::addr_of!(PortMachine__SendingWarmReset) as *const SmState_PortMachine_PortEvent,
@@ -599,21 +599,21 @@ impl PortMachine {
 
             PortEvent_SetU1Timeout | PortEvent_SetU2Timeout => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 (*this_).m_LpmU2 = (Event == PortEvent_SetU2Timeout) as BOOLEAN;
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__SettingLpmTimeout) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SettingLpmTimeout) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_DisableSuperSpeedRequest => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisablingSuperSpeedOnRequest) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisablingSuperSpeedOnRequest) as *const SmState_PortMachine_PortEvent);
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -622,7 +622,7 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeError | PortEvent_ChangeDisabled | PortEvent_ChangeResetDone | PortEvent_ChangeResumed => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).HandleConnectedFault(
                     core::ptr::addr_of!(PortMachine__AttachedDisabled) as *const SmState_PortMachine_PortEvent,
@@ -631,13 +631,13 @@ impl PortMachine {
 
             PortEvent_DisableRequest => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmTransition(
+                    return SmMachine_PortMachine_PortEvent::SmTransition(
                         core::ptr::addr_of!(PortMachine__DisablingOnRequest) as *const SmState_PortMachine_PortEvent,
                     );
                 }
                 (*this_).TellDevice(PsmNoticeDisabled);
                 (*this_).RecordPortDisabled();
-                return (*this_).__base0.SmTransition(
+                return SmMachine_PortMachine_PortEvent::SmTransition(
                     core::ptr::addr_of!(PortMachine__AttachedDisabled) as *const SmState_PortMachine_PortEvent,
                 );
             }
@@ -667,7 +667,7 @@ impl PortMachine {
 
             PortEvent_WarmResetRequest => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).TakeInterruptForReset(
                     core::ptr::addr_of!(PortMachine__SendingWarmReset) as *const SmState_PortMachine_PortEvent,
@@ -677,15 +677,15 @@ impl PortMachine {
 
             PortEvent_DisableSuperSpeedRequest => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return (*this_).__base0.SmTransition(
+                return SmMachine_PortMachine_PortEvent::SmTransition(
                     core::ptr::addr_of!(PortMachine__DisablingSuperSpeedOnRequest) as *const SmState_PortMachine_PortEvent,
                 );
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -765,20 +765,20 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeResumed => {
                 if (*this_).__base0.SmFrame(0) != (core::ptr::addr_of!(PortMachine__SuspendedD3Cold) as *const SmState_PortMachine_PortEvent) {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Enabled) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Enabled) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_DisableRequest => {
                 (*this_).TellDevice(PsmNoticeDisabled);
                 (*this_).ForceResetOnEnumeration();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisabledInSuspend) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisabledInSuspend) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_HubSuspending => {
                 (*this_).m_ArmForEmpty = FALSE;
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ArmingWake) as *const SmState_PortMachine_PortEvent);
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ArmingWake) as *const SmState_PortMachine_PortEvent);
             }
 
             PortEvent_ResetRequest | PortEvent_WarmResetRequest => {
@@ -793,7 +793,7 @@ impl PortMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -804,17 +804,17 @@ impl PortMachine {
                 return (*this_).HandleConnectedFault(core::ptr::addr_of!(PortMachine__ResumeAckWait));
             }
             PortEvent_ResumeRequest => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
             }
             PortEvent_HubStopping => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResumeAckWaitStopped));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResumeAckWaitStopped));
             }
             PortEvent_CycleRequest => {
                 (*this_).DisconnectDevice();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisablingForCycle));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisablingForCycle));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -822,7 +822,7 @@ impl PortMachine {
         let this_: *mut Self = self;
         match Event {
             PortEvent_ChangeResetDone => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
             }
 
             PortEvent_CycleRequest => {
@@ -837,11 +837,11 @@ impl PortMachine {
             }
 
             PortEvent_DisableRequest => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisablingOnRequest));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisablingOnRequest));
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -904,23 +904,23 @@ impl PortMachine {
         let this_: *mut Self = self;
         match Event {
             PortEvent_ChangeResumed => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
             }
 
             PortEvent_SubDone => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Suspended));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Suspended));
             }
 
             PortEvent_ChangeResetBusy => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResetRequestWait));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResetRequestWait));
             }
 
             PortEvent_ChangeNeedsReset => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -928,7 +928,7 @@ impl PortMachine {
         let this_: *mut Self = self;
         match Event {
             PortEvent_ChangeResetBusy => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResetRequestWait));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResetRequestWait));
             }
 
             PortEvent_ChangeResumed
@@ -936,11 +936,11 @@ impl PortMachine {
             | PortEvent_ChangeError
             | PortEvent_ChangeNone
             | PortEvent_ChangeResetDone => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
             }
 
             PortEvent_HubStopping => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
 
             _ => {
@@ -969,12 +969,12 @@ impl PortMachine {
             }
             PortEvent_ChangeNeedsHubReset => {
                 if (*this_).m_Usb3 == 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).TimedHubReset();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -985,7 +985,7 @@ impl PortMachine {
                 if (*this_).StopTimer() != 0 {
                     return (*this_).ResetSucceeded();
                 }
-                return (*this_).__base0.SmTransition(
+                return SmMachine_PortMachine_PortEvent::SmTransition(
                     core::ptr::addr_of!(PortMachine__ResetFlush) as *const SmState_PortMachine_PortEvent,
                 );
             }
@@ -996,7 +996,7 @@ impl PortMachine {
 
             PortEvent_ChangeError | PortEvent_ChangeDisabled | PortEvent_ChangeResumed | PortEvent_ChangeConnect => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).TimedError(
                     core::ptr::addr_of!(PortMachine__ResetWait) as *const SmState_PortMachine_PortEvent,
@@ -1006,19 +1006,19 @@ impl PortMachine {
 
             PortEvent_TimerExpired => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmTransition(
+                    return SmMachine_PortMachine_PortEvent::SmTransition(
                         core::ptr::addr_of!(PortMachine__ResetTimeoutStatus) as *const SmState_PortMachine_PortEvent,
                     );
                 }
                 (*this_).TellDevice(PsmNoticeResetTimedOut);
                 (*this_).DropInterruptReference();
-                return (*this_).__base0.SmTransition(
+                return SmMachine_PortMachine_PortEvent::SmTransition(
                     core::ptr::addr_of!(PortMachine__AttachedDisabled) as *const SmState_PortMachine_PortEvent,
                 );
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -1029,7 +1029,7 @@ impl PortMachine {
                 if (*this_).StopTimer() != 0 {
                     return (*this_).ResetSucceeded();
                 }
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResetFlush));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResetFlush));
             }
             PortEvent_HubRemoved => {
                 return (*this_).ReleaseAndStopTimer();
@@ -1038,10 +1038,10 @@ impl PortMachine {
                 return (*this_).TimedError(core::ptr::addr_of!(PortMachine__ResetEnabledWait), TRUE);
             }
             PortEvent_TimerExpired => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisablingOnResetTimeout));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisablingOnResetTimeout));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -1050,7 +1050,7 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeError | PortEvent_ChangeDisabled | PortEvent_ChangeResumed | PortEvent_ChangeResetDone => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).TimedError(core::ptr::addr_of!(PortMachine__ResetFlush), FALSE);
             }
@@ -1058,7 +1058,7 @@ impl PortMachine {
                 return (*this_).ResetSucceeded();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -1067,18 +1067,18 @@ impl PortMachine {
         match Event {
             PortEvent_ChangeResumed => {
                 if (*this_).StopTimer() == 0 {
-                    return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResumeFlush));
+                    return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResumeFlush));
                 }
                 if (*this_).m_Usb3 != 0 {
                     return (*this_).ResumeSucceeded();
                 }
                 (*this_).StartTimer(PsmTimerResumeRecovery);
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResumeRecovery));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResumeRecovery));
             }
 
             PortEvent_ChangeDisabled | PortEvent_ChangeError | PortEvent_ChangeResetDone => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmUnhandled();
+                    return SmMachine_PortMachine_PortEvent::SmUnhandled();
                 }
                 return (*this_).TimedError(core::ptr::addr_of!(PortMachine__ResumeWait), FALSE);
             }
@@ -1089,15 +1089,15 @@ impl PortMachine {
 
             PortEvent_TimerExpired => {
                 if (*this_).m_Usb3 != 0 {
-                    return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ReadingAfterResumeTimeout));
+                    return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ReadingAfterResumeTimeout));
                 }
                 (*this_).TellDevice(PsmNoticeResumeTimedOut);
                 (*this_).DropInterruptReference();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
+                return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_PortMachine_PortEvent::SmUnhandled();
             }
         }
     }
@@ -1143,7 +1143,7 @@ impl PortMachine {
         }
 
         if Event == PortEvent_HubSuspending {
-            return (*this_).__base0.SmTransition(
+            return SmMachine_PortMachine_PortEvent::SmTransition(
                 if (*this_).m_Usb3 != 0 {
                     core::ptr::addr_of!(PortMachine__OffSuspendedUsb3)
                 } else {
@@ -1152,7 +1152,7 @@ impl PortMachine {
             );
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnHubResetWait(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1160,19 +1160,19 @@ impl PortMachine {
             return (*this_).PowerDown(core::ptr::addr_of!(PortMachine__OffAttached));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnHubResetTimerWait(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == PortEvent_TimerExpired {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__HubResetWait));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__HubResetWait));
         }
 
         if (Event == PortEvent_HubStopping) || (Event == PortEvent_HubSuspending) {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffAttached));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffAttached));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnEmptyHubResetWait(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1185,19 +1185,19 @@ impl PortMachine {
     pub unsafe fn OnEmptyHubResetTimerWait(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == PortEvent_TimerExpired {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__EmptyHubResetWait));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__EmptyHubResetWait));
         }
 
         if (Event == PortEvent_HubStopping) || (Event == PortEvent_HubSuspending) {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffEmpty));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffEmpty));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnAttachFailedWait(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != PortEvent_HubStopping) && (Event != PortEvent_HubSuspending) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).m_Usb3 == 0 {
@@ -1205,7 +1205,7 @@ impl PortMachine {
         }
 
         if (Event == PortEvent_HubSuspending) && ((*this_).m_AttachForcedReset == 0) {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__QuiescingForHubSuspend));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__QuiescingForHubSuspend));
         }
 
         (*this_).PowerDown(core::ptr::addr_of!(PortMachine__OffResetNeeded))
@@ -1213,14 +1213,14 @@ impl PortMachine {
     pub unsafe fn OnSuperSpeedOffWait(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == PortEvent_TimerExpired {
-            return (*this_).__base0.SmTransition(&PortMachine__EnablingSuperSpeedOnTimer);
+            return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__EnablingSuperSpeedOnTimer);
         }
 
         if (Event == PortEvent_HubStopping) || (Event == PortEvent_HubSuspending) {
-            return (*this_).__base0.SmTransition(&PortMachine__EnablingSuperSpeedOnStop);
+            return SmMachine_PortMachine_PortEvent::SmTransition(&PortMachine__EnablingSuperSpeedOnStop);
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnSsLinkDisabled(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1228,19 +1228,19 @@ impl PortMachine {
             return (*this_).PowerDown(core::ptr::addr_of!(PortMachine__OffSuperSpeedDisabled));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnPoweringPort(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == PortEvent_TransferDone {
-            return SmTransition(core::ptr::addr_of!(PortMachine__QueryingOverCurrent));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__QueryingOverCurrent));
         }
 
         if Event == PortEvent_TransferFailed {
             return (*this_).ResetHubThen(core::ptr::addr_of!(PortMachine__EmptyHubResetWait));
         }
 
-        SmUnhandled()
+        SmMachine_PortMachine_PortEvent::SmUnhandled()
     }
     pub unsafe fn OnQueryingOverCurrent(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1265,16 +1265,16 @@ impl PortMachine {
     pub unsafe fn OnSendingReset(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != PortEvent_TransferDone) && (Event != PortEvent_TransferFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).m_Usb3 == 0 {
             (*this_).StartTimer(PsmTimerResetCompletion);
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResetWait));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResetWait));
         }
 
         if Event == PortEvent_TransferDone {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResetWait));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResetWait));
         }
 
         return (*this_).ResetTransferFailed();
@@ -1282,7 +1282,7 @@ impl PortMachine {
     pub unsafe fn OnSendingResume(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != PortEvent_TransferDone) && (Event != PortEvent_TransferFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).m_Usb3 != 0 && (Event == PortEvent_TransferFailed) {
@@ -1291,7 +1291,7 @@ impl PortMachine {
         }
 
         (*this_).StartTimer(PsmTimerResumeCompletion);
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__ResumeWait));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__ResumeWait));
     }
     pub unsafe fn OnSendingSuspend(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1300,7 +1300,7 @@ impl PortMachine {
         }
 
         if Event != PortEvent_TransferDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         (*this_).TellDevice(PsmNoticeSuspended);
@@ -1308,26 +1308,26 @@ impl PortMachine {
             (*this_).RecordPortSuspended();
         }
 
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Suspended));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Suspended));
     }
     pub unsafe fn OnDisablingOnRequest(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == PortEvent_TransferFailed {
             (*this_).TellDevice(PsmNoticeFailed);
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
         }
 
         if Event != PortEvent_TransferDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         (*this_).TellDevice(PsmNoticeDisabled);
         if (*this_).m_Usb3 != 0 {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DisabledInSuspend));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DisabledInSuspend));
         }
 
         (*this_).RecordPortDisabled();
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled));
     }
     pub unsafe fn OnDisablingForCycle(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1336,10 +1336,10 @@ impl PortMachine {
         }
 
         if Event == PortEvent_TransferDone {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__OldDeviceWait) as *const SmState_PortMachine_PortEvent);
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__OldDeviceWait) as *const SmState_PortMachine_PortEvent);
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnDisablingBeforeConnect(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1348,10 +1348,10 @@ impl PortMachine {
         }
 
         if Event == PortEvent_TransferDone {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__DebouncingUsb2));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__DebouncingUsb2));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnQuiescingForHubSuspend(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1376,14 +1376,14 @@ impl PortMachine {
         let this_: *mut Self = self;
         if Event == PortEvent_TransferFailed {
             (*this_).RequestHubReset();
-            return (*this_).__base0.SmTransition(if (*this_).StopTimer() != 0 { core::ptr::addr_of!(PortMachine__EmptyHubResetWait) } else { core::ptr::addr_of!(PortMachine__EmptyHubResetTimerWait) });
+            return SmMachine_PortMachine_PortEvent::SmTransition(if (*this_).StopTimer() != 0 { core::ptr::addr_of!(PortMachine__EmptyHubResetWait) } else { core::ptr::addr_of!(PortMachine__EmptyHubResetTimerWait) });
         }
 
         if Event == PortEvent_TransferDone {
             return (*this_).StopTimerThen(PortMachine_TIMER_FOLLOW_UP_FollowCycle);
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnDisablingOnSuspendTimed(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1392,10 +1392,10 @@ impl PortMachine {
         }
 
         if Event == PortEvent_TransferDone {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffEmpty));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeOffEmpty));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnDisablingOnResetTimeout(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1404,12 +1404,12 @@ impl PortMachine {
         }
 
         if Event != PortEvent_TransferDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         (*this_).TellDevice(PsmNoticeResetTimedOut);
         (*this_).DropInterruptReference();
-        return (*this_).__base0.SmTransition(
+        return SmMachine_PortMachine_PortEvent::SmTransition(
             core::ptr::addr_of!(PortMachine__AttachedDisabled) as *const SmState_PortMachine_PortEvent,
         );
     }
@@ -1421,7 +1421,7 @@ impl PortMachine {
         }
 
         if Event != PortEvent_TransferDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         /* The link may already be back in U0, then no resume is sent */
@@ -1429,7 +1429,7 @@ impl PortMachine {
             return (*this_).ResumeSucceeded();
         }
 
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__SendingResume));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SendingResume));
     }
     pub unsafe fn OnReadingAfterResumeTimeout(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1438,7 +1438,7 @@ impl PortMachine {
         }
 
         if Event != PortEvent_TransferDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).LinkInU0() != 0 {
@@ -1447,21 +1447,21 @@ impl PortMachine {
 
         (*this_).DropInterruptReference();
         (*this_).TellDevice(PsmNoticeResumeTimedOut);
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled) as *const SmState_PortMachine_PortEvent);
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__AttachedDisabled) as *const SmState_PortMachine_PortEvent);
     }
     pub unsafe fn OnSettingLpmTimeout(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event == PortEvent_TransferFailed {
             (*this_).TellDevice(PsmNoticeFailed);
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
         }
 
         if Event == PortEvent_TransferDone {
             (*this_).TellDevice(PsmNoticeTimeoutUpdated);
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Enabled));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnDisablingSuperSpeed(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1469,7 +1469,7 @@ impl PortMachine {
             return (*this_).PowerUp(core::ptr::addr_of!(PortMachine__SsLinkDisabled));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnDisablingSuperSpeedOnRequest(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1479,22 +1479,22 @@ impl PortMachine {
 
         if Event == PortEvent_TransferDone {
             (*this_).StartTimer(PsmTimerSuperSpeedDisable);
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__SuperSpeedOffWait));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__SuperSpeedOffWait));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnEnablingSuperSpeedOnStop(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != PortEvent_TransferDone) && (Event != PortEvent_TransferFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).StopTimer() != 0 {
             return (*this_).PowerDown(core::ptr::addr_of!(PortMachine__OffEmpty));
         }
 
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeSuperSpeedOff));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__FlushBeforeSuperSpeedOff));
     }
     pub unsafe fn OnEnablingSuperSpeedOnTimer(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1503,10 +1503,10 @@ impl PortMachine {
         }
 
         if Event == PortEvent_TransferDone {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__Disconnected));
+            return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__Disconnected));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_PortMachine_PortEvent::SmUnhandled();
     }
     pub unsafe fn OnResetTimeoutStatus(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1569,14 +1569,14 @@ impl PortMachine {
     pub unsafe fn OnArmingWake(&mut self, Event: PortEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != PortEvent_SubDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_PortMachine_PortEvent::SmUnhandled();
         }
 
         if (*this_).m_ArmForEmpty != 0 {
             return (*this_).PowerDown(core::ptr::addr_of!(PortMachine__OffEmpty));
         }
 
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(PortMachine__OffSuspendedUsb3));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__OffSuspendedUsb3));
     }
     pub unsafe fn EnterDisconnected(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1585,7 +1585,7 @@ impl PortMachine {
     }
     pub unsafe fn EnterWithPortChange(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(if (*this_).m_Usb3 != 0 {
+        return SmMachine_PortMachine_PortEvent::SmCall(if (*this_).m_Usb3 != 0 {
             core::ptr::addr_of!(PortMachine__ChangeIdle30) as *const SmState_PortMachine_PortEvent
         } else {
             core::ptr::addr_of!(PortMachine__ChangeIdle20) as *const SmState_PortMachine_PortEvent
@@ -1593,7 +1593,7 @@ impl PortMachine {
     }
     pub unsafe fn EnterStartingEmpty(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(if (*this_).m_Usb3 != 0 {
+        return SmMachine_PortMachine_PortEvent::SmCall(if (*this_).m_Usb3 != 0 {
             core::ptr::addr_of!(PortMachine__StartReadingFirst)
         } else {
             core::ptr::addr_of!(PortMachine__PowerOnSending)
@@ -1607,11 +1607,11 @@ impl PortMachine {
     pub unsafe fn EnterNotifyingOverCurrent(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).NotifyUserOfOverCurrent();
-        return SmTransition(core::ptr::addr_of!(PortMachine__UserResetWait));
+        return SmMachine_PortMachine_PortEvent::SmTransition(core::ptr::addr_of!(PortMachine__UserResetWait));
     }
     pub unsafe fn EnterSuspended(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(if (*this_).m_Usb3 != 0 {
+        return SmMachine_PortMachine_PortEvent::SmCall(if (*this_).m_Usb3 != 0 {
             core::ptr::addr_of!(PortMachine__ChangeIdle30)
         } else {
             core::ptr::addr_of!(PortMachine__SuspendIdle)
@@ -1619,25 +1619,25 @@ impl PortMachine {
     }
     pub unsafe fn EnterSuspendedD3Cold(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__D3Idle));
+        return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__D3Idle));
     }
     pub unsafe fn EnterStartingAttached(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__PowerOnSending));
+        return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__PowerOnSending));
     }
     pub unsafe fn EnterResumingAttached(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).__base0.SmCurrent() == core::ptr::addr_of!(PortMachine__ResumingAttached)
             && (*this_).m_WarmResume != 0
         {
-            return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__ResumeReading));
+            return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__ResumeReading));
         }
 
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__ResumePowering));
+        return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__ResumePowering));
     }
     pub unsafe fn EnterSystemResuming(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__SystemResumeReading) as *const SmState_PortMachine_PortEvent);
+        return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__SystemResumeReading) as *const SmState_PortMachine_PortEvent);
     }
     pub unsafe fn EnterErrorRestarting(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1646,18 +1646,18 @@ impl PortMachine {
     pub unsafe fn EnterResetWait(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).m_Usb3 == 0 {
-            return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__ChangeIdle20));
+            return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__ChangeIdle20));
         }
 
         if (*this_).__base0.SmCurrent() == core::ptr::addr_of!(PortMachine__ResetWait) {
             (*this_).StartTimer(PsmTimerResetCompletion);
         }
 
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__ResetChangeIdle));
+        return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__ResetChangeIdle));
     }
     pub unsafe fn EnterResumeWait(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(if (*this_).m_Usb3 != 0 {
+        return SmMachine_PortMachine_PortEvent::SmCall(if (*this_).m_Usb3 != 0 {
             core::ptr::addr_of!(PortMachine__ResumeChangeIdle) as *const SmState_PortMachine_PortEvent
         } else {
             core::ptr::addr_of!(PortMachine__ChangeIdle20) as *const SmState_PortMachine_PortEvent
@@ -1671,12 +1671,12 @@ impl PortMachine {
     pub unsafe fn EnterDraining(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_DrainReturnsEmpty = FALSE;
-        return (*this_).__base0.SmCall(&PortMachine__DrainIdle);
+        return SmMachine_PortMachine_PortEvent::SmCall(&PortMachine__DrainIdle);
     }
     pub unsafe fn EnterDrainingEmpty(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_DrainReturnsEmpty = TRUE;
-        return (*this_).__base0.SmCall(if (*this_).m_Usb3 != 0 {
+        return SmMachine_PortMachine_PortEvent::SmCall(if (*this_).m_Usb3 != 0 {
             core::ptr::addr_of!(PortMachine__DrainEmptyIdleUsb3)
         } else {
             core::ptr::addr_of!(PortMachine__DrainEmptyIdleUsb2)
@@ -1685,27 +1685,27 @@ impl PortMachine {
     pub unsafe fn EnterPoweringPort(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendPortPower();
-        return SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterSendingReset(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendReset();
-        return SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterSendingWarmReset(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendWarmReset();
-        return SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterSendingResume(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendResume();
-        return SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterSendingSuspend(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendSuspend();
-        return SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterDisablingOnRequest(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1722,7 +1722,7 @@ impl PortMachine {
     pub unsafe fn EnterDisablingPort(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendDisable();
-        return (*this_).__base0.SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterQuiescingForHubSuspend(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1732,12 +1732,12 @@ impl PortMachine {
             (*this_).SendDisable();
         }
 
-        return (*this_).__base0.SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterReadingStatus(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).SendGetStatus();
-        return SmHandled();
+        return SmMachine_PortMachine_PortEvent::SmHandled();
     }
     pub unsafe fn EnterSettingLpmTimeout(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1771,6 +1771,6 @@ impl PortMachine {
     }
     pub unsafe fn EnterArmingWake(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(PortMachine__WakeArming));
+        return SmMachine_PortMachine_PortEvent::SmCall(core::ptr::addr_of!(PortMachine__WakeArming));
     }
 }

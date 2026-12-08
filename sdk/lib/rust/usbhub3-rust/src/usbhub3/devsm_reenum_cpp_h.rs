@@ -103,7 +103,7 @@ impl DeviceMachine {
         (*this_).m_ReenumKind = Kind;
         (*this_).m_ReenumForceReset = ForceReset;
         (*this_).m_AfterReenum = After;
-        return (*this_).__base0.SmTransition(Target);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Target);
     }
     pub unsafe fn EnterReenumerating(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -161,7 +161,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumTreePurgedConfigured(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         if (*this_).DeviceProgrammingLost() != 0 {
@@ -173,22 +173,22 @@ impl DeviceMachine {
     pub unsafe fn ReenumEndpointsDisabled(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
-        return (*this_).__base0.SmTransition(DeviceMachine__ClaimingAddressZeroAgain);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ClaimingAddressZeroAgain);
     }
     pub unsafe fn ReenumTreePurgedUnconfigured(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         if (*this_).DeviceProgrammingLost() != 0 {
             return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__EnablingDevice), Some(DeviceMachine::ReenumEnabled));
         }
 
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__ClaimingAddressZeroAgain));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ClaimingAddressZeroAgain));
     }
     pub unsafe fn ReenumEnabled(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -244,7 +244,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumPortOffForHubDeviceDisabled(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != DsmEvent_PortDisableDone) && (Event != DsmEvent_PortFault) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).ReenumParkForHub();
@@ -252,7 +252,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumParkForHub(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).DereferenceDevicePower();
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__ParkedForHubAgain));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ParkedForHubAgain));
     }
     pub unsafe fn OnParkedForHubAgain(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -330,7 +330,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumDisabledForHub(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__DisablingPort), Some(DeviceMachine::ReenumPortOffForHub));
@@ -400,7 +400,7 @@ impl DeviceMachine {
                 );
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -443,7 +443,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumTimerFlushedOnDetach(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_TimerFired {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).EndWith(DsmEvent_DetachedDeviceEnabled);
@@ -469,7 +469,7 @@ impl DeviceMachine {
                 return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__TimerAfterDetach), Some(DeviceMachine::ReenumTimerFlushedOnDetach));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -592,7 +592,7 @@ impl DeviceMachine {
     pub unsafe fn Again20FirstResetNotified(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         if (*this_).DeviceSpeedChanged() != 0 {
@@ -750,7 +750,7 @@ impl DeviceMachine {
                 return (*this_).ReenumRetryOrFail();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -817,7 +817,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumConfigDescriptor(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).ConfigReadOnReset() == 0 {
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__LinkPowerAgain));
+            return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__LinkPowerAgain));
         }
 
         return (*this_).Request(
@@ -881,7 +881,7 @@ impl DeviceMachine {
     pub unsafe fn Link20Updated(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != DsmEvent_ControllerIoctlDone) && (Event != DsmEvent_ControllerIoctlFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).EndWith(DsmEvent_Succeeded);
@@ -917,7 +917,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).AskPortCycle();
         (*this_).m_PortMayResume = FALSE;
-        return (*this_).__base0.SmTransition(DeviceMachine__ParkedPortOff);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ParkedPortOff);
     }
     pub unsafe fn ReenumDoneForClientUnconfigured(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -972,7 +972,7 @@ impl DeviceMachine {
         }
 
         (*this_).m_AfterConfigure = Some(DeviceMachine::ReconfiguredForClient);
-        return (*this_).__base0.SmTransition(DeviceMachine__Configuring);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__Configuring);
     }
     pub unsafe fn ReconfiguredForClient(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1035,11 +1035,11 @@ impl DeviceMachine {
             DsmEvent_Succeeded => {
                 (*this_).NotifyReconnected();
                 (*this_).CompleteClientRequest();
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__ConfiguredOn));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__ConfiguredOn));
             }
 
             DsmEvent_Failed => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__BugChecking));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__BugChecking));
             }
 
             DsmEvent_PortDetached => {
@@ -1051,18 +1051,18 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
     pub unsafe fn BootDeviceDisabledForReset(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         (*this_).m_ContextGone = FALSE;
-        return (*this_).__base0.SmTransition(DeviceMachine__BootDeviceResetPending);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__BootDeviceResetPending);
     }
     pub unsafe fn ReenumDoneForHubStart(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1099,7 +1099,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumDisabledThenReport(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).AtPassive(Some(DeviceMachine__ReportMissingAndLeave));
@@ -1150,12 +1150,12 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).DeleteConfigEndpoints();
         (*this_).SignalPnpWaiter();
-        return SmTransition(core::ptr::addr_of!(DeviceMachine__UnconfiguredOn));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__UnconfiguredOn));
     }
     pub unsafe fn ReenumDisabledThenSignalAndCycle(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         (*this_).SignalPnpWaiter();
@@ -1195,7 +1195,7 @@ impl DeviceMachine {
     pub unsafe fn ReenumDisabledThenAckAndCycle(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         (*this_).CompletePreStart();
@@ -1248,7 +1248,7 @@ impl DeviceMachine {
         }
 
         (*this_).m_AfterConfigure = Some(DeviceMachine::ReconfiguredAfterHubResume);
-        return (*this_).__base0.SmTransition(&DeviceMachine__Configuring as *const SmState_DeviceMachine_DsmEvent);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__Configuring as *const SmState_DeviceMachine_DsmEvent);
     }
     pub unsafe fn ReconfiguredAfterHubResume(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1289,7 +1289,7 @@ impl DeviceMachine {
         match Event {
             DsmEvent_Succeeded => {
                 (*this_).SignalPnpWaiter();
-                return (*this_).__base0.SmTransition(DeviceMachine__UnconfiguredOn);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__UnconfiguredOn);
             }
             _ => {
                 return (*this_).ReenumFailedForResume(Event);
@@ -1336,7 +1336,7 @@ impl DeviceMachine {
         }
 
         (*this_).m_AfterConfigure = Some(DeviceMachine::ReconfiguredAfterResume);
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__Configuring));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__Configuring));
     }
     pub unsafe fn ReenumCycleAfterResumeFailure(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -1402,18 +1402,18 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Failed => {
-                return (*this_).__base0.SmTransition(&DeviceMachine__BugChecking);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__BugChecking);
             }
             DsmEvent_Succeeded => {
                 (*this_).SignalPnpWaiter();
-                return (*this_).__base0.SmTransition(&DeviceMachine__ConfiguredOn);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ConfiguredOn);
             }
             DsmEvent_PortDetached => {
                 (*this_).SignalPnpWaiter();
                 return (*this_).AtPassive(Some(DeviceMachine::BootDeviceNotifyDetached));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }

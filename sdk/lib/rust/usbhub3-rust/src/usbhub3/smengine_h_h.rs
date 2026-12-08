@@ -217,7 +217,7 @@ impl SmMachine_HubMachine_HubEvent {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, Ev as USHORT);
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-                SM_BREAK(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
+                SM_BREAK!(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
                 return TRUE;
             }
 
@@ -294,7 +294,7 @@ impl SmMachine_HubMachine_HubEvent {
         if (*this_).m_WaitingForPassive == 0 || (*this_).m_Running == 0 {
             (*this_).m_UnexpectedCount += 1;
             KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-            SM_BREAK(b"Passive continuation without a state waiting for it\0".as_ptr() as *const i8);
+            SM_BREAK!(b"Passive continuation without a state waiting for it\0".as_ptr() as *const i8);
             return;
         }
 
@@ -328,7 +328,7 @@ impl SmMachine_HubMachine_HubEvent {
         return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
     }
     pub unsafe fn SmUnhandled() -> SM_RESULT {
-        return SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
     }
     pub unsafe fn SmTransition(Target: *const SmState_HubMachine_HubEvent) -> SM_RESULT {
         return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultTransition, SM_NO_EVENT, Target);
@@ -337,7 +337,7 @@ impl SmMachine_HubMachine_HubEvent {
         return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultCall, SM_NO_EVENT, Start);
     }
     pub unsafe fn SmReturn(Ev: HubEvent) -> SM_RESULT {
-        return SmMakeResult(SmResultReturn, Ev as USHORT, core::ptr::null_mut());
+        return SmMachine_HubMachine_HubEvent::SmMakeResult(SmResultReturn, Ev as USHORT, core::ptr::null_mut());
     }
     pub unsafe fn SmAccepts(&mut self, Ev: HubEvent) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -551,8 +551,8 @@ impl SmMachine_HubMachine_HubEvent {
         loop {
             walk = (*this_).m_Frames[frame as usize];
             while !walk.is_null() {
-                if Discards(walk, Ev) != 0 {
-                    return SmHandled();
+                if SmMachine_HubMachine_HubEvent::Discards(walk, Ev) != 0 {
+                    return SmMachine_HubMachine_HubEvent::SmHandled();
                 }
 
                 match (*walk).Handler {
@@ -576,7 +576,7 @@ impl SmMachine_HubMachine_HubEvent {
             frame -= 1;
         }
 
-        return SmUnhandled();
+        return SmMachine_HubMachine_HubEvent::SmUnhandled();
     }
     pub unsafe fn Run(&mut self, CallerIrql: KIRQL, LastEvent: USHORT, mut Result: SM_RESULT, mut Entered: *const SmState_HubMachine_HubEvent) -> BOOLEAN {
         let this_: *mut Self = self;
@@ -624,7 +624,7 @@ impl SmMachine_HubMachine_HubEvent {
                     frame = if Result.Frame == SM_FRAME_INNERMOST { (*this_).m_Depth as ULONG } else { Result.Frame };
                     while ((*this_).m_Depth as ULONG) > frame {
                         if SmMachine_HubMachine_HubEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) == 0 {
-                            SM_BREAK("Caller left a frame that does not yield to it");
+                            SM_BREAK!("Caller left a frame that does not yield to it");
                         }
                         (*this_).m_Depth = (*this_).m_Depth.wrapping_sub(1);
                     }
@@ -673,7 +673,7 @@ impl SmMachine_HubMachine_HubEvent {
             if Result.Kind == SmResultUnhandled {
                 (*this_).m_UnexpectedCount = (*this_).m_UnexpectedCount.wrapping_add(1);
                 (*this_).Trace(SmTraceUnhandled, traced);
-                SM_BREAK("State machine got an event no state handles");
+                SM_BREAK!("State machine got an event no state handles");
             }
 
             if (*this_).Dequeue(core::ptr::addr_of_mut!(ev)) == 0 {
@@ -743,7 +743,7 @@ impl SmMachine_PortMachine_PortEvent {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, Ev as USHORT);
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-                SM_BREAK(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
+                SM_BREAK!(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
                 return TRUE;
             }
 
@@ -819,7 +819,7 @@ impl SmMachine_PortMachine_PortEvent {
         if (*this_).m_WaitingForPassive == 0 || (*this_).m_Running == 0 {
             (*this_).m_UnexpectedCount += 1;
             KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-            SM_BREAK(b"Passive continuation without a state waiting for it\0".as_ptr() as *const i8);
+            SM_BREAK!(b"Passive continuation without a state waiting for it\0".as_ptr() as *const i8);
             return;
         }
 
@@ -1163,7 +1163,7 @@ impl SmMachine_PortMachine_PortEvent {
                     };
                     while ((*this_).m_Depth as ULONG) > frame {
                         if SmMachine_PortMachine_PortEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) == 0 {
-                            SM_BREAK("Caller left a frame that does not yield to it");
+                            SM_BREAK!("Caller left a frame that does not yield to it");
                         }
                         (*this_).m_Depth -= 1;
                     }
@@ -1212,7 +1212,7 @@ impl SmMachine_PortMachine_PortEvent {
             if Result.Kind == SmResultUnhandled {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, traced);
-                SM_BREAK("State machine got an event no state handles");
+                SM_BREAK!("State machine got an event no state handles");
             }
 
             if (*this_).Dequeue(core::ptr::addr_of_mut!(ev)) == 0 {
@@ -1282,7 +1282,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, Ev as USHORT);
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-                SM_BREAK(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
+                SM_BREAK!(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
                 return TRUE;
             }
 
@@ -1353,7 +1353,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
         if (*this_).m_WaitingForPassive == 0 || (*this_).m_Running == 0 {
             (*this_).m_UnexpectedCount += 1;
             KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-            SM_BREAK(b"Passive continuation without a state waiting for it\0".as_ptr() as *const i8);
+            SM_BREAK!(b"Passive continuation without a state waiting for it\0".as_ptr() as *const i8);
             return;
         }
 
@@ -1509,8 +1509,8 @@ impl SmMachine_DeviceMachine_DsmEvent {
     pub unsafe fn Dequeue(&mut self, Ev: *mut DsmEvent) -> BOOLEAN {
         let this_: *mut Self = self;
         let effective: *const SmState_DeviceMachine_DsmEvent = (*this_).EffectiveState();
-        let takesRequests: BOOLEAN = HasFlag(effective, SM_STATE_TAKES_REQUESTS);
-        let criticalOnly: BOOLEAN = HasFlag(effective, SM_STATE_CRITICAL_ONLY);
+        let takesRequests: BOOLEAN = SmMachine_DeviceMachine_DsmEvent::HasFlag(effective, SM_STATE_TAKES_REQUESTS);
+        let criticalOnly: BOOLEAN = SmMachine_DeviceMachine_DsmEvent::HasFlag(effective, SM_STATE_CRITICAL_ONLY);
         let mut pass: ULONG;
         let mut index: ULONG;
         let mut found: ULONG = SM_QUEUE_DEPTH;
@@ -1692,7 +1692,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
                     frame = if Result.Frame == SM_FRAME_INNERMOST { (*this_).m_Depth as ULONG } else { Result.Frame };
                     while (*this_).m_Depth as ULONG > frame {
                         if SmMachine_DeviceMachine_DsmEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) == 0 {
-                            SM_BREAK("Caller left a frame that does not yield to it");
+                            SM_BREAK!("Caller left a frame that does not yield to it");
                         }
                         (*this_).m_Depth -= 1;
                     }
@@ -1741,7 +1741,7 @@ impl SmMachine_DeviceMachine_DsmEvent {
             if Result.Kind == SmResultUnhandled {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, traced);
-                SM_BREAK("State machine got an event no state handles");
+                SM_BREAK!("State machine got an event no state handles");
             }
 
             if (*this_).Dequeue(core::ptr::addr_of_mut!(ev)) == 0 {
@@ -1815,7 +1815,7 @@ impl SmMachine_IdleMachine_IdleEvent {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, Ev as USHORT);
                 KeReleaseSpinLock(core::ptr::addr_of_mut!((*this_).m_Lock), irql);
-                SM_BREAK(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
+                SM_BREAK!(b"Resume event posted to a machine that is not paused\0".as_ptr() as *const i8);
                 return TRUE;
             }
 
@@ -1891,10 +1891,10 @@ impl SmMachine_IdleMachine_IdleEvent {
         return result;
     }
     pub unsafe fn SmHandled() -> SM_RESULT {
-        return SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultHandled, SM_NO_EVENT, core::ptr::null_mut());
     }
     pub unsafe fn SmUnhandled() -> SM_RESULT {
-        return SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
+        return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultUnhandled, SM_NO_EVENT, core::ptr::null_mut());
     }
     pub unsafe fn SmTransition(Target: *const SmState_IdleMachine_IdleEvent) -> SM_RESULT {
         return SmMachine_IdleMachine_IdleEvent::SmMakeResult(SmResultTransition, SM_NO_EVENT, Target);
@@ -1911,7 +1911,7 @@ impl SmMachine_IdleMachine_IdleEvent {
     pub unsafe fn SmQueuePassive(&mut self) {
         let this_: *mut Self = self;
         let _ = this_;
-        SM_BREAK(b"State needs passive level but the machine has no work item\0".as_ptr() as *const i8);
+        SM_BREAK!(b"State needs passive level but the machine has no work item\0".as_ptr() as *const i8);
     }
     pub unsafe fn SmOnDequeue(&mut self, Ev: IdleEvent) {
         let this_: *mut Self = self;
@@ -1963,7 +1963,7 @@ impl SmMachine_IdleMachine_IdleEvent {
         let this_: *mut Self = self;
         let mut frame: ULONG = (*this_).m_Depth as ULONG;
 
-        while (frame > 0) && (HasFlag((*this_).m_Frames[frame as usize], SM_STATE_YIELDS_TO_CALLER) != 0) {
+        while (frame > 0) && (SmMachine_IdleMachine_IdleEvent::HasFlag((*this_).m_Frames[frame as usize], SM_STATE_YIELDS_TO_CALLER) != 0) {
             frame -= 1;
         }
 
@@ -2007,8 +2007,8 @@ impl SmMachine_IdleMachine_IdleEvent {
     pub unsafe fn Dequeue(&mut self, Ev: *mut IdleEvent) -> BOOLEAN {
         let this_: *mut Self = self;
         let effective: *const SmState_IdleMachine_IdleEvent = (*this_).EffectiveState();
-        let takesRequests: BOOLEAN = HasFlag(effective, SM_STATE_TAKES_REQUESTS) as BOOLEAN;
-        let criticalOnly: BOOLEAN = HasFlag(effective, SM_STATE_CRITICAL_ONLY) as BOOLEAN;
+        let takesRequests: BOOLEAN = SmMachine_IdleMachine_IdleEvent::HasFlag(effective, SM_STATE_TAKES_REQUESTS) as BOOLEAN;
+        let criticalOnly: BOOLEAN = SmMachine_IdleMachine_IdleEvent::HasFlag(effective, SM_STATE_CRITICAL_ONLY) as BOOLEAN;
         let mut pass: ULONG;
         let mut index: ULONG;
         let mut found: ULONG = SM_QUEUE_DEPTH;
@@ -2194,7 +2194,7 @@ impl SmMachine_IdleMachine_IdleEvent {
                     };
                     while ((*this_).m_Depth as ULONG) > frame {
                         if !SmMachine_IdleMachine_IdleEvent::HasFlag((*this_).m_Frames[(*this_).m_Depth as usize], SM_STATE_YIELDS_TO_CALLER) {
-                            SM_BREAK("Caller left a frame that does not yield to it");
+                            SM_BREAK!("Caller left a frame that does not yield to it");
                         }
                         (*this_).m_Depth -= 1;
                     }
@@ -2243,7 +2243,7 @@ impl SmMachine_IdleMachine_IdleEvent {
             if Result.Kind == SmResultUnhandled {
                 (*this_).m_UnexpectedCount += 1;
                 (*this_).Trace(SmTraceUnhandled, traced);
-                SM_BREAK("State machine got an event no state handles");
+                SM_BREAK!("State machine got an event no state handles");
             }
 
             if !(*this_).Dequeue(core::ptr::addr_of_mut!(ev)) {

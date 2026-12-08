@@ -895,7 +895,7 @@ impl HubFdo {
         (*(Context as *mut HubFdo)).Post(HubEvent_TimerFired);
     }
     pub unsafe extern "system" fn EvtPrepareHardware(Device: WDFDEVICE, ResourcesRaw: WDFCMRESLIST, ResourcesTranslated: WDFCMRESLIST) -> NTSTATUS {
-        let Hub: *mut HubFdo = FromDevice(Device);
+        let Hub: *mut HubFdo = HubFdo::FromDevice(Device);
         let mut Name: _UNICODE_STRING = core::mem::zeroed();
         let mut Status: NTSTATUS = 0;
 
@@ -1153,7 +1153,7 @@ impl HubFdo {
                 /* Never unlocked */
                 if (*Hub).IsRootHub() != 0 && CodeLocked == 0 {
                     CodeLocked = TRUE;
-                    MmLockPagableCodeSection(HubFdo::EvtUsageNotification as usize as PVOID);
+                    MmLockPagableCodeSection!(HubFdo::EvtUsageNotification as usize as PVOID);
                 }
             }
             2 /* WdfSpecialFileHibernation */ => {
@@ -1167,7 +1167,7 @@ impl HubFdo {
                 /* Never unlocked */
                 if (*Hub).IsRootHub() != 0 && CodeLocked == 0 {
                     CodeLocked = TRUE;
-                    MmLockPagableCodeSection(HubFdo::EvtUsageNotification as usize as PVOID);
+                    MmLockPagableCodeSection!(HubFdo::EvtUsageNotification as usize as PVOID);
                 }
             }
             _ => {}
@@ -1192,7 +1192,7 @@ impl HubFdo {
         return STATUS_SUCCESS;
     }
     pub unsafe extern "system" fn EvtDisarmWakeFromSx(Device: WDFDEVICE) {
-        (*FromDevice(Device)).ClearFlag(HubFlag_WaitWakeQueued);
+        (*HubFdo::FromDevice(Device)).ClearFlag(HubFlag_WaitWakeQueued);
     }
     pub unsafe extern "system" fn EvtCleanup(Object: WDFOBJECT) {
         let Hub: *mut HubFdo = HubGetFdoContext(Object);

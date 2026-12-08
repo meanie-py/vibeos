@@ -71,7 +71,7 @@ use core::ffi::c_void;
 impl DeviceMachine {
     pub unsafe fn EnterReadingDescriptors(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(Some(DeviceMachine__ReadingDeviceDescriptor));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(Some(DeviceMachine__ReadingDeviceDescriptor));
     }
     pub unsafe fn OnCollectingDescriptors(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -130,13 +130,13 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_TransferDone => {
-                return SmTransition(DeviceMachine__ReadingDeviceDescriptor as *const ());
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(DeviceMachine__ReadingDeviceDescriptor as *const ());
             }
             DsmEvent_TransferFailed => {
                 return (*this_).EndWith(DsmEvent_Failed);
             }
             _ => {
-                return SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -164,23 +164,23 @@ impl DeviceMachine {
             DsmEvent_TransferDone => {
                 if (*this_).m_ConfigFullLength == 0 && (*this_).ConfigLongerThanRead() != 0 {
                     (*this_).m_ConfigFullLength = TRUE;
-                    return (*this_).__base0.SmTransition(Some(DeviceMachine__ReadingConfigDescriptor));
+                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingConfigDescriptor));
                 }
 
                 if (*this_).ConfigDescriptorValid() == 0 {
                     return (*this_).EndWith(DsmEvent_Failed);
                 }
 
-                return (*this_).__base0.SmTransition(Some(DeviceMachine__RemainingDescriptors));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__RemainingDescriptors));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
     pub unsafe fn EnterRemainingDescriptors(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(DeviceMachine__ReadingBos));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__ReadingBos));
     }
     pub unsafe fn OnRemainingDescriptors(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -303,7 +303,7 @@ impl DeviceMachine {
                 return (*this_).BosError();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -427,7 +427,7 @@ impl DeviceMachine {
                 return (*this_).BosError();
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -484,7 +484,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -536,7 +536,7 @@ impl DeviceMachine {
                 return (*this_).EndWith(DsmEvent_Failed);
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -552,7 +552,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -573,16 +573,16 @@ impl DeviceMachine {
         match Event {
             DsmEvent_Succeeded => {
                 if (*this_).ProductStringIndexZero() != 0 {
-                    return (*this_).__base0.SmTransition(Some(DeviceMachine__ReadingQualifier));
+                    return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingQualifier));
                 }
 
-                return (*this_).__base0.SmTransition(Some(DeviceMachine__ReadingLanguages));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingLanguages));
             }
             DsmEvent_Failed => {
                 return (*this_).EndWith(DsmEvent_Failed);
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -656,7 +656,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -743,7 +743,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -763,7 +763,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -779,7 +779,7 @@ impl DeviceMachine {
     pub unsafe fn EnterReadingLanguages(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).ReadLanguageIds();
-        SmHandled()
+        SmMachine_DeviceMachine_DsmEvent::SmHandled()
     }
     pub unsafe fn OnReadingLanguages(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -808,7 +808,7 @@ impl DeviceMachine {
     pub unsafe fn StringError(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         if (*this_).IgnoreDescriptorError() != 0 {
-            return (*this_).__base0.SmTransition(Some(DeviceMachine__ReadingQualifier));
+            return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__ReadingQualifier));
         }
 
         return (*this_).EndWith(DsmEvent_Failed);
@@ -898,7 +898,7 @@ impl DeviceMachine {
     pub unsafe fn LinkIsochDelaySet(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if (Event != DsmEvent_TransferDone) && (Event != DsmEvent_TransferFailed) {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         return (*this_).LinkExitLatency();
@@ -945,6 +945,6 @@ impl DeviceMachine {
         if Event == DsmEvent_TransferDone || Event == DsmEvent_TransferStalled {
             return (*this_).EndWith(DsmEvent_Succeeded);
         }
-        return SmUnhandled();
+        return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
     }
 }

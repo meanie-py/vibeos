@@ -202,7 +202,7 @@ unsafe extern "system" fn HubWmiQueryHubNode(WmiInstance: WDFWMIINSTANCE, OutBuf
     (*Info).HubDeviceInfo.NumberOfHubPorts = PortCount;
 
     /* Entries are numbered from 0 while ports start at 1: entry 0 stays empty and the last port is left out */
-    Entry = HUB_WMI_FIELD(Info, HubDeviceInfo.PortInfo) as PUSB_HUB_PORT_INFORMATION;
+    Entry = HUB_WMI_FIELD!(Info, HubDeviceInfo.PortInfo) as PUSB_HUB_PORT_INFORMATION;
     Index = 0;
     while Index < PortCount
     {

@@ -744,11 +744,11 @@ pub unsafe extern "system" fn HubAcpiReadPortAttributes(Hub: *mut HubFdo) -> NTS
         Index = 1;
         'lp: while Index < (*Children).NumberOfChildren {
             'body: {
-                Child = ACPI_ENUM_CHILD_NEXT(Child);
+                Child = ACPI_ENUM_CHILD_NEXT!(Child);
 
                 if (Child as PUCHAR).add(FIELD_OFFSET!(ACPI_ENUM_CHILD, Name))
                     > (Children as PUCHAR).add(ChildBytes as usize)
-                    || (ACPI_ENUM_CHILD_NEXT(Child) as PUCHAR)
+                    || (ACPI_ENUM_CHILD_NEXT!(Child) as PUCHAR)
                         > (Children as PUCHAR).add(ChildBytes as usize)
                 {
                     break 'lp;

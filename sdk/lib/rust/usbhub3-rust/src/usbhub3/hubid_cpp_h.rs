@@ -1108,14 +1108,14 @@ impl HubIdText {
         let this_: *mut Self = self;
         let mut Args: va_list = core::mem::zeroed();
 
-        va_start(core::ptr::addr_of_mut!(Args), Format);
+        va_start!(core::ptr::addr_of_mut!(Args), Format);
         (*this_).Status = RtlStringCbVPrintfW(
             core::ptr::addr_of_mut!((*this_).Buffer) as *mut WCHAR,
             core::mem::size_of::<[WCHAR; 128]>() as usize,
             Format,
             Args,
         );
-        va_end(core::ptr::addr_of_mut!(Args));
+        va_end!(core::ptr::addr_of_mut!(Args));
     }
     pub unsafe fn Set(&mut self, Text: PCWSTR) {
         let this_: *mut Self = self;

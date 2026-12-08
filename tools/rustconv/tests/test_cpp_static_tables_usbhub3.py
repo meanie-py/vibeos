@@ -94,3 +94,52 @@ def test_cxx_record_layout_dump_parses_and_sizeof_finds_untagged_names():
         assert c_data_port.c_sizeof("HubFdo") == 1520
     finally:
         c_data_port._ARCH.update(saved)
+
+
+def _sm_model() -> ModuleModel:
+    m = ModuleModel()
+    for mach in ("HubMachine", "PortMachine"):
+        base = ClassModel(
+            name=f"SmMachine_{mach}_Ev",
+            qualified=f"SmMachine_{mach}_Ev",
+            tag="class",
+            file="smengine.h",
+            methods=[
+                Method(name="SmHandled", kind="method", params=[], return_type="SM_RESULT"),
+                Method(name="SmPost", kind="method", params=[], return_type="void"),
+            ],
+        )
+        base.methods[0].static = True
+        m.classes[base.name] = base
+        m.classes[mach] = ClassModel(
+            name=mach,
+            qualified=mach,
+            tag="class",
+            file="hubsm.h",
+            bases=[Base(base.name, "public")],
+        )
+    return m
+
+
+def test_a_base_static_called_in_an_impl_names_that_impls_base():
+    # Two instantiations declare SmHandled, so only the enclosing impl can choose.
+    rust = (
+        "impl HubMachine {\n"
+        "    pub unsafe fn OnA(this_: *mut HubMachine) -> SM_RESULT {\n"
+        "        if x { return (*this_).__base0.SmHandled(); }\n"
+        "        (*this_).SmPost();\n"
+        "        SmHandled()\n"
+        "    }\n"
+        "}\n"
+        "impl PortMachine {\n"
+        "    pub unsafe fn OnB() -> SM_RESULT { SmHandled() }\n"
+        "}\n"
+    )
+    out = cpp_app.inherited_static_calls(rust, _sm_model())
+    assert "return SmMachine_HubMachine_Ev::SmHandled();" in out
+    assert "        SmMachine_HubMachine_Ev::SmHandled()\n" in out
+    assert "{ SmMachine_PortMachine_Ev::SmHandled() }" in out
+    assert "(*this_).SmPost();" in out  # an instance method keeps its receiver
+    # A receiver that is not a plain place is never dropped.
+    odd = "impl HubMachine {\n    fn f() { next().SmHandled(); }\n}\n"
+    assert cpp_app.inherited_static_calls(odd, _sm_model()) == odd

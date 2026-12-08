@@ -86,7 +86,7 @@ pub fn NT_SUCCESS(s: NTSTATUS) -> bool {
 }
 pub use crate::{CONTAINING_RECORD, NT_SUCCESS};
 // The Win32 header macros, ported once in win32macros-rust, not per module.
-pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedDecrement64, InterlockedExchange, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
+pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, CopyMemory, DBG_TYPECHECK, DBG_UNREFERENCED_LOCAL_VARIABLE, DECLARE_CONST_UNICODE_STRING, DPRINT1, DWLP_DLGPROC, DWLP_MSGRESULT, DWLP_USER, ERR_ON, FAILED_UNEXPECTEDLY, FD_SET, FD_ZERO, FIELD_OFFSET, FIXME_ON, GET_WHEEL_DELTA_WPARAM, GET_X_LPARAM, GET_Y_LPARAM, GetAValue, GetBValue, GetGValue, GetRValue, HIBYTE, HIWORD, HRESULT_FROM_WIN32, HandleToUlong, IDE_SET_ADVANCE_PIO_MODE, IDE_SET_DEFAULT_PIO_MODE, IDE_SET_MWDMA_MODE, IDE_SET_SWDMA_MODE, IDE_SET_UDMA_MODE, INVALID_HANDLE_VALUE, IS_INTRESOURCE, InitializeObjectAttributes, IntToPtr, InterlockedDecrement64, InterlockedExchange, InterlockedIncrement64, IsContainerPartition, IsEqualGUID, IsFTPartition, IsRecognizedPartition, LANGIDFROMLCID, LOBYTE, LOWORD, LongToHandle, LongToPtr, MAKEINTATOM, MAKEINTRESOURCEA, MAKEINTRESOURCEW, MAKELANGID, MAKELCID, MAKELONG, MAKEWORD, MoveMemory, PAGE_ROUND_UP, PRIMARYLANGID, PtrToInt, PtrToLong, PtrToUint, PtrToUlong, RGB, RGBA, RTL_CONSTANT_STRING, RTL_CONTAINS_FIELD, RTL_FIELD_SIZE, RTL_NUMBER_OF, RTL_NUMBER_OF_FIELD, RTL_SIZEOF_THROUGH_FIELD, RtlCopyMemory, RtlFillMemory, RtlGetProcessHeap, RtlMoveMemory, RtlSecureZeroMemory, RtlZeroMemory, SORTIDFROMLCID, SRB_STATUS, SUBLANGID, SecureZeroMemory, TRACE_ON, UIntToPtr, ULongToHandle, ULongToPtr, UNICODE_NULL, UNIMPLEMENTED_DBGBREAK, UNREFERENCED_PARAMETER, UintToPtr, UlongToHandle, UlongToPtr, WARN_ON, WINE_ERR, WINE_ERR_, WINE_FIXME, WINE_FIXME_, WINE_TRACE, WINE_TRACE_, WINE_WARN, WINE_WARN_, ZeroMemory, __HRESULT_FROM_WIN32, __debugbreak, __p___argc, __p___argv, __p___wargv, __p__environ, __p__pgmptr, __p__wenviron, __p__wpgmptr, __wine_dprintf, __wine_is_debug_on, _byteswap_uint64, _byteswap_ulong, _byteswap_ushort, _countof, assert, debugstr_a, debugstr_an, debugstr_fourcc, debugstr_guid, debugstr_time, debugstr_variant, debugstr_vt, debugstr_w, debugstr_wn, heap_alloc, heap_alloc_zero, heap_calloc, heap_free, heap_realloc, iswalnum, iswalpha, iswcntrl, iswdigit, iswgraph, iswlower, iswprint, iswpunct, iswspace, iswupper, iswxdigit, lrintf, strlenW, tolowerW, wide_bytes, wine_dbgstr_a, wine_dbgstr_fourcc, wine_dbgstr_guid, wine_dbgstr_longlong, wine_dbgstr_point, wine_dbgstr_rect, wine_dbgstr_variant, wine_dbgstr_vt, wine_dbgstr_w};
 
 // A kernel island's `use ntkrnl_sys::ddk::*;` is private: glob it here.
 pub use ntkrnl_sys::ddk::*;
@@ -464,7 +464,6 @@ pub const IOCTL_USB_GET_PORT_CONNECTOR_PROPERTIES: u32 = 0x220458; // clang, hub
 pub const IOCTL_USB_GET_PORT_STATUS: u32 = 0x220010; // clang, hubioctl.cpp
 pub const IOCTL_USB_HUB_CYCLE_PORT: u32 = 0x220444; // clang, hubioctl.cpp
 pub const IOCTL_USB_RESET_HUB: u32 = 0x22044C; // clang, hubioctl.cpp
-pub const IRP_MN_DEVICE_ENUMERATED: u32 = 0x19; // clang, childpdo.cpp
 pub const KSE_DONT_SKIP_MS_OS: u32 = 1; // clang, hubregistry.cpp
 pub const KSE_KEEP_ON_SOFT_REMOVE: u32 = 3; // clang, hubregistry.cpp
 pub const KSE_LPM_OFF_DOWNSTREAM: u32 = 0x1A; // clang, hubregistry.cpp
@@ -582,6 +581,7 @@ pub const BosWrongType: HubDescCode = HubDescCode_BosWrongType; // island enum /
 pub const BulkAtLowSpeed: HubDescCode = HubDescCode_BulkAtLowSpeed; // island enum // gen:65d3ae6a0513
 pub const BulkAttributesReserved: HubDescCode = HubDescCode_BulkAttributesReserved; // island enum // gen:fdcfadf7040f
 pub const BulkMaxPacket: HubDescCode = HubDescCode_BulkMaxPacket; // island enum // gen:434307d20462
+pub const BusQueryDeviceID: _BUS_QUERY_ID_TYPE = _BUS_QUERY_ID_TYPE_BusQueryDeviceID; // island enum // gen:690c815dd0c2
 pub const CapBufferTooSmall: HubDescCode = HubDescCode_CapBufferTooSmall; // island enum // gen:ae66bc5f60df
 pub const CapLengthTooSmall: HubDescCode = HubDescCode_CapLengthTooSmall; // island enum // gen:478bc91639c5
 pub const CapMultipleBillboard: HubDescCode = HubDescCode_CapMultipleBillboard; // island enum // gen:b47cb3d48e43
@@ -645,10 +645,18 @@ pub const DeviceLengthTooSmall: HubDescCode = HubDescCode_DeviceLengthTooSmall; 
 pub const DeviceMaxPacket0: HubDescCode = HubDescCode_DeviceMaxPacket0; // island enum // gen:168ba059eb56
 pub const DeviceNotEnoughPower: _USB_CONNECTION_STATUS = _USB_CONNECTION_STATUS_DeviceNotEnoughPower; // island enum // gen:0694b6ca760d
 pub const DeviceNull: HubDescCode = HubDescCode_DeviceNull; // island enum // gen:091ce000ba6a
+pub const DevicePowerState: _POWER_STATE_TYPE = _POWER_STATE_TYPE_DevicePowerState; // island enum // gen:ab2f327946d9
+pub const DevicePropertyCompatibleIDs: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyCompatibleIDs; // island enum // gen:ec130536b2c4
+pub const DevicePropertyContainerID: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyContainerID; // island enum // gen:0381825aaeba
+pub const DevicePropertyDeviceDescription: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyDeviceDescription; // island enum // gen:6268161bd14f
+pub const DevicePropertyDriverKeyName: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyDriverKeyName; // island enum // gen:507e825e9042
+pub const DevicePropertyHardwareID: DEVICE_REGISTRY_PROPERTY = DEVICE_REGISTRY_PROPERTY_DevicePropertyHardwareID; // island enum // gen:706ba9f4e8a8
 pub const DeviceReset: _USB_CONNECTION_STATUS = _USB_CONNECTION_STATUS_DeviceReset; // island enum // gen:bf254a2b58d0
 pub const DeviceTextDescription: _DEVICE_TEXT_TYPE = _DEVICE_TEXT_TYPE_DeviceTextDescription; // island enum // gen:9b00a65af67a
 pub const DeviceTextLocationInformation: _DEVICE_TEXT_TYPE = _DEVICE_TEXT_TYPE_DeviceTextLocationInformation; // island enum // gen:6cab9204e2a2
 pub const DeviceVersionNotBcd: HubDescCode = HubDescCode_DeviceVersionNotBcd; // island enum // gen:a6064a510c67
+pub const DeviceWakeDepthD2: _DEVICE_WAKE_DEPTH = _DEVICE_WAKE_DEPTH_DeviceWakeDepthD2; // island enum // gen:9835b92f9dcb
+pub const DeviceWakeDepthNotWakeable: _DEVICE_WAKE_DEPTH = _DEVICE_WAKE_DEPTH_DeviceWakeDepthNotWakeable; // island enum // gen:7102a1be48a1
 pub const DeviceWrongType: HubDescCode = HubDescCode_DeviceWrongType; // island enum // gen:b6a0043de6f4
 pub const DisableRequest: PortEvent = PortEvent_DisableRequest; // island enum // gen:6cae098f5445
 pub const DisableSuperSpeedRequest: PortEvent = PortEvent_DisableSuperSpeedRequest; // island enum // gen:988230c0ef38
@@ -684,7 +692,6 @@ pub const EndpointLengthTooSmall: HubDescCode = HubDescCode_EndpointLengthTooSma
 pub const EndpointNumberZero: HubDescCode = HubDescCode_EndpointNumberZero; // island enum // gen:bd08ffa3400b
 pub const EnumerationFailure: _USB_NOTIFICATION_TYPE = _USB_NOTIFICATION_TYPE_EnumerationFailure; // island enum // gen:31889b796d94
 pub const EventCategoryDeviceInterfaceChange: _IO_NOTIFICATION_EVENT_CATEGORY = _IO_NOTIFICATION_EVENT_CATEGORY_EventCategoryDeviceInterfaceChange; // island enum // gen:8de97c606185
-pub const FILE_NON_DIRECTORY_FILE: u32 = 64; // atapi-rust/src/types_amd64.rs // gen:c9907ab3b1d9
 pub const FirstAlternateNotZero: HubDescCode = HubDescCode_FirstAlternateNotZero; // island enum // gen:37fd8415c754
 pub const FlagEndpointResetPreserveTransferState: _ENDPOINT_RESET_FLAGS = _ENDPOINT_RESET_FLAGS_FlagEndpointResetPreserveTransferState; // island enum // gen:a0b6dc6bbd4e
 pub const FunctionSubsetFeatureLength: HubDescCode = HubDescCode_FunctionSubsetFeatureLength; // island enum // gen:dc4ce708ebdd
@@ -764,14 +771,11 @@ pub const IsochAtLowSpeed: HubDescCode = HubDescCode_IsochAtLowSpeed; // island 
 pub const IsochInterval: HubDescCode = HubDescCode_IsochInterval; // island enum // gen:9ce9a5fe23b1
 pub const IsochMaxPacket: HubDescCode = HubDescCode_IsochMaxPacket; // island enum // gen:4f42db2d6396
 pub const IsochPacketInAlternate0: HubDescCode = HubDescCode_IsochPacketInAlternate0; // island enum // gen:968ce7bd78e6
-pub const KEY_ALL_ACCESS: u32 = 983103; // atapi-rust/src/prelude.rs // gen:a2065e8a054d
-pub const KEY_WRITE: u32 = 131078; // atapi-rust/src/types_amd64.rs // gen:b868df43c15a
-pub const LANG_ENGLISH: u32 = 9; // atapi-rust/src/types_amd64.rs // gen:3cd432838c30
+pub const KeyValueBasicInformation: _KEY_VALUE_INFORMATION_CLASS = _KEY_VALUE_INFORMATION_CLASS_KeyValueBasicInformation; // island enum // gen:53ba8bd7deca
+pub const KeyValuePartialInformation: _KEY_VALUE_INFORMATION_CLASS = _KEY_VALUE_INFORMATION_CLASS_KeyValuePartialInformation; // island enum // gen:4cf48db49d43
 pub const LastDStateTransitionD3cold: _D3COLD_LAST_TRANSITION_STATUS = _D3COLD_LAST_TRANSITION_STATUS_LastDStateTransitionD3cold; // island enum // gen:18f051fc99d5
+pub const LastDStateTransitionD3hot: _D3COLD_LAST_TRANSITION_STATUS = _D3COLD_LAST_TRANSITION_STATUS_LastDStateTransitionD3hot; // island enum // gen:65cc071049a7
 pub const LpmSettingChanged: DsmEvent = DsmEvent_LpmSettingChanged; // island enum // gen:131dc993e4ef
-pub const MAXLONG: u32 = 2147483647; // atapi-rust/src/types_amd64.rs // gen:73c5147c9017
-pub const MAXUCHAR: u32 = 255; // atapi-rust/src/types_amd64.rs // gen:49de966f5d37
-pub const MAXUSHORT: u32 = 65535; // atapi-rust/src/types_amd64.rs // gen:c581850c07b0
 pub const MsOs20BytesTooSmall: HubDescCode = HubDescCode_MsOs20BytesTooSmall; // island enum // gen:219bfefd16b4
 pub const MsOs20BytesVsSetInfo: HubDescCode = HubDescCode_MsOs20BytesVsSetInfo; // island enum // gen:89d46a271b58
 pub const MsOs20CcgpLength: HubDescCode = HubDescCode_MsOs20CcgpLength; // island enum // gen:12a08db312e9
@@ -817,9 +821,8 @@ pub const MsOsExtConfigSubCompatibleId: HubDescCode = HubDescCode_MsOsExtConfigS
 pub const MsOsExtConfigVersion: HubDescCode = HubDescCode_MsOsExtConfigVersion; // island enum // gen:8070963bc96e
 pub const NoDeviceConnected: _USB_CONNECTION_STATUS = _USB_CONNECTION_STATUS_NoDeviceConnected; // island enum // gen:61cbc03534cb
 pub const NoPingResponse: DsmEvent = DsmEvent_NoPingResponse; // island enum // gen:926679fd9868
-pub const PLUGPLAY_PROPERTY_PERSISTENT: u32 = 1; // blue-rust/src/types_amd64.rs // gen:d9eb897aa906
-pub const PLUGPLAY_REGKEY_DEVICE: u32 = 1; // atapi-rust/src/prelude.rs // gen:b5e52c34758d
-pub const PNPNOTIFY_DEVICE_INTERFACE_INCLUDE_EXISTING_INTERFACES: u32 = 1; // atapi-rust/src/types_amd64.rs // gen:1b5a5e3b8e89
+pub const NormalPagePriority: _MM_PAGE_PRIORITY = _MM_PAGE_PRIORITY_NormalPagePriority; // island enum // gen:1d260ee721fc
+pub const PNPBus: _INTERFACE_TYPE = _INTERFACE_TYPE_PNPBus; // island enum // gen:b47ab72ce0ce
 pub const PNP_LOCATION_INTERFACE_VERSION: u32 = 1; // legide-rust/src/types_amd64.rs // gen:a616829d32ba
 pub const PdBufferTooSmall: HubDescCode = HubDescCode_PdBufferTooSmall; // island enum // gen:3af32660fadb
 pub const PdLengthTooLarge: HubDescCode = HubDescCode_PdLengthTooLarge; // island enum // gen:2b235425f517
@@ -845,6 +848,12 @@ pub const PowerActionShutdown: POWER_ACTION = POWER_ACTION_PowerActionShutdown; 
 pub const PowerActionShutdownOff: POWER_ACTION = POWER_ACTION_PowerActionShutdownOff; // island enum // gen:de539db09aa1
 pub const PowerActionShutdownReset: POWER_ACTION = POWER_ACTION_PowerActionShutdownReset; // island enum // gen:4b95b4a337ca
 pub const PowerActionSleep: POWER_ACTION = POWER_ACTION_PowerActionSleep; // island enum // gen:d1dc7eb03a15
+pub const PowerDeviceD0: _DEVICE_POWER_STATE = _DEVICE_POWER_STATE_PowerDeviceD0; // island enum // gen:62f823c36cb8
+pub const PowerDeviceD2: _DEVICE_POWER_STATE = _DEVICE_POWER_STATE_PowerDeviceD2; // island enum // gen:44da9d22c979
+pub const PowerDeviceD3: _DEVICE_POWER_STATE = _DEVICE_POWER_STATE_PowerDeviceD3; // island enum // gen:d960128db132
+pub const PowerSystemShutdown: _SYSTEM_POWER_STATE = _SYSTEM_POWER_STATE_PowerSystemShutdown; // island enum // gen:2a445e1d4702
+pub const PowerSystemSleeping1: _SYSTEM_POWER_STATE = _SYSTEM_POWER_STATE_PowerSystemSleeping1; // island enum // gen:6ed4eae14166
+pub const PowerSystemWorking: _SYSTEM_POWER_STATE = _SYSTEM_POWER_STATE_PowerSystemWorking; // island enum // gen:b717fcb39eb9
 pub const PsmNoticeDisabled: _PSM_DEVICE_NOTICE = _PSM_DEVICE_NOTICE_PsmNoticeDisabled; // island enum // gen:db2f6b844625
 pub const PsmNoticeEnabledOnReconnect: _PSM_DEVICE_NOTICE = _PSM_DEVICE_NOTICE_PsmNoticeEnabledOnReconnect; // island enum // gen:2cd710bfeb16
 pub const PsmNoticeFailed: _PSM_DEVICE_NOTICE = _PSM_DEVICE_NOTICE_PsmNoticeFailed; // island enum // gen:14621b0a9c02
@@ -872,12 +881,9 @@ pub const PsmTimerResetPoll: _PSM_TIMER = _PSM_TIMER_PsmTimerResetPoll; // islan
 pub const PsmTimerResumeCompletion: _PSM_TIMER = _PSM_TIMER_PsmTimerResumeCompletion; // island enum // gen:9359d97fba8f
 pub const PsmTimerResumeRecovery: _PSM_TIMER = _PSM_TIMER_PsmTimerResumeRecovery; // island enum // gen:355d9663d7f5
 pub const PsmTimerSuperSpeedDisable: _PSM_TIMER = _PSM_TIMER_PsmTimerSuperSpeedDisable; // island enum // gen:caedd4150019
-pub const REG_OPTION_NON_VOLATILE: u32 = 0; // advapi32-sys/src/bindgen_amd64.rs // gen:dfe7c7cd9917
-pub const REG_OPTION_VOLATILE: u32 = 1; // advapi32-sys/src/bindgen_amd64.rs // gen:e715e8fdaa10
 pub const ResetOvercurrent: _USB_NOTIFICATION_TYPE = _USB_NOTIFICATION_TYPE_ResetOvercurrent; // island enum // gen:e6bb3d1a844b
 pub const ResetRequest: PortEvent = PortEvent_ResetRequest; // island enum // gen:41e1a8d065ed
 pub const ResumeRequest: PortEvent = PortEvent_ResumeRequest; // island enum // gen:c3d567b3c384
-pub const SUBLANG_ENGLISH_US: u32 = 1; // atapi-rust/src/types_amd64.rs // gen:89f001c33b4d
 pub const SerialNumberBadCharacter: HubDescCode = HubDescCode_SerialNumberBadCharacter; // island enum // gen:9367f66548b3
 pub const SetU1Timeout: PortEvent = PortEvent_SetU1Timeout; // island enum // gen:7b37dbc9608b
 pub const SetU2Timeout: PortEvent = PortEvent_SetU2Timeout; // island enum // gen:ff9cb07a5fa6
@@ -1075,16 +1081,45 @@ pub use crate::usbhub3::bootdev_cpp_h::PFN_HUB_BOOT_DEVICE_READY;
 
 // ==== port resolve: substrate helpers (generated) ====
 pub use ntkrnl_sys::mm::ALIGN_UP_BY;
+pub use ntkrnl_sys::ddk::ExAllocatePoolWithTag;
+pub use ntkrnl_sys::ddk::ExFreePoolWithTag;
 pub use ntkrnl_sys::inline::common::InitializeListHead;
 pub use ntkrnl_sys::inline::common::InsertTailList;
+pub use ntkrnl_sys::ddk::IoAcquireRemoveLockEx;
+pub use ntkrnl_sys::driver_ddk::IoCallDriver;
+pub use ntkrnl_sys::driver_ddk::IoCompleteRequest;
+pub use ntkrnl_sys::ddk::IoReleaseRemoveLockAndWaitEx;
+pub use ntkrnl_sys::ddk::IoReleaseRemoveLockEx;
 pub use ntkrnl_sys::inline::common::IsListEmpty;
+pub use ntkrnl_sys::ddk::KeBugCheckEx;
+pub use ntkrnl_sys::ddk::KeClearEvent;
+#[cfg(not(target_arch = "x86_64"))]
+pub use ntkrnl_sys::ddk::KeGetCurrentIrql;
+#[cfg(target_arch = "x86_64")]
+pub use ntkrnl_sys::ke::KeGetCurrentIrql;
+#[cfg(target_arch = "x86_64")]
+pub use ntkrnl_sys::inline::tier1::KeGetCurrentThread;
+#[cfg(not(target_arch = "x86_64"))]
+pub use ntkrnl_sys::mm::KeGetCurrentThread;
 pub use ntkrnl_sys::inline::ke::KeQueryInterruptTime;
+pub use ntkrnl_sys::ddk::KeSetEvent;
 pub use ntkrnl_sys::NT_ASSERT;
 pub use ntkrnl_sys::NT_ASSERTMSG;
+pub use ntkrnl_sys::mm::NonPagedPool;
+pub use ntkrnl_sys::mm::PagedPool;
 pub use ntkrnl_sys::inline::common::RemoveEntryList;
 pub use ntkrnl_sys::inline::common::RemoveHeadList;
 pub use ntkrnl_sys::inline::common::RtlEqualMemory;
 pub use ntkrnl_sys::inline::common::RtlInitEmptyUnicodeString;
+pub use ntkrnl_sys::ddk::RtlSetBit;
+pub use ntkrnl_sys::constants::STATUS_BUFFER_OVERFLOW;
+pub use ntkrnl_sys::constants::STATUS_BUFFER_TOO_SMALL;
+pub use ntkrnl_sys::constants::STATUS_INVALID_PARAMETER;
+pub use ntkrnl_sys::constants::STATUS_OBJECT_NAME_COLLISION;
+pub use ntkrnl_sys::constants::STATUS_OBJECT_NAME_NOT_FOUND;
+pub use ntkrnl_sys::constants::STATUS_PENDING;
+pub use ntkrnl_sys::constants::STATUS_TIMEOUT;
+pub use ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
 // ==== end substrate helpers ====
 pub use strsafe_rust::{RtlStringCbPrintfA, RtlStringCbPrintfW, RtlStringCchPrintfA, RtlStringCchPrintfExA, RtlStringCchPrintfExW, RtlStringCchPrintfW, RtlUnicodeStringPrintf, StringCbCatNW, StringCbCatW, StringCbCopyExW, StringCbCopyNExW, StringCbCopyNW, StringCbCopyW, StringCbLengthW, StringCbPrintfExW, StringCbPrintfW, StringCbVPrintfW, StringCchCatNW, StringCchCatW, StringCchCopyA, StringCchCopyExW, StringCchCopyNExW, StringCchCopyNW, StringCchCopyW, StringCchLengthA, StringCchLengthW, StringCchPrintfA, StringCchPrintfExA, StringCchPrintfExW, StringCchPrintfW, StringCchVPrintfA, StringCchVPrintfExA, StringCchVPrintfExW, StringCchVPrintfW};
 pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, RtlStringCbCatNW, RtlStringCbCatW, RtlStringCbCopyNA, RtlStringCbCopyNW, RtlStringCbCopyW, RtlStringCchCatNW, RtlStringCchCatW, RtlStringCchCopyA, RtlStringCchCopyNW, RtlStringCchCopyW, RtlStringCopyNWorkerW, RtlStringCopyWorkerA, RtlStringCopyWorkerW, RtlStringLengthWorkerW};
@@ -1138,3 +1173,97 @@ pub static USB_BUS_INTERFACE_USBDI_GUID: GUID = GUID { Data1: 0xb1a96a13, Data2:
 // ==== end INITGUID storage ====
 // The module's WDF context getters (wdf_contexts.rs).
 pub use crate::usbhub3::wdf_contexts::*;
+
+// ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
+#[macro_export] macro_rules! ACPI_ENUM_CHILD_NEXT { ($p0:expr $(,)?) => { ((((($p0) as PUCHAR)).wrapping_add((((2 * core::mem::size_of::<ULONG>()) + (((*$p0).NameLength) as usize))) as usize)) as PACPI_ENUM_CHILD) }; } // gen:9aeac39d838c
+#[macro_export] macro_rules! MmLockPagableCodeSection { ($p0:expr $(,)?) => { MmLockPagableDataSection((($p0) as _)) }; } // gen:369f10e506bb
+#[macro_export] macro_rules! SM_BREAK { ($p0:expr $(,)?) => { ntkrnl_sys::NT_ASSERTMSG!($p0, FALSE) }; } // gen:366f7b0f24f3
+#[macro_export] macro_rules! USB_ENDPOINT_DIRECTION_IN { ($p0:expr $(,)?) => { ($p0 & 0x80) }; } // gen:4ba423d8bc41
+#[macro_export] macro_rules! va_end { ($p0:expr $(,)?) => { __builtin_va_end((($p0) as _)) }; } // gen:70e72d575819
+#[macro_export] macro_rules! va_start { ($p0:expr, $p1:expr $(,)?) => { __builtin_va_start((($p0) as _), (($p1) as _)) }; } // gen:ce7a1aa01504
+pub const ANSI_NULL: CHAR = ((0) as CHAR); // gen:c71ec491a7a6
+pub const DEVPROP_FALSE: DEVPROP_BOOLEAN = 0x0usize as DEVPROP_BOOLEAN; // gen:4220040138bd
+pub const HUB_TRANSPORT_REGISTRATION_SIZE: usize = ((core::mem::size_of::<ULONG>() + core::mem::size_of::<PVOID>()) + 24usize); // gen:3f419f0e63fa
+pub const HUB_USB4_REFERENCE_PREFIX: *const u16 = (&[0x0055, 0x0073, 0x0062, 0x0034, 0x002d, 0x0048, 0x006f, 0x0073, 0x0074, 0x002d, 0x0049, 0x006e, 0x0074, 0x0065, 0x0072, 0x0066, 0x0061, 0x0063, 0x0065, 0x002d, 0x0000u16]).as_ptr(); // L"Usb4-Host-Interface-" // gen:dc2aab539fcd
+pub const LOCALE_NEUTRAL: ULONG = ((((((((0x0) as USHORT)) as ULONG) << 16) | ((((((((((0x00) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as ULONG))) as ULONG); // gen:1a9f960a0e8d
+pub const STATUS_ACPI_FATAL: NTSTATUS = 0xc0140006usize as NTSTATUS; // gen:cbcd346357d2
+pub const STATUS_ACPI_INCORRECT_ARGUMENT_COUNT: NTSTATUS = 0xc014000busize as NTSTATUS; // gen:26a284edfd5d
+pub const STATUS_ACPI_INVALID_ARGTYPE: NTSTATUS = 0xc0140008usize as NTSTATUS; // gen:7254ac1bad09
+pub const STATUS_ACPI_INVALID_DATA: NTSTATUS = 0xc014000fusize as NTSTATUS; // gen:00e360a24df2
+pub const STATUS_ACPI_INVALID_OBJTYPE: NTSTATUS = 0xc0140009usize as NTSTATUS; // gen:532c8a21f905
+pub const STATUS_ADAPTER_HARDWARE_ERROR: NTSTATUS = 0xc00000c2usize as NTSTATUS; // gen:3ddc76d6c97e
+pub const STATUS_CONTINUE_COMPLETION: NTSTATUS = 0x0usize as NTSTATUS; // gen:a462ff67a0bb
+pub const STATUS_DEVICE_BUSY: NTSTATUS = 0x80000011usize as NTSTATUS; // gen:e4f59e0b618b
+pub const STATUS_INTEGER_OVERFLOW: NTSTATUS = 0xc0000095usize as NTSTATUS; // gen:e4fbc606dc15
+pub const STATUS_INVALID_DEVICE_STATE: NTSTATUS = 0xc0000184usize as NTSTATUS; // gen:c423c009ad26
+pub const STATUS_INVALID_HW_PROFILE: NTSTATUS = 0xc0000260usize as NTSTATUS; // gen:22c41593180f
+pub const STATUS_MORE_PROCESSING_REQUIRED: NTSTATUS = 0xc0000016usize as NTSTATUS; // gen:7171c861abd9
+pub const STATUS_NO_CALLBACK_ACTIVE: NTSTATUS = 0xc0000258usize as NTSTATUS; // gen:d0c8d4e3c9e0
+pub const STATUS_POWER_STATE_INVALID: NTSTATUS = 0xc00002d3usize as NTSTATUS; // gen:e305404b2099
+pub const UCX_SIZE_ABORT: usize = core::mem::size_of::<USBDEVICE_ABORTIO>(); // gen:24e7e4a05ae0
+pub const UCX_SIZE_ADDRESS: usize = core::mem::size_of::<USBDEVICE_ADDRESS>(); // gen:4476bbeea48b
+pub const UCX_SIZE_ADDRESS0: usize = core::mem::size_of::<ADDRESS0_OWNERSHIP_ACQUIRE>(); // gen:c819b5075c39
+pub const UCX_SIZE_CONFIGURE: usize = core::mem::size_of::<ENDPOINTS_CONFIGURE>(); // gen:b76ebc3b71b4
+pub const UCX_SIZE_DISABLE: usize = core::mem::size_of::<USBDEVICE_DISABLE>(); // gen:88fac44bf998
+pub const UCX_SIZE_ENABLE: usize = core::mem::size_of::<USBDEVICE_ENABLE>(); // gen:73bcbc2d9c92
+pub const UCX_SIZE_EP0_UPDATE: usize = core::mem::size_of::<DEFAULT_ENDPOINT_UPDATE>(); // gen:ef1f50297488
+pub const UCX_SIZE_EP_RESET: usize = core::mem::size_of::<ENDPOINT_RESET>(); // gen:0f45b1a7eb49
+pub const UCX_SIZE_PURGE: usize = core::mem::size_of::<USBDEVICE_PURGEIO>(); // gen:236f2e215e7f
+pub const UCX_SIZE_RESET: usize = core::mem::size_of::<USBDEVICE_RESET>(); // gen:074b555fb075
+pub const UCX_SIZE_START: usize = core::mem::size_of::<USBDEVICE_STARTIO>(); // gen:744a6e9a2ef9
+pub const UCX_SIZE_UPDATE: usize = core::mem::size_of::<USBDEVICE_UPDATE>(); // gen:6a3b28801a12
+pub const USBD_STATUS_BAD_ENDPOINT_ADDRESS: USBD_STATUS = 0xc0100009usize as USBD_STATUS; // gen:505c1cab7ae3
+pub const USBD_STATUS_BUFFER_TOO_SMALL: USBD_STATUS = 0xc0003000usize as USBD_STATUS; // gen:5831c4db4fb1
+pub const USBD_STATUS_INTERFACE_NOT_FOUND: USBD_STATUS = 0xc0004000usize as USBD_STATUS; // gen:2b4f43a92118
+pub const USBD_STATUS_INVALID_CONFIGURATION_DESCRIPTOR: USBD_STATUS = 0xc0000f00usize as USBD_STATUS; // gen:091532bfeabb
+pub const USBD_STATUS_INVALID_PIPE_FLAGS: USBD_STATUS = 0xc0005000usize as USBD_STATUS; // gen:59d2384bb4e3
+pub const USBD_STATUS_NO_BANDWIDTH: USBD_STATUS = 0x80000700usize as USBD_STATUS; // gen:20adc34dd800
+pub const USBD_STATUS_SET_CONFIG_FAILED: USBD_STATUS = 0xc0002000usize as USBD_STATUS; // gen:9030130a2f7d
+pub const USBD_STATUS_STALL_PID: USBD_STATUS = 0xc0000004usize as USBD_STATUS; // gen:0ef0bc5df940
+pub use crate::{ACPI_ENUM_CHILD_NEXT, MmLockPagableCodeSection, SM_BREAK, USB_ENDPOINT_DIRECTION_IN, va_end, va_start};
+// ==== end SDK header macros ====
+
+// ---- hand ports of usbhub3's own macros (above the generated block, so a replay keeps them)
+// desccheck.cpp:124: `#define HUB_DESC_NAME(Code) case HubDescCode::Code: return #Code`.
+// The translation writes the `case` as the match arm itself, so the macro is the arm's VALUE:
+// the code's name as a C string, which is what `#Code` returns.
+#[allow(unused_macros)]
+macro_rules! HUB_DESC_NAME {
+    ($code:ident $(,)?) => {
+        concat!(stringify!($code), "\0").as_ptr() as PCSTR
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use HUB_DESC_NAME;
+// hubwmi.cpp:31: `#define HUB_WMI_FIELD(Info, Field) ((PUCHAR)(Info) +
+// FIELD_OFFSET(USB_DEVICE_NODE_INFO, Field))`. Field is a member PATH
+// (`HubDeviceInfo.PortInfo`), which the bought rule's `$field:ident` refused.
+#[allow(unused_macros)]
+macro_rules! HUB_WMI_FIELD {
+    ($info:expr, $($field:ident).+ $(,)?) => {
+        (($info) as PUCHAR).wrapping_add(core::mem::offset_of!(USB_DEVICE_NODE_INFO, $($field).+))
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use HUB_WMI_FIELD;
+
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+// drivers/usb/usbhub3/usbhub3.h:29: #define RTL_CONSTANT_LARGE_INTEGER(quad_part) { { (ULONG)(quad_part), (LONG)((quad_part) >> 32) } } // gen:b5fe982072bc
+#[allow(unused_macros)]
+macro_rules! RTL_CONSTANT_LARGE_INTEGER {
+    ($quad_part:expr $(,)?) => {
+        LARGE_INTEGER { QuadPart: ($quad_part) as i64 }
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use RTL_CONSTANT_LARGE_INTEGER;
+// drivers/usb/usbhub3/devreq.cpp:25: #define XFER_TYPE(RequestType) (((RequestType) >> 5) & 3) // gen:84bb13b07f3b
+#[allow(unused_macros)]
+macro_rules! XFER_TYPE {
+    ($request_type:expr $(,)?) => {
+        ((($request_type) >> 5) & 3)
+    };
+}
+#[allow(unused_imports)]
+pub(crate) use XFER_TYPE;
+// ==== end port macros ====

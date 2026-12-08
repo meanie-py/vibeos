@@ -44,18 +44,18 @@ impl DeviceMachine {
     pub unsafe fn OnAwaitingAttach(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_PortAttached {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         if !(*this_).RegisterWithHub() {
             (*this_).MarkAttachFailed();
-            return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__AwaitingDelete) as *const SmState_DeviceMachine_DsmEvent);
+            return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__AwaitingDelete) as *const SmState_DeviceMachine_DsmEvent);
         }
 
         (*this_).ReferencePort();
         (*this_).MarkAttachSucceeded();
         let _ = (*this_).ReferenceHubPower();
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__Enumerating) as *const SmState_DeviceMachine_DsmEvent);
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__Enumerating) as *const SmState_DeviceMachine_DsmEvent);
     }
     pub unsafe fn EnterEnumerating(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -69,12 +69,12 @@ impl DeviceMachine {
         match Event {
             DsmEvent_Succeeded => {
                 (*this_).DereferenceHubPower();
-                return (*this_).__base0.SmTransition(&DeviceMachine__ReportingToPnp);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ReportingToPnp);
             }
 
             DsmEvent_Failed => {
                 (*this_).DereferenceHubPower();
-                return (*this_).__base0.SmTransition(&DeviceMachine__ReportingUnknown);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__ReportingUnknown);
             }
 
             DsmEvent_PortDetached => {
@@ -83,7 +83,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -119,11 +119,11 @@ impl DeviceMachine {
             }
 
             DsmEvent_HubStopping | DsmEvent_HubSuspending => {
-                return (*this_).__base0.SmTransition(&DeviceMachine__CancelingClaimForHub);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__CancelingClaimForHub);
             }
 
             DsmEvent_ControllerIoctlDone => {
-                return (*this_).__base0.SmTransition(&DeviceMachine__AtAddressZero);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__AtAddressZero);
             }
 
             DsmEvent_ControllerIoctlFailed => {
@@ -131,7 +131,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -272,7 +272,7 @@ impl DeviceMachine {
                 return (*this_).Wait(core::ptr::addr_of!(DeviceMachine__TimerAfterDetach), Some(DeviceMachine__EnumTimerFlushedOnDetach));
             }
             _ => {
-                return SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -303,7 +303,7 @@ impl DeviceMachine {
             return (*this_).CallAtPassive(Some(DeviceMachine::Zero30CreateDevice));
         }
 
-        return (*this_).__base0.SmUnhandled();
+        return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
     }
     pub unsafe fn OnAtAddressZero(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -375,7 +375,7 @@ impl DeviceMachine {
     }
     pub unsafe fn EnterAddressing(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(DeviceMachine__SettingAddress));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__SettingAddress));
     }
     pub unsafe fn OnAddressingInEnum(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -416,7 +416,7 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_Succeeded => {
-                return (*this_).__base0.SmTransition(&DeviceMachine__LinkPowerInEnum);
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(&DeviceMachine__LinkPowerInEnum);
             }
 
             DsmEvent_Failed => {
@@ -433,7 +433,7 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -447,7 +447,7 @@ impl DeviceMachine {
                 return (*this_).DisableAndDelete(Some(DeviceMachine::EnumParkForHub));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
@@ -509,13 +509,13 @@ impl DeviceMachine {
                 return (*this_).DisableAndDelete(Some(DeviceMachine::EnumRetryOrFail));
             }
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
     pub unsafe fn EnterParkedForHub(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(DeviceMachine__HubSuspended));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__HubSuspended));
     }
     pub unsafe fn OnParkedForHubInEnum(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;

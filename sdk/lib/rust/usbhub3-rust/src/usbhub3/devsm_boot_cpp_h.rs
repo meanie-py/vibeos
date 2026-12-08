@@ -23,7 +23,7 @@ use core::ffi::c_void;
 impl DeviceMachine {
     pub unsafe fn EnterBootDeviceEvents(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
-        return (*this_).__base0.SmCall(DeviceMachine__BootDeviceEvents as *const ());
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(DeviceMachine__BootDeviceEvents as *const ());
     }
     pub unsafe fn PurgeOnDetach(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -63,11 +63,11 @@ impl DeviceMachine {
     pub unsafe fn BootDeviceDisabledOnDetach(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         (*this_).NotifyPortDetached();
-        return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceDetached));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceDetached));
     }
     pub unsafe fn BootDeviceFailed(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -81,11 +81,11 @@ impl DeviceMachine {
     pub unsafe fn BootDeviceDisabledOnFailure(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         if Event != DsmEvent_ControllerIoctlDone {
-            return (*this_).__base0.SmUnhandled();
+            return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
         }
 
         (*this_).m_ContextGone = FALSE;
-        return (*this_).__base0.SmTransition(Some(DeviceMachine__BootDeviceAwaitingReset));
+        return SmMachine_DeviceMachine_DsmEvent::SmTransition(Some(DeviceMachine__BootDeviceAwaitingReset));
     }
     pub unsafe fn BootDeviceDetachDuringReset(&mut self, ContextGone: BOOLEAN) -> SM_RESULT {
         let this_: *mut Self = self;
@@ -146,43 +146,43 @@ impl DeviceMachine {
         let this_: *mut Self = self;
         (*this_).m_ContextGone = FALSE;
         (*this_).MarkPowerLost();
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(DeviceMachine__BootDeviceEvents));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__BootDeviceEvents));
     }
     pub unsafe fn EnterBootDeviceDetachedContextGone(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).m_ContextGone = TRUE;
         (*this_).NotifyPortDetached();
         (*this_).MarkPowerLost();
-        return (*this_).__base0.SmCall(core::ptr::addr_of!(DeviceMachine__BootDeviceEvents));
+        return SmMachine_DeviceMachine_DsmEvent::SmCall(core::ptr::addr_of!(DeviceMachine__BootDeviceEvents));
     }
     pub unsafe fn OnBootDeviceDetached(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
         match Event {
             DsmEvent_ClientSetInterface | DsmEvent_ClientSelectConfig | DsmEvent_ClientResetPipe | DsmEvent_ClientSyncResetPipe | DsmEvent_ClientUnconfigure | DsmEvent_ClientClearStall => {
                 (*this_).FailClientRequest();
-                return (*this_).__base0.SmHandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmHandled();
             }
 
             DsmEvent_NoPingResponse | DsmEvent_LpmSettingChanged => {
-                return (*this_).__base0.SmHandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmHandled();
             }
 
             DsmEvent_HubGetDescriptor => {
                 (*this_).FailHubDescriptorRequest();
-                return (*this_).__base0.SmHandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmHandled();
             }
 
             DsmEvent_DeviceTextQuery => {
                 (*this_).SignalQueryText();
-                return (*this_).__base0.SmHandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmHandled();
             }
 
             DsmEvent_ClientResetDevice => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceResetPending));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceResetPending));
             }
 
             DsmEvent_PortReattached => {
-                return (*this_).__base0.SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceAwaitingReset));
+                return SmMachine_DeviceMachine_DsmEvent::SmTransition(core::ptr::addr_of!(DeviceMachine__BootDeviceAwaitingReset));
             }
 
             DsmEvent_ClientStreams => {
@@ -194,14 +194,14 @@ impl DeviceMachine {
             }
 
             _ => {
-                return (*this_).__base0.SmUnhandled();
+                return SmMachine_DeviceMachine_DsmEvent::SmUnhandled();
             }
         }
     }
     pub unsafe fn EnterBootDeviceResetPending(&mut self) -> SM_RESULT {
         let this_: *mut Self = self;
         (*this_).MarkPowerLost();
-        return SmHandled();
+        return SmMachine_DeviceMachine_DsmEvent::SmHandled();
     }
     pub unsafe fn OnBootDeviceResetPending(&mut self, Event: DsmEvent) -> SM_RESULT {
         let this_: *mut Self = self;
