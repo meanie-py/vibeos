@@ -1,0 +1,2959 @@
+//! A hand-written prelude `const` whose value is not what the module's own C compiles to.
+//!
+//! A port's prelude carries two kinds of constants. The generated blocks (`// ==== port ...
+//! (generated` .. `// ==== end`) come from clang and are anchored. Everything else was typed by
+//! a person or a model, and nothing anchored it: the facts seal and `port macros` only see names
+//! the crate can NOT resolve, so a hand-written `S_OK`/`E_*`/`FOURCC_*`/`MEVT_*` shadows the
+//! lookup that would have caught it, and scan_const_vs_island compares only against the bindgen
+//! island, which has no `_HRESULT_TYPEDEF_(...)`-style expression macros. The winhttp, uxtheme
+//! and winmm port lanes (2026-12-05) carried exactly such transcriptions. The class is older
+//! than the ports: 61 invented kernel stop codes, and msvcrt's `_tzset` with every constant
+//! permuted into the wrong slot, both compiled and linked.
+//!
+//! The authority is the compiler, asked the way rustconv's sdk_facts asks it (ported here, not
+//! shelled out to): a probe TU `#include`s one of the module's own C sources under that source's
+//! real compile command from THIS worktree's `build-<arch>/compile_commands.json`, then makes
+//! clang print each name's value in a diagnostic: in C as a duplicated `case` label (`duplicate
+//! case value '44'`), in C++ as an undefined template's argument (`rcv_show<44>`). A flipped TU
+//! has no compile command of its own, so it borrows a same-directory sibling's (the cargo cells'
+//! `<target>_shims` OBJECT libraries compile exactly those), as macro_authority does.
+//!
+//! Every built arch is probed; the comparison is modulo the declared Rust type's width on that
+//! arch (`usize`/pointers are 32 bits on i386). A mismatch is a finding. A name clang declares
+//! but cannot make an integer of (a pointer constant such as `HKEY_*`, a struct initialiser such
+//! as `INIT_ONCE_STATIC_INIT`, a GUID, a string) and a Rust value this evaluator cannot fold are
+//! LISTED as `const-vs-clang unevaluable:` report lines, which never fail. A name the C does not
+//! declare at all is the crate's own and is only counted. A crate whose C twin cannot be probed
+//! on any arch is a finding: an unanchored module must be visible, not silently skipped.
+//!
+//! Missing `build-amd64/compile_commands.json` is a hard failure (`fix: ./vibeos-cli build
+//! --arch amd64`); i386/arm64 are probed when built, and the summary line says which were.
+//! Generated inputs are never read from a sibling worktree; only the pinned toolchain may be.
+use crate::{Corpus, Rule, SourceSet};
+use rayon::prelude::*;
+use regex::Regex;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::LazyLock;
+
+pub struct ConstVsClang;
+
+pub(crate) const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
+/// Builds run at this bind-mount path (tools/canon-run.sh); the compile db spells it.
+const CANON: &str = "/tmp/vibeos";
+pub(crate) const META: &[SourceSet] = &[SourceSet::tracked(
+    "const-vs-clang-meta",
+    &["cmake"],
+    &["CMakeLists.txt"],
+)];
+
+impl Rule for ConstVsClang {
+    fn name(&self) -> &'static str {
+        "scan_const_vs_clang"
+    }
+    fn needs_workspace_rust(&self) -> bool {
+        false
+    }
+    fn source_sets(&self) -> &'static [SourceSet] {
+        META
+    }
+    fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
+        let metas: Vec<(PathBuf, &str)> = c
+            .sources("const-vs-clang-meta")
+            .map(|f| (f.path.clone(), f.text.as_str()))
+            .collect();
+        let timings = std::env::var_os("VIBEOS_LINT_TIMINGS").is_some();
+        let t0 = std::time::Instant::now();
+        let units = crate_units(&c.root, &metas)?;
+        let t1 = std::time::Instant::now();
+        let dbs = CompileDbs::load(&c.root)?;
+        if timings {
+            eprintln!(
+                "TIMING\tscan_const_vs_clang:units\t{:.3}",
+                (t1 - t0).as_secs_f64()
+            );
+            eprintln!(
+                "TIMING\tscan_const_vs_clang:compile_dbs\t{:.3}",
+                t1.elapsed().as_secs_f64()
+            );
+        }
+        let reports: Vec<UnitReport> = units
+            .par_iter()
+            .map(|u| {
+                let t = std::time::Instant::now();
+                let r = check_unit(u, &dbs);
+                if timings {
+                    eprintln!(
+                        "TIMING\tscan_const_vs_clang:{}\t{:.3}",
+                        u.krate,
+                        t.elapsed().as_secs_f64()
+                    );
+                }
+                r
+            })
+            .collect();
+        if timings {
+            eprintln!(
+                "TIMING\tscan_const_vs_clang:clang_runs={} cache_hits={}\t0",
+                CLANG_RUNS.load(Ordering::Relaxed),
+                CACHE_HITS.load(Ordering::Relaxed)
+            );
+        }
+        Ok(render(&reports, &dbs))
+    }
+}
+
+// ───────────────────────────── Rust side: the hand-written consts ─────────────────────────────
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HandConst {
+    pub name: String,
+    pub ty: String,
+    pub expr: String,
+    pub line: usize,
+    /// The arches a `#[cfg(...)]` admits it on; None = every arch.
+    pub arches: Option<BTreeSet<&'static str>>,
+    /// A `#[cfg]` this file does not understand: the const is listed, never compared.
+    pub cfg_unknown: bool,
+}
+
+/// One boolean per line of `text`: is it inside a generated block?
+pub fn generated_lines(text: &str) -> Vec<bool> {
+    let mut out = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if !inside && t.starts_with("// ==== port ") && t.contains("(generated") {
+            inside = true;
+            out.push(true);
+            continue;
+        }
+        if inside && t.starts_with("// ==== end") {
+            inside = false;
+            out.push(true);
+            continue;
+        }
+        out.push(inside);
+    }
+    out
+}
+
+static DECL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*pub(?:\([^)\n]*\))?[ \t]+const[ \t]+([A-Za-z_]\w*)[ \t]*:").unwrap()
+});
+
+/// Every `pub const NAME: T = expr;` of `text`; `all` keeps the generated blocks' too.
+pub fn consts(text: &str, all: bool) -> Vec<HandConst> {
+    let generated = generated_lines(text);
+    let blank = crate::twins::blank_rust(text);
+    let bytes = blank.as_bytes();
+    let mut out = Vec::new();
+    let (mut line_count, mut counted) = (0usize, 0usize);
+    for m in DECL.captures_iter(&blank) {
+        let whole = m.get(0).unwrap();
+        // Counted incrementally: a 2 MB bindgen island holds tens of thousands of consts.
+        line_count += blank[counted..whole.start()].matches('\n').count();
+        counted = whole.start();
+        let line = line_count;
+        if !all && generated.get(line).copied().unwrap_or(false) {
+            continue;
+        }
+        // Type: up to the `=` at bracket depth 0; value: up to the `;` at depth 0.
+        let (mut i, mut depth, mut eq) = (whole.end(), 0i32, None);
+        while i < bytes.len() {
+            match bytes[i] {
+                b'(' | b'[' | b'{' | b'<' => depth += 1,
+                b')' | b']' | b'}' | b'>' => depth -= 1,
+                b'=' if depth <= 0 => {
+                    eq = Some(i);
+                    break;
+                }
+                b';' => break,
+                _ => {}
+            }
+            i += 1;
+        }
+        let Some(eq) = eq else { continue };
+        let (mut j, mut depth) = (eq + 1, 0i32);
+        while j < bytes.len() {
+            match bytes[j] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b';' if depth <= 0 => break,
+                _ => {}
+            }
+            j += 1;
+        }
+        if j >= bytes.len() {
+            continue;
+        }
+        let (arches, cfg_unknown) = cfg_of(&text[..whole.start()]);
+        out.push(HandConst {
+            name: m[1].to_owned(),
+            ty: squash(&blank[whole.end()..eq]),
+            expr: squash(&blank[eq + 1..j]),
+            line: line + 1,
+            arches,
+            cfg_unknown,
+        });
+    }
+    out
+}
+
+fn squash(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The `#[cfg(...)]` attributes directly above a declaration (`before` ends at it).
+fn cfg_of(before: &str) -> (Option<BTreeSet<&'static str>>, bool) {
+    let mut set: Option<BTreeSet<&'static str>> = None;
+    let mut unknown = false;
+    for line in before.lines().rev() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if !t.starts_with("#[") {
+            break;
+        }
+        if let Some(inner) = t.strip_prefix("#[cfg(").and_then(|s| s.strip_suffix(")]")) {
+            match cfg_eval(inner) {
+                Some(a) => {
+                    set = Some(match set {
+                        Some(s) => s.intersection(&a).copied().collect(),
+                        None => a,
+                    })
+                }
+                None => unknown = true,
+            }
+        }
+    }
+    (set, unknown)
+}
+
+/// The arch set a cfg predicate admits, or None for a predicate it cannot decide.
+pub fn cfg_eval(pred: &str) -> Option<BTreeSet<&'static str>> {
+    let p = pred.trim();
+    let all: BTreeSet<&'static str> = ARCHES.into_iter().collect();
+    let args = |s: &str| -> Option<Vec<String>> {
+        let s = s.trim().strip_prefix('(')?.strip_suffix(')')?;
+        let (mut out, mut cur, mut d) = (Vec::new(), String::new(), 0);
+        for ch in s.chars() {
+            match ch {
+                '(' => d += 1,
+                ')' => d -= 1,
+                ',' if d == 0 => {
+                    out.push(std::mem::take(&mut cur));
+                    continue;
+                }
+                _ => {}
+            }
+            cur.push(ch);
+        }
+        if !cur.trim().is_empty() {
+            out.push(cur);
+        }
+        Some(out)
+    };
+    if let Some(rest) = p.strip_prefix("not") {
+        let a = args(rest)?;
+        let inner = cfg_eval(a.first()?)?;
+        return Some(all.difference(&inner).copied().collect());
+    }
+    if let Some(rest) = p.strip_prefix("any") {
+        let mut acc = BTreeSet::new();
+        for a in args(rest)? {
+            acc.extend(cfg_eval(&a)?);
+        }
+        return Some(acc);
+    }
+    if let Some(rest) = p.strip_prefix("all") {
+        let mut acc = all.clone();
+        for a in args(rest)? {
+            acc = acc.intersection(&cfg_eval(&a)?).copied().collect();
+        }
+        return Some(acc);
+    }
+    let (key, value) = p.split_once('=')?;
+    let value = value.trim().trim_matches('"');
+    let arches: &[&'static str] = match (key.trim(), value) {
+        ("target_arch", "x86") => &["i386"],
+        ("target_arch", "x86_64") => &["amd64"],
+        ("target_arch", "aarch64") => &["arm64"],
+        ("target_arch", _) => &[],
+        ("target_pointer_width", "32") => &["i386"],
+        ("target_pointer_width", "64") => &["amd64", "arm64"],
+        _ => return None,
+    };
+    Some(arches.iter().copied().collect())
+}
+
+// ──────────────────────────── Rust side: types and the evaluator ────────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Int {
+        bits: u32,
+        signed: bool,
+    },
+    /// Not an integer at all (a slice, a float, a struct): the value is not comparable.
+    NonInt,
+    /// A name no table resolves; compared at 32 bits (C enums and `int`), and said so.
+    Unknown,
+}
+
+fn ptr_bits(arch: &str) -> u32 {
+    if arch == "i386" {
+        32
+    } else {
+        64
+    }
+}
+
+/// Windows typedefs a prelude spells without the island defining them (they come from a
+/// shared crate). Pointer-sized ones are `0` here and resolved per arch.
+fn builtin_width(name: &str) -> Option<(u32, bool)> {
+    Some(match name {
+        "u8" | "c_uchar" | "BYTE" | "UCHAR" | "BOOLEAN" | "UINT8" => (8, false),
+        "i8" | "c_char" | "c_schar" | "CHAR" | "CCHAR" | "INT8" => (8, true),
+        "bool" => (8, false),
+        "u16" | "c_ushort" | "WORD" | "USHORT" | "WCHAR" | "ATOM" | "LANGID" | "UINT16" => {
+            (16, false)
+        }
+        "i16" | "c_short" | "SHORT" | "INT16" | "CSHORT" => (16, true),
+        "u32"
+        | "c_uint"
+        | "c_ulong"
+        | "DWORD"
+        | "UINT"
+        | "ULONG"
+        | "UINT32"
+        | "ULONG32"
+        | "DWORD32"
+        | "FOURCC"
+        | "ACCESS_MASK"
+        | "MMRESULT"
+        | "MCIERROR"
+        | "LCID"
+        | "COLORREF"
+        | "SECURITY_INFORMATION"
+        | "LCTYPE"
+        | "CALID"
+        | "CALTYPE"
+        | "DEVICE_TYPE" => (32, false),
+        "i32" | "c_int" | "c_long" | "INT" | "LONG" | "BOOL" | "HRESULT" | "NTSTATUS"
+        | "SECURITY_STATUS" | "RPC_STATUS" | "LSTATUS" | "INT32" | "LONG32" | "HFILE" => (32, true),
+        "u64" | "c_ulonglong" | "ULONGLONG" | "DWORD64" | "ULONG64" | "DWORDLONG" | "UINT64"
+        | "QWORD" => (64, false),
+        "i64" | "c_longlong" | "LONGLONG" | "LONG64" | "INT64" | "LARGE_INTEGER_QUAD" => (64, true),
+        "usize" | "ULONG_PTR" | "DWORD_PTR" | "UINT_PTR" | "SIZE_T" | "WPARAM" | "SOCKET"
+        | "KAFFINITY" => (0, false),
+        "isize" | "LONG_PTR" | "INT_PTR" | "SSIZE_T" | "LPARAM" | "LRESULT" => (0, true),
+        _ => return None,
+    })
+}
+
+/// The kind of a Rust type spelling on `arch`, through the crate's `pub type` aliases.
+pub fn kind_of(ty: &str, arch: &str, aliases: &dyn Fn(&str) -> Option<String>) -> Kind {
+    let mut ty = ty.trim().to_owned();
+    for _ in 0..16 {
+        let t = ty.trim();
+        if t.starts_with('*') {
+            return Kind::Int {
+                bits: ptr_bits(arch),
+                signed: false,
+            };
+        }
+        if t.starts_with('&') || t.starts_with('[') || t.starts_with('(') || t.contains('<') {
+            return Kind::NonInt;
+        }
+        let last = t.rsplit("::").next().unwrap_or(t).trim();
+        if matches!(
+            last,
+            "f32" | "f64" | "c_float" | "c_double" | "FLOAT" | "DOUBLE"
+        ) {
+            return Kind::NonInt;
+        }
+        if let Some((bits, signed)) = builtin_width(last) {
+            let bits = if bits == 0 { ptr_bits(arch) } else { bits };
+            return Kind::Int { bits, signed };
+        }
+        match aliases(last) {
+            Some(next) if next.trim() != last => ty = next,
+            _ => {
+                // Win32's naming: `H*` handles and `P*`/`LP*` pointers are pointer typedefs in
+                // every island (`HKEY`, `LPCWSTR`, `PVOID`).
+                let caps = last
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+                if caps
+                    && (last.starts_with('H') || last.starts_with("LP") || last.starts_with('P'))
+                {
+                    return Kind::Int {
+                        bits: ptr_bits(arch),
+                        signed: false,
+                    };
+                }
+                return Kind::Unknown;
+            }
+        }
+    }
+    Kind::Unknown
+}
+
+/// `v` reduced to `bits`, as the signed or unsigned integer of that width.
+pub fn wrap(v: i128, bits: u32, signed: bool) -> i128 {
+    let m = 1i128 << bits;
+    let r = v.rem_euclid(m);
+    if signed && r >= m / 2 {
+        r - m
+    } else {
+        r
+    }
+}
+
+/// Do two values agree modulo `bits`? (-1 and 0xFFFFFFFF do, at 32 bits.)
+pub fn same_mod(a: i128, b: i128, bits: u32) -> bool {
+    wrap(a, bits, false) == wrap(b, bits, false)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Tok {
+    Num(i128, Option<String>),
+    Path(String),
+    Op(&'static str),
+    Open,
+    Close,
+    As,
+    Turbofish,
+    Dot,
+}
+
+fn tokenize(s: &str) -> Result<Vec<Tok>, String> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < b.len() {
+        let ch = b[i] as char;
+        if ch.is_whitespace() {
+            i += 1;
+            continue;
+        }
+        if ch.is_ascii_digit() {
+            let start = i;
+            while i < b.len() && ((b[i] as char).is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            if i < b.len() && b[i] == b'.' && b.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+                return Err("float literal".into());
+            }
+            let (v, suf) = parse_int_literal(&s[start..i])?;
+            out.push(Tok::Num(v, suf));
+            continue;
+        }
+        if ch.is_ascii_alphabetic() || ch == '_' {
+            let start = i;
+            loop {
+                while i < b.len() && ((b[i] as char).is_ascii_alphanumeric() || b[i] == b'_') {
+                    i += 1;
+                }
+                if s[i..].starts_with("::<") {
+                    break;
+                }
+                if s[i..].starts_with("::") {
+                    i += 2;
+                    continue;
+                }
+                break;
+            }
+            let word = &s[start..i];
+            if word == "as" {
+                out.push(Tok::As);
+            } else {
+                out.push(Tok::Path(word.to_owned()));
+            }
+            continue;
+        }
+        if s[i..].starts_with("::<") {
+            out.push(Tok::Turbofish);
+            i += 3;
+            continue;
+        }
+        let two = &s[i..(i + 2).min(s.len())];
+        if two == "<<" || two == ">>" {
+            out.push(Tok::Op(if two == "<<" { "<<" } else { ">>" }));
+            i += 2;
+            continue;
+        }
+        let op = match ch {
+            '|' => "|",
+            '^' => "^",
+            '&' => "&",
+            '+' => "+",
+            '-' => "-",
+            '*' => "*",
+            '/' => "/",
+            '%' => "%",
+            '!' => "!",
+            '.' => {
+                out.push(Tok::Dot);
+                i += 1;
+                continue;
+            }
+            '(' => {
+                out.push(Tok::Open);
+                i += 1;
+                continue;
+            }
+            ')' => {
+                out.push(Tok::Close);
+                i += 1;
+                continue;
+            }
+            other => return Err(format!("`{other}` in the value")),
+        };
+        out.push(Tok::Op(op));
+        i += 1;
+    }
+    Ok(out)
+}
+
+const SUFFIXES: [&str; 12] = [
+    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
+];
+
+/// `0x8000_0002u32` -> (0x80000002, Some("u32")).
+pub fn parse_int_literal(raw: &str) -> Result<(i128, Option<String>), String> {
+    let s = raw.replace('_', "");
+    let (radix, digits) = if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        (16, h.to_owned())
+    } else if let Some(o) = s.strip_prefix("0o") {
+        (8, o.to_owned())
+    } else if let Some(b) = s.strip_prefix("0b") {
+        (2, b.to_owned())
+    } else {
+        (10, s.clone())
+    };
+    let mut suffix = None;
+    let mut body = digits.as_str();
+    for suf in SUFFIXES {
+        if let Some(stripped) = body.strip_suffix(suf) {
+            // A hex body can end in digits that look like a suffix only for `...u8` etc,
+            // which contain `u`/`i` and so are never hex digits.
+            body = stripped;
+            suffix = Some(suf.to_owned());
+            break;
+        }
+    }
+    if body.is_empty() {
+        return Err(format!("bad literal {raw}"));
+    }
+    let v = u128::from_str_radix(body, radix).map_err(|_| format!("bad literal {raw}"))?;
+    let v = i128::try_from(v).map_err(|_| format!("literal too large {raw}"))?;
+    Ok((v, suffix))
+}
+
+/// What the evaluator may consult: other consts by name, and the type aliases.
+pub struct Env<'a> {
+    pub arch: &'a str,
+    pub aliases: &'a dyn Fn(&str) -> Option<String>,
+    /// A path (`crate::types::X`, `ntdll_sys::X`, `X`) and the nesting depth.
+    pub lookup: &'a dyn Fn(&str, usize) -> Option<Result<i128, String>>,
+    pub depth: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Val {
+    v: i128,
+    ty: Option<(u32, bool)>,
+}
+
+fn typed(v: i128, ty: Option<(u32, bool)>) -> Val {
+    Val {
+        v: ty.map_or(v, |(b, s)| wrap(v, b, s)),
+        ty,
+    }
+}
+
+struct Parser<'e, 'a> {
+    toks: Vec<Tok>,
+    at: usize,
+    env: &'e Env<'a>,
+}
+
+impl Parser<'_, '_> {
+    fn peek(&self) -> Option<&Tok> {
+        self.toks.get(self.at)
+    }
+    fn next(&mut self) -> Option<Tok> {
+        let t = self.toks.get(self.at).cloned();
+        self.at += 1;
+        t
+    }
+    fn prec(op: &str) -> u8 {
+        match op {
+            "*" | "/" | "%" => 6,
+            "+" | "-" => 5,
+            "<<" | ">>" => 4,
+            "&" => 3,
+            "^" => 2,
+            "|" => 1,
+            _ => 0,
+        }
+    }
+    fn expr(&mut self, min: u8) -> Result<Val, String> {
+        let mut lhs = self.cast()?;
+        while let Some(Tok::Op(op)) = self.peek().cloned() {
+            let p = Self::prec(op);
+            if p == 0 || p < min {
+                break;
+            }
+            self.next();
+            let rhs = self.expr(p + 1)?;
+            let ty = lhs.ty.or(rhs.ty);
+            let (a, b) = (lhs.v, rhs.v);
+            let v = match op {
+                "*" => a.checked_mul(b),
+                "/" => a.checked_div(b),
+                "%" => a.checked_rem(b),
+                "+" => a.checked_add(b),
+                "-" => a.checked_sub(b),
+                "<<" => u32::try_from(b)
+                    .ok()
+                    .filter(|&s| s < 100)
+                    .and_then(|s| a.checked_shl(s)),
+                ">>" => u32::try_from(b).ok().filter(|&s| s < 127).map(|s| a >> s),
+                "&" => Some(a & b),
+                "^" => Some(a ^ b),
+                "|" => Some(a | b),
+                _ => None,
+            }
+            .ok_or_else(|| format!("cannot fold `{op}`"))?;
+            lhs = typed(v, ty);
+        }
+        Ok(lhs)
+    }
+    fn cast(&mut self) -> Result<Val, String> {
+        let mut v = self.unary()?;
+        while self.peek() == Some(&Tok::As) {
+            self.next();
+            let mut ty = String::new();
+            // A pointer target type: `*mut c_void`, `*const u16`.
+            while let Some(Tok::Op("*")) = self.peek() {
+                self.next();
+                ty.push('*');
+                if let Some(Tok::Path(q)) = self.peek().cloned() {
+                    if q == "mut" || q == "const" {
+                        self.next();
+                    }
+                }
+            }
+            match self.next() {
+                Some(Tok::Path(p)) => ty.push_str(&p),
+                _ => return Err("cast without a type".into()),
+            }
+            match kind_of(&ty, self.env.arch, self.env.aliases) {
+                Kind::Int { bits, signed } => v = typed(v.v, Some((bits, signed))),
+                _ => return Err(format!("cast to `{ty}`")),
+            }
+        }
+        Ok(v)
+    }
+    fn unary(&mut self) -> Result<Val, String> {
+        match self.peek() {
+            Some(Tok::Op("-")) => {
+                self.next();
+                let v = self.unary()?;
+                Ok(typed(-v.v, v.ty))
+            }
+            Some(Tok::Op("!")) => {
+                self.next();
+                let v = self.unary()?;
+                Ok(typed(!v.v, v.ty))
+            }
+            _ => {
+                let mut v = self.primary()?;
+                // `NM_FIRST.wrapping_sub(12)`: the wrapping arithmetic methods.
+                while self.peek() == Some(&Tok::Dot) {
+                    self.next();
+                    let Some(Tok::Path(method)) = self.next() else {
+                        return Err("`.` without a method".into());
+                    };
+                    if self.next() != Some(Tok::Open) {
+                        return Err(format!("`.{method}` is not a call"));
+                    }
+                    let arg = self.expr(1)?;
+                    if self.next() != Some(Tok::Close) {
+                        return Err(format!("`.{method}(..)` takes one argument"));
+                    }
+                    let r = match method.as_str() {
+                        "wrapping_add" => v.v + arg.v,
+                        "wrapping_sub" => v.v - arg.v,
+                        "wrapping_mul" => v.v.checked_mul(arg.v).ok_or("overflow")?,
+                        _ => return Err(format!("method `.{method}`")),
+                    };
+                    v = typed(r, v.ty.or(arg.ty));
+                }
+                Ok(v)
+            }
+        }
+    }
+    fn primary(&mut self) -> Result<Val, String> {
+        match self.next() {
+            Some(Tok::Num(v, suf)) => {
+                let ty = suf.as_deref().and_then(|s| {
+                    match kind_of(s, self.env.arch, self.env.aliases) {
+                        Kind::Int { bits, signed } => Some((bits, signed)),
+                        _ => None,
+                    }
+                });
+                Ok(typed(v, ty))
+            }
+            Some(Tok::Open) => {
+                let v = self.expr(1)?;
+                match self.next() {
+                    Some(Tok::Close) => Ok(v),
+                    _ => Err("unbalanced parentheses".into()),
+                }
+            }
+            Some(Tok::Path(p)) => self.path(&p),
+            Some(Tok::Turbofish) => Err("generic call".into()),
+            other => Err(format!("unexpected {other:?}")),
+        }
+    }
+    fn path(&mut self, p: &str) -> Result<Val, String> {
+        let segs: Vec<&str> = p.split("::").collect();
+        let last = *segs.last().unwrap();
+        if self.peek() == Some(&Tok::Turbofish) {
+            return Err(format!("`{p}::<..>`"));
+        }
+        if self.peek() == Some(&Tok::Open) {
+            // The only calls with a constant integer value: null pointers.
+            self.next();
+            if self.next() != Some(Tok::Close) {
+                return Err(format!("call `{p}(..)`"));
+            }
+            return match last {
+                "null_mut" | "null" => Ok(typed(0, Some((ptr_bits(self.env.arch), false)))),
+                _ => Err(format!("call `{p}()`")),
+            };
+        }
+        if p == "true" || p == "false" {
+            return Ok(typed((p == "true") as i128, Some((8, false))));
+        }
+        if segs.len() >= 2 && matches!(last, "MAX" | "MIN") {
+            if let Kind::Int { bits, signed } =
+                kind_of(segs[segs.len() - 2], self.env.arch, self.env.aliases)
+            {
+                let v = match (last, signed) {
+                    ("MAX", false) => (1i128 << bits) - 1,
+                    ("MAX", true) => (1i128 << (bits - 1)) - 1,
+                    ("MIN", false) => 0,
+                    _ => -(1i128 << (bits - 1)),
+                };
+                return Ok(typed(v, Some((bits, signed))));
+            }
+        }
+        match (self.env.lookup)(p, self.env.depth + 1) {
+            Some(Ok(v)) => Ok(Val { v, ty: None }),
+            Some(Err(e)) => Err(e),
+            None => Err(format!("`{last}` is not a const this crate defines")),
+        }
+    }
+}
+
+/// Fold a Rust const expression to an integer, or say why it cannot be.
+pub fn eval(expr: &str, env: &Env) -> Result<i128, String> {
+    if env.depth > 24 {
+        return Err("const references nest too deeply".into());
+    }
+    let toks = tokenize(expr)?;
+    if toks.is_empty() {
+        return Err("empty value".into());
+    }
+    let mut p = Parser { toks, at: 0, env };
+    let v = p.expr(1)?;
+    if p.at != p.toks.len() {
+        return Err("trailing tokens".into());
+    }
+    Ok(v.v)
+}
+
+// ─────────────────────────── Crate → C twin (module TUs) mapping ───────────────────────────
+
+/// The consts and `pub type` aliases of some Rust files, by name.
+#[derive(Default)]
+pub struct Table {
+    pub consts: HashMap<String, Vec<HandConst>>,
+    pub aliases: HashMap<String, String>,
+}
+
+impl Table {
+    pub fn add(&mut self, text: &str) {
+        for c in consts(text, true) {
+            self.consts.entry(c.name.clone()).or_default().push(c);
+        }
+        for m in ALIAS.captures_iter(text) {
+            self.aliases
+                .entry(m[1].to_owned())
+                .or_insert_with(|| m[2].trim().to_owned());
+        }
+    }
+    fn get(&self, name: &str, arch: &str) -> Option<&HandConst> {
+        self.consts
+            .get(name)?
+            .iter()
+            .find(|c| !c.cfg_unknown && c.arches.as_ref().is_none_or(|a| a.contains(arch)))
+    }
+}
+
+pub struct Unit {
+    pub krate: String,
+    pub prelude: PathBuf,
+    pub hand: Vec<HandConst>,
+    /// Every const of the prelude, generated blocks included.
+    pub own: Table,
+    /// types.rs, and the per-arch bindgen island types_<arch>.rs.
+    pub types: Table,
+    /// Parsed on first use: most hand consts are literals of builtin types and never need it.
+    pub island: BTreeMap<&'static str, std::sync::OnceLock<Table>>,
+    pub src: PathBuf,
+    /// The `-sys` crates this one depends on: (`ntdll_sys`, its src dir).
+    pub sys: Vec<(String, PathBuf)>,
+    /// The prelude spells the UNICODE TCHAR family: the module compiled with UNICODE.
+    pub unicode: bool,
+    /// The C sources to probe, repo-relative, in order; empty = no C twin found.
+    pub tus: Vec<PathBuf>,
+}
+
+type SysKey = (PathBuf, &'static str);
+static SYS_TABLES: LazyLock<
+    std::sync::Mutex<HashMap<SysKey, std::sync::Arc<std::sync::OnceLock<Table>>>>,
+> = LazyLock::new(Default::default);
+
+/// A `-sys` crate's consts for `arch` (its `*_<arch>.rs` files plus the arch-neutral ones),
+/// parsed once per run and shared by every crate that depends on it.
+fn sys_table(src: &Path, arch: &'static str) -> std::sync::Arc<std::sync::OnceLock<Table>> {
+    let cell = SYS_TABLES
+        .lock()
+        .unwrap()
+        .entry((src.to_path_buf(), arch))
+        .or_default()
+        .clone();
+    cell.get_or_init(|| {
+        let mut t = Table::default();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(src)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        files.sort();
+        for f in files {
+            let Some(stem) = f.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            if f.extension().is_none_or(|e| e != "rs") || stem.starts_with("size_check") {
+                continue;
+            }
+            let other = ARCHES
+                .iter()
+                .any(|a| *a != arch && stem.ends_with(&format!("_{a}")));
+            if other {
+                continue;
+            }
+            if let Ok(text) = std::fs::read_to_string(&f) {
+                t.add(&text);
+            }
+        }
+        t
+    });
+    cell
+}
+
+static FLIP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)#\s*([\w./-]+\.(?:c|cpp))\b[^\n]*?replaced by Rust[^\n]*?\b([A-Za-z0-9_.]+(?:-[A-Za-z0-9_.]+)*-rust)\b").unwrap()
+});
+static TRANSLATION_OF: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"Rust translation of ([\w./-]+)").unwrap());
+static ALIAS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*pub[ \t]+type[ \t]+([A-Za-z_]\w*)[ \t]*=[ \t]*([^;\n]+);").unwrap()
+});
+
+/// `crate -> [TU]` from the cohab flip comments (`# x.c  # replaced by Rust (sdk/lib/rust/<crate>/..)`
+/// or `# x.c — replaced by Rust (<crate>)`).
+pub fn flipped_tus(metas: &[(PathBuf, &str)], root: &Path) -> BTreeMap<String, BTreeSet<PathBuf>> {
+    let mut out: BTreeMap<String, BTreeSet<PathBuf>> = BTreeMap::new();
+    for (path, text) in metas {
+        let dir = path.parent().unwrap_or(Path::new(""));
+        for hit in FLIP.captures_iter(text) {
+            let tu = crate::modules::normalize(&dir.join(&hit[1]));
+            if root.join(&tu).is_file() {
+                out.entry(hit[2].to_owned()).or_default().insert(tu);
+            }
+        }
+    }
+    out
+}
+
+fn word_in(text: &str, word: &str) -> bool {
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    text.match_indices(word)
+        .any(|(i, m)| !text[..i].ends_with(is_word) && !text[i + m.len()..].starts_with(is_word))
+}
+
+fn c_sources_in(root: &Path, dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "c" || e == "cpp"))
+        .filter_map(|p| p.strip_prefix(root).ok().map(Path::to_path_buf))
+        .collect();
+    out.sort();
+    out
+}
+
+fn rs_stems(dir: &Path, out: &mut BTreeSet<String>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            rs_stems(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            if let Some(s) = p.file_stem() {
+                out.insert(s.to_string_lossy().into_owned());
+            }
+        }
+    }
+}
+
+fn crate_units(root: &Path, metas: &[(PathBuf, &str)]) -> Result<Vec<Unit>, String> {
+    let flips = flipped_tus(metas, root);
+    let rust = root.join("sdk/lib/rust");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&rust)
+        .map_err(|e| format!("{}: {e}", rust.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("src/prelude.rs").is_file())
+        .collect();
+    dirs.sort();
+    let units: Vec<Option<Unit>> = dirs
+        .par_iter()
+        .map(|dir| unit_of(root, dir, metas, &flips))
+        .collect::<Result<_, String>>()?;
+    Ok(units.into_iter().flatten().collect())
+}
+
+fn unit_of(
+    root: &Path,
+    dir: &Path,
+    metas: &[(PathBuf, &str)],
+    flips: &BTreeMap<String, BTreeSet<PathBuf>>,
+) -> Result<Option<Unit>, String> {
+    let krate = dir.file_name().unwrap().to_string_lossy().into_owned();
+    let src = dir.join("src");
+    let prelude_text = std::fs::read_to_string(src.join("prelude.rs"))
+        .map_err(|e| format!("{}: {e}", src.join("prelude.rs").display()))?;
+    let hand = consts(&prelude_text, false);
+    if hand.is_empty() {
+        return Ok(None);
+    }
+    let tus = twin_tus(root, &krate, &src, metas, flips);
+    let mut own = Table::default();
+    let mut types = Table::default();
+    let mut island = BTreeMap::new();
+    let mut sys = Vec::new();
+    if !tus.is_empty() {
+        own.add(&prelude_text);
+        if let Ok(t) = std::fs::read_to_string(src.join("types.rs")) {
+            types.add(&t);
+        }
+        for arch in ARCHES {
+            island.insert(arch, std::sync::OnceLock::new());
+        }
+        let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap_or_default();
+        for m in SYS_DEP.captures_iter(&manifest) {
+            let sys_src = dir.join(&m[2]).join("src");
+            if sys_src.is_dir() {
+                sys.push((m[1].replace('-', "_"), sys_src));
+            }
+        }
+    }
+    let unicode = prelude_text.contains("// ==== port resolve: UNICODE TCHAR family");
+    let rel_prelude = src
+        .join("prelude.rs")
+        .strip_prefix(root)
+        .unwrap()
+        .to_path_buf();
+    Ok(Some(Unit {
+        krate,
+        prelude: rel_prelude,
+        hand,
+        own,
+        types,
+        island,
+        src,
+        sys,
+        unicode,
+        tus,
+    }))
+}
+
+static SYS_DEP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^\s*([\w-]+-sys)\s*=\s*\{[^}\n]*path\s*=\s*"([^"]+)""#).unwrap()
+});
+
+/// The module's C sources: the flip comments name them; failing that, the module directory
+/// the crate's lib.rs says it translates, or the one CMakeLists that names the crate.
+pub(crate) fn twin_tus(
+    root: &Path,
+    krate: &str,
+    src: &Path,
+    metas: &[(PathBuf, &str)],
+    flips: &BTreeMap<String, BTreeSet<PathBuf>>,
+) -> Vec<PathBuf> {
+    if let Some(tus) = flips.get(krate) {
+        return tus.iter().cloned().collect();
+    }
+    let stem = krate.trim_end_matches("-rust");
+    let mut module_dir: Option<PathBuf> = None;
+    if let Ok(lib) = std::fs::read_to_string(src.join("lib.rs")) {
+        if let Some(m) = TRANSLATION_OF.captures(&lib) {
+            let d = PathBuf::from(m[1].trim_end_matches(['.', '/']));
+            if root.join(&d).is_dir() {
+                module_dir = Some(d);
+            }
+        }
+    }
+    if module_dir.is_none() {
+        let named: BTreeSet<PathBuf> = metas
+            .iter()
+            .filter(|(p, _)| p.file_name().is_some_and(|n| n == "CMakeLists.txt"))
+            .filter(|(p, _)| p.parent().is_some_and(|d| !d.as_os_str().is_empty()))
+            .filter(|(p, _)| !p.starts_with("sdk/lib/rust"))
+            .filter(|(_, t)| word_in(t, krate))
+            .map(|(p, _)| p.parent().unwrap().to_path_buf())
+            .collect();
+        let same: Vec<_> = named
+            .iter()
+            .filter(|d| d.file_name().is_some_and(|n| n == stem))
+            .collect();
+        module_dir = match (same.len(), named.len()) {
+            (1, _) => Some(same[0].clone()),
+            (_, 1) => named.into_iter().next(),
+            _ => None,
+        };
+    }
+    let Some(dir) = module_dir else {
+        return Vec::new();
+    };
+    let all = c_sources_in(root, &dir);
+    let mut stems = BTreeSet::new();
+    rs_stems(src, &mut stems);
+    let matched: Vec<PathBuf> = all
+        .iter()
+        .filter(|p| {
+            p.file_stem()
+                .is_some_and(|s| stems.contains(&*s.to_string_lossy()))
+        })
+        .cloned()
+        .collect();
+    if matched.is_empty() {
+        all
+    } else {
+        matched
+    }
+}
+
+// ───────────────────────────────── Compile commands (C side) ─────────────────────────────────
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub file: PathBuf,
+    pub argv: Vec<String>,
+    /// (dir, name) of the CMake target, from the object path.
+    pub target: Option<(String, String)>,
+}
+
+pub struct CompileDbs {
+    pub(crate) root: PathBuf,
+    tool_root: PathBuf,
+    pub arches: Vec<&'static str>,
+    by_arch: BTreeMap<&'static str, (HashMap<PathBuf, Vec<usize>>, Vec<Entry>)>,
+    targets_in: std::sync::Mutex<HashMap<PathBuf, bool>>,
+    headers: std::sync::OnceLock<HashMap<String, Vec<PathBuf>>>,
+    /// Per arch: every output path `build-<arch>/build.ninja` names, parsed on first use.
+    outputs: HashMap<&'static str, std::sync::OnceLock<std::collections::HashSet<String>>>,
+}
+
+static OBJ_TARGET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?:^|/)(?:(.*)/)?CMakeFiles/([^/]+)\.dir/").unwrap());
+static KERNEL_KIND: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:KIND\s+|set_module_type\s*\(\s*\S+\s+)(?:kernelmodedriver|wdmdriver|kmdfdriver|kerneldll|kernelexe)\b").unwrap()
+});
+static CMAKE_CALL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(add_definitions|add_compile_definitions|remove_definitions|include_directories|target_compile_definitions|target_include_directories|set_wine_module_FIXME|set_wine_module)\s*\(([^)]*)\)").unwrap()
+});
+static MISSING_HEADER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"fatal error: '([^']+)' file not found").unwrap());
+
+/// The outputs of every `build` statement of a ninja file (explicit and implicit).
+pub fn ninja_outputs(text: &str) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix("build ") else {
+            continue;
+        };
+        // The outputs end at the first unescaped `:`.
+        let mut cur = String::new();
+        let mut chars = rest.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '$' => {
+                    if let Some(n) = chars.next() {
+                        cur.push(n);
+                    }
+                }
+                ':' => break,
+                ' ' | '|' => {
+                    if !cur.is_empty() {
+                        out.insert(std::mem::take(&mut cur));
+                    }
+                }
+                _ => cur.push(c),
+            }
+        }
+        if !cur.is_empty() {
+            out.insert(cur);
+        }
+    }
+    out
+}
+
+static FAILED_ON: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r" on (i386|amd64|arm64): ").unwrap());
+
+/// When EVERY probe failure is a missing header that the arch's build GENERATES, the
+/// `(header, arch)` pairs: the verdict depends on how much of the build exists, not on the
+/// tree, so the caller lists it as `cannot judge` instead of failing. None when any failure
+/// is something else -- including a header no build step makes, which stays a hard failure.
+pub fn generated_header_gap(
+    errors: &[String],
+    is_output: &dyn Fn(&str, &str) -> bool,
+) -> Option<BTreeSet<(String, String)>> {
+    if errors.is_empty() {
+        return None;
+    }
+    let mut out = BTreeSet::new();
+    for e in errors {
+        let arch = FAILED_ON.captures(e)?.get(1)?.as_str().to_owned();
+        let header = MISSING_HEADER.captures(e)?.get(1)?.as_str().to_owned();
+        if !is_output(&arch, &header) {
+            return None;
+        }
+        out.insert((header, arch));
+    }
+    Some(out)
+}
+
+/// The generated-header gaps among `errors` (the ones a partly-probed crate's other TUs hit):
+/// those TUs' names then read as "not declared by the C" until the build makes the header.
+pub fn partial_generated_gap(
+    errors: &[String],
+    is_output: &dyn Fn(&str, &str) -> bool,
+) -> BTreeSet<(String, String)> {
+    errors
+        .iter()
+        .filter_map(|e| generated_header_gap(std::slice::from_ref(e), is_output))
+        .flatten()
+        .collect()
+}
+
+/// `generated header a.h not built in build-amd64, build-i386; b.h ...`
+pub fn render_gap(gap: &BTreeSet<(String, String)>) -> String {
+    let mut by_header: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (h, a) in gap {
+        by_header.entry(h).or_default().push(a);
+    }
+    by_header
+        .iter()
+        .map(|(h, a)| {
+            format!(
+                "generated header {h} not built in {}",
+                a.iter()
+                    .map(|a| format!("build-{a}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+static DEFINES_TARGET: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^\s*(add_executable|add_library|add_cargo_module)\s*\(").unwrap()
+});
+
+/// POSIX-shell word splitting of a compile_commands `command` (quotes and backslashes).
+pub fn shell_split(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut has = false;
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                has = true;
+                for d in chars.by_ref() {
+                    if d == '\'' {
+                        break;
+                    }
+                    cur.push(d);
+                }
+            }
+            '"' => {
+                has = true;
+                while let Some(d) = chars.next() {
+                    match d {
+                        '"' => break,
+                        '\\' => {
+                            if let Some(e) = chars.next() {
+                                if !matches!(e, '"' | '\\' | '$' | '`') {
+                                    cur.push('\\');
+                                }
+                                cur.push(e);
+                            }
+                        }
+                        _ => cur.push(d),
+                    }
+                }
+            }
+            '\\' => {
+                has = true;
+                if let Some(e) = chars.next() {
+                    cur.push(e);
+                }
+            }
+            c if c.is_whitespace() => {
+                if has {
+                    out.push(std::mem::take(&mut cur));
+                    has = false;
+                }
+            }
+            c => {
+                has = true;
+                cur.push(c);
+            }
+        }
+    }
+    if has {
+        out.push(cur);
+    }
+    out
+}
+
+const SOURCE_SUFFIXES: [&str; 4] = ["c", "cpp", "cc", "cxx"];
+fn is_source(p: &Path) -> bool {
+    p.extension()
+        .is_some_and(|e| SOURCE_SUFFIXES.iter().any(|s| e == *s))
+}
+pub(crate) fn is_cxx(p: &Path) -> bool {
+    p.extension()
+        .is_some_and(|e| e == "cpp" || e == "cc" || e == "cxx")
+}
+
+impl CompileDbs {
+    pub(crate) fn load(root: &Path) -> Result<Self, String> {
+        let clang = crate::ast_facts::clang_path(root)?;
+        // .../<checkout>/.build-tools/llvm-mingw/bin/clang -> <checkout>
+        let tool_root = clang
+            .ancestors()
+            .nth(4)
+            .ok_or("clang toolchain path is too short")?
+            .to_path_buf();
+        let mut by_arch = BTreeMap::new();
+        let mut arches = Vec::new();
+        for arch in ARCHES {
+            let db = root.join(format!("build-{arch}/compile_commands.json"));
+            if !db.is_file() {
+                if arch == "amd64" {
+                    return Err(format!(
+                        "{} not found: the C side of every prelude const comes from THIS worktree's compile commands\nfix: ./vibeos-cli build --arch amd64",
+                        db.display()
+                    ));
+                }
+                continue;
+            }
+            let raw = std::fs::read(&db).map_err(|e| format!("{}: {e}", db.display()))?;
+            let json: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| {
+                format!(
+                    "unreadable {}: {e}\nfix: ./vibeos-cli build --arch {arch}",
+                    db.display()
+                )
+            })?;
+            let mut entries = Vec::new();
+            let canon = CANON.to_owned();
+            let here = root.to_string_lossy().into_owned();
+            for e in json
+                .as_array()
+                .ok_or_else(|| format!("{}: not a JSON array", db.display()))?
+            {
+                let file = e["file"].as_str().unwrap_or("").replace(&canon, &here);
+                let argv: Vec<String> = match (e["command"].as_str(), e["arguments"].as_array()) {
+                    (Some(c), _) => shell_split(c),
+                    (None, Some(a)) => a
+                        .iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect(),
+                    _ => continue,
+                };
+                let argv = argv.into_iter().map(|a| a.replace(&canon, &here)).collect();
+                let out = e["output"].as_str().unwrap_or("").replace('\\', "/");
+                let target = OBJ_TARGET.captures(&out).map(|m| {
+                    (
+                        m.get(1).map_or("", |x| x.as_str()).to_owned(),
+                        m[2].to_owned(),
+                    )
+                });
+                entries.push(Entry {
+                    file: PathBuf::from(file),
+                    argv,
+                    target,
+                });
+            }
+            entries.sort_by(|a, b| a.file.cmp(&b.file));
+            let mut index: HashMap<PathBuf, Vec<usize>> = HashMap::new();
+            for (i, e) in entries.iter().enumerate() {
+                index.entry(e.file.clone()).or_default().push(i);
+            }
+            by_arch.insert(arch, (index, entries));
+            arches.push(arch);
+        }
+        Ok(Self {
+            root: root.to_path_buf(),
+            tool_root,
+            arches,
+            by_arch,
+            targets_in: Default::default(),
+            headers: Default::default(),
+            outputs: ARCHES
+                .into_iter()
+                .map(|a| (a, std::sync::OnceLock::new()))
+                .collect(),
+        })
+    }
+
+    /// Is `header` (as spelled in an `#include`) something `build-<arch>`'s ninja file
+    /// GENERATES (mc/widl/idl outputs)? A headers-only or partial build never makes those.
+    pub(crate) fn is_build_output(&self, arch: &str, header: &str) -> bool {
+        let Some(cell) = self.outputs.get(arch) else {
+            return false;
+        };
+        let outs = cell.get_or_init(|| {
+            let text = std::fs::read_to_string(self.root.join(format!("build-{arch}/build.ninja")))
+                .unwrap_or_default();
+            ninja_outputs(&text)
+        });
+        let suffix = format!("/{header}");
+        outs.contains(header) || outs.iter().any(|o| o.ends_with(&suffix))
+    }
+
+    /// The directory of the one tracked header named `name` (`conutils.h`, `sub/x.h`),
+    /// None when there is none or several (zlib.h: three copies, so never guessed).
+    fn unique_header_dir(&self, name: &str) -> Option<PathBuf> {
+        let index = self.headers.get_or_init(|| {
+            let mut map: HashMap<String, Vec<PathBuf>> = HashMap::new();
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(&self.root)
+                .args(["ls-files", "-z", "--", "*.h"])
+                .output();
+            if let Ok(out) = out {
+                for raw in out.stdout.split(|&b| b == 0).filter(|r| !r.is_empty()) {
+                    let p = PathBuf::from(String::from_utf8_lossy(raw).into_owned());
+                    if let Some(f) = p.file_name() {
+                        map.entry(f.to_string_lossy().into_owned())
+                            .or_default()
+                            .push(p);
+                    }
+                }
+            }
+            map
+        });
+        let want = Path::new(name);
+        let hits: Vec<&PathBuf> = index
+            .get(&*want.file_name()?.to_string_lossy())?
+            .iter()
+            .filter(|p| p.ends_with(want))
+            .collect();
+        if hits.len() != 1 {
+            return None;
+        }
+        let mut dir = self.root.join(hits[0]);
+        for _ in want.components() {
+            dir.pop();
+        }
+        Some(dir)
+    }
+
+    fn defines_target(&self, dir: &Path) -> bool {
+        let mut seen = self.targets_in.lock().unwrap();
+        *seen.entry(dir.to_path_buf()).or_insert_with(|| {
+            std::fs::read_to_string(dir.join("CMakeLists.txt"))
+                .map(|t| DEFINES_TARGET.is_match(&t))
+                .unwrap_or(false)
+        })
+    }
+
+    fn flags(e: &Entry) -> BTreeSet<&str> {
+        e.argv
+            .iter()
+            .map(String::as_str)
+            .filter(|a| a.starts_with("-D") || a.starts_with("-U") || a.starts_with("-I"))
+            .collect()
+    }
+
+    /// macro_authority.pick_entry: the compile that answers for `source` among `entries`.
+    fn pick<'a>(
+        &self,
+        entries: &[&'a Entry],
+        source: &Path,
+        stem: &str,
+    ) -> Result<Option<&'a Entry>, String> {
+        if entries.is_empty() {
+            return Ok(None);
+        }
+        // A body-less cargo cell compiles its C in `<target>_shims`; that compile speaks for it.
+        for name in [stem.to_owned(), format!("{stem}_shims")] {
+            if let Some(e) = entries
+                .iter()
+                .find(|e| e.target.as_ref().is_some_and(|t| t.1 == name))
+            {
+                return Ok(Some(e));
+            }
+        }
+        let src_dir = source.parent().unwrap_or(Path::new(""));
+        let owned: Vec<&Entry> = entries
+            .iter()
+            .copied()
+            .filter(|e| match &e.target {
+                None => true,
+                Some((d, _)) => {
+                    let tdir = self.root.join(d);
+                    src_dir == tdir || src_dir.starts_with(&tdir)
+                }
+            })
+            .collect();
+        let pool = if owned.is_empty() {
+            if self.defines_target(src_dir) {
+                return Ok(None);
+            }
+            entries.to_vec()
+        } else {
+            owned
+        };
+        let first = Self::flags(pool[0]);
+        if pool.iter().any(|e| Self::flags(e) != first) {
+            let names: BTreeSet<_> = pool
+                .iter()
+                .map(|e| e.target.as_ref().map_or("?", |t| t.1.as_str()))
+                .collect();
+            return Err(format!(
+                "{} is compiled by {} with different flags",
+                source.display(),
+                names.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        Ok(Some(pool[0]))
+    }
+
+    /// The TU's own compile command, else a same-module sibling's with the TU substituted.
+    /// `(argv, derived)`: derived = synthesized from the module's CMakeLists (below).
+    pub fn argv(
+        &self,
+        arch: &str,
+        tu_rel: &Path,
+        stem: &str,
+        unicode: bool,
+    ) -> Result<Option<(Vec<String>, bool)>, String> {
+        if let Some(a) = self.compiled_argv(arch, tu_rel, stem)? {
+            return Ok(Some((a, false)));
+        }
+        Ok(self.derived_argv(arch, tu_rel, unicode).map(|a| (a, true)))
+    }
+
+    fn compiled_argv(
+        &self,
+        arch: &str,
+        tu_rel: &Path,
+        stem: &str,
+    ) -> Result<Option<Vec<String>>, String> {
+        let Some((index, entries)) = self.by_arch.get(arch) else {
+            return Ok(None);
+        };
+        let source = self.root.join(tu_rel);
+        let own: Vec<&Entry> = index
+            .get(&source)
+            .map(|v| v.iter().map(|&i| &entries[i]).collect())
+            .unwrap_or_default();
+        if let Some(e) = self.pick(&own, &source, stem)? {
+            return Ok(Some(self.retool(e.argv.clone())));
+        }
+        for rel_dir in self.borrow_dirs(tu_rel) {
+            let wanted = [
+                self.root.join(&rel_dir),
+                self.root.join(format!("build-{arch}")).join(&rel_dir),
+            ];
+            let want_cxx = is_cxx(&source);
+            let mut cands: Vec<&Entry> = entries.iter().collect();
+            cands.sort_by_key(|e| is_cxx(&e.file) != want_cxx);
+            for e in cands {
+                if !e
+                    .file
+                    .parent()
+                    .is_some_and(|p| wanted.iter().any(|w| w == p))
+                    || !is_source(&e.file)
+                {
+                    continue;
+                }
+                if self.pick(&[e], &e.file, stem).ok().flatten().is_none() {
+                    continue;
+                }
+                if want_cxx
+                    && !is_cxx(&e.file)
+                    && e.file.file_name().is_some_and(|n| n == "rust_cohab_stub.c")
+                {
+                    continue; // lacks the module's C++-only include dirs
+                }
+                let mut argv = e.argv.clone();
+                if is_cxx(&e.file) != want_cxx {
+                    argv = drop_language_flags(argv);
+                }
+                let mut swapped = false;
+                for i in 1..argv.len() {
+                    if matches!(argv[i - 1].as_str(), "-o" | "-MF" | "-MT" | "-MQ") {
+                        continue;
+                    }
+                    if Path::new(&argv[i]) == e.file {
+                        argv[i] = source.to_string_lossy().into_owned();
+                        swapped = true;
+                    }
+                }
+                if swapped {
+                    return Ok(Some(self.retool(argv)));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// A compile command for a TU of a FULLY cargo-linked module, which compiles no C at all
+    /// (no own entry, no sibling): a real TU's command of the same mode (user: ufat.c, kernel:
+    /// pcix's usage.c, as macro_authority's derived entries use) for the compiler, target and
+    /// repo-wide defines, plus what the module's CMakeLists (and its ancestors') add:
+    /// `add_definitions`, `remove_definitions`, `include_directories`, `set_wine_module*`,
+    /// `target_compile_definitions` / `target_include_directories`. UNICODE comes from the
+    /// prelude's generated TCHAR block, since add_cargo_module drops set_module_type's flag.
+    /// A finding probed this way says so.
+    fn derived_argv(&self, arch: &str, tu_rel: &Path, unicode: bool) -> Option<Vec<String>> {
+        let moddir = tu_rel
+            .ancestors()
+            .skip(1)
+            .find(|d| {
+                !d.as_os_str().is_empty() && self.root.join(d).join("CMakeLists.txt").is_file()
+            })?
+            .to_path_buf();
+        let text = std::fs::read_to_string(self.root.join(&moddir).join("CMakeLists.txt")).ok()?;
+        let kernel = KERNEL_KIND.is_match(&text)
+            || ["drivers", "sdk/lib/drivers", "ntoskrnl", "hal"]
+                .iter()
+                .any(|p| moddir.starts_with(p));
+        let base_rel = Path::new(if kernel {
+            "drivers/bus/pcix/usage.c"
+        } else {
+            "dll/win32/ufat/ufat.c"
+        });
+        let (index, entries) = self.by_arch.get(arch)?;
+        let base = &entries[*index.get(&self.root.join(base_rel))?.first()?];
+        let base_dirs = [
+            self.root.join(base_rel.parent()?),
+            self.root
+                .join(format!("build-{arch}"))
+                .join(base_rel.parent()?),
+        ];
+        let bin = self.root.join(format!("build-{arch}"));
+        let (mut defs, mut removed, mut incs) = (Vec::new(), BTreeSet::new(), Vec::new());
+        incs.push(bin.join(&moddir).to_string_lossy().into_owned());
+        incs.push(self.root.join(&moddir).to_string_lossy().into_owned());
+        // Directory properties inherit: the ancestors' CMakeLists first, then the module's.
+        let mut chain: Vec<PathBuf> = moddir
+            .ancestors()
+            .filter(|d| !d.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .collect();
+        chain.reverse();
+        for dir in chain {
+            let Ok(t) = std::fs::read_to_string(self.root.join(&dir).join("CMakeLists.txt")) else {
+                continue;
+            };
+            let t: String = t
+                .lines()
+                .map(|l| l.split('#').next().unwrap_or(""))
+                .collect::<Vec<_>>()
+                .join("\n");
+            for call in CMAKE_CALL.captures_iter(&t) {
+                let cmd = call[1].to_ascii_lowercase();
+                let mut toks: Vec<String> = call[2]
+                    .split_whitespace()
+                    .map(|w| w.trim_matches('"').to_owned())
+                    .collect();
+                if cmd.starts_with("target_") && !toks.is_empty() {
+                    toks.remove(0);
+                }
+                let expand = |w: &str| -> Option<String> {
+                    let w = w
+                        .replace("${REACTOS_SOURCE_DIR}", &self.root.to_string_lossy())
+                        .replace("${REACTOS_BINARY_DIR}", &bin.to_string_lossy())
+                        .replace(
+                            "${CMAKE_CURRENT_SOURCE_DIR}",
+                            &self.root.join(&dir).to_string_lossy(),
+                        )
+                        .replace(
+                            "${CMAKE_CURRENT_BINARY_DIR}",
+                            &bin.join(&dir).to_string_lossy(),
+                        );
+                    (!w.contains('$')).then_some(w)
+                };
+                let keyword = |w: &str| {
+                    matches!(
+                        w,
+                        "BEFORE" | "AFTER" | "SYSTEM" | "PRIVATE" | "PUBLIC" | "INTERFACE"
+                    )
+                };
+                match cmd.as_str() {
+                    "add_definitions"
+                    | "add_compile_definitions"
+                    | "target_compile_definitions" => {
+                        for w in toks.iter().filter(|w| !keyword(w)) {
+                            let Some(w) = expand(w) else { continue };
+                            defs.push(if w.starts_with('-') {
+                                w
+                            } else {
+                                format!("-D{w}")
+                            });
+                        }
+                    }
+                    "remove_definitions" => removed.extend(toks.iter().cloned()),
+                    "include_directories" | "target_include_directories" => {
+                        for w in toks.iter().filter(|w| !keyword(w)) {
+                            let Some(w) = expand(w) else { continue };
+                            let p = if Path::new(&w).is_absolute() {
+                                PathBuf::from(w)
+                            } else {
+                                self.root.join(&dir).join(w)
+                            };
+                            incs.push(p.to_string_lossy().into_owned());
+                        }
+                    }
+                    "set_wine_module" | "set_wine_module_fixme" => {
+                        incs.push(
+                            self.root
+                                .join("sdk/include/wine")
+                                .to_string_lossy()
+                                .into_owned(),
+                        );
+                        incs.push(bin.join("sdk/include/wine").to_string_lossy().into_owned());
+                        if cmd.ends_with("fixme") {
+                            defs.push("-D__WINESRC__".into());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if unicode {
+            defs.extend(["-DUNICODE".to_owned(), "-D_UNICODE".to_owned()]);
+        }
+        let mut argv = vec![base.argv[0].clone()];
+        argv.extend(incs.into_iter().map(|i| format!("-I{i}")));
+        let mut skip = false;
+        for a in &base.argv[1..] {
+            if skip {
+                skip = false;
+                continue;
+            }
+            if matches!(a.as_str(), "-o" | "-MF" | "-MT" | "-MQ") {
+                skip = true;
+                continue;
+            }
+            if matches!(a.as_str(), "-c" | "-MD" | "-MMD")
+                || removed.contains(a)
+                || Path::new(a) == base.file
+            {
+                continue;
+            }
+            if let Some(dir) = a.strip_prefix("-I") {
+                if base_dirs.iter().any(|b| Path::new(dir) == b) {
+                    continue;
+                }
+            }
+            argv.push(a.clone());
+        }
+        // Lowest priority: Wine's config.h & co. (set_wine_module's dirs, which the cargo
+        // conversion dropped from many CMakeLists). Found only when nothing earlier has it.
+        argv.push(format!(
+            "-I{}",
+            self.root.join("sdk/include/wine").display()
+        ));
+        argv.push(format!("-I{}", bin.join("sdk/include/wine").display()));
+        argv.extend(defs);
+        if is_cxx(tu_rel) {
+            argv = drop_language_flags(argv);
+        }
+        argv.push(self.root.join(tu_rel).to_string_lossy().into_owned());
+        Some(self.retool(argv))
+    }
+
+    /// The TU's own directory, then the nearest ancestor whose CMakeLists.txt lists it.
+    fn borrow_dirs(&self, tu_rel: &Path) -> Vec<PathBuf> {
+        let dir = tu_rel.parent().unwrap_or(Path::new("")).to_path_buf();
+        let mut out = vec![dir.clone()];
+        for anc in dir.ancestors().skip(1) {
+            if anc.as_os_str().is_empty() {
+                break;
+            }
+            let Ok(text) = std::fs::read_to_string(self.root.join(anc).join("CMakeLists.txt"))
+            else {
+                continue;
+            };
+            if let Ok(rel) = tu_rel.strip_prefix(anc) {
+                if text.contains(&*rel.to_string_lossy()) {
+                    out.push(anc.to_path_buf());
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// The pinned toolchain may come from another checkout (it is content-addressed and
+    /// commit-independent); nothing else may.
+    fn retool(&self, argv: Vec<String>) -> Vec<String> {
+        if self.tool_root == self.root {
+            return argv;
+        }
+        let from = format!("{}/.build-tools/", self.root.display());
+        let to = format!("{}/.build-tools/", self.tool_root.display());
+        argv.into_iter().map(|a| a.replace(&from, &to)).collect()
+    }
+}
+
+fn drop_language_flags(argv: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for (i, a) in argv.into_iter().enumerate() {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if a.starts_with("-std=") {
+            continue;
+        }
+        if a == "-x" {
+            skip = true;
+            continue;
+        }
+        if a.starts_with("-x") && a.len() > 2 && i > 0 {
+            continue;
+        }
+        out.push(a);
+    }
+    out
+}
+
+/// The compile command retargeted at `probe`, diagnostics only.
+pub(crate) fn syntax_argv(argv: &[String], probe: &Path, extra: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for a in argv {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if matches!(a.as_str(), "-o" | "-MF" | "-MT" | "-MQ") {
+            skip = true;
+            continue;
+        }
+        if matches!(a.as_str(), "-c" | "-MD" | "-MMD")
+            || (!out.is_empty() && is_source(Path::new(a)) && !a.starts_with('-'))
+        {
+            continue;
+        }
+        out.push(a.clone());
+    }
+    out.extend(["-w", "-ferror-limit=0"].iter().map(|s| s.to_string()));
+    out.extend(extra.iter().map(|s| s.to_string()));
+    out.push(probe.to_string_lossy().into_owned());
+    out
+}
+
+// ───────────────────────────────────────── The probe ─────────────────────────────────────────
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Value(i128),
+    /// clang declares it but it is not an integer constant expression.
+    NotInteger(String),
+    Undeclared,
+}
+
+const C_FIRST: usize = 4; // 1:#include 2:blank 3:fn-open 4:first name
+const CXX_FIRST: usize = 5; // 1:#include 2:blank 3:template 4:fn-open 5:first name
+
+pub fn probe_source(tu: &Path, names: &[String], cxx: bool) -> String {
+    let mut lines = vec![format!("#include \"{}\"", tu.display()), String::new()];
+    if cxx {
+        lines.push("template <long long V> struct rcv_show;".into());
+        lines.push("static void rcv_probe(void) {".into());
+        for (i, n) in names.iter().enumerate() {
+            lines.push(format!("    rcv_show<(long long)({n})> rcv_v{i};"));
+        }
+    } else {
+        lines.push("static void rcv_probe(void) {".into());
+        for n in names {
+            // `0 +`: a bare enumerator label makes clang name it instead of printing its value.
+            let case = format!("case 0 + (long long)({n}):");
+            lines.push(format!("    switch ((long long)0) {{ {case} {case} ; }}"));
+        }
+    }
+    lines.push("}".into());
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+static DIAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^(?:[^\n]*[/\\])?rcvprobe\.(?:c|cpp):(\d+):\d+: (?:fatal )?error: ([^\n]*)$")
+        .unwrap()
+});
+static C_VALUE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^duplicate case value(?: '(-?\d+)'|: .*? both equal '(-?\d+)')").unwrap()
+});
+static CXX_VALUE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^implicit instantiation of undefined template 'rcv_show<\(?(-?\d+)[A-Za-z]*\)?>'")
+        .unwrap()
+});
+static UNDECLARED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^use of undeclared identifier '(\w+)'").unwrap());
+
+/// Per-name outcomes from the probe's stderr.
+pub fn parse_probe(stderr: &str, names: &[String], cxx: bool) -> Vec<Outcome> {
+    let first = if cxx { CXX_FIRST } else { C_FIRST };
+    let mut value: Vec<Option<i128>> = vec![None; names.len()];
+    let mut other: Vec<Vec<String>> = vec![Vec::new(); names.len()];
+    for m in DIAG.captures_iter(stderr) {
+        let line: usize = m[1].parse().unwrap_or(0);
+        let Some(i) = line.checked_sub(first).filter(|&i| i < names.len()) else {
+            continue;
+        };
+        let msg = m[2].trim();
+        let hit = if cxx {
+            CXX_VALUE.captures(msg)
+        } else {
+            C_VALUE.captures(msg)
+        };
+        match hit
+            .and_then(|h| h.get(1).or_else(|| h.get(2)))
+            .and_then(|v| v.as_str().parse().ok())
+        {
+            Some(v) => value[i] = Some(v),
+            None => other[i].push(msg.to_owned()),
+        }
+    }
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if other[i]
+                .iter()
+                .any(|m| UNDECLARED.captures(m).is_some_and(|c| &c[1] == n))
+            {
+                return Outcome::Undeclared;
+            }
+            match (value[i], other[i].first()) {
+                // Any other error on the line means clang RECOVERED rather than evaluated
+                // (rpcss's `{'n',...}` array initializer came back as a duplicate value 0).
+                (Some(v), None) => Outcome::Value(v),
+                (_, Some(m)) => Outcome::NotInteger(m.clone()),
+                (None, None) => Outcome::NotInteger("no diagnostic for the probe line".into()),
+            }
+        })
+        .collect()
+}
+
+pub(crate) static CLANG_RUNS: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static CACHE_HITS: AtomicUsize = AtomicUsize::new(0);
+static PROBE_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+struct TempDir(PathBuf);
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+fn temp_dir() -> Result<TempDir, String> {
+    let dir = std::env::temp_dir().join(format!(
+        "vibeos-lint-const-vs-clang-{}-{}",
+        std::process::id(),
+        PROBE_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(TempDir(dir))
+}
+
+/// Run one probe; Err when the TU itself does not compile under the command (fatal error).
+fn run_probe(
+    root: &Path,
+    arch: &str,
+    argv: &[String],
+    tu: &Path,
+    names: &[String],
+) -> Result<Vec<Outcome>, String> {
+    run_probe_full(root, arch, argv, tu, names).map(|(o, _)| o)
+}
+
+/// `run_probe`, plus the number of errors outside the probe lines: a TU that does not compile
+/// cleanly under the command can hand back recovery values (clang sizes an invalid class 1).
+fn run_probe_full(
+    root: &Path,
+    arch: &str,
+    argv: &[String],
+    tu: &Path,
+    names: &[String],
+) -> Result<(Vec<Outcome>, usize), String> {
+    let cxx = is_cxx(tu);
+    let source = probe_source(&root.join(tu), names, cxx);
+    let stderr = probe_stderr(root, arch, argv, &source, cxx)?;
+    if let Some(line) = stderr.lines().find(|l| l.contains("fatal error:")) {
+        return Err(line.trim().to_owned());
+    }
+    let foreign = stderr
+        .lines()
+        .filter(|l| l.contains(": error: ") && !l.contains("rcvprobe."))
+        .count();
+    Ok((parse_probe(&stderr, names, cxx), foreign))
+}
+
+/// clang's diagnostics for one probe, from the persistent cache when every file the probe
+/// read last time (its `-MD` dependency list) still has the same size and mtime. The key is
+/// the exact command and probe text, so a changed flag, name list or TU path misses. The
+/// cache lives in THIS worktree's `.cache/` (never a sibling's); `VIBEOS_BINARY_CACHE=0`
+/// turns it off.
+fn probe_stderr(
+    root: &Path,
+    arch: &str,
+    argv: &[String],
+    source: &str,
+    cxx: bool,
+) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let dir = temp_dir()?;
+    let probe = dir.0.join(if cxx { "rcvprobe.cpp" } else { "rcvprobe.c" });
+    let deps = dir.0.join("rcvprobe.d");
+    let args = syntax_argv(
+        argv,
+        &probe,
+        &["-fsyntax-only", "-MD", "-MF", &deps.to_string_lossy()],
+    );
+    let cache_on = std::env::var("VIBEOS_BINARY_CACHE").map_or(true, |v| v != "0");
+    let mut hasher = Sha256::new();
+    for a in &args {
+        let a = a.replace(&*dir.0.to_string_lossy(), "<probe>");
+        hasher.update(a.as_bytes());
+        hasher.update([0]);
+    }
+    hasher.update(source.as_bytes());
+    let key: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let entry = root
+        .join(".cache/vibeos-lint/const-vs-clang")
+        .join(&key[..2])
+        .join(format!("{key}.json"));
+    if cache_on {
+        if let Some(hit) = cached_stderr(&entry) {
+            CACHE_HITS.fetch_add(1, Ordering::Relaxed);
+            return Ok(hit);
+        }
+    }
+    std::fs::write(&probe, source).map_err(|e| format!("{}: {e}", probe.display()))?;
+    CLANG_RUNS.fetch_add(1, Ordering::Relaxed);
+    let build = root.join(format!("build-{arch}"));
+    let out = Command::new(&args[0])
+        .args(&args[1..])
+        .current_dir(if build.is_dir() {
+            build
+        } else {
+            root.to_path_buf()
+        })
+        .output()
+        .map_err(|e| format!("{}: {e}", args[0]))?;
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    if cache_on {
+        // No dependency list means clang stopped at a fatal error (a header not found): the
+        // answer then depends on the TU and on what the include directories contain, so
+        // those (directory mtimes change when a file is added) are what it is checked against.
+        let listed = match std::fs::read_to_string(&deps) {
+            Ok(d) => make_deps(&d),
+            Err(_) => {
+                let mut v = vec![args.last().cloned().unwrap_or_default()];
+                v.extend(args.iter().filter_map(|a| {
+                    a.strip_prefix("-I")
+                        .or_else(|| a.strip_prefix("-isystem"))
+                        .map(String::from)
+                }));
+                // The TU the probe includes (its first line).
+                v.extend(
+                    source
+                        .lines()
+                        .next()
+                        .and_then(|l| l.split('"').nth(1))
+                        .map(String::from),
+                );
+                v
+            }
+        };
+        {
+            let files: Vec<serde_json::Value> = listed
+                .into_iter()
+                .filter(|f| !Path::new(f).starts_with(&dir.0))
+                .filter_map(|f| {
+                    stamp(Path::new(&f)).map(|(m, l)| serde_json::json!([f, m.to_string(), l]))
+                })
+                .collect();
+            let record = serde_json::json!({"key": key, "deps": files, "stderr": stderr});
+            if let Some(parent) = entry.parent() {
+                let _ = std::fs::create_dir_all(parent);
+                let tmp = parent.join(format!(".{key}.{}.tmp", std::process::id()));
+                if std::fs::write(&tmp, record.to_string()).is_ok() {
+                    let _ = std::fs::rename(&tmp, &entry);
+                }
+            }
+        }
+    }
+    Ok(stderr)
+}
+
+static STAMPS: LazyLock<std::sync::Mutex<HashMap<PathBuf, Option<(u128, u64)>>>> =
+    LazyLock::new(Default::default);
+
+/// `stamp`, memoised for the run: one header is shared by most probes' dependency lists.
+fn stamp_cached(p: &Path) -> Option<(u128, u64)> {
+    if let Some(s) = STAMPS.lock().unwrap().get(p) {
+        return *s;
+    }
+    let s = stamp(p);
+    STAMPS.lock().unwrap().insert(p.to_path_buf(), s);
+    s
+}
+
+pub(crate) fn stamp(p: &Path) -> Option<(u128, u64)> {
+    let m = std::fs::metadata(p).ok()?;
+    let t = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some((t, m.len()))
+}
+
+fn cached_stderr(entry: &Path) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(entry).ok()?).ok()?;
+    for d in v["deps"].as_array()? {
+        let (f, m, l) = (d[0].as_str()?, d[1].as_str()?, d[2].as_u64()?);
+        let (now_m, now_l) = stamp_cached(Path::new(f))?;
+        if now_m.to_string() != m || now_l != l {
+            return None;
+        }
+    }
+    Some(v["stderr"].as_str()?.to_owned())
+}
+
+/// The prerequisites of a make-format dependency file (`t.o: a.c b.h \` ...).
+pub fn make_deps(text: &str) -> Vec<String> {
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let body = joined.split_once(": ").map_or("", |(_, b)| b);
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&' ') => {
+                cur.push(' ');
+                chars.next();
+            }
+            c if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+pub(crate) static LINEMARKER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^# \d+ "([^"]*)""#).unwrap());
+
+/// Where each name is defined, from the TU's own `-E -dD` (only run for mismatches).
+fn definition_sites(
+    root: &Path,
+    arch: &str,
+    argv: &[String],
+    tu: &Path,
+    names: &BTreeSet<String>,
+) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let args = syntax_argv(argv, &root.join(tu), &["-E", "-dD"]);
+    let build = root.join(format!("build-{arch}"));
+    let Ok(res) = Command::new(&args[0])
+        .args(&args[1..])
+        .current_dir(if build.is_dir() {
+            build
+        } else {
+            root.to_path_buf()
+        })
+        .output()
+    else {
+        return out;
+    };
+    let text = String::from_utf8_lossy(&res.stdout);
+    let here = format!("{}/", root.display());
+    let mut file = String::new();
+    let mut enum_site: HashMap<String, String> = HashMap::new();
+    for line in text.lines() {
+        if let Some(m) = LINEMARKER.captures(line) {
+            file = m[1].replace(&here, "");
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("#define ") {
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if names.contains(&name) {
+                out.insert(name, file.clone());
+            }
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        for n in names {
+            if !enum_site.contains_key(n) && line.contains(n.as_str()) {
+                let re = crate::regexes::cached(&format!(r"\b{}\s*(?:=|,|$)", regex::escape(n)))
+                    .unwrap();
+                if re.is_match(line) {
+                    enum_site.insert(n.clone(), file.clone());
+                }
+            }
+        }
+    }
+    for (n, f) in enum_site {
+        out.entry(n).or_insert(f);
+    }
+    out
+}
+
+// ───────────────────────────────────────── Comparison ─────────────────────────────────────────
+
+#[derive(Default)]
+struct UnitReport {
+    krate: String,
+    /// The C twin needs a header the build generates and this build has not made.
+    unjudged: Option<String>,
+    findings: Vec<String>,
+    unevaluable: Vec<String>,
+    probed: bool,
+    has_twin: bool,
+    compared: usize,
+    agree: usize,
+    mismatched: usize,
+    clang_uneval: usize,
+    rust_uneval: usize,
+    no_c: usize,
+}
+
+fn check_unit(u: &Unit, dbs: &CompileDbs) -> UnitReport {
+    let mut rep = UnitReport {
+        krate: u.krate.clone(),
+        has_twin: !u.tus.is_empty(),
+        ..Default::default()
+    };
+    if u.tus.is_empty() {
+        return rep;
+    }
+    let stem = u.krate.trim_end_matches("-rust");
+    let names: BTreeSet<String> = u
+        .hand
+        .iter()
+        .filter(|h| !h.cfg_unknown)
+        .map(|h| h.name.clone())
+        .collect();
+    // name -> arch -> (outcome, tu)
+    let mut got: BTreeMap<String, BTreeMap<&'static str, (Outcome, PathBuf)>> = BTreeMap::new();
+    let mut argv_of: HashMap<(&'static str, PathBuf), Vec<String>> = HashMap::new();
+    let mut derived_tus: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut pending: Vec<String> = names.iter().cloned().collect();
+    let mut errors: Vec<String> = Vec::new();
+    let mut headers: Option<String> = None;
+    for tu in &u.tus {
+        if pending.is_empty() {
+            break;
+        }
+
+        let todo: Vec<String> = if rep.probed {
+            // After one TU answered, a name it did not declare is either the crate's own or
+            // file-local to another TU: only probe names that TU (or a module header) spells.
+            let text = std::fs::read_to_string(dbs.root.join(tu)).unwrap_or_default();
+            let hdrs = headers.get_or_insert_with(|| module_headers(&dbs.root, &u.tus));
+            pending
+                .iter()
+                .filter(|n| text.contains(n.as_str()) || hdrs.contains(n.as_str()))
+                .cloned()
+                .collect()
+        } else {
+            pending.clone()
+        };
+        if todo.is_empty() {
+            continue;
+        }
+        // The arches are independent clang runs: probe them concurrently, merge in order.
+        let per_arch: Vec<_> = dbs
+            .arches
+            .par_iter()
+            .map(|&arch| (arch, probe_arch(dbs, arch, tu, stem, u.unicode, &todo)))
+            .collect();
+        for (arch, r) in per_arch {
+            match r {
+                ArchProbe::NoCommand => {}
+                ArchProbe::Failed(e) => errors.push(e),
+                ArchProbe::Done {
+                    argv,
+                    derived,
+                    outcomes,
+                    ..
+                } => {
+                    if derived {
+                        derived_tus.insert(tu.clone());
+                    }
+                    rep.probed = true;
+                    for (n, o) in todo.iter().zip(outcomes) {
+                        if o != Outcome::Undeclared {
+                            got.entry(n.clone())
+                                .or_default()
+                                .entry(arch)
+                                .or_insert((o, tu.clone()));
+                        }
+                    }
+                    argv_of.insert((arch, tu.clone()), argv);
+                }
+            }
+        }
+        pending.retain(|n| !got.contains_key(n));
+    }
+    if rep.probed {
+        let gap = partial_generated_gap(&errors, &|a: &str, h: &str| dbs.is_build_output(a, h));
+        if !gap.is_empty() {
+            rep.unjudged = Some(format!(
+                "const-vs-clang cannot judge: {} (in part: names only those TUs declare count as not declared): {} (the gate judges it after its builds)",
+                u.krate,
+                render_gap(&gap)
+            ));
+        }
+    }
+    if !rep.probed {
+        if let Some(gap) =
+            generated_header_gap(&errors, &|a: &str, h: &str| dbs.is_build_output(a, h))
+        {
+            rep.unjudged = Some(format!(
+                "const-vs-clang cannot judge: {}: {} (the gate judges it after its builds)",
+                u.krate,
+                render_gap(&gap)
+            ));
+            return rep;
+        }
+        let why = errors
+            .first()
+            .map(|e| e.replace(&format!("{}/", dbs.root.display()), ""))
+            .unwrap_or_else(|| "no compile command on any built arch".into());
+        rep.findings.push(format!(
+            "{}: const-vs-clang {}: cannot probe its C twin ({}): {why}",
+            u.prelude.display(),
+            u.krate,
+            u.tus
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+        return rep;
+    }
+
+    // name -> (rust per arch)
+    let mut mismatches: Vec<(&HandConst, Vec<(&'static str, i128, i128, u32)>, PathBuf)> =
+        Vec::new();
+    for h in &u.hand {
+        if h.cfg_unknown {
+            rep.unevaluable.push(format!(
+                "{} {}: a #[cfg] this rule cannot decide",
+                u.krate, h.name
+            ));
+            continue;
+        }
+        let Some(per) = got.get(&h.name) else {
+            rep.no_c += 1;
+            continue;
+        };
+        let mut bad = Vec::new();
+        let mut compared = false;
+        let mut clang_note: Option<String> = None;
+        let mut rust_note: Option<String> = None;
+        let mut tu_used = PathBuf::new();
+        for (&arch, (outcome, tu)) in per {
+            if h.arches.as_ref().is_some_and(|a| !a.contains(arch)) {
+                continue;
+            }
+            match outcome {
+                Outcome::NotInteger(msg) => {
+                    clang_note.get_or_insert_with(|| format!("clang: {msg} ({})", tu.display()));
+                }
+                Outcome::Undeclared => {}
+                Outcome::Value(cv) => {
+                    let alias = |n: &str| u.alias(arch, n);
+                    let kind = kind_of(&h.ty, arch, &alias);
+                    if kind == Kind::NonInt {
+                        rust_note.get_or_insert_with(|| {
+                            format!("rust type `{}` is not an integer; clang says {cv}", h.ty)
+                        });
+                        continue;
+                    }
+                    match u.fold(h, arch, 0) {
+                        Err(e) => {
+                            rust_note.get_or_insert_with(|| {
+                                format!(
+                                    "rust value `{}` not foldable ({e}); clang says {cv} ({})",
+                                    h.expr,
+                                    tu.display()
+                                )
+                            });
+                        }
+                        Ok(rv) => {
+                            let bits = match kind {
+                                Kind::Int { bits, .. } => bits,
+                                _ => 32,
+                            };
+                            compared = true;
+                            tu_used = tu.clone();
+                            if !same_mod(rv, *cv, bits) {
+                                bad.push((arch, rv, *cv, bits));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if compared {
+            rep.compared += 1;
+            if bad.is_empty() {
+                rep.agree += 1;
+            } else {
+                rep.mismatched += 1;
+                mismatches.push((h, bad, tu_used));
+            }
+        } else if let Some(n) = clang_note {
+            rep.clang_uneval += 1;
+            rep.unevaluable.push(format!("{} {}: {n}", u.krate, h.name));
+        } else if let Some(n) = rust_note {
+            rep.rust_uneval += 1;
+            rep.unevaluable.push(format!("{} {}: {n}", u.krate, h.name));
+        } else {
+            rep.no_c += 1;
+        }
+    }
+    // A derived command cannot know whether the module was built UNICODE (add_cargo_module
+    // drops set_module_type's flag): a name whose A/W twin differs (LVN_BEGINLABELEDIT) is
+    // re-probed with UNICODE toggled, and one that agrees there is listed, not failed.
+    mismatches.retain(|(h, bad, tu)| {
+        if !derived_tus.contains(tu) {
+            return true;
+        }
+        let agrees_toggled = bad.iter().all(|&(arch, rv, _, bits)| {
+            let Some(argv) = argv_of.get(&(arch, tu.clone())) else { return false };
+            let mut flipped: Vec<String> = argv.iter().filter(|a| *a != "-DUNICODE" && *a != "-D_UNICODE").cloned().collect();
+            if flipped.len() == argv.len() {
+                let at = flipped.len() - 1;
+                flipped.insert(at, "-D_UNICODE".into());
+                flipped.insert(at, "-DUNICODE".into());
+            }
+            matches!(run_probe(&dbs.root, arch, &flipped, tu, std::slice::from_ref(&h.name)).as_deref(),
+                Ok([Outcome::Value(cv)]) if same_mod(rv, *cv, bits))
+        });
+        if agrees_toggled {
+            rep.mismatched -= 1;
+            rep.agree += 1;
+            rep.unevaluable.push(format!(
+                "{} {}: agrees with the C only with UNICODE toggled; the cargo-linked module's flags are derived and cannot say which ({})",
+                u.krate, h.name, tu.display()
+            ));
+        }
+        !agrees_toggled
+    });
+    if mismatches.is_empty() {
+        return rep;
+    }
+    // Name the header each mismatching name is defined in (one preprocess per TU).
+    let mut by_tu: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
+    for (h, _, tu) in &mismatches {
+        by_tu.entry(tu.clone()).or_default().insert(h.name.clone());
+    }
+    let mut sites: HashMap<String, String> = HashMap::new();
+    for (tu, ns) in &by_tu {
+        if let Some((arch, argv)) = dbs
+            .arches
+            .iter()
+            .find_map(|&a| argv_of.get(&(a, tu.clone())).map(|v| (a, v)))
+        {
+            sites.extend(definition_sites(&dbs.root, arch, argv, tu, ns));
+        }
+    }
+    for (h, bad, tu) in mismatches {
+        let render = |v: i128, bits: u32| {
+            let u = wrap(v, bits, false);
+            if u < 10 {
+                format!("{u}")
+            } else {
+                format!("0x{u:X}")
+            }
+        };
+        let (_, rv, cv, bits) = bad[0];
+        let uniform = bad
+            .iter()
+            .all(|&(_, r, c, b)| same_mod(r, rv, b.min(bits)) && same_mod(c, cv, b.min(bits)));
+        let probed: BTreeSet<_> = got[&h.name]
+            .keys()
+            .copied()
+            .filter(|a| h.arches.as_ref().is_none_or(|s| s.contains(a)))
+            .collect();
+        let on = if uniform && bad.len() == probed.len() {
+            String::new()
+        } else {
+            format!(
+                " on {}",
+                bad.iter().map(|b| b.0).collect::<Vec<_>>().join(",")
+            )
+        };
+        let site = sites
+            .get(&h.name)
+            .map(|s| format!(", defined in {s}"))
+            .unwrap_or_default();
+        let site = if derived_tus.contains(&tu) {
+            format!("{site}; flags derived from its CMakeLists")
+        } else {
+            site
+        };
+        rep.findings.push(format!(
+            "{}:{}: const-vs-clang {} {}: {} = {} (rust) but the C compiles it to {} ({}{site}){on}",
+            u.prelude.display(),
+            h.line,
+            u.krate,
+            h.name,
+            h.ty,
+            render(rv, bits),
+            render(cv, bits),
+            tu.display(),
+        ));
+    }
+    rep
+}
+
+pub(crate) enum ArchProbe {
+    NoCommand,
+    Failed(String),
+    Done {
+        argv: Vec<String>,
+        derived: bool,
+        outcomes: Vec<Outcome>,
+        /// Errors the TU itself produced under the command (not on a probe line).
+        tu_errors: usize,
+    },
+}
+
+pub(crate) fn probe_arch(
+    dbs: &CompileDbs,
+    arch: &'static str,
+    tu: &Path,
+    stem: &str,
+    unicode: bool,
+    todo: &[String],
+) -> ArchProbe {
+    let (mut argv, derived) = match dbs.argv(arch, tu, stem, unicode) {
+        Ok(Some(a)) => a,
+        Ok(None) => return ArchProbe::NoCommand,
+        Err(e) => return ArchProbe::Failed(e),
+    };
+    let mut result = run_probe_full(&dbs.root, arch, &argv, tu, todo);
+    if derived {
+        // A derived command lacks the INTERFACE include dirs of the libraries the module
+        // linked before its cargo conversion (conutils, tdilib, ...). A header whose name
+        // matches exactly one tracked file outside vendor/ gives that dir.
+        for _ in 0..8 {
+            let Err(e) = &result else { break };
+            let Some(dir) = MISSING_HEADER
+                .captures(e)
+                .and_then(|m| dbs.unique_header_dir(&m[1]))
+            else {
+                break;
+            };
+            let at = argv.len() - 1;
+            argv.insert(at, format!("-I{}", dir.display()));
+            result = run_probe_full(&dbs.root, arch, &argv, tu, todo);
+        }
+    }
+    match result {
+        Ok((outcomes, tu_errors)) => ArchProbe::Done {
+            argv,
+            derived,
+            outcomes,
+            tu_errors,
+        },
+        Err(e) => ArchProbe::Failed(format!("{} on {arch}: {e}", tu.display())),
+    }
+}
+
+pub(crate) fn module_headers(root: &Path, tus: &[PathBuf]) -> String {
+    let dirs: BTreeSet<&Path> = tus.iter().filter_map(|t| t.parent()).collect();
+    let mut out = String::new();
+    for d in dirs {
+        for e in std::fs::read_dir(root.join(d))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "h") {
+                out.push_str(&std::fs::read_to_string(&p).unwrap_or_default());
+            }
+        }
+    }
+    out
+}
+
+impl Unit {
+    fn island(&self, arch: &'static str) -> &Table {
+        self.island[arch].get_or_init(|| {
+            let mut t = Table::default();
+            if let Ok(text) = std::fs::read_to_string(self.src.join(format!("types_{arch}.rs"))) {
+                t.add(&text);
+            }
+            t
+        })
+    }
+
+    /// A type alias, through the prelude, types.rs, the island and the `-sys` crates.
+    fn alias(&self, arch: &'static str, name: &str) -> Option<String> {
+        if let Some(a) = self
+            .own
+            .aliases
+            .get(name)
+            .or_else(|| self.types.aliases.get(name))
+            .or_else(|| self.island(arch).aliases.get(name))
+        {
+            return Some(a.clone());
+        }
+        self.sys.iter().find_map(|(_, src)| {
+            sys_table(src, arch)
+                .get()
+                .and_then(|t| t.aliases.get(name).cloned())
+        })
+    }
+
+    /// Fold a path named inside a const's value on `arch`. `this` is the const being folded:
+    /// `pub const X: UINT = crate::types::X as UINT;` names the ISLAND's X, not itself.
+    fn resolve(
+        &self,
+        arch: &'static str,
+        path: &str,
+        depth: usize,
+        this: &str,
+    ) -> Option<Result<i128, String>> {
+        let segs: Vec<&str> = path.split("::").collect();
+        let name = *segs.last()?;
+        let head = if segs.len() > 1 { segs[0] } else { "" };
+        let sys_named = self.sys.iter().find(|(n, _)| n == head);
+        let mut found: Option<HandConst> = None;
+        if sys_named.is_none() {
+            if name != this && !segs.contains(&"types") {
+                found = self.own.get(name, arch).cloned();
+            }
+            found = found
+                .or_else(|| self.types.get(name, arch).cloned())
+                .or_else(|| self.island(arch).get(name, arch).cloned());
+        }
+        if found.is_none() {
+            let pool: Vec<&(String, PathBuf)> = match sys_named {
+                Some(s) => vec![s],
+                None => self.sys.iter().collect(),
+            };
+            found = pool.iter().find_map(|(_, src)| {
+                sys_table(src, arch)
+                    .get()
+                    .and_then(|t| t.get(name, arch).cloned())
+            });
+        }
+        let c = found?;
+        Some(self.fold(&c, arch, depth))
+    }
+
+    fn fold(&self, c: &HandConst, arch: &'static str, depth: usize) -> Result<i128, String> {
+        let alias = |n: &str| self.alias(arch, n);
+        let lookup = |p: &str, d: usize| self.resolve(arch, p, d, &c.name);
+        let env = Env {
+            arch,
+            aliases: &alias,
+            lookup: &lookup,
+            depth,
+        };
+        let v = eval(&c.expr, &env)?;
+        Ok(match kind_of(&c.ty, arch, &alias) {
+            Kind::Int { bits, signed } => wrap(v, bits, signed),
+            _ => v,
+        })
+    }
+}
+
+fn render(reports: &[UnitReport], dbs: &CompileDbs) -> Vec<String> {
+    let mut findings: Vec<String> = reports
+        .iter()
+        .flat_map(|r| r.findings.iter().cloned())
+        .collect();
+    findings.sort();
+    let mut uneval: Vec<String> = reports
+        .iter()
+        .flat_map(|r| r.unevaluable.iter().cloned())
+        .collect();
+    uneval.sort();
+    let sum = |f: fn(&UnitReport) -> usize| reports.iter().map(f).sum::<usize>();
+    let mut out = findings;
+    out.extend(
+        uneval
+            .into_iter()
+            .map(|l| format!("const-vs-clang unevaluable: {l}")),
+    );
+    let mut unjudged: Vec<String> = reports.iter().filter_map(|r| r.unjudged.clone()).collect();
+    unjudged.sort();
+    let n_unjudged = unjudged.len();
+    out.extend(unjudged);
+    let no_twin: Vec<&str> = reports
+        .iter()
+        .filter(|r| !r.has_twin)
+        .map(|r| r.krate.as_str())
+        .collect();
+    out.push(format!(
+        "const-vs-clang summary: arches probed {}; {} crates with hand consts, {} probed, {} without a C twin ({}); {} consts compared, {} agree, {} mismatch, {} clang-unevaluable, {} rust-unfoldable, {} not declared by the C; {} crates cannot be judged until their generated headers are built",
+        dbs.arches.join(","),
+        reports.len(),
+        reports.iter().filter(|r| r.probed).count(),
+        no_twin.len(),
+        no_twin.join(" "),
+        sum(|r| r.compared),
+        sum(|r| r.agree),
+        sum(|r| r.mismatched),
+        sum(|r| r.clang_uneval),
+        sum(|r| r.rust_uneval),
+        sum(|r| r.no_c),
+        n_unjudged,
+    ));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fold(expr: &str, arch: &str) -> Result<i128, String> {
+        let aliases: HashMap<String, String> = [
+            ("HKEY".to_string(), "*mut HKEY__".to_string()),
+            ("MYENUM".into(), "::core::ffi::c_int".into()),
+        ]
+        .into();
+        let lookup = |p: &str, _d: usize| match p.rsplit("::").next().unwrap_or(p) {
+            "BASE" => Some(Ok(0x100)),
+            "BROKEN" => Some(Err("nope".into())),
+            _ => None,
+        };
+        let alias = |n: &str| aliases.get(n).cloned();
+        eval(
+            expr,
+            &Env {
+                arch,
+                aliases: &alias,
+                lookup: &lookup,
+                depth: 0,
+            },
+        )
+    }
+
+    #[test]
+    fn literals_and_suffixes() {
+        assert_eq!(
+            parse_int_literal("0x8000_0002u32").unwrap(),
+            (0x8000_0002, Some("u32".into()))
+        );
+        assert_eq!(parse_int_literal("1_000").unwrap(), (1000, None));
+        assert_eq!(parse_int_literal("0b1010").unwrap().0, 10);
+        assert_eq!(
+            parse_int_literal("0o17i64").unwrap(),
+            (15, Some("i64".into()))
+        );
+        assert!(parse_int_literal("0xu8").is_err());
+    }
+
+    #[test]
+    fn folds_casts_and_operators() {
+        assert_eq!(fold("0x80004005u32 as i32", "amd64").unwrap(), -2147467259);
+        assert_eq!(
+            fold("(0x80004005u32) as HRESULT", "amd64").unwrap(),
+            -2147467259
+        );
+        // Sign-extend through i32, then pointer-width: HKEY_LOCAL_MACHINE.
+        assert_eq!(
+            fold("0x8000_0002u32 as i32 as isize as HKEY", "amd64").unwrap(),
+            0xFFFF_FFFF_8000_0002
+        );
+        assert_eq!(
+            fold("0x8000_0002u32 as i32 as isize as HKEY", "i386").unwrap(),
+            0x8000_0002
+        );
+        assert_eq!(fold("64 << 16", "amd64").unwrap(), 0x40_0000);
+        assert_eq!(fold("!0u32", "amd64").unwrap(), 0xFFFF_FFFF);
+        assert_eq!(fold("-1", "amd64").unwrap(), -1);
+        assert_eq!(fold("BASE | 0x2 + 1", "amd64").unwrap(), 0x103);
+        assert_eq!(fold("crate::types::BASE as u8", "amd64").unwrap(), 0);
+        assert_eq!(fold("core::ptr::null_mut()", "amd64").unwrap(), 0);
+        assert_eq!(fold("u16::MAX", "amd64").unwrap(), 0xFFFF);
+        assert_eq!(fold("1 as MYENUM", "amd64").unwrap(), 1);
+        assert!(fold("BROKEN", "amd64").is_err());
+        assert!(fold("UNKNOWN_NAME", "amd64").is_err());
+        assert!(fold("core::mem::size_of::<u32>()", "amd64").is_err());
+        assert!(fold("unsafe { core::mem::zeroed() }", "amd64").is_err());
+        assert!(fold("1.5", "amd64").is_err());
+    }
+
+    #[test]
+    fn compares_modulo_declared_width() {
+        let none = |_: &str| None;
+        let k = |t: &str, a: &str| kind_of(t, a, &none);
+        assert_eq!(
+            k("DWORD", "amd64"),
+            Kind::Int {
+                bits: 32,
+                signed: false
+            }
+        );
+        assert_eq!(
+            k("crate::island::DWORD", "amd64"),
+            Kind::Int {
+                bits: 32,
+                signed: false
+            }
+        );
+        assert_eq!(
+            k("usize", "i386"),
+            Kind::Int {
+                bits: 32,
+                signed: false
+            }
+        );
+        assert_eq!(
+            k("usize", "arm64"),
+            Kind::Int {
+                bits: 64,
+                signed: false
+            }
+        );
+        assert_eq!(
+            k("*mut c_void", "amd64"),
+            Kind::Int {
+                bits: 64,
+                signed: false
+            }
+        );
+        assert_eq!(
+            k("HKEY", "i386"),
+            Kind::Int {
+                bits: 32,
+                signed: false
+            }
+        );
+        assert_eq!(k("&[u16]", "amd64"), Kind::NonInt);
+        assert_eq!(k("f64", "amd64"), Kind::NonInt);
+        assert_eq!(k("SomeEnum_t", "amd64"), Kind::Unknown);
+        // HRESULT E_FAIL: Rust hex vs the C's signed value.
+        assert!(same_mod(0x80004005, -2147467259, 32));
+        assert!(!same_mod(0x80004005, 0x80004001, 32));
+        // 64-bit: the upper half counts.
+        assert!(!same_mod(0x1_0000_0000, 0, 64));
+        assert!(same_mod(0x1_0000_0000, 0, 32));
+        assert_eq!(wrap(0xFFFF_FFFF, 32, true), -1);
+        assert_eq!(wrap(-1, 16, false), 0xFFFF);
+    }
+
+    #[test]
+    fn generated_blocks_are_excluded() {
+        let text = "\
+pub const NULL: *mut c_void = core::ptr::null_mut();
+// ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
+pub const GEN_A: u32 = 1;
+pub const GEN_B: u32 =
+    2;
+// ==== end port facts ====
+/// docs
+pub const S_OK: HRESULT = 0; // hand
+pub(crate) const E_FAIL: HRESULT = 0x80004005u32 as i32;
+pub const fn not_a_const(x: u32) -> u32 { x }
+pub const MULTI: DWORD = 0xFFFF_0000
+    | 0x1; /* trailing */
+#[cfg(target_arch = \"x86\")]
+pub const ONLY32: usize = 4;
+#[cfg(feature = \"x\")]
+pub const ODD: u32 = 1;
+// ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
+pub const GEN_C: u32 = 3;
+// ==== end port macros ====
+";
+        let hand = consts(text, false);
+        let names: Vec<_> = hand.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(names, ["NULL", "S_OK", "E_FAIL", "MULTI", "ONLY32", "ODD"]);
+        assert_eq!(hand[1].ty, "HRESULT");
+        assert_eq!(hand[1].expr, "0");
+        assert_eq!(hand[1].line, 8);
+        assert_eq!(hand[3].expr, "0xFFFF_0000 | 0x1");
+        assert_eq!(hand[4].arches, Some(["i386"].into_iter().collect()));
+        assert!(hand[5].cfg_unknown);
+        let all: Vec<_> = consts(text, true).into_iter().map(|h| h.name).collect();
+        assert!(all.contains(&"GEN_B".to_string()) && all.contains(&"GEN_C".to_string()));
+    }
+
+    #[test]
+    fn cfg_predicates() {
+        let s = |v: &[&'static str]| Some(v.iter().copied().collect::<BTreeSet<_>>());
+        assert_eq!(
+            cfg_eval("not(target_arch = \"x86\")"),
+            s(&["amd64", "arm64"])
+        );
+        assert_eq!(
+            cfg_eval("any(target_arch = \"x86_64\", target_arch = \"aarch64\")"),
+            s(&["amd64", "arm64"])
+        );
+        assert_eq!(cfg_eval("target_pointer_width = \"32\""), s(&["i386"]));
+        assert_eq!(cfg_eval("test"), None);
+    }
+
+    #[test]
+    fn parses_c_and_cxx_probe_diagnostics() {
+        let names: Vec<String> = ["S_OK", "HKEY_LOCAL_MACHINE", "NOT_IN_C", "E_FAIL", "ARR"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let c = "\
+/tmp/x/rcvprobe.c:4:55: error: duplicate case value '0'
+/tmp/x/rcvprobe.c:5:20: error: expression is not an integer constant expression
+/tmp/x/rcvprobe.c:5:60: error: expression is not an integer constant expression
+/tmp/x/rcvprobe.c:6:20: error: use of undeclared identifier 'NOT_IN_C'
+/tmp/x/rcvprobe.c:7:70: error: duplicate case value: 'E_FAIL' and 'E_FAIL' both equal '-2147467259'
+/tmp/x/rcvprobe.c:8:30: error: expected ';' after expression
+/tmp/x/rcvprobe.c:8:70: error: duplicate case value '0'
+some/header.h:10:1: error: unrelated
+";
+        assert_eq!(
+            parse_probe(c, &names, false),
+            vec![
+                Outcome::Value(0),
+                Outcome::NotInteger("expression is not an integer constant expression".into()),
+                Outcome::Undeclared,
+                Outcome::Value(-2147467259),
+                Outcome::NotInteger("expected ';' after expression".into()),
+            ]
+        );
+        let cxx = "\
+rcvprobe.cpp:5:5: error: implicit instantiation of undefined template 'rcv_show<0>'
+rcvprobe.cpp:6:14: error: non-type template argument is not a constant expression
+rcvprobe.cpp:7:20: error: use of undeclared identifier 'NOT_IN_C'
+rcvprobe.cpp:8:5: error: implicit instantiation of undefined template 'rcv_show<-2147467259>'
+";
+        let got = parse_probe(cxx, &names, true);
+        assert_eq!(got[0], Outcome::Value(0));
+        assert!(matches!(got[1], Outcome::NotInteger(_)));
+        assert_eq!(got[2], Outcome::Undeclared);
+        assert_eq!(got[3], Outcome::Value(-2147467259));
+        // A probe line with no diagnostic at all is never read as a value.
+        assert!(matches!(got[4], Outcome::NotInteger(_)));
+        let src = probe_source(Path::new("/r/a.c"), &names[..2], false);
+        assert_eq!(
+            src.lines().nth(C_FIRST - 1).unwrap().contains("(S_OK)"),
+            true
+        );
+        let src = probe_source(Path::new("/r/a.cpp"), &names[..2], true);
+        assert_eq!(
+            src.lines().nth(CXX_FIRST - 1).unwrap().contains("(S_OK)"),
+            true
+        );
+    }
+
+    #[test]
+    fn flip_comments_name_the_twin() {
+        let root = std::env::temp_dir().join(format!("const-vs-clang-flip-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("dll/win32/demo/sub")).unwrap();
+        for f in ["main.c", "sub/x.cpp"] {
+            std::fs::write(root.join("dll/win32/demo").join(f), "").unwrap();
+        }
+        let text = "\
+    # main.c  # replaced by Rust (sdk/lib/rust/demo-rust/src/demo/main.rs)
+# sub/x.cpp — replaced by Rust (demo-rust)
+# gone.c  # replaced by Rust (sdk/lib/rust/demo-rust/src/gone.rs)
+";
+        let metas = vec![(PathBuf::from("dll/win32/demo/CMakeLists.txt"), text)];
+        let got = flipped_tus(&metas, &root);
+        std::fs::remove_dir_all(&root).unwrap();
+        let tus: Vec<_> = got["demo-rust"]
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
+        assert_eq!(tus, ["dll/win32/demo/main.c", "dll/win32/demo/sub/x.cpp"]);
+    }
+
+    #[test]
+    fn make_deps_lists_prerequisites() {
+        let d = "t.o: /r/a.c /r/b\\ c.h \\\n  /r/d.h\n";
+        assert_eq!(make_deps(d), ["/r/a.c", "/r/b c.h", "/r/d.h"]);
+    }
+
+    #[test]
+    fn shell_split_handles_quotes() {
+        assert_eq!(
+            shell_split(r#"clang -DX="a b" -I'/p q' c.c"#),
+            ["clang", "-DX=a b", "-I/p q", "c.c"]
+        );
+        assert_eq!(shell_split(r#"-DSTR=\"v\""#), [r#"-DSTR="v""#]);
+    }
+}
