@@ -24,6 +24,46 @@ pub fn regexes() -> &'static (Regex, Regex) {
     })
 }
 
+/// The cargo target dirs beyond build-<arch> that hold this arch's units, shared with
+/// `tools/codegen warning-census`, so the deny gate and the census read the same tree.
+/// Privately built bodies compile in body-storage-v1-<arch>-*: before this, the gate read
+/// only build-<arch> and passed while freeldr-rust carried 132 static_mut_refs.
+const UNIT_DIRS_JSON: &str = include_str!("cargo_unit_dirs.json");
+
+/// Every existing dir matching the shared patterns for `arch`, sorted.
+pub fn unit_dirs(repo: &Path, arch: &str) -> Result<Vec<PathBuf>, String> {
+    let spec: serde_json::Value =
+        serde_json::from_str(UNIT_DIRS_JSON).map_err(|e| format!("cargo_unit_dirs.json: {e}"))?;
+    let patterns = spec["patterns"]
+        .as_array()
+        .ok_or("cargo_unit_dirs.json: no `patterns` array")?;
+    let mut dirs = Vec::new();
+    for pattern in patterns {
+        let pattern = pattern
+            .as_str()
+            .ok_or("cargo_unit_dirs.json: a pattern is not a string")?
+            .replace("{arch}", arch);
+        let prefix = pattern
+            .strip_suffix('*')
+            .ok_or_else(|| format!("cargo_unit_dirs.json: `{pattern}` must end in `*`"))?;
+        let full = repo.join(prefix);
+        let (Some(parent), Some(stem)) = (full.parent(), full.file_name()) else {
+            return Err(format!("cargo_unit_dirs.json: bad pattern `{pattern}`"));
+        };
+        let stem = stem.to_string_lossy().into_owned();
+        let Ok(entries) = std::fs::read_dir(parent) else {
+            continue; // no workspace target dir yet: nothing built privately
+        };
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&stem) && entry.path().is_dir() {
+                dirs.push(entry.path());
+            }
+        }
+    }
+    dirs.sort();
+    Ok(dirs)
+}
+
 #[derive(Clone, Debug)]
 pub struct Unit {
     pub crate_name: String,

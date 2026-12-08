@@ -473,7 +473,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument(
         "--census",
         type=Path,
-        help="`rust_warning_census.py --json` output: take each crate's clashing names from "
+        help="`tools/codegen warning-census --json` output: take each crate's clashing names from "
         "it; `src` is then sdk/lib/rust, and --crate picks crates (repeatable)",
     )
     ap.add_argument("--crate", action="append", default=[], help="with --census")

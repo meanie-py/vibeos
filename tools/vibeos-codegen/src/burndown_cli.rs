@@ -21,11 +21,15 @@ pub const NAMES: &[&str] = &[
     "cohab-census",
     "port-audit",
     "apply-rustc-suggestions",
+    "warning-census",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
     if args.iter().any(|a| a == "strip-msvc-cmake") {
         return strip(args);
+    }
+    if let Some(at) = args.iter().position(|a| a == "warning-census") {
+        return vibeos_codegen::warning_census::cli(&args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "apply-rustc-suggestions") {
         let mut rest = args[at + 1..].to_vec();

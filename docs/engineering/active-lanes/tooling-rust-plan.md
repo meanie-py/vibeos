@@ -32,9 +32,13 @@ against the Python on a real corpus before the Python was deleted.
   `compiled_sources`, now answered by `--sources-json`), apply-rustc-suggestions (retired),
   both on shared codegen models (vendor_registry, cargo_units) the lint also uses.
   verify_offsets_win32k.py was RETIRED instead, with control-plane approval.
-- **(a) NEXT:** the rest of the warnings cluster on cargo_units:
-  rust_warning_census.py (1081 lines; imported by rank_unused_assignments, extern_to_use,
-  lint_parity), then those three. After that, the vendored.py writers and win10_surface.py.
+- **(a) done:** warning-census (rust_warning_census.py is a facade keeping only the LOG
+  parser rank_unused_assignments imports; 15 modes byte-identical incl. the store read over
+  1416 actions; its 20 Python tests ported). extern_to_use only reads `--json` output and
+  lint_parity reads the historical script via `git show`: neither needs a port for this.
+- **(a) NEXT:** rank_unused_assignments.py (1345 lines, tree-sitter C+Rust liveness; port
+  then delete the facade's log parser), then extern_to_use.py, then the vendored.py
+  writers and win10_surface.py.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in

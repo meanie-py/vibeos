@@ -641,8 +641,8 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
 - [ ] **Rust warnings tail, from the retired `warnings-burndown` lane** (added 2026-11-29):
   clashing_extern ~260 (win32k 209, ntoskrnl 50 -- mostly harmless spellings),
   unused_assignments/unreachable_code (C-faithful so far), NOISE ~2100. Re-measure with
-  `tools/rust_warning_census.py --recheck-store-hits` before starting; its scratch tools want a
-  Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
+  `tools/codegen warning-census build-* --recheck-store-hits` before starting (native since
+  2026-12-08); its scratch tools (rank_unused_assignments) want a Rust port first. *(archive/warnings-burndown-plan.md, HANDOFF)*
 - [ ] **Build scripts and proc-macros inside the artifact-store sandbox** *(LOW priority;
   user, 2026-12-04: "adjust the build sandboxing later in a broader caching pass")*: the four
   registry crates the store still cannot cache (libm 0.2.16 and smoltcp 0.13.1 have `build.rs`;
