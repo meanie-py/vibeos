@@ -107,6 +107,7 @@ pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
+pub mod nt_version_sync;
 pub mod wide_to_narrow_cast;
 pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
@@ -1114,6 +1115,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // finger/syssetup/winmine/services read EDX garbage from `time() -> i64` on i386, and
         // msvcrt's own `_findfirst` wrote 32-bit-time find data on amd64/arm64. Baseline EMPTY.
         Box::new(crt_time_width::CrtTimeWidth),
+        // The reported Windows version in its two unlinked homes: the kernel's (ex-rust init.rs,
+        // GetVersionEx) and version.cmake's (kernel32.dll's FILEVERSION, which Chrome reads). At
+        // 42.x vs 10.0.22631 Chrome judged the OS unsupported and hung in crashpad. Baseline EMPTY.
+        Box::new(nt_version_sync::NtVersionSync),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
         Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),
