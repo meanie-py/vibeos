@@ -36,6 +36,7 @@ pub mod ucrt_burndown;
 pub mod ucrt_cases;
 pub mod unorm;
 pub mod vendor_audit;
+pub mod vendored_cli;
 pub mod vendor_registry;
 pub mod warning_census;
 pub mod wow64;

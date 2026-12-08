@@ -601,6 +601,16 @@ pub fn grant_gaps(
     Vec<(String, usize, String)>,
     BTreeMap<String, (usize, String)>,
 ) {
+    let (no, dangling) = grant_gaps_ordered(reg, s);
+    (no, dangling.into_iter().collect())
+}
+
+/// `grant_gaps` with the dangling pointers in first-seen order, which is the order
+/// `vendored.py --grants` breaks its by-count ties in (a Python dict).
+pub fn grant_gaps_ordered(
+    reg: &Registry,
+    s: &AuditSnapshot,
+) -> (Vec<(String, usize, String)>, Vec<(String, (usize, String))>) {
     // Group every file by its parent in one pass. Rescanning the whole snapshot
     // once per walkable directory was quadratic in the tree and took this rule
     // past pytest's 300 s timeout.
@@ -668,6 +678,7 @@ pub fn grant_gaps(
     let mut per = BTreeMap::<String, (usize, bool, String)>::new();
     let mut per_order = Vec::<String>::new();
     let mut dangling = BTreeMap::<String, (usize, String)>::new();
+    let mut dangling_order = Vec::<String>::new();
     let order = if s.ordered_files.is_empty() {
         s.files.keys().cloned().collect()
     } else {
@@ -703,6 +714,9 @@ pub fn grant_gaps(
                 .is_some_and(|f| s.is_file(f))
             {
                 continue;
+            }
+            if !dangling.contains_key(&name) {
+                dangling_order.push(name.clone());
             }
             let e = dangling.entry(name).or_insert((0, p.clone()));
             e.0 += 1;
@@ -751,7 +765,14 @@ pub fn grant_gaps(
         })
         .collect::<Vec<_>>();
     no.sort_by_key(|(_, n, _)| std::cmp::Reverse(*n));
-    (no, dangling)
+    let ordered = dangling_order
+        .into_iter()
+        .map(|k| {
+            let v = dangling.remove(&k).unwrap();
+            (k, v)
+        })
+        .collect();
+    (no, ordered)
 }
 fn isupper(s: &str) -> bool {
     s.chars().any(char::is_uppercase) && !s.chars().any(char::is_lowercase)
@@ -1132,7 +1153,11 @@ mod tests {
 
     #[test]
     fn schema_requires_tree_fields_and_rejects_duplicate_or_overlapping_paths() {
+        // As vendored.py: an absent `trees:` is an empty one; a non-list is its own error.
         assert!(Registry::parse(&serde_json::json!({}))
+            .unwrap_err()
+            .contains("registers no trees"));
+        assert!(Registry::parse(&serde_json::json!({"trees": {}}))
             .unwrap_err()
             .contains("trees` is not a list"));
         assert!(

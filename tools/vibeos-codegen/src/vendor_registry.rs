@@ -70,10 +70,13 @@ impl Registry {
             return Err("vendor.yaml is not a mapping".into());
         }
         let mut trees = Vec::new();
-        let ta = raw
-            .get("trees")
-            .and_then(Value::as_array)
-            .ok_or("vendor.yaml `trees` is not a list")?;
+        // `raw.get("trees", [])`: an absent list is empty, so it fails below as "registers
+        // no trees"; one that is present but not a list is an error of its own.
+        let empty = Vec::new();
+        let ta = match raw.get("trees") {
+            None => &empty,
+            Some(t) => t.as_array().ok_or("vendor.yaml `trees` is not a list")?,
+        };
         for (i, v) in ta.iter().enumerate() {
             if !v.is_object() {
                 return Err(format!("trees[{i}] is not a mapping"));

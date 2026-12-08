@@ -25,6 +25,7 @@ pub const NAMES: &[&str] = &[
     "rank-unused-assignments",
     "extern-to-use",
     "apply-dead-assignments",
+    "vendored",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -87,6 +88,14 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if args.iter().any(|a| a == "cohab-census") {
         return census(args);
+    }
+    // Last: a bare word, so no other command's argument may be routed here.
+    if let Some(at) = args.iter().position(|a| a == "vendored") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return vibeos_codegen::vendored_cli::cli(&root, &args[at + 1..]);
     }
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (mut arch, mut top, mut file) = ("i386".to_string(), 20usize, None);
