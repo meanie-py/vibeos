@@ -1905,8 +1905,13 @@ def version_overrides(prologues: list[list[str]]) -> set[int]:
     return hits
 
 
+# Wine's guid.c idiom (`#define _INC_WINDOWS` / `COM_NO_WINDOWS_H`, so only the GUID headers
+# come in) is an exclusion too: unioned into avifil32's wrapper it kept shlobj.h from reaching
+# wincon.h, and api.c's COORD was undefined in the island. (WIN32_NO_STATUS is NOT one: it is
+# the ntstatus.h pairing every TU of a module may rely on.)
 _EXCLUSION_DEFINE_RE = re.compile(
-    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN)\b"
+    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN"
+    r"|_INC_WINDOWS|COM_NO_WINDOWS_H)\b"
 )
 
 

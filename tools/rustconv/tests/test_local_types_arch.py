@@ -294,3 +294,13 @@ def test_a_c2rust_com_vtbl_gets_system_slots():
     assert 'extern "system" fn' in _com_vtbl_system_abi("IMarshalVtbl", vt)
     other = 'pub struct cmp_t {\n    pub f: Option<unsafe extern "C" fn(i32) -> i32>,\n}\n'
     assert _com_vtbl_system_abi("cmp_t", other) == other
+
+
+def test_guid_c_exclusion_defines_are_partial():
+    """avifil32's guid.c defines _INC_WINDOWS/COM_NO_WINDOWS_H; api.c does not."""
+    from rustconv.profile_derive import partial_exclusions
+
+    guid = ["#define _INC_WINDOWS", "#define COM_NO_WINDOWS_H", "#define WIN32_NO_STATUS"]
+    api = ["#include <windows.h>"]
+    # WIN32_NO_STATUS is the ntstatus.h pairing, not an exclusion: it stays.
+    assert partial_exclusions([guid, api]) == {"_INC_WINDOWS", "COM_NO_WINDOWS_H"}
