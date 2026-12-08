@@ -64,6 +64,22 @@ static mut dbghelp_cpus: [*mut cpu; 5] = unsafe {
     ]
 };
 
+// dbghelp.c:169-181 picks the walker for the arch dbghelp is BUILT for, by `#if`. The
+// translation came from the arm64 preprocessing and hard-wired `cpu_arm64` everywhere, so on
+// amd64 SymFunctionTableAccess64 read arm64's NULL find_runtime_function, .pdata was never
+// used, and StackWalk64 stopped after frame 0 (modrun dbghelp.logic, 20261208-113250-T04luj).
+// The same pointer drives minidump thread/module records and DWARF register mapping.
+// (`DBGHELP_STATIC_LIB` -> cpu_i386 is the host-tool build, which this crate never is.)
+#[cfg(target_arch = "x86")]
+#[no_mangle]
+pub static mut dbghelp_current_cpu: *mut cpu = unsafe { &raw const cpu_i386 as *mut cpu };
+#[cfg(target_arch = "x86_64")]
+#[no_mangle]
+pub static mut dbghelp_current_cpu: *mut cpu = unsafe { &raw const cpu_x86_64 as *mut cpu };
+#[cfg(target_arch = "arm")]
+#[no_mangle]
+pub static mut dbghelp_current_cpu: *mut cpu = unsafe { &raw const cpu_arm as *mut cpu };
+#[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub static mut dbghelp_current_cpu: *mut cpu = unsafe { &raw const cpu_arm64 as *mut cpu };
 
