@@ -3387,6 +3387,14 @@ unsafe extern "C" fn read_more_data(mut request: *mut request, mut maxlen: ::cor
     if (*request).read_chunked_eof != 0 {
         return (FALSE) as BOOL;
     }
+    // DIVERGES from the C (no check): the read twin of write_data's guard. WinHttpReadData
+    // on a request that never connected reaches here through refill_buffer (its content
+    // length is still unknown, so end_of_read_data is false) and netconn_recv would read a
+    // NULL netconn. Same answer as receive_response gives.
+    if (*request).netconn.is_null() {
+        SetLastError(ERROR_WINHTTP_INCORRECT_HANDLE_STATE as DWORD);
+        return (FALSE) as BOOL;
+    }
     if (*request).read_size != 0 && (*request).read_pos != 0 {
         memmove(
             &raw mut (*request).read_buf as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
@@ -5329,7 +5337,18 @@ pub unsafe extern "system" fn WinHttpReadData(
 unsafe extern "C" fn write_data(request: *mut request, buffer: *const core::ffi::c_void, to_write: DWORD, written: *mut DWORD, async_0: BOOL) -> BOOL {
     let mut ret: BOOL = 0;
     let mut num_bytes: core::ffi::c_int = 0;
-    ret = netconn_send((*request).netconn, buffer, to_write as size_t, core::ptr::addr_of_mut!(num_bytes));
+    // DIVERGES from the C, which has no check here: a request whose WinHttpSendRequest
+    // failed before connecting (12007, no DNS) has a NULL netconn, and the C's write_data
+    // handed it straight to netconn_send, which reads conn->secure (+0x98): an access
+    // violation in the caller's WinHttpWriteData. Wine's winhttp.c test does exactly that
+    // and died on the C and the Rust alike. receive_response already answers a NULL
+    // netconn with ERROR_WINHTTP_INCORRECT_HANDLE_STATE; the write path now does the same.
+    if (*request).netconn.is_null() {
+        SetLastError(ERROR_WINHTTP_INCORRECT_HANDLE_STATE as DWORD);
+        ret = FALSE as BOOL;
+    } else {
+        ret = netconn_send((*request).netconn, buffer, to_write as size_t, core::ptr::addr_of_mut!(num_bytes));
+    }
     if async_0 != 0 {
         if ret != 0 {
             send_callback(core::ptr::addr_of_mut!((*request).hdr), WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE as DWORD, core::ptr::addr_of_mut!(num_bytes) as LPVOID, core::mem::size_of::<core::ffi::c_int>() as DWORD);
