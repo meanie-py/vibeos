@@ -1,9 +1,13 @@
 # crypt32 (dll/win32/crypt32 -> crypt32-rust). Its ASN.1 codecs sit on the TLS/cert path, and every
 # one of them runs under __TRY/__EXCEPT_PAGE_FAULT so a bad buffer fails the call instead of the
-# caller. The port once lost all 97 handlers; this drives valid, malformed, unreadable and
-# guard-page-overrunning DER through the decoders and unreadable structs through the encoders
-# (probes/crypt32.c), against the pre-flip C (crypt32_c.dll, from c_oracle.cmake). Both print only
-# values, so the outputs must match byte for byte, and a missing handler ends the run early.
+# caller. The port once lost all 97 handlers. Two cases (probes/crypt32.c):
+#   malformed-der: valid and malformed-but-readable DER through 15 decoder types, and valid encodes,
+#     against the pre-flip C (crypt32_c.dll, from c_oracle.cmake). Values only, so byte for byte.
+#   faults: unreadable buffers, DER whose length runs into a PAGE_NOACCESS page, unreadable encoder
+#     structs. Rust only: the C oracle is built DUMMY_PSEH, its __TRY catches nothing and it dies
+#     on the first unreadable byte (that is the crash the restored Rust handlers prevent). Graded
+#     against Wine's handler result, FALSE with STATUS_ACCESS_VIOLATION, and a run that reaches
+#     "probe done".
 module: crypt32
 variants:
   c: '%SystemRoot%\bin\modrun\crypt32_c.exe'
@@ -14,6 +18,12 @@ stage:
   - {src: 'tools/payloads/modrun/probes/crypt32-{arch}.exe', dest: bin/modrun/crypt32_probe.exe}
   - {src: 'build-{arch}/dll/win32/crypt32/crypt32_c.dll', dest: bin/modrun/crypt32_c.dll}
 cases:
-  - id: hostile-der
-    expect: ['decode INTEGER', 'noaccess', 'runaway', 'encode OCTET_STRING', 'probe done']
+  - id: malformed-der
+    expect: ['decode INTEGER', 'longform', 'encode OCTET_STRING', 'probe done']
+    timeout: 120
+  - id: faults
+    variants:
+      rust: '%SystemRoot%\bin\modrun\crypt32_probe.exe'
+    args: faults
+    expect: ['noaccess   ret=0 err=c0000005', 'runaway    ret=0 err=c0000005', 'nullinfo', 'probe done']
     timeout: 120

@@ -10,7 +10,12 @@
  * runs into a PAGE_NOACCESS page, and encoder structs whose pointers are unreadable. Plus valid and
  * merely malformed DER, which must fail the same way on both sides without faulting at all.
  * Prints values only (return, last error, sizes, encoded bytes), so the two runs diff byte for byte.
- * A missing handler shows up as a run that stops before "probe done". */
+ *
+ * The fault cases run only under the argument `faults`, and only against the Rust: the C oracle
+ * is built DUMMY_PSEH (the tree's default for C, docs/engineering/dummy-pseh-verdict.md), so its
+ * __TRY catches nothing and it dies on the first unreadable byte. The Rust is graded there against
+ * what Wine's handlers return (FALSE, STATUS_ACCESS_VIOLATION); a missing handler is a run that
+ * stops before "probe done". */
 #include <windows.h>
 #include <wincrypt.h>
 #include <stdio.h>
@@ -26,6 +31,7 @@ static DECODE pDecode;
 static ENCODE pEncode;
 static BYTE *page;    /* readable page, immediately followed by... */
 static BYTE *noaccess; /* ...a PAGE_NOACCESS page */
+static int faults;     /* run the cases that need __EXCEPT_PAGE_FAULT */
 
 #define ENC (X509_ASN_ENCODING | PKCS_7_ASN_ENCODING)
 
@@ -138,6 +144,8 @@ static void decoders(void)
         decode("longform", types[i], longform, sizeof(longform));
         decode("indefinite", types[i], indefinite, sizeof(indefinite));
         /* Fault cases: these need the __EXCEPT_PAGE_FAULT handler. */
+        if (!faults)
+            continue;
         decode("noaccess", types[i], noaccess, 16);
         decode("runaway", types[i], at_edge(runaway, sizeof(runaway)), 0x1004);
     }
@@ -156,23 +164,24 @@ static void encoders(void)
 
     blob.cbData = sizeof(data); blob.pbData = data;
     encode("valid", X509_OCTET_STRING, &blob);
-    blob.cbData = 64; blob.pbData = noaccess;
-    encode("noaccess", X509_OCTET_STRING, &blob);
-
     ib.cbData = sizeof(data); ib.pbData = data;
     encode("valid", X509_MULTI_BYTE_INTEGER, &ib);
-    encode("nullinfo", X509_INTEGER, noaccess);
-
     bits.cbData = sizeof(data); bits.pbData = data; bits.cUnusedBits = 0;
     encode("valid", X509_BITS, &bits);
-    bits.pbData = noaccess; bits.cbData = 32;
-    encode("noaccess", X509_BITS, &bits);
-
     encode("valid", X509_CHOICE_OF_TIME, &ft);
-    encode("noaccess", X509_CHOICE_OF_TIME, noaccess);
-
     nv.dwValueType = CERT_RDN_UNICODE_STRING; nv.Value.cbData = 0; nv.Value.pbData = (BYTE *)str;
     encode("valid", X509_UNICODE_NAME_VALUE, &nv);
+    if (!faults)
+        return;
+
+    blob.cbData = 64; blob.pbData = noaccess;
+    encode("noaccess", X509_OCTET_STRING, &blob);
+    encode("nullinfo", X509_INTEGER, noaccess);
+    bits.pbData = noaccess; bits.cbData = 32;
+    encode("noaccess", X509_BITS, &bits);
+    encode("noaccess", X509_CHOICE_OF_TIME, noaccess);
+    /* cbData 0 means NUL-terminated: lstrlenW of an unreadable string is 0 (it catches its own
+     * fault, as on Windows), so this one encodes an empty BMPString and succeeds. */
     nv.Value.pbData = noaccess;
     encode("noaccess", X509_UNICODE_NAME_VALUE, &nv);
 
@@ -185,11 +194,13 @@ static void encoders(void)
     encode("noaccess", X509_SEQUENCE_OF_ANY, noaccess);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     WCHAR self[MAX_PATH], *slash;
     DWORD len = GetModuleFileNameW(NULL, self, MAX_PATH), old;
     HMODULE dll;
+
+    faults = argc > 1 && !strcmp(argv[1], "faults");
 
     /* crypt32_c.exe -> its sibling crypt32_c.dll (the C oracle); anything else -> the system
      * crypt32 (what ships). */
