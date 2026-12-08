@@ -30,6 +30,19 @@ typedef BOOL(WINAPI *ISCAT)(HANDLE, WCHAR *);
 typedef void(WINAPI *GETFLAGS)(DWORD *);
 
 static HMODULE dll;
+/* The system directory, not a literal: the live CD runs from X:\reactos, an install from C:. */
+static WCHAR sysdir[MAX_PATH];
+
+static const WCHAR *sys(const WCHAR *name)
+{
+    static WCHAR buf[4][MAX_PATH];
+    static int n;
+    WCHAR *b = buf[n++ & 3];
+    lstrcpyW(b, sysdir);
+    lstrcatW(b, L"\\");
+    lstrcatW(b, name);
+    return b;
+}
 
 static void hex(const char *tag, const BYTE *p, DWORD n)
 {
@@ -164,7 +177,7 @@ static void catadmin(void)
     printf("catadmin acquire %d %s\n", ok, h ? "handle" : "null");
     ok = acq(NULL, NULL, 0);
     printf("catadmin acquire-null %d %lu\n", ok, ok ? 0 : (unsigned long)GetLastError());
-    f = CreateFileW(L"C:\\reactos\\system32\\ntdll.dll", GENERIC_READ, FILE_SHARE_READ, NULL,
+    f = CreateFileW(sys(L"ntdll.dll"), GENERIC_READ, FILE_SHARE_READ, NULL,
                     OPEN_EXISTING, 0, NULL);
     printf("open ntdll %s\n", f == INVALID_HANDLE_VALUE ? "fail" : "ok");
     if (f != INVALID_HANDLE_VALUE)
@@ -211,7 +224,8 @@ static void verify(const WCHAR *path, DWORD cbStruct)
     data.pFile = &file;
     data.dwStateAction = WTD_STATEACTION_VERIFY;
     r = wvt(INVALID_HANDLE_VALUE, &action, &data);
-    printf("wvt cb=%lu '%ls' verify %08lx state %s\n", (unsigned long)cbStruct, path,
+    printf("wvt cb=%lu '%ls' verify %08lx state %s\n", (unsigned long)cbStruct,
+           wcsrchr(path, L'\\') ? wcsrchr(path, L'\\') + 1 : path,
            (unsigned long)r, data.hWVTStateData ? "set" : "null");
     if (data.hWVTStateData)
     {
@@ -237,13 +251,14 @@ int main(void)
         printf("LoadLibrary failed %lu\n", GetLastError());
         return 1;
     }
+    GetSystemDirectoryW(sysdir, MAX_PATH);
     links();
     pe_image();
     catadmin();
-    verify(L"C:\\reactos\\system32\\notepad.exe", sizeof(WINTRUST_DATA));
-    verify(L"C:\\reactos\\system32\\no-such-file.exe", sizeof(WINTRUST_DATA));
+    verify(sys(L"notepad.exe"), sizeof(WINTRUST_DATA));
+    verify(sys(L"no-such-file.exe"), sizeof(WINTRUST_DATA));
     /* A pre-dwStateAction caller: the state action must be ignored, so no handle. */
-    verify(L"C:\\reactos\\system32\\notepad.exe", FIELD_OFFSET(WINTRUST_DATA, dwStateAction));
+    verify(sys(L"notepad.exe"), FIELD_OFFSET(WINTRUST_DATA, dwStateAction));
     {
         GETFLAGS get = (GETFLAGS)GetProcAddress(dll, "WintrustGetRegPolicyFlags");
         DWORD fl = 0xdeadbeef;
