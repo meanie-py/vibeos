@@ -11,6 +11,7 @@ set(PCH_SKIP_SOURCE_C_ORACLE
     ${BISON_parser_OUTPUTS}
 )
 set(SOURCE_C_ORACLE
+    decode.c
     activex.c
     array.c
     arraybuf.c

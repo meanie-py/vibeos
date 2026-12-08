@@ -1420,7 +1420,7 @@ dll/win32/jscript/CMakeLists.txt	1	# arraybuf.c # replaced by Rust (sdk/lib/rust
 dll/win32/jscript/CMakeLists.txt	1	# bool.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/jscript/bool.rs)
 dll/win32/jscript/CMakeLists.txt	1	# compile.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/jscript/compile.rs)
 dll/win32/jscript/CMakeLists.txt	1	# date.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/jscript/date.rs)
-dll/win32/jscript/CMakeLists.txt	1	# decode.c (compiler-translated into jscript-rust/src/decode.rs)
+dll/win32/jscript/CMakeLists.txt	1	# decode.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/decode.rs)
 dll/win32/jscript/CMakeLists.txt	1	# dispex.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/jscript/dispex.rs)
 dll/win32/jscript/CMakeLists.txt	1	# engine.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/jscript/engine.rs)
 dll/win32/jscript/CMakeLists.txt	1	# enumerator.c # replaced by Rust (sdk/lib/rust/jscript-rust/src/jscript/enumerator.rs)

@@ -504,6 +504,19 @@ def reflip(old: str, cml: str, *, split_one_line: bool = False) -> str:
                 out.append(line)
                 line = f"{indent})"
         out.append(line)
+    # A TU flipped BEFORE the text being reflipped was written has no source-list entry to
+    # mark: jscript's decode.c was already Rust (linked as `${JSCRIPT_RUST_LIB}`, a Rust
+    # piece the oracle drops) when it went to cargo, so jscript_c linked without
+    # decode_source. Put it back, flipped, at the head of the first flipped list.
+    named = {f.group(1) for ln in old.splitlines() if (f := _FLIPPED.match(ln))}
+    for ln in old.splitlines():
+        if not ln.lstrip().startswith("#"):
+            named |= set(re.findall(r"[\w./${}-]+", ln))
+    missing = sorted(flipped - named)
+    first = next((i for i, ln in enumerate(out) if _FLIPPED.match(ln)), None)
+    if missing and first is not None:
+        indent = out[first][: len(out[first]) - len(out[first].lstrip())]
+        out[first:first] = [f"{indent}# {m}  # replaced by Rust" for m in missing]
     return "\n".join(out) + "\n"
 
 
