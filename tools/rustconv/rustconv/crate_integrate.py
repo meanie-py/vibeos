@@ -237,7 +237,7 @@ def promote_pub(src: str, names: set[str]) -> tuple[str, list[str]]:
 # provided_names — computed from the crate's real prelude, never hardcoded.
 # --------------------------------------------------------------------------------------
 
-_PROVIDED_CACHE: dict[Path, frozenset[str]] = {}
+_PROVIDED_CACHE: dict[tuple[Path, bool], frozenset[str]] = {}
 
 _GLOB_USE_RE = re.compile(r"^\s*pub\s+use\s+([A-Za-z0-9_:]+?)\s*::\s*\*\s*;", re.M)
 _LIST_USE_RE = re.compile(r"^\s*pub\s+use\s+([A-Za-z0-9_:]+?)\s*::\s*\{([^}]*)\}\s*;", re.M)
@@ -439,7 +439,7 @@ def own_reexports(crate: Path, module: str) -> set[str]:
     )
 
 
-def provided_names(crate: Path) -> set[str]:
+def provided_names(crate: Path, *, units: bool = True) -> set[str]:
     """Every name reachable in a module that does `use crate::prelude::*;`.
 
     Computed from the crate's actual `src/prelude.rs`:
@@ -451,21 +451,40 @@ def provided_names(crate: Path) -> set[str]:
 
     Empty set if the crate has no prelude — the caller must then leave the file alone
     rather than invent one.
+
+    `units=False` leaves out what a GLOB re-export of the crate's own translated modules
+    brings in (`pub use crate::avifil32::avifile::*;`): every name a unit defines, including
+    the file-local structs two C files may each define under one name (avifile.c's and
+    icmstream.c's `_IAVIStreamImpl`). An explicit single-item re-export still counts:
+    resolve writes those for a type a shared header defines once (cmd.h's
+    `_DirSwitchesFlags`), where a second unit's copy IS a duplicate to drop.
     """
     crate = crate.resolve()
-    if crate in _PROVIDED_CACHE:
-        return set(_PROVIDED_CACHE[crate])
+    key = (crate, units)
+    if key in _PROVIDED_CACHE:
+        return set(_PROVIDED_CACHE[key])
 
     prelude = crate / "src" / "prelude.rs"
     if not prelude.is_file():
-        _PROVIDED_CACHE[crate] = frozenset()
+        _PROVIDED_CACHE[key] = frozenset()
         return set()
+
+    def is_unit(f: Path) -> bool:
+        src = (crate / "src").resolve()
+        f = f.resolve()
+        return (
+            not units
+            and f.is_relative_to(src)
+            and f.parent != src  # src/prelude.rs, src/types*.rs, src/lib.rs are substrate
+        )
 
     text = prelude.read_text(errors="replace")
     names = _harvest_file(prelude)
 
     for path in _GLOB_USE_RE.findall(text):
         for f in _resolve_path(path, crate) or _resolve_inline_module(path, crate):
+            if is_unit(f):
+                continue
             names |= _harvest_file(f)
             for g in _path_module_globs(f):
                 names |= _harvest_file(g)
@@ -483,7 +502,7 @@ def provided_names(crate: Path) -> set[str]:
         if seg not in ("*",):
             names.add(seg)
 
-    _PROVIDED_CACHE[crate] = frozenset(names)
+    _PROVIDED_CACHE[key] = frozenset(names)
     return set(names)
 
 
@@ -1248,6 +1267,7 @@ def integrate(
     if not (crate / "src" / "prelude.rs").is_file():
         return src, report  # not a prelude crate — leave it alone.
 
+    provided_override = provided is not None
     if provided is None:
         provided = provided_names(crate)
     # A name the prelude re-exports FROM THIS MODULE (resolve's `pub use crate::cmd::dir::X;`)
@@ -1287,7 +1307,16 @@ def integrate(
     # get an `extern` decl for something defined in the very same file: a hard E0428.
     defined = defined_names(src, pub_only=False)
     src, report.dropped_fn_statics = drop_fn_forward_statics(src)
-    src, report.dropped_type_defs = drop_provided_type_defs(src, provided)
+    # A local type definition is dropped only for a SUBSTRATE copy (island, -sys, prelude):
+    # a sibling unit's same-named type is another C file's file-local struct, and a local item
+    # shadows the glob anyway. Counting sibling globs deleted every struct avifil32 defines
+    # once its prelude re-exported its units, silently (2026-12-08).
+    type_provided = (
+        provided
+        if provided_override
+        else provided_names(crate, units=False) - own_reexports(crate, module)
+    )
+    src, report.dropped_type_defs = drop_provided_type_defs(src, type_provided)
 
     # A prelude macro is spelled as a plain call in the C, so it comes back as a plain call.
     # Which names are macros is a fact about the PRELUDE, not about the C — see prelude_macros.
