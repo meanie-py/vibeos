@@ -3,13 +3,15 @@
      Two of this round's reports CORRECTED an earlier round's claims, so treat
      every statement here as re-derivable rather than settled: claims are cited
      to file:line, and each report names what it could NOT determine.
-     Burn-down: `python3 tools/ucrt_burndown.py --arch i386`.
+     Burn-down: `tools/codegen ucrt-burndown --arch i386`.
      Declarations for implemented families: tools/ucrt-takeover.yaml. -->
 
 # ucrtbase "234 owed" forwards audit
 
 Read-only audit. No repo files touched, no builds run. Command used to regenerate the
-input list (from repo root, needs `build-i386/` already built):
+input list (from repo root, needs `build-i386/` already built). Historical: both Python
+modules were retired 2026-12-08; the classifier is `tools/codegen ucrt-burndown` now
+(vibeos-codegen `ucrt_burndown.rs`), and MICROSOFT is 0 on every arch, so the list is empty:
 
 ```
 python3 - <<'EOF'

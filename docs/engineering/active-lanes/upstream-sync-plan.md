@@ -506,7 +506,7 @@ while the guest was dead**, because the freeze is after the `[WIN32K] shell read
 Arriving via a merge it would be worse: git is the author, nobody reviewed it as a flip, and
 there is no diagnostic.
 
-**DONE — `tools/cohab_census.py`, wired into `vibeos-cli check`** (`1e222cecc52`). 2,067
+**DONE — `tools/cohab_census.py` (native since 2026-12-08: `tools/codegen cohab-census --write`; the lint is `cohab_census`), wired into `vibeos-cli check`** (`1e222cecc52`). 2,067
 entries in `tools/cohab-census.txt`. It is a **differ, not a classifier**: the pattern
 deliberately also matches prose naming a source file, because stable prose is stable in the
 snapshot, so a false positive costs one baseline line while a false negative costs a frozen
