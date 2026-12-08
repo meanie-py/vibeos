@@ -46,7 +46,9 @@ static SUMMARY_LINE: LazyLock<Regex> = LazyLock::new(|| {
         r"|^\s*mismatches\s*: *\d+",
         // scan_const_vs_clang's report lines: what it could NOT compare (pointer/struct/GUID
         // constants clang cannot make integers of) and its tallies. Listed, never failed.
-        r"|^\s*const-vs-clang (?:unevaluable|summary): )",
+        r"|^\s*const-vs-clang (?:unevaluable|summary): ",
+        // scan_struct_vs_clang's: types it could not compare and names with no C record.
+        r"|^\s*struct-vs-clang (?:unevaluable|no-c-match|summary): )",
     ))
 });
 // Finding identity WITHOUT line/column, so LINE DRIFT is not a new finding: a comment

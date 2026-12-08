@@ -4094,6 +4094,13 @@ UNCOVERED: dict[str, str] = {
         "driven on the real tree when it landed, it flagged umpnpmgr's PROCESS_ALL_ACCESS "
         "(0x1FFFFF, the Vista arm, vs the 0x1F0FFF its _WIN32_WINNT=0x502 compile gets)."
     ),
+    "scan_struct_vs_clang": (
+        "it needs clang under the module's real compile command from the configured "
+        "build-<arch>/compile_commands.json and a cargo check of each crate per arch, which a "
+        "fixture directory does not have. Its struct parsing, generated-file and block "
+        "exclusion, keyword-escape mapping, record detection, probe lines, rustc read-back and "
+        "manifest mirroring are unit tests in tools/vibeos-lint/src/rules/struct_vs_clang.rs."
+    ),
     "scan_pack_drift": (
         "it maps every flipped module to its crate through the tree's own CMakeLists flip "
         "comments, so a fixture directory has no module to resolve. Driven directly in "
