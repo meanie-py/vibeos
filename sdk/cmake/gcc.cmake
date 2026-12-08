@@ -620,11 +620,11 @@ function(set_module_type_toolchain MODULE TYPE)
 
     # Fix lld i386 forwarding string underscore bug.
     # lld adds '_' prefix to DLL forwarding targets (e.g. ntdll.Xxx -> _ntdll.Xxx).
-    # This post-build step patches the PE export table to skip the underscore.
+    # This post-build step patches the PE export table to skip the underscore
+    # (tools/vibeos-build/src/lld_forwarding.rs; the cargo orchestrator runs it in-process).
     if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")
         add_custom_command(TARGET ${MODULE} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E env python3
-                ${REACTOS_SOURCE_DIR}/sdk/tools/fix_lld_forwarding.py
+            COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra fix-lld-forwarding
                 $<TARGET_FILE:${MODULE}>)
     endif()
 endfunction()
@@ -1016,8 +1016,8 @@ function(add_cargo_module _target _crate _output)
         set(_postdep native-pefixup)
         # i386-only forwarder fix mirrors set_module_type's i386-only POST_BUILD.
         if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")
-            list(APPEND _postlink COMMAND ${CMAKE_COMMAND} -E env python3
-                ${REACTOS_SOURCE_DIR}/sdk/tools/fix_lld_forwarding.py __ACM_OUT__)
+            list(APPEND _postlink COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra
+                fix-lld-forwarding __ACM_OUT__)
         endif()
     elseif(_acm_KIND STREQUAL "kernelmodedriver" OR _acm_KIND STREQUAL "kmdfdriver"
             OR _acm_KIND STREQUAL "wdmdriver")
@@ -1033,8 +1033,8 @@ function(add_cargo_module _target _crate _output)
         set(_postlink COMMAND $<TARGET_FILE:native-pefixup> ${_pefixup_mode} __ACM_OUT__)
         set(_postdep native-pefixup)
         if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")
-            list(APPEND _postlink COMMAND ${CMAKE_COMMAND} -E env python3
-                ${REACTOS_SOURCE_DIR}/sdk/tools/fix_lld_forwarding.py __ACM_OUT__)
+            list(APPEND _postlink COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra
+                fix-lld-forwarding __ACM_OUT__)
         endif()
     elseif(_acm_KIND STREQUAL "kernelexe")
         # Kernel EXE (ntoskrnl.exe / ntkrnlmp.exe): set_module_type(kernel) applies
@@ -1043,8 +1043,8 @@ function(add_cargo_module _target _crate _output)
         set(_postlink COMMAND $<TARGET_FILE:native-pefixup> --kernel __ACM_OUT__)
         set(_postdep native-pefixup)
         if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")
-            list(APPEND _postlink COMMAND ${CMAKE_COMMAND} -E env python3
-                ${REACTOS_SOURCE_DIR}/sdk/tools/fix_lld_forwarding.py __ACM_OUT__)
+            list(APPEND _postlink COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra
+                fix-lld-forwarding __ACM_OUT__)
         endif()
     elseif(_acm_KIND STREQUAL "win32dll")
         # User-mode DLL (ntdll): NOT a KERNEL_MODULE_TYPE, so set_module_type
@@ -1052,8 +1052,8 @@ function(add_cargo_module _target _crate _output)
         # ONLY post-link a win32dll gets is the i386 lld forwarder-underscore
         # fix, which set_module_type applies to every PE module on i386/llvm-mingw.
         if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")
-            set(_postlink COMMAND ${CMAKE_COMMAND} -E env python3
-                ${REACTOS_SOURCE_DIR}/sdk/tools/fix_lld_forwarding.py __ACM_OUT__)
+            set(_postlink COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra
+                fix-lld-forwarding __ACM_OUT__)
         endif()
     elseif(_acm_KIND STREQUAL "win32exe")
         # User-mode win32 exe (lsass.exe): like win32dll, NOT a KERNEL_MODULE_TYPE
@@ -1061,8 +1061,8 @@ function(add_cargo_module _target _crate _output)
         # i386/llvm-mingw is the lld forwarder-underscore fix (a no-op for an
         # export-less exe, kept for parity with every PE module).
         if(USE_LLVM_MINGW AND ARCH STREQUAL "i386")
-            set(_postlink COMMAND ${CMAKE_COMMAND} -E env python3
-                ${REACTOS_SOURCE_DIR}/sdk/tools/fix_lld_forwarding.py __ACM_OUT__)
+            set(_postlink COMMAND ${REACTOS_SOURCE_DIR}/tools/build-infra
+                fix-lld-forwarding __ACM_OUT__)
         endif()
     elseif(_acm_KIND STREQUAL "efi" OR _acm_KIND STREQUAL "biosloader")
         # Strip rossym + all (matches uefi.cmake's uefildr POST_BUILD, and the
