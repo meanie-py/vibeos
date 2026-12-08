@@ -27,7 +27,10 @@ class _Decls(Protocol):
     def logical_nots(self) -> frozenset[str]: ...
 
 
-_SITE = re.compile(r"!\s*\(")
+# `!(E)`, or `!f(args)` / `!path::f(args)`: dmime's FreePMsg shipped `!list_empty(..) != 0`
+# (always true) because only the parenthesised form was matched. The operand of the call form
+# is the whole call; its `(` is the one the match ends on.
+_SITE = re.compile(r"!\s*(?:[A-Za-z_][\w:]*\s*)?\(")
 _OPERAND_START = re.compile(r"(?:[({,;]|&&|\|\||\bif|\bwhile|\breturn|[^=!<>]=)\s*$")
 
 
@@ -85,7 +88,8 @@ def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list
             c = decls.get(name)
             if c is None:
                 continue
-            inner = rust[m.end() : close]
+            callee = rust[m.start() + 1 : m.end() - 1].strip()
+            inner = callee + rust[m.end() - 1 : close + 1] if callee else rust[m.end() : close]
             # The C spelling `!( same operand )` decides the site even where the function
             # uses `~` elsewhere (pciidex's QBR: `Bitmap & ~Seen` two lines above the test).
             same = re.sub(r"\s+", "", re.sub(r"\bas\s+[A-Za-z_]\w*", "", inner))
@@ -93,7 +97,8 @@ def repair(rust: str, decls: Mapping[str, _Decls]) -> tuple[str, list[str], list
                 refused.append(name)
                 continue
             op = "==" if cmp.group(1) == "!=" else "!="
-            edits.append((m.start(), close + 1 + cmp.end(), f"({inner}) {op} 0"))
+            new = f"{inner} {op} 0" if callee else f"({inner}) {op} 0"
+            edits.append((m.start(), close + 1 + cmp.end(), new))
             n += 1
         if n:
             fixed.append(f"{name}: {n}")
