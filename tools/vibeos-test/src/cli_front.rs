@@ -709,10 +709,21 @@ fn explain_tip(repo: &Path, tip: &str) -> Result<u8> {
             return Ok(0);
         }
     }
+    match crate::land_queue::read(repo) {
+        Ok(Some(q)) => {
+            if let Some((rc, line)) = crate::land_queue::explain(repo, &q, &tip) {
+                println!("{line}");
+                return Ok(rc);
+            }
+        }
+        Ok(None) => {}
+        Err(e) => println!("  (the accepted queue is unreadable: {e})"),
+    }
     println!(
-        "  NOT LANDED: {short} is not on origin/master and not in the integrator's current \
-         batch. If you sent it, the integrator has not merged it yet (or bounced it: read \
-         its reply); if you did not, `./vibeos-cli land` prints the message to send."
+        "  NOT LANDED: {short} is not on origin/master, not in the integrator's current \
+         batch, and not in its accepted queue. If you sent it, the integrator has not \
+         accepted it yet (or bounced it: read its reply); if you did not, `./vibeos-cli \
+         land` prints the message to send."
     );
     Ok(1)
 }
@@ -738,15 +749,41 @@ pub(crate) fn boot_leases(env: &Environment) -> Result<i64> {
 /// `vibeos-cli land-status`: who holds the land lock, who waits on it, and the
 /// integrator's current batch. With `--tip <sha>`, answers about one commit instead.
 fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    if let Some(src) = args["set_queue"].as_str() {
+        // The integrator's whole accepted queue, replaced atomically (land_queue.rs).
+        let text = if src == "-" {
+            let mut t = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut t)?;
+            t
+        } else {
+            fs::read_to_string(src).map_err(|e| Error::new(format!("{src}: {e}")))?
+        };
+        return match crate::land_queue::set(repo, &text) {
+            Ok(msg) => {
+                println!("{msg}");
+                Ok(0)
+            }
+            Err(e) => {
+                eprintln!("land-status --set-queue: {e}");
+                Ok(2)
+            }
+        };
+    }
     if let Some(tip) = args["tip"].as_str() {
         return explain_tip(repo, tip);
     }
+    let queue = crate::land_queue::read(repo).unwrap_or(None);
     let dir = hostlock_dir(env);
     let holder = land_holder(&dir);
     let waiters = hostlock::queue_status(&dir, "land", hostlock::Now::read());
     let batch = integration_batch(repo)?;
     if args["json"] == true {
-        let report = json!({"lander": holder, "lock_queue": waiters, INTEGRATION_BRANCH: batch});
+        let report = json!({
+            "lander": holder,
+            "lock_queue": waiters,
+            INTEGRATION_BRANCH: batch,
+            "accepted_queue": queue,
+        });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(0);
     }
@@ -777,6 +814,9 @@ fn land_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             "  {INTEGRATION_BRANCH}: {} (the integrator's current batch)",
             &b[..12.min(b.len())]
         );
+    }
+    for line in queue.iter().flat_map(crate::land_queue::listing) {
+        println!("{line}");
     }
     Ok(0)
 }

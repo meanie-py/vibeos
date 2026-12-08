@@ -617,11 +617,20 @@ Details:
   would reopen the very race. `VIBEOS_LAND_LOCK=0` opts out; the `pre-push` hook
   is still the backstop either way.
 
-### `land-status [--json] [--tip SHA]`
+### `land-status [--json] [--tip SHA] [--set-queue FILE]`
 Who holds the land lock and who waits on it, plus the integrator's current batch
-(the shared `integration` branch). `--tip SHA` answers about one commit: LANDED
-(on origin/master), IN BATCH (merged into `integration`, so gating or about to),
-or NOT LANDED. The lock holder also appears in `host-status` as a `LANDING :` line.
+(the shared `integration` branch) and its accepted queue. `--tip SHA` answers about
+one commit: LANDED (on origin/master), IN BATCH (merged into `integration`, so gating
+or about to), ACCEPTED (in the integrator's queue: its slot, state and what it waits
+behind; exit 1 with "your N newer commits are NOT queued" when SHA descends from the
+queued one), or NOT LANDED. The lock holder also appears in `host-status` as a
+`LANDING :` line.
+
+`--set-queue FILE` (`-` for stdin) is the integrator's: it replaces the WHOLE accepted
+queue, `{"slots": [{"label", "state": gating|queued|held, "tips": [{"branch", "sha"}]}]}`
+in gating order, in `$GIT_COMMON_DIR/vibeos-land-queue.json`, which every worktree reads.
+A malformed queue or a sha that is not a commit here is refused whole. `land --direct`
+drops the slots its push landed; a queue not rewritten for 6 h is reported STALE.
 
 ### `disk-status [--sizes]`
 
