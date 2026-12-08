@@ -149,65 +149,6 @@ unsafe extern "C" fn COMDLG32_UpdateCurrentDir(fodInfos: *const FileOpenDlgInfos
     IShellFolder_Release(psfDesktop);
 }
 
-unsafe extern "C" fn COMDLG32_StrRetToStrNW(
-    mut dest: LPVOID,
-    mut len: DWORD,
-    mut src: LPSTRRET,
-    mut pidl: LPCITEMIDLIST,
-) -> BOOL {
-    WINE_TRACE!("dest=%p len=0x%lx strret=%p pidl=%p\n", dest, len, src, pidl);
-    match (*src).uType {
-        STRRET_WSTR => {
-            lstrcpynW(
-                dest as LPWSTR,
-                (*src).__bindgen_anon_1.pOleStr as LPCWSTR,
-                len as ::core::ffi::c_int,
-            );
-            CoTaskMemFree((*src).__bindgen_anon_1.pOleStr as LPVOID);
-        }
-        STRRET_CSTR => {
-            if len != 0
-                && MultiByteToWideChar(
-                    CP_ACP as UINT,
-                    0 as DWORD,
-                    &raw mut (*src).__bindgen_anon_1.cStr as *mut ::core::ffi::c_char as LPCSTR,
-                    -(1 as ::core::ffi::c_int),
-                    dest as LPWSTR,
-                    len as ::core::ffi::c_int,
-                ) == 0
-            {
-                *(dest as LPWSTR).offset(len.wrapping_sub(1 as DWORD) as isize) =
-                    0;
-            }
-        }
-        STRRET_OFFSET => {
-            if !pidl.is_null() {
-                if len != 0
-                    && MultiByteToWideChar(
-                        CP_ACP as UINT,
-                        0 as DWORD,
-                        (&raw const (*pidl).mkid as LPCSTR)
-                            .offset((*src).__bindgen_anon_1.uOffset as isize),
-                        -(1 as ::core::ffi::c_int),
-                        dest as LPWSTR,
-                        len as ::core::ffi::c_int,
-                    ) == 0
-                {
-                    *(dest as LPWSTR).offset(len.wrapping_sub(1 as DWORD) as isize) =
-                        0;
-                }
-            }
-        }
-        _ => {
-            WINE_FIXME!("unknown type!\n");
-            if len != 0 {
-                *(dest as LPWSTR) = '\0' as i32 as WCHAR;
-            }
-            return FALSE as BOOL;
-        }
-    }
-    return TRUE as BOOL;
-}
 #[no_mangle]
 pub unsafe extern "C" fn IShellBrowserImpl_Construct(hwndOwner: HWND) -> *mut IShellBrowser {
     let mut fodInfos: *mut FileOpenDlgInfos = get_filedlg_infoptr(hwndOwner);
@@ -895,12 +836,13 @@ unsafe extern "system" fn IShellBrowserImpl_ICommDlgBrowser_IncludeObject(
         &raw mut str,
     ) >= 0
     {
-        if COMDLG32_StrRetToStrNW(
-            &raw mut szPathW as *mut WCHAR as LPVOID,
-            MAX_PATH as DWORD,
+        // wine-11.x: shlwapi's StrRetToBufW replaces the private copy of it
+        if StrRetToBufW(
             &raw mut str,
-            pidl,
-        ) != 0
+            pidl as PCUITEMID_CHILD,
+            &raw mut szPathW as *mut WCHAR,
+            MAX_PATH as UINT,
+        ) >= 0
         {
             if PathMatchSpecW(
                 &raw mut szPathW as *mut WCHAR as LPCWSTR,

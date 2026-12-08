@@ -2261,6 +2261,14 @@ def _already_translated(
     return where, len(hits), len(c_names)
 
 
+class _CommaAppend(argparse.Action):
+    """A string option whose repeats join with commas: `--fn a --fn b,c` -> "a,b,c"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        prev = getattr(namespace, self.dest, None)
+        setattr(namespace, self.dest, f"{prev},{values}" if prev else values)
+
+
 def _unmatched_fn_names(fn_arg: str, found: set[str]) -> set[str]:
     """`--fn` names (comma-separated) that matched in NO translated file."""
     return {n.strip() for n in fn_arg.split(",") if n.strip()} - found
@@ -5949,7 +5957,11 @@ def main():
     p.add_argument(
         "--fn",
         dest="fn",
-        help="Translate only this function, or a comma-separated bounded worker set",
+        # Repeats accumulate: as a plain `store`, `--fn a --fn b` silently kept only `b`, and
+        # a subset buy went out with one function of ten (the --skip-fn trap, again).
+        action=_CommaAppend,
+        help="Translate only this function, or a comma-separated bounded worker set. "
+        "Repeatable.",
     )
     p.add_argument(
         "--skip-fn",
