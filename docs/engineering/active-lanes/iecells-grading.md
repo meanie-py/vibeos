@@ -5,34 +5,35 @@ Lane `iecells` grades the cohab flips of winhttp.dll, uxtheme.dll and winmm.dll
 of each module run against the shipping Rust and against a C oracle of the same module, and the
 `[APITEST:...]` lines diffed per subtest.
 
-## RESUME HERE (parked 2026-12-08 ~06:30, fleet build hold; tip 0b3ac63b869)
+## Status (2026-12-08 ~15:40, tip after 897ffe1623c): GRADING COMPLETE
 
-Nothing is running. The grading record (runs.txt, every build/smoke log, the `apidiff.py` and
-`chain.sh` helpers) is in `~/vibeos-rust-staging/iecells-grades/`. Run dirs it names are under
-`/tmp/vibeos-cli/` and will not survive a reboot; the tables below hold what was read from them.
+Every module × arch has a Rust and a C grade. The grading record (runs.txt, all build/smoke
+logs, `apidiff.py`, `chain.sh`) is in `~/vibeos-rust-staging/iecells-grades/`; the run dirs
+under `/tmp/vibeos-cli/` will not survive a reboot.
 
-Resume, once builds are allowed, from the merged tip (contains master 0d654b074dc's
-disk-admission fix):
+| module | arch | Rust run | C run | verdict |
+|---|---|---|---|---|
+| winmm | arm64 | hBDBl5 | aPGnUY, TjdAFQ | parity; midi C-only `Wait failed` on both C runs (C-side, deterministic) |
+| winmm | i386 | qHJSIb | yFvthe | parity; Rust better: C deadlocks in midi (`:417`), C-only mmio `:610` |
+| winmm | amd64 | THfvVc | wqm7KQ | parity (9/9 subtests identical) |
+| winhttp | arm64 | JaT7nB | kizL6H | url 245/2 both; winhttp identical to `:430`, then C AVs, Rust survives |
+| winhttp | i386 | Qh0qb2 | FORbQ0 | same as arm64 |
+| winhttp | amd64 | 6jKMYf | b9ps3E | same as arm64 |
+| uxtheme | arm64 | 4O0eth | yzAkwS | parity, 34/0/3 both |
+| uxtheme | i386 | Ikvu2Q | psXW43 | parity, 34/0/3 both |
+| uxtheme | amd64 | Q1xZPg | IjRTSD | parity, 34/0/3 both |
 
-`chain.sh ARCH PAYLOAD...` builds with each payload, then smokes it. It ran as
-arm64 ×6 in one queue and i386 ×5 then amd64 ×5 in the other, since amd64 waits on build-i386.
-Set `VIBEOS_BUILD_TIMEOUT=10800` under load. Then
-`python3 apidiff.py <rust>/payload/*serial.log <c>/payload/*serial.log`.
+**winhttp, proven in-guest:** after `WinHttpSendRequest` fails with 12007 (no DNS), the
+test calls `WinHttpWriteData` (`winhttp.c:441`). The C oracle dies there with 0xC0000005 on
+every arch: C `write_data` passes a NULL netconn to `netconn_send`. The Rust returns FALSE
+with 12019 (25b0ed47a82) and runs on to the 120s timeout. Nothing after `:430` can be
+graded against a dead C. The Rust's later failures are the network-less environment.
 
-Owed:
-- **winhttp**, Rust and C (`winhttpwinetest` / `winhttpwinetestc`) on all 3 arches. This proves
-  25b0ed47a82's NULL-netconn guard in-guest: the `winhttp` subtest must run past
-  WinHttpWriteData instead of AV-ing in `netconn_send` (`net.rs:609`), and the C oracle is
-  expected to AV there (the defect is C-shared).
-- **uxtheme**, Rust and C on all 3 arches. The earlier Rust 34/0/3 results predate the
-  TMT_LASTSTRING fix (a94925f73d0).
-- **winmm** Rust on i386 and amd64, on the current tip.
-- A flake re-run of the arm64 winmm C midi (below).
-- `./vibeos-cli check`. Payload builds turn rostests on, which makes
-  `generated_manifests_fresh` "cannot judge"; reset each build dir with
-  `cmake -DENABLE_ROSTESTS=OFF -DENABLE_ROSTESTS_APITESTS=OFF .` via `canon-run.sh` and rebuild.
+**winmm SEH (ca7ec1d09ed):** DRIVER_FindFromHDrvr and MMDRV_Get now catch a faulting
+handle with `page_fault_try`, as the C's `__EXCEPT_PAGE_FAULT` does. This landed AFTER the
+grading runs and only changes the fault path. The integrator's gate smokes it.
 
-### Grades in hand
+### Detail (pre-final notes)
 
 winmm arm64, tip 9f70550c997, Rust `20261208-045739-hBDBl5` vs C `20261208-050412-aPGnUY`
 (the system32-replacement oracle):
