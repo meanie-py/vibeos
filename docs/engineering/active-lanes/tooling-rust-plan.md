@@ -606,8 +606,12 @@ reserved `vibeos-cli: exit=N` last line.
       passed with the same 19 stages. Native was faster in every pair that finished:
       gate-arm64 1517s -> 329s.
     - Still unrouted:
-      - pi4/pi5: the bench's console is wired to the Pi 5 (rpi-bringup flagged it to the
-        user). Everything up to the netboot wait is IDENTICAL.
+      - pi4/pi5: native door done; they stay routed to Python until `stage`/`boot` parity
+        runs on the Pi 4 bench. Everything up to the netboot wait is IDENTICAL. That run
+        needs a DAYTIME slot with the user, with the serial console wired to the Pi 4 (it
+        was on the Pi 5 at the last run, 2026-12-05): hardware runs are weekday
+        work-with-the-user items and the bench stays off overnight fleet-wide
+        (control-plane, 2026-12-07). Pi 4 only; never write the Pi 5's SD card.
     - host-policy, routed after a scratch run of every mutating flag through both doors
       (VIBEOS_BUILD_POLICY_DIR + VIBEOS_HOSTLOCK_DIR at fresh dirs: preview, --pause,
       --resume, --apply, --rollback). stdout and every written file were IDENTICAL, bar the
