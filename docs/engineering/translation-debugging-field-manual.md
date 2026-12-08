@@ -6010,6 +6010,15 @@ The tell is a callee that is a real method of the right OBJECT but the wrong INT
 C++ for `this` in an initializer or argument whose declared type is an interface other than the
 class's first base.
 
+cppapp classes hit the same thing at scale: portcls's workers spelled all 26 `PSUBDEVICE(this)` /
+`PPORTEVENTS(this)` / `PSERVICESINK(this)` casts, in eight `CUnknownImpl<I1, I2, ..>` classes, as
+the primary subobject `addr_of_mut!((*this_).__base0.__base0)`. PcRegisterSubdevice then called
+ISubdevice through IPortTopology's vtable: ac97 logged `Could not create or query TopologyICH`
+on amd64, and on i386 the stdcall arity mismatch smashed InstallSubdevice's frame (BUGCHECK
+0x1E, EIP 0). Smoke never loads AC97; only `--payload modrun` with `MODRUN_SUITES=dsound` does.
+Fix: rustconv's `secondary_base_casts` (run by `port integrate`) reads the right `__baseK` path
+from the cast's own type or its QueryInterface `IID_` branch. Gate: `scan_cpp_secondary_base_cast`.
+
 ### Wiring a `--cpp-com` class: five deterministic-layer gaps, all fixed FREE and RETROACTIVELY
 
 **Symptom.** The class translates clean — every worker accepted, no audit findings — and then

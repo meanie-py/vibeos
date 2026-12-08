@@ -288,8 +288,8 @@ const IOCTL_CDROM_EXCLUSIVE_ACCESS: u32 = 0x0002C05C;
 const STATUS_INVALID_DEVICE_STATE: i32 = 0xC0000184u32 as i32;
 
 // GUID is imported from ntkrnl_sys::ddk (same layout: Data1/2/3/4).
-// ioevent.h:55. Was all zeros, so the exclusive-lock notification went out under GUID_NULL
-// and no listener for the real event could match it.
+// ioevent.h. The translation had it all-zero: the exclusive-lock notification went out
+// as GUID_NULL, which no listener matches.
 const GUID_IO_CDROM_EXCLUSIVE_LOCK: GUID = GUID {
     Data1: 0xBC56C139,
     Data2: 0x7A10,

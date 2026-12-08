@@ -88,101 +88,43 @@ extern "system" {
 }
 
 // ---- file-scope preamble (translated) ----
+/// ksmedia.h's DEFINE_USB_TERMINAL_GUID(id): `0xDFF219E0 + (USHORT)id` in Data1. c2rust
+/// could not fold the addition and left all 13 terminal node types GUID_NULL, so no
+/// topology node matched a real terminal type (mixer controls went missing).
+const fn usb_terminal_guid(id: u16) -> GUID {
+    GUID {
+        Data1: 0xDFF219E0u32.wrapping_add(id as u32),
+        Data2: 0xF70F,
+        Data3: 0x11D0,
+        Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
+    }
+}
 // @c2rust file-scope data (compiler-exact tables/statics)
-// ksmedia.h DEFINE_USB_TERMINAL_GUID(id) = {0xDFF219E0 + (USHORT)id, 0xF70F, 0x11D0,
-// B9 17 00 A0 C9 22 31 96}. c2rust could not fold the `+ (USHORT)(id)` in a static
-// initializer and emitted all-zero GUIDs for all 13, so every terminal node reported
-// GUID_NULL as its type; the plain-literal GUIDs below came through intact.
-pub static mut NodeTypeMicrophone: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0201,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeMicrophone: GUID = usb_terminal_guid(0x0201);
 
-pub static mut NodeTypeDesktopMicrophone: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0202,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeDesktopMicrophone: GUID = usb_terminal_guid(0x0202);
 
-pub static mut NodeTypePersonalMicrophone: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0203,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypePersonalMicrophone: GUID = usb_terminal_guid(0x0203);
 
-pub static mut NodeTypeOmmniMicrophone: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0204,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeOmmniMicrophone: GUID = usb_terminal_guid(0x0204);
 
-pub static mut NodeTypeArrayMicrophone: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0205,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeArrayMicrophone: GUID = usb_terminal_guid(0x0205);
 
-pub static mut NodeTypeProcessingArrayMicrophone: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0206,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeProcessingArrayMicrophone: GUID = usb_terminal_guid(0x0206);
 
-pub static mut NodeTypeSpeaker: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0301,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeSpeaker: GUID = usb_terminal_guid(0x0301);
 
-pub static mut NodeTypeHeadphonesSpeaker: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0302,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeHeadphonesSpeaker: GUID = usb_terminal_guid(0x0302);
 
-pub static mut NodeTypeHMDA: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0303,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeHMDA: GUID = usb_terminal_guid(0x0303);
 
-pub static mut NodeTypeDesktopSpeaker: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0304,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeDesktopSpeaker: GUID = usb_terminal_guid(0x0304);
 
-pub static mut NodeTypeRoomSpeaker: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0305,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeRoomSpeaker: GUID = usb_terminal_guid(0x0305);
 
-pub static mut NodeTypeCommunicationSpeaker: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0306,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeCommunicationSpeaker: GUID = usb_terminal_guid(0x0306);
 
-pub static mut NodeTypeSubwoofer: GUID = GUID {
-    Data1: 0xDFF219E0 + 0x0307,
-    Data2: 0xF70F,
-    Data3: 0x11D0,
-    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
-};
+pub static mut NodeTypeSubwoofer: GUID = usb_terminal_guid(0x0307);
 
 pub static mut NodeTypeCapture: GUID = GUID {
     Data1: 0xfb6c4281 as ::core::ffi::c_uint,

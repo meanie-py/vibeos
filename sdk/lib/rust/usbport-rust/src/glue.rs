@@ -248,21 +248,24 @@ pub struct USBUSER_REQUEST_HEADER {
 }
 pub type PUSBUSER_REQUEST_HEADER = *mut USBUSER_REQUEST_HEADER;
 
-#[repr(C)]
+// usbuser.h/usbioctl.h are under <pshpack1.h>: packed, as in C.
+#[repr(C, packed)]
 pub struct USB_UNICODE_NAME {
     pub Length: ULONG,
     pub String: [u16; 1],
 }
 pub type PUSB_UNICODE_NAME = *mut USB_UNICODE_NAME;
 
-#[repr(C)]
+// usbuser.h/usbioctl.h are under <pshpack1.h>: packed, as in C.
+#[repr(C, packed)]
 pub struct USBUSER_CONTROLLER_UNICODE_NAME {
     pub Header: USBUSER_REQUEST_HEADER,
     pub UnicodeName: USB_UNICODE_NAME,
 }
 pub type PUSBUSER_CONTROLLER_UNICODE_NAME = *mut USBUSER_CONTROLLER_UNICODE_NAME;
 
-#[repr(C)]
+// usbuser.h/usbioctl.h are under <pshpack1.h>: packed, as in C.
+#[repr(C, packed)]
 pub struct USB_HCD_DRIVERKEY_NAME {
     pub ActualLength: ULONG,
     pub DriverKeyName: [u16; 1],
