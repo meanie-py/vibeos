@@ -7356,9 +7356,17 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
                 if _links_oldnames(REPO / state["module_dir"]) and f"_{name}" in exported_anywhere:
                     res.undefined.append(name)  # the extern pass aliases it to `_{name}`
                     continue
+                unbuilt = prelude_resolve.unbuilt_static_libs(REPO / state["module_dir"], REPO)
                 res.conflicting[name] = (
                     "no import library this module links exports it -- a header inline "
                     "(port it, or import it from a shared crate), not an extern"
+                    + (
+                        f"; OR it is in a static lib not built in any build-<arch> "
+                        f"({', '.join(unbuilt)}): build their archives (`grep '^build .*lib<name>.a'"
+                        " build.ninja` names the ninja target) and re-run resolve"
+                        if unbuilt
+                        else ""
+                    )
                 )
                 continue
             copied[name] = pick

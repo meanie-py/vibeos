@@ -1860,6 +1860,34 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
     return out
 
 
+def unbuilt_static_libs(module_dir: Path, repo: Path) -> list[str]:
+    """The module's static libraries with no built archive on ANY arch.
+
+    `_static_lib_symbols` reads exports off the built archives, so in a tree that has only
+    configured (`vibeos-cli build --headers-only`) libwine's `ros_dbg_log` is "exported by
+    nothing" and resolve refused it as a header inline -- itss's 51 WINE_*! sites failed for
+    a missing `ninja wine`. A refusal names these so the fix is a build, not a hand-port.
+    `lib*` names are import libraries (read from their .spec), not archives."""
+    cmake = module_dir / "CMakeLists.txt"
+    if not cmake.is_file():
+        return []
+    out: list[str] = []
+    for m in _LINKLIBS.finditer(cmake.read_text()):
+        for lib in m.group(1).split():
+            if not re.fullmatch(r"[\w-]+", lib) or lib.startswith("lib") or lib in out:
+                continue
+            if lib in ("PRIVATE", "PUBLIC", "INTERFACE"):
+                continue
+            # crt's oldnames builds as `oldnames.a`, not `liboldnames.a`.
+            if not any(
+                next((repo / f"build-{a}" / "sdk" / "lib").glob(f"**/{pre}{lib}.a"), None)
+                for a in ("i386", "amd64", "arm64")
+                for pre in ("lib", "")
+            ):
+                out.append(lib)
+    return out
+
+
 def called_names(modules_dir: Path) -> set[str]:
     """Every identifier the translated modules CALL (`X(`, not `X!(`)."""
     out: set[str] = set()

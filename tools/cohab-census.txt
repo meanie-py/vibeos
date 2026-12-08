@@ -1399,6 +1399,13 @@ dll/win32/iphlpapi/CMakeLists.txt	1	# media.c (→ iphlpapi-rust src/iphlpapi/me
 dll/win32/iphlpapi/CMakeLists.txt	1	# registry.c (→ iphlpapi-rust src/iphlpapi/registry.rs)
 dll/win32/iphlpapi/CMakeLists.txt	1	# resinfo_reactos.c (→ iphlpapi-rust src/iphlpapi/resinfo_reactos.rs)
 dll/win32/iphlpapi/CMakeLists.txt	1	# route_reactos.c (→ iphlpapi-rust src/iphlpapi/route_reactos.rs)
+dll/win32/itss/CMakeLists.txt	1	# chm_lib.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/chm_lib.rs)
+dll/win32/itss/CMakeLists.txt	1	# guid.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/guid.rs)
+dll/win32/itss/CMakeLists.txt	1	# itss.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/itss.rs)
+dll/win32/itss/CMakeLists.txt	1	# lzx.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/lzx.rs)
+dll/win32/itss/CMakeLists.txt	1	# moniker.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/moniker.rs)
+dll/win32/itss/CMakeLists.txt	1	# protocol.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/protocol.rs)
+dll/win32/itss/CMakeLists.txt	1	# storage.c # replaced by Rust (sdk/lib/rust/itss-rust/src/itss/storage.rs)
 dll/win32/jscript/CMakeLists.txt	1	# decode.c (compiler-translated into jscript-rust/src/decode.rs)
 dll/win32/jsproxy/CMakeLists.txt	1	# main.c # replaced by Rust (sdk/lib/rust/jsproxy-rust/src/jsproxy/main.rs)
 dll/win32/kernel32/CMakeLists.txt	1	# --allow-multiple-definition needed since every proc.c symbol was removed).
