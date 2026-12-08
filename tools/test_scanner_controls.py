@@ -134,6 +134,115 @@ class Control:
 
 # ── fixtures, each seeded from a real incident ───────────────────────────────
 
+# scan_undeclared_cfg. Seeded from cmd-rust 2026-12-05: cmd.rs's debug_mem cleanup gated its
+# calls on `feature = "directory_stack"` / `"history"`, which the crate never declares, so both
+# were always false and the cleanup silently never ran (windowscodecs wrote `#ifdef __REACTOS__`
+# five ways the same week). GOOD: a declared feature, a build.rs cfg, and builtin target cfgs.
+# scan_duplicate_conditions. Seeded from riched20 2026-12-05: EM_GETCHARFORMAT's four C size
+# checks (CHARFORMATA/W, CHARFORMAT2A/W) came back as four CHARFORMAT2W, so every A or v1
+# request returned 0 (1544 editor failures vs the C's 83); cryptnet's revocation check had
+# the same collapse. GOOD: distinct operands, a mixed chain, a repeated side-effecting call
+# (cmd's strtoclr.c), and string literals that differ only in content.
+_DUPCOND_BAD = """
+fn f(dst: *mut X) -> i32 {
+    if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
+        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
+    {
+        return 0;
+    }
+    1
+}
+"""
+_DUPCOND_GOOD = """
+fn f(dst: *mut X, s: &[u8]) -> i32 {
+    if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMATA>()
+        && (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
+    {
+        return 0;
+    }
+    if a == 1 && b || a == 1 && c {}
+    if chop_blank(&mut s) != 0 || chop_blank(&mut s) != 0 {}
+    if s == b"on" || s == b"off" {}
+    1
+}
+"""
+# scan_copy_arg_order. Seeded from riched20 2026-12-05: COPY_STYLE_ITEM_MEMCPY is
+# `CopyMemory(fmt.member, mod->member, ..)`, dest first; the translation kept that order in
+# copy_nonoverlapping (source first) and copied the old face back over the request. The C
+# anchor is the REAL dll/win32/riched20/style.c. GOOD: the swapped (correct) call.
+_COPY_ORDER_BAD = """
+pub unsafe fn ME_ApplyStyle(fmt: CHARFORMAT2W, mod_0: *mut CHARFORMAT2W) {
+    core::ptr::copy_nonoverlapping(
+        &raw mut fmt.szFaceName as *mut WCHAR,
+        &raw mut (*mod_0).szFaceName as *mut WCHAR,
+        32,
+    );
+}
+"""
+_COPY_ORDER_GOOD = """
+pub unsafe fn ME_ApplyStyle(fmt: CHARFORMAT2W, mod_0: *mut CHARFORMAT2W) {
+    core::ptr::copy_nonoverlapping(
+        &raw const (*mod_0).szFaceName as *const WCHAR,
+        &raw mut fmt.szFaceName as *mut WCHAR,
+        32,
+    );
+}
+"""
+# scan_place_over_nullable. Seeded from riched20 2026-12-05: row_from_cursor returned
+# `addr_of_mut!((*item).member.row)` straight from ME_FindItemBack. On NULL that place is UB,
+# LLVM deleted the finder's NULL exit, and every i386 test process read address 0 in
+# WM_SETTEXT. GOOD: the guarded form, and an allocator (the C writes through it unchecked).
+_PLACE_NULL_BAD = """
+pub unsafe fn row_from_cursor(c: *mut C) -> *mut R {
+    let mut item: *mut D = core::ptr::null_mut();
+    item = ME_FindItemBack(run_get_di((*c).run), diStartRow);
+    return core::ptr::addr_of_mut!((*item).member.row);
+}
+"""
+_PLACE_NULL_GOOD = """
+pub unsafe fn row_from_cursor(c: *mut C) -> *mut R {
+    let mut item: *mut D = core::ptr::null_mut();
+    item = ME_FindItemBack(run_get_di((*c).run), diStartRow);
+    if item.is_null() {
+        return core::ptr::null_mut();
+    }
+    return core::ptr::addr_of_mut!((*item).member.row);
+}
+pub unsafe fn make() -> *mut B {
+    let p = FreeSelTool__new_0();
+    return core::ptr::addr_of_mut!((*p).__base0);
+}
+"""
+_UNDECLARED_CFG_MANIFEST = """[package]
+name = "x-rust"
+version = "0.1.0"
+
+[features]
+debug_mem = []
+"""
+_UNDECLARED_CFG_BAD = """
+#[cfg(feature = "directory_stack")]
+fn a() {}
+fn b() { if cfg!(feature = "history") {} }
+#[cfg(__REACTOS__)]
+fn c() {}
+"""
+_UNDECLARED_CFG_GOOD = """
+#[cfg(feature = "debug_mem")]
+fn a() {}
+#[cfg(all(target_arch = "x86", not(target_pointer_width = "64")))]
+fn b() {}
+#[cfg(any())]
+fn c() {}
+#[cfg(has_widl)]
+fn d() {}
+"""
+_UNDECLARED_CFG_BUILD_RS = """fn main() {
+    println!("cargo::rustc-check-cfg=cfg(has_widl)");
+    println!("cargo:rustc-cfg=has_widl");
+}
+"""
+
 # scan_hkey_zero_extend. Seeded from the ~14 preludes found 2026-10-10 (winlogon's preamble,
 # iphlpapi's prelude): a predefined key cast through usize/u32 is 0x0000000080000002 on
 # 64-bit where winreg.h's `(LONG)` makes it 0xFFFFFFFF80000002. GOOD: the sign-extending
@@ -2971,7 +3080,46 @@ _EXTCOPY_GOOD = """\
 use crate::wow64::Wow64pBTCpuSetContext;
 """
 
+# wall_clock_test_asserts. Seeded from 2026-12-06: host-jobs'
+# more_than_128_waiters_work_with_low_file_descriptor_limit and artifact_executor's lease
+# test failed at load ~40-55 with a fixed `elapsed() < d`, red-lighting batches that never
+# touched them. GOOD: the same wait through test_budget, a LOWER bound (load only helps it),
+# and an upper bound outside test code.
+_WALLCLOCK_BAD = """
+#[test]
+fn waiters_finish() {
+    let t0 = std::time::Instant::now();
+    run_waiters();
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5), "too slow");
+}
+"""
+_WALLCLOCK_GOOD = """
+pub fn deadline_ok(t0: std::time::Instant) -> bool {
+    t0.elapsed() < std::time::Duration::from_secs(5)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waiters_finish() {
+        let budget = test_budget::fixed(std::time::Duration::from_secs(5));
+        run_waiters();
+        budget.check("waiters");
+        let t0 = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(t0.elapsed() >= std::time::Duration::from_millis(10));
+    }
+}
+"""
+
 CONTROLS: list[Control] = [
+    Control(
+        name="wall_clock_test_asserts",
+        script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
+        bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},
+        good={"tools/host-jobs/src/lease.rs": _WALLCLOCK_GOOD},
+        pass_files=True,
+    ),
     Control(
         name="scan_sizeof_pointer",
         script="tools/scan_sizeof_pointer.py",
@@ -3593,6 +3741,37 @@ CONTROLS: list[Control] = [
         good={"good.rs": _FNABI_GOOD},
     ),
     Control(
+        name="scan_undeclared_cfg",
+        script="tools/vibeos-lint/src/rules/undeclared_cfg.rs",
+        bad={
+            "sdk/lib/rust/x-rust/Cargo.toml": _UNDECLARED_CFG_MANIFEST,
+            "sdk/lib/rust/x-rust/src/lib.rs": _UNDECLARED_CFG_BAD,
+        },
+        good={
+            "sdk/lib/rust/x-rust/Cargo.toml": _UNDECLARED_CFG_MANIFEST,
+            "sdk/lib/rust/x-rust/build.rs": _UNDECLARED_CFG_BUILD_RS,
+            "sdk/lib/rust/x-rust/src/lib.rs": _UNDECLARED_CFG_GOOD,
+        },
+    ),
+    Control(
+        name="scan_duplicate_conditions",
+        script="tools/vibeos-lint/src/rules/duplicate_conditions.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_BAD},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": _DUPCOND_GOOD},
+    ),
+    Control(
+        name="scan_copy_arg_order",
+        script="tools/vibeos-lint/src/rules/copy_arg_order.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": _COPY_ORDER_BAD},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": _COPY_ORDER_GOOD},
+    ),
+    Control(
+        name="scan_place_over_nullable",
+        script="tools/vibeos-lint/src/rules/place_over_nullable.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_BAD},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_GOOD},
+    ),
+    Control(
         name="scan_entry_point_cc",
         script="tools/vibeos-lint/src/rules/entry_point_cc.rs",
         bad={"bad.rs": _ENTRYCC_BAD},
@@ -3822,7 +4001,26 @@ UNCOVERED: dict[str, str] = {
         "and known-good fixtures are the unit tests in "
         "tools/vibeos-lint/src/rules/sizeof_vs_c.rs: crypt32's CRYPT_CopyChainToElement sizing "
         "CERT_CHAIN_CONTEXT for a CertificateChain must be flagged, the faithful body must not, "
-        "and neither must a C sizeof(var) the Rust spells as the variable's type."
+        "and neither must a C sizeof(var) the Rust spells as the variable's type; dbghelp's "
+        "pe_map_file sizing IMAGE_SECTION_HEADER for sizeof(fmap->u.pe.sect[0]), an anonymous "
+        "struct whose first member it is, must be flagged, the bindgen struct or a non-first "
+        "member must not, and neither must sizeof(szStr[0]) of a TCHAR array."
+    ),
+    "scan_loop_invariant_cond": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/loop_invariant_cond.rs: strmbase's enum_media_types_Next "
+        "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
+        "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
+        "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
+    "scan_hresult_multi_eval": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/hresult_multi_eval.rs: a call handed to "
+        "__HRESULT_FROM_WIN32 and a lowered macro_rules! HRESULT_FROM_WIN32 that repeats $p0 "
+        "must be flagged; a constant, GetLastError(), the #define itself and a `let`-bound "
+        "macro must not."
     ),
     "scan_guid_alias_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -3866,6 +4064,15 @@ UNCOVERED: dict[str, str] = {
         "which a fixture directory does not have. Driven on a real tree when it landed: the "
         "tree at 2a927d4d28f (cells converted, manifests not regenerated) reported all three "
         "cell and media manifests stale, and 9b71f2c02ec reported none."
+    ),
+    "guid_libs_fresh": (
+        "it regenerates the GUID data crates from the C `<lib>_c` archives of the configured "
+        "build-<arch>, which a fixture directory does not have. Driven on a real tree when it "
+        "landed: one byte of a dmoguids GUID changed in its defs.rs is reported `stale, not what "
+        "the C reference archives generate`, `tools/codegen guid-lib --all --write` restores "
+        "it, and a build whose `_c` archives were never made is reported `cannot judge`. Its "
+        "reader's refusals (a non-16-byte symbol, relocations, two values for one name) are "
+        "unit tests in tools/vibeos-codegen/src/guidlib.rs."
     ),
     "cmake_linked_modules": (
         "it lists the link edges of the configured build-<arch>/build.ninja, which a fixture "
@@ -4067,6 +4274,21 @@ UNCOVERED: dict[str, str] = {
         "pin the once-through `loop { match }` switch idiom, an expression arm, a break of a "
         "loop nested in the arm, and `break;` inside a string."
     ),
+    "scan_containing_record_value": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/containing_record_value.rs. Its "
+        "fire cases are the shape that shipped (rpcrt4's impl_from_IRpcStubBuffer, lpVtbl's "
+        "value minus offset_of!(.., lpVtbl)) and a double-cast wrapping_sub; its must-not cases "
+        "pin addr_of_mut!/&raw mut/& receivers, fastfat's IrpSp->DeviceObject (a pointer TO the "
+        "container's member), and a pointer field minus another field's offset."
+    ),
+    "scan_list_walk_offset": (
+        "main() walks the real tree, but the decision is scan_text(), a pure function over a "
+        "string, driven directly in tools/vibeos-lint/src/rules/list_walk_offset.rs. Its fire "
+        "case is the shape that shipped (rpcrt4's rpcrt4_protseq_sock_get_wait_array, a walk "
+        "over .common.protseq_entry stepping by offset_of!(.., common)); its must-not cases pin "
+        "the corrected walk and another variable's container arithmetic near the loop."
+    ),
     "scan_calloc_elem_type": (
         "main() walks the real tree, but the decision is scan_text(), a pure function over a "
         "string, driven directly in tools/vibeos-lint/src/rules/calloc_elem_type.rs. Its fire "
@@ -4137,6 +4359,41 @@ UNCOVERED: dict[str, str] = {
         "drives c_definitions/scan_rust with fastfat's MAX_LFN_CHARACTERS over-read as the "
         "positive control, equal/narrower/unknown widths as negatives, and asserts the real "
         "tree is clean."
+    ),
+    "scan_crt_time_width": (
+        "reads msvcrt.spec for its per-arch remapped names and scans Rust extern declarations "
+        "line by line, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/crt_time_width.rs drives remapped/scan with finger's "
+        "`time(*mut i64) -> i64` and crt-shared-rust's unconditional `_finddata_t = "
+        "_finddata32_t` as positive controls, time_t declarations, explicit _time64 and "
+        "cfg'd aliases as negatives, and skips generated islands."
+    ),
+    "scan_unlocked_list_pop": (
+        "a cross-function scan of Rust sources keyed on one list field, so a fixture dir would "
+        "only restate its unit tests. tools/vibeos-lint/src/rules/unlocked_list_pop.rs drives "
+        "scan with usbport's MapTransferList flush in both argument forms and under a different "
+        "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
+        "list nobody inserts under a lock (negatives)."
+    ),
+    "scan_unterminated_c_literal": (
+        "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
+        "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
+        "unterminated _T! formats, an ERR! byte string and a plain str (positives) and "
+        '\\0-terminated, c"..", u16-cast and commented-out lines (negatives).'
+    ),
+    "scan_wide_to_narrow_cast": (
+        "a line regex over Rust sources, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/wide_to_narrow_cast.rs drives scan with tftpd's "
+        "`TEXT!(['A' as u16, ..].as_ptr()) as *const i8` event names, a sealed wide array "
+        'and a `*mut u8` cast as positive controls, and b".." strings, *W calls, u16 '
+        "pointers and comments as negatives."
+    ),
+    "scan_strcmp_polarity_vs_c": (
+        "pairs each Rust function with its same-module C twin and compares string-compare "
+        "polarity per literal, so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/strcmp_polarity_vs_c.rs drives polarities with tftpd's "
+        "inverted netascii/ascii mode test (positive) and its corrected form, truthy C calls "
+        "and unclassed uses (assigned, ordered) as negatives."
     ),
     "scan_res_named_types": (
         "reads COMMITTED binary resource objects (git ls-files '*.res'), not Rust source, so "

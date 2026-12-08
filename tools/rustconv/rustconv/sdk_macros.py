@@ -1253,6 +1253,21 @@ def _usize_arith(n: Node) -> str:
     return f"({_usize_arith(n.kids[0])} {n.text} {_usize_arith(n.kids[1])})"
 
 
+def lowers_as_cast(expansion: str, island: set[str]) -> bool:
+    """Whether `object_items` takes this expansion as a cast-typed constant, i.e. whether it
+    is the macros stage's and not resolve's clang facts. Resolve used to decide by the TEXT
+    (`^((TYPE)`), which `((DWORD)(BYTE)('L') | ...)` -- mmioFOURCC -- matches though it
+    parses to an OR of casts: resolve left it to this stage, this stage left it to resolve's
+    facts, and dmusic's 23 FOURCC constants were dropped by both without a word."""
+    try:
+        node = _Parser(tokenize(expansion), island).parse()
+    except LowerError:
+        return True  # unparseable here: this stage owns it and refuses it by name
+    while node.kind == "comma" and len(node.kids) == 1:
+        node = node.kids[0]
+    return node.kind == "cast" and node.ctype[0] != "()"
+
+
 def object_items(
     repo: Path, tus: list[Path], crate_src: Path, values: set[str], types_wanted: set[str]
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -1362,7 +1377,7 @@ def object_items(
                 out[n] = f"pub const {n}: usize = {_usize_arith(node)};"
                 continue
             if node.kind != "cast" or node.ctype[0] == "()":
-                continue  # an integer constant: resolve's facts own it
+                continue  # an integer constant: resolve's facts own it (lowers_as_cast)
             # A pointer-typed constant built only from numbers and casts (RT_GROUP_ICON =
             # MAKEINTRESOURCE((ULONG_PTR)RT_ICON + 11)) casts a POINTER back to an integer on
             # the way, which const evaluation refuses. Fold it to its value when the 32- and

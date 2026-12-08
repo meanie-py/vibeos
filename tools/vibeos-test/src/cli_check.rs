@@ -527,11 +527,15 @@ fn item(
     new_fail: Option<bool>,
     by_exit_code: bool,
     cp: Option<&Done>,
+    unjudged_ok: bool,
 ) -> Value {
     let mut v = json!({"kind": kind, "name": name, "strict": strict, "findings_from": "stdout",
                        "by_exit_code": by_exit_code});
     if let Some(nf) = new_fail {
         v["new_fail"] = json!(nf);
+    }
+    if unjudged_ok {
+        v["unjudged_ok"] = json!(true);
     }
     if let (Some(cp), "run") = (cp, kind) {
         v["returncode"] = json!(cp.returncode);
@@ -763,6 +767,7 @@ pub fn source_lints(
     only: Option<&BTreeSet<String>>,
     new_fail: Option<bool>,
     python: &str,
+    unjudged_ok: bool,
 ) -> Result<()> {
     if !refresh_stale_configures(run, repo, env)? {
         // Every build-dir reader would refuse the same stale configure; say it once.
@@ -798,7 +803,7 @@ pub fn source_lints(
     let names: Vec<String> = todo.iter().map(|s| s.name.clone()).collect();
     let items: Vec<Value> = todo
         .iter()
-        .map(|s| item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name)))
+        .map(|s| item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok))
         .collect();
     let verdicts = verdicts(repo, "classify", &items)?;
     let verdicts = verdicts.as_array().cloned().unwrap_or_default();
@@ -1025,7 +1030,7 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
         let v = verdicts(
             repo,
             "classify",
-            &[item(name, "run", strict, None, true, Some(cp))],
+            &[item(name, "run", strict, None, true, Some(cp), false)],
         )?;
         let v = v.as_array().cloned().unwrap_or_default();
         record(run, &[name.to_owned()], &v, &BTreeSet::new());
@@ -1181,6 +1186,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                     Some(&only),
                     None,
                     &python,
+                    false,
                 )?;
                 // Not the reconfigure stages: a stale build.ninja regenerated first is not a
                 // check (20261108-020815-xRELnn).
@@ -1216,7 +1222,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                     ));
                 }
             }
-            "source" => source_lints(&mut run, repo, env, &specs, true, None, None, &python)?,
+            "source" => source_lints(&mut run, repo, env, &specs, true, None, None, &python, false)?,
             _ => strict_arch_checks(&mut run, repo, arch, &python)?,
         },
         "partial" => {
@@ -1230,6 +1236,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 Some(&only),
                 Some(true),
                 &python,
+                true,
             )?;
         }
         _ => {
@@ -1245,6 +1252,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 None,
                 Some(true),
                 &python,
+                true,
             )?;
             if strict {
                 strict_arch_checks(&mut run, repo, arch, &python)?;

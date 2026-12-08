@@ -12,6 +12,11 @@
 # tracked text file more than 20x when it was already over 64 KB. Escape hatch:
 #   VIBEOS_ALLOW_BIG=1 git commit …   (say so in your report)
 # Lives in the COMMON git dir (tools/install-git-hooks.sh), so it guards every worktree.
+#
+# This hook is the EARLY warning, not the guard: a hook can be skipped without a sound (in a
+# worktree `git -c core.hooksPath=.git/hooks` resolves to nothing, and git reads a missing
+# hooks dir as "no hooks"). The integrator's `vibeos-lint --diff-check` applies the same two
+# limits to every blob a batch's range introduces, so a skipped hook is still caught there.
 
 [ "${VIBEOS_ALLOW_BIG:-}" = "1" ] && exit 0
 max=$(( ${VIBEOS_MAX_BLOB_MB:-50} * 1024 * 1024 ))

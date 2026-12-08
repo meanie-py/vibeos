@@ -1,0 +1,1 @@
+sdk/lib/rust/ramdisk-rust/src/ramdisk.rs: fn RamdiskRemoveBusDevice: `while NextEntry != ListHead` -- nothing in the loop body changes ListHead, NextEntry; a C `for (..; ..; ++i)` lowered without its step?

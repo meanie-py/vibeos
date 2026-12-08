@@ -2,7 +2,6 @@
 
 import argparse
 import collections
-import difflib
 import json
 import re
 import shutil
@@ -18,7 +17,6 @@ from pathlib import Path
 
 from . import (
     atl_contract,
-    callout_annotate,
     candidate_oracle,
     com_vtables,
     cpp_app,
@@ -32,21 +30,15 @@ from . import (
     dup_census,
     file_splitter,
     fn_alias_audit,
-    gdi_lock_inventory,
     hybrid_closure,
     profile_derive,
-    seh_belt,
     seh_inventory,
-    seh_llm_lower,
-    seh_rewrite,
-    semantic_skeleton,
     semdiff,
     shell32_inventory,
     substrate_closure,
     switch_extract,
     trivial_c,
     typedefs,
-    user_lock_inventory,
 )
 from . import port as port_mod
 from .argument_facts import require_argument_facts
@@ -55,7 +47,7 @@ from .attempts import CHECKER_FINGERPRINT, digest, record_validation
 from .bank_audit import audit as bank_audit
 from .bank_audit import exported_symbols
 from .bank_audit import format_report as format_bank_report
-from .batch_runner import TranslationResult, submit_batch, submit_single
+from .batch_runner import TranslationResult, submit_single
 from .body_audit import main as body_audit_main
 from .byte_literals import escape_nonascii_byte_strings
 from .c2rust_anchor import C2RustError, CompiledOut, build_anchor_map, build_preamble
@@ -78,7 +70,6 @@ from .config import (
     HAL_DIR,
     MODEL_PRICING,
     NTOSKRNL_DIR,
-    OUTPUT_CRATE,
     REACTOS_ROOT,
     RUST_DIR,
     RUSTCONV_RESPONSES_DIR,
@@ -127,7 +118,8 @@ from .dead_regions import (
     sibling_header_int_macros,
     tu_redefined,
 )
-from .extern_audit import run_extern_audit, run_extern_fix
+from .dowhile_lower import DoWhileLowerError
+from .dowhile_lower import lower as lower_dowhile_continue
 from .fact_seal import (
     FactSealError,
     canonicalize_hresult_predicates,
@@ -166,14 +158,8 @@ from .placement_audit import placement_findings
 from .postprocess import postprocess
 from .preamble_audit import audit_preamble, extern_only_names, strip_static_definitions
 from .preamble_trim import omit_c2rust_data
-from .probe_migrate import (
-    build_probe_file_prompt,
-    load_probe_system_prompt,
-    run_probe_migration,
-    scan_rust_file,
-)
 from .profile_derive import ProfileDeriveError, _target_names, parse_cmakelists
-from .projects.reactos.targets import module_lock_for_crate
+from .projects.reactos.targets import Target, module_lock_for_crate
 from .prompt_builder import (
     build_file_prompt,
     build_full_prompt,
@@ -195,7 +181,6 @@ from .response_cache import (
 from .response_cache import _hash as _response_body_hash
 from .scanner import _CPP_SUFFIXES, print_scan_result, scan_file
 from .seh_classifier import classify_directory, classify_file, print_classification, to_json
-from .shim_generator import check_shims, generate_shims
 from .sink import (
     ResponseSink,
     RunArchive,
@@ -206,8 +191,7 @@ from .sink import (
 from .spec_parser import parse_spec
 from .stitcher import stitch_file
 from .table_audit import audit_tables
-from .trace_catalog import generate_catalog, print_catalog
-from .vtbl_gen import find_vtbl_tables
+from .vtbl_gen import VtblResolveError, find_vtbl_tables
 from .wide_seal import (
     WideSealError,
     render_wide_statics,
@@ -286,7 +270,7 @@ def _preamble_is_function_macros_only(src: str) -> bool:
     return bool(logical) and all(re.match(r"#\s*define\s+\w+\(", ln) for ln in logical)
 
 
-def resolve_target(args, path):
+def resolve_target(args, path) -> Target:
     """Pick the rustconv Target: an explicit --target wins (a known TARGETS key, or a
     standalone dll/win32/<name> crate name), else auto-detect from the path. Auto-detect
     now RAISES for unrecognized paths instead of silently using ntoskrnl."""
@@ -541,6 +525,121 @@ def enclosing_type_scope(text: str, line: int) -> str | None:
             m = _TYPE_NAME.search(head)
             return m.group(1) if m else "<anonymous>"
     return None
+
+
+_INCLUDE_LOCAL_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+\.(?:h|hh|inl))"', re.M)
+
+
+def _cond_depth(lines: list[str], upto: int) -> int:
+    """`#if` nesting at line index `upto`, not counting an include guard wrapping the file."""
+    depth, guard = 0, None
+    first = next((i for i, x in enumerate(lines) if x.strip().startswith("#")), None)
+    if first is not None and re.match(r"\s*#\s*(?:ifndef|if\s+!\s*defined)\b", lines[first]):
+        guard = first
+    for i, x in enumerate(lines[:upto]):
+        if re.match(r"\s*#\s*if", x) and i != guard:
+            depth += 1
+        elif re.match(r"\s*#\s*endif", x) and depth:
+            depth -= 1
+    return depth
+
+
+def header_defined_functions(scan, conditional: list | None = None) -> list[str]:
+    """External functions DEFINED (not just declared) in a module-local header this TU
+    includes, as `header:name @ Lnn`.
+
+    The scanner reads the TU's own text, so such a body is neither extracted nor reported as
+    unextractable: it is invisible. Wine's windowscodecs ships wincodecs_common.h with 16
+    definitions whose only includer is wincodecs_common.c; the translation produced the .c's
+    6 functions, the flip dropped the other 16, and the DLL failed to link on every arch
+    (hand-ported). `static`/`inline` helpers are per-TU copies and stay out of it."""
+    found = []
+    base = scan.path.parent
+    for rel in _INCLUDE_LOCAL_RE.findall(scan.raw_source or ""):
+        header = (base / rel).resolve()
+        if not header.is_file() or header == scan.path.resolve():
+            continue
+        try:
+            hs = scan_file(header)
+            lines = header.read_text(encoding="utf-8", errors="replace").splitlines()
+        except Exception:  # a header the scanner cannot read defines nothing we can see
+            continue
+        text = "\n".join(lines)
+        for f in hs.functions:
+            # The declaration head: from the end of the previous declaration (`;`, `}` or a
+            # directive line) to `name(`. `static` / `inline` there make it a per-TU copy.
+            # No `name(` near the reported line means the scanner misparsed something else
+            # (wined3d_vk.h's `struct vulkan_ops`), which defines nothing.
+            # Search from the scanner's line itself: an `extern` prototype or a `#define`
+            # just above (cppexcept.h call_copy_ctor, wined3d_private.h wined3d_lock_init_)
+            # names the function too, and would hide the `static inline` on the definition.
+            near = sum(len(x) + 1 for x in lines[: max(f.line_start - 1, 0)])
+            # A SAL annotation the scanner took for a name (fatprocs.h `_Requires_lock_held_`).
+            if re.fullmatch(r"_[A-Z]\w*_", f.name):
+                continue
+            pat = re.compile(r"\b" + re.escape(f.name) + r"\s*\(")
+            m = None
+            for cand in pat.finditer(text, near):
+                ln = text.count("\n", 0, cand.start())
+                if ln > f.line_start + 3:
+                    break
+                # not a macro body naming it (scratch.h `#define ... ScratchBuffer_BeginUseX(`)
+                if not lines[ln].lstrip().startswith("#"):
+                    m = cand
+                    break
+            if not m:
+                continue
+            cut = max(text.rfind(";", 0, m.start()), text.rfind("}", 0, m.start()))
+            head = re.sub(r"(?m)^[ \t]*#.*$", "", text[cut + 1 : m.start()])
+            head = re.sub(r"/\*.*?\*/|//[^\n]*", " ", head, flags=re.S)
+            if re.search(r"\b(?:static|inline|__inline|FORCEINLINE|__forceinline)\b", head):
+                continue
+            entry = f"{header.name}:{f.name} @ L{f.line_start}"
+            # Under an `#if` this gate cannot evaluate (libm_inlines.h's DEBUGGING_PRINT d2b):
+            # reported, not fatal.
+            if _cond_depth(lines, text.count("\n", 0, m.start())):
+                if conditional is not None:
+                    conditional.append(entry)
+                continue
+            found.append(entry)
+    return found
+
+
+def _gate_header_definitions(scan, allow_partial: bool):
+    """Sibling of _gate_unextracted for bodies outside the TU's own text: a translation of
+    this file alone loses every external function its local headers define (see
+    header_defined_functions). Same contract: HARD FAIL unless --allow-partial."""
+    cond: list[str] = []
+    lost = header_defined_functions(scan, cond)
+    if cond:
+        print(
+            f"\n\u26a0 {scan.path.name}: {len(cond)} function(s) a local header defines under an "
+            "#if this gate cannot evaluate; translated only if the TU's own build compiles them: "
+            + ", ".join(cond[:6]),
+            file=sys.stderr,
+        )
+    if not lost:
+        return
+    print(
+        f"\n\u2717 {scan.path.name}: {len(lost)} external function(s) are DEFINED in a "
+        "module-local header it includes. The scanner reads only this file, so they would "
+        "be neither translated nor reported, and the flip drops them (windowscodecs lost 16 "
+        "this way):",
+        file=sys.stderr,
+    )
+    for entry in lost[:12]:
+        print(f"    {entry}", file=sys.stderr)
+    if len(lost) > 12:
+        print(f"    \u2026 and {len(lost) - 12} more", file=sys.stderr)
+    if not allow_partial:
+        print(
+            "  HARD FAIL. Translate the header too (it is a C file in all but name), "
+            "hand-write them, or pass --allow-partial to translate this file's own bodies "
+            "deliberately.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    print("  --allow-partial: proceeding without them (deliberate).", file=sys.stderr)
 
 
 def _gate_unextracted(scan, allow_partial: bool, target=None):
@@ -1254,10 +1353,14 @@ def _unseal_worker(
     order_findings: list[str] = []
     try:
         calls = call_seals.get(dep.name)
-        if calls is not None:
-            require_argument_facts(rust, calls)
-            rust = unseal_calls(rust, calls, dead_omissions=dead_omissions)
         facts = fact_seals.get(dep.name)
+        if calls is not None:
+            require_argument_facts(
+                rust,
+                calls,
+                {f.placeholder: f.original for f in facts.facts} if facts is not None else None,
+            )
+            rust = unseal_calls(rust, calls, dead_omissions=dead_omissions)
         if facts is not None:
             rust = canonicalize_hresult_predicates(rust)
             rust = unseal_facts(
@@ -1532,15 +1635,6 @@ def cmd_substrate_plan(args):
     substrate_closure.print_analysis(analysis, as_json=args.json, limit=args.limit)
 
 
-def cmd_skeleton_check(args):
-    """Compare C++ and Rust candidates using an experimental semantic skeleton."""
-    manifest = Path(args.manifest)
-    if not manifest.is_absolute():
-        manifest = (Path.cwd() / manifest).resolve()
-    report = semantic_skeleton.run_corpus(manifest)
-    semantic_skeleton.print_report(report, as_json=args.json)
-
-
 def cmd_cpp_tu(args):
     """Fail-loud whole-C++-TU ownership/layout/activation preflight."""
     source = Path(args.path)
@@ -1775,6 +1869,7 @@ def cmd_submit(args):
     )
     scan = scan_file(path)
     _gate_unextracted(scan, getattr(args, "allow_partial", False), target)
+    _gate_header_definitions(scan, getattr(args, "allow_partial", False))
     res = resolve(scan, catalog, spec)
 
     model = resolve_model(args.model)
@@ -1874,117 +1969,10 @@ def cmd_submit(args):
         print(code)
 
 
-def cmd_batch(args):
-    if not getattr(args, "dry_run", False) and not getattr(args, "unsafe_unprotected", False):
-        raise ValueError(
-            "batch bypasses per-function seals and anchors. Use translate <directory>, or "
-            "explicitly pass --unsafe-unprotected for the legacy whole-file paid path."
-        )
-
-    dir_path = Path(args.directory)
-    if not dir_path.is_absolute():
-        dir_path = NTOSKRNL_DIR / args.directory
-    if not dir_path.is_dir():
-        print(f"Error: not a directory: {dir_path}", file=sys.stderr)
-        sys.exit(1)
-
-    c_files = sorted([*dir_path.glob("*.c"), *dir_path.glob("*.cpp")])
-    if args.exclude:
-        exclude_stems = set(args.exclude)
-        c_files = [f for f in c_files if f.stem not in exclude_stems]
-    if not c_files:
-        print(f"No .c files found in {dir_path}", file=sys.stderr)
-        sys.exit(1)
-
-    print(f"Found {len(c_files)} C files in {dir_path.name}/", file=sys.stderr)
-
-    # Resolve the target from the path like every other command, instead of silently
-    # defaulting to ntoskrnl: `batch` built its catalog and parsed its spec with no target
-    # at all, so batching a user-mode DLL got the KERNEL catalog and the KERNEL spec. For
-    # an ntoskrnl path this resolves to the same thing it always did (no behaviour change).
-    target = resolve_target(args, dir_path)
-    catalog = build_catalog(arch=args.arch, target=target)
-    spec = parse_spec(target.spec_file) if target.spec_file else {}
-
-    model = resolve_model(args.model)
-    use_claude = model.startswith("claude-")
-
-    system_prompt = load_system_prompt() if use_claude else ""
-
-    # Build prompts
-    prompts = {}
-    scans = {}
-    resolves = {}
-    for cf in c_files:
-        scan = scan_file(cf)
-        _gate_unextracted(scan, getattr(args, "allow_partial", False), target)
-        scans[cf.name] = scan
-        res = resolve(scan, catalog, spec)
-        resolves[cf.name] = res
-        if use_claude:
-            prompts[cf.name] = build_file_prompt(scan, res, target)
-        else:
-            prompts[cf.name] = build_full_prompt(scan, res, target)
-
-    print(f"\nSubmitting {len(prompts)} files to {model}...", file=sys.stderr)
-    results = submit_batch(prompts, model=model, system_prompt=system_prompt)
-
-    # Assemble results
-    subsystem = args.subsystem if args.subsystem else dir_path.name
-    module_names = []
-    for filename, result in results.items():
-        if result.success:
-            c_source = scans[filename].raw_source
-            res = resolves[filename]
-            assemble_file(result, subsystem, c_source, exports=res.exports, scan=scans[filename])
-            module_names.append(Path(filename).stem)
-
-    if module_names:
-        generate_mod_rs(subsystem, module_names)
-        # Only update lib.rs for top-level subsystems (not nested like ke/i386)
-        if "/" not in subsystem:
-            generate_lib_rs([subsystem])
-        print(
-            f"\nAssembled {len(module_names)} modules into ntoskrnl-rust/src/{subsystem}/",
-            file=sys.stderr,
-        )
-
-    # Report failures
-    failures = [f for f, r in results.items() if not r.success]
-    if failures:
-        print(f"\nFailed ({len(failures)}):", file=sys.stderr)
-        for f in failures:
-            print(f"  {f}: {results[f].error}", file=sys.stderr)
-
-
 def cmd_check(args):
 
     results = check_all_targets()
     print_check_report(results)
-
-
-def cmd_shims(args):
-
-    subsystem = args.subsystem
-
-    if args.check:
-        matches, desc = check_shims(subsystem)
-        if matches:
-            print(f"OK: {subsystem}_rust_shims.c matches manifest", file=sys.stderr)
-        else:
-            print(f"MISMATCH: {desc}", file=sys.stderr)
-            sys.exit(1)
-    else:
-        output = generate_shims(subsystem)
-        if args.output:
-            Path(args.output).write_text(output)
-            print(f"Written to {args.output}", file=sys.stderr)
-        elif args.write:
-            out_path = NTOSKRNL_DIR / subsystem / f"{subsystem}_rust_shims.c"
-            out_path.write_text(output)
-            print(f"Written to {out_path}", file=sys.stderr)
-        else:
-            print(output)
 
 
 def cmd_seh_classify(args):
@@ -2052,184 +2040,6 @@ def cmd_seh_inventory(args):
         sys.exit(1)
 
 
-def cmd_seh_rewrite(args):
-
-    if args.oracle:
-        sys.exit(seh_rewrite.run_oracle(REACTOS_ROOT / "win32ss/user/ntuser/winsta.c"))
-
-    target = Path(args.path)
-    if not target.is_absolute():
-        target = REACTOS_ROOT / args.path
-
-    def do_one(p: Path):
-        orig = p.read_text(errors="replace")
-        res = seh_rewrite.rewrite_file(p)
-        if args.apply and res.rewritten:
-            p.write_text(res.text)
-        if not args.apply:
-            diff = difflib.unified_diff(
-                orig.splitlines(True), res.text.splitlines(True), f"a/{p.name}", f"b/{p.name}"
-            )
-            sys.stdout.writelines(diff)
-        return res
-
-    if target.is_file():
-        res = do_one(target)
-        print(
-            f"\n{target.name}: rewritten={res.rewritten} skipped={len(res.skipped)}",
-            file=sys.stderr,
-        )
-        for ln, why in res.skipped:
-            print(f"  skip L{ln}: {why}", file=sys.stderr)
-    elif target.is_dir():
-        inv = seh_inventory.inventory_keepset(target)
-        tot_rw = tot_sk = 0
-        hist: dict[str, int] = collections.Counter()
-        manifest = []
-        for p in inv:
-            r = do_one(p)
-            tot_rw += r.rewritten
-            tot_sk += len(r.skipped)
-            for ln, why in r.skipped:
-                hist[why] += 1
-                manifest.append({"file": str(p.relative_to(target)), "line": ln, "reason": why})
-        if args.apply:
-            mpath = target / "win32k_pass1_manual_followup.json"
-            mpath.write_text(
-                json.dumps({"rewritten": tot_rw, "skipped": tot_sk, "sites": manifest}, indent=2)
-            )
-            print(f"manual-followup ledger: {mpath}", file=sys.stderr)
-        print(
-            f"\n{'APPLIED' if args.apply else 'DRY-RUN'}: "
-            f"{tot_rw} sites rewritten, {tot_sk} skipped across "
-            f"{len(inv)} files",
-            file=sys.stderr,
-        )
-        print("skip reasons:", file=sys.stderr)
-        for why, n in sorted(hist.items(), key=lambda x: -x[1]):
-            print(f"  {n:>4}  {why}", file=sys.stderr)
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-
-def cmd_seh_belt(args):
-    """Pass 1c: delete (d) BELT_SUSPENDERS SEH wrappers (live re-classify)."""
-
-    if args.oracle:
-        sys.exit(seh_belt.run_oracle())
-
-    target = Path(args.path)
-    if not target.is_absolute():
-        target = REACTOS_ROOT / args.path
-
-    def do_one(p: Path):
-        orig = p.read_text(errors="replace")
-        res = seh_belt.rewrite_file(p)
-        if args.apply and res.rewritten:
-            p.write_text(res.text)
-        if not args.apply and res.text != orig:
-            diff = difflib.unified_diff(
-                orig.splitlines(True), res.text.splitlines(True), f"a/{p.name}", f"b/{p.name}"
-            )
-            sys.stdout.writelines(diff)
-        return res
-
-    if target.is_file():
-        res = do_one(target)
-        print(
-            f"\n{target.name}: rewritten={res.rewritten} skipped={len(res.skipped)}",
-            file=sys.stderr,
-        )
-        for ln, why in res.skipped:
-            print(f"  skip L{ln}: {why}", file=sys.stderr)
-    elif target.is_dir():
-        tot_rw = tot_sk = files_touched = 0
-        skip_reasons: list[tuple[str, int, str]] = []
-        for p in seh_belt.iter_keepset(target):
-            r = do_one(p)
-            if r.rewritten or r.skipped:
-                if r.rewritten:
-                    files_touched += 1
-                tot_rw += r.rewritten
-                tot_sk += len(r.skipped)
-                for ln, why in r.skipped:
-                    skip_reasons.append((str(p.relative_to(target)), ln, why))
-        print(
-            f"\n{'APPLIED' if args.apply else 'DRY-RUN'}: "
-            f"{tot_rw} BELT_SUSPENDERS sites deleted across "
-            f"{files_touched} files; {tot_sk} skipped",
-            file=sys.stderr,
-        )
-        for f, ln, why in skip_reasons:
-            print(f"  skip {f}:L{ln} — {why}", file=sys.stderr)
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-
-def cmd_callout_annotate(args):
-
-    if args.oracle:
-        sys.exit(callout_annotate.run_oracle(REACTOS_ROOT / "win32ss/user/ntuser/callback.c"))
-
-    target = Path(args.path)
-    if not target.is_absolute():
-        target = REACTOS_ROOT / args.path
-
-    if target.is_file():
-        sites = callout_annotate.extract_file(target)
-        if args.write_sidecars:
-            print(f"wrote {callout_annotate.write_sidecar(target, sites)}")
-        if args.json:
-            print(
-                json.dumps(
-                    {"source": str(target), "sites": [s.__dict__ for s in sites]},
-                    indent=2,
-                    default=str,
-                )
-            )
-        else:
-            for s in sites:
-                sig = (" " + ",".join(s.signals)) if s.signals else ""
-                print(
-                    f"  {s.function} L{s.func_line} "
-                    f"{s.callback_index} @KUMC L{s.kumc_line} "
-                    f"[Leave L{s.leave_co_line} / Enter L{s.enter_co_line} "
-                    f"/ probe L{s.result_probe_line}]{sig}"
-                )
-    elif target.is_dir():
-        inv = callout_annotate.extract_keepset(target)
-        if args.write_sidecars:
-            for p, ss in inv.items():
-                callout_annotate.write_sidecar(p, ss)
-            print(f"wrote {len(inv)} sidecars")
-        callout_annotate.print_summary(inv)
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-
-def cmd_seh_llm_lower(args):
-
-    if args.oracle:
-        sys.exit(seh_llm_lower.run_oracle())
-
-    units = seh_llm_lower.load_units(args.only)
-    print(
-        f"{len(units)} dedup'd functions "
-        f"({sum(len(u.reasons) for u in units)} ledger sites) "
-        f"{'[--only ' + args.only + ']' if args.only else ''}",
-        file=sys.stderr,
-    )
-    outcomes = seh_llm_lower.run(apply=args.apply, model=args.model, only=args.only, units=units)
-    if args.diff:
-        for o in outcomes:
-            if o.applied and o.diff:
-                sys.stdout.write(o.diff)
-    sys.exit(seh_llm_lower.print_report(outcomes, args.apply))
-
-
 def cmd_split_plan(args):
 
     target = Path(args.path)
@@ -2285,185 +2095,6 @@ def cmd_switch_extract(args):
         print(f"APPLIED → {target}", file=sys.stderr)
     elif not r.new_text:
         print("nothing applied (no safe arms / oracle fail)", file=sys.stderr)
-
-
-def cmd_split_apply(args):
-
-    targets: list[Path] = []
-    if args.path:
-        t = Path(args.path)
-        if not t.is_absolute():
-            t = REACTOS_ROOT / args.path
-        targets = [t]
-    else:
-        for pl in file_splitter.analyze_scope(
-            REACTOS_ROOT / "win32ss", args.min_loc, args.target_loc
-        ):
-            if pl.classification == "CLEAN_SPLIT":
-                targets.append(pl.path)
-
-    for t in targets:
-        em = file_splitter.plan_emit(t, args.target_loc)
-        rel = t.as_posix().split("/win32ss/")[-1]
-        if not em.fragments:
-            print(f"  skip {rel}: {em.note}")
-            continue
-        names = ", ".join(p.name for p, _ in em.fragments)
-        print(
-            f"  {'APPLY' if args.apply else 'plan'} {rel} → "
-            f"{rel.rsplit('/', 1)[-1]} + [{names}]  ({em.note})"
-        )
-        if args.apply:
-            file_splitter.apply_emit(em)
-
-
-def cmd_gdi_locks(args):
-
-    if args.oracle:
-        sys.exit(gdi_lock_inventory.run_oracle(REACTOS_ROOT / "win32ss/gdi/ntgdi/dcutil.c"))
-
-    target = Path(args.path)
-    if not target.is_absolute():
-        target = REACTOS_ROOT / args.path
-
-    if target.is_file():
-        sites = gdi_lock_inventory.extract_file(target)
-        if args.write_sidecars:
-            print(f"wrote {gdi_lock_inventory.write_sidecar(target, sites)}")
-        if args.json:
-            print(
-                json.dumps(
-                    {"source": str(target), "sites": [s.__dict__ for s in sites]},
-                    indent=2,
-                    default=str,
-                )
-            )
-        else:
-            for s in sites:
-                sig = (" " + ",".join(s.signals)) if s.signals else ""
-                print(
-                    f"  {s.function} L{s.func_line} "
-                    f"{s.lock_fn}→{s.unlock_fn} {s.var}@L{s.lock_line} "
-                    f"[{s.shape}] unlock@{s.unlock_lines}{sig}"
-                )
-    elif target.is_dir():
-        inv = gdi_lock_inventory.extract_keepset(target)
-        if args.write_sidecars:
-            for p, ss in inv.items():
-                gdi_lock_inventory.write_sidecar(p, ss)
-            print(f"wrote {len(inv)} sidecars")
-        gdi_lock_inventory.print_summary(inv)
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-
-def cmd_user_locks(args):
-
-    if args.oracle:
-        sys.exit(user_lock_inventory.run_oracle(REACTOS_ROOT / "win32ss/user/ntuser/simplecall.c"))
-
-    target = Path(args.path)
-    if not target.is_absolute():
-        target = REACTOS_ROOT / args.path
-
-    if target.is_file():
-        sites = user_lock_inventory.extract_file(target)
-        if args.write_sidecars:
-            print(f"wrote {user_lock_inventory.write_sidecar(target, sites)}")
-        if args.json:
-            print(
-                json.dumps(
-                    {"source": str(target), "sites": [s.__dict__ for s in sites]},
-                    indent=2,
-                    default=str,
-                )
-            )
-        else:
-            for s in sites:
-                sig = (" " + ",".join(s.signals)) if s.signals else ""
-                print(
-                    f"  {s.function} L{s.func_line} {s.mode} "
-                    f"enter@L{s.enter_line}"
-                    f"{'(top)' if s.enter_at_top else ''} "
-                    f"[{s.shape}] leave@{s.leave_lines}{sig}"
-                )
-    elif target.is_dir():
-        inv = user_lock_inventory.extract_keepset(target)
-        if args.write_sidecars:
-            for p, ss in inv.items():
-                user_lock_inventory.write_sidecar(p, ss)
-            print(f"wrote {len(inv)} sidecars")
-        user_lock_inventory.print_summary(inv)
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-
-def cmd_probe_migrate(args):
-
-    # Resolve paths
-    target = Path(args.path)
-    if not target.is_absolute():
-        target = OUTPUT_CRATE / "src" / args.path
-
-    if target.is_file():
-        rust_files = [target]
-    elif target.is_dir():
-        # Find all .rs files with probe calls or SEH-affected code
-        rust_files = []
-        for rs_file in sorted(target.glob("*.rs")):
-            if rs_file.name == "mod.rs":
-                continue
-            scan = scan_rust_file(rs_file)
-            if scan.probe_call_count > 0 or scan.seh_context:
-                rust_files.append(rs_file)
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-    if not rust_files:
-        print("No files needing migration found.", file=sys.stderr)
-        sys.exit(0)
-
-    print(f"Found {len(rust_files)} files needing migration:", file=sys.stderr)
-    for f in rust_files:
-        scan = scan_rust_file(f)
-        parts = []
-        if scan.probe_call_count > 0:
-            parts.append(f"{scan.probe_call_count} probes")
-        if scan.seh_context:
-            seh_fns = scan.seh_context.count("Function: ")
-            parts.append(f"{seh_fns} SEH fns")
-        print(f"  {f.name}: {', '.join(parts)}", file=sys.stderr)
-
-    if args.scan_only:
-        return
-
-    model = resolve_model(args.model)
-
-    if args.prompt:
-        # Just print the prompt for the first file
-        system_prompt = load_probe_system_prompt()
-        scan = scan_rust_file(rust_files[0])
-        file_prompt = build_probe_file_prompt(scan)
-        print(system_prompt + "\n\n---\n\n" + file_prompt)
-        return
-
-    print(f"\nSubmitting to {model}...", file=sys.stderr)
-    results = run_probe_migration(
-        rust_files,
-        model=model,
-        dry_run=args.dry_run,
-    )
-
-    # Summary
-    ok = sum(1 for v in results.values() if v)
-    fail = sum(1 for v in results.values() if not v)
-    print(f"\nDone: {ok} succeeded, {fail} failed", file=sys.stderr)
-
-    if not args.dry_run and ok > 0:
-        print("\nRun `python -m rustconv check` to verify compilation.", file=sys.stderr)
 
 
 def _module_pinned_macros(c_file: Path, args, *, bare_as_one: bool = False) -> dict[str, int]:
@@ -2718,7 +2349,7 @@ def cmd_translate(args):
         register_via(target_path, via_path)
 
     # Detect target (ntoskrnl vs hal) from the path
-    rustconv_target = resolve_target(args, target_path)
+    rustconv_target: Target = resolve_target(args, target_path)
     print(f"Target: {rustconv_target.name}", file=sys.stderr)
 
     # Sealing dialect. shell32/--cpp-com keeps the FROZEN "cpp" dialect so its cached
@@ -3098,6 +2729,7 @@ def cmd_translate(args):
                 preferred_target=rustconv_target.name,
                 usermode=rustconv_target.sys_crate != "ntkrnl_sys",
                 focus=True,
+                sys_crate=rustconv_target.sys_crate.replace("_", "-"),
             )
             # Scope the gate to the file actually being translated. `derive_source`
             # is MODULE-scoped, so an ERROR about a different TU used to block this
@@ -3118,6 +2750,25 @@ def cmd_translate(args):
                     file=sys.stderr,
                 )
             print(f"  [substrate] {derived.module.name}: profile audit passed", file=sys.stderr)
+            # The COM vtbl tables are generated AFTER every body is bought, and an
+            # unresolvable slot order refuses there -- with the money already spent. winhttp's
+            # request.c paid $0.22 for 139 bodies and then refused on IWinHttpRequestVtbl
+            # (widl-generated, so only the module's island has it). Resolve them now, with
+            # the same inputs the generation stage uses, so the refusal costs nothing.
+            _pre_dir = rustconv_target.output_crate / "src"
+            try:
+                find_vtbl_tables(
+                    c_file,
+                    rust_sources=sorted(_pre_dir.glob("types*.rs")) if _pre_dir.is_dir() else [],
+                    c_headers=sorted(c_file.parent.glob("*.h")),
+                )
+            except VtblResolveError as e:
+                raise ValueError(
+                    f"{c_file.name}: refusing BEFORE payment -- its COM vtbl tables cannot be "
+                    f"generated, so the bodies could not be assembled:\n{e}\n  Derive the "
+                    "module's island first (profile_derive --emit profile -> "
+                    "gen_driver_types.sh), then re-run."
+                ) from e
         named = {n.strip() for n in (getattr(args, "fn", None) or "").split(",") if n.strip()}
         if c_file.suffix.lower() == ".c" and not getattr(args, "reassemble", False):
             shipping = _already_translated(
@@ -3223,6 +2874,7 @@ def cmd_translate(args):
             }
 
         _gate_unextracted(scan, getattr(args, "allow_partial", False), rustconv_target)
+        _gate_header_definitions(scan, getattr(args, "allow_partial", False))
         file_res = file_resolve(scan, catalog, spec)
         subsystem = c_file.parent.name
 
@@ -3368,6 +3020,44 @@ def cmd_translate(args):
                     f"  [macros] expanded in the C: {', '.join(sorted(expanded_names))}",
                     file=sys.stderr,
                 )
+        # A do-while whose own `continue` jumps to its condition, lowered to exact C the model
+        # cannot get wrong (dowhile_lower.py; tftpd's processRequest came back with the
+        # condition pasted at 31 `continue`s). After macro expansion, before every seal, audit
+        # and cache key, like the expansion above. A body the lowering refuses goes through
+        # unlowered and says so; c_body_checks still rejects a reply that skips the condition.
+        # A body ALREADY BANKED for its unlowered C keeps it: that purchase passed the audit
+        # (which rejects a skipped condition), so lowering would only re-bill a correct body
+        # (tftpd's runProg and init were). `--rebuy-fn` names are lowered: they are bought anyway.
+        dw_manifest = _open_response_cache(
+            args,
+            subsystem,
+            c_file,
+            fact_seal_enabled,
+            call_seal_enabled,
+            wide_seal_enabled,
+            diagnostics_kept,
+        )._manifest
+        new_deps = []
+        for dep in sorted_deps:
+            banked = dw_manifest.get(dep.name) or {}
+            if dep.name not in rebuy_fn_requested and banked.get("hash") == _response_body_hash(
+                dep.body_text
+            ):
+                new_deps.append(dep)
+                continue
+            try:
+                text, lowered = lower_dowhile_continue(dep.body_text)
+            except DoWhileLowerError as exc:
+                print(f"  [do-while] {dep.name}: NOT lowered ({exc})", file=sys.stderr)
+                new_deps.append(dep)
+                continue
+            if lowered:
+                print(
+                    f"  [do-while] {dep.name}: {lowered} continue-carrying loop(s) lowered",
+                    file=sys.stderr,
+                )
+            new_deps.append(replace(dep, body_text=text) if lowered else dep)
+        sorted_deps = new_deps
         model_bodies = {
             dep.name: strip_debug_statements(
                 dep.body_text, KEPT_DIAGNOSTICS_STRIPPED if diagnostics_kept else None
@@ -5685,14 +5375,6 @@ def cmd_objdiff(args):
     )
 
 
-def cmd_extern_audit(args):
-    """Audit extern declarations vs #[no_mangle] definitions."""
-    if args.fix or args.dry_run:
-        run_extern_fix(dry_run=args.dry_run)
-    else:
-        run_extern_audit(json_output=args.json)
-
-
 def cmd_body_audit(args):
     """Did each pre-seal translated body keep what its C body does? (lead generator)"""
     argv = [str(m) for m in args.modules]
@@ -5720,83 +5402,6 @@ def cmd_bank_audit(args):
     # caller that wired this into a gate actually notices.
     if any(r.absent for r in reports):
         sys.exit(1)
-
-
-def cmd_trace_catalog(args):
-    """Generate debugcon trace catalog from Rust source."""
-
-    print_catalog(args.arch)
-    out = generate_catalog(args.arch)
-    print(f"\nWritten to {out}")
-
-
-def cmd_postprocess(args):
-    """Run postprocessor on existing .rs files."""
-
-    NTOSKRNL_RUST_SRC = OUTPUT_CRATE / "src"
-
-    target = Path(args.path)
-    if not target.is_absolute():
-        # Try as relative to ntoskrnl-rust/src/
-        candidate = NTOSKRNL_RUST_SRC / args.path
-        if candidate.exists():
-            target = candidate
-        elif not target.exists():
-            print(f"Error: not found: {args.path}", file=sys.stderr)
-            sys.exit(1)
-
-    if target.is_file():
-        rs_files = [target]
-    elif target.is_dir():
-        rs_files = sorted(target.glob("*.rs"))
-        # Exclude mod.rs
-        rs_files = [f for f in rs_files if f.name != "mod.rs"]
-    else:
-        print(f"Error: not found: {target}", file=sys.stderr)
-        sys.exit(1)
-
-    if not rs_files:
-        print(f"No .rs files found in {target}", file=sys.stderr)
-        sys.exit(1)
-
-    total_changed = 0
-    for rs_file in rs_files:
-        original = rs_file.read_text()
-        # detect target from path so win32k/hal/freeldr-gated passes fire
-        target_name = "ntoskrnl"
-        p = rs_file.as_posix()
-        if "/win32k-rust/" in p:
-            target_name = "win32k"
-        elif "/hal-rust/" in p:
-            target_name = "hal"
-        elif "/freeldr-rust/" in p:
-            target_name = "freeldr"
-        processed = postprocess(original, target_name=target_name)
-
-        if processed == original:
-            print(f"  {rs_file.name}: unchanged", file=sys.stderr)
-            continue
-
-        total_changed += 1
-        # Count what changed
-        orig_lines = set(original.splitlines())
-        proc_lines = set(processed.splitlines())
-        removed = len(orig_lines - proc_lines)
-        added = len(proc_lines - orig_lines)
-
-        if args.dry_run:
-            print(
-                f"  {rs_file.name}: would change (~{removed} removed, ~{added} added)",
-                file=sys.stderr,
-            )
-        else:
-            rs_file.write_text(processed)
-            print(
-                f"  {rs_file.name}: updated (~{removed} removed, ~{added} added)", file=sys.stderr
-            )
-
-    verb = "would change" if args.dry_run else "changed"
-    print(f"\n{total_changed}/{len(rs_files)} files {verb}", file=sys.stderr)
 
 
 def _c2rust_renamed_definitions(code: str, expected: set[str]) -> str:
@@ -5947,13 +5552,6 @@ def main():
         help="Recompute and update substrate_analysis in the durable report",
     )
 
-    p = sub.add_parser(
-        "skeleton-check",
-        help="Compare C++/Rust control and mutation AST skeletons (experimental, non-gating)",
-    )
-    p.add_argument("manifest", help="JSON routing corpus manifest")
-    p.add_argument("--json", action="store_true", help="Machine-readable report")
-
     # cpp-com — deterministic C++/ATL class ABI preflight + scaffold. No LLM.
     p = sub.add_parser(
         "cpp-com",
@@ -6062,45 +5660,9 @@ def main():
         action="store_true",
         help="Proceed when C++ bodies are unextractable (free-function subset only)",
     )
-    p = sub.add_parser("batch", help="Batch-submit entire subsystem directory")
-    p.add_argument(
-        "--unsafe-unprotected",
-        action="store_true",
-        help="Explicitly use the legacy paid path without per-function protection",
-    )
-    p.add_argument("directory", help="Subsystem directory (relative to ntoskrnl/ or absolute)")
-    p.add_argument(
-        "-m", "--model", help="Model: sonnet, haiku, opus, gemini-pro, gemini-flash, or full ID"
-    )
-    p.add_argument(
-        "--exclude", nargs="*", default=[], help="File stems to skip (e.g., obhandle ob_rust_shims)"
-    )
-    p.add_argument(
-        "--allow-partial",
-        dest="allow_partial",
-        action="store_true",
-        help="Proceed when C++ bodies are unextractable (free-function subset only)",
-    )
-    p.add_argument(
-        "-s",
-        "--subsystem",
-        default=None,
-        help="Override subsystem name (e.g., ke/i386 for nested arch dirs)",
-    )
 
     # check
     sub.add_parser("check", help="Run cargo check on all 3 targets")
-
-    # shims
-    p = sub.add_parser("shims", help="Generate C shim file from TOML manifest")
-    p.add_argument("subsystem", help="Subsystem name (e.g., ob, ex)")
-    p.add_argument("-o", "--output", help="Write output to file")
-    p.add_argument(
-        "--write",
-        action="store_true",
-        help="Write directly to ntoskrnl/{subsys}/{subsys}_rust_shims.c",
-    )
-    p.add_argument("--check", action="store_true", help="Check if generated file matches existing")
 
     # estimate
     p = sub.add_parser("estimate", help="Estimate token count and cost")
@@ -6148,79 +5710,6 @@ def main():
         "--oracle", action="store_true", help="Run the winsta.c spike self-test and exit"
     )
 
-    # seh-rewrite (win32k Pass 1 mechanical probe lowering)
-    p = sub.add_parser(
-        "seh-rewrite",
-        help="Win32k Pass 1: mechanically lower category-(a) probe SEH sites to SafeProbeFor*",
-    )
-    p.add_argument(
-        "path",
-        nargs="?",
-        default="win32ss",
-        help="C file or dir (relative to repo root or absolute)",
-    )
-    p.add_argument(
-        "--apply", action="store_true", help="Write changes in place (default: print unified diff)"
-    )
-    p.add_argument(
-        "--oracle", action="store_true", help="Run the winsta.c spike self-test and exit"
-    )
-
-    # seh-belt (win32k Pass 1c: delete (d) BELT_SUSPENDERS SEH wrappers)
-    p = sub.add_parser(
-        "seh-belt",
-        help="Win32k Pass 1c: delete category-(d) BELT_SUSPENDERS "
-        "SEH wrappers (user write, no probe, dead handler "
-        "under DUMMY_PSEH)",
-    )
-    p.add_argument(
-        "path",
-        nargs="?",
-        default="win32ss",
-        help="C file or dir (relative to repo root or absolute)",
-    )
-    p.add_argument(
-        "--apply", action="store_true", help="Write changes in place (default: print unified diff)"
-    )
-    p.add_argument("--oracle", action="store_true", help="Run the synthetic self-test and exit")
-
-    # callout-annotate (win32k Pass 3 USER callout extraction — no rewrite)
-    p = sub.add_parser(
-        "callout-annotate",
-        help="Win32k Pass 3: extract KeUserModeCallback "
-        "callout sites + sidecars (no source rewrite)",
-    )
-    p.add_argument(
-        "path",
-        nargs="?",
-        default="win32ss",
-        help="C file or dir (relative to repo root or absolute); default win32ss/ keep-set",
-    )
-    p.add_argument("--json", action="store_true", help="Output JSON (file mode)")
-    p.add_argument(
-        "--write-sidecars",
-        action="store_true",
-        help="Write <file>.win32k_callouts.json next to each source",
-    )
-    p.add_argument(
-        "--oracle", action="store_true", help="Run the callback.c ground-truth self-test and exit"
-    )
-
-    # seh-llm-lower (win32k Pass 1b: LLM lowering of the 64-site ledger)
-    p = sub.add_parser(
-        "seh-llm-lower",
-        help="Win32k Pass 1b: LLM-lower the Pass-1 manual-followup ledger (cached, validated)",
-    )
-    p.add_argument(
-        "--apply", action="store_true", help="Splice validated rewrites in place (default: dry-run)"
-    )
-    p.add_argument("--diff", action="store_true", help="Print unified diffs for the ready rewrites")
-    p.add_argument("--model", default="", help="Model id/shortcut (default: Sonnet)")
-    p.add_argument("--only", default=None, help="Restrict to ledger files whose path contains this")
-    p.add_argument(
-        "--oracle", action="store_true", help="Structural self-test (no API spend) and exit"
-    )
-
     # split-plan (win32k giant-file split analyzer — analyze-only)
     p = sub.add_parser(
         "split-plan",
@@ -6258,62 +5747,6 @@ def main():
     )
     p.add_argument(
         "--oracle", action="store_true", help="Self-test (label-set + reparse invariants) and exit"
-    )
-
-    # split-apply (win32k giant-file #include-back emitter)
-    p = sub.add_parser(
-        "split-apply",
-        help="Win32k: emit the #include-back split for CLEAN_SPLIT files (one TU, no CMake change)",
-    )
-    p.add_argument(
-        "path", nargs="?", default=None, help="One C file; omit to do ALL CLEAN_SPLIT in scope"
-    )
-    p.add_argument(
-        "--apply", action="store_true", help="Write fragments + rewrite base (default: dry-run)"
-    )
-    p.add_argument("--min-loc", type=int, default=1000)
-    p.add_argument("--target-loc", type=int, default=900)
-
-    # gdi-locks (win32k Pass 2 GDI manual-lock-bracket detection — no rewrite)
-    p = sub.add_parser(
-        "gdi-locks",
-        help="Win32k Pass 2: detect GDI manual lock brackets + sidecars (no source rewrite)",
-    )
-    p.add_argument(
-        "path",
-        nargs="?",
-        default="win32ss",
-        help="C file or dir (relative to repo root or absolute); default win32ss/ keep-set",
-    )
-    p.add_argument("--json", action="store_true", help="Output JSON (file mode)")
-    p.add_argument(
-        "--write-sidecars",
-        action="store_true",
-        help="Write <file>.win32k_gdilocks.json next to each source",
-    )
-    p.add_argument(
-        "--oracle", action="store_true", help="Run the dcutil.c ground-truth self-test and exit"
-    )
-
-    # user-locks (win32k Pass 2b USER critsec-bracket detection — no rewrite)
-    p = sub.add_parser(
-        "user-locks",
-        help="Win32k Pass 2b: detect USER critical-section brackets + sidecars (no source rewrite)",
-    )
-    p.add_argument(
-        "path",
-        nargs="?",
-        default="win32ss",
-        help="C file or dir (relative to repo root or absolute); default win32ss/ keep-set",
-    )
-    p.add_argument("--json", action="store_true", help="Output JSON (file mode)")
-    p.add_argument(
-        "--write-sidecars",
-        action="store_true",
-        help="Write <file>.win32k_userlocks.json next to each source",
-    )
-    p.add_argument(
-        "--oracle", action="store_true", help="Run the simplecall.c ground-truth self-test and exit"
     )
 
     # translate (function-by-function)
@@ -6607,26 +6040,6 @@ def main():
         "about the header (needed for a shared header outside the module directory)",
     )
 
-    # probe-migrate
-    p = sub.add_parser(
-        "probe-migrate", help="Migrate Rust files from ProbeForRead/Write to probe::*"
-    )
-    p.add_argument(
-        "path", help="Rust file or directory (relative to ntoskrnl-rust/src/ or absolute)"
-    )
-    p.add_argument(
-        "-m", "--model", help="Model: sonnet, haiku, opus, gemini-pro, gemini-flash, or full ID"
-    )
-    p.add_argument(
-        "--dry-run", action="store_true", help="Don't write, just show what would change"
-    )
-    p.add_argument(
-        "--scan-only", action="store_true", help="Only scan for probe calls, don't migrate"
-    )
-    p.add_argument(
-        "--prompt", action="store_true", help="Print the prompt for the first file and exit"
-    )
-
     # objdiff
     p = sub.add_parser("objdiff", help="Compare C vs Rust object files for ABI differences")
     p.add_argument(
@@ -6648,16 +6061,6 @@ def main():
         "--deep",
         action="store_true",
         help="Analyze function prologues (stack frame size, callee-saved regs)",
-    )
-
-    # extern-audit
-    p = sub.add_parser(
-        "extern-audit", help="Audit extern declarations vs definitions for convention mismatches"
-    )
-    p.add_argument("--json", action="store_true", help="JSON output")
-    p.add_argument("--fix", action="store_true", help="Fix critical mismatches automatically")
-    p.add_argument(
-        "--dry-run", action="store_true", help="Show what --fix would change without writing"
     )
 
     # body-audit
@@ -6699,15 +6102,6 @@ def main():
         "--verbose", action="store_true", help="Also list functions resolved via an alias rule"
     )
 
-    # pp (postprocess existing .rs files)
-    p = sub.add_parser("pp", help="Run postprocessor on existing .rs files")
-    p.add_argument("path", help="Rust file or directory (subsystem under ntoskrnl-rust/src/)")
-    p.add_argument("--dry-run", action="store_true", help="Show changes without writing")
-
-    # trace-catalog
-    p = sub.add_parser("trace-catalog", help="Generate debugcon trace catalog from Rust source")
-    p.add_argument("--arch", default="i386", choices=["i386", "amd64", "arm64"])
-
     port_mod.add_parser(sub)
     fn_alias_audit.add_parser(sub)
 
@@ -6723,36 +6117,22 @@ def main():
         "difftest-gen": cmd_difftest_gen,
         "difftest-contract": cmd_difftest_contract,
         "substrate-plan": cmd_substrate_plan,
-        "skeleton-check": cmd_skeleton_check,
         "cpp-com": cmd_cpp_com,
         "cpp-tu": cmd_cpp_tu,
         "resolve": cmd_resolve,
         "semdiff": cmd_semdiff,
         "prompt": cmd_prompt,
         "submit": cmd_submit,
-        "batch": cmd_batch,
         "check": cmd_check,
-        "shims": cmd_shims,
         "estimate": cmd_estimate,
         "translate": cmd_translate,
         "seh-classify": cmd_seh_classify,
         "seh-inventory": cmd_seh_inventory,
-        "seh-rewrite": cmd_seh_rewrite,
-        "seh-belt": cmd_seh_belt,
-        "callout-annotate": cmd_callout_annotate,
-        "gdi-locks": cmd_gdi_locks,
-        "user-locks": cmd_user_locks,
-        "seh-llm-lower": cmd_seh_llm_lower,
         "split-plan": cmd_split_plan,
-        "split-apply": cmd_split_apply,
         "switch-extract": cmd_switch_extract,
-        "probe-migrate": cmd_probe_migrate,
         "objdiff": cmd_objdiff,
-        "extern-audit": cmd_extern_audit,
         "bank-audit": cmd_bank_audit,
         "body-audit": cmd_body_audit,
-        "pp": cmd_postprocess,
-        "trace-catalog": cmd_trace_catalog,
         "port": lambda a: sys.exit(port_mod.main(a)),
         "fn-alias-audit": lambda a: sys.exit(fn_alias_audit.main(a)),
     }

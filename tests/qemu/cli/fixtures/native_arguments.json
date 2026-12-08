@@ -4257,6 +4257,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4282,6 +4283,7 @@
       "payload": "fixture",
       "timeout": 2.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4325,6 +4327,32 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": true,
+      "net": false,
+      "cpus": 4,
+      "mem": "8G",
+      "cpu": "EPYC",
+      "show": false,
+      "accel": "tcg",
+      "irqchip": "on"
+    }
+  },
+  {
+    "argv": [
+      "winref",
+      "run",
+      "fixture",
+      "--net"
+    ],
+    "arguments": {
+      "cmd": "winref",
+      "winref_cmd": "run",
+      "fn": {
+        "callable": "tests.qemu.cli.winref:command"
+      },
+      "payload": "fixture",
+      "timeout": 1800.0,
+      "keep": false,
+      "net": true,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4350,6 +4378,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 2,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4394,6 +4423,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "fixture",
       "cpu": "EPYC",
@@ -4428,6 +4458,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "fixture",
@@ -4461,6 +4492,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4486,6 +4518,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -4520,6 +4553,7 @@
       "payload": "fixture",
       "timeout": 1800.0,
       "keep": false,
+      "net": false,
       "cpus": 4,
       "mem": "8G",
       "cpu": "EPYC",
@@ -9832,12 +9866,45 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
       },
       "payload": ""
     }
+  },
+  {
+    "argv": [
+      "farm",
+      "--workers",
+      "3"
+    ],
+    "arguments": {
+      "cmd": "farm",
+      "arches": "amd64",
+      "boots": 0,
+      "minutes": 0,
+      "tripwire": "",
+      "require_probe": null,
+      "smp": 0,
+      "ahci": false,
+      "polite": false,
+      "workers": 3,
+      "allow_stale": false,
+      "fn": {
+        "callable": "tests.qemu.cli.farm:farm"
+      },
+      "payload": ""
+    }
+  },
+  {
+    "argv": [
+      "farm",
+      "--workers",
+      "two"
+    ],
+    "code": 2
   },
   {
     "argv": [
@@ -9855,6 +9922,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -9885,6 +9953,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -9923,6 +9992,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -9961,6 +10031,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -9993,6 +10064,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -10023,6 +10095,7 @@
       "smp": 2,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -10060,6 +10133,7 @@
       "smp": 0,
       "ahci": true,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -10082,6 +10156,7 @@
       "smp": 0,
       "ahci": false,
       "polite": true,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -10104,6 +10179,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": true,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"
@@ -14967,6 +15043,7 @@
       "smp": 0,
       "ahci": false,
       "polite": false,
+      "workers": 1,
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.farm:farm"

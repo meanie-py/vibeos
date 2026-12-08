@@ -6,6 +6,7 @@ the responsibility of their structural checks and source review.
 """
 
 import re
+from collections.abc import Mapping
 
 from .call_seal import CallSealError, SealedCalls, _match_paren, extern_declaration_spans
 from .lex_mask import mask_code
@@ -47,7 +48,16 @@ def _arguments(text: str, token: str) -> list[list[str]]:
     return result
 
 
-def require_argument_facts(rust: str, calls: SealedCalls) -> None:
+def require_argument_facts(
+    rust: str, calls: SealedCalls, fact_originals: Mapping[str, str] | None = None
+) -> None:
+    """`fact_originals` maps each fact placeholder to its sealed C spelling. A model that
+    wrote that exact spelling in the exact argument slot (jscript's JSON_stringify:
+    `is_class(replacer, JSCLASS_ARRAY)` for `__RUSTCONV_FACT_0004__` = `JSCLASS_ARRAY`)
+    has not moved or replaced anything; the fact seal's by-name recovery restores it, and
+    this slot check is what proves the recovery sound. Rejecting it re-bought a correct
+    body."""
+    originals = fact_originals or {}
     for call in calls.calls:
         if call.receiver or call.hwnd_receiver or call.argc_max is not None:
             continue
@@ -60,6 +70,8 @@ def require_argument_facts(rust: str, calls: SealedCalls) -> None:
                 continue  # existing arity check owns this
             for index, (before, after) in enumerate(zip(expected, actual, strict=True)):
                 if _FACT.fullmatch(before) and set(_FACT.findall(after)) != {before}:
+                    if originals.get(before) is not None and after == originals[before]:
+                        continue
                     raise CallSealError(
                         f"{call.original} argument {index + 1}: sealed constant moved or "
                         f"replaced (expected {before}, got {after})"

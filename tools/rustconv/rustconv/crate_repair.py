@@ -74,6 +74,7 @@ RULE_C_TRUTHINESS = "c_truthiness"
 RULE_OPTION_FN_CALL = "option_fn_call"
 RULE_UNINIT_LOCAL = "uninit_c_local"
 RULE_MUT_BINDING = "c_mutable_binding"
+RULE_STATIC_INIT_UNSAFE = "local_static_init_unsafe"
 RULE_INFER_WIDEN = "c_integer_widen"
 RULE_OPTION_IS_NULL = "option_fn_is_null"
 RULE_SHADOWED_CONST = "local_shadows_constant"
@@ -158,6 +159,7 @@ DIAGNOSTIC_RULES: tuple[str, ...] = (
     RULE_TRANSMUTE_SOURCE_ABI,
     RULE_VARIADIC_PROMOTION,
     RULE_LOCAL_STATIC_MUT,
+    RULE_STATIC_INIT_UNSAFE,
     RULE_POINTER_NOT_NOT,
     RULE_ZEROED_DEFAULT,
     RULE_ARROW_FIELD,
@@ -7156,6 +7158,81 @@ def _local_static_mut_rule(
     )
 
 
+_STATIC_HEAD = re.compile(rb"\bstatic\s+(?:mut\s+)?[A-Za-z_]\w*\s*:")
+
+
+def _static_init_unsafe_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0133 in a `static` declared inside an `unsafe fn`: an item does not inherit its
+    enclosing function's unsafety, so the initialiser of a C function-local static -- quartz's
+    DllRegisterServer tables, `{ let mut __lit: REGFILTER2 = core::mem::zeroed(); ..
+    ARRAY_SIZE!(pins) .. }` -- needs its own `unsafe { }`. It is evaluated at compile time,
+    so the block changes no behaviour; it only restates what the C context already was.
+    One wrap per static, as two zero-width inserts so it composes with edits inside it."""
+    if (diagnostic.get("code") or {}).get("code") != "E0133":
+        return [], [], False
+    if "do not inherit unsafety" not in json.dumps(diagnostic):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, _end = got
+    heads = [m for m in _STATIC_HEAD.finditer(masked, 0, start)]
+    if not heads:
+        return [], [], False
+    head = heads[-1]
+    depth, eq, i = 0, None, head.end()
+    while i < start:
+        c = masked[i : i + 1]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            depth -= 1
+        elif c == b"=" and depth == 0 and masked[i + 1 : i + 2] not in (b"=", b">"):
+            eq = i
+            break
+        elif c == b";" and depth == 0:
+            return [], [], False
+        i += 1
+    if eq is None:
+        return [], [], False
+    init = eq + 1
+    while masked[init : init + 1] in (b" ", b"\t", b"\n", b"\r"):
+        init += 1
+    if masked[init : init + 6] == b"unsafe":
+        return [], [], False
+    depth, semi = 0, None
+    for k in range(init, len(masked)):
+        c = masked[k : k + 1]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            depth -= 1
+        elif c == b";" and depth == 0:
+            semi = k
+            break
+    if semi is None or not (init <= start < semi):
+        return [], [], False
+    key = (file_name, init, init)
+    if key in ctx.claimed:
+        return [], [], True
+    ctx.claimed.add(key)
+    why = "rustc E0133: a static item does not inherit its enclosing fn's `unsafe`"
+    return (
+        [
+            _simple_edit(
+                RULE_STATIC_INIT_UNSAFE, file_name, data, init, init, "unsafe { ", why, span, ctx
+            ),
+            _simple_edit(
+                RULE_STATIC_INIT_UNSAFE, file_name, data, semi, semi, " }", why, span, ctx
+            ),
+        ],
+        [],
+        True,
+    )
+
+
 def _pointer_not_not_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -7984,6 +8061,7 @@ _RULE_TABLE: dict[
     RULE_TRANSMUTE_SOURCE_ABI: _transmute_source_abi_rule,
     RULE_VARIADIC_PROMOTION: _variadic_promotion_rule,
     RULE_LOCAL_STATIC_MUT: _local_static_mut_rule,
+    RULE_STATIC_INIT_UNSAFE: _static_init_unsafe_rule,
     RULE_POINTER_NOT_NOT: _pointer_not_not_rule,
     RULE_ZEROED_DEFAULT: _zeroed_default_rule,
     RULE_ARROW_FIELD: _arrow_field_rule,

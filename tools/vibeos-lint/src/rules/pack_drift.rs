@@ -1,4 +1,25 @@
 //! A C pshpack region whose translated public Rust struct has lost packing.
+//!
+//! Not advisory: a NEW finding fails `check` like any other rule. windowscodecs' GIF headers
+//! (13 -> 14 and 9 -> 10 bytes) made every Rust-encoded GIF undecodable, and the ICO/TGA
+//! headers and gdiplus' TrueType tables carried the same drift; all were NEW, so `check` would
+//! have refused them (2026-12-05). The fix is `repr(C, packed)` / `packed(N)` plus a const
+//! `size_of` assert pinned to the C's own sizeof, measured under the C's pack.
+//!
+//! Why each tools/lint-baseline/scan_pack_drift.txt entry is there (the baseline file has no
+//! comment syntax and `--update-baseline` rewrites it, so the reasons live here). Each was
+//! checked to be layout-neutral WHERE IT IS USED; an entry whose struct starts being copied
+//! by size, embedded, or arrayed must be fixed, not kept:
+//! - freeldr machpc.c `PNP_DOCK_INFO` (ULONG, ULONG, USHORT): 10 bytes packed, 12 natural,
+//!   but only ever read field by field (offsets 0/4/8 identical) from DiskReadBuffer; its
+//!   size is never taken.
+//! - freeldr uefildr.h `ACPI_BIOS_DATA` (PHYSICAL_ADDRESS, ULONGLONG, BIOS_MEMORY_MAP[]):
+//!   every member is 8-byte aligned at a multiple of 8, so packing changes no offset or size.
+//! - wined3d_private.h `color_fixup_desc` (pshpack2): sixteen bits of `unsigned short`
+//!   bitfields, 2 bytes with 2-byte alignment either way.
+//! - mmdrv mmddk.h `joyrange_tag`: three JOYPOS of DWORDs, no internal padding; only its
+//!   alignment differs (1 vs 4). It is embedded in JOYREGUSERVALUES / JOYREGHWVALUES, but
+//!   only after DWORD-only members, at offsets that are multiples of 4, so no offset moves.
 use crate::{Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,6 +60,23 @@ fn packed(text: &str) -> Vec<(String, BTreeSet<String>)> {
     }
     out
 }
+/// Every field is a byte (or an array of bytes), so the struct's alignment is already 1 and
+/// no pshpack can change its layout. bindgen leaves `packed` off exactly then: dmusic's
+/// `struct sf_range { BYTE low; BYTE high; }` sits in soundfont.h's pshpack1 region and was
+/// reported as drift with a byte-identical layout.
+fn byte_aligned(body: &str) -> bool {
+    static FIELD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"pub\s+\w+\s*:\s*([^,]+),?").unwrap());
+    static BYTE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^(?:\[\s*)*(?:u8|i8|BYTE|UCHAR|CHAR|BOOLEAN|(?:::)?(?:core::ffi::)?c_u?char|(?:::)?(?:core::ffi::)?c_schar)(?:\s*;\s*[^\]]+\])*$",
+        )
+        .unwrap()
+    });
+    let fields: Vec<_> = FIELD.captures_iter(body).collect();
+    !fields.is_empty() && fields.iter().all(|f| BYTE.is_match(f[1].trim()))
+}
+
 impl Rule for PackDrift {
     fn name(&self) -> &'static str {
         "scan_pack_drift"
@@ -94,12 +132,12 @@ impl Rule for PackDrift {
                 for (pack, names) in packed(&file.text) {
                     for name in names {
                         let pattern = crate::regexes::cached(&format!(
-                            r"#\[repr\(([^)\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*pub struct {}\b",
+                            r"#\[repr\(([^)\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*pub struct {}\s*\{{([^}}]*)\}}",
                             regex::escape(&name)
                         ))
                         .map_err(|e| e.to_string())?;
                         for hit in pattern.captures_iter(&rust) {
-                            if !hit[1].contains("packed") {
+                            if !hit[1].contains("packed") && !byte_aligned(&hit[2]) {
                                 out.push(format!("{}/{}: pack-drift {name} is pshpack{pack} in the C, #[repr({})] in the Rust",module.display(),file.path.file_name().unwrap().to_string_lossy(),&hit[1]));
                             }
                         }
@@ -113,6 +151,14 @@ impl Rule for PackDrift {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn byte_only_structs_cannot_drift() {
+        assert!(byte_aligned("\n    pub low: BYTE,\n    pub high: BYTE,\n"));
+        assert!(byte_aligned("pub tag: [u8; 4], pub x: ::core::ffi::c_char,"));
+        assert!(!byte_aligned("pub low: BYTE, pub value: WORD,"));
+        assert!(!byte_aligned(""));
+    }
     use crate::SourceFile;
     #[test]
     fn original_partition_sector_bad_and_packed_controls() {
@@ -120,7 +166,7 @@ mod tests {
             let c=Corpus::new("/repo".into(),vec![
                 SourceFile::new("base/system/dp/CMakeLists.txt".into(),"list(APPEND SOURCE\n # partlist.c # replaced by Rust (sdk/lib/rust/dp-rust/src/partlist.rs)\n)".into()),
                 SourceFile::new("base/system/dp/partlist.c".into(),"#include <pshpack1.h>\ntypedef struct _PARTITION_SECTOR { UCHAR BootCode[440]; ULONG Signature; } PARTITION_SECTOR, *PPARTITION_SECTOR;\n#include <poppack.h>\ntypedef struct _LOOSE { ULONG a; } LOOSE;".into()),
-                SourceFile::new("sdk/lib/rust/dp-rust/src/partlist.rs".into(),format!("#[repr({repr})]\npub struct _PARTITION_SECTOR {{ pub BootCode: [u8;440] }}\n#[repr(C)] pub struct LOOSE {{pub a:u32}}"))]);
+                SourceFile::new("sdk/lib/rust/dp-rust/src/partlist.rs".into(),format!("#[repr({repr})]\npub struct _PARTITION_SECTOR {{ pub BootCode: [u8;440], pub Signature: u32 }}\n#[repr(C)] pub struct LOOSE {{pub a:u32}}"))]);
             let rows = PackDrift.run(&c).unwrap();
             assert_eq!(rows.len(), count);
             if count == 1 {

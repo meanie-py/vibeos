@@ -733,6 +733,40 @@ def live_copies(copied: dict[str, Item], crate_src: Path, prelude: Path) -> set[
     return live
 
 
+_SPEC_WIN32 = re.compile(r"^@\s+\S+\s+((?:-\S+\s+)*)(\w+)\([^)]*\)\s+(\w+)\s*$")
+_FIXED_WIDTH = re.compile(
+    r"\b(?:i64|u64|i32|u32|isize|usize|c_long|c_ulong|c_longlong|c_ulonglong"
+    r"|__time32_t|__time64_t|c_void)\b"
+)
+_crt_time_remapped_cache: frozenset[str] | None = None
+
+
+def crt_time_remapped() -> frozenset[str]:
+    """Names msvcrt.spec exports as `_X32` on win32 and `_X64` on win64 (`time`, `mktime`..).
+
+    They are header inlines (no island declares them) whose width follows time_t, and
+    `_USE_32BIT_TIME_T` is i386-only. A copied `fn time(*mut i64) -> i64` reads EDX garbage on
+    i386: finger's spread that way to syssetup, winmine and (almost) tftpd. vibeos-lint's
+    scan_crt_time_width reads the same spec."""
+    global _crt_time_remapped_cache
+    if _crt_time_remapped_cache is None:
+        spec = Path(__file__).resolve().parents[3] / "dll/win32/msvcrt/msvcrt.spec"
+        names = set()
+        for line in spec.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = _SPEC_WIN32.match(line)
+            if (
+                m
+                and "-arch=win32" in m.group(1).split()
+                and m.group(3).endswith("32")
+                and m.group(3) != m.group(2)
+            ):
+                names.add(m.group(2))
+        if not names:
+            raise RuntimeError(f"{spec}: no `-arch=win32 X(..) X32` lines; cannot judge")
+        _crt_time_remapped_cache = frozenset(names)
+    return _crt_time_remapped_cache
+
+
 def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
     """The definition the tree agrees on, or (None, why not).
 
@@ -776,6 +810,14 @@ def consensus(name: str, items: list[Item]) -> tuple[Item | None, str]:
         }:
             return None, f"type disagreement (the tree says `{top}`, only by expression)"
         return _most_common(literal), ""
+    if fns and name in crt_time_remapped():
+        # Only a declaration over time_t (or no time-typed slot at all) is per-arch correct.
+        fns = [i for i in fns if not _FIXED_WIDTH.search(i.text)]
+        if not fns:
+            return None, (
+                "msvcrt exports it per arch (_32 on win32, _64 on win64) and every copy pins "
+                "one width: declare it over the island's time_t"
+            )
     if fns and not consts:
         # A bindgen island is the header's own transcript; a hand-written `extern` is a copy
         # someone typed. But only an i386 island KNOWS a calling convention: x86_64 and arm64

@@ -425,3 +425,26 @@ def test_a_copied_bitfield_struct_gets_its_accessors_written_out():
     assert "!0u64 << 3" in out  # the signed member sign-extends from its 3 bits
     with pytest.raises(anchor.C2RustError, match="signedness unknown"):
         anchor.plain_bitfields(item.replace('ty = "int32_t"', 'ty = "MYSTERY"'))
+
+
+def test_preamble_drops_a_hoisted_function_local_static(tmp_path, monkeypatch):
+    """quartz's DllRegisterServer: c2rust hoists a local static whose initialiser takes the
+    address of another LOCAL static, and fills it at startup from names only the function
+    sees. The function's own translation carries the static; the preamble must not."""
+    c = tmp_path / "main.c"
+    c.write_text(
+        "static const int file_table[] = {1};\n"
+        "int reg(void)\n{\n"
+        "    static const int inputs[] = {1}; /* { */\n"
+        '    static const int *const pins[] = {inputs}; const char *s = "{";\n'
+        "    return 0;\n}\n"
+    )
+    monkeypatch.setattr(
+        anchor,
+        "_transpile_text",
+        lambda *a, **kw: "static mut pins: [*const i32; 1] = [0 as *const i32];\n"
+        "static mut file_table: [i32; 1] = [1];\n",
+    )
+    out = anchor.build_preamble(c, verbose=False)
+    assert "file_table" in out
+    assert "pins" not in out

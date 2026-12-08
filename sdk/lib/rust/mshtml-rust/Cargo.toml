@@ -1,0 +1,12 @@
+[package]
+name = "mshtml-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "mshtml_rust"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }
+com-sys = { path = "../com-sys" }

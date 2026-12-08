@@ -73,7 +73,7 @@ endif()
 # ntoskrnl.exe: link driven by cargo (graduated from cmake add_executable).
 # ntoskrnl-cargo/build.rs (reactos-link) self-hosts the kernel-rust staticlib +
 # the cmake C-floor static libs (ntoskrnl_vista/cportlib/csq/pseh/arbiter/cmlib/
-# lsalib/rtl/rossym/setjmp/wdmguid/poguid/ioevent/hal/kdcom/bootvid, + cnt-rust
+# lsalib/rtl/rossym/setjmp/hal/kdcom/bootvid, + cnt-rust, + guids-rust for the GUID data
 # replacing libcntpr) + self-assembled asm + spec2def + the .res, replacing
 # add_executable + set_module_type(kernel) + target_link_libraries + add_pch.
 # KIND kernelexe → native-pefixup --kernel + i386 forwarder fix. Proven ×3
@@ -88,7 +88,7 @@ add_cargo_module(ntoskrnl ntoskrnl-cargo ntoskrnl.exe
     BODY_CRATE kernel-rust
     EXTRA_DEPENDS
         ntoskrnl_vista cportlib csq ${PSEH_LIB} arbiter cmlib ntlsalib rtl
-        ${ROSSYM_LIB} libcntpr setjmp wdmguid poguid ioevent
+        ${ROSSYM_LIB} libcntpr setjmp
         hal kdcom bootvid
         # The cargo link (reactos-link) consumes kdcom/bootvid's *import libs*
         # (CMakeFiles/lib{kdcom,bootvid}.dir/lib*.a) by path. The DLL targets
