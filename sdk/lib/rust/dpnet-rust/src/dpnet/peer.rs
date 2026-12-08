@@ -611,6 +611,12 @@ unsafe extern "system" fn IDirectPlay8PeerImpl_SetCaps(
 unsafe extern "system" fn IDirectPlay8PeerImpl_SetSPCaps(iface: *mut IDirectPlay8Peer, pguidSP: *const GUID, pdpspCaps: *const DPN_SP_CAPS, dwFlags: DWORD) -> HRESULT {
     let mut This: *mut IDirectPlay8PeerImpl = impl_from_IDirectPlay8Peer(iface);
 
+    // Diverges from the C: it reads the caps through a NULL pointer; that is
+    // DPNERR_INVALIDPOINTER here, as the module answers every other NULL out-pointer.
+    if pdpspCaps.is_null() {
+        return DPNERR_INVALIDPOINTER;
+    }
+
     if (*This).msghandler.is_none() || (*pdpspCaps).dwSize as usize != core::mem::size_of::<DPN_SP_CAPS>() {
         return DPNERR_INVALIDPARAM;
     }
@@ -622,6 +628,12 @@ unsafe extern "system" fn IDirectPlay8PeerImpl_SetSPCaps(iface: *mut IDirectPlay
 }
 unsafe extern "system" fn IDirectPlay8PeerImpl_GetSPCaps(iface: *mut IDirectPlay8Peer, pguidSP: *const GUID, pdpspCaps: *mut DPN_SP_CAPS, dwFlags: DWORD) -> HRESULT {
     let This: *mut IDirectPlay8PeerImpl = impl_from_IDirectPlay8Peer(iface);
+
+    // Diverges from the C: it reads the caps through a NULL pointer; that is
+    // DPNERR_INVALIDPOINTER here, as the module answers every other NULL out-pointer.
+    if pdpspCaps.is_null() {
+        return DPNERR_INVALIDPOINTER;
+    }
 
     if (*This).msghandler.is_none() {
         return DPNERR_UNINITIALIZED;

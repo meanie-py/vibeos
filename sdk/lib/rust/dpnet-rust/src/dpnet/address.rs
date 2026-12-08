@@ -555,7 +555,9 @@ unsafe extern "system" fn IDirectPlay8AddressImpl_GetComponentByIndex(
         return DPNERR_INVALIDPOINTER;
     }
 
-    if dwComponentID > (*This).comp_count {
+    // Diverges from the C: its `dwComponentID > comp_count` lets index == comp_count
+    // through and reads one past the component array.
+    if dwComponentID >= (*This).comp_count {
         WARN!("dwComponentID out of range\n");
         return DPNERR_DOESNOTEXIST;
     }
@@ -625,7 +627,9 @@ unsafe extern "system" fn IDirectPlay8AddressImpl_AddComponent(
     let mut found: BOOL = (FALSE) as BOOL;
     let mut i: DWORD = 0;
 
-    if lpvData.is_null() {
+    // Diverges from the C: a NULL name is lstrcmpW'd and wcsdup'd there (a crash);
+    // it is the same DPNERR_INVALIDPOINTER as NULL data here.
+    if lpvData.is_null() || pwszName.is_null() {
         return DPNERR_INVALIDPOINTER;
     }
 

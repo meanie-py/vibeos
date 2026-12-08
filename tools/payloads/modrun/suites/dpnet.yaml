@@ -1,0 +1,32 @@
+# dpnet (dll/directx/wine/dpnet -> dpnet-rust). Wine's DirectPlay 8 is mostly stubs; this
+# grades the logic it does have -- the class factory table (all seven CLSIDs, LockServer,
+# DllCanUnloadNow), the address object (components of every data type, replacement, lookup by
+# name and index with the buffer-size protocol, GetURLW/GetURLA, Duplicate, SP), the
+# service-provider enumeration client/server/peer share (registry-driven, and the TCP/IP
+# adapter), peer Initialize/SetPeerInfo/SP caps, the thread pool's process-global state
+# machine -- and every stub it touches by its HRESULT.
+# One probe (probes/dpnet.c), staged twice: as dpnet_c.exe it loads the pre-flip C
+# (dpnet_c.dll, from c_oracle.cmake) beside it, under any other name the system dpnet.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dpnet
+variants:
+  c: '%SystemRoot%\bin\modrun\dpnet_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dpnet_probe.exe'
+ninja: [dpnet_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dpnet-{arch}.exe', dest: bin/modrun/dpnet_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dpnet-{arch}.exe', dest: bin/modrun/dpnet_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dpnet/dpnet_c.dll', dest: bin/modrun/dpnet_c.dll}
+cases:
+  - id: logic
+    expect: ['address create hr=00000000', 'peer init hr=00000000', 'tp init hr=00000000', 'probe done']
+    timeout: 180
+  # The calls the C cannot survive: GetComponentByIndex at index == count (its `>` should be
+  # `>=`, so it reads one past the component array), AddComponent with a NULL name, and
+  # Get/SetSPCaps with a NULL caps pointer. The Rust returns DPNERR_DOESNOTEXIST /
+  # DPNERR_INVALIDPOINTER.
+  - id: invalid
+    args: invalid
+    expect: ['inv address create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C reads past its component array (GetComponentByIndex index == count) and dereferences a NULL name (AddComponent) and NULL caps (Get/SetSPCaps)"
