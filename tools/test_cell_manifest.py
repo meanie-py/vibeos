@@ -19,7 +19,7 @@ COMMAND = " && ".join(
         f"/usr/bin/cmake -E copy {T}/i686-pc-windows-gnu/release/beep.exe "
         f"{B}/drivers/beep/beep.sys",
         f"{B}/host-tools/bin/pefixup --kernelmodedriver {B}/drivers/beep/beep.sys",
-        "/usr/bin/cmake -E env python3 /tmp/vibeos/sdk/tools/fix_lld_forwarding.py "
+        "/tmp/vibeos/tools/build-infra fix-lld-forwarding "
         f"{B}/drivers/beep/beep.sys",
         f"/usr/bin/cmake -E env python3 /tmp/vibeos/tools/retarget_cargo_depfile.py --source x "
         f"--output {B}/drivers/beep/beep.sys.d",
@@ -48,7 +48,7 @@ def test_a_cell_command_reads_back_as_data():
 
 
 def test_an_unknown_post_link_step_is_refused():
-    bad = COMMAND.replace("/usr/bin/cmake -E env python3 /tmp/vibeos/sdk/tools/fix_lld", "mystery")
+    bad = COMMAND.replace("/tmp/vibeos/tools/build-infra fix-lld", "mystery")
     with pytest.raises(m.ManifestError, match="unmodelled post-link"):
         m.parse_cell("drivers/beep/beep.sys ", bad, "i386")
 

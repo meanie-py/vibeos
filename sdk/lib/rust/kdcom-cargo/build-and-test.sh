@@ -21,7 +21,7 @@
 #
 # kdrosdbg.spec has NO forwarder exports (unlike hal.spec's Ex*FastMutex
 # → ntoskrnl), so the cmake post-link for kdcom.dll is pefixup only —
-# no fix_lld_forwarding.py.
+# no build-infra fix-lld-forwarding.
 #
 # Run from the repo root or anywhere — script cd's to the repo root.
 

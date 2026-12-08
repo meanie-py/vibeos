@@ -185,7 +185,7 @@ kerneldll|kernelexe|kernelmodedriver|win32dll|win32exe|efi|native]
 --bin <bin>` (WORKING_DIRECTORY `sdk/lib/rust`, output at
 `sdk/lib/rust/target/<stem>/release/<bin>.exe`), then
 does KIND-specific post-link: **kerneldll** = `native-pefixup --kerneldll` (+ i386
-`fix_lld_forwarding.py`); **kernelexe** = `native-pefixup --kernel` (+ i386 fwd
+`tools/build-infra fix-lld-forwarding`); **kernelexe** = `native-pefixup --kernel` (+ i386 fwd
 fix) [ntoskrnl/ntkrnlmp]; **kernelmodedriver** = `native-pefixup
 --kernelmodedriver` (+ i386 fwd fix) [win32k.sys]; **efi** = strip `.rossym` +
 `--strip-all`; **native** = none. `<bin>` = crate name minus the `-cargo` suffix.
