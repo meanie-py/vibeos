@@ -1566,8 +1566,11 @@ unsafe extern "C" fn set_error_value(ctx: *mut script_ctx_t, value: jsval_t) {
         if hres >= 0 {
             hres = to_uint32(ctx, v, &mut number);
             if hres >= 0 {
-                (*ei).error = if number < 0 {
-                    (number) as i32
+                // engine.c: `FAILED(number) ? number : E_FAIL`. FAILED() casts to HRESULT;
+                // `number < 0` on the UINT32 was always false, so a thrown object's own
+                // `number` (run.c error tests [24]/[25]/[27]) was reported as E_FAIL.
+                (*ei).error = if (number as HRESULT) < 0 {
+                    number as HRESULT
                 } else {
                     E_FAIL
                 };
