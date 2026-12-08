@@ -462,8 +462,200 @@ pub unsafe extern "C" fn SampRemoveUserFromAllGroups(UserObject: PSAM_DB_OBJECT)
 }
 #[no_mangle]
 pub unsafe extern "C" fn SampRemoveUserFromAllAliases(UserObject: PSAM_DB_OBJECT) -> NTSTATUS {
-    FIXME!("(%p)\n", UserObject);
-    STATUS_SUCCESS
+    // user.c since e46f4bb1a1e: every domain's Aliases\Members\<user SID> lists the aliases
+    // holding the user; drop the user from each, then the index. This was a FIXME stub when
+    // translated, so a deleted user stayed a member of every alias it had joined.
+    let mut UserSid: PSID = core::ptr::null_mut();
+    let mut UserSidString: LPWSTR = core::ptr::null_mut();
+    let mut DomainKeyName: [WCHAR; 64] = [0; 64];
+    let mut DomainsKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut DomainKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut DomainEnumIndex: ULONG;
+    let mut Status: NTSTATUS;
+
+    let DomainObject = (*UserObject).ParentObject;
+    if DomainObject.is_null() || (*DomainObject).ObjectType != SamDbDomainObject {
+        ERR!("Invalid domain object!\n");
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    Status = SampCreateAccountSid(DomainObject, (*UserObject).RelativeId, &mut UserSid);
+    if !NT_SUCCESS(Status) {
+        ERR!("SampCreateAccountSid() failed (Status 0x%08lx)\n", Status);
+        return Status;
+    }
+
+    ConvertSidToStringSidW(UserSid, &mut UserSidString);
+
+    'done: {
+        Status = SampRegOpenKey(
+            core::ptr::null_mut(),
+            crate::wstr!("\\Registry\\Machine\\SAM\\SAM\\Domains"),
+            (KEY_READ | KEY_ENUMERATE_SUB_KEYS) as ACCESS_MASK,
+            &mut DomainsKeyHandle,
+        );
+        if !NT_SUCCESS(Status) {
+            ERR!("SampRegOpenKey() failed (Status 0x%08lx)\n", Status);
+            break 'done;
+        }
+
+        DomainEnumIndex = 0;
+        loop {
+            // The C passes `64 * sizeof(WCHAR)` here, but SampRegEnumerateSubKey's Length
+            // is in WCHARs (registry.c sizes its buffer as Length * sizeof(WCHAR)) and the
+            // buffer holds 64: a 64-to-127-character key name would overrun it.
+            Status = SampRegEnumerateSubKey(
+                DomainsKeyHandle,
+                DomainEnumIndex,
+                64,
+                DomainKeyName.as_mut_ptr(),
+            );
+            if !NT_SUCCESS(Status) {
+                Status = STATUS_SUCCESS;
+                break;
+            }
+
+            Status = SampRegOpenKey(
+                DomainsKeyHandle,
+                DomainKeyName.as_ptr(),
+                KEY_READ as ACCESS_MASK,
+                &mut DomainKeyHandle,
+            );
+            if NT_SUCCESS(Status) {
+                Status = SampRemoveUserFromDomainAliases(DomainKeyHandle, UserSidString);
+                SampRegCloseKey(&mut DomainKeyHandle);
+
+                if !NT_SUCCESS(Status) {
+                    break;
+                }
+            }
+
+            DomainEnumIndex += 1;
+        }
+    }
+
+    if !DomainsKeyHandle.is_null() {
+        SampRegCloseKey(&mut DomainsKeyHandle);
+    }
+    if !UserSidString.is_null() {
+        LocalFree(UserSidString as LPVOID);
+    }
+    if !UserSid.is_null() {
+        RtlFreeHeap(RtlGetProcessHeap(), 0, UserSid as PVOID);
+    }
+
+    Status
+}
+
+/// user.c's static SampRemoveUserFromDomainAliases: one domain's half of the above.
+unsafe fn SampRemoveUserFromDomainAliases(
+    DomainKeyHandle: HANDLE,
+    UserSidString: LPWSTR,
+) -> NTSTATUS {
+    let mut UserIdBuffer: [WCHAR; 64] = [0; 64];
+    let mut Index: ULONG;
+    let mut NameLength: ULONG;
+    let mut AliasesKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut AliasesMembersKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut UserSidKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut UserIdKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut UserIdMembersKeyHandle: HANDLE = core::ptr::null_mut();
+    let mut Status: NTSTATUS;
+
+    'done: {
+        Status = SampRegOpenKey(
+            DomainKeyHandle,
+            crate::wstr!("Aliases"),
+            KEY_READ as ACCESS_MASK,
+            &mut AliasesKeyHandle,
+        );
+        if !NT_SUCCESS(Status) {
+            ERR!("Failed to open the Aliases key (Status %08lX)\n", Status);
+            break 'done;
+        }
+
+        Status = SampRegOpenKey(
+            AliasesKeyHandle,
+            crate::wstr!("Members"),
+            (KEY_READ | KEY_WRITE) as ACCESS_MASK,
+            &mut AliasesMembersKeyHandle,
+        );
+        if !NT_SUCCESS(Status) {
+            ERR!("Failed to open the Members key (Status %08lX)\n", Status);
+            break 'done;
+        }
+
+        Status = SampRegOpenKey(
+            AliasesMembersKeyHandle,
+            UserSidString,
+            KEY_READ as ACCESS_MASK,
+            &mut UserSidKeyHandle,
+        );
+        if !NT_SUCCESS(Status) {
+            // No key for the user's SID: it is in none of this domain's aliases.
+            Status = STATUS_SUCCESS;
+            break 'done;
+        }
+
+        Index = 0;
+        loop {
+            NameLength = core::mem::size_of_val(&UserIdBuffer) as ULONG;
+            Status = SampRegEnumerateValue(
+                UserSidKeyHandle,
+                Index,
+                UserIdBuffer.as_mut_ptr(),
+                &mut NameLength,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            );
+            if !NT_SUCCESS(Status) {
+                if Status == STATUS_NO_MORE_ENTRIES {
+                    Status = STATUS_SUCCESS;
+                }
+                break;
+            }
+
+            Status = SampRegOpenKey(
+                AliasesKeyHandle,
+                UserIdBuffer.as_ptr(),
+                KEY_READ as ACCESS_MASK,
+                &mut UserIdKeyHandle,
+            );
+            if NT_SUCCESS(Status) {
+                Status = SampRegOpenKey(
+                    UserIdKeyHandle,
+                    crate::wstr!("Members"),
+                    (KEY_READ | KEY_WRITE) as ACCESS_MASK,
+                    &mut UserIdMembersKeyHandle,
+                );
+                let mut deleteFailed = false;
+                if NT_SUCCESS(Status) {
+                    Status = SampRegDeleteValue(UserIdMembersKeyHandle, UserSidString);
+                    SampRegCloseKey(&mut UserIdMembersKeyHandle);
+                    deleteFailed = !NT_SUCCESS(Status);
+                }
+
+                // The C breaks out of the loop before closing this on a failed delete,
+                // leaking the alias key's handle; closed on every path here.
+                SampRegCloseKey(&mut UserIdKeyHandle);
+                if deleteFailed {
+                    break;
+                }
+            }
+
+            Index += 1;
+        }
+
+        SampRegCloseKey(&mut UserSidKeyHandle);
+
+        Status = SampRegDeleteKey(AliasesMembersKeyHandle, UserSidString);
+    }
+
+    SampRegCloseKey(&mut AliasesMembersKeyHandle);
+    SampRegCloseKey(&mut AliasesKeyHandle);
+
+    Status
 }
 #[no_mangle]
 pub unsafe extern "C" fn SampSetUserPassword(

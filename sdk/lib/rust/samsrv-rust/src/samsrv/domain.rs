@@ -290,7 +290,12 @@ pub unsafe extern "C" fn SampRemoveMemberFromAllAliases(
                     &mut MembersKey,
                 );
                 if NT_SUCCESS(Status) {
-                    SampRegDeleteValue(AliasKey, MemberSidString);
+                    // domain.c deletes the value from AliasKey, which holds none: an alias's
+                    // members are values of its Members subkey (alias.c's
+                    // SampAddMemberToAlias writes them there, and user.c's
+                    // SampRemoveUserFromDomainAliases deletes them there). So the C left the
+                    // SID in every alias; it is removed from the key just opened.
+                    SampRegDeleteValue(MembersKey, MemberSidString);
 
                     SampRegCloseKey(&mut MembersKey);
                 } else if Status == STATUS_OBJECT_NAME_NOT_FOUND {
