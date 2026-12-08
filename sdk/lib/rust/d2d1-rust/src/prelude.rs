@@ -45,10 +45,14 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
-// <math.h>/<float.h>, hand-ported. ucrtbase exports the float forms everywhere EXCEPT i386
-// (`-arch=!i386` in ucrtbase.spec), where the headers make them static inlines over the double
-// functions -- so they are written that way on every target, as d3dwine-rust's prelude does:
-// one definition, and for sqrt/ceil the same value (both are exact once narrowed to f32).
+// <math.h>/<float.h>, hand-ported, per target as the C compiles:
+// - amd64/arm64: ucrtbase exports the float forms, and the C calls them. Import them.
+// - i386: ucrtbase exports NONE of them (`-arch=!i386` in ucrtbase.spec). The headers make
+//   `sqrtf(x)` a static inline `(float)sqrt(x)`, and CMakeLists' `-fno-builtin-sqrtf
+//   -fno-builtin-ceil` stops clang shrinking that back into a `sqrtf` call. Rust has no such
+//   flag: LLVM's libcall simplifier folded `sqrt(x as f64) as f32` into `_sqrtf`/`_ceilf` and
+//   the i386 link failed on both. `black_box` hides the float->double extend it pattern-matches,
+//   which is the Rust spelling of -fno-builtin here.
 pub type double = f64;
 pub const FLT_MAX: f32 = f32::MAX;
 // math.h's INFINITY `((float)(1e+300 * 1e+300))`, which `port macros` could not lower.
@@ -64,20 +68,40 @@ extern "C" {
     // <float.h>: device.c masks FP exceptions around the D3D calls, as native d2d1 does.
     pub fn _controlfp(new: c_uint, mask: c_uint) -> c_uint;
 }
+#[cfg(not(target_arch = "x86"))]
+extern "C" {
+    pub fn sqrtf(x: f32) -> f32;
+    pub fn sinf(x: f32) -> f32;
+    pub fn cosf(x: f32) -> f32;
+    pub fn tanf(x: f32) -> f32;
+    pub fn atan2f(y: f32, x: f32) -> f32;
+    pub fn ceilf(x: f32) -> f32;
+    pub fn powf(x: f32, y: f32) -> f32;
+}
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn sqrtf(x: f32) -> f32 { sqrt(x as f64) as f32 }
+fn i386_widen(x: f32) -> f64 { core::hint::black_box(x as f64) }
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn sinf(x: f32) -> f32 { sin(x as f64) as f32 }
+pub unsafe fn sqrtf(x: f32) -> f32 { sqrt(i386_widen(x)) as f32 }
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn cosf(x: f32) -> f32 { cos(x as f64) as f32 }
+pub unsafe fn sinf(x: f32) -> f32 { sin(i386_widen(x)) as f32 }
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn tanf(x: f32) -> f32 { tan(x as f64) as f32 }
+pub unsafe fn cosf(x: f32) -> f32 { cos(i386_widen(x)) as f32 }
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn atan2f(y: f32, x: f32) -> f32 { atan2(y as f64, x as f64) as f32 }
+pub unsafe fn tanf(x: f32) -> f32 { tan(i386_widen(x)) as f32 }
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn ceilf(x: f32) -> f32 { ceil(x as f64) as f32 }
+pub unsafe fn atan2f(y: f32, x: f32) -> f32 { atan2(i386_widen(y), i386_widen(x)) as f32 }
+#[cfg(target_arch = "x86")]
 #[inline(always)]
-pub unsafe fn powf(x: f32, y: f32) -> f32 { pow(x as f64, y as f64) as f32 }
+pub unsafe fn ceilf(x: f32) -> f32 { ceil(i386_widen(x)) as f32 }
+#[cfg(target_arch = "x86")]
+#[inline(always)]
+pub unsafe fn powf(x: f32, y: f32) -> f32 { pow(i386_widen(x), i386_widen(y)) as f32 }
 /// C's `sizeof(*p)` for a pointer whose pointee c2rust named `C2RustUnnamed_N` and the crate
 /// never declares: the size comes from the pointer's TYPE, so a null `p` is never read.
 #[inline(always)]
