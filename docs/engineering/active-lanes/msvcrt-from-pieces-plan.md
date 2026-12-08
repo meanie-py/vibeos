@@ -15,6 +15,45 @@ it took is in `../cargo-drive-plan.md` (2026-12-04 entry). Since then:
   fdebug and skiplist_test, EQUIVALENT ×3 (cargo-drive-plan.md, 2026-12-04). Both CRT
   ratchet assignments are complete; the ratchet is 3, all smp-bringup's.
 
+## Tier 1 drift verdicts (flipped-drift-queue.md @ b30c8a220db; copy into it once it lands)
+
+Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
+
+| file | commit | what | status |
+|---|---|---|---|
+| explorer/taskswnd.cpp, traywnd.cpp | aba47033dd2 | volume buttons (mediabtns) | REAL, ported (mediabtns.rs; audiosrv post-RUNNING broadcast; winmm rescans drivers when a type has 0 devices). Graded: modrun `mediabtns` amd64, rust == C on middle/balance/ceiling, silence diverges as declared (20261207-230906-16DV3y) |
+| msgina/gui.c, shutdown.c | 6ae2d5ab43f | banner/bar from rosbrand.dll (DrawBrandingBitmap, WM_DRAWITEM in every dialog) | REAL, ported (the Rust loaded IDI_ROSLOGO/IDI_BAR, gone from msgina.rc: no banner on logon/status/security). DIVERGES: status dialog loads the bitmaps at WM_INITDIALOG so the first one animates. Boot-verified (amd64 smoke), banner not yet eyeballed |
+| explorer/syspager.cpp | 8d44ccdd5f7 | crash when a tray icon with an active balloon is removed (CORE-20685) | REAL, ported (re-entry guard `bRemoved` + m_current cleared were already in; NIM_SETFOCUS foreground+hot item added now) |
+| explorer/taskswnd.cpp, traywnd.cpp | 00a09fd24aa | Win+<number> hotkeys (IDHK_ACTIVATE_TASK, OnActivateTaskIndex) | REAL, owed |
+| explorer/traywnd.cpp | 628fc9d4639 | tray commands (TRAYCMD_EJECT, printers/controls folders, disconnect) | REAL, owed |
+| explorer/traywnd.cpp | 3b58b347bc1 | forward refresh to the Start Menu (TRAYCMD_REFRESH_MENU) | REAL, owed |
+| explorer/startmnusite.cpp | d08a581eb1d | ShowUndockMenuItem | REAL, owed |
+| syssetup/install.c | 9ac0265bf4e | progress-dialog banner/bar from rosbrand.dll | REAL, ported (both per-arch StatusMessageWindowProc copies; + FreeLibrary the C leaks) |
+| syssetup/install.c | 30b02d038e0 | unattended GuiUnattended:DetachedProgram, SetupParams:UserExecute | REAL, owed (unattended installs only) |
+| syssetup/wizard.c | a4b6fe9630e | Finish page revamp (countdown, PropSheet_ShowWizButtons, no Back on Welcome/processing) | REAL, owed (2nd-stage setup UX) |
+| syssetup/install.c | 12d3186ce75 | thread id from CreateThread instead of GetThreadId | cosmetic (same behaviour) |
+| syssetup/* | b2116d022fc 588c5df465e 0a2244b0b54 d482579dff3 d55a77c350e 2885d40937f 6117b1bdefe 34bf566dd91 17846e97d08 55f9484b958 3bbdfb932a3 5213cf717cf | (display on inactive adapters, d3d reg, DWLP_USER, keyboard layout, reboot on error, random name, winevdm, server core, gecko, security step, DST, environ) | mirrored (identifier audit: every identifier these add is in syssetup-rust, or gone from the C too; d55a77c350e's `'quit` checked by hand) |
+| desk/effappdlg.c, theme.c, appearance.c | 56746c29df0 | Effects "Use large icons" applies Shell Icon Size (32/48/custom) | REAL, owed (small: ~35 lines; the Rust's checkbox never reaches iIconSize) |
+| desk/background.c | 3016c40dc72 249be9ecdd3 | skip a deleted wallpaper file; selection revert | mirrored (early return + DestroyIcon in background.rs) |
+| sysdm/performance.c | 2290d0e7855 | header move (shlwapi_undoc) | cosmetic |
+| umpnpmgr/rpcserver.c | 46e69e6e507 | PNP_FreeLogConf deletes one requirements list | REAL, owed (small: the Rust's `else {}` is still the FIXME) |
+| wkssvc/domain.c | 71ee75477e2 | NetGetJoinInformation: OOM -> error, outputs only on success | REAL, owed (minor: OOM path only) |
+| cmd/window.c | 4d1f0148bed | WINDOW/ACTIVATE `/close` posts WM_CLOSE | REAL, owed (small) |
+| setup/lib/bootsup.c, filesup.c | f94c10416ee | FreeLoader files SYSTEM+HIDDEN+READONLY | REAL, owed (1st-stage setup) |
+| setup/lib/fsutil.c, partlist.c | 33bda347aad | NTFS install support (needs ntfslib) | REAL, owed (low; depends on ntfslib reaching setuplib-rust) |
+| umpnpmgr/umpnpmgr.c | b1bd421163b | live-medium check reads the MiniNT key, not SystemStartOptions | cosmetic in effect (the kernel creates Control\MiniNT exactly when booted /MININT, which the Rust parses) |
+| umpnpmgr/event.c | 3cc9aa99292 | DevicePropertyChangeEvent case | cosmetic (DPRINT only) |
+| dhcpcsvc/* | ed367320c29 b3a0868a180 0bd6afd1a89 98b9b434c6b 1bc6f4492a4 10092f84660 5d6987462da afc59c18eb3 | option overflow, time_t, AddressType, alternate config | mirrored (ed367320c29 cited in dhclient.rs) |
+| diskpart/* | ac1ab9e3043 b6f74c0360a e386343489c b44f5ceb7e4 208bb7f59f9 995e759065f | sorting, CD size, select by letter, PARTENTRY size | mirrored (the Rust already fixed sizeof(PPARTENTRY) itself) |
+| regedit/* | d4ed37212ac ed12f2328c1 f7dca66c307 | toolbar layout, Go toolbar, MULTI_SZ overrun | mirrored (overrun fixed in edit.rs) |
+| mode/mode.c, dnsrslvr/dnsrslvr.c, umpnpmgr/install.c | 30c0b21154d 89221f5d557 8dce28564a0 | ParseModes return, PARAMCHANGE, RegOpenKeyExW check | mirrored |
+| mmc_new/CConsoleWnd.cpp | 90895c3dfd0 | Name column, width saved/loaded (Column0Width) | REAL, owed (mmc_new IS flipped: its Rust is `*_cpp_h.rs`, which the queue's `?` mapping missed) |
+| mmc_new/* | 857f521a704 c0f01460800 3a98a37a48d 88da81d9b8b dce1707ab85 03368531d4b 22e0f999282 6ba28adc72c 7c3666ef092 ec029bba139 4e54653243e | views, split bar, action pane, node ids, DOM loading | mirrored |
+| rapps/loaddlg.cpp | 3ebb6cc7a01 | silent dialog doesn't take focus | mirrored (loaddlg_cpp_h.rs:667) |
+| (conformance) user32 misc/exticon.c, explorer syspager | — | scan_struct_vs_clang: icoICONDIR 24 vs 22 (pack(1) missed), NOTIFYICONDATAW 956 vs 952 (Vista hBalloonIcon) | REAL, fixed (+ const size asserts) |
+| shell32 iconcache.c | cb3fc7e5326 | IDI_SHELL_DOCUMENT -> IDI_SHELL_FILE | cosmetic (same id 1), followed so scan_res_id_vs_c stays exact |
+| tcpsvcs/{skelserver,tcpsvcs,echo,discard}.c, dnsrslvr/hostsfile.c, sysdm/{hardprof,startrec,userprofile}.c, syssetup/logfile.c | 1cf31524d50 | swprintf -> _swprintf (C spelling only) | cosmetic: each Rust declares the 2-arg `swprintf`, and msvcrt.spec maps `swprintf` to `_swprintf` ("Non-conforming swprintf"), the same export |
+
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 
 - **FIRST: batch 284 went RED on difftest only; nothing was pushed.** Gate

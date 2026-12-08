@@ -115,6 +115,7 @@ pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
 pub mod rawdylib_linkname;
+pub mod res_id_vs_c;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
 pub mod varargs_spec_arity;
@@ -1099,6 +1100,11 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // such blobs, generated out of band, and a stale one hid every message table in the OS
         // (FormatMessage failed, notepad's error box read "5") behind green gates. Baseline EMPTY.
         Box::new(res_named_types::ResNamedTypes),
+        // A flipped crate's MAKEINTRESOURCE(ID*) naming an id its C module's .c/.cpp no longer
+        // name: upstream moved the resource (msgina/syssetup banners went to rosbrand.dll) and
+        // the Rust's LoadImage quietly returns NULL -- the logon dialog lost its banner with every
+        // gate green. Baseline EMPTY.
+        Box::new(res_id_vs_c::ResIdVsC),
         // An index into a bindgen `__bindgen_padding_N` array to reach a member bindgen could
         // not name. Its element type is the generator's choice: a regeneration turned
         // THRDESKHEAD's [u64; 3] into [u8; 24], user32's `head.__bindgen_padding_0[2]` became one

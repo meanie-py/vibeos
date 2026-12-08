@@ -4341,6 +4341,14 @@ UNCOVERED: dict[str, str] = {
         "string-typed "
         "MESSAGETABLE fires, the integer type 11 and a genuinely custom string type do not."
     ),
+    "scan_res_id_vs_c": (
+        "needs the real tree on BOTH sides: a flipped crate's MAKEINTRESOURCE ids and the "
+        ".c/.cpp of the C module its CMakeLists.txt names, so a fixture dir would only restate "
+        "its unit tests. tools/vibeos-lint/src/rules/res_id_vs_c.rs drives scan with msgina's "
+        "IDI_ROSLOGO (dropped from the C: positive), a still-named id, a commented line, a "
+        "nolint, a NULL-instance system icon and an unmapped crate (negatives), plus a C file "
+        "in a module subdirectory."
+    ),
     "scan_invented_constants": (
         "needs the real tree on BOTH sides: the self-labelled Rust const and the C module "
         "that crate translates. A synthetic fixture would only prove the regex fires. Its "

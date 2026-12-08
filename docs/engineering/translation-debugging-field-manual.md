@@ -2256,6 +2256,12 @@ size-verified. Real damage:
   first alignment hole. `TDI_ADDRESS_IP { USHORT sin_port; ULONG in_addr; }` has 2 bytes of
   padding, so `in_addr` is at offset 4; a packed mirror puts it at 2 and a connect to
   10.0.2.100 parses as 2.100.0.0. The kernel's parser was right all along.
+- **The OPPOSITE: plain `repr(C)` on a struct the C declares inside `<pshpack1.h>`.** user32's
+  `icoICONDIR { WORD x3; icoICONDIRENTRY idEntries[1]; }` is the on-disk .ico header, entries at
+  byte 6; `repr(C)` put them at 8 (24 vs 22 bytes) and ExtractIcon read every icon's size and
+  offset two bytes late. Same family: explorer's hand `NOTIFYICONDATAW` carried the Vista-only
+  `hBalloonIcon` the C is not compiled with (956 vs 952). `scan_struct_vs_clang` (conformance)
+  measures both against clang; add size/offset `const _: () = assert!` beside any fix.
 - **Five+ hand-rolled `KUSER_SHARED_DATA` shadows with fantasy offsets** → BUGCHECK 0x4C on the
   first `-smp 2` boot.
 - **A per-file mini-mirror placing a field at offset 0** clobbers the real struct;
@@ -9229,6 +9235,19 @@ returning `Result`, with the finally path on both exits. `try_return` must actua
 ---
 
 ## Stale artifacts & false greens
+
+### A resource upstream MOVED: the flipped Rust still loads it and draws nothing
+**Symptom.** A dialog renders without its banner/icon/bitmap; no error, no crash, every gate
+green. msgina's logon/status/security dialogs and syssetup's install progress lost the ReactOS
+banner this way.
+**Cause.** Upstream moved the bitmaps to `rosbrand.dll` (6ae2d5ab43f, 9ac0265bf4e) and removed
+them from the modules' `.rc`. Our resources are compiled from the CURRENT `.rc`, but the Rust
+was translated from the OLD C, so `LoadImageW(hDllInstance, MAKEINTRESOURCEW!(IDI_ROSLOGO), ..)`
+returns NULL — the drawing code null-checks and quietly skips. `resource.h` can keep the
+`#define` (syssetup's did), so a header grep does not show it.
+**Fix.** Port the upstream change. `scan_res_id_vs_c` (`vibeos-cli check`) flags a flipped
+crate's `MAKEINTRESOURCE(ID*)` that no `.c/.cpp` of the module it replaces still names; it
+caught these and a shell32 rename, and loads from a NULL instance (system icons) are exempt.
 
 ### A source removed from a static library kept linking (thin `ar crT` never drops members)
 **Symptom:** a cohab flip that takes C out of a static library "works" on a warm build, and the

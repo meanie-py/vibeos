@@ -86,6 +86,8 @@ const TB_GETITEMRECT: UINT = WM_USER + 29;
 const TB_BUTTONSTRUCTSIZE: UINT = WM_USER + 30;
 const TB_SETBUTTONSIZE: UINT = WM_USER + 31;
 const TB_AUTOSIZE: UINT = WM_USER + 33;
+const TB_GETSTATE: UINT = WM_USER + 18;
+const TB_SETHOTITEM: UINT = WM_USER + 72;
 const TB_GETTOOLTIPS: UINT = WM_USER + 35;
 const TB_SETIMAGELIST: UINT = WM_USER + 48;
 const TB_SETBUTTONINFOW: UINT = WM_USER + 64;
@@ -263,9 +265,10 @@ struct NMCUSTOMDRAW {
     lItemlParam: LPARAM,
 }
 
-/// `NOTIFYICONDATAW` (shellapi.h; WIN2K szTip[128] .. VISTA hBalloonIcon). The
-/// incoming icon payload (WM_COPYDATA from other processes) — layout must match
-/// the PSDK byte-for-byte on every arch.
+/// `NOTIFYICONDATAW` (shellapi.h) as explorer's C compiles it: WIN2K szTip[128] through
+/// guidItem. `hBalloonIcon` is NTDDI_VISTA-only and explorer is not built for Vista, so
+/// carrying it made this 4/8 bytes longer than the C (956 vs 952 on i386, found by
+/// scan_struct_vs_clang) -- and with it TRAYNOTIFYDATAW, the WM_COPYDATA size we send.
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct NOTIFYICONDATAW {
@@ -283,8 +286,11 @@ struct NOTIFYICONDATAW {
     szInfoTitle: [u16; 64],
     dwInfoFlags: DWORD,
     guidItem: GUID,
-    hBalloonIcon: HICON,
 }
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<NOTIFYICONDATAW>() == 952);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<NOTIFYICONDATAW>() == 968);
 
 /// `struct InternalIconData : NOTIFYICONDATA { UINT uVersionCopy; }` — flattened
 /// (the base fields inline first, then the extra member) since it is never
@@ -305,7 +311,6 @@ struct InternalIconData {
     szInfoTitle: [u16; 64],
     dwInfoFlags: DWORD,
     guidItem: GUID,
-    hBalloonIcon: HICON,
     uVersionCopy: UINT,
     /// Set once RemoveButton starts tearing the item down. Closing its balloon sends
     /// NIN_BALLOONHIDE to the owner, which may answer with NIM_DELETE for the same
@@ -1361,6 +1366,21 @@ unsafe fn tb_set_focus(tb: *mut CNotifyToolbar) {
     SetFocus((*tb).m_hWnd);
 }
 
+/// The first button not hidden, or -1 past the last one (TB_GETSTATE answers -1 there).
+unsafe fn tb_get_first_visible_index(tb: *mut CNotifyToolbar) -> i32 {
+    let mut i: usize = 0;
+    loop {
+        let state = SendMessageW((*tb).m_hWnd, TB_GETSTATE, i as WPARAM, 0) as i32;
+        if state == -1 {
+            return -1;
+        }
+        if state & TBSTATE_HIDDEN as i32 == 0 {
+            return i as i32;
+        }
+        i += 1;
+    }
+}
+
 unsafe fn tb_get_visible_button_count(tb: *mut CNotifyToolbar) -> i32 {
     (*tb).m_VisibleButtonCount
 }
@@ -2201,7 +2221,18 @@ unsafe fn sp_notify_icon(
             }
         }
         NIM_SETFOCUS => {
-            tb_set_focus(tb);
+            // Upstream 8d44ccdd5f7: focusing the toolbar of a window that is not in the
+            // foreground does nothing visible, so bring the taskbar forward first, then put
+            // the hot item on the icon that asked (or the first visible one).
+            if SetForegroundWindow(GetParent(GetParent((*this).m_hWnd))) != 0 {
+                let mut p_data: *mut InternalIconData = null_mut();
+                let mut index = tb_find_item(tb, (*icon_data).hWnd, (*icon_data).uID, &mut p_data);
+                if index < 0 || ((*p_data).dwState & NIS_HIDDEN) != 0 {
+                    index = tb_get_first_visible_index(tb);
+                }
+                tb_set_focus(tb);
+                SendMessageW((*tb).m_hWnd, TB_SETHOTITEM, index as WPARAM, 0);
+            }
             ret = TRUE as BOOL;
         }
         NIM_SETVERSION => {

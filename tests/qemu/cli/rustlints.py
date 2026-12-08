@@ -102,6 +102,7 @@ PORTED = frozenset(
         "scan_nightly_surface",
         "scan_rawdylib_linkname",
         "scan_res_named_types",
+        "scan_res_id_vs_c",
         "scan_type_alias_contradictions",
         "scan_varargs_spec_arity",
         "scan_wide_literals",
