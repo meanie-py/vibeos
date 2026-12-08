@@ -112,19 +112,27 @@ fn body<'a>(stmts: &'a [(usize, usize, String, String)], cmd: &str, name: &str) 
 
 /// `raw` with every `${VAR}` that a `set()`/`list(APPEND)` in `stmts` defines replaced by
 /// the variable's value: its bodies (comments kept, so flipped lines stay visible) with
-/// nested `${...}` resolved the same way, then minus the items an UNCONDITIONAL
-/// `list(REMOVE_ITEM VAR ...)` drops. cicero and vfatlib name only `${SOURCE}` in
-/// `add_library`; crt nests lists (`CRTMATH_SOURCE` holds `${CRT_FLOAT_SOURCE}`) and takes
-/// 53 flipped files back out of `LIBCNTPR_SOURCE` with one top-level REMOVE_ITEM. A removal
-/// inside an `if()` is not applied: an append is read across every branch too, so liveness
-/// means "live on some configuration". File-local; an unset variable stays as written.
+/// nested `${...}` resolved the same way, minus the items a `list(REMOVE_ITEM VAR ...)`
+/// drops. cicero and vfatlib name only `${SOURCE}` in `add_library`; crt nests lists
+/// (`CRTMATH_SOURCE` holds `${CRT_FLOAT_SOURCE}`) and takes 53 flipped files back out of
+/// `LIBCNTPR_SOURCE` with one top-level REMOVE_ITEM.
+///
+/// Liveness means "live on SOME configuration", so every branch's append counts, and a
+/// removal inside an `if()` drops an item only where the item's own conditions include all
+/// of the removal's: crt appends `except/amd64/ehandler.c` under `elseif(ARCH STREQUAL
+/// "amd64")`, splices that list into `LIBCNTPR_SOURCE`, and removes it again under
+/// `if(ARCH STREQUAL "amd64")`. Conditions compare by their normalized text, accumulated
+/// down the `${...}` chain; an else() branch is its own atom. That errs only toward "live".
+/// File-local; an unset variable stays as written.
 fn expand(stmts: &[(usize, usize, String, String)], raw: &str) -> String {
     // Parsed once per call: re-scanning every statement per variable per pass (with a
     // regex compiled per `args()` call) made one crt lookup take 18 s in the debug build.
-    let mut bodies: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut removed: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let atoms = gate_atoms(stmts);
+    let mut bodies: BTreeMap<String, Vec<Part>> = BTreeMap::new();
+    let mut removed: BTreeMap<String, Vec<Removal>> = BTreeMap::new();
     for ((_, _, cmd, body), gates) in stmts.iter().zip(branches(stmts)) {
         let a = args(body);
+        let conds: BTreeSet<String> = gates.iter().filter_map(|g| atoms.get(g).cloned()).collect();
         let (name, skip) = match (
             cmd.as_str(),
             a.first().map(String::as_str),
@@ -133,10 +141,14 @@ fn expand(stmts: &[(usize, usize, String, String)], raw: &str) -> String {
             ("set", Some(n), _) => (n.to_owned(), 1),
             ("list", Some("APPEND"), Some(n)) => (n.to_owned(), 2),
             ("list", Some("REMOVE_ITEM"), Some(n)) => {
-                if gates.is_empty() {
-                    let items = a[2..].iter().map(|t| t.trim_matches('"').to_owned());
-                    removed.entry(n.to_owned()).or_default().extend(items);
-                }
+                let items = a[2..]
+                    .iter()
+                    .map(|t| t.trim_matches('"').to_owned())
+                    .collect();
+                removed
+                    .entry(n.to_owned())
+                    .or_default()
+                    .push(Removal { items, conds });
                 continue;
             }
             _ => continue,
@@ -147,18 +159,70 @@ fn expand(stmts: &[(usize, usize, String, String)], raw: &str) -> String {
             rest = rest.trim_start();
             rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
         }
-        bodies.entry(name).or_default().push(rest.to_owned());
+        bodies.entry(name).or_default().push(Part {
+            text: rest.to_owned(),
+            conds,
+        });
     }
     let mut seen = Vec::new();
-    substitute(&bodies, &removed, raw, &mut seen)
+    substitute(&bodies, &removed, raw, &BTreeSet::new(), &[], &mut seen)
 }
 
-/// `text` with each defined `${VAR}` replaced by its resolved value. `seen` is the chain of
-/// variables being resolved, so `list(APPEND X ${X} y)` and longer cycles stop growing.
+/// One `set()`/`list(APPEND)` body and the conditions of the branches enclosing it.
+struct Part {
+    text: String,
+    conds: BTreeSet<String>,
+}
+
+/// One `list(REMOVE_ITEM)`: what it drops, and under which conditions.
+#[derive(Clone)]
+struct Removal {
+    items: BTreeSet<String>,
+    conds: BTreeSet<String>,
+}
+
+/// Each `(if-index, branch)` of `graph::branches` mapped to its condition atom: the if()'s or
+/// elseif()'s own normalized condition, or a unique `else:<n>` (nothing else implies it).
+fn gate_atoms(stmts: &[(usize, usize, String, String)]) -> BTreeMap<(usize, usize), String> {
+    let norm = |raw: &str| raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (mut out, mut stack, mut next) = (BTreeMap::new(), Vec::<(usize, usize)>::new(), 0);
+    for (_, _, cmd, raw) in stmts {
+        match cmd.as_str() {
+            "if" => {
+                stack.push((next, 0));
+                out.insert((next, 0), norm(raw));
+                next += 1;
+            }
+            "elseif" | "else" => {
+                if let Some(x) = stack.last_mut() {
+                    x.1 += 1;
+                    let atom = if cmd == "else" {
+                        format!("else:{}:{}", x.0, x.1)
+                    } else {
+                        norm(raw)
+                    };
+                    out.insert(*x, atom);
+                }
+            }
+            "endif" => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `text` with each defined `${VAR}` replaced by its resolved value. `ctx` holds the
+/// conditions accumulated so far, `pending` the removals of the variables being resolved.
+/// `seen` is the chain of variables being resolved, so `list(APPEND X ${X} y)` and longer
+/// cycles stop growing.
 fn substitute(
-    bodies: &BTreeMap<String, Vec<String>>,
-    removed: &BTreeMap<String, BTreeSet<String>>,
+    bodies: &BTreeMap<String, Vec<Part>>,
+    removed: &BTreeMap<String, Vec<Removal>>,
     text: &str,
+    ctx: &BTreeSet<String>,
+    pending: &[Removal],
     seen: &mut Vec<String>,
 ) -> String {
     static VAR: OnceLock<Regex> = OnceLock::new();
@@ -172,12 +236,28 @@ fn substitute(
             return String::new();
         }
         seen.push(name.to_owned());
-        let value = substitute(bodies, removed, &parts.join("\n"), seen);
+        let mut pending = pending.to_vec();
+        pending.extend(removed.get(name).into_iter().flatten().cloned());
+        let value = parts
+            .iter()
+            .map(|part| {
+                let ctx: BTreeSet<String> = ctx.union(&part.conds).cloned().collect();
+                let value = substitute(bodies, removed, &part.text, &ctx, &pending, seen);
+                let drop: BTreeSet<String> = pending
+                    .iter()
+                    .filter(|r| r.conds.is_subset(&ctx))
+                    .flat_map(|r| r.items.iter().cloned())
+                    .collect();
+                if drop.is_empty() {
+                    value
+                } else {
+                    without_items(&value, &drop)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         seen.pop();
-        match removed.get(name) {
-            Some(drop) => without_items(&value, drop),
-            None => value,
-        }
+        value
     })
     .into_owned()
 }
@@ -279,19 +359,7 @@ pub fn owner_of(root: &Path, tu: &str) -> Result<(String, String), String> {
         let cml = root.join(d).join("CMakeLists.txt");
         if let Ok(text) = std::fs::read_to_string(&cml) {
             let text = with_includes(root, d, &text, 4);
-            let rel_tu = path
-                .strip_prefix(d)
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let names = |tok: &str| -> bool {
-                let t = tok.trim_matches('"');
-                // `${REACTOS_SOURCE_DIR}/x` names x from the repo root (vfatlib's vendored
-                // dosfstools/common.c is not its own common.c).
-                if let Some(abs) = t.strip_prefix("${REACTOS_SOURCE_DIR}/") {
-                    return abs == tu;
-                }
-                t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t) == rel_tu
-            };
+            let names = |tok: &str| names_tu(tok, d, path);
             let stmts = statements(&text);
             let cells: BTreeSet<String> = stmts
                 .iter()
@@ -440,19 +508,7 @@ pub fn tu_live(root: &Path, tu: &str) -> bool {
     while let Some(d) = dir {
         if let Ok(text) = std::fs::read_to_string(root.join(d).join("CMakeLists.txt")) {
             let text = with_includes(root, d, &text, 4);
-            let rel_tu = path
-                .strip_prefix(d)
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let names = |tok: &str| -> bool {
-                let t = tok.trim_matches('"');
-                // `${REACTOS_SOURCE_DIR}/x` names x from the repo root (vfatlib's vendored
-                // dosfstools/common.c is not its own common.c).
-                if let Some(abs) = t.strip_prefix("${REACTOS_SOURCE_DIR}/") {
-                    return abs == tu;
-                }
-                t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t) == rel_tu
-            };
+            let names = |tok: &str| names_tu(tok, d, path);
             let stmts = statements(&text);
             let mut named = false;
             for (_, _, c, raw) in &stmts {
@@ -473,6 +529,38 @@ pub fn tu_live(root: &Path, tu: &str) -> bool {
         dir = d.parent().filter(|p| !p.as_os_str().is_empty());
     }
     false
+}
+
+/// Does a CMake source token, read in directory `dir`, name the repo-relative file `tu`?
+/// `${REACTOS_SOURCE_DIR}/x` names x from the repo root (vfatlib's vendored
+/// dosfstools/common.c is not its own common.c); anything else is relative to `dir`, with
+/// `.`/`..` resolved: d3dx9.cmake lists `${CMAKE_CURRENT_SOURCE_DIR}/../d3dx9_36/animation.c`,
+/// which IS d3dx9_36's own animation.c (20 files read dead without this).
+fn names_tu(tok: &str, dir: &Path, tu: &Path) -> bool {
+    let t = tok.trim_matches('"');
+    let full = match t.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+        Some(abs) => PathBuf::from(abs),
+        None => dir.join(t.strip_prefix("${CMAKE_CURRENT_SOURCE_DIR}/").unwrap_or(t)),
+    };
+    lexical(&full).is_some_and(|p| p == tu)
+}
+
+/// `p` with `.` and `..` collapsed lexically (no filesystem access); None if `..` would
+/// climb above the repo root.
+fn lexical(p: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !out.pop() {
+                    return None;
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    Some(out)
 }
 
 /// Does this compile command define UNICODE? (`-DUNICODE`, or `-D UNICODE` split.)
@@ -996,6 +1084,52 @@ mod tests {
             live("m/memcpy.c"),
             "an if(ARCH) removal leaves it live elsewhere"
         );
+    }
+
+    #[test]
+    fn a_gated_removal_takes_out_an_item_appended_under_the_same_condition() {
+        // crt's ehandler.c: appended under elseif(amd64), spliced into an ungated list,
+        // removed again under if(amd64). Dead everywhere. An item appended under another
+        // arch, or ungated, stays live; so does one only an else() appended.
+        let r = tree(
+            "gated-remove",
+            "if(ARCH STREQUAL \"i386\")\n    list(APPEND EXC x86/a.c)\n\
+             elseif(ARCH STREQUAL \"amd64\")\n    list(APPEND EXC amd64/eh.c amd64/keep.c)\n\
+             else()\n    list(APPEND EXC other/e.c)\nendif()\n\
+             list(APPEND SOURCE\n    ${EXC}\n    eh_common.c\n)\n\
+             if(ARCH STREQUAL \"amd64\")\n    list(REMOVE_ITEM SOURCE amd64/eh.c eh_common.c x86/a.c)\nendif()\n\
+             if(ARCH STREQUAL \"arm64\")\n    list(REMOVE_ITEM SOURCE other/e.c)\nendif()\n\
+             add_library(m ${SOURCE})\n",
+            &[],
+        );
+        let live = |f: &str| tu_live(&r, &format!("dll/win32/m/{f}"));
+        assert!(
+            !live("amd64/eh.c"),
+            "appended and removed under the same condition"
+        );
+        assert!(live("amd64/keep.c"), "not named by the removal");
+        assert!(live("eh_common.c"), "ungated: live on the other arches");
+        assert!(live("x86/a.c"), "appended under i386, removed under amd64");
+        assert!(
+            live("other/e.c"),
+            "an else() append is not implied by an arm64 removal"
+        );
+    }
+
+    #[test]
+    fn a_source_named_through_dotdot_resolves_to_the_file_it_reaches() {
+        // d3dx9.cmake: `set(_srcdir ${CMAKE_CURRENT_SOURCE_DIR}/../d3dx9_36)` then
+        // `${_srcdir}/animation.c`, which in d3dx9_36 itself is its own animation.c.
+        let r = tree(
+            "dotdot",
+            "set(_s ${CMAKE_CURRENT_SOURCE_DIR}/../m)\n\
+             add_library(m_shims OBJECT ${_s}/a.c ${CMAKE_CURRENT_SOURCE_DIR}/../other/b.c ./c.c)\n",
+            &[],
+        );
+        let live = |f: &str| tu_live(&r, &format!("dll/win32/m/{f}"));
+        assert!(live("a.c"), "../m/a.c from dll/win32/m is a.c");
+        assert!(live("c.c"), "./c.c is c.c");
+        assert!(!live("b.c"), "../other/b.c is another directory's b.c");
     }
 
     #[test]
