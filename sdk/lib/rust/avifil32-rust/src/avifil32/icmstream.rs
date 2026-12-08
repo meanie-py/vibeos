@@ -225,7 +225,7 @@ unsafe extern "system" fn ICMStream_fnCreate(iface: *mut IAVIStream, lParam1: LP
         (*This).sInfo.fccHandler = comptypeDIB;
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn ICMStream_fnInfo(iface: *mut IAVIStream, psi: LPAVISTREAMINFOW, size: LONG) -> HRESULT {
@@ -247,7 +247,7 @@ unsafe extern "system" fn ICMStream_fnInfo(iface: *mut IAVIStream, psi: LPAVISTR
     if (size as DWORD as usize) < ::core::mem::size_of::<AVISTREAMINFOW>() as usize {
         return AVIERR_BUFFERTOOSMALL;
     }
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn ICMStream_fnFindSample(iface: *mut IAVIStream, mut pos: LONG, mut flags: LONG) -> LONG {
@@ -256,7 +256,7 @@ unsafe extern "system" fn ICMStream_fnFindSample(iface: *mut IAVIStream, mut pos
     if flags & (FIND_FROM_START as LONG) != 0 {
         pos = (*This).sInfo.dwStart as LONG;
         flags &= (!(FIND_FROM_START | FIND_PREV)) as i32;
-        flags |= (FIND_NEXT as i32);
+        flags |= (FIND_NEXT as LONG);
     }
 
     if flags & (FIND_RET as LONG) != 0 {
@@ -379,7 +379,7 @@ unsafe extern "system" fn ICMStream_fnSetFormat(iface: *mut IAVIStream, pos: LON
     }
 
     if memcmp(format as *const core::ffi::c_void, (*This).lpbiInput as *const core::ffi::c_void, formatsize as usize) == 0 {
-      return AVIERR_OK;
+      return (AVIERR_OK as LONG);
     }
   }
 
@@ -592,7 +592,7 @@ unsafe extern "system" fn ICMStream_fnRead(iface: *mut IAVIStream, start: LONG, 
         *samplesread = 1;
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "system" fn ICMStream_fnWrite(
     iface: *mut IAVIStream,
@@ -880,7 +880,7 @@ unsafe extern "C" fn AVIFILE_EncodeFrame(
         );
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn AVIFILE_OpenGetFrame(This: *mut IAVIStreamImpl) -> HRESULT {
     let mut lpbi: LPBITMAPINFOHEADER;
@@ -896,7 +896,7 @@ unsafe extern "C" fn AVIFILE_OpenGetFrame(This: *mut IAVIStreamImpl) -> HRESULT 
     }
 
     if (*This).sInfo.fccHandler == comptypeDIB {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     assert!(!(*This).hic.is_null());

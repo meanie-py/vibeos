@@ -74,7 +74,7 @@ pub unsafe extern "C" fn WriteExtraChunk(extra: LPEXTRACHUNKS, ckid: FOURCC, lpD
         );
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 #[no_mangle]
 pub unsafe extern "C" fn ReadChunkIntoExtra(extra: LPEXTRACHUNKS, hmmio: HMMIO, lpck: *const MMCKINFO) -> HRESULT {
@@ -105,7 +105,7 @@ pub unsafe extern "C" fn ReadChunkIntoExtra(extra: LPEXTRACHUNKS, hmmio: HMMIO, 
     *lp.add(1) = (*lpck).cksize;
 
     if (*lpck).cksize > 0 {
-        if mmioSeek(hmmio, (*lpck).dwDataOffset as LONG, (SEEK_SET as i32))
+        if mmioSeek(hmmio, (*lpck).dwDataOffset as LONG, (SEEK_SET as LONG))
             == -1 as LONG
         {
             return AVIERR_FILEREAD;
@@ -120,7 +120,7 @@ pub unsafe extern "C" fn ReadChunkIntoExtra(extra: LPEXTRACHUNKS, hmmio: HMMIO, 
         }
     }
 
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 #[no_mangle]
 pub unsafe extern "C" fn FindChunkAndKeepExtras(extra: LPEXTRACHUNKS, hmmio: HMMIO, lpck: *mut MMCKINFO, lpckParent: *mut MMCKINFO, flags: UINT) -> HRESULT {

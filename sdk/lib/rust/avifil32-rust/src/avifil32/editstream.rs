@@ -79,7 +79,7 @@ unsafe extern "C" fn AVIFILE_FindStreamInTable(
             if !streamNr.is_null() {
                 *streamNr = n;
             }
-            return AVIERR_OK;
+            return (AVIERR_OK as LONG);
         }
         pos = pos.wrapping_sub((*entry).dwLength);
         n = n.wrapping_add(1);
@@ -377,7 +377,7 @@ unsafe extern "system" fn IAVIEditStream_fnCut(
 
     (*This).sInfo.dwEditCount = (*This).sInfo.dwEditCount.wrapping_add(1);
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIEditStream_fnCopy(
@@ -768,7 +768,7 @@ unsafe extern "system" fn IAVIEditStream_fnPaste(
     (*This).sInfo.dwLength = (*This).sInfo.dwLength.wrapping_add(lLength as DWORD);
     (*This).nStreams = (*This).nStreams.wrapping_add(nStreams);
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIEditStream_fnClone(iface: *mut IAVIEditStream, ppResult: *mut PAVISTREAM) -> HRESULT {
@@ -817,7 +817,7 @@ unsafe extern "system" fn IAVIEditStream_fnClone(iface: *mut IAVIEditStream, ppR
 
     *ppResult = core::ptr::addr_of_mut!((*This).IAVIStream_iface) as PAVISTREAM;
 
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn IAVIEditStream_fnSetInfo(iface: *mut IAVIEditStream, asi: LPAVISTREAMINFOW, size: LONG) -> HRESULT {
@@ -841,7 +841,7 @@ unsafe extern "system" fn IAVIEditStream_fnSetInfo(iface: *mut IAVIEditStream, a
     );
     (*This).sInfo.dwEditCount = (*This).sInfo.dwEditCount.wrapping_add(1);
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IEditAVIStream_fnQueryInterface(iface: *mut IAVIStream, refiid: REFIID, obj: *mut LPVOID) -> HRESULT {
@@ -881,7 +881,7 @@ unsafe extern "system" fn IEditAVIStream_fnCreate(iface: *mut IAVIStream, lParam
         (*(*This).pStreams.offset(0 as isize)).dwLength = (*This).sInfo.dwLength;
         (*This).nStreams = 1;
     }
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn IEditAVIStream_fnInfo(iface: *mut IAVIStream, psi: *mut AVISTREAMINFOW, size: LONG) -> HRESULT {
@@ -907,7 +907,7 @@ unsafe extern "system" fn IEditAVIStream_fnInfo(iface: *mut IAVIStream, psi: *mu
     if (size as DWORD) < core::mem::size_of::<AVISTREAMINFOW>() as DWORD {
         return AVIERR_BUFFERTOOSMALL;
     }
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IEditAVIStream_fnFindSample(iface: *mut IAVIStream, mut pos: LONG, flags: LONG) -> LONG {
@@ -1012,7 +1012,7 @@ unsafe extern "system" fn IEditAVIStream_fnReadFormat(
     hr = if (n as LONG) > *fmtsize {
         AVIERR_BUFFERTOOSMALL
     } else {
-        (AVIERR_OK as i32)
+        (AVIERR_OK as LONG)
     };
     *fmtsize = n as LONG;
 
@@ -1064,7 +1064,7 @@ unsafe extern "system" fn IEditAVIStream_fnRead(
     if (*This).bDecompress == 0 {
         loop {
             if samples == 0 {
-                return AVIERR_OK;
+                return (AVIERR_OK as LONG);
             }
 
             if AVIFILE_FindStreamInTable(
@@ -1178,7 +1178,7 @@ unsafe extern "system" fn IEditAVIStream_fnRead(
         }
     }
 
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn IEditAVIStream_fnWrite(
@@ -1327,3 +1327,9 @@ pub static ieditstast: IAVIStreamVtbl = IAVIStreamVtbl {
     WriteData: Some(IEditAVIStream_fnWriteData),
     SetInfo: Some(IEditAVIStream_fnSetInfo),
 };
+
+// editstream.c EditStreamEnd(This, streamNr): ((This)->pStreams[streamNr].dwStart + (This)->pStreams[streamNr].dwLength)
+#[inline]
+pub unsafe fn EditStreamEnd(This: *mut IAVIEditStreamImpl, streamNr: DWORD) -> DWORD {
+    (*(*This).pStreams.add(streamNr as usize)).dwStart.wrapping_add((*(*This).pStreams.add(streamNr as usize)).dwLength)
+}

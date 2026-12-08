@@ -187,7 +187,7 @@ unsafe extern "C" fn AVIFILE_GetFileHandlerByExtension(szFile: LPCWSTR, lpclsid:
         szRegKey.as_ptr() as LPCSTR,
         szValue.as_mut_ptr() as LPSTR,
         &mut len,
-    ) != (ERROR_SUCCESS as i32)
+    ) != (ERROR_SUCCESS as LONG)
     {
         return (FALSE) as BOOL;
     }
@@ -726,7 +726,7 @@ pub unsafe extern "system" fn AVIMakeCompressedStream(
             &raw mut szRegKey as *mut CHAR as LPCSTR,
             &raw mut szValue as LPSTR,
             &raw mut size,
-        ) != (ERROR_SUCCESS as i32)
+        ) != (ERROR_SUCCESS as LONG)
         {
             return AVIERR_UNSUPPORTED;
         }
@@ -1151,7 +1151,7 @@ pub unsafe extern "system" fn AVIBuildFilterW(mut szFilter: LPWSTR, mut cbFilter
             szAllFiles.as_ptr() as *const core::ffi::c_void,
             (size as size_t) * (core::mem::size_of_val(&szAllFiles[0 as usize]) as size_t),
         );
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     } else {
         *szFilter.offset(0 as isize) = 0 as WCHAR;
         return AVIERR_BUFFERTOOSMALL;
@@ -1186,7 +1186,7 @@ unsafe extern "C" fn AVISaveOptionsFmtChoose(hWnd: HWND) -> BOOL {
             core::mem::size_of::<COMPVARS>() as size_t,
         );
 
-        if ((*pOptions).dwFlags & (AVICOMPRESSF_VALID as DWORD)) == (0 as DWORD) {
+        if ((*pOptions).dwFlags & AVICOMPRESSF_VALID) == (0 as DWORD) {
             memset(
                 pOptions as *mut core::ffi::c_void,
                 0 as core::ffi::c_int,
@@ -1203,12 +1203,12 @@ unsafe extern "C" fn AVISaveOptionsFmtChoose(hWnd: HWND) -> BOOL {
         cv.lQ = (*pOptions).dwQuality as LONG;
         cv.lpState = (*pOptions).lpParms;
         cv.cbState = (*pOptions).cbParms as LONG;
-        if (*pOptions).dwFlags & (AVICOMPRESSF_KEYFRAMES as DWORD) != 0 {
+        if (*pOptions).dwFlags & AVICOMPRESSF_KEYFRAMES != 0 {
             cv.lKey = (*pOptions).dwKeyFrameEvery as LONG;
         } else {
             cv.lKey = 0 as LONG;
         }
-        if (*pOptions).dwFlags & (AVICOMPRESSF_DATARATE as DWORD) != 0 {
+        if (*pOptions).dwFlags & AVICOMPRESSF_DATARATE != 0 {
             cv.lDataRate = ((*pOptions).dwBytesPerSecond / (1024 as DWORD)) as LONG;
         } else {
             cv.lDataRate = 0 as LONG;
@@ -1232,13 +1232,13 @@ unsafe extern "C" fn AVISaveOptionsFmtChoose(hWnd: HWND) -> BOOL {
                 (*pOptions).dwKeyFrameEvery = cv.lKey as DWORD;
                 (*pOptions).dwFlags |= AVICOMPRESSF_KEYFRAMES as DWORD;
             } else {
-                (*pOptions).dwFlags &= !(AVICOMPRESSF_KEYFRAMES as DWORD);
+                (*pOptions).dwFlags &= !AVICOMPRESSF_KEYFRAMES;
             }
             if cv.lDataRate != (0 as LONG) {
                 (*pOptions).dwBytesPerSecond = (cv.lDataRate * (1024 as LONG)) as DWORD;
                 (*pOptions).dwFlags |= AVICOMPRESSF_DATARATE as DWORD;
             } else {
-                (*pOptions).dwFlags &= !(AVICOMPRESSF_DATARATE as DWORD);
+                (*pOptions).dwFlags &= !AVICOMPRESSF_DATARATE;
             }
             (*pOptions).dwFlags |= AVICOMPRESSF_VALID as DWORD;
         }
@@ -1325,7 +1325,7 @@ unsafe extern "C" fn AVISaveOptionsUpdate(hWnd: HWND) {
     let mut lpFormat: LPVOID;
     let mut size: LONG;
 
-    SaveOpts.nCurrent = SendDlgItemMessageW(hWnd, (IDC_STREAM as i32), CB_GETCURSEL, 0, 0) as INT;
+    SaveOpts.nCurrent = SendDlgItemMessageW(hWnd, (IDC_STREAM as LONG), CB_GETCURSEL, 0, 0) as INT;
     if SaveOpts.nCurrent < 0 {
         return;
     }
@@ -1335,7 +1335,7 @@ unsafe extern "C" fn AVISaveOptionsUpdate(hWnd: HWND) {
     }
 
     size = 0;
-    AVIStreamFormatSize(*SaveOpts.ppavis.offset(SaveOpts.nCurrent as isize), sInfo.dwStart, &raw mut size);
+    AVIStreamFormatSize(*SaveOpts.ppavis.offset(SaveOpts.nCurrent as isize), (sInfo as LONG).dwStart, &raw mut size);
     if size > 0 {
         szFormat[0] = 0;
 
@@ -1382,8 +1382,8 @@ unsafe extern "C" fn AVISaveOptionsUpdate(hWnd: HWND) {
                     afd.cbStruct = core::mem::size_of::<ACMFORMATDETAILSW>() as DWORD;
                     afd.pwfx = lpFormat as PWAVEFORMATEX;
 
-                    if acmFormatTagDetailsW(core::ptr::null_mut(), &raw mut aftd, ACM_FORMATTAGDETAILSF_FORMATTAG) == S_OK {
-                        if acmFormatDetailsW(core::ptr::null_mut(), &raw mut afd, ACM_FORMATDETAILSF_FORMAT) == S_OK {
+                    if acmFormatTagDetailsW(core::ptr::null_mut(), &raw mut aftd, ACM_FORMATTAGDETAILSF_FORMATTAG) == (S_OK as DWORD) {
+                        if acmFormatDetailsW(core::ptr::null_mut(), &raw mut afd, ACM_FORMATDETAILSF_FORMAT) == (S_OK as DWORD) {
                             wsprintfW(&raw mut szFormat as LPWSTR, RUSTCONV_WSTR_447438009695.as_ptr(), &raw mut afd.szFormat as *mut WCHAR, &raw mut aftd.szFormatTag as *mut WCHAR);
                         }
                     }
@@ -1393,13 +1393,13 @@ unsafe extern "C" fn AVISaveOptionsUpdate(hWnd: HWND) {
         }
 
         /* set text for format description */
-        SetDlgItemTextW(hWnd, (IDC_FORMATTEXT as i32), &raw mut szFormat as *mut WCHAR as LPCWSTR);
+        SetDlgItemTextW(hWnd, (IDC_FORMATTEXT as LONG), &raw mut szFormat as *mut WCHAR as LPCWSTR);
 
         /* Disable option button for unsupported streamtypes */
         if sInfo.fccType == streamtypeVIDEO || sInfo.fccType == streamtypeAUDIO {
-            EnableWindow(GetDlgItem(hWnd, (IDC_OPTIONS as i32)), (TRUE) as BOOL);
+            EnableWindow(GetDlgItem(hWnd, (IDC_OPTIONS as LONG)), (TRUE) as BOOL);
         } else {
-            EnableWindow(GetDlgItem(hWnd, (IDC_OPTIONS as i32)), (FALSE) as BOOL);
+            EnableWindow(GetDlgItem(hWnd, (IDC_OPTIONS as LONG)), (FALSE) as BOOL);
         }
     }
 }
@@ -1450,11 +1450,11 @@ unsafe extern "system" fn AVISaveOptionsDlgProc(hWnd: HWND, uMsg: UINT, wParam: 
 
             if !(*SaveOpts.ppOptions.offset(0 as isize)).is_null()
                 && ((**SaveOpts.ppOptions.offset(0 as isize)).dwFlags
-                    & (AVICOMPRESSF_VALID as DWORD))
+                    & AVICOMPRESSF_VALID)
                     != 0
             {
                 bIsInterleaved = ((**SaveOpts.ppOptions.offset(0 as isize)).dwFlags
-                    & (AVICOMPRESSF_INTERLEAVE as DWORD)) as BOOL;
+                    & AVICOMPRESSF_INTERLEAVE) as BOOL;
                 dwInterleave = (**SaveOpts.ppOptions.offset(0 as isize))
                     .dwInterleaveEvery;
             } else {
@@ -1493,7 +1493,7 @@ unsafe extern "system" fn AVISaveOptionsDlgProc(hWnd: HWND, uMsg: UINT, wParam: 
                                     dwInterleave;
                             } else {
                                 (**SaveOpts.ppOptions.offset(n as isize)).dwFlags &=
-                                    !(AVICOMPRESSF_INTERLEAVE as DWORD);
+                                    !AVICOMPRESSF_INTERLEAVE;
                             }
                         }
                         n += 1;
@@ -1635,7 +1635,7 @@ pub unsafe extern "system" fn AVISaveOptionsFree(
         }
         nStreams -= 1;
     }
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 // Hand-ported from dll/win32/avifil32/api.c AVISaveVW (the body --skip-fn left out).
@@ -2340,7 +2340,7 @@ pub unsafe extern "system" fn AVISaveVA(
 }
 unsafe extern "system" fn AVIFILE_AVISaveDefaultCallback(progress: INT) -> BOOL {
     // TRACE("(%d)\n", progress);
-    (FALSE as i32)
+    FALSE
 }
 
 #[no_mangle]

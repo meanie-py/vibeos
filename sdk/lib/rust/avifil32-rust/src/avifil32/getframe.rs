@@ -130,7 +130,7 @@ unsafe extern "system" fn IGetFrame_fnGetFrame(iface: *mut IGetFrame, lPos: LONG
     }
 
     if lPos != (*This).lCurrentFrame {
-        let mut lNext: LONG = IAVIStream_FindSample((*This).pStream, lPos, FIND_KEY | FIND_PREV);
+        let mut lNext: LONG = IAVIStream_FindSample((*This).pStream, lPos, (FIND_KEY as LONG) | FIND_PREV);
 
         if lNext == -1 {
             return core::ptr::null_mut();
@@ -211,7 +211,7 @@ unsafe extern "system" fn IGetFrame_fnBegin(iface: *mut IGetFrame, lStart: LONG,
     (*This).bFixedStream = (TRUE as i32);
 
     return if !IGetFrame_GetFrame(iface, lStart).is_null() {
-        (AVIERR_OK as i32)
+        (AVIERR_OK as LONG)
     } else {
         AVIERR_ERROR
     };
@@ -220,7 +220,7 @@ unsafe extern "system" fn IGetFrame_fnBegin(iface: *mut IGetFrame, lStart: LONG,
 unsafe extern "system" fn IGetFrame_fnEnd(iface: *mut IGetFrame) -> HRESULT {
     let This: *mut IGetFrameImpl = impl_from_IGetFrame(iface);
 
-    (*This).bFixedStream = (FALSE as i32);
+    (*This).bFixedStream = FALSE;
 
     return (AVIERR_OK) as HRESULT;
 }

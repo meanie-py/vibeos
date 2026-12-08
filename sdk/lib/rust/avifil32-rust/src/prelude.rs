@@ -282,3 +282,328 @@ extern "C" {
     pub fn AVISaveW(szFile: LPCWSTR, pclsidHandler: *mut CLSID, lpfnCallback: AVISAVECALLBACK, nStreams: core::ffi::c_int, pavi: PAVISTREAM, lpOptions: LPAVICOMPRESSOPTIONS, ...) -> HRESULT;
 }
 // ==== end port variadic ====
+
+// ==== hand-transcribed macro constants (avifil32) ====
+// Object-like macros from winerror.h / vfw.h / mmsystem.h / winreg.h / winuser.h that bindgen
+// drops. Values were evaluated by clang with the module's i386 flags (see port state), not typed.
+pub const AVIERR_BADFORMAT: HRESULT = -2147205018; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_BADHANDLE: HRESULT = -2147205012; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_BADPARAM: HRESULT = -2147205014; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_BADSIZE: HRESULT = -2147205013; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_BUFFERTOOSMALL: HRESULT = -2147205004; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_COMPRESSOR: HRESULT = -2147205008; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_ERROR: HRESULT = -2147204921; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_FILEOPEN: HRESULT = -2147205009; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_FILEREAD: HRESULT = -2147205011; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_FILEWRITE: HRESULT = -2147205010; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_INTERNAL: HRESULT = -2147205016; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_MEMORY: HRESULT = -2147205017; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_NOCOMPRESSOR: HRESULT = -2147205007; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_NODATA: HRESULT = -2147205005; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_READONLY: HRESULT = -2147205006; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_UNSUPPORTED: HRESULT = -2147205019; // clang-evaluated, C HRESULT (vfw.h)
+pub const AVIERR_USERABORT: HRESULT = -2147204922; // clang-evaluated, C HRESULT (vfw.h)
+pub const CLASS_E_NOAGGREGATION: HRESULT = -2147221232; // clang-evaluated, C HRESULT (winerror.h)
+pub const CO_E_CLASSSTRING: HRESULT = -2147221005; // clang-evaluated, C HRESULT (winerror.h)
+pub const DV_ERR_BADFORMAT: ::core::ffi::c_int = 2; // clang-evaluated, C int
+pub const ERROR_NOINTERFACE: DWORD = 0x00000278; // clang-evaluated, C DWORD (winerror.h)
+pub const ES_READONLY: DWORD = 0x00000800; // clang-evaluated, C DWORD (winuser.h)
+pub const E_FAIL: HRESULT = -2147467259; // clang-evaluated, C HRESULT (ddrawi.h)
+pub const E_INVALIDARG: HRESULT = -2147024809; // clang-evaluated, C HRESULT (ddrawi.h)
+pub const E_NOINTERFACE: HRESULT = -2147467262; // clang-evaluated, C HRESULT (winerror.h)
+pub const E_OUTOFMEMORY: HRESULT = -2147024882; // clang-evaluated, C HRESULT (ddrawi.h)
+pub const FALSE: BOOL = 0; // clang-evaluated, C BOOL (minwindef.h)
+pub const FOURCC_LIST: DWORD = 0x5453494c; // clang-evaluated, C DWORD (mmsystem.h)
+pub const FOURCC_RIFF: DWORD = 0x46464952; // clang-evaluated, C DWORD (mmsystem.h)
+pub const HKEY_CLASSES_ROOT: HKEY = 0x80000000usize as HKEY; // winreg.h
+pub const ICERR_BADHANDLE: ::core::ffi::c_int = -8; // clang-evaluated, C int
+pub const ICERR_BADPARAM: ::core::ffi::c_int = -6; // clang-evaluated, C int
+pub const ICERR_BADSIZE: ::core::ffi::c_int = -7; // clang-evaluated, C int
+pub const ICERR_ERROR: ::core::ffi::c_int = -100; // clang-evaluated, C int
+pub const ICERR_MEMORY: ::core::ffi::c_int = -3; // clang-evaluated, C int
+pub const ICERR_UNSUPPORTED: ::core::ffi::c_int = -1; // clang-evaluated, C int
+pub const ICTYPE_VIDEO: DWORD = 0x63646976; // clang-evaluated, C DWORD (mmreg.h)
+pub const MCIERR_FILE_READ: DWORD = 348; // clang-evaluated, C DWORD (mmsystem.h)
+pub const MCIERR_FILE_WRITE: DWORD = 349; // clang-evaluated, C DWORD (mmsystem.h)
+pub const MCIERR_INTERNAL: DWORD = 277; // clang-evaluated, C DWORD (mmsystem.h)
+pub const OLE_E_ENUM_NOMORE: HRESULT = -2147221502; // clang-evaluated, C HRESULT (winerror.h)
+pub const REG_DWORD: DWORD = 0x00000004; // clang-evaluated, C DWORD (winreg.h)
+pub const SP_OUTOFMEMORY: HRESULT = -5; // clang-evaluated, C HRESULT (wingdi.h)
+pub const SW_INVALIDATE: ::core::ffi::c_int = 2; // clang-evaluated, C int
+pub const S_FALSE: HRESULT = 1; // clang-evaluated, C HRESULT (winerror.h)
+pub const S_OK: HRESULT = 0; // clang-evaluated, C HRESULT (intsafe.h)
+pub const ckidAVIMAINHDR: DWORD = 0x68697661; // clang-evaluated, C DWORD (vfw.h)
+pub const ckidAVINEWINDEX: DWORD = 0x31786469; // clang-evaluated, C DWORD (vfw.h)
+pub const ckidAVIPADDING: DWORD = 0x4b4e554a; // clang-evaluated, C DWORD (vfw.h)
+pub const ckidSTREAMFORMAT: DWORD = 0x66727473; // clang-evaluated, C DWORD (vfw.h)
+pub const ckidSTREAMHANDLERDATA: DWORD = 0x64727473; // clang-evaluated, C DWORD (vfw.h)
+pub const ckidSTREAMHEADER: DWORD = 0x68727473; // clang-evaluated, C DWORD (vfw.h)
+pub const ckidSTREAMNAME: DWORD = 0x6e727473; // clang-evaluated, C DWORD (vfw.h)
+pub const cktypeDIBcompressed: WORD = 0x6364; // clang-evaluated, C WORD (vfw.h)
+pub const cktypePALchange: WORD = 0x6370; // clang-evaluated, C WORD (vfw.h)
+pub const cktypeWAVEbytes: WORD = 0x6277; // clang-evaluated, C WORD (vfw.h)
+pub const comptypeDIB: DWORD = 0x20424944; // clang-evaluated, C DWORD (vfw.h)
+pub const formtypeAVI: DWORD = 0x20495641; // clang-evaluated, C DWORD (vfw.h)
+pub const listtypeAVIHEADER: DWORD = 0x6c726468; // clang-evaluated, C DWORD (vfw.h)
+pub const listtypeAVIMOVIE: DWORD = 0x69766f6d; // clang-evaluated, C DWORD (vfw.h)
+pub const listtypeAVIRECORD: DWORD = 0x20636572; // clang-evaluated, C DWORD (vfw.h)
+pub const listtypeSTREAMHEADER: DWORD = 0x6c727473; // clang-evaluated, C DWORD (vfw.h)
+pub const streamtypeANY: DWORD = 0x00000000; // clang-evaluated, C DWORD (vfw.h)
+pub const streamtypeAUDIO: DWORD = 0x73647561; // clang-evaluated, C DWORD (vfw.h)
+pub const streamtypeVIDEO: DWORD = 0x73646976; // clang-evaluated, C DWORD (vfw.h)
+// ==== end hand-transcribed macro constants ====
+
+// ==== COBJMACRO vtable calls (C macro semantics: a NULL slot faults here too) ====
+#[inline]
+pub unsafe fn IAVIStream_AddRef(This: *mut IAVIStream) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIStream_Info(This: *mut IAVIStream, psi: *mut AVISTREAMINFOW, lSize: LONG) -> HRESULT { ((*(*This).lpVtbl).Info.unwrap_unchecked())(This, psi, lSize) }
+#[inline]
+pub unsafe fn IAVIStream_QueryInterface(This: *mut IAVIStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) }
+#[inline]
+pub unsafe fn IAVIStream_Release(This: *mut IAVIStream) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIEditStream_Release(This: *mut IAVIEditStream) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IUnknown_Release(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IUnknown_QueryInterface(This: *mut IUnknown, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) }
+#[inline]
+pub unsafe fn IUnknown_AddRef(This: *mut IUnknown) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIStream_ReadFormat(This: *mut IAVIStream, lPos: LONG, lpFormat: LPVOID, lpcbFormat: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).ReadFormat.unwrap_unchecked())(This, lPos, lpFormat, lpcbFormat) }
+#[inline]
+pub unsafe fn IAVIFile_Release(This: *mut IAVIFile) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IGetFrame_SetFormat(This: *mut IGetFrame, lpbi: LPBITMAPINFOHEADER, lpBits: LPVOID, x: INT, y: INT, dx: INT, dy: INT) -> HRESULT { ((*(*This).lpVtbl).SetFormat.unwrap_unchecked())(This, lpbi, lpBits, x, y, dx, dy) }
+#[inline]
+pub unsafe fn IAVIStream_Write(This: *mut IAVIStream, lStart: LONG, lSamples: LONG, lpBuffer: LPVOID, cbBuffer: LONG, dwFlags: DWORD, plSampWritten: *mut LONG, plBytesWritten: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).Write.unwrap_unchecked())(This, lStart, lSamples, lpBuffer, cbBuffer, dwFlags, plSampWritten, plBytesWritten) }
+#[inline]
+pub unsafe fn IAVIStream_Read(This: *mut IAVIStream, lStart: LONG, lSamples: LONG, lpBuffer: LPVOID, cbBuffer: LONG, plBytes: *mut LONG, plSamples: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).Read.unwrap_unchecked())(This, lStart, lSamples, lpBuffer, cbBuffer, plBytes, plSamples) }
+#[inline]
+pub unsafe fn IAVIStream_SetFormat(This: *mut IAVIStream, lPos: LONG, lpFormat: LPVOID, cbFormat: LONG) -> HRESULT { ((*(*This).lpVtbl).SetFormat.unwrap_unchecked())(This, lPos, lpFormat, cbFormat) }
+#[inline]
+pub unsafe fn IAVIStream_ReadData(This: *mut IAVIStream, fcc: DWORD, lpBuffer: LPVOID, lpcbBuffer: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).ReadData.unwrap_unchecked())(This, fcc, lpBuffer, lpcbBuffer) }
+#[inline]
+pub unsafe fn IAVIStream_FindSample(This: *mut IAVIStream, lPos: LONG, lFlags: LONG) -> LONG { ((*(*This).lpVtbl).FindSample.unwrap_unchecked())(This, lPos, lFlags) }
+#[inline]
+pub unsafe fn IAVIStream_WriteData(This: *mut IAVIStream, fcc: DWORD, lpBuffer: LPVOID, cbBuffer: LONG) -> HRESULT { ((*(*This).lpVtbl).WriteData.unwrap_unchecked())(This, fcc, lpBuffer, cbBuffer) }
+#[inline]
+pub unsafe fn IAVIStream_Create(This: *mut IAVIStream, lParam1: LPARAM, lParam2: LPARAM) -> HRESULT { ((*(*This).lpVtbl).Create.unwrap_unchecked())(This, lParam1, lParam2) }
+#[inline]
+pub unsafe fn IAVIFile_GetStream(This: *mut IAVIFile, ppStream: *mut PAVISTREAM, fccType: DWORD, lParam: LONG) -> HRESULT { ((*(*This).lpVtbl).GetStream.unwrap_unchecked())(This, ppStream, fccType, lParam) }
+#[inline]
+pub unsafe fn IAVIFile_AddRef(This: *mut IAVIFile) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIEditStream_AddRef(This: *mut IAVIEditStream) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IGetFrame_Release(This: *mut IGetFrame) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IGetFrame_GetFrame(This: *mut IGetFrame, lPos: LONG) -> LPVOID { ((*(*This).lpVtbl).GetFrame.unwrap_unchecked())(This, lPos) }
+#[inline]
+pub unsafe fn IAVIStreaming_Release(This: *mut IAVIStreaming) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIStream_Delete(This: *mut IAVIStream, lStart: LONG, lSamples: LONG) -> HRESULT { ((*(*This).lpVtbl).Delete.unwrap_unchecked())(This, lStart, lSamples) }
+#[inline]
+pub unsafe fn IAVIFile_WriteData(This: *mut IAVIFile, fcc: DWORD, lpBuffer: LPVOID, cbBuffer: LONG) -> HRESULT { ((*(*This).lpVtbl).WriteData.unwrap_unchecked())(This, fcc, lpBuffer, cbBuffer) }
+#[inline]
+pub unsafe fn IAVIFile_ReadData(This: *mut IAVIFile, fcc: DWORD, lpBuffer: LPVOID, lpcbBuffer: *mut LONG) -> HRESULT { ((*(*This).lpVtbl).ReadData.unwrap_unchecked())(This, fcc, lpBuffer, lpcbBuffer) }
+#[inline]
+pub unsafe fn IAVIFile_Info(This: *mut IAVIFile, pfi: *mut AVIFILEINFOW, lSize: LONG) -> HRESULT { ((*(*This).lpVtbl).Info.unwrap_unchecked())(This, pfi, lSize) }
+#[inline]
+pub unsafe fn IAVIFile_CreateStream(This: *mut IAVIFile, ppStream: *mut PAVISTREAM, psi: *mut AVISTREAMINFOW) -> HRESULT { ((*(*This).lpVtbl).CreateStream.unwrap_unchecked())(This, ppStream, psi) }
+#[inline]
+pub unsafe fn IAVIEditStream_SetInfo(This: *mut IAVIEditStream, asi: LPAVISTREAMINFOW, size: LONG) -> HRESULT { ((*(*This).lpVtbl).SetInfo.unwrap_unchecked())(This, asi, size) }
+#[inline]
+pub unsafe fn IAVIEditStream_Cut(This: *mut IAVIEditStream, plStart: *mut LONG, plLength: *mut LONG, ppResult: *mut PAVISTREAM) -> HRESULT { ((*(*This).lpVtbl).Cut.unwrap_unchecked())(This, plStart, plLength, ppResult) }
+#[inline]
+pub unsafe fn IAVIEditStream_Copy(This: *mut IAVIEditStream, plStart: *mut LONG, plLength: *mut LONG, ppResult: *mut PAVISTREAM) -> HRESULT { ((*(*This).lpVtbl).Copy.unwrap_unchecked())(This, plStart, plLength, ppResult) }
+#[inline]
+pub unsafe fn IAVIEditStream_Clone(This: *mut IAVIEditStream, ppResult: *mut PAVISTREAM) -> HRESULT { ((*(*This).lpVtbl).Clone.unwrap_unchecked())(This, ppResult) }
+#[inline]
+pub unsafe fn IPersistFile_Release(This: *mut IPersistFile) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IPersistFile_Load(This: *mut IPersistFile, pszFileName: LPCOLESTR, dwMode: DWORD) -> HRESULT { ((*(*This).lpVtbl).Load.unwrap_unchecked())(This, pszFileName, dwMode) }
+#[inline]
+pub unsafe fn IGetFrame_AddRef(This: *mut IGetFrame) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IClassFactory_Release(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).Release.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IClassFactory_QueryInterface(This: *mut IClassFactory, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) }
+#[inline]
+pub unsafe fn IClassFactory_AddRef(This: *mut IClassFactory) -> ULONG { ((*(*This).lpVtbl).AddRef.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIStreaming_End(This: *mut IAVIStreaming) -> HRESULT { ((*(*This).lpVtbl).End.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIStreaming_Begin(This: *mut IAVIStreaming, lStart: LONG, lEnd: LONG, lRate: LONG) -> HRESULT { ((*(*This).lpVtbl).Begin.unwrap_unchecked())(This, lStart, lEnd, lRate) }
+#[inline]
+pub unsafe fn IAVIFile_QueryInterface(This: *mut IAVIFile, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) }
+#[inline]
+pub unsafe fn IAVIFile_EndRecord(This: *mut IAVIFile) -> HRESULT { ((*(*This).lpVtbl).EndRecord.unwrap_unchecked())(This) }
+#[inline]
+pub unsafe fn IAVIEditStream_QueryInterface(This: *mut IAVIEditStream, riid: *const IID, ppvObject: *mut *mut ::core::ffi::c_void) -> HRESULT { ((*(*This).lpVtbl).QueryInterface.unwrap_unchecked())(This, riid, ppvObject) }
+#[inline]
+pub unsafe fn IAVIEditStream_Paste(This: *mut IAVIEditStream, plStart: *mut LONG, plLength: *mut LONG, pSource: PAVISTREAM, lStart: LONG, lEnd: LONG) -> HRESULT { ((*(*This).lpVtbl).Paste.unwrap_unchecked())(This, plStart, plLength, pSource, lStart, lEnd) }
+// ==== end COBJMACRO vtable calls ====
+
+// ==== module re-exports: C file-scope functions visible across this crate ====
+pub use crate::avifil32::api::*;
+pub use crate::avifil32::avifile::*;
+pub use crate::avifil32::editstream::*;
+pub use crate::avifil32::getframe::*;
+pub use crate::avifil32::icmstream::*;
+pub use crate::avifil32::acmstream::*;
+pub use crate::avifil32::tmpfile::*;
+pub use crate::avifil32::factory::*;
+pub use crate::avifil32::wavfile::*;
+
+// ==== hand-ported C macros (avifil32) ====
+// minwindef.h min/max: the macro's own tie-break (returns b on equality for min, a for max is b too).
+#[inline]
+pub fn min<T: PartialOrd>(a: T, b: T) -> T { if a < b { a } else { b } }
+#[inline]
+pub fn max<T: PartialOrd>(a: T, b: T) -> T { if a > b { a } else { b } }
+// intsafe.h/winerror.h FAILED(hr): ((HRESULT)(hr) < 0)
+#[inline]
+pub fn FAILED(hr: HRESULT) -> bool { hr < 0 }
+// mmsystem.h MAKEFOURCC/mmioFOURCC: each char truncated to a byte, as the C (BYTE) cast does.
+#[inline]
+pub fn mmioFOURCC(c0: u8, c1: u8, c2: u8, c3: u8) -> u32 {
+    (c0 as u32) | ((c1 as u32) << 8) | ((c2 as u32) << 16) | ((c3 as u32) << 24)
+}
+// vfw.h ToHex / MAKEAVICKID: MAKELONG((ToHex(stream&0x0f)<<8) | ToHex((stream&0xf0)>>4), tcc)
+#[inline]
+pub fn ToHex(n: u32) -> u8 { if n > 9 { (n - 10 + 'A' as u32) as u8 } else { (n + '0' as u32) as u8 } }
+#[inline]
+pub fn MAKEAVICKID(tcc: u32, stream: u32) -> DWORD {
+    let lo: u32 = ((ToHex(stream & 0x0f) as u32) << 8) | (ToHex((stream & 0xf0) >> 4) as u32);
+    (lo & 0xffff) | ((tcc & 0xffff) << 16)
+}
+// vfw.h FromHex / StreamFromFOURCC / TWOCCFromFOURCC
+#[inline]
+pub fn FromHex(n: u32) -> u32 { if n >= 'A' as u32 { n + 10 - 'A' as u32 } else { n.wrapping_sub('0' as u32) } }
+#[inline]
+pub fn StreamFromFOURCC(fcc: u32) -> WORD {
+    (((FromHex(fcc & 0xff) << 4) + FromHex((fcc >> 8) & 0xff)) & 0xffff) as WORD
+}
+#[inline]
+pub fn TWOCCFromFOURCC(fcc: u32) -> WORD { ((fcc >> 16) & 0xffff) as WORD }
+// guiddef.h IsEqualIID: IsEqualGUID is memcmp(.., sizeof(GUID)) == 0
+#[inline]
+pub unsafe fn IsEqualIID(riid1: *const IID, riid2: *const IID) -> BOOL {
+    let a = core::slice::from_raw_parts(riid1 as *const u8, ::core::mem::size_of::<IID>());
+    let b = core::slice::from_raw_parts(riid2 as *const u8, ::core::mem::size_of::<IID>());
+    (a == b) as BOOL
+}
+// wingdi.h WIDTHBYTES(i) = (((i+31)&(~31))/8); avifile_private.h DIBWIDTHBYTES(bi)
+#[inline]
+pub fn WIDTHBYTES(i: LONG) -> LONG { ((i + 31) & !31) / 8 }
+#[inline]
+pub fn DIBWIDTHBYTES(bi: BITMAPINFOHEADER) -> LONG { WIDTHBYTES(bi.biWidth * bi.biBitCount as LONG) }
+// avifile_private.h DIBPTR(lp): (LPBYTE)lp + lp->biSize + lp->biClrUsed * sizeof(RGBQUAD)
+#[inline]
+pub unsafe fn DIBPTR(lp: *mut BITMAPINFOHEADER) -> LPBYTE {
+    (lp as LPBYTE).add((*lp).biSize as usize + (*lp).biClrUsed as usize * ::core::mem::size_of::<RGBQUAD>())
+}
+// vfw.h AVIStreamFormatSize / AVIStreamNearestKeyFrame (macros over the functions)
+#[inline]
+pub unsafe fn AVIStreamFormatSize(pavi: PAVISTREAM, lPos: LONG, plSize: *mut LONG) -> HRESULT {
+    AVIStreamReadFormat(pavi, lPos, core::ptr::null_mut(), plSize)
+}
+#[inline]
+pub unsafe fn AVIStreamNearestKeyFrame(pavi: PAVISTREAM, pos: LONG) -> LONG {
+    AVIStreamFindSample(pavi, pos, (FIND_PREV | FIND_KEY) as LONG)
+}
+pub type REFIID = *const IID;
+// ==== end hand-ported C macros ====
+
+// ==== hand-ported C macros, batch B (avifil32) ====
+// wavfile.c endian macros on a little-endian host: LE2H is the identity, BE2H swaps.
+#[inline] pub fn ENDIAN_SWAPWORD(x: WORD) -> WORD { x.swap_bytes() }
+#[inline] pub fn ENDIAN_SWAPDWORD(x: DWORD) -> DWORD { x.swap_bytes() }
+#[inline] pub fn LE2H_WORD(x: WORD) -> WORD { x }
+#[inline] pub fn LE2H_DWORD(x: DWORD) -> DWORD { x }
+#[inline] pub fn BE2H_WORD(x: WORD) -> WORD { x.swap_bytes() }
+#[inline] pub fn BE2H_DWORD(x: DWORD) -> DWORD { x.swap_bytes() }
+// vfw.h IC* macros: ICSendMessage(hic, ICM_*, (DWORD_PTR)(LPVOID)in, (DWORD_PTR)(LPVOID)out)
+#[inline]
+pub unsafe fn ICCompressBegin(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+    ICSendMessage(hic, ICM_COMPRESS_BEGIN, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
+}
+#[inline]
+pub unsafe fn ICCompressEnd(hic: HIC) -> LRESULT { ICSendMessage(hic, ICM_COMPRESS_END, 0, 0) }
+#[inline]
+pub unsafe fn ICCompressGetFormat(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+    ICSendMessage(hic, ICM_COMPRESS_GET_FORMAT, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
+}
+#[inline]
+pub unsafe fn ICCompressGetFormatSize(hic: HIC, lpbi: LPVOID) -> LRESULT {
+    ICCompressGetFormat(hic, lpbi, core::ptr::null_mut())
+}
+#[inline]
+pub unsafe fn ICCompressGetSize(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+    ICSendMessage(hic, ICM_COMPRESS_GET_SIZE, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
+}
+#[inline]
+pub unsafe fn ICDecompressBegin(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+    ICSendMessage(hic, ICM_DECOMPRESS_BEGIN, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
+}
+#[inline]
+pub unsafe fn ICDecompressEnd(hic: HIC) -> LRESULT { ICSendMessage(hic, ICM_DECOMPRESS_END, 0, 0) }
+#[inline]
+pub unsafe fn ICDecompressGetFormat(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+    ICSendMessage(hic, ICM_DECOMPRESS_GET_FORMAT, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
+}
+#[inline]
+pub unsafe fn ICDecompressGetFormatSize(hic: HIC, lpbi: LPVOID) -> LRESULT {
+    ICDecompressGetFormat(hic, lpbi, core::ptr::null_mut())
+}
+#[inline]
+pub unsafe fn ICDecompressGetPalette(hic: HIC, lpbiInput: LPVOID, lpbiOutput: LPVOID) -> LRESULT {
+    ICSendMessage(hic, ICM_DECOMPRESS_GET_PALETTE, lpbiInput as DWORD_PTR, lpbiOutput as DWORD_PTR)
+}
+#[inline]
+pub unsafe fn ICDecompressExEnd(hic: HIC) -> LRESULT { ICSendMessage(hic, ICM_DECOMPRESSEX_END, 0, 0) }
+// vfw.h static inline ICGetDefaultQuality / ICDecompressEx (bodies copied from the header)
+#[inline]
+pub unsafe fn ICGetDefaultQuality(hic: HIC) -> DWORD {
+    let mut dwICValue: DWORD = 0;
+    ICSendMessage(hic, ICM_GETDEFAULTQUALITY, &raw mut dwICValue as DWORD_PTR, ::core::mem::size_of::<DWORD>() as DWORD_PTR);
+    dwICValue
+}
+#[inline]
+pub unsafe fn ICDecompressEx(
+    hic: HIC, dwFlags: DWORD, lpbiSrc: LPBITMAPINFOHEADER, lpSrc: LPVOID, xSrc: c_int, ySrc: c_int,
+    dxSrc: c_int, dySrc: c_int, lpbiDst: LPBITMAPINFOHEADER, lpDst: LPVOID, xDst: c_int, yDst: c_int,
+    dxDst: c_int, dyDst: c_int,
+) -> LRESULT {
+    let mut ic: ICDECOMPRESSEX = core::mem::zeroed();
+    ic.dwFlags = dwFlags;
+    ic.lpbiSrc = lpbiSrc;
+    ic.lpSrc = lpSrc;
+    ic.xSrc = xSrc;
+    ic.ySrc = ySrc;
+    ic.dxSrc = dxSrc;
+    ic.dySrc = dySrc;
+    ic.lpbiDst = lpbiDst;
+    ic.lpDst = lpDst;
+    ic.xDst = xDst;
+    ic.yDst = yDst;
+    ic.dxDst = dxDst;
+    ic.dyDst = dyDst;
+    ICSendMessage(hic, ICM_DECOMPRESSEX, &raw mut ic as DWORD_PTR, ::core::mem::size_of::<ICDECOMPRESSEX>() as DWORD_PTR)
+}
+// ==== end hand-ported C macros, batch B ====
+// explicit re-exports win over the module globs that define these names more than once.
+pub use crate::avifil32::factory::{AVIFILE_hModule, CLSID_AVIFile};
+
+// vfw.h AVIStreamSampleSize / ICSetState macros
+#[inline]
+pub unsafe fn AVIStreamSampleSize(pavi: PAVISTREAM, pos: LONG, psize: *mut LONG) -> HRESULT {
+    AVIStreamRead(pavi, pos, 1, core::ptr::null_mut(), 0, psize, core::ptr::null_mut())
+}
+#[inline]
+pub unsafe fn ICSetState(hic: HIC, pv: LPVOID, cb: DWORD) -> LRESULT {
+    ICSendMessage(hic, ICM_SETSTATE, pv as DWORD_PTR, cb as DWORD_PTR)
+}
+pub use crate::avifil32::wavfile::CLSID_WAVFile;

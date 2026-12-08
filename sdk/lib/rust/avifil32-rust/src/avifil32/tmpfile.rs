@@ -85,7 +85,7 @@ unsafe extern "system" fn ITmpFile_fnInfo(
     if ((size as DWORD) as usize) < core::mem::size_of::<AVIFILEINFOW>() {
         return AVIERR_BUFFERTOOSMALL;
     }
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn ITmpFile_fnGetStream(
@@ -137,7 +137,7 @@ unsafe extern "system" fn ITmpFile_fnGetStream(
         *avis = *(*This).ppStreams.offset(nStream as isize);
         AVIStreamAddRef(*avis);
 
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     AVIERR_NODATA
@@ -170,7 +170,7 @@ unsafe extern "system" fn ITmpFile_fnReadData(
 }
 unsafe extern "system" fn ITmpFile_fnEndRecord(iface: *mut IAVIFile) -> HRESULT {
     // TRACE("(%p)\n",iface);
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 unsafe extern "system" fn ITmpFile_fnDeleteStream(
     iface: *mut IAVIFile,

@@ -130,7 +130,7 @@ unsafe extern "C" fn AVIFILE_OpenCompressor(This: *mut IAVIStreamImpl) -> HRESUL
             __bytes.wrapping_div((*(*This).lpOutFormat).nBlockAlign as DWORD);
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn impl_from_IAVIStream(iface: *mut IAVIStream) -> *mut IAVIStreamImpl {
     let offset = core::mem::offset_of!(IAVIStreamImpl, IAVIStream_iface) as usize;
@@ -226,7 +226,7 @@ unsafe extern "system" fn ACMStream_fnCreate(iface: *mut IAVIStream, mut lParam1
             lParam2 = (*(lParam2 as LPAVICOMPRESSOPTIONS)).lpFormat as LPARAM;
         }
 
-        if (*(lParam2 as LPWAVEFORMATEX)).wFormatTag != (WAVE_FORMAT_PCM as u16) {
+        if (*(lParam2 as LPWAVEFORMATEX)).wFormatTag != (WAVE_FORMAT_PCM as WORD) {
             (*This).cbOutFormat = (core::mem::size_of::<WAVEFORMATEX>() + (*(lParam2 as LPWAVEFORMATEX)).cbSize as usize) as LONG;
         } else {
             (*This).cbOutFormat = (core::mem::size_of::<WAVEFORMATEX>()) as LONG;
@@ -246,7 +246,7 @@ unsafe extern "system" fn ACMStream_fnCreate(iface: *mut IAVIStream, mut lParam1
     (*This).pStream = lParam1 as PAVISTREAM;
     IAVIStream_AddRef((*This).pStream as *mut IAVIStream);
 
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn ACMStream_fnInfo(iface: *mut IAVIStream, psi: LPAVISTREAMINFOW, size: LONG) -> HRESULT {
@@ -276,7 +276,7 @@ unsafe extern "system" fn ACMStream_fnInfo(iface: *mut IAVIStream, psi: LPAVISTR
     if size < core::mem::size_of::<AVISTREAMINFOW>() as LONG {
         return AVIERR_BUFFERTOOSMALL;
     }
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn ACMStream_fnFindSample(iface: *mut IAVIStream, mut pos: LONG, mut flags: LONG) -> LONG {
@@ -284,17 +284,17 @@ unsafe extern "system" fn ACMStream_fnFindSample(iface: *mut IAVIStream, mut pos
 
     if (flags & (FIND_FROM_START as LONG)) != 0 {
         pos = (*This).sInfo.dwStart as LONG;
-        flags &= !((FIND_FROM_START as LONG) | (FIND_PREV as LONG));
+        flags &= !(FIND_FROM_START | FIND_PREV);
         flags |= FIND_NEXT as LONG;
     }
 
-    CONVERT_THIS_to_STREAM(&raw mut pos);
+    CONVERT_THIS_to_STREAM_i32(This, &raw mut pos);
 
     pos = IAVIStream_FindSample((*This).pStream, pos, flags);
 
     if pos != -(1 as LONG) {
         if (flags & (FIND_RET as LONG)) == (0 as LONG) {
-            CONVERT_STREAM_to_THIS(&raw mut pos);
+            CONVERT_STREAM_to_THIS_i32(This, &raw mut pos);
         }
     }
 
@@ -324,7 +324,7 @@ unsafe extern "system" fn ACMStream_fnReadFormat(
     if format.is_null() || *formatsize <= 0 {
         *formatsize = (*This).cbOutFormat;
 
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     memcpy(
@@ -359,10 +359,10 @@ unsafe extern "system" fn ACMStream_fnSetFormat(iface: *mut IAVIStream, mut pos:
         {
             return AVIERR_UNSUPPORTED;
         }
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
-    if ((*This).sInfo.dwCaps & (AVIFILECAPS_CANWRITE as DWORD)) == (0 as DWORD) {
+    if ((*This).sInfo.dwCaps & AVIFILECAPS_CANWRITE) == (0 as DWORD) {
         return AVIERR_READONLY;
     }
 
@@ -440,7 +440,7 @@ unsafe extern "system" fn ACMStream_fnRead(iface: *mut IAVIStream, mut start: LO
         if !samplesread.is_null() {
             *samplesread = samples;
         }
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
     let mut __bytes: DWORD = 0;
     acmStreamSize(
@@ -489,7 +489,7 @@ unsafe extern "system" fn ACMStream_fnRead(iface: *mut IAVIStream, mut start: LO
             (*This).has,
             core::ptr::addr_of_mut!((*This).acmStreamHdr),
             0,
-        ) != S_OK
+        ) != (S_OK as DWORD)
         {
             (*This).acmStreamHdr.pbDst = core::ptr::null_mut();
             (*This).acmStreamHdr.cbDstLength = 0;
@@ -500,7 +500,7 @@ unsafe extern "system" fn ACMStream_fnRead(iface: *mut IAVIStream, mut start: LO
         (*This).has,
         core::ptr::addr_of_mut!((*This).acmStreamHdr),
         0,
-    ) != S_OK
+    ) != (S_OK as DWORD)
     {
         hr = AVIERR_COMPRESSOR;
     }
@@ -540,8 +540,8 @@ unsafe extern "system" fn ACMStream_fnWrite(iface: *mut IAVIStream, mut start: L
     }
 
     size = buffersize as ULONG;
-    CONVERT_THIS_to_STREAM(This, &raw mut size);
-    CONVERT_THIS_to_STREAM(This, &raw mut start);
+    CONVERT_THIS_to_STREAM_u32(This, &raw mut size);
+    CONVERT_THIS_to_STREAM_u32(This, &raw mut start);
 
     if size == 0 {
         return IAVIStream_Write((*This).pStream, -1, samples, buffer, size as LONG,
@@ -572,14 +572,14 @@ unsafe extern "system" fn ACMStream_fnWrite(iface: *mut IAVIStream, mut start: L
     (*This).acmStreamHdr.pbSrc = buffer as LPBYTE;
     (*This).acmStreamHdr.cbSrcLength = buffersize as DWORD;
     if ((*This).acmStreamHdr.fdwStatus & ACMSTREAMHEADER_STATUSF_PREPARED) == 0 {
-        if acmStreamPrepareHeader((*This).has, &raw mut (*This).acmStreamHdr, 0) != S_OK {
+        if acmStreamPrepareHeader((*This).has, &raw mut (*This).acmStreamHdr, 0) != (S_OK as DWORD) {
             (*This).acmStreamHdr.pbSrc = core::ptr::null_mut();
             (*This).acmStreamHdr.cbSrcLength = 0;
             return AVIERR_COMPRESSOR;
         }
     }
 
-    if acmStreamConvert((*This).has, &raw mut (*This).acmStreamHdr, 0) != S_OK {
+    if acmStreamConvert((*This).has, &raw mut (*This).acmStreamHdr, 0) != (S_OK as DWORD) {
         hr = AVIERR_COMPRESSOR;
     } else {
         hr = (AVIERR_OK) as HRESULT;
@@ -604,7 +604,7 @@ unsafe extern "system" fn ACMStream_fnDelete(iface: *mut IAVIStream, mut start: 
         return AVIERR_BADPARAM;
     }
     if ((start + samples) as DWORD) < (*This).sInfo.dwStart {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
     if start as DWORD > (*This).sInfo.dwLength {
         return AVIERR_OK;
@@ -699,3 +699,30 @@ pub static iacmst: IAVIStreamVtbl = IAVIStreamVtbl {
     WriteData: Some(ACMStream_fnWriteData),
     SetInfo: Some(ACMStream_fnSetInfo),
 };
+
+// acmstream.c CONVERT_STREAM_to_THIS / CONVERT_THIS_to_STREAM: `This` is implicit in the C macro, so it is
+// an argument here. Two widths because the C sites pass an int (pos) or a DWORD (size/start).
+#[inline]
+pub unsafe fn CONVERT_STREAM_to_THIS_i32(This: *mut IAVIStreamImpl, a: *mut LONG) {
+    let mut bytes: DWORD = 0;
+    acmStreamSize((*This).has, (*a).wrapping_mul((*(*This).lpInFormat).nBlockAlign as LONG) as DWORD, &raw mut bytes, ACM_STREAMSIZEF_SOURCE);
+    *a = (bytes / (*(*This).lpOutFormat).nBlockAlign as DWORD) as LONG;
+}
+#[inline]
+pub unsafe fn CONVERT_THIS_to_STREAM_i32(This: *mut IAVIStreamImpl, a: *mut LONG) {
+    let mut bytes: DWORD = 0;
+    acmStreamSize((*This).has, (*a).wrapping_mul((*(*This).lpOutFormat).nBlockAlign as LONG) as DWORD, &raw mut bytes, ACM_STREAMSIZEF_DESTINATION);
+    *a = (bytes / (*(*This).lpInFormat).nBlockAlign as DWORD) as LONG;
+}
+#[inline]
+pub unsafe fn CONVERT_STREAM_to_THIS_u32(This: *mut IAVIStreamImpl, a: *mut DWORD) {
+    let mut bytes: DWORD = 0;
+    acmStreamSize((*This).has, (*a).wrapping_mul((*(*This).lpInFormat).nBlockAlign as DWORD), &raw mut bytes, ACM_STREAMSIZEF_SOURCE);
+    *a = bytes / (*(*This).lpOutFormat).nBlockAlign as DWORD;
+}
+#[inline]
+pub unsafe fn CONVERT_THIS_to_STREAM_u32(This: *mut IAVIStreamImpl, a: *mut DWORD) {
+    let mut bytes: DWORD = 0;
+    acmStreamSize((*This).has, (*a).wrapping_mul((*(*This).lpOutFormat).nBlockAlign as DWORD), &raw mut bytes, ACM_STREAMSIZEF_DESTINATION);
+    *a = bytes / (*(*This).lpInFormat).nBlockAlign as DWORD;
+}

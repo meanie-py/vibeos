@@ -202,7 +202,7 @@ unsafe extern "system" fn IAVIFile_fnInfo(iface: *mut IAVIFile, afi: *mut AVIFIL
     if (size as DWORD as usize) < core::mem::size_of::<AVIFILEINFOW>() {
         return AVIERR_BUFFERTOOSMALL;
     }
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIFile_fnGetStream(iface: *mut IAVIFile, avis: *mut *mut IAVIStream, fccType: DWORD, lParam: LONG) -> HRESULT {
@@ -219,7 +219,7 @@ unsafe extern "system" fn IAVIFile_fnGetStream(iface: *mut IAVIFile, avis: *mut 
         *avis = core::ptr::addr_of_mut!((*(*This).ppStreams[nStream as usize]).IAVIStream_iface);
         IAVIStream_AddRef(*avis);
 
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     *avis = core::ptr::null_mut();
@@ -265,7 +265,7 @@ unsafe extern "system" fn IAVIFile_fnCreateStream(iface: *mut IAVIFile, avis: *m
     *avis = core::ptr::addr_of_mut!((*(*This).ppStreams[n as usize]).IAVIStream_iface);
     IAVIStream_AddRef(*avis);
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IAVIFile_fnWriteData(iface: *mut IAVIFile, ckid: DWORD, lpData: *mut core::ffi::c_void, size: LONG) -> HRESULT {
@@ -327,7 +327,7 @@ unsafe extern "system" fn IAVIFile_fnEndRecord(iface: *mut IAVIFile) -> HRESULT 
     if mmioSeek(
         (*This).hmmio,
         (*This).dwNextFramePos as LONG,
-        SEEK_SET as cdecl_SEEK_PLACEHOLDER,
+        SEEK_SET as core::ffi::c_int,
     ) == -(1 as LONG)
     {
         return AVIERR_FILEWRITE as HRESULT;
@@ -400,7 +400,7 @@ unsafe extern "system" fn IPersistFile_fnGetClassID(iface: *mut IPersistFile, pC
 
     *pClassID = CLSID_AVIFile;
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 
 unsafe extern "system" fn IPersistFile_fnIsDirty(iface: *mut IPersistFile) -> HRESULT {
@@ -492,14 +492,14 @@ unsafe extern "system" fn IPersistFile_fnSave(
     fRemember: BOOL,
 ) -> HRESULT {
     // TRACE("(%p,%s,%d)\n", iface, debugstr_w(pszFileName), fRemember);
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 unsafe extern "system" fn IPersistFile_fnSaveCompleted(
     iface: *mut IPersistFile,
     pszFileName: LPCOLESTR,
 ) -> HRESULT {
     // TRACE("(%p,%s)\n", iface, debugstr_w(pszFileName));
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn IPersistFile_fnGetCurFile(iface: *mut IPersistFile, ppszFileName: *mut LPOLESTR) -> HRESULT {
@@ -516,7 +516,7 @@ unsafe extern "system" fn IPersistFile_fnGetCurFile(iface: *mut IPersistFile, pp
         }
         lstrcpyW(*ppszFileName, (*This).szFileName as LPCWSTR);
     }
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 #[no_mangle]
 pub unsafe extern "C" fn AVIFILE_CreateAVIFile(pUnkOuter: *mut IUnknown, riid: *const IID, ppv: *mut LPVOID) -> HRESULT {
@@ -606,7 +606,7 @@ unsafe extern "system" fn IAVIStream_fnInfo(iface: *mut IAVIStream, psi: *mut AV
     if (size as DWORD as usize) < ::core::mem::size_of::<AVISTREAMINFOW>() {
         return AVIERR_BUFFERTOOSMALL;
     }
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 
 unsafe extern "system" fn IAVIStream_fnFindSample(iface: *mut IAVIStream, mut pos: LONG, mut flags: LONG) -> LONG {
@@ -617,7 +617,7 @@ unsafe extern "system" fn IAVIStream_fnFindSample(iface: *mut IAVIStream, mut po
     if (flags & (FIND_FROM_START as LONG)) != 0 {
         pos = (*This).sInfo.dwStart as LONG;
         flags &= (!(FIND_FROM_START | FIND_PREV)) as i32;
-        flags |= (FIND_NEXT as i32);
+        flags |= (FIND_NEXT as LONG);
     }
 
     if (*This).sInfo.dwSampleSize != 0 {
@@ -733,7 +733,7 @@ unsafe extern "system" fn IAVIStream_fnReadFormat(iface: *mut IAVIStream, pos: L
 
     if format.is_null() || *formatsize <= 0 {
         *formatsize = (*This).cbFormat as LONG;
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     memcpy(
@@ -954,7 +954,7 @@ unsafe extern "system" fn IAVIStream_fnRead(iface: *mut IAVIStream, mut start: L
     }
 
     if samples == 0 {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     if (*This).sInfo.dwSampleSize != 0 {
@@ -1063,13 +1063,13 @@ unsafe extern "system" fn IAVIStream_fnWrite(iface: *mut IAVIStream, mut start: 
 
     match (*This).sInfo.fccType {
         streamtypeAUDIO => {
-            ckid = MAKEAVICKID(cktypeWAVEbytes, (*This).nStream);
+            ckid = MAKEAVICKID((cktypeWAVEbytes as DWORD), (*This).nStream);
         }
         _ => {
-            if (flags & (AVIIF_KEYFRAME as DWORD)) != 0 && buffersize != (0 as LONG) {
-                ckid = MAKEAVICKID(cktypeDIBbits, (*This).nStream);
+            if (flags & AVIIF_KEYFRAME) != 0 && buffersize != (0 as LONG) {
+                ckid = MAKEAVICKID((cktypeDIBbits as DWORD), (*This).nStream);
             } else {
-                ckid = MAKEAVICKID(cktypeDIBcompressed, (*This).nStream);
+                ckid = MAKEAVICKID((cktypeDIBcompressed as DWORD), (*This).nStream);
             }
         }
     };
@@ -1095,7 +1095,7 @@ unsafe extern "system" fn IAVIStream_fnWrite(iface: *mut IAVIStream, mut start: 
 
         start = (*This).lLastFrame + (1 as LONG);
 
-        if ((*(*This).paf).fInfo.dwFlags & (AVIFILEINFO_ISINTERLEAVED as DWORD)) == (0 as DWORD) {
+        if ((*(*This).paf).fInfo.dwFlags & AVIFILEINFO_ISINTERLEAVED) == (0 as DWORD) {
         }
     } else {
         if samples > 1 as LONG {
@@ -1103,7 +1103,7 @@ unsafe extern "system" fn IAVIStream_fnWrite(iface: *mut IAVIStream, mut start: 
         }
 
         if (*This).lLastFrame != -(1 as LONG) {
-            let mut ckid2: FOURCC = MAKEAVICKID(cktypeDIBcompressed, (*This).nStream);
+            let mut ckid2: FOURCC = MAKEAVICKID((cktypeDIBcompressed as DWORD), (*This).nStream);
 
             while start > (*This).lLastFrame + (1 as LONG) {
                 hr = AVIFILE_WriteBlock(
@@ -1144,7 +1144,7 @@ unsafe extern "system" fn IAVIStream_fnDelete(iface: *mut IAVIStream, start: LON
 
     /* Delete before start of stream? */
     if ((start + samples) as DWORD) < (*This).sInfo.dwStart {
-        return AVIERR_OK;
+        return (AVIERR_OK as LONG);
     }
 
     /* Delete after end of stream? */
@@ -1189,7 +1189,7 @@ unsafe extern "system" fn IAVIStream_fnReadData(iface: *mut IAVIStream, fcc: DWO
             if (*lpread as DWORD) < (*This).cbHandlerData {
                 return AVIERR_BUFFERTOOSMALL;
             }
-            return AVIERR_OK;
+            return (AVIERR_OK as LONG);
         } else {
             return AVIERR_NODATA;
         }
@@ -1312,7 +1312,7 @@ unsafe extern "C" fn AVIFILE_AddFrame(This: *mut IAVIStreamImpl, ckid: DWORD, si
             (*(*This).idxFmtChanges.offset(n as isize)).dwChunkOffset = offset;
             (*(*This).idxFmtChanges.offset(n as isize)).dwChunkLength = size;
 
-            return AVIERR_OK;
+            return (AVIERR_OK as LONG);
         }
         cktypeWAVEbytes => {
             if (*(*This).paf).fInfo.dwFlags & AVIFILEINFO_TRUSTCKTYPE != 0 {
@@ -1400,7 +1400,7 @@ unsafe extern "C" fn AVIFILE_AddRecord(This: *mut IAVIFileImpl) -> HRESULT {
     (*entry).dwChunkLength = (*This).ckLastRecord.cksize;
     (*This).nIdxRecords = (*This).nIdxRecords.wrapping_add(1);
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn AVIFILE_ComputeMoviStart(This: *mut IAVIFileImpl) -> DWORD {
     let mut dwPos: DWORD;
@@ -1451,13 +1451,13 @@ unsafe extern "C" fn AVIFILE_ComputeMoviStart(This: *mut IAVIFileImpl) -> DWORD 
     if (*This).dwMoviChunkPos == (0 as DWORD) {
         (*This).dwNextFramePos = dwPos;
 
-        if (((dwPos.wrapping_add(AVI_HEADERSIZE as DWORD))
-            & !((AVI_HEADERSIZE as DWORD).wrapping_sub(1 as DWORD)))
+        if (((dwPos.wrapping_addAVI_HEADERSIZE)
+            & !(AVI_HEADERSIZE.wrapping_sub(1 as DWORD)))
             .wrapping_sub(dwPos))
             > (2 as DWORD).wrapping_mul(core::mem::size_of::<DWORD>() as DWORD)
         {
-            (*This).dwNextFramePos = (dwPos.wrapping_add(AVI_HEADERSIZE as DWORD))
-                & !((AVI_HEADERSIZE as DWORD).wrapping_sub(1 as DWORD));
+            (*This).dwNextFramePos = (dwPos.wrapping_addAVI_HEADERSIZE)
+                & !(AVI_HEADERSIZE.wrapping_sub(1 as DWORD));
         }
 
         (*This).dwMoviChunkPos =
@@ -1635,7 +1635,7 @@ unsafe extern "C" fn AVIFILE_LoadFile(This: *mut IAVIFileImpl) -> HRESULT {
         return AVIERR_UNSUPPORTED;
     }
 
-    if (MainAVIHdr.dwFlags & (AVIFILEINFO_COPYRIGHTED as DWORD)) != 0 {
+    if (MainAVIHdr.dwFlags & AVIFILEINFO_COPYRIGHTED) != 0 {
         (*This).uMode &= !(MMIO_RWMODE as UINT);
         (*This).uMode |= MMIO_READ as UINT;
     }
@@ -2024,11 +2024,11 @@ unsafe extern "C" fn AVIFILE_LoadFile(This: *mut IAVIFileImpl) -> HRESULT {
         if (AVIFILE_LoadIndex(This, ck.cksize, ckLIST1.dwDataOffset))
             < 0 as HRESULT
         {
-            (*This).fInfo.dwFlags &= !(AVIFILEINFO_HASINDEX as DWORD);
+            (*This).fInfo.dwFlags &= !AVIFILEINFO_HASINDEX;
         }
     }
 
-    if ((*This).fInfo.dwFlags & (AVIFILEINFO_HASINDEX as DWORD))
+    if ((*This).fInfo.dwFlags & AVIFILEINFO_HASINDEX)
         == 0 as DWORD
     {
         nStream = 0 as DWORD;
@@ -2133,7 +2133,7 @@ unsafe extern "C" fn AVIFILE_LoadFile(This: *mut IAVIFileImpl) -> HRESULT {
         0 as UINT,
     );
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn AVIFILE_LoadIndex(This: *const IAVIFileImpl, mut size: DWORD, mut offset: DWORD) -> HRESULT {
     let mut lp: *mut AVIINDEXENTRY;
@@ -2163,7 +2163,7 @@ unsafe extern "C" fn AVIFILE_LoadIndex(This: *const IAVIFileImpl, mut size: DWOR
 
         if (*pStream).sInfo.dwSampleSize != 0 as DWORD {
             if n > 0 as DWORD
-                && ((*This).fInfo.dwFlags & (AVIFILEINFO_ISINTERLEAVED as DWORD)) != 0
+                && ((*This).fInfo.dwFlags & AVIFILEINFO_ISINTERLEAVED) != 0
             {
                 (*pStream).nIdxFrames =
                     (*(*This).ppStreams[0 as usize]).nIdxFrames;
@@ -2253,7 +2253,7 @@ unsafe extern "C" fn AVIFILE_ParseIndex(This: *const IAVIFileImpl, mut lp: *mut 
             }
 
             if *bAbsolute != 0 && (*lp).dwChunkOffset < (*This).dwMoviChunkPos {
-                *bAbsolute = (FALSE as i32);
+                *bAbsolute = FALSE;
             }
 
             if *bAbsolute == 0 {
@@ -2268,7 +2268,7 @@ unsafe extern "C" fn AVIFILE_ParseIndex(This: *const IAVIFileImpl, mut lp: *mut 
         lp = lp.add(1);
     }
 
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 unsafe extern "C" fn AVIFILE_ReadBlock(This: *mut IAVIStreamImpl, pos: DWORD, buffer: LPVOID, mut size: DWORD) -> HRESULT {
     assert!(!This.is_null());
@@ -2298,7 +2298,7 @@ unsafe extern "C" fn AVIFILE_ReadBlock(This: *mut IAVIStreamImpl, pos: DWORD, bu
         if mmioSeek(
             (*(*This).paf).hmmio,
             (*(*This).idxFrames.offset(pos as isize)).dwChunkOffset as LONG,
-            (SEEK_SET as i32),
+            (SEEK_SET as LONG),
         ) == -(1 as LONG)
         {
             return AVIERR_FILEREAD;
@@ -2336,7 +2336,7 @@ unsafe extern "C" fn AVIFILE_ReadBlock(This: *mut IAVIStreamImpl, pos: DWORD, bu
             (*(*This).paf).hmmio,
             ((*(*This).idxFrames.offset(pos as isize)).dwChunkOffset
                 + 2 * (core::mem::size_of::<DWORD>() as DWORD)) as LONG,
-            (SEEK_SET as i32),
+            (SEEK_SET as LONG),
         ) == -(1 as LONG)
         {
             return AVIERR_FILEREAD;
@@ -2346,7 +2346,7 @@ unsafe extern "C" fn AVIFILE_ReadBlock(This: *mut IAVIStreamImpl, pos: DWORD, bu
         }
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn AVIFILE_SamplesToBlock(This: *const IAVIStreamImpl, pos: LPLONG, offset: LPLONG) {
     let mut block: LONG;
@@ -2814,7 +2814,7 @@ unsafe extern "C" fn AVIFILE_SaveFile(This: *mut IAVIFileImpl) -> HRESULT {
     );
     mmioFlush((*This).hmmio, 0 as UINT);
 
-    (AVIERR_OK as i32)
+    (AVIERR_OK as LONG)
 }
 unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
     let mut pStream: *mut IAVIStreamImpl = core::ptr::null_mut::<IAVIStreamImpl>();
@@ -2842,7 +2842,7 @@ unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
         return AVIERR_FILEWRITE;
     }
 
-    if ((*This).fInfo.dwFlags & (AVIFILEINFO_ISINTERLEAVED as DWORD)) != 0 {
+    if ((*This).fInfo.dwFlags & AVIFILEINFO_ISINTERLEAVED) != 0 {
         let mut lInitialFrames: LONG = 0 as LONG;
         let mut stepsize: LONG = 0;
         let mut i: LONG = 0;
@@ -2900,7 +2900,7 @@ unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
                     }
 
                     if !((*pStream).lLastFrame as DWORD <= nFrame) {
-                        if ((*pStream).sInfo.dwFlags & (AVISTREAMINFO_FORMATCHANGES as DWORD)) != 0
+                        if ((*pStream).sInfo.dwFlags & AVISTREAMINFO_FORMATCHANGES) != 0
                             && (*pStream).sInfo.dwFormatChangeCount != 0 as DWORD
                             && !(*pStream).idxFmtChanges.is_null()
                         {
@@ -2909,7 +2909,7 @@ unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
                             while pos < (*pStream).sInfo.dwFormatChangeCount {
                                 if (*(*pStream).idxFmtChanges.offset(pos as isize)).ckid == nFrame {
                                     idx.dwFlags = AVIIF_NOTIME as DWORD;
-                                    idx.ckid = MAKEAVICKID(cktypePALchange, (*pStream).nStream);
+                                    idx.ckid = MAKEAVICKID((cktypePALchange as DWORD), (*pStream).nStream);
                                     idx.dwChunkLength = (*(*pStream).idxFmtChanges.offset(pos as isize)).dwChunkLength;
                                     idx.dwChunkOffset = (*(*pStream).idxFmtChanges.offset(pos as isize))
                                         .dwChunkOffset
@@ -2959,7 +2959,7 @@ unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
 
             n = 0 as LONG;
             while n <= (*pStream).lLastFrame {
-                if ((*pStream).sInfo.dwFlags & (AVISTREAMINFO_FORMATCHANGES as DWORD)) != 0
+                if ((*pStream).sInfo.dwFlags & AVISTREAMINFO_FORMATCHANGES) != 0
                     && ((*pStream).sInfo.dwFormatChangeCount != 0 as DWORD)
                 {
                     let mut pos_0: DWORD = 0;
@@ -2967,7 +2967,7 @@ unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
                     while pos_0 < (*pStream).sInfo.dwFormatChangeCount {
                         if (*(*pStream).idxFmtChanges.offset(pos_0 as isize)).ckid == n as DWORD {
                             idx.dwFlags = AVIIF_NOTIME as DWORD;
-                            idx.ckid = MAKEAVICKID(cktypePALchange, (*pStream).nStream);
+                            idx.ckid = MAKEAVICKID((cktypePALchange as DWORD), (*pStream).nStream);
                             idx.dwChunkLength = (*(*pStream).idxFmtChanges.offset(pos_0 as isize)).dwChunkLength;
                             idx.dwChunkOffset = (*(*pStream).idxFmtChanges.offset(pos_0 as isize))
                                 .dwChunkOffset
@@ -3016,7 +3016,7 @@ unsafe extern "C" fn AVIFILE_SaveIndex(This: *const IAVIFileImpl) -> HRESULT {
         return AVIERR_FILEWRITE;
     }
 
-    return AVIERR_OK;
+    return (AVIERR_OK as LONG);
 }
 unsafe extern "C" fn AVIFILE_SearchStream(This: *const IAVIFileImpl, fcc: DWORD, mut lSkip: LONG) -> ULONG {
     let mut i: UINT;
@@ -3131,7 +3131,7 @@ unsafe extern "C" fn AVIFILE_WriteBlock(This: *mut IAVIStreamImpl, block: DWORD,
         AVIFILE_ComputeMoviStart((*This).paf);
     }
 
-    if mmioSeek((*(*This).paf).hmmio, (*(*This).paf).dwNextFramePos as LONG, (SEEK_SET as i32)) == -1 {
+    if mmioSeek((*(*This).paf).hmmio, (*(*This).paf).dwNextFramePos as LONG, (SEEK_SET as LONG)) == -1 {
         return AVIERR_FILEWRITE;
     }
 
@@ -3148,7 +3148,7 @@ unsafe extern "C" fn AVIFILE_WriteBlock(This: *mut IAVIStreamImpl, block: DWORD,
     }
 
     (*(*This).paf).fDirty = (TRUE as i32);
-    (*(*This).paf).dwNextFramePos = mmioSeek((*(*This).paf).hmmio, 0, (SEEK_CUR as i32)) as DWORD;
+    (*(*This).paf).dwNextFramePos = mmioSeek((*(*This).paf).hmmio, 0, (SEEK_CUR as LONG)) as DWORD;
 
     return AVIFILE_AddFrame(
         This,
