@@ -3875,6 +3875,15 @@ iomgr's `RAMDISK_BOOTDISK_GUID`, both written from memory.
 no allowlisted header declares (`DECLARING_HEADER_ADDED`). `scan_guid_values` (vibeos-lint,
 empty baseline) fails `check` on a Rust `GUID { Data1, .. }` literal whose name the SDK
 defines with another value.
+**The all-zero variant:** a GUID item left as `{0, 0, 0, [0; 8]}`. Its only match is
+GUID_NULL. mlang's June bank had all 13 IIDs zeroed, so every `QueryInterface` refused every
+real interface. A clean link proved nothing, since mlang-cargo had dropped libuuid "because
+nothing references it". c2rust also zeroes a static it cannot fold: usbaudio's 13
+`DEFINE_USB_TERMINAL_GUID(id)` node types (`0xDFF219E0 + (USHORT)id`) became GUID_NULL, while
+plain-literal neighbours came through. cdrom shipped two zeroes (`GUID_IO_CDROM_EXCLUSIVE_LOCK`,
+`DEVPKEY_Device_SessionId`'s fmtid). The same rule also reads `.idl` `uuid()` attributes
+(mlang's IIDs live nowhere else). That surfaced mlang's `CLSID_CMLangConvertCharset` with a
+value no header defines. It now flags any zero GUID item not named `*NULL*`/`*NIL*`/`*UNUSED*`.
 
 ### An invented term in a length computation
 usbccgp's `USBCCGP_PDOSelectConfiguration` came out of translation as `Hdr.Length -

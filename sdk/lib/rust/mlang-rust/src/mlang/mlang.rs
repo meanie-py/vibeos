@@ -1744,7 +1744,9 @@ const sidThai: SCRIPT_ID = 0x17;
 
 // CLSIDs
 const CLSID_CMultiLanguage: CLSID = GUID { Data1: 0x275c23e2, Data2: 0x3747, Data3: 0x11d0, Data4: [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46] };
-const CLSID_CMLangConvertCharset: CLSID = GUID { Data1: 0xd66d6f98, Data2: 0x80cd, Data3: 0x11d0, Data4: [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46] };
+// mlang_classes.idl:40. Was {d66d6f98-80cd-11d0-9fea-00aa003f8646}, which no SDK header or
+// IDL defines, so the class registered and resolved under a CLSID nobody creates.
+const CLSID_CMLangConvertCharset: CLSID = GUID { Data1: 0xd66d6f99, Data2: 0xcdaa, Data3: 0x11d0, Data4: [0xb8, 0x22, 0x00, 0xc0, 0x4f, 0xc9, 0xb3, 0x1f] };
 
 // extra missing types
 pub type BSTR = *mut u16;
@@ -1779,20 +1781,23 @@ pub static mut instance: HINSTANCE = 0 as *mut c_void;
 pub static mut MLANG_tls_index: DWORD = 0;
 
 
-// IID statics
-pub static IID_IUnknown: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IEnumCodePage: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IClassFactory: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMultiLanguage: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMultiLanguage3: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IEnumScript: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IEnumRfc1766: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMLangCodePages: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMLangFontLink: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMLangFontLink2: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMultiLanguage2: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMLangLineBreakConsole: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
-pub static IID_IMLangConvertCharset: GUID = GUID { Data1: 0, Data2: 0, Data3: 0, Data4: [0; 8] };
+// IID statics. Values from uuid-rust's defs.rs (generated from the real uuid archive):
+// mlang links no libuuid, so it carries its own copies. They were all-zero placeholders
+// from the June bank until 2026-12-07, so every QueryInterface here compared against
+// GUID_NULL and refused every real interface; the link was clean, the values were not.
+pub static IID_IUnknown: GUID = GUID { Data1: 0x00000000, Data2: 0x0000, Data3: 0x0000, Data4: [0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46] };
+pub static IID_IEnumCodePage: GUID = GUID { Data1: 0x275c23e3, Data2: 0x3747, Data3: 0x11d0, Data4: [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46] };
+pub static IID_IClassFactory: GUID = GUID { Data1: 0x00000001, Data2: 0x0000, Data3: 0x0000, Data4: [0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46] };
+pub static IID_IMultiLanguage: GUID = GUID { Data1: 0x275c23e1, Data2: 0x3747, Data3: 0x11d0, Data4: [0x9f, 0xea, 0x00, 0xaa, 0x00, 0x3f, 0x86, 0x46] };
+pub static IID_IMultiLanguage3: GUID = GUID { Data1: 0x4e5868ab, Data2: 0xb157, Data3: 0x4623, Data4: [0x9a, 0xcc, 0x6a, 0x1d, 0x9c, 0xae, 0xbe, 0x04] };
+pub static IID_IEnumScript: GUID = GUID { Data1: 0xae5f1430, Data2: 0x388b, Data3: 0x11d2, Data4: [0x83, 0x80, 0x00, 0xc0, 0x4f, 0x8f, 0x5d, 0xa1] };
+pub static IID_IEnumRfc1766: GUID = GUID { Data1: 0x3dc39d1d, Data2: 0xc030, Data3: 0x11d0, Data4: [0xb8, 0x1b, 0x00, 0xc0, 0x4f, 0xc9, 0xb3, 0x1f] };
+pub static IID_IMLangCodePages: GUID = GUID { Data1: 0x359f3443, Data2: 0xbd4a, Data3: 0x11d0, Data4: [0xb1, 0x88, 0x00, 0xaa, 0x00, 0x38, 0xc9, 0x69] };
+pub static IID_IMLangFontLink: GUID = GUID { Data1: 0x359f3441, Data2: 0xbd4a, Data3: 0x11d0, Data4: [0xb1, 0x88, 0x00, 0xaa, 0x00, 0x38, 0xc9, 0x69] };
+pub static IID_IMLangFontLink2: GUID = GUID { Data1: 0xdccfc162, Data2: 0x2b38, Data3: 0x11d2, Data4: [0xb7, 0xec, 0x00, 0xc0, 0x4f, 0x8f, 0x5d, 0x9a] };
+pub static IID_IMultiLanguage2: GUID = GUID { Data1: 0xdccfc164, Data2: 0x2b38, Data3: 0x11d2, Data4: [0xb7, 0xec, 0x00, 0xc0, 0x4f, 0x8f, 0x5d, 0x9a] };
+pub static IID_IMLangLineBreakConsole: GUID = GUID { Data1: 0xf5be2ee1, Data2: 0xbfd7, Data3: 0x11d0, Data4: [0xb1, 0x88, 0x00, 0xaa, 0x00, 0x38, 0xc9, 0x69] };
+pub static IID_IMLangConvertCharset: GUID = GUID { Data1: 0xd66d6f98, Data2: 0xcdaa, Data3: 0x11d0, Data4: [0xb8, 0x22, 0x00, 0xc0, 0x4f, 0xc9, 0xb3, 0x1f] };
 extern "system" {
     fn DisableThreadLibraryCalls(hLibModule: HINSTANCE) -> BOOL;
     fn TlsAlloc() -> DWORD;
@@ -1836,6 +1841,19 @@ extern "system" {
     fn lstrcpyW(lpString1: *mut u16, lpString2: *const u16) -> *mut u16;
     fn WideCharToMultiByte( CodePage: u32, dwFlags: u32, lpWideCharStr: *const u16, cchWideChar: i32, lpMultiByteStr: *mut i8, cbMultiByte: i32, lpDefaultChar: *const i8, lpUsedDefaultChar: *mut i32, ) -> i32;
     fn GetTextCharsetInfo(hdc: HDC, lpFontSig: *mut FONTSIGNATURE, dwFlags: u32) -> u32;
+    fn EnumFontFamiliesExW(
+        hdc: HDC,
+        lpLogfont: *mut LOGFONTW,
+        lpProc: Option<unsafe extern "system" fn(*const LOGFONTW, *const c_void, u32, isize) -> i32>,
+        lParam: isize,
+        dwFlags: u32,
+    ) -> i32;
+    fn InitOnceExecuteOnce(
+        InitOnce: *mut INIT_ONCE,
+        InitFn: Option<unsafe extern "system" fn(*mut INIT_ONCE, *mut c_void, *mut *mut c_void) -> BOOL>,
+        Parameter: *mut c_void,
+        Context: *mut *mut c_void,
+    ) -> BOOL;
     fn IsEqualIID(guid1: *const IID, guid2: *const IID) -> i32;
     fn IStream_Stat( this: *mut IStream, pstatstg: *mut STATSTG, grfStatFlag: u32, ) -> i32;
     fn IStream_Read( this: *mut IStream, pv: *mut core::ffi::c_void, cb: u32, pcbRead: *mut u32, ) -> i32;
@@ -2120,19 +2138,67 @@ unsafe extern "system" fn lcid_from_rfc1766(
     return E_FAIL;
 }
 
+// wine-9.3: a mapped font must support the codepage DIRECTLY (not just through a linked
+// child font), so candidates come from EnumFontFamiliesExW over the charset and each is
+// checked with GetTextCharsetInfo against the codepage's FONTSIGNATURE bit. Before, the
+// first CreateFontIndirectW whose GetTextCharset matched was taken.
+#[repr(C)]
+struct map_font_enum_data {
+    hdc: HDC,
+    src_lf: LOGFONTW,
+    font: HFONT,
+    charset: u32,
+    mask: u32,
+}
+
+unsafe extern "system" fn map_font_enum_proc(
+    lf: *const LOGFONTW,
+    _ntm: *const c_void,
+    _type: u32,
+    lParam: isize,
+) -> i32 {
+    let data = lParam as *mut map_font_enum_data;
+    let mut fs: FONTSIGNATURE = core::mem::zeroed();
+
+    (*data).src_lf.lfCharSet = (*lf).lfCharSet;
+    (*data).src_lf.lfFaceName = (*lf).lfFaceName;
+
+    let new_font = CreateFontIndirectW(&(*data).src_lf);
+    if new_font.is_null() {
+        return 1;
+    }
+
+    let old_font = SelectObject((*data).hdc, new_font);
+    let charset = GetTextCharsetInfo((*data).hdc, &mut fs, 0);
+    SelectObject((*data).hdc, old_font);
+
+    /* check that the font directly supports the codepage as well (not just through a child font) */
+    if charset == (*data).charset && (fs.fsCsb[0] & (*data).mask) != 0 {
+        (*data).font = new_font;
+        return 0;
+    }
+    DeleteObject(new_font as *mut c_void);
+    1
+}
+
 unsafe extern "C" fn map_font(hdc: HDC, codepages: u32, src_font: HFONT, dst_font: *mut HFONT) -> HRESULT {
     if hdc.is_null() || src_font.is_null() {
         return E_FAIL;
     }
 
-    let mut font_list_entry: *mut font_list = core::ptr::null_mut();
+    let mut font_list_entry: *mut font_list;
     let mut charset_info: CHARSETINFO = core::mem::zeroed();
-    let mut new_font: HFONT = core::ptr::null_mut();
-    let mut old_font: HFONT = core::ptr::null_mut();
     let mut font_attr: LOGFONTW = core::mem::zeroed();
     let mut found_cached: i32;
-    let mut charset: i32;
     let mut ret: i32;
+    let mut enum_data: map_font_enum_data = core::mem::zeroed();
+
+    enum_data.hdc = hdc;
+    enum_data.font = core::ptr::null_mut();
+
+    GetObjectW(src_font, core::mem::size_of::<LOGFONTW>() as i32,
+               &mut enum_data.src_lf as *mut _ as *mut core::ffi::c_void);
+    enum_data.src_lf.lfWidth = 0;
 
     for i in 0..32u32 {
         let mask: u32 = 1u32 << i;
@@ -2171,20 +2237,16 @@ unsafe extern "C" fn map_font(hdc: HDC, codepages: u32, src_font: HFONT, dst_fon
                 return S_OK;
             }
 
-            GetObjectW(src_font, core::mem::size_of::<LOGFONTW>() as i32,
-                       &mut font_attr as *mut _ as *mut core::ffi::c_void);
             font_attr.lfCharSet = charset_info.ciCharset as u8;
-            font_attr.lfWidth = 0;
             font_attr.lfFaceName[0] = 0u16;
-            new_font = CreateFontIndirectW(&font_attr);
-            if new_font.is_null() {
-                continue;
-            }
+            font_attr.lfPitchAndFamily = 0;
 
-            old_font = SelectObject(hdc, new_font);
-            charset = GetTextCharset(hdc);
-            SelectObject(hdc, old_font);
-            if charset as u32 == charset_info.ciCharset {
+            enum_data.charset = charset_info.ciCharset;
+            enum_data.mask = mask;
+
+            if EnumFontFamiliesExW(hdc, &mut font_attr, Some(map_font_enum_proc),
+                                   &mut enum_data as *mut _ as isize, 0) == 0
+            {
                 font_list_entry = HeapAlloc(GetProcessHeap(), 0, core::mem::size_of::<font_list>())
                     as *mut font_list;
                 if font_list_entry.is_null() {
@@ -2192,8 +2254,8 @@ unsafe extern "C" fn map_font(hdc: HDC, codepages: u32, src_font: HFONT, dst_fon
                 }
 
                 (*font_list_entry).base_font = src_font;
-                (*font_list_entry).font = new_font;
-                (*font_list_entry).charset = charset as u32;
+                (*font_list_entry).font = enum_data.font;
+                (*font_list_entry).charset = enum_data.charset;
 
                 EnterCriticalSection(core::ptr::addr_of_mut!(font_cache_critical));
                 list_add_tail(core::ptr::addr_of_mut!(font_cache) as *mut list,
@@ -2201,13 +2263,13 @@ unsafe extern "C" fn map_font(hdc: HDC, codepages: u32, src_font: HFONT, dst_fon
                 LeaveCriticalSection(core::ptr::addr_of_mut!(font_cache_critical));
 
                 if !dst_font.is_null() {
-                    *dst_font = new_font;
+                    *dst_font = enum_data.font;
                 }
                 return S_OK;
             }
         }
     }
-
+    WARN!(b"couldn't create an appropriate mapped font...\n\0".as_ptr() as *const i8);
     E_FAIL
 }
 
@@ -2980,20 +3042,51 @@ pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
     }
 }
 
+// INIT_ONCE_STATIC_INIT: one zeroed pointer.
+#[repr(C)]
+struct INIT_ONCE {
+    Ptr: *mut c_void,
+}
+static mut font_link_global_init_once: INIT_ONCE = INIT_ONCE { Ptr: core::ptr::null_mut() };
+static mut font_link_global: *mut IUnknown = core::ptr::null_mut();
+
+unsafe extern "system" fn allocate_font_link_cb(
+    _init_once: *mut INIT_ONCE,
+    _args: *mut c_void,
+    _context: *mut *mut c_void,
+) -> BOOL {
+    (MultiLanguage_create(
+        core::ptr::null_mut(),
+        core::ptr::addr_of_mut!(font_link_global) as *mut *mut c_void,
+    ) >= 0) as BOOL
+}
+
 #[no_mangle]
-pub unsafe extern "system" fn GetGlobalFontLinkObject(
-    unknown: *mut *mut core::ffi::c_void,
-) -> HRESULT {
-    if unknown.is_null() {
+pub unsafe extern "system" fn GetGlobalFontLinkObject(obj: *mut *mut IMLangFontLink) -> HRESULT {
+    // wine-9.3: a real process-wide font-link object, created once. The bank had the old
+    // stub (S_FALSE and no object), which callers read as success with a NULL pointer.
+    TRACE!(b"%p\n\0".as_ptr() as *const i8, obj);
+
+    if obj.is_null() {
         return E_INVALIDARG;
     }
 
-    FIXME(
-        b"%p: stub\n\0".as_ptr() as *const i8,
-        unknown as *const core::ffi::c_void,
-    );
+    if InitOnceExecuteOnce(
+        core::ptr::addr_of_mut!(font_link_global_init_once),
+        Some(allocate_font_link_cb),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        // C: ERR("Failed to create global font link object.\n")
+        return E_FAIL;
+    }
 
-    return S_FALSE;
+    IUnknown_QueryInterface(
+        font_link_global,
+        &IID_IMLangFontLink,
+        obj as *mut *mut core::ffi::c_void,
+    )
 }
 
 unsafe extern "C" fn ConvertJIS2SJIS(input: LPCSTR, count: DWORD, output: LPSTR) -> UINT {
@@ -4690,9 +4783,11 @@ unsafe extern "system" fn fnIMLangFontLink2_GetCharCodePages(
     *ret_codepages = 0;
     let array_size = core::mem::size_of_val(&mlang_data) / core::mem::size_of_val(&mlang_data[0]);
     let mut i: u32 = 0;
-    while i < array_size as u32 {
+    // `- 1`: skip the unicode codepages, as every Wine version does; the bank walked them too.
+    while i < array_size as u32 - 1 {
         let mut used_dc: i32 = 0;
-        let mut buf: i8 = 0;
+        // wine-11.19: two bytes, so a DBCS character is not reported as unmappable.
+        let mut buf: [i8; 2] = [0; 2];
         let mlang_data_ptr = &mlang_data as *const _ as *const mlang_data;
         let family_codepage = (*mlang_data_ptr.add(i as usize)).family_codepage;
         WideCharToMultiByte(
@@ -4700,8 +4795,8 @@ unsafe extern "system" fn fnIMLangFontLink2_GetCharCodePages(
             WC_NO_BEST_FIT_CHARS,
             &ch_src as *const u16,
             1,
-            &mut buf as *mut i8,
-            1,
+            buf.as_mut_ptr(),
+            2,
             core::ptr::null_mut(),
             &mut used_dc as *mut i32,
         );

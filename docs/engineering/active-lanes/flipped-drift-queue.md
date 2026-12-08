@@ -460,7 +460,7 @@ Upstream merge-base: `539b424a612`. 464 files, 47724 changed lines.
 | `dll/win32/oleaut32/typelib.c` | `oleaut32-rust/src/typelib.rs` | e05d78ede06 | 2010 | rust | REAL, ported ac35fbdce79 (Rust was ~wine-11.0; SLTG SAFEARRAY 64-bit fix) | upstream-sync |
 | `dll/win32/ole32/marshal.c` | `ole32-rust/src/marshal/marshal.rs` | 5f6b295cb90 | 1494 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/ole32/stg_prop.c` | `ole32-rust/src/ring/stg_prop.rs` | 5f6b295cb90 | 1385 | rust | REAL, ported 8cbd9a1a251; Rust was OLDER than our C (enumx enumerators still owed) | upstream-sync |
-| `dll/win32/mlang/mlang.c` | `mlang-rust/src/mlang/mlang.rs` | 15c9005acb6 | 791 | rust |  |  |
+| `dll/win32/mlang/mlang.c` | `mlang-rust/src/mlang/mlang.rs` | 15c9005acb6 | 791 | rust | REAL, ported (this commit); Rust was wine-9.0..9.2, OLDER than our C: GetGlobalFontLinkObject stub, map_font, 13 zero IIDs + a wrong CLSID | upstream-sync |
 | `dll/win32/ole32/ole2.c` | `ole32-rust/src/ring/ole2.rs` | 5f6b295cb90 | 764 | rust | REAL, ported 491a2488ef4 | upstream-sync |
 | `dll/win32/ole32/usrmarshal.c` | `ole32-rust/src/ring/usrmarshal.rs` | 5f6b295cb90 | 721 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/ole32/pointermoniker.c` | `ole32-rust/src/ring/pointermoniker.rs` | 5f6b295cb90 | 602 | cmake | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |

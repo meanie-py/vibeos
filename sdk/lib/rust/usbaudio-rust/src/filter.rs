@@ -89,95 +89,99 @@ extern "system" {
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
+// ksmedia.h DEFINE_USB_TERMINAL_GUID(id) = {0xDFF219E0 + (USHORT)id, 0xF70F, 0x11D0,
+// B9 17 00 A0 C9 22 31 96}. c2rust could not fold the `+ (USHORT)(id)` in a static
+// initializer and emitted all-zero GUIDs for all 13, so every terminal node reported
+// GUID_NULL as its type; the plain-literal GUIDs below came through intact.
 pub static mut NodeTypeMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0201,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeDesktopMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0202,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypePersonalMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0203,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeOmmniMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0204,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeArrayMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0205,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeProcessingArrayMicrophone: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0206,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0301,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeHeadphonesSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0302,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeHMDA: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0303,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeDesktopSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0304,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeRoomSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0305,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeCommunicationSpeaker: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0306,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeSubwoofer: GUID = GUID {
-    Data1: 0,
-    Data2: 0,
-    Data3: 0,
-    Data4: [0; 8],
+    Data1: 0xDFF219E0 + 0x0307,
+    Data2: 0xF70F,
+    Data3: 0x11D0,
+    Data4: [0xB9, 0x17, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
 };
 
 pub static mut NodeTypeCapture: GUID = GUID {
