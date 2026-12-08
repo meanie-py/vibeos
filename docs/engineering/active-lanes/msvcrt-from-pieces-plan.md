@@ -54,7 +54,7 @@ Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
 | shell32 iconcache.c | cb3fc7e5326 | IDI_SHELL_DOCUMENT -> IDI_SHELL_FILE | cosmetic (same id 1), followed so scan_res_id_vs_c stays exact |
 | tcpsvcs/{skelserver,tcpsvcs,echo,discard}.c, dnsrslvr/hostsfile.c, sysdm/{hardprof,startrec,userprofile}.c, syssetup/logfile.c | 1cf31524d50 | swprintf -> _swprintf (C spelling only) | cosmetic: each Rust declares the 2-arg `swprintf`, and msvcrt.spec maps `swprintf` to `_swprintf` ("Non-conforming swprintf"), the same export |
 
-| samsrv/user.c | e46f4bb1a1e | SampRemoveUserFromAllAliases (deleted user leaves its aliases) | REAL, ported by hand: the Rust had the FIXME stub upstream replaced, so NetUserDel left the SID in every alias. Found by scan_lost_functions. Alongside, domain.c's SampRemoveMemberFromAllAliases deletes from the alias key instead of its Members subkey (a C bug), fixed. Grading it unmasked three more C bugs, all fixed: RPC names used as PCWSTR without a terminator (11 sites, `utils::ZName`); an alias with no Members key could be neither listed nor deleted; SampDeleteAccountDbObject deletes Members through a closed handle (field manual, "Fixing one C bug can unmask another"). modrun suite `samsrv` (probes/samalias.c). Seen in passing: on i386 only, advapi32 LookupAccountNameW fails with 1783 (RPC_X_BAD_STUB_DATA); LSA's lane, not yet triaged |
+| samsrv/user.c | e46f4bb1a1e | SampRemoveUserFromAllAliases (deleted user leaves its aliases) | REAL, ported by hand: the Rust had the FIXME stub upstream replaced, so NetUserDel left the SID in every alias. Found by scan_lost_functions. Alongside, domain.c's SampRemoveMemberFromAllAliases deletes from the alias key instead of its Members subkey (a C bug), fixed. Grading it unmasked three more C bugs, all fixed: RPC names used as PCWSTR without a terminator (11 sites, `utils::ZName`); an alias with no Members key could be neither listed nor deleted; SampDeleteAccountDbObject deletes Members through a closed handle (field manual, "Fixing one C bug can unmask another"). modrun suite `samsrv` (probes/samalias.c). Seen in passing: on i386 only, advapi32 LookupAccountNameW failed with 1783 (RPC_X_BAD_STUB_DATA): rpcrt4-rust's EmbeddedPointerUnmarshall stepped FC_PP pointers by 8, fixed; modrun suite `lsasrv` (probes/lsalookup.c), class graded by `rpcrt4-ndr-difftest` + `rpcrt4-ndr32-difftest` (5 built-in mutants) |
 
 **Lost-function census: done (2026-12-08)** as the vibeos-lint binary rule `scan_lost_functions`
 (`./vibeos-cli lint --arch <a> --rules scan_lost_functions`): the flipped C read with
@@ -73,6 +73,7 @@ and one-caller helpers are expected entries. The Python prototype stays parked a
 |---|---|---|
 | shellbars prep (derive/scaffold/island/cppapp/integrate/estimate) | $0.00 | translate: 132 fns, est. ~$0.15-0.40 Haiku; held for cpp-cluster's cpp_app to land first |
 | samsrv aliases, umpnpmgr LogConf grading, scan_lost_functions | $0.00 | hand-written |
+| i386 LSA 1783 (rpcrt4 FC_PP step), lsasrv suite, rpcrt4 NDR difftest pair | $0.00 | hand-written |
 
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 

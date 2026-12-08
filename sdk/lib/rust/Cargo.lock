@@ -8400,6 +8400,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpcrt4-ndr-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "win32macros-rust",
+]
+
+[[package]]
+name = "rpcrt4-ndr32-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "win32macros-rust",
+]
+
+[[package]]
 name = "rpcrt4-rust"
 version = "0.1.0"
 dependencies = [

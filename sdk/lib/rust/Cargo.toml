@@ -863,6 +863,10 @@ members = [
     # linked from dll/keyboard; the 32 twin runs the same harness in an i686 process.
     "kbdimage-difftest",
     "kbdimage32-difftest",
+    # rpcrt4-rust's NDR engine vs Wine's ndr_marshall.c on FC_PP / FC_VARIABLE_REPEAT arrays,
+    # five built-in mutants; the 32 twin runs it in an i686 process, where widl emits that format.
+    "rpcrt4-ndr-difftest",
+    "rpcrt4-ndr32-difftest",
     "compress",
     "crc32",
     "encode",

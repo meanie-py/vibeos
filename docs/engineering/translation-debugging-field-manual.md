@@ -5644,6 +5644,27 @@ crate when a `continue` that belongs to a loop is reached with no write to the l
 since the loop's `{`. Hand-written loops that advance the variable earlier on the path, or
 shrink the bound instead (cmcheck's `ListCount -= 1`), are not flagged.
 
+### A C comma step `u++, info += 8` fused into one `u += 8`, so a two-counter loop stops early
+
+**Symptom:** on i386 only, `LsaLookupNames`/`LookupAccountNameW` failed with 1783
+(RPC_X_BAD_STUB_DATA) while LsaLookupNames2 and LsaLookupSids worked, and amd64/arm64 were fine.
+
+**Cause:** Wine's `EmbeddedPointerUnmarshall` walks an FC_PP pointer layout with
+`for (u=0; u<count; u++, info += 8)`: `u` counts pointers, `info` strides the 8-byte
+descriptors. The Rust lowered the for and kept one step, `u = u.wrapping_add(8)`, the stride
+on the counter. With two pointers per element the loop ran once, so the second pointer of every
+array element (`LSAPR_TRUST_INFORMATION.Sid`) was left holding its wire referent id and the
+stub went on reading the buffer at the wrong place. The other four `EmbeddedPointer*` copies
+were right. i386-only because widl describes a struct-with-pointers array as FC_STRUCT + FC_PP /
+FC_VARIABLE_REPEAT only on i386; on 64-bit it emits FC_BOGUS_STRUCT, which never enters that
+loop. A scan for counters stepped by a struct stride found no other instance.
+
+**Fix:** `u += 1` (`rpcrt4-rust` `EmbeddedPointerUnmarshall`). The class is graded by
+`rpcrt4-ndr-difftest` / `rpcrt4-ndr32-difftest`: the Rust engine against Wine's C on that format
+on both widths, with each of the five repeat loops mutated to `+= 8` and required to be killed.
+When a lowered C `for` has a comma step, check that every comma-separated part landed on the
+variable it names.
+
 ### A dropped validation check fails OPEN: the bad request succeeds and nothing faults
 **Symptom:** a kmtest expects an error status and gets `STATUS_SUCCESS`; the boot and every
 smoke stay green, because nobody makes the bad request in normal operation.
