@@ -59,9 +59,9 @@ impl Rule for GuidAliasVsC {
                 continue;
             }
             let krate = crate_dir(&f.path);
-            for c in USE_AS.captures_iter(&f.text) {
-                if aliases.contains_key(&c[2]) {
-                    reexports.entry(krate.clone()).or_default().push((c[2].to_owned(), c[1].to_owned()));
+            for (target, alias) in use_aliases(&f.text) {
+                if aliases.contains_key(&alias) {
+                    reexports.entry(krate.clone()).or_default().push((alias, target));
                 }
             }
         }
@@ -96,6 +96,28 @@ static INCLUDE: LazyLock<Regex> =
 /// `use a::b::Y as X;` / `pub use crate::types::Y as X;`
 static USE_AS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+[\w:]*?(\w+)\s+as\s+(\w+)\s*;").unwrap());
+
+/// `use a::{Y as X, b::Z as W}`: a braced group's renames. jscript's activscp IIDs were
+/// first written this way and read as no re-export at all (2026-12-08).
+static USE_GROUP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+[\w:]*\{([^}]*)\}\s*;").unwrap()
+});
+static GROUP_AS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[\w:]*?(\w+)\s+as\s+(\w+)").unwrap());
+
+/// Every `(target, alias)` rename a file's `use` items make, single or braced.
+fn use_aliases(text: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = USE_AS
+        .captures_iter(text)
+        .map(|c| (c[1].to_owned(), c[2].to_owned()))
+        .collect();
+    for g in USE_GROUP.captures_iter(text) {
+        for c in GROUP_AS.captures_iter(&g[1]) {
+            out.push((c[1].to_owned(), c[2].to_owned()));
+        }
+    }
+    out
+}
 
 /// `sdk/lib/rust/<crate>`: the crate a Rust file belongs to.
 fn crate_dir(path: &Path) -> String {
@@ -303,6 +325,18 @@ mod tests {
         assert_eq!(crate_dir(Path::new("sdk/lib/rust/sxs-rust/src/prelude.rs")), "sdk/lib/rust/sxs-rust");
         let c = USE_AS.captures("pub use crate::types::CLSID_DOMDocument2 as CLSID_DOMDocument; // sdk alias").unwrap();
         assert_eq!((&c[1], &c[2]), ("CLSID_DOMDocument2", "CLSID_DOMDocument"));
+    }
+
+    #[test]
+    fn a_braced_use_group_is_read_too() {
+        let t = "#[cfg(target_pointer_width = \"32\")]\npub use crate::types::{\n    IID_IActiveScriptParse32 as IID_IActiveScriptParse,\n    x::IID_IActiveScriptParseProcedure32 as IID_IActiveScriptParseProcedure,\n};\n";
+        assert_eq!(
+            use_aliases(t),
+            vec![
+                ("IID_IActiveScriptParse32".to_owned(), "IID_IActiveScriptParse".to_owned()),
+                ("IID_IActiveScriptParseProcedure32".to_owned(), "IID_IActiveScriptParseProcedure".to_owned()),
+            ]
+        );
     }
 
     #[test]
