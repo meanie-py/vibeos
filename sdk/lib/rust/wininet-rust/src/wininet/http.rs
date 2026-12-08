@@ -7078,7 +7078,8 @@ unsafe extern "C" fn HTTP_ProcessExpires(mut request: *mut http_request_t) {
 
         /* With no known age, default to 10 minutes until expiration. */
         NtQuerySystemTime(core::ptr::addr_of_mut!(t));
-        t.QuadPart += (10 * 60 * (10000000)) as i64;
+        // http.c:4858 `10 * 60 * (ULONGLONG)10000000`: the cast makes the product 64-bit.
+        t.QuadPart += 10 * 60 * 10_000_000i64;
         (*request).expires.dwLowDateTime = t.u.LowPart;
         (*request).expires.dwHighDateTime = t.u.HighPart as DWORD;
     }

@@ -3255,16 +3255,6 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     # TU live (rpcrt4's twice-listed cstub.c) is corrected by flipping again, not by hand.
     out = c_call.sub(lambda m: m.group(1) + listed + m.group(2), build_rs, count=1)
     if f'.rust_staticlib("{crate}")' in out:
-        # A cell that linked its body before the flip (jscript-cargo, for decode_source) was
-        # generated without the float crate's i386 SSE flags; once the whole crate is linked
-        # rustc refuses every f64-by-value fn ("requires the `sse` target feature").
-        if (
-            state.get("usermode", True)
-            and "body_rustflags" not in out
-            and _crate_uses_float(crate)
-            and "    Linker::new(target_json)\n" in out
-        ):
-            out = out.replace("    Linker::new(target_json)\n", _SSE_BODY_HEAD, 1)
         return out
     out = out.replace(
         "//! The module is C, compiled and linked by reactos-link: there is no Rust body.",

@@ -2245,13 +2245,7 @@ def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, mon
     assert '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
     assert out.count('.rust_staticlib("js-rust")') == 1
     assert '&["x.o", "body", "engine:uuid"]' in out
-    assert "body_rustflags" not in out  # no floats: no SSE flags
-    assert port._flip_cell_build_rs(out, state, new) == out
-    # A float-passing body gets i386 SSE even though the cell linked it before the flip.
-    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: True)
-    out = port._flip_cell_build_rs(build_rs, state, new)
-    assert '"x86" => Some("-C target-feature=+sse,+sse2")' in out
-    assert "    link\n        .rust_staticlib(\"js-rust\")\n" in out
+    assert "body_rustflags" not in out
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
