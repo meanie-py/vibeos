@@ -158,10 +158,8 @@ pub type DEVICE_SCALE_FACTOR = ::core::ffi::c_uint;
 
 // ==== port externs: C functions declared outside the island -- c2rust signature, clang calling convention (generated -- `rustconv port resolve`) ====
 extern "C" {
-    // msvcrt has no `_recalloc` export here: <malloc.h> makes it dllimport, satisfied by
-    // msvcrtex's recalloc.c `__imp__recalloc` pointer to its own `recalloc`. A plain call
-    // links that function directly.
-    #[link_name = "recalloc"]
+    // The plain name, unlike urlmon/d3dwine: shcore links crtheap (not msvcrtex), whose
+    // sdk/lib/crtheap/_recalloc.c defines `_recalloc` itself; `recalloc` exists nowhere here.
     pub fn _recalloc(
         _Memory: *mut ::core::ffi::c_void,
         _Count: size_t,
