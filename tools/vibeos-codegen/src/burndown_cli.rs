@@ -23,6 +23,7 @@ pub const NAMES: &[&str] = &[
     "apply-rustc-suggestions",
     "warning-census",
     "rank-unused-assignments",
+    "extern-to-use",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -40,6 +41,9 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             .canonicalize()
             .map_err(|e| format!("{}: {e}", root.display()))?;
         return vibeos_codegen::rank_unused::cli(&root, &rest);
+    }
+    if let Some(at) = args.iter().position(|a| a == "extern-to-use") {
+        return vibeos_codegen::extern_to_use::cli(&args[at + 1..]);
     }
     if let Some(at) = args.iter().position(|a| a == "warning-census") {
         return vibeos_codegen::warning_census::cli(&args[at + 1..]);

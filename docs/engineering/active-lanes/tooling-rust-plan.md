@@ -41,8 +41,13 @@ against the Python on a real corpus before the Python was deleted.
   and receipt mode on 87 real sites; the Python's exact-mode crash on an absolute-path
   warning is fixed. rank_unused_assignments.py keeps `parser`/`text` for
   apply_dead_assignments.py; rust_warning_census.py is a pure exec facade.
-- **(a) NEXT:** extern_to_use.py, then apply_dead_assignments.py (deletes both facades'
-  remnants), then the vendored.py writers and win10_surface.py.
+- **(a) done:** extern-to-use (own definitions, `--to`, `--canonical`, `--census`,
+  `--bridges`). Byte-identical on stdout, stderr, exit code and every rewritten file over
+  all 595 crates under sdk/lib/rust in every mode (1,557 files rewritten). extern_to_use.py
+  keeps `module_files`/`module_path`/`GENERATED` for rustconv's struct_to_island and
+  drop_crate_globals.
+- **(a) NEXT:** apply_dead_assignments.py (deletes rank_unused_assignments.py's remnant),
+  then the vendored.py writers and win10_surface.py.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
