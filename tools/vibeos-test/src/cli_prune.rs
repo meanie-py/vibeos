@@ -7,8 +7,9 @@
 //! the maintenance lock, the printout, and the delete loop, which rechecks the kill switch
 //! and live QEMUs/builds before EVERY directory.
 //!
-//! The interlock protocol is still declared by tests/qemu/cli/maintenance.py, the reference
-//! scheduled retention compares every lane against; that file stays.
+//! The interlock protocol is declared twice: tests/qemu/cli/maintenance.py (the reference
+//! scheduled retention compares every lane against) and cli_front.rs's INTERLOCK_PROTOCOL /
+//! WORKTREE_LOCKS, which a lane is judged by once its maintenance.py is retired.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -171,7 +172,12 @@ impl Fleet<'_> {
             return Err(refused("cannot enumerate fleet for maintenance cutover"));
         }
         let ref_path = self.repo.join("tests/qemu/cli/maintenance.py");
-        let reference = std::fs::read(&ref_path).map_err(|e| refused(py_oserror(&e, &ref_path)))?;
+        // Absent once the Python door is retired: an empty reference means "this binary's
+        // native INTERLOCK_PROTOCOL" (retention::incompatible). Any other read error refuses.
+        let reference = match std::fs::read(&ref_path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            r => r.map_err(|e| refused(py_oserror(&e, &ref_path)))?,
+        };
         let lanes: Vec<Value> = worktrees.iter().map(|wt| json!({
             "path": wt,
             "maintenance": read(&wt.join("tests/qemu/cli/maintenance.py")),

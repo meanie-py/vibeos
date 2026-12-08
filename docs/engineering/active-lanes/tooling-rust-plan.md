@@ -8,7 +8,26 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (parked 2026-11-08, fleet wind-down)
+## RESUME HERE (parked 2026-12-06, weekly-usage pause)
+
+Nothing is sent to the integrator yet; everything is committed (no wip).
+- **tooling-batch-a @ 96fa6187ee5**: fresh-worktree build/check/check-tooling provision the
+  llvm-mingw link; a blocked WoW64 stage is a HARD fail (opt-out `--no-wow64-stage`);
+  interlock declared natively (cli_front.rs) so maintenance.py can retire; cargo-postbuild-copies
+  + build_event_on_custom_target lint. `check` OK at 9ede6c6c2de. NEXT: one check-tooling in a
+  BUILT worktree (an unbuilt one fails the header probes by design), then send the merge line.
+- **noop-check @ 5afd3266e26**: verification builds were stopped mid-i386; redo them, then send.
+- **freeldr-archal @ e2eac7aa52e** (vibeos-fatal; contains freeldr-drift e116c9ea658):
+  Tier-4 drift ports + ArcHalDeviceName + GPT disk-sector units. The first gate died on
+  CARGO_CHECK_FAIL (a misplaced `#[no_mangle]`, fixed in e116c9ea658); its regate was stopped.
+  NEXT: gate it, then apply ~/vibeos-rust-staging/freeldr-drift/missing-ini.py (staged,
+  uncompiled), gate again.
+- Tier-4 triage tables: ~/vibeos-rust-staging/freeldr-drift/*.md. Fold the verdicts into
+  flipped-drift-queue.md once b30c8a220db lands. Record the MCFG-scan skip reason in its row:
+  it would report 0 buses on q35.
+- Owed after that, in control-plane's order: GPT header detection + BIOS-GPT, then menus, BGRT and Apple GIP.
+
+## Earlier RESUME (parked 2026-11-08, fleet wind-down)
 
 Where it stopped: item 4. `build`'s Python helpers are down from 27 to 11 (see "Progress"
 under item 4). No uncommitted work; nothing paid; nothing only in /tmp.

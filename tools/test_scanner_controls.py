@@ -3114,6 +3114,23 @@ mod tests {
 
 CONTROLS: list[Control] = [
     Control(
+        # rshell's POST_BUILD copy on its cargo target ran every build (2026-12-06).
+        name="build_event_on_custom_target",
+        script="tools/vibeos-lint/src/rules/build_event_on_custom_target.rs",
+        bad={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(TARGET rshell POST_BUILD\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll)\n'
+        },
+        good={
+            "base/shell/rshell/CMakeLists.txt": "add_cargo_module(rshell rshell-cargo rshell.dll\n"
+            "    KIND win32dll)\nadd_custom_command(OUTPUT ../explorer/rshell.dll\n"
+            '  COMMAND "${CMAKE_COMMAND}" -E copy rshell.dll ../explorer/rshell.dll\n'
+            "  DEPENDS rshell.dll rshell)\nadd_library(legide MODULE a.c)\n"
+            "add_custom_command(TARGET legide POST_BUILD COMMAND p)\n"
+        },
+    ),
+    Control(
         name="wall_clock_test_asserts",
         script="tools/vibeos-lint/src/rules/wall_clock_test_asserts.rs",
         bad={"tools/host-jobs/tests/processes.rs": _WALLCLOCK_BAD},

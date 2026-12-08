@@ -20,7 +20,9 @@ const LEDGER: &str = "tools/test_scanner_controls.py";
 pub fn accounted(ledger: &str) -> Result<BTreeSet<String>, String> {
     static CONTROL: OnceLock<Regex> = OnceLock::new();
     static KEY: OnceLock<Regex> = OnceLock::new();
-    let control = CONTROL.get_or_init(|| Regex::new(r#"Control\(\s*name="([^"]+)""#).unwrap());
+    // Comment lines may sit between `Control(` and `name=`.
+    let control = CONTROL
+        .get_or_init(|| Regex::new(r#"Control\(\s*(?:#[^\n]*\n\s*)*name="([^"]+)""#).unwrap());
     let key = KEY.get_or_init(|| Regex::new(r#"^    "([^"]+)":"#).unwrap());
     let mut names: BTreeSet<String> = control
         .captures_iter(ledger)
@@ -75,12 +77,14 @@ mod tests {
     #[test]
     fn controls_and_uncovered_keys_are_read_and_nothing_else() {
         let ledger = "CONTROLS: list[Control] = [\n    Control(\n        name=\"a\",\n        \
-                      script=\"x\",\n    ),\n    Control(name=\"b\", script=\"y\"),\n]\n\
+                      script=\"x\",\n    ),\n    Control(name=\"b\", script=\"y\"),\n    \
+                      Control(\n        # why it exists\n        # second line\n        \
+                      name=\"b2\",\n    ),\n]\n\
                       \nUNCOVERED: dict[str, str] = {\n    \"c\": (\n        \"why \"\n        \
                       \"\\\"inner\\\": not a key\"\n    ),\n    \"d\": \"reason\",\n}\n\
                       \nOTHER = {\n    \"e\": 1,\n}\n";
         let got: Vec<String> = accounted(ledger).unwrap().into_iter().collect();
-        assert_eq!(got, ["a", "b", "c", "d"]);
+        assert_eq!(got, ["a", "b", "b2", "c", "d"]);
     }
 
     #[test]
