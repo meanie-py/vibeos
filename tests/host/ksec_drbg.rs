@@ -8,7 +8,7 @@
 
 #[path = "../../sdk/lib/rust/ksecdd-rust/src/drbg.rs"]
 mod drbg;
-use drbg::{chacha20_block, ChaChaDrbg};
+use drbg::{chacha20_block, may_generate, must_reseed, ChaChaDrbg, Reseed};
 
 fn hex(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
@@ -140,4 +140,43 @@ fn output_is_not_an_lcg_sequence_and_bits_are_balanced() {
     let ones: u32 = out.iter().map(|b| b.count_ones()).sum();
     let bits = (out.len() * 8) as u32;
     assert!(ones > bits / 2 - bits / 50 && ones < bits / 2 + bits / 50, "{ones} of {bits}");
+}
+
+#[test]
+fn user_mode_reseed_policy_table() {
+    use Reseed::*;
+    let (pid, t) = (40, 1_000_000);
+    // (seeded, seeded_pid, now, since_reseed) -> decision
+    for (seeded, spid, now, vol, want) in [
+        (false, 0, t, 0, Required),                // never seeded
+        (true, 40, t, 0, No),                      // fresh
+        (true, 41, t, 0, Required),                // cloned: parent's pid
+        (true, 40, t, 1 << 20, Yes),               // volume
+        (true, 40, t + 5 * 60 * 1000, 0, Yes),     // age
+        (true, 40, t + 5 * 60 * 1000 - 1, (1 << 20) - 1, No),
+    ] {
+        assert_eq!(must_reseed(seeded, spid, pid, t, now, vol), want, "{seeded} {spid} {now} {vol}");
+    }
+    // The guard that matters: a failed reseed after Required yields nothing (a clone must not
+    // repeat its parent); after Yes it keeps serving from the erased-forward key.
+    assert!(!may_generate(Required, false));
+    assert!(may_generate(Required, true));
+    assert!(may_generate(Yes, false));
+    assert!(may_generate(No, false));
+}
+
+#[test]
+fn a_cloned_state_repeats_until_the_clone_reseeds() {
+    let mut parent = ChaChaDrbg::new();
+    parent.reseed(&[7u8; 48]);
+    let mut child = ChaChaDrbg::new();
+    child.reseed(&[7u8; 48]); // byte-for-byte copy, as RtlCloneUserProcess leaves it
+    let (mut a, mut b) = ([0u8; 32], [0u8; 32]);
+    parent.generate(&mut a);
+    child.generate(&mut b);
+    assert_eq!(a, b, "a cloned state is a duplicate stream: this is what the pid guard is for");
+    child.reseed(&[9u8; 48]);
+    parent.generate(&mut a);
+    child.generate(&mut b);
+    assert_ne!(a, b);
 }

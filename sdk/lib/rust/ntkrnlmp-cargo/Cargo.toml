@@ -8,7 +8,7 @@
 #   1. cmake builds everything into build-<arch>/ as usual.
 #   2. cargo build -p ntoskrnl-cargo --target <arch> picks up those build-<arch>/
 #      artifacts via build.rs and produces target/<arch>/release/ntoskrnl.exe.
-#   3. Post-link tooling (pefixup, fix_lld_forwarding.py) is run separately.
+#   3. Post-link tooling (pefixup, build-infra fix-lld-forwarding) is run separately.
 #
 # Eventually this crate replaces the cmake-driven link entirely; for now the
 # success criterion is that cargo's binary boots in QEMU exactly like the

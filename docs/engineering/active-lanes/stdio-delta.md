@@ -2,7 +2,7 @@
      Produced 2026-09-20 by a read-only survey agent, reviewed before landing.
      This is a FINDINGS document, not a plan of record: it says what the UCRT
      contract is and where our existing msvcrt-graded Rust differs from it. The
-     burn-down it feeds is `python3 tools/ucrt_burndown.py --arch i386`; the
+     burn-down it feeds is `tools/codegen ucrt-burndown --arch i386`; the
      declaration each implemented family lands in is tools/ucrt-takeover.yaml.
      Claims here are cited to file:line -- re-derive before acting on one. -->
 
@@ -426,7 +426,7 @@ verified finding, and should not be repeated as one without re-deriving it.
   depth — the MSVCRT-side behavior needed for comparison was already fully described by
   `_MSVCR_VER == 0`'s hardcoded arm in `printf.rs` itself (§1.4), which IS the MSVCRT contract,
   already graded against by `msvcrt-difftest` per that file's own doc comments.
-  `python3 tools/ucrt_burndown.py --arch i386 --file stdio/output.cpp` was run (read-only) and
+  `tools/codegen ucrt-burndown --arch i386 --file stdio/output.cpp` was run (read-only) and
   matches the payload JSON's 14-export `output.cpp` list exactly.
 - Every quoted C-behavior claim above cites Microsoft source file:line for CONTRACT
   understanding only, per AGENTS.md's licence rule — no Microsoft source text is reproduced;

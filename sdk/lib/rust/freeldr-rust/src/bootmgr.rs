@@ -4,6 +4,15 @@
 //
 // Note: UEFIBOOT is always defined for this Rust copy (uefildr.efi),
 // so OSLoadingMethods omits BootSector/Linux on i386/amd64.
+// rosload imports Ini* from freeldr.sys (lib.rs gates `inifile` off there); everywhere else it
+// is this crate's own, checked by the compiler.
+#[cfg(not(feature = "rosload"))]
+use crate::inifile::IniGetFileSectionListHead;
+use crate::options::{DisplayBootTimeOptions, FreeLdrSetupMenu};
+#[cfg(feature = "rosload")]
+extern "C" {
+    fn IniGetFileSectionListHead() -> PLIST_ENTRY;
+}
 use ntkrnl_sys::base::*;
 use crate::frldr::*;
 use ntkrnl_sys::ddk::{PCCHAR, PCSTR, PSTR};
@@ -25,8 +34,11 @@ pub type EDIT_OS_ENTRY_PROC = Option<
 pub struct OS_LOADING_METHOD {
     pub BootType: PCSTR,
     pub EditOsEntry: EDIT_OS_ENTRY_PROC,
+    /// The entry type's own F5/F8 menu (upstream bootmgr.c; MenuNTOptions for NT types).
+    pub OsMenu: OS_MENU_PROC,
     pub OsLoader: ARC_ENTRY_POINT,
 }
+pub type OS_MENU_PROC = Option<unsafe extern "C" fn(OperatingSystem: *mut OperatingSystemItem)>;
 pub type POS_LOADING_METHOD = *mut OS_LOADING_METHOD;
 
 // PCSTR (= *const i8) is !Sync; wrap the table.
@@ -68,9 +80,6 @@ extern "C" {
     fn UiGetScreenHeight() -> ULONG;
     fn GetBootMgrInfo() -> *mut BOOTMGRINFO;
 
-    // bootmgr.c → options.c (still C in rosload, Rust in uefi build).
-    fn DoOptionsMenu(OperatingSystem: *mut OperatingSystemItem);
-    fn DisplayBootTimeOptions();
 }
 
 // inifile.rs (and the C) return ULONG; a usize decl read 32 bits nobody wrote on 64-bit.
@@ -85,7 +94,9 @@ unsafe fn IniGetSectionSettingNameSize(SectionId: ULONG_PTR, index: ULONG) -> us
     IniGetSectionSettingNameSize__c(SectionId, index) as usize
 }
 
-// keycodes.h: KEY_F8 = 0x42, KEY_F10 = 0x44
+// keycodes.h
+const KEY_F2: ULONG = 0x3C;
+const KEY_F5: ULONG = 0x3F;
 const KEY_F8: ULONG = 0x42;
 const KEY_F10: ULONG = 0x44;
 
@@ -114,26 +125,31 @@ pub static OSLoadingMethods: OsLoadingMethodsTable<5> = OsLoadingMethodsTable([
     OS_LOADING_METHOD {
         BootType: b"ReactOSSetup\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootReactOSSetup),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadReactOSSetup),
     },
     OS_LOADING_METHOD {
         BootType: b"WindowsNT40\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: None,
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows2003\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"WindowsVista\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
 ]);
@@ -144,21 +160,25 @@ pub static OSLoadingMethods: OsLoadingMethodsTable<4> = OsLoadingMethodsTable([
     OS_LOADING_METHOD {
         BootType: b"ReactOSSetup\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootReactOSSetup),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadReactOSSetup),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"Windows2003\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
     OS_LOADING_METHOD {
         BootType: b"WindowsVista\0".as_ptr() as PCSTR,
         EditOsEntry: Some(EditCustomBootNTOS),
+        OsMenu: Some(crate::advopts::MenuNTOptions),
         OsLoader: Some(LoadAndBootWindows),
     },
 ]);
@@ -361,11 +381,21 @@ unsafe extern "C" fn MainBootMenuKeyPressFilter(
     (*GetBootMgrInfo()).TimeOut = -1i32;
 
     match KeyPress {
-        KEY_F8 => {
-            DoOptionsMenu(
-                (Context as *mut OperatingSystemItem).add(SelectedMenuItem as usize),
-            );
-            DisplayBootTimeOptions();
+        // FreeLdr Setup menu.
+        KEY_F2 => {
+            FreeLdrSetupMenu((Context as *mut OperatingSystemItem).add(SelectedMenuItem as usize));
+            return 1 as BOOLEAN;
+        }
+        // The entry's own advanced boot menu (upstream: F5 as well as F8).
+        KEY_F5 | KEY_F8 => {
+            let os = (Context as *mut OperatingSystemItem).add(SelectedMenuItem as usize);
+            let method = GetOSLoadingMethod((*os).SectionId);
+            if !method.is_null() {
+                if let Some(menu) = (*method).OsMenu {
+                    menu(os);
+                }
+            }
+            DisplayBootTimeOptions(os);
             return 1 as BOOLEAN;
         }
         KEY_F10 => {
@@ -393,9 +423,11 @@ pub unsafe extern "C" fn RunLoader() {
     // This Rust file is built only when UEFIBOOT is in effect.
     let _ = LoadBootDeviceDriver as *const ();
 
+    // Upstream bf26ae38a54: a missing or empty FREELDR.INI no longer ends in a reboot. Each
+    // failure is reported and the loader falls back to a setup menu, so a broken INI can
+    // still custom-boot, enable debugging, or reboot on purpose.
     if IniFileInitialize() == 0 {
         UiMessageBoxCritical(b"Error initializing .ini file.\0".as_ptr() as PCSTR);
-        return;
     }
     LoadSettings(core::ptr::null());
 
@@ -403,53 +435,67 @@ pub unsafe extern "C" fn RunLoader() {
 
     if UiInitialize(1 as BOOLEAN) == 0 {
         UiMessageBoxCritical(b"Unable to initialize UI.\0".as_ptr() as PCSTR);
-        return;
     }
 
-    OperatingSystemList = InitOperatingSystemList(
-        core::ptr::addr_of_mut!(OperatingSystemCount),
-        core::ptr::addr_of_mut!(DefaultOperatingSystem),
-    );
-    if OperatingSystemList.is_null() {
-        UiMessageBox(
-            b"Unable to read operating systems section in freeldr.ini.\nPress ENTER to reboot.\0"
-                .as_ptr() as PCSTR,
+    'fallback: {
+        // No FREELDR.INI at all: nothing else below can do anything.
+        if IsListEmpty(IniGetFileSectionListHead()) {
+            break 'fallback;
+        }
+
+        UiShowMessageBoxesInSection((*GetBootMgrInfo()).FrLdrSection as ULONG_PTR);
+
+        OperatingSystemList = InitOperatingSystemList(
+            core::ptr::addr_of_mut!(OperatingSystemCount),
+            core::ptr::addr_of_mut!(DefaultOperatingSystem),
         );
-        UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
-        IniCleanup();
-        return;
-    }
-    if OperatingSystemCount == 0 {
-        UiMessageBox(
-            b"There were no operating systems listed in freeldr.ini.\nPress ENTER to reboot.\0"
-                .as_ptr() as PCSTR,
+        if OperatingSystemList.is_null() || OperatingSystemCount == 0 {
+            UiMessageBox(b"There are no operating systems listed in freeldr.ini.\0".as_ptr() as PCSTR);
+            break 'fallback;
+        }
+
+        OperatingSystemDisplayNames = FrLdrTempAlloc(
+            core::mem::size_of::<PCSTR>() * OperatingSystemCount as usize,
+            TAG_OSNAME_LIST,
+        ) as *mut PCSTR;
+        if OperatingSystemDisplayNames.is_null() {
+            break 'fallback;
+        }
+
+        i = 0;
+        while i < OperatingSystemCount {
+            *OperatingSystemDisplayNames.add(i as usize) =
+                (*OperatingSystemList.add(i as usize)).LoadIdentifier;
+            i += 1;
+        }
+
+        return run_menu(
+            OperatingSystemList,
+            OperatingSystemDisplayNames,
+            OperatingSystemCount,
+            DefaultOperatingSystem,
+            SelectedOperatingSystem,
         );
-        UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
-        IniCleanup();
-        return;
     }
 
-    OperatingSystemDisplayNames = FrLdrTempAlloc(
-        core::mem::size_of::<PCSTR>() * OperatingSystemCount as usize,
-        TAG_OSNAME_LIST,
-    ) as *mut PCSTR;
-    if OperatingSystemDisplayNames.is_null() {
-        UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
-        IniCleanup();
-        return;
-    }
+    // Fall back to the FreeLdr setup menu.
+    FreeLdrSetupMenu(core::ptr::null_mut());
+    UiMessageBox(b"The system will now reboot.\0".as_ptr() as PCSTR);
+    UiUnInitialize(b"Rebooting...\0".as_ptr() as PCSTR);
+    IniCleanup();
+}
 
-    i = 0;
-    while i < OperatingSystemCount {
-        *OperatingSystemDisplayNames.add(i as usize) =
-            (*OperatingSystemList.add(i as usize)).LoadIdentifier;
-        i += 1;
-    }
-
-    UiShowMessageBoxesInSection((*GetBootMgrInfo()).FrLdrSection as ULONG_PTR);
-
+unsafe fn run_menu(
+    OperatingSystemList: *mut OperatingSystemItem,
+    OperatingSystemDisplayNames: *mut PCSTR,
+    OperatingSystemCount: ULONG,
+    DefaultOperatingSystem: ULONG,
+    mut SelectedOperatingSystem: ULONG,
+) {
     loop {
+        // Redraw the backdrop, but don't overwrite the boot options line.
         UiDrawBackdrop(UiGetScreenHeight() - 2);
+        DisplayBootTimeOptions(OperatingSystemList.add(SelectedOperatingSystem as usize));
 
         if UiDisplayMenu(
             b"Please select the operating system to start:\0".as_ptr() as PCSTR,

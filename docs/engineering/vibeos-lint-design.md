@@ -443,7 +443,7 @@ argv, streams and helpers at `e5ffbfc1e578`, with Python fact caches disabled.
 Reports assembled from reruns are parity evidence, not combined benchmarks.
 
 Retired Python lint entrypoints are removed. Separate write/report APIs remain:
-`strip_msvc_cmake.py --write`, `null_offset_to_offset_of.py --apply`, cohab census,
+`strip_msvc_cmake.py --write` (now `tools/codegen strip-msvc-cmake --write`), `null_offset_to_offset_of.py --apply`, cohab census,
 and `rustconv.shell32_inventory`. The translation
 pipeline retains pure loop checks in `tools/loop_patterns.py`. Their dedicated
 utility tests remain; source controls exercise the shipping Rust plugins.

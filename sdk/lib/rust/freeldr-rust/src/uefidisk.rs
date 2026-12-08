@@ -14,7 +14,7 @@ pub use ntkrnl_sys::ddk::_SEEKMODE_SeekAbsolute as SeekAbsolute;
 pub use ntkrnl_sys::ddk::_SEEKMODE_SeekRelative as SeekRelative;
 
 extern "C" {
-    fn DiskGetPartitionEntry(DriveNumber: UCHAR, PartitionNum: ULONG, PartitionTableEntry: PPARTITION_TABLE_ENTRY) -> BOOLEAN;
+    fn DiskGetPartitionEntry(DriveNumber: UCHAR, SectorSize: ULONG, PartitionNum: ULONG, PartitionTableEntry: PPARTITION_TABLE_ENTRY) -> BOOLEAN;
     // cross-module freeldr fns (FLDRAPI empty → cdecl).
     fn sprintf(buf: *mut i8, fmt: *const i8, ...) -> i32;
     fn MmAllocateMemoryWithType(MemorySize: SIZE_T, MemoryType: TYPE_OF_MEMORY) -> PVOID;
@@ -365,6 +365,11 @@ pub unsafe extern "C" fn UefiGetGptPartitionEntry(
     }
 
     BlockSize = (*(*BlockIo).Media).BlockSize;
+    // A header with the right signature and revision but a bad entry size was a
+    // division-by-zero panic here (the C divides unchecked too).
+    if !crate::gpt::entry_size_ok(GptHeader.SizeOfPartitionEntry, BlockSize) {
+        return 0u8;
+    }
     EntriesPerBlock = BlockSize / GptHeader.SizeOfPartitionEntry;
     EntryLba = GptHeader.PartitionEntryLba + (EntryIndex / EntriesPerBlock) as ULONGLONG;
     EntryOffset = (EntryIndex % EntriesPerBlock) * GptHeader.SizeOfPartitionEntry;
@@ -405,11 +410,17 @@ pub unsafe extern "C" fn UefiGetGptPartitionEntry(
     let EndLba: ULONGLONG = GptEntry.EndingLba;
     let SectorCount: ULONGLONG = EndLba - StartLba + 1;
 
-    let StartSector: ULONGLONG = (StartLba * BlockSize as ULONGLONG) / 512;
-    let SectorCount512: ULONGLONG = (SectorCount * BlockSize as ULONGLONG) / 512;
-
-    (*PartitionTableEntry).SectorCountBeforePartition = StartSector as ULONG;
-    (*PartitionTableEntry).PartitionSectorCount = SectorCount512 as ULONG;
+    // A PARTITION_TABLE_ENTRY is in DISK SECTORS (BlockSize units), as an MBR's is and as
+    // UefiDiskOpen and ntoskrnl.rs consume it (upstream e2c92c0ffb7 made that explicit with
+    // byte offsets). This converted to 512-byte units, so a 4Kn GPT disk opened every
+    // partition 8x too far in. ULONG fields: a partition they cannot hold is refused, not
+    // silently truncated (upstream's 64-bit PARTITION_INFORMATION has no such limit).
+    if StartLba > ULONG::MAX as ULONGLONG || SectorCount > ULONG::MAX as ULONGLONG {
+        ERR!("GPT partition beyond 32-bit sector range, not opened\n");
+        return 0u8;
+    }
+    (*PartitionTableEntry).SectorCountBeforePartition = StartLba as ULONG;
+    (*PartitionTableEntry).PartitionSectorCount = SectorCount as ULONG;
     (*PartitionTableEntry).SystemIndicator = PARTITION_GPT;
 
     1u8
@@ -541,10 +552,14 @@ unsafe fn UefiGetBootPartitionEntry(
 
                 if PartitionTableEntry != core::ptr::null_mut() {
                     core::ptr::write_bytes(PartitionTableEntry, 0, 1);
-                    let StartSector: ULONGLONG = (GptEntry.StartingLba * BlockSize as ULONGLONG) / 512;
-                    let SectorCount: ULONGLONG = (PartitionSizeBlocks * BlockSize as ULONGLONG) / 512;
-                    (*PartitionTableEntry).SectorCountBeforePartition = StartSector as ULONG;
-                    (*PartitionTableEntry).PartitionSectorCount = SectorCount as ULONG;
+                    // Disk-sector units, like UefiGetGptPartitionEntry's (see there).
+                    if GptEntry.StartingLba > ULONG::MAX as ULONGLONG
+                        || PartitionSizeBlocks > ULONG::MAX as ULONGLONG
+                    {
+                        return 0u8;
+                    }
+                    (*PartitionTableEntry).SectorCountBeforePartition = GptEntry.StartingLba as ULONG;
+                    (*PartitionTableEntry).PartitionSectorCount = PartitionSizeBlocks as ULONG;
                     (*PartitionTableEntry).SystemIndicator = PARTITION_GPT;
                 }
                 return 1u8;
@@ -552,12 +567,13 @@ unsafe fn UefiGetBootPartitionEntry(
         }
     } else {
         PartitionNum = FIRST_PARTITION;
-        while DiskGetPartitionEntry(DriveNumber, PartitionNum, core::ptr::addr_of_mut!(TempPartitionEntry)) != 0 {
+        while DiskGetPartitionEntry(DriveNumber, (*(*BootBlockIo).Media).BlockSize, PartitionNum, core::ptr::addr_of_mut!(TempPartitionEntry)) != 0 {
             let PartitionSizeSectors: ULONGLONG = TempPartitionEntry.PartitionSectorCount as ULONGLONG;
             let PartitionSizeBlocks: ULONGLONG;
 
-            let PartitionSizeBytes: ULONGLONG = PartitionSizeSectors * 512u64;
-            PartitionSizeBlocks = PartitionSizeBytes / (*(*BootBlockIo).Media).BlockSize as ULONGLONG;
+            // An MBR's sector counts are already in the disk's own sectors (BlockSize); the
+            // old "x512 / BlockSize" made a 4Kn disk's partitions look 8x smaller.
+            PartitionSizeBlocks = PartitionSizeSectors;
 
             TRACE!("Partition %lu: SizeSectors=%llu, SizeBlocks=%llu\n", (PartitionNum) as usize, (PartitionSizeSectors) as usize, (PartitionSizeBlocks) as usize);
 
@@ -594,7 +610,7 @@ unsafe fn UefiGetBootPartitionEntry(
 
     ERR!("Could not determine boot partition, using partition 1 as fallback\n");
     PartitionNum = FIRST_PARTITION;
-    if DiskGetPartitionEntry(DriveNumber, PartitionNum, core::ptr::addr_of_mut!(TempPartitionEntry)) != 0 {
+    if DiskGetPartitionEntry(DriveNumber, (*(*BootBlockIo).Media).BlockSize, PartitionNum, core::ptr::addr_of_mut!(TempPartitionEntry)) != 0 {
         *BootPartition = PartitionNum;
         if PartitionTableEntry != core::ptr::null_mut() {
             core::ptr::copy_nonoverlapping(
@@ -689,7 +705,7 @@ unsafe extern "C" fn UefiDiskOpen(Path: PCHAR, _OpenMode: OPENMODE, FileId: *mut
     SectorSize = (*(*BlockIo).Media).BlockSize;
 
     if DrivePartition != 0xff && DrivePartition != 0 {
-        if DiskGetPartitionEntry(DriveNumber, DrivePartition, &mut PartitionTableEntry) == 0 {
+        if DiskGetPartitionEntry(DriveNumber, SectorSize, DrivePartition, &mut PartitionTableEntry) == 0 {
             return EINVAL;
         }
 
@@ -901,7 +917,7 @@ unsafe fn GetHarddiskInformation(DriveNumber: UCHAR) {
 
     i = FIRST_PARTITION;
     DiskReportError(0u8);
-    while DiskGetPartitionEntry(DriveNumber, i, &mut PartitionTableEntry) != 0 {
+    while DiskGetPartitionEntry(DriveNumber, 0, i, &mut PartitionTableEntry) != 0 {
         if PartitionTableEntry.SystemIndicator != PARTITION_ENTRY_UNUSED {
             sprintf(ArcName.as_mut_ptr(), b"multi(0)disk(0)rdisk(%u)partition(%lu)\0".as_ptr() as PCHAR, ArcDriveIndex, i);
             FsRegisterDevice(ArcName.as_mut_ptr(), &UefiDiskVtbl);
