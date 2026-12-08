@@ -494,7 +494,10 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOST_JOB_MEMORY_MIB` overrides the current command's estimate.
   The strictest queued policy applies. A request larger than its own budget
   fails before execution. After 120 seconds a memory-blocked job stops smaller
-  jobs backfilling behind it, allowing active reservations to drain.
+  jobs backfilling behind it, allowing active reservations to drain. CPU width is
+  different: a `--cpus N` ticket waits 120 seconds for all N slots, then takes what is
+  free (at least one) rather than blocking the queue. The command sees the granted
+  width through `@HOST_JOB_CPUS@` and `VIBEOS_HOST_JOB_CPUS`.
   Older brokers cannot enforce this policy for their own commands; new brokers
   conservatively account for old tickets and recheck grants before execution.
 - **Memory observations live beside the shared job queue.** `host-status` shows
@@ -511,10 +514,16 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `cache_scan_denied` reports denied environment reads (including transient exec
   restrictions and inaccessible workers). Zero observed workers may
   mean a short invocation, not necessarily a cache hit. Discovery starts after
-  100 ms so short cache hits avoid scanning the process table. All observations can raise reservations
-  (peak plus 25% and 64 MiB), never lower the conservative defaults.
-  Profiles use command arguments and working directory with repository roots
-  normalized; memory history is advisory, not a build artifact. Metrics rotate
+  100 ms so short cache hits avoid scanning the process table. A command's learned
+  profile (peak plus 25% and 64 MiB, at least 256 MiB) replaces its kind's
+  conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
+  except for `cargo` and rustc commands, where it can only raise the default:
+  their compiler may run in an sccache server the sampler cannot attribute.
+  Profiles use command arguments and working directory with the worktree root
+  normalized (`VIBEOS_JOB_REPO`, else the cwd's enclosing `.git`), and per-run
+  temporaries (`--basetemp`) dropped, so a command learns once for the whole
+  fleet. A profile unused for 7 days is pruned. Memory history is advisory, not
+  a build artifact. Metrics rotate
   at 64 MiB, retaining one previous file. Compiler exit wakes the sampler
   immediately, so short jobs do not wait for the next 100 ms sample.
 - **Measure builds and lint together with `build-bench`.** For example,
