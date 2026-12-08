@@ -778,6 +778,16 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   `handsnap` (crashpad's duplicate/query/close of every handle in the system) does NOT block on
   an idle system, so it needs Chrome's state. Until 2026-12-05 the payload graded these runs as
   a pass; a sweep timeout now fails every sweep payload but `apitest` (`allow_timeouts`).
+  **2026-12-08 (rpi-bringup): now the dump COMPLETES, then crashpad terminates its target with
+  `0x80000003`** (`[PS] kill: pid A (chrome.exe) terminates pid B (chrome.exe)
+  status=0x80000003`, right after a burst of crashpad `GetThreadDescription` warnings; ~30
+  `[EXIT-THR] ... 0x80000003` follow). No run times out: every sweep run still exits, and none
+  exits 0xc0000008. Rate, measured: master + the RtlGenRandom fix 3 of 4 boots
+  (`20261208-080021-YTspjV`, in runs S, i1 and i2); with integrity-v2 3 of 4
+  (`20261208-071658-mg2Jcv`, `20261208-064109-jPyQuI`); older master boots 2 of 5. So it
+  is pre-existing, not integrity's, and not sandbox-specific. Owed: which hang crashpad is
+  dumping (the target's last log lines before the burst). A kill on a PLAIN boot would be new:
+  nothing runs crashpad there.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
