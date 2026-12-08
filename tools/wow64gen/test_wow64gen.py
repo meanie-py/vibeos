@@ -332,8 +332,17 @@ def test_shipping_cmake_tracks_native_generator_and_template_inputs(tmp_path):
         shutil.copyfile(repo / name, path)
     shutil.copytree(repo / "tools/vibeos-codegen/src", source / "tools/vibeos-codegen/src")
     # A host compiler tool may be shared; all generation inputs/outputs are isolated.
-    binary = repo / ".cache/vibeos-codegen/target/debug/vibeos-codegen"
-    assert binary.is_file()
+    # tools/codegen's private copy, never target/debug: a concurrent cargo can unlink that.
+    subprocess.run(
+        ["bash", str(repo / "tools/codegen"), "--help"],
+        capture_output=True,
+        check=True,
+        timeout=600,
+    )
+    binary = max(
+        (repo / ".cache/vibeos-codegen/bin").glob("vibeos-codegen-*"),
+        key=lambda p: p.stat().st_mtime,
+    )
     (source / "tools/codegen").symlink_to(binary)
     (source / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\nproject(ThunkFixture NONE)\n"
