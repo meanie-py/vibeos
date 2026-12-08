@@ -171,7 +171,7 @@ Resolve them; do not bounce them. You can read both sides and both lanes' intent
 - **Append-only files** (`gen_driver_types.sh` case arms, workspace `members`): take the
   union of both sides' entries.
 - **Generated files:** take master's side, then regenerate: `tools/cohab-census.txt` with
-  `python3 tools/cohab_census.py --write`; `sdk/lib/rust/Cargo.lock` with
+  `tools/codegen cohab-census --write`; `sdk/lib/rust/Cargo.lock` with
   `cargo metadata --offline --format-version 1 >/dev/null` from `sdk/lib/rust`; the apiset
   table with `python3 tools/gen_apisets_table.py`.
 - **Line endings / whitespace-only:** take either side, normalized to the file's existing

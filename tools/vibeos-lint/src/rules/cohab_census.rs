@@ -1,7 +1,9 @@
 use crate::{Corpus, Rule, SourceSet};
-use regex::Regex;
-use std::collections::BTreeMap;
-use std::sync::LazyLock;
+// The census model (pattern, key, file format, report) is shared with
+// `tools/codegen cohab-census --write`, which records the snapshot this diffs against.
+#[cfg(test)]
+use vibeos_codegen::cohab_census::normalized;
+use vibeos_codegen::cohab_census::{load, report, scan_text, Census};
 
 pub struct CohabCensus;
 const CMAKE_SET: SourceSet = SourceSet::tree("cmake-files", &[""], &["cmake"], &["CMakeLists.txt"])
@@ -23,16 +25,6 @@ const BASE_SET: SourceSet = SourceSet::tree(
 )
 .with_inputs();
 const SETS: &[SourceSet] = &[CMAKE_SET, BASE_SET];
-static SRC_IN_COMMENT: LazyLock<Regex> = LazyLock::new(|| {
-    crate::regexes::cached(
-        r"^\s*#.*?[A-Za-z0-9_${}/.+-]*[A-Za-z0-9_+-]\.(?:c|cpp|cxx|cc|S|s|asm|inc)\b",
-    )
-    .unwrap()
-});
-type Census = BTreeMap<(String, String), usize>;
-fn normalized(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 fn scan(c: &Corpus) -> Census {
     let mut out = Census::new();
     for f in c.sources("cmake-files") {
@@ -41,88 +33,12 @@ fn scan(c: &Corpus) -> Census {
         {
             continue;
         }
-        let path = f.path.to_string_lossy().replace('\\', "/");
-        for line in f.text.lines() {
-            if SRC_IN_COMMENT.is_match(line) {
-                *out.entry((path.clone(), normalized(line))).or_default() += 1;
-            }
-        }
-    }
-    out
-}
-fn load(s: &str) -> Result<Census, String> {
-    let mut out = Census::new();
-    for (i, line) in s.lines().enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let mut p = line.splitn(3, '\t');
-        let f = p.next().unwrap_or("");
-        let n = p
-            .next()
-            .ok_or_else(|| format!("cohab-census.txt:{}: malformed entry", i + 1))?
-            .parse::<usize>()
-            .map_err(|_| format!("cohab-census.txt:{}: invalid count", i + 1))?;
-        let t = p
-            .next()
-            .ok_or_else(|| format!("cohab-census.txt:{}: missing normalized text", i + 1))?;
-        out.insert((f.to_string(), t.to_string()), n);
-    }
-    Ok(out)
-}
-fn report(before: &Census, now: &Census) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut removed = 0;
-    let mut added = 0;
-    for key in before
-        .keys()
-        .chain(now.keys())
-        .collect::<std::collections::BTreeSet<_>>()
-    {
-        let b = *before.get(key).unwrap_or(&0);
-        let a = *now.get(key).unwrap_or(&0);
-        if a == b {
-            continue;
-        }
-        let tag = if a < b {
-            removed += 1;
-            "CENSUS-REMOVED"
-        } else {
-            added += 1;
-            "CENSUS-ADDED"
-        };
-        out.push(format!("[{tag}] {}: {b} -> {a}: {}", key.0, key.1));
-    }
-    if out.is_empty() {
-        return out;
-    }
-    out.push(String::new());
-    if removed > 0 {
-        out.push(
-            "  {removed} REMOVED: a comment-out disappeared. That is the dangerous direction --"
-                .replace("{removed}", &removed.to_string()),
+        scan_text(
+            &f.path.to_string_lossy().replace('\\', "/"),
+            &f.text,
+            &mut out,
         );
-        out.push(
-            "  it can mean a flipped .c went back into the build beside its Rust twin, which"
-                .into(),
-        );
-        out.push(
-            "  is the 2026-09-19 partial flip that froze the guest while smoke passed on all"
-                .into(),
-        );
-        out.push("  three arches. Read each one before accepting it.".into());
     }
-    if added > 0 {
-        out.push(format!(
-            "  {added} ADDED: a new comment-out. Routine -- it is what flipping a"
-        ));
-        out.push("  module to Rust looks like.".into());
-    }
-    out.push(String::new());
-    out.push("  If every line above is a change you MEANT to make (including one that".into());
-    out.push("  arrived by merging another lane's flip), re-record the snapshot:".into());
-    out.push("      python3 tools/cohab_census.py --write".into());
-    out.push("  and commit tools/cohab-census.txt with that change.".into());
     out
 }
 impl Rule for CohabCensus {

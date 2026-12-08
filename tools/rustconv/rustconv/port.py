@@ -3487,7 +3487,7 @@ def stage_flip(stem: str) -> None:
         # A flip IS a census change (check-tooling's test_cohab_census fails until the
         # snapshot is re-recorded); record it here rather than leave it to be remembered.
         subprocess.run(
-            [sys.executable, str(REPO / "tools" / "cohab_census.py"), "--write"],
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"],
             cwd=REPO,
             check=True,
         )
@@ -3597,7 +3597,7 @@ def stage_data(stem: str, tu_arg: str, per_arch: bool = False) -> None:
     if new_cml != old_cml:
         cml.write_text(new_cml)
         subprocess.run(
-            [sys.executable, str(REPO / "tools" / "cohab_census.py"), "--write"],
+            [str(REPO / "tools" / "codegen"), "cohab-census", "--write"],
             cwd=REPO,
             check=True,
         )
