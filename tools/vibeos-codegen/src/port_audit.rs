@@ -198,8 +198,9 @@ pub struct Row {
     pub twin_lines: u64,
     pub wine_live_lines: u64,
     pub wine_twin_lines: u64,
-    /// (directory, live TUs), in first-seen order -- `--detail` sorts it stably.
-    pub live_dirs: Vec<(String, u64)>,
+    /// (directory, live TUs, live lines), in first-seen order -- `--detail` sorts it stably
+    /// by lines.
+    pub live_dirs: Vec<(String, u64, u64)>,
 }
 impl Row {
     pub fn out_of_build_pct(&self) -> f64 {
@@ -554,9 +555,12 @@ pub fn survey(
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
         let dir = if dir.is_empty() { ".".into() } else { dir };
-        match r.live_dirs.iter_mut().find(|(d, _)| *d == dir) {
-            Some(e) => e.1 += 1,
-            None => r.live_dirs.push((dir, 1)),
+        match r.live_dirs.iter_mut().find(|(d, _, _)| *d == dir) {
+            Some(e) => {
+                e.1 += 1;
+                e.2 += n;
+            }
+            None => r.live_dirs.push((dir, 1, n)),
         }
     }
     let skipped = |n: &str| {
@@ -899,10 +903,14 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
                 eprintln!("no surface named '{d}'; have: [{}]", have.join(", "));
                 return Ok(2);
             };
+            // By LINES, which is what the ledger totals: a TU count ranked a 4-line shim
+            // beside a 2,000-line file and could not say where a surface's live C is (the
+            // driver fleet's 24K -> 68K rise was usbhub3's 46,340 lines in 51 TUs).
             let mut dirs = row.live_dirs.clone();
-            dirs.sort_by(|a, b| b.1.cmp(&a.1));
-            for (d, n) in dirs {
-                println!("{n:5}  {d}");
+            dirs.sort_by(|a, b| b.2.cmp(&a.2));
+            println!("{:>7}  {:>4}  directory", "lines", "TUs");
+            for (d, tus, lines) in dirs {
+                println!("{:>7}  {tus:4}  {d}", commas(lines));
             }
         }
         "json" => {

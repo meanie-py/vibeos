@@ -1,8 +1,10 @@
 //! Replace a crate's per-module `extern` redeclarations with `use` of ONE declaration
 //! (port of tools/extern_to_use.py; `tools/codegen extern-to-use`).
 //!
-//!     tools/codegen extern-to-use sdk/lib/rust/fastfat-rust/src FatRaiseStatus,FatIsFat32
-//!     tools/codegen extern-to-use <src> NAME,NAME --to externs [--dry-run]
+//! ```text
+//! tools/codegen extern-to-use sdk/lib/rust/fastfat-rust/src FatRaiseStatus,FatIsFat32
+//! tools/codegen extern-to-use <src> NAME,NAME --to externs [--dry-run]
+//! ```
 //!
 //! Translated crates declare the same function in every module that calls it, each with its
 //! own guess at the signature; `clashing_extern_declarations` counts the disagreements and
