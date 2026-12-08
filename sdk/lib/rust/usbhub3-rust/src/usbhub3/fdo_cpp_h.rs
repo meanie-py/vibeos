@@ -755,9 +755,9 @@ impl HubFdo {
         {
             Status = (*this_).AssignIdleSettings(
                 if (*this_).IsRootHub() != 0 {
-                    3 // SystemManagedIdleTimeoutWithHint
+                    2 // SystemManagedIdleTimeoutWithHint
                 } else {
-                    1 // DriverManagedIdleTimeout
+                    0 // DriverManagedIdleTimeout
                 },
             );
             if NT_SUCCESS!(Status) {

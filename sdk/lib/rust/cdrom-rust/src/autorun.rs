@@ -831,7 +831,7 @@ pub unsafe extern "system" fn RequestSetupMcnRequest(
         // corrupted neighbor of the ScCa block).
         RtlZeroMemory(buffer as *mut core::ffi::c_void, SENSE_BUFFER_SIZE);
 
-        (*srb).QueueTag = 0; // SP_UNTAGGED
+        (*srb).QueueTag = 0xFF; // SP_UNTAGGED
         (*srb).QueueAction = SRB_SIMPLE_TAG_REQUEST as _; // was 0: recalled, not the C's 0x20
         (*srb).Length = core::mem::size_of::<SCSI_REQUEST_BLOCK>() as u16;
         (*srb).Function = 0x00; // SRB_FUNCTION_EXECUTE_SCSI
@@ -1621,7 +1621,7 @@ pub unsafe extern "C" fn DeviceInitializeMediaChangeDetection(
     if disabled != 0 {
         let fmt = b"DeviceInitializeMediaChangeDetection: Disabled due to hardware limitations for this device\n\0"
             .as_ptr() as *const i8;
-        TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0 /* TRACE_FLAG_MCN */, fmt);
+        TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */, fmt);
     } else {
         disabled = DeviceIsMediaChangeDisabledForClass(DeviceExtension);
 
@@ -1632,7 +1632,7 @@ pub unsafe extern "C" fn DeviceInitializeMediaChangeDetection(
         };
         let fmt = b"DeviceInitializeMediaChangeDetection: MCN is %s\n\0"
             .as_ptr() as *const i8;
-        TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0 /* TRACE_FLAG_MCN */, fmt, disabled_str);
+        TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */, fmt, disabled_str);
 
         status = DeviceMediaChangeDeviceInstanceOverride(
             DeviceExtension,
@@ -1642,7 +1642,7 @@ pub unsafe extern "C" fn DeviceInitializeMediaChangeDetection(
         if !NT_SUCCESS(status) {
             let fmt = b"DeviceInitializeMediaChangeDetection: Instance using default\n\0"
                 .as_ptr() as *const i8;
-            TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0 /* TRACE_FLAG_MCN */, fmt);
+            TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */, fmt);
         } else {
             let override_action = if instanceOverride != 0 {
                 b"Enabling\0".as_ptr() as *const i8
@@ -1651,7 +1651,7 @@ pub unsafe extern "C" fn DeviceInitializeMediaChangeDetection(
             };
             let fmt = b"DeviceInitializeMediaChangeDetection: Instance override: %s MCN\n\0"
                 .as_ptr() as *const i8;
-            TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0 /* TRACE_FLAG_MCN */, fmt, override_action);
+            TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */, fmt, override_action);
             disabled = if instanceOverride == 0 { 1 } else { 0 }; // !instanceOverride
         }
 
@@ -1662,7 +1662,7 @@ pub unsafe extern "C" fn DeviceInitializeMediaChangeDetection(
         };
         let fmt = b"DeviceInitializeMediaChangeDetection: Instance MCN is %s\n\0"
             .as_ptr() as *const i8;
-        TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0 /* TRACE_FLAG_MCN */, fmt, final_disabled_str);
+        TracePrint!(4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */, fmt, final_disabled_str);
     }
 
     if disabled == 0 {
@@ -2221,7 +2221,7 @@ pub unsafe extern "C" fn DeviceEnableMediaChangeDetection(
 
         // if (info == NULL)
         if info.is_null() {
-            TracePrint!(0x4 /* TRACE_LEVEL_INFORMATION */, 0x2 /* TRACE_FLAG_MCN */,
+            TracePrint!(0x4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */,
                        b"DeviceEnableMediaChangeDetection: not initialized\n\0".as_ptr() as *const i8);
             return;
         }
@@ -2246,7 +2246,7 @@ pub unsafe extern "C" fn DeviceEnableMediaChangeDetection(
         // NT_ASSERT(oldCount >= 0);
         NT_ASSERT!((oldCount >= 0) as i32);
 
-        TracePrint!(0x5 /* TRACE_LEVEL_VERBOSE */, 0x2 /* TRACE_FLAG_MCN */,
+        TracePrint!(0x5 /* TRACE_LEVEL_VERBOSE */, 0xC /* TRACE_FLAG_MCN */,
                    b"DeviceEnableMediaChangeDetection: Disable count reduced to %d - \n\0".as_ptr() as *const i8,
                    oldCount);
 
@@ -2255,10 +2255,10 @@ pub unsafe extern "C" fn DeviceEnableMediaChangeDetection(
                 (*info).LastReportedMediaDetectionState = (*info).LastKnownMediaDetectionState;
             }
 
-            TracePrint!(0x4 /* TRACE_LEVEL_INFORMATION */, 0x2 /* TRACE_FLAG_MCN */,
+            TracePrint!(0x4 /* TRACE_LEVEL_INFORMATION */, 0xC /* TRACE_FLAG_MCN */,
                        b"MCN is enabled\n\0".as_ptr() as *const i8);
         } else {
-            TracePrint!(0x5 /* TRACE_LEVEL_VERBOSE */, 0x2 /* TRACE_FLAG_MCN */,
+            TracePrint!(0x5 /* TRACE_LEVEL_VERBOSE */, 0xC /* TRACE_FLAG_MCN */,
                        b"MCD still disabled\n\0".as_ptr() as *const i8);
         }
 
@@ -2536,14 +2536,14 @@ pub unsafe extern "C" fn DeviceDisableMainTimer(
 
         TracePrint!(
             4, // TRACE_LEVEL_INFORMATION
-            1, // TRACE_FLAG_MCN
+            0xC, // TRACE_FLAG_MCN
             b"DeviceDisableMainTimer: Once a second timer disabled for device %p\n\0".as_ptr() as *const i8,
             (*DeviceExtension).Device as *const core::ffi::c_void,
         );
     } else {
         TracePrint!(
             3, // TRACE_LEVEL_WARNING
-            1, // TRACE_FLAG_MCN
+            0xC, // TRACE_FLAG_MCN
             b"DeviceDisableMainTimer: Timer never enabled\n\0".as_ptr() as *const i8,
             core::ptr::null::<core::ffi::c_void>(),
         );

@@ -1356,7 +1356,7 @@ pub unsafe extern "C" fn DeviceFindFeaturePage(
             if temp > limit {
                 TracePrint!(
                     3, // TRACE_LEVEL_WARNING
-                    0x20, // TRACE_FLAG_GENERAL
+                    0, // TRACE_FLAG_GENERAL
                     b"Feature %x exists, but not safe to access all its data. returning NULL\n\0".as_ptr() as *const i8,
                     Feature as u32,
                 );
@@ -2732,7 +2732,7 @@ pub unsafe extern "system" fn RequestSetContextFields(
     syncEvent = ExAllocatePoolWithTag(
         0, // NonPagedPoolNx: ReactOS #defines it to NonPagedPool (no NX pool here)
         core::mem::size_of::<KEVENT>(),
-        0x74764553u32, // CDROM_TAG_SYNC_EVENT
+        0x65436353u32, // CDROM_TAG_SYNC_EVENT
     ) as *mut KEVENT;
 
     if syncEvent.is_null() {

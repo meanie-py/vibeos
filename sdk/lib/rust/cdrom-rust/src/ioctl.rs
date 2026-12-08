@@ -623,7 +623,7 @@ pub unsafe extern "C" fn ReadDvdStructure(
         if fmt > DvdMaxDescriptor as u8 {
             TracePrint!(
                 5, // TRACE_LEVEL_VERBOSE
-                0x01, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 c"READ_DVD_STRUCTURE format %x = %s (%x bytes)\n".as_ptr() as *const i8,
                 fmt as u32,
                 READ_DVD_STRUCTURE_FORMAT_STRINGS[DvdMaxDescriptor as usize],
@@ -632,7 +632,7 @@ pub unsafe extern "C" fn ReadDvdStructure(
         } else {
             TracePrint!(
                 5, // TRACE_LEVEL_VERBOSE
-                0x01, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 c"READ_DVD_STRUCTURE format %x = %s (%x bytes)\n".as_ptr() as *const i8,
                 fmt as u32,
                 READ_DVD_STRUCTURE_FORMAT_STRINGS[fmt as usize],
@@ -1561,7 +1561,7 @@ pub unsafe extern "C" fn RequestValidateDvdReadStructure(
         if RequestParameters.Parameters.DeviceIoControl.as_ref().InputBufferLength < core::mem::size_of::<DVD_READ_STRUCTURE>() {
             TracePrint!(
                 2, // TRACE_LEVEL_ERROR
-                0x80, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 b"RequestValidateDvdReadStructure - input buffer length too small (was %d should be %d)\n\0".as_ptr() as *const i8,
                 RequestParameters.Parameters.DeviceIoControl.as_ref().InputBufferLength as i32,
                 core::mem::size_of::<DVD_READ_STRUCTURE>() as i32,
@@ -1570,7 +1570,7 @@ pub unsafe extern "C" fn RequestValidateDvdReadStructure(
         } else if RequestParameters.Parameters.DeviceIoControl.as_ref().OutputBufferLength < core::mem::size_of::<READ_DVD_STRUCTURES_HEADER>() {
             TracePrint!(
                 2, // TRACE_LEVEL_ERROR
-                0x80, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 b"RequestValidateDvdReadStructure - output buffer cannot hold header information\n\0".as_ptr() as *const i8,
             );
             status = STATUS_BUFFER_TOO_SMALL;
@@ -1579,7 +1579,7 @@ pub unsafe extern "C" fn RequestValidateDvdReadStructure(
             // MAXUSHORT
             TracePrint!(
                 2, // TRACE_LEVEL_ERROR
-                0x80, // TRACE_FLAG_IOCTL
+                4, // TRACE_FLAG_IOCTL
                 b"RequestValidateDvdReadStructure - output buffer too large\n\0".as_ptr() as *const i8,
             );
             status = STATUS_INVALID_PARAMETER;
@@ -2267,7 +2267,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
     if KeGetCurrentIrql() != PASSIVE_LEVEL {
         TracePrint!(
             2, // TRACE_LEVEL_ERROR
-            0x20, // TRACE_FLAG_IOCTL
+            4, // TRACE_FLAG_IOCTL
             b"RequestValidateExclusiveAccess: IOCTL must be called at passive level.\n\0"
                 .as_ptr()
                 as *const i8,
@@ -2278,7 +2278,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
     {
         TracePrint!(
             2, // TRACE_LEVEL_ERROR
-            0x20, // TRACE_FLAG_IOCTL
+            4, // TRACE_FLAG_IOCTL
             b"RequestValidateExclusiveAccess: Input buffer too small\n\0"
                 .as_ptr()
                 as *const i8,
@@ -2304,7 +2304,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
                     // Output buffer too small.
                     TracePrint!(
                         2, // TRACE_LEVEL_ERROR
-                        0x20, // TRACE_FLAG_IOCTL
+                        4, // TRACE_FLAG_IOCTL
                         b"RequestValidateExclusiveAccess: Output buffer too small\n\0"
                             .as_ptr()
                             as *const i8,
@@ -2321,7 +2321,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
                     // Input buffer too small
                     TracePrint!(
                         2, // TRACE_LEVEL_ERROR
-                        0x20, // TRACE_FLAG_IOCTL
+                        4, // TRACE_FLAG_IOCTL
                         b"RequestValidateExclusiveAccess: Input buffer too small\n\0"
                             .as_ptr()
                             as *const i8,
@@ -2338,7 +2338,7 @@ pub unsafe extern "system" fn RequestValidateExclusiveAccess(
                 // Unknown request type.
                 TracePrint!(
                     2, // TRACE_LEVEL_ERROR
-                    0x20, // TRACE_FLAG_IOCTL
+                    4, // TRACE_FLAG_IOCTL
                     b"RequestValidateExclusiveAccess: Invalid request type\n\0"
                         .as_ptr()
                         as *const i8,
@@ -2889,10 +2889,10 @@ pub unsafe extern "system" fn RequestHandleQueryPropertyWriteCache(
         if KeGetCurrentIrql() >= 2u8 /* DISPATCH_LEVEL */ {
             NT_ASSERT!(0i32);
             status = STATUS_INVALID_LEVEL;
-        } else if (*query).QueryType == 0 /* PropertyExistsQuery */ {
+        } else if (*query).QueryType == 1 /* PropertyExistsQuery */ {
             information = 0;
             status = 0; // STATUS_SUCCESS
-        } else if (*query).QueryType != 1 /* PropertyStandardQuery */ {
+        } else if (*query).QueryType != 0 /* PropertyStandardQuery */ {
             status = STATUS_NOT_SUPPORTED;
         }
     }
@@ -5131,21 +5131,21 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
             core::mem::size_of::<CDB>(),
         );
 
-        if (*inputBuffer).RequestType == 0 /* CdromPerformanceRequest */ {
+        if (*inputBuffer).RequestType == 1 /* CdromPerformanceRequest */ {
             cdb.GET_PERFORMANCE.as_mut().Type = 0;
             // 10b is the only defined tolerance in MMCr6
             cdb.GET_PERFORMANCE.as_mut().set_Tolerance(2);
 
             match (*inputBuffer).Exceptions {
-                0 /* CdromNominalPerformance */ => {
+                1 /* CdromNominalPerformance */ => {
                     cdb.GET_PERFORMANCE.as_mut().set_Except(0);
                     descriptorSize = core::mem::size_of::<CDROM_NOMINAL_PERFORMANCE_DESCRIPTOR>() as u16;
                 }
-                1 /* CdromEntirePerformanceList */ => {
+                2 /* CdromEntirePerformanceList */ => {
                     cdb.GET_PERFORMANCE.as_mut().set_Except(1);
                     descriptorSize = core::mem::size_of::<CDROM_NOMINAL_PERFORMANCE_DESCRIPTOR>() as u16;
                 }
-                2 /* CdromPerformanceExceptionsOnly */ => {
+                3 /* CdromPerformanceExceptionsOnly */ => {
                     cdb.GET_PERFORMANCE.as_mut().set_Except(2);
                     descriptorSize = core::mem::size_of::<CDROM_EXCEPTION_PERFORMANCE_DESCRIPTOR>() as u16;
                 }
@@ -5153,8 +5153,8 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
             }
 
             match (*inputBuffer).PerformanceType {
-                0 /* CdromReadPerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(0),
-                1 /* CdromWritePerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(1),
+                1 /* CdromReadPerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(0),
+                2 /* CdromWritePerformance */ => cdb.GET_PERFORMANCE.as_mut().set_Write(1),
                 _ => {}
             }
 
@@ -5162,7 +5162,7 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
                 (&mut cdb.GET_PERFORMANCE.as_mut().StartingLBA as *mut _ as *mut core::ffi::c_void).cast(),
                 (&(*inputBuffer).StaringLba as *const _ as *const core::ffi::c_void).cast(),
             );
-        } else if (*inputBuffer).RequestType == 1 /* CdromWriteSpeedRequest */ {
+        } else if (*inputBuffer).RequestType == 2 /* CdromWriteSpeedRequest */ {
             cdb.GET_PERFORMANCE.as_mut().Type = 3;
             descriptorSize = core::mem::size_of::<CDROM_WRITE_SPEED_DESCRIPTOR>() as u16;
         }
@@ -5201,7 +5201,7 @@ pub unsafe extern "C" fn RequestHandleGetPerformance(
                 1, // TRUE
                 &raw mut cdb,
                 (core::mem::size_of::<GetPerformanceCdb>() as u32) as _,
-                10 /* CDROM_GET_PERFORMANCE_TIMEOUT */,
+                0x14 /* CDROM_GET_PERFORMANCE_TIMEOUT */,
             );
         }
 

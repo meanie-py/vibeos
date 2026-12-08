@@ -1518,7 +1518,7 @@ pub unsafe extern "C" fn DeviceSetRawReadInfo(
         {
             TracePrint!(
                 4u32, // TRACE_LEVEL_INFORMATION
-                2u32, // TRACE_FLAG_IOCTL
+                4u32, // TRACE_FLAG_IOCTL
                 b"DeviceSetRawReadInfo: FDO %p GET_CONFIG shows ability to read C2 error bits\n\0".as_ptr()
                     as *const i8,
                 (*DeviceExtension).DeviceObject,
@@ -1566,7 +1566,7 @@ pub unsafe extern "C" fn DeviceSetRawReadInfo(
         if buffer.is_null() {
             TracePrint!(
                 2u32, // TRACE_LEVEL_ERROR
-                2u32, // TRACE_FLAG_IOCTL
+                4u32, // TRACE_FLAG_IOCTL
                 b"DeviceSetRawReadInfo: cannot allocate buffer, so not setting raw read info for FDO %p\n\0".as_ptr()
                     as *const i8,
                 (*DeviceExtension).DeviceObject,
@@ -1616,7 +1616,7 @@ pub unsafe extern "C" fn DeviceSetRawReadInfo(
 
             TracePrint!(
                 4u32, // TRACE_LEVEL_INFORMATION
-                2u32, // TRACE_FLAG_IOCTL
+                4u32, // TRACE_FLAG_IOCTL
                 b"DeviceSetRawReadInfo: FDO %p CDVD Capabilities buffer %p\n\0".as_ptr() as *const i8,
                 (*DeviceExtension).DeviceObject,
                 buffer,
@@ -1657,7 +1657,7 @@ pub unsafe extern "C" fn DeviceSetRawReadInfo(
         // trace warning and free buffer.
         TracePrint!(
             3u32, // TRACE_LEVEL_WARNING
-            2u32, // TRACE_FLAG_IOCTL
+            4u32, // TRACE_FLAG_IOCTL
             b"DeviceSetRawReadInfo: FDO %p failed %x byte mode sense, status %x\n\0".as_ptr() as *const i8,
             (*DeviceExtension).DeviceObject,
             if (count / 3) == 0 { 10u32 } else { 6u32 },
@@ -1693,7 +1693,7 @@ pub unsafe extern "C" fn DeviceSetRawReadInfo(
     if count == 6 {
         TracePrint!(
             3u32, // TRACE_LEVEL_WARNING
-            2u32, // TRACE_FLAG_IOCTL
+            4u32, // TRACE_FLAG_IOCTL
             b"DeviceSetRawReadInfo: FDO %p couldn't get mode sense data\n\0".as_ptr() as *const i8,
             (*DeviceExtension).DeviceObject,
         );
