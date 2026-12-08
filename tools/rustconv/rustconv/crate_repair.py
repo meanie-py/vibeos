@@ -2891,6 +2891,115 @@ def _assignment_value_rule(
     )
 
 
+def _top_level_ranges(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each top-level comma-separated item of `text`."""
+    out, depth, begin = [], 0, 0
+    for i, c in enumerate(text):
+        if c in "([{<":
+            depth += 1
+        elif c in ")]}>" and not (c == ">" and i and text[i - 1] == "-"):
+            depth -= 1
+        elif c == "," and depth == 0:
+            out.append((begin, i))
+            begin = i + 1
+    if text[begin:].strip():
+        out.append((begin, len(text)))
+    return out
+
+
+_PTR_PREFIX = re.compile(r"\s*((?:\*(?:const|mut)\s+)+)")
+
+
+def _vtable_slot_mutability_rule(
+    diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
+) -> tuple[list[Edit], list[Skipped], bool]:
+    """E0308 "types differ in mutability" on `Slot: Some(Impl)`: the method was typed from the
+    C definition's spelling, the slot from the interface header, and the header is the ABI
+    authority (C only warns on the mismatch). The usual cause is C's `T * const p` -- a const
+    POINTER to a mutable T, i.e. `*mut T` -- read as `*const T`: dpnet's IDirectPlay8Peer had
+    30 such slots, dxgi three. rustc prints the expected fn pointer with `_` at every parameter
+    that already agrees, so each spelled one is retyped to the slot's pointer qualifiers,
+    keeping the definition's own base type (the note resolves aliases: `u32` for DPNHANDLE).
+    Only the pointer prefix moves, and only at equal depth; anything else stays red."""
+    if (diagnostic.get("code") or {}).get("code") != "E0308":
+        return [], [], False
+    if "types differ in mutability" not in json.dumps(diagnostic):
+        return [], [], False
+    got = _primary_bytes(diagnostic, load)
+    if got is None:
+        return [], [], False
+    span, file_name, data, masked, start, end = got
+    if not re.search(rb"Some\(\s*$", masked[:start]):
+        return [], [], False
+    name = data[start:end].decode()
+    if not re.fullmatch(r"[A-Za-z_]\w*", name):
+        return [], [], False
+    expected = None
+    for child in diagnostic.get("children") or []:
+        m = re.match(r"expected fn pointer `(.*?)`\s*\n", str(child.get("message") or "") + "\n")
+        if m:
+            expected = m.group(1)
+            break
+    if expected is None:
+        return [], [], False
+    em = re.search(r"\bfn\((.*)\)\s*(?:->|$)", expected)
+    if em is None:
+        return [], [], False
+    want = [
+        expected[em.start(1) + a : em.start(1) + b].strip()
+        for a, b in _top_level_ranges(em.group(1))
+    ]
+    dm = re.search(rb"\bfn\s+" + re.escape(name.encode()) + rb"\s*\(", masked)
+    if dm is None:
+        return [], [], False
+    open_at = dm.end() - 1
+    depth, i = 0, open_at
+    while i < len(masked):
+        c = masked[i : i + 1]
+        if c in b"([{":
+            depth += 1
+        elif c in b")]}":
+            depth -= 1
+            if depth == 0:
+                break
+        i += 1
+    params_text = data[open_at + 1 : i].decode()
+    params = _top_level_ranges(params_text)
+    if len(params) != len(want):
+        return [], [], False
+    edits: list[Edit] = []
+    for (a, b), w in zip(params, want, strict=True):
+        if w == "_":
+            continue
+        decl = params_text[a:b]
+        colon = decl.find(":")
+        if colon < 0:
+            return [], [], False
+        have = _PTR_PREFIX.match(decl, colon + 1)
+        need = _PTR_PREFIX.match(w)
+        if not have or not need or have.group(1).count("*") != need.group(1).count("*"):
+            return [], [], False
+        new = " ".join(need.group(1).split()) + " "
+        if " ".join(have.group(1).split()) + " " == new:
+            continue
+        at = open_at + 1 + len(params_text[:a].encode()) + len(decl[: have.start(1)].encode())
+        stop = at + len(have.group(1).encode())
+        edits.append(
+            _simple_edit(
+                RULE_OBJECT_DEREF,
+                file_name,
+                data,
+                at,
+                stop,
+                new,
+                "the interface's vtable slot is the ABI authority; C's `T * const p` is `*mut T`",
+                span,
+                ctx,
+            )
+        )
+    return edits, [], bool(edits)
+
+
 def _integer_handle_is_null_rule(
     diagnostic: Mapping[str, Any], load: FileReader, ctx: _Ctx
 ) -> tuple[list[Edit], list[Skipped], bool]:
@@ -7511,6 +7620,7 @@ _RULE_TABLE: dict[
         _guid_eq_rule,
         _switch_break_rule,
         _assignment_value_rule,
+        _vtable_slot_mutability_rule,
         _integer_handle_is_null_rule,
         _ptr_int_arith_rule,
         _flag_ptr_cast_rule,
