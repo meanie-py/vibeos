@@ -92,7 +92,7 @@ def test_native_input_audit_detects_a_forbidden_directory_open(tmp_path):
 def test_early_scanner_without_builds_and_during_generated_header_writes(tmp_path, scanner):
     script = tmp_path / "tools" / f"{scanner}.py"
     script.parent.mkdir()
-    if scanner not in rustlints.PORTED:
+    if scanner not in rustlints.registry(REPO):
         shutil.copyfile(REPO / "tools" / script.name, script)
     shutil.copyfile(REPO / "tools/source_walk.py", script.parent / "source_walk.py")
     shutil.copyfile(REPO / "tools/lint_facts.py", script.parent / "lint_facts.py")
@@ -148,7 +148,7 @@ sys.exit(code)
     flags = _registered_flags(scanner)
 
     def run():
-        if scanner in rustlints.PORTED:
+        if scanner in rustlints.registry(REPO):
             return _run_native_audited(
                 tmp_path, [str(rustlints.ensure(REPO)), "--root", str(tmp_path), "--rules", scanner]
             )

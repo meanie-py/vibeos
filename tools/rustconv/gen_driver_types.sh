@@ -10705,6 +10705,166 @@ case "$DRIVER" in
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/vkd3d/include" -I"${SRC}/vendor/vkd3d/include/private" -I"${SRC}/vendor/zlib/include" -I"${SRC}/sdk/lib/tdilib" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D__ROS_LONG64__ -DUNICODE -D_UNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
+  d3d10)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-06 from dll/directx/wine/d3d10/CMakeLists.txt
+    # (4 compiled TU(s), 170 headers in the include closure, 81 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 24 external prototype(s) declared by the include closure, 7 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/directx/wine/d3d10"
+    WRAPPER_INC=$'#include "d3d10_private.h"\n#include <vkd3d_shader.h>\n#include <float.h>\n#include <stdint.h>'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]d3d10\.h' --allowlist-file '.*[/\\]d3d10effect\.h'
+                  --allowlist-file '.*[/\\]d3d10misc\.h'
+                  --allowlist-file '.*[/\\]d3dcommon\.h'
+                  --allowlist-file '.*[/\\]d3dcompiler\.h'
+                  --allowlist-file '.*[/\\]dxgi\.h'
+                  --allowlist-file '.*[/\\]dxgiformat\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]utils\.h'
+                  --allowlist-file '.*[/\\]vkd3d_shader\.h'
+                  --allowlist-file '.*d3d10[/\\].*\.h' )
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d3d10" -I"${SRC}/build-i386/dll/directx/wine/d3d10" -I"${SRC}/dll/directx/wine/d3dcompiler_43" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/vkd3d/include" -I"${SRC}/vendor/vkd3d/include/private" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DD3D_COMPILER_VERSION=0 -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  d3d11)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-06 from dll/directx/wine/d3d11/CMakeLists.txt
+    # (11 compiled TU(s), 181 headers in the include closure, 284 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    REAL_UNIONS=1
+    # BLOCKLIST_FUNCS, MEASURED: 150 external prototype(s) declared by the include closure, 20 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/directx/wine/d3d11"
+    WRAPPER_INC=$'#define NONAMELESSUNION\n#define WINE_NO_NAMELESS_EXTENSION\n#define D3D11_INIT_GUID\n#include "d3d11_private.h"\n#include "winternl.h"\n#include <vkd3d_shader.h>'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]d3d10\.h' --allowlist-file '.*[/\\]d3d10_1\.h'
+                  --allowlist-file '.*[/\\]d3d11\.h'
+                  --allowlist-file '.*[/\\]d3d11_1\.h'
+                  --allowlist-file '.*[/\\]d3d11_2\.h'
+                  --allowlist-file '.*[/\\]d3d11_4\.h'
+                  --allowlist-file '.*[/\\]d3dcommon\.h'
+                  --allowlist-file '.*[/\\]dxgi1_6\.h'
+                  --allowlist-file '.*[/\\]dxgi\.h'
+                  --allowlist-file '.*[/\\]dxgiformat\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]vkd3d_shader\.h'
+                  --allowlist-file '.*[/\\]wine[/\\]wined3d\.h'
+                  --allowlist-file '.*[/\\]wine[/\\]winedxgi\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*[/\\]winternl\.h'
+                  --allowlist-file '.*d3d11[/\\].*\.h' )
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
+    EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d3d11" -I"${SRC}/build-i386/dll/directx/wine/d3d11" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/vkd3d/include" -I"${SRC}/vendor/vkd3d/include/private" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -DUNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D_UNICODE -D__ROS_LONG64__ -D__USE_CRTIMP -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  d2d1)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/directx/wine/d2d1/CMakeLists.txt
+    # (15 compiled TU(s), 191 headers in the include closure, 83 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    # BLOCKLIST_FUNCS, MEASURED: 41 external prototype(s) declared by the include closure, 25 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/directx/wine/d2d1"
+    WRAPPER_INC=$'#define D2D1_INIT_GUID\n#include "d2d1_private.h"\n#include "initguid.h"\n#include <float.h>\n#include "xmllite.h"\n#include "wine/list.h"\n#include <d3dcompiler.h>\n#include "wincodec.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]d2d1\.h' --allowlist-file '.*[/\\]d2d1_1\.h'
+                  --allowlist-file '.*[/\\]d2d1_2\.h'
+                  --allowlist-file '.*[/\\]d2d1_3\.h'
+                  --allowlist-file '.*[/\\]d2d1effectauthor\.h'
+                  --allowlist-file '.*[/\\]d2d1effects\.h'
+                  --allowlist-file '.*[/\\]d2d1effects_2\.h'
+                  --allowlist-file '.*[/\\]d3d10\.h'
+                  --allowlist-file '.*[/\\]d3d10_1\.h'
+                  --allowlist-file '.*[/\\]d3d10misc\.h'
+                  --allowlist-file '.*[/\\]d3d11\.h'
+                  --allowlist-file '.*[/\\]d3d11_1\.h'
+                  --allowlist-file '.*[/\\]d3dcommon\.h'
+                  --allowlist-file '.*[/\\]d3dcompiler\.h'
+                  --allowlist-file '.*[/\\]dcommon\.h'
+                  --allowlist-file '.*[/\\]dwrite\.h'
+                  --allowlist-file '.*[/\\]dwrite_1\.h'
+                  --allowlist-file '.*[/\\]dwrite_2\.h'
+                  --allowlist-file '.*[/\\]dxgi\.h'
+                  --allowlist-file '.*[/\\]dxgiformat\.h'
+                  --allowlist-file '.*[/\\]dxgitype\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]objbase\.h'
+                  --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]wincodec\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]xmllite\.h'
+                  --allowlist-file '.*d2d1[/\\].*\.h' )
+    # UNICODE module: the TCHAR family from THIS -DUNICODE compile, not ntdll-sys's.
+    UNBLOCK="IStream PIStream IStreamVtbl TCHAR PTCHAR TBYTE PTBYTE LPTSTR LPCTSTR PTSTR PCTSTR LPTCH PTCH"
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    EXTRA_BL_ITEMS=( list )
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/d2d1" -I"${SRC}/build-amd64/dll/directx/wine/d2d1" -I"${SRC}/sdk/include/wine" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/vkd3d/include" -I"${SRC}/vendor/vkd3d/include/private" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_USE_MATH_DEFINES -DUNICODE -D_UNICODE -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D__WINESRC__ -DUNICODE -D_UNICODE -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  dwrite)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/directx/wine/dwrite/CMakeLists.txt
+    # (18 compiled TU(s), 184 headers in the include closure, 247 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=1
+    # BLOCKLIST_FUNCS, MEASURED: 73 external prototype(s) declared by the include closure, 38 called but declared nowhere in it.
+    # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
+    BLOCKLIST_FUNCS=1
+    DRIVER_DIR="${SRC}/dll/directx/wine/dwrite"
+    WRAPPER_INC=$'#include "config.h"\n#include <sys/types.h>\n#include <dlfcn.h>\n#include <ft2build.h>\n#include FT_GLYPH_H\n#include FT_FREETYPE_H\n#include FT_OUTLINE_H\n#include FT_TRUETYPE_TABLES_H\n#include FT_SIZES_H\n#include "ntstatus.h"\n#include <assert.h>\n#include <stdarg.h>\n#define COBJMACROS\n#include <stdint.h>\n#include <intrin.h>\n#include <math.h>\n#include "dwrite_private.h"\n#include "unixlib.h"\n#include "scripts.h"\n#include "winternl.h"\n#include "windef.h"\n#include "winbase.h"\n#include "winuser.h"\n#include "initguid.h"\n#include "wingdi.h"\n#include "wine/debug.h"'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]config\.h' --allowlist-file '.*[/\\]d2d1\.h'
+                  --allowlist-file '.*[/\\]dcommon\.h'
+                  --allowlist-file '.*[/\\]dwrite\.h'
+                  --allowlist-file '.*[/\\]dwrite_1\.h'
+                  --allowlist-file '.*[/\\]dwrite_2\.h'
+                  --allowlist-file '.*[/\\]dwrite_3\.h'
+                  --allowlist-file '.*[/\\]ft2build\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]synchapi\.h'
+                  --allowlist-file '.*[/\\]unknwn\.h'
+                  --allowlist-file '.*[/\\]wingdi\.h'
+                  --allowlist-file '.*[/\\]winnls\.h'
+                  --allowlist-file '.*[/\\]winreg\.h'
+                  --allowlist-file '.*[/\\]winternl\.h'
+                  --allowlist-file '.*dwrite[/\\].*\.h' )
+    # wine/list.h: `struct list` and its helpers are winelist-rust's.
+    EXTRA_RAW_LINES=( 'pub use winelist_rust::*;' )
+    # wine/winternl.h's BOOL prototypes for what ntdll returns as BOOLEAN.
+    EXTRA_BL_ITEMS=( list RtlEqualPrefixSid RtlEqualSid RtlQueryPerformanceCounter RtlQueryPerformanceFrequency )
+    EXTRA_INC=( -I"${SRC}/dll/directx/wine/dwrite" -I"${SRC}/build-amd64/dll/directx/wine/dwrite" -I"${SRC}/sdk/include/wine" -I"${SRC}/dll/directx/wine/dwrite/shapers" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/vendor/freetype/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 '-DSONAME_LIBFREETYPE="libfreetype"' -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
   d3d9)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-11-04 from dll/directx/wine/d3d9/CMakeLists.txt
     # (12 compiled TU(s), 163 headers in the include closure, 140 switch constant(s)).

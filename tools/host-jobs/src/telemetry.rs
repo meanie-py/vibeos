@@ -128,7 +128,10 @@ pub fn execute(
         return Err(e);
     } // never abandon a live child on telemetry I/O failure
     if observed > 0 {
-        profiles::record_peak(&root.join("memory-profiles"), key, observed)?;
+        // A learned peak may fall by at most the host's headroom per run (profiles.rs).
+        let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
+        profiles::record_peak(&root.join("memory-profiles"), key, observed, headroom)?;
+        profiles::maybe_prune(&root.join("memory-profiles"), key);
     }
     let after = memory::snapshot()?;
     let pressure_after = pressure()?;

@@ -42,7 +42,9 @@ from pathlib import Path
 
 from . import (
     bank_import,
+    bitfield_accessors,
     c2rust_debug_fold,
+    c_pod,
     cohab_stub,
     crate_integrate,
     dead_regions,
@@ -2063,7 +2065,34 @@ def guid_libraries(cmakelists: Path) -> list[str]:
             r"target_link_libraries\(\s*\w+([^)]*)\)", cmakelists.read_text(errors="replace")
         )
     ).split()
-    return [lib for lib in dict.fromkeys(linked) if (REPO / "sdk" / "lib" / lib).is_dir()]
+    # A library ported to Rust has no sdk/lib/<name> left, only sdk/lib/rust/<name>-rust:
+    # dx10guid did, and the filter then never saw its GUIDs -- d3d11's prelude defined
+    # IID_ID3D11Device/IID_IDXGIDevice/IID_IDXGIFactory a second time and link-guard refused
+    # the DLL on amd64 and arm64 (2026-12-06).
+    return [
+        lib
+        for lib in dict.fromkeys(linked)
+        if (REPO / "sdk" / "lib" / lib).is_dir() or _rust_guid_crate(lib) is not None
+    ]
+
+
+def _rust_guid_crate(lib: str) -> Path | None:
+    crate = REPO / "sdk" / "lib" / "rust" / f"{lib}-rust"
+    return crate if (crate / "src").is_dir() else None
+
+
+_RUST_EXPORTED_STATIC = re.compile(
+    r"#\[(?:unsafe\()?no_mangle\)?\]\s*(?:#\[[^\]]*\]\s*)*pub\s+static\s+(?:mut\s+)?(\w+)\s*:"
+)
+
+
+def rust_crate_exported_statics(crate: Path) -> set[str]:
+    """Every `#[no_mangle]` static a Rust library crate defines -- read from SOURCE, so it
+    needs no build and cannot be stale against the crate."""
+    out: set[str] = set()
+    for f in sorted((crate / "src").rglob("*.rs")):  # unpruned-walk: intentional (src/ only)
+        out |= set(_RUST_EXPORTED_STATIC.findall(f.read_text(errors="replace")))
+    return out
 
 
 def guid_library_symbols(libs: list[str]) -> set[str]:
@@ -2086,6 +2115,9 @@ def guid_library_symbols(libs: list[str]) -> set[str]:
         raise PortError("INITGUID storage: no llvm-mingw nm under .build-tools")
     out: set[str] = set()
     for lib in libs:
+        crate = _rust_guid_crate(lib)
+        if crate is not None:
+            out |= rust_crate_exported_statics(crate)
         archive = build / "sdk" / "lib" / lib / f"lib{lib}.a"
         if not archive.is_file():
             continue  # not a static library of ours (a CMake target with another output)
@@ -3248,27 +3280,42 @@ def _flip_cell_cmake(cml: str, state: dict) -> str:
     return text[:at] + f"\n{kind.group(1)}BODY_CRATE {crate}" + text[at:]
 
 
-def _live_shim_sources(cml: str, target: str) -> list[str]:
-    """The C sources `<target>_shims` still compiles after a flip, as the cell names them.
+_REPO_SRC_PREFIXES = ("${REACTOS_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/")
 
-    The list ends at the first `)` OUTSIDE a `#` comment -- each flipped TU's comment holds a
-    `(...rs)` of its own -- whether that `)` has a line to itself or rides on the last source
-    (windowscodecs: `${CMAKE_CURRENT_BINARY_DIR}/windowscodecs_wincodec_p.c)`). A generated
-    source in the binary dir is named by its basename under the module, as the cell does.
+
+def _live_shim_sources(cml: str, target: str) -> list[str]:
+    r"""The sources a flipped `<target>_shims OBJECT` list still compiles, module-relative.
+
+    The flip explodes the list one source per line and comments each flipped TU as
+    `# buffer.c  # replaced by Rust (..rs)` -- a comment that itself ends in `)`, so the
+    list ends at the first `)` OUTSIDE a `#` comment: either a bare `)` or the last source
+    with the paren attached. wbemprox's ends `${CMAKE_CURRENT_BINARY_DIR}/wql.tab.c)` (its
+    bison parser) and windowscodecs' `.../windowscodecs_wincodec_p.c)`, which the old
+    `^\s*\)` anchor never found, so the flip read the list as empty. A generated source keeps
+    the spelling the cell generator gives it, `<module>/<name>`; a source outside the module
+    dir (`${REACTOS_SOURCE_DIR}/...`) is kept verbatim for the caller to map. The
+    `add_library` itself may be indented (inside an `if()`).
     """
     lines = cml.splitlines()
     head = re.compile(rf"^[ \t]*add_library\(\s*{re.escape(target)}_shims\s+OBJECT\b(.*)$")
     start = next((i for i, ln in enumerate(lines) if head.match(ln)), None)
     if start is None:
         return []
-    src = re.compile(r"(?:\$\{CMAKE_CURRENT_BINARY_DIR\}/)?([\w./-]+\.(?:c|cpp))")
+    m = head.match(lines[start])
+    body = [m.group(1) if m else "", *lines[start + 1 :]]
     out: list[str] = []
-    first = head.match(lines[start]).group(1)  # type: ignore[union-attr]
-    for ln in [first, *lines[start + 1 :]]:
-        code = ln.split("#", 1)[0]
-        body, closed = (code.split(")", 1)[0], True) if ")" in code else (code, False)
-        out.extend(m.group(1) for tok in body.split() if (m := src.fullmatch(tok)))
-        if closed:
+    for ln in body:
+        code = ln.split("#", 1)[0].strip()
+        closes = ")" in code
+        for item in code.split(")", 1)[0].split():
+            item = item.replace("${CMAKE_CURRENT_BINARY_DIR}/", "")
+            if item.startswith(_REPO_SRC_PREFIXES):
+                # Outside the module dir, kept verbatim: the caller maps it to a repo path.
+                if re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item.split("}/", 1)[1]):
+                    out.append(item)
+            elif re.fullmatch(r"[\w./-]+\.(?:c|cpp)", item):
+                out.append(item)
+        if closes:
             break
     return out
 
@@ -3280,7 +3327,12 @@ def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     puts a Rust body (mstask-cargo)."""
     target, crate = state["target"], state["crate"]
     module_rel = state["module_dir"]
-    live = [f"{module_rel}/{src}" for src in _live_shim_sources(cml, target)]
+    # A source outside the module dir is spelled `${REACTOS_SOURCE_DIR}/<repo path>` (d3d10
+    # keeps d3dcompiler_43's blob.c/reflection.c/utils.c as C): that one is repo-relative.
+    live = [
+        src.split("}/", 1)[1] if src.startswith(_REPO_SRC_PREFIXES) else f"{module_rel}/{src}"
+        for src in _live_shim_sources(cml, target)
+    ]
     if not live:
         raise PortError(f"flip: {target}_shims lists no live source after the flip")
     c_call = re.compile(rf'(\.c_from_compile_db\("{re.escape(target)}_shims", &\[)[^\]]*(\]\))')
@@ -3526,7 +3578,8 @@ def stage_flip(stem: str) -> None:
     target = state.get("target") or state["stem"]
     # ...or an INTERRUPTED body-less flip: the CMake half wrote BODY_CRATE and took the TUs out
     # of the shims, but build.rs was never repointed (quartz, 2026-12-05: the build.rs half
-    # refused a shims line it could not parse). Re-running must finish it, not refuse it. The
+    # refused a shims line it could not parse; d3d10, 2026-12-06: a kept
+    # `${REACTOS_SOURCE_DIR}/...` source). Re-running must finish it, not refuse it. The
     # signature is a build.rs linking NO Rust body at all -- not merely not THIS crate, which a
     # re-port under another crate name would satisfy and walk straight past wined3d's refusal.
     cell_crate = _body_less_cell(cml.read_text(), target)
@@ -3578,10 +3631,12 @@ def stage_flip(stem: str) -> None:
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
         # The cell's `<target>_shims` recipes still list the C the flip commented out; they
         # derive from build-<arch>'s compile database, so only a reconfigured tree can
-        # re-derive them (clib_recipes_fresh fails until then).
+        # re-derive them (clib_recipes_fresh fails until then). And the FIRST build after the
+        # flip still compiled that C into the shims, so a smoke before the rebuild boots a
+        # DLL carrying both the C and the Rust (d3d10/d3d11, 2026-12-06).
         print(
             "next: ./vibeos-cli build on each arch, then tools/codegen cargo-cell "
-            "--clib-recipes, then ./vibeos-cli gate"
+            "--clib-recipes, then build each arch AGAIN, then ./vibeos-cli gate"
         )
         return
     keeps_c = bool(_kept_c_sources(cml.read_text()))
@@ -3806,6 +3861,7 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
     if not wanted:
         return {}, {}
     module_dir = (REPO / state["module_dir"]).resolve()
+    tu_dirs = {(REPO / tu).resolve().parent for tu in state["tus"]}
     called = re.compile(r"\b(" + "|".join(sorted(map(re.escape, wanted))) + r")\s*\(")
     # header -> the first TU (in the module's own order) whose preprocessor includes it.
     reached: dict[Path, str] = {}
@@ -3831,8 +3887,13 @@ def discover_header_units(state: dict) -> tuple[dict[str, str], dict[str, str]]:
         if not fns:
             continue
         rel = str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
-        private = path.is_relative_to(module_dir) or any(
-            path.is_relative_to((REPO / root).resolve()) for root in _PRIVATE_HEADER_ROOTS
+        # A header beside a TU the module COMPILES is the module's too: d3d10 builds
+        # d3dcompiler_43's blob.c/reflection.c/utils.c, so d3dcompiler_43/utils.h's
+        # read_u32 (88 call sites) is compiled into d3d10 exactly like its own headers.
+        private = (
+            path.is_relative_to(module_dir)
+            or path.parent in tu_dirs
+            or any(path.is_relative_to((REPO / root).resolve()) for root in _PRIVATE_HEADER_ROOTS)
         )
         if not private:
             for name in fns:
@@ -6130,7 +6191,27 @@ def stage_integrate(stem: str) -> None:
     c_pointer_typedefs = _c_fn_pointer_typedefs(state)
     libs = guid_libraries(REPO / state["module_dir"] / "CMakeLists.txt")
     guid_symbols = guid_library_symbols(libs) if libs else set()
+    unit_c = {_module_name(tu): REPO / tu for tu in state["tus"]}
     for path in _unit_files(crate, stem):
+        c_tu = unit_c.get(path.stem)
+        if c_tu is not None and c_tu.is_file():
+            rs_text = path.read_text(errors="replace")
+            new_rs, given, refused = bitfield_accessors.add_accessors(
+                rs_text, c_tu.read_text(errors="replace")
+            )
+            if given:
+                path.write_text(new_rs)
+                changed += 1
+                print(f"integrate: {path.stem}: bitfield accessors for {', '.join(given)}")
+            for why in refused:
+                print(f"integrate: {path.stem}: bitfield storage left raw -- {why}")
+        islands = [isl.read_text(errors="replace") for isl in (crate / "src").glob("types_*.rs")]
+        rs_text = path.read_text(errors="replace")
+        new_rs, copied = c_pod.derive_copy(rs_text, islands)
+        if copied:
+            path.write_text(new_rs)
+            changed += 1
+            print(f"integrate: {path.stem}: Copy+Clone for its own C types {', '.join(copied)}")
         wrapped = _option_fn_pointer_typedefs(path, c_pointer_typedefs)
         if wrapped:
             changed += 1
@@ -8242,14 +8323,29 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     opaque: set[str] = set()
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
-        stubs = set(re.findall(r"^pub struct (\w+) \{\n\s*_unused: \[u8; 0\],\n\}", text, re.M))
+        stubs = crate_integrate.opaque_stubs(text)
         opaque |= stubs
         opaque |= {
             alias
             for alias, target in re.findall(r"^pub type (\w+) = \*(?:mut|const) (\w+);", text, re.M)
             if target in stubs
         }
-    names |= opaque
+    # ...and a stub a translated UNIT already defines whole (the preamble's copy, which
+    # integrate keeps because a stub provides nothing): that module is the definition, the
+    # island's stub is replaced by an import of it below, and c2rust is not asked again.
+    unit_defined: dict[str, str] = {}
+    for unit in _unit_files(_crate_dir(state), state["stem"]):
+        unit_text = unit.read_text(errors="replace")
+        for name in opaque:
+            if re.search(
+                rf"^pub struct {re.escape(name)} \{{\n(?!{crate_integrate.OPAQUE_STUB_FIELD}\n\}})",
+                unit_text,
+                re.M,
+            ):
+                unit_defined.setdefault(
+                    name, f"crate::{state['stem']}::{pd._rust_mod_ident(unit.stem)}"
+                )
+    names |= opaque - set(unit_defined)
     names -= island - opaque
     # ...nor one a shared header crate provides: replace's c2rust `PCON_STREAM = *mut
     # _CON_STREAM` (its island's struct) shadowed conutils-h's, and every StdOut handed to
@@ -8290,11 +8386,12 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
     for isl in prelude.parent.glob("types_*.rs"):
         text = isl.read_text()
         new_text = text
-        for name in sorted(real):
-            stub = rf"^pub struct {re.escape(name)} \{{\n\s*_unused: \[u8; 0\],\n\}}\n"
+        whole = {n: "crate::prelude" for n in real} | unit_defined
+        for name, home in sorted(whole.items()):
+            stub = rf"^pub struct {re.escape(name)} \{{\n{crate_integrate.OPAQUE_STUB_FIELD}\n\}}\n"
             new_text = re.sub(
                 rf"(?:^#\[[^\n]*\]\n)*{stub}",
-                f"use crate::prelude::{name}; // whole in the TU that defines it (port resolve)\n",
+                f"use {home}::{name}; // whole in the TU that defines it (port resolve)\n",
                 new_text,
                 flags=re.M,
             )
