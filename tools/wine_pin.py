@@ -18,7 +18,10 @@ is paid for.
 REFUSES a file that would lose something of ours (an `__REACTOS__` block, a function the pin
 lacks, or for a file without functions any line the pin lacks) instead of resolving it
 silently: `--accept FILE` takes the pin's anyway, `--keep FILE` keeps ours, each after a read.
-Without --write it only says what it would do.
+`--merge` instead three-way merges each such file, with Wine at the tag WINESYNC says our C
+was synced to (`--base TAG` overrides) as the base: our changes and Wine's both survive, a
+clean merge is taken, and a CONFLICT is written with git's markers for a hand to resolve
+(the module stays unrecorded until it is). Without --write it only says what it would do.
 
 `baseline` answers what `drift` cannot once a module is already Rust: WHICH Wine the Rust
 follows. Our Rust was not necessarily translated from the C we flipped away from -- each file
@@ -162,6 +165,10 @@ def pin_version(pin: Path) -> str:
     return r.stdout.strip()
 
 
+def _eol(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n")
+
+
 def drift(module: Path, upstream: Path) -> dict:
     """Every file both sides have (sources by function, anything else by bytes: a test's
     .avi/.mpg/.wav that its .rc embeds), and the files only one side has."""
@@ -175,7 +182,10 @@ def drift(module: Path, upstream: Path) -> dict:
     }
     for name in sorted(ours_files & pin_files):
         if Path(name).suffix not in SOURCE_EXT:
-            report["data"][name] = (module / name).read_bytes() == (upstream / name).read_bytes()
+            # CRLF-insensitive: .gitattributes checks some of ours out as CRLF (a .manifest)
+            report["data"][name] = _eol((module / name).read_bytes()) == _eol(
+                (upstream / name).read_bytes()
+            )
     for name in sorted(ours_files & pin_files):
         if Path(name).suffix not in SOURCE_EXT:
             continue
@@ -253,7 +263,7 @@ def cmd_sync(args) -> int:
                 why.append("ours only: " + " ".join(f["ours_only"]))
             if f["ours_lines"]:
                 why.append(f"{len(f['ours_lines'])} line(s) of ours: {f['ours_lines'][0]!r}…")
-            refused.append(f"{name} ({'; '.join(why)})")
+            refused.append((name, f"{name} ({'; '.join(why)})"))
         else:
             take.append(name)
     for name in take:
@@ -263,7 +273,14 @@ def cmd_sync(args) -> int:
             (module / name).write_bytes((upstream / name).read_bytes())
     # Data (a test's media): the pin's bytes, new or changed. Nothing of ours lives in it.
     data = [n for n, same in r["data"].items() if not same]
-    data += [n for n in r["pin_only_files"] if Path(n).suffix not in SOURCE_EXT]
+    # A file only the pin has is a test's new media in a winetests dir. In a module it is
+    # Wine's resource layout (comdlg32's icons; ours live in res/), so it is only reported.
+    new_data = [n for n in r["pin_only_files"] if Path(n).suffix not in SOURCE_EXT]
+    if args.module.parent.name == "winetests":
+        data += new_data
+    else:
+        for name in new_data:
+            print(f"  NEW data in the pin, not copied (ours has its own resource layout): {name}")
     for name in sorted(data):
         print(f"  take {name} (data)")
         if args.write:
@@ -273,8 +290,11 @@ def cmd_sync(args) -> int:
             print(
                 f"  NEW in the pin, not copied (add it to CMakeLists if the build wants it): {name}"
             )
-    for name in refused:
-        print(f"  REFUSED {name}: merge by hand, then re-run", file=sys.stderr)
+    if args.merge and refused:
+        _, conflicted = _merge_refused(args, upstream, [n for n, _ in refused])
+        refused = [(n, f"{n} (conflicts)") for n in conflicted]
+    for _, why in refused:
+        print(f"  REFUSED {why}: merge by hand, then re-run", file=sys.stderr)
     if args.write and not refused:
         _record(module, version)
     elif args.write:
@@ -283,6 +303,68 @@ def cmd_sync(args) -> int:
             file=sys.stderr,
         )
     return 1 if refused else 0
+
+
+def merge3(ours: str, base: str, theirs: str) -> tuple[str, int]:
+    """git merge-file of (ours, base, theirs): the merged text and its conflict count."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for name, text in (("ours", ours), ("base", base), ("theirs", theirs)):
+            f = Path(d) / name
+            f.write_text(text)
+            paths.append(str(f))
+        r = subprocess.run(
+            ["git", "merge-file", "-p", "-L", "ours", "-L", "base", "-L", "wine", *paths],
+            capture_output=True,
+            text=True,
+        )
+    if r.returncode < 0 or r.returncode > 127:
+        raise SystemExit(f"wine_pin: git merge-file failed: {r.stderr.strip()}")
+    return r.stdout, r.returncode
+
+
+def synced_tag(module: Path) -> str | None:
+    """The Wine tag WINESYNC says the module's C was synced to."""
+    rel = module.resolve().relative_to(REPO).as_posix()
+    for path, ver in _SYNCED.findall(WINESYNC.read_text()):
+        if path.rstrip("/") == rel:
+            return c_was_tag(ver)
+    return None
+
+
+def _merge_refused(args, upstream: Path, names: list[str]) -> tuple[list[str], list[str]]:
+    """Three-way merge each refused file; (cleanly merged, still conflicted) names."""
+    base_tag = args.base or synced_tag(args.module)
+    if base_tag is None:
+        raise SystemExit(
+            f"wine_pin: no WINESYNC tag for {args.module} to merge from; pass --base wine-X.Y"
+        )
+    sub = upstream.resolve().relative_to(args.pin.resolve()).as_posix()
+    clean, conflicted = [], []
+    for name in names:
+        base = fetch_tag_file(base_tag, f"{sub}/{name}")
+        if base is None:
+            print(f"  CONFLICT {name}: not in {base_tag}, nothing to merge from", file=sys.stderr)
+            conflicted.append(name)
+            continue
+        ours = (args.module / name).read_text(errors="replace")
+        theirs = (upstream / name).read_text(errors="replace")
+        text, n = merge3(ours, base, theirs)
+        if n:
+            print(
+                f"  CONFLICT {name}: {n} hunk(s) vs {base_tag}"
+                + (", markers written" if args.write else ""),
+                file=sys.stderr,
+            )
+            conflicted.append(name)
+        else:
+            print(f"  merged {name} (3-way vs {base_tag}, clean)")
+            clean.append(name)
+        if args.write:
+            (args.module / name).write_text(text)
+    return clean, conflicted
 
 
 def _record(module: Path, version: str) -> None:
@@ -624,6 +706,13 @@ def main(argv=None) -> int:
         )
         if name == "sync":
             p.add_argument("--write", action="store_true", help="copy the files (default: report)")
+            p.add_argument(
+                "--merge",
+                action="store_true",
+                help="three-way merge each file that would lose something of ours, against "
+                "Wine at the module's WINESYNC tag; conflicts are written with markers",
+            )
+            p.add_argument("--base", help="the merge base's Wine tag (default: from WINESYNC)")
             p.add_argument(
                 "--accept",
                 action="append",

@@ -196,3 +196,13 @@ def test_c_was_tag_and_summarize():
     ]
     s = wine_pin.summarize(rows, "wine-10.0", "wine-9.0")
     assert s == {"files": 2, "changed": 2, "removed": 1, "to_check": 2, "older_than_c": ["a.c"]}
+
+
+def test_merge3_keeps_both_sides_and_counts_conflicts():
+    base = "a\nb\nc\nd\ne\n"
+    ours = "a\n#ifdef __REACTOS__\nx\n#endif\nb\nc\nd\ne\n"
+    wine = "a\nb\nc\nd\nE\n"
+    text, n = wine_pin.merge3(ours, base, wine)
+    assert n == 0 and "__REACTOS__" in text and text.endswith("E\n")
+    text, n = wine_pin.merge3("a\nB1\nc\nd\ne\n", base, "a\nB2\nc\nd\ne\n")
+    assert n == 1 and "<<<<<<< ours" in text and ">>>>>>> wine" in text
