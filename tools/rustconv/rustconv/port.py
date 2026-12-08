@@ -1813,7 +1813,11 @@ def _cppapp_wire_crate(state: dict) -> None:
     kept = [
         ln
         for ln in block.group(1).splitlines()
-        if not any(re.search(rf"\bpub mod (?:r#)?{re.escape(g)};", ln) for g in gone)
+        # A `port data` module shares its TU's name (portcls's guid.cpp -> `guid`) but is no
+        # stale unit: dropping it on a cppapp re-run took every GUID out of the build, and
+        # the cell link then failed on all 51 (cargo, compiling nothing, stayed green).
+        if "C data: `port data`" in ln
+        or not any(re.search(rf"\bpub mod (?:r#)?{re.escape(g)};", ln) for g in gone)
     ]
     if not any("pub mod cpp_classes;" in ln for ln in kept):
         kept.insert(0, "    pub mod cpp_classes; // generated: rustconv port cppapp")
