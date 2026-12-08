@@ -128,3 +128,53 @@ def test_semantic_ignores_wine_respellings_only():
     assert wine_pin._semantic("x = 1;") != wine_pin._semantic("x = 2;")
     # _V4's DOUBLE is cosmetic, its new function is not
     assert "c" in wine_pin.functions(_V4)
+
+
+def test_flipped_modules_finds_the_cells_body_crate(tmp_path):
+    # dinput8's cargo cell builds dinput-rust; a module with no stub is still C; one whose
+    # crate cannot be found is reported with None, not skipped.
+    (tmp_path / "media/doc").mkdir(parents=True)
+    (tmp_path / "media/doc/WINESYNC.txt").write_text(
+        "dll/directx/wine/dinput8  # Synced to WineStaging-4.18\n"
+        "dll/win32/sti             # Synced to Wine-10.0\n"
+        "dll/win32/cstill          # Synced to Wine-10.0\n"
+        "dll/directx/wine/wined3d  # Synced to wine-10.1-dev (b00c7619f1b). B\n"
+    )
+    for m in ("dll/directx/wine/dinput8", "dll/win32/sti", "dll/directx/wine/wined3d"):
+        (tmp_path / m).mkdir(parents=True)
+        (tmp_path / m / "rust_cohab_stub.c").write_text("")
+    (tmp_path / "dll/win32/cstill").mkdir(parents=True)
+    rust = tmp_path / "sdk/lib/rust"
+    (rust / "dinput8-cargo").mkdir(parents=True)
+    (rust / "dinput8-cargo/build.rs").write_text('.body("dinput-rust")\n')
+    (rust / "dinput-rust/src").mkdir(parents=True)
+    (rust / "sti-rust/src").mkdir(parents=True)
+    got = {m.name: (v, c and c.parent.name) for m, v, c in wine_pin.flipped_modules(tmp_path)}
+    assert got == {
+        "dinput8": ("WineStaging-4.18", "dinput-rust"),
+        "sti": ("Wine-10.0", "sti-rust"),
+        "wined3d": ("wine-10.1-dev (b00c7619f1b). B", None),
+    }
+
+
+def test_c_was_tag_and_summarize():
+    assert wine_pin.c_was_tag("wine-10.1-dev (b00c7619f1b)") == "wine-10.1"
+    assert wine_pin.c_was_tag("WineStaging-4.18") == "wine-4.18"
+    assert wine_pin.c_was_tag("our own fork") is None
+    rows = [
+        {
+            "verdict": "MATCH",
+            "file": "dlls/x/a.c",
+            "changed_to_pin": ["f", "g"],
+            "removed_in_pin": ["h"],
+            "older_than_c": True,
+        },
+        # only changes AFTER the C's tag are owed a check
+        {
+            "verdict": "INDISTINGUISHABLE",
+            "file": "dlls/x/b.c",
+            "last_changed": {"p": "wine-9.0", "q": "wine-10.5", "r": "wine-11.2"},
+        },
+    ]
+    s = wine_pin.summarize(rows, "wine-10.0", "wine-9.0")
+    assert s == {"files": 2, "changed": 2, "removed": 1, "to_check": 2, "older_than_c": ["a.c"]}

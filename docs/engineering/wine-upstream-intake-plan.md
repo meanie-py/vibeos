@@ -98,6 +98,9 @@ upstream is an oracle, not a patch queue), applied to Wine:
   counted 25 changes where there were 6. ole32's stg_prop was OLDER than our C, so it shipped
   without fixes the C had and the old-C diff could not see them. Record each file's verdict in
   [flipped-drift-queue.md](active-lanes/flipped-drift-queue.md)'s status column.
+  `python3 tools/wine_pin.py sweep` does this for every flipped Wine DLL at once and ranks
+  them by work. The C's tag comes from WINESYNC.txt, and the crate is the one the cargo cell
+  links. It flags OLDER_THAN_C files and DLLs that have no C upstream any more.
 - Bump cadence follows Wine's stable releases (X.0 each January) at minimum; development
   tags only when a specific fix is wanted.
 

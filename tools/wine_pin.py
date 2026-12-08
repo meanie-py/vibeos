@@ -432,16 +432,35 @@ def baseline(module: Path, pin: Path, rust_dir: Path, tags: list[str], fetch: Fe
     return out
 
 
-def cmd_baseline(args) -> int:
-    pin_tag = pin_version(args.pin)
-    if not _TAG_RE.search("refs/tags/" + pin_tag):
-        raise SystemExit(f"wine_pin: the pin is at {pin_tag}, not a release tag")
-    tags = release_tags(args.since, pin_tag)
-    rows = baseline(args.module, args.pin, args.rust, tags, fetch_tag_file)
-    c_was = _tag_key(args.c_was) if args.c_was else None
+def _pin_tag(pin: Path) -> str:
+    tag = pin_version(pin)
+    if not _TAG_RE.search("refs/tags/" + tag):
+        raise SystemExit(f"wine_pin: the pin is at {tag}, not a release tag")
+    return tag
+
+
+def measure(
+    module: Path, rust: Path, pin: Path, tags: list[str], c_was: str | None, fetch: Fetch
+) -> list[dict]:
+    """baseline(), plus each placed file's `older_than_c` against the tag our C was at."""
+    rows = baseline(module, pin, rust, tags, fetch)
+    floor = _tag_key(c_was) if c_was else None
     for r in rows:
-        if c_was and "tags" in r and r["verdict"] in ("MATCH", "BEST_FIT"):
-            r["older_than_c"] = _tag_key(r["tags"][1]) < c_was
+        if floor and "tags" in r and r["verdict"] in ("MATCH", "BEST_FIT"):
+            r["older_than_c"] = _tag_key(r["tags"][1]) < floor
+    return rows
+
+
+def late_changes(row: dict, floor: str) -> list[tuple[str, str]]:
+    """An INDISTINGUISHABLE file's functions that changed after `floor`, as (tag, name)."""
+    key = _tag_key(floor)
+    return sorted((t, f) for f, t in row["last_changed"].items() if _tag_key(t) > key)
+
+
+def cmd_baseline(args) -> int:
+    pin_tag = _pin_tag(args.pin)
+    tags = release_tags(args.since, pin_tag)
+    rows = measure(args.module, args.rust, args.pin, tags, args.c_was, fetch_tag_file)
     if args.json:
         print(json.dumps({"pin": pin_tag, "files": rows}, indent=1))
         return 0
@@ -453,8 +472,7 @@ def cmd_baseline(args) -> int:
             continue
         if r["verdict"] == "INDISTINGUISHABLE":
             # names cannot place it: list what changed after the C we flipped from
-            floor = c_was or _tag_key(args.since)
-            late = sorted((t, f) for f, t in r["last_changed"].items() if _tag_key(t) > floor)
+            late = late_changes(r, args.c_was or args.since)
             print(
                 f"  {name}: INDISTINGUISHABLE by names; {len(late)} changed after "
                 f"{args.c_was or args.since} (check each against the Rust)"
@@ -476,6 +494,97 @@ def cmd_baseline(args) -> int:
             print(f"    disagree: {' '.join(r['disagree'][:12])}")
         if args.verbose:
             print(f"    changed: {' '.join(r['changed_to_pin'])}")
+    return 0
+
+
+_SYNCED = re.compile(r"^((?:dll|base|win32ss)/\S+?)/?\s+#\s*Synced to\s+(.+?)\s*$", re.M)
+_CELL_BODY = re.compile(r'"([\w-]+-rust)"')
+
+
+def flipped_modules(repo: Path = REPO) -> list[tuple[Path, str, Path | None]]:
+    """(module, synced-to, Rust crate src) for every WINESYNC module whose C is cohab-flipped.
+
+    The crate is the one the module's cargo cell links (dinput8's cell builds dinput-rust),
+    falling back to `<name>-rust`; None when neither exists.
+    """
+    out = []
+    for rel, ver in _SYNCED.findall((repo / "media/doc/WINESYNC.txt").read_text()):
+        module = repo / rel
+        if not (module / "rust_cohab_stub.c").is_file():
+            continue
+        name = module.name
+        crate = None
+        build = repo / "sdk/lib/rust" / f"{name}-cargo" / "build.rs"
+        if build.is_file():
+            hit = _CELL_BODY.search(build.read_text(errors="replace"))
+            crate = hit and repo / "sdk/lib/rust" / hit.group(1) / "src"
+        if crate is None or not crate.is_dir():
+            crate = repo / "sdk/lib/rust" / f"{name}-rust" / "src"
+        out.append((module, ver, crate if crate.is_dir() else None))
+    return out
+
+
+def c_was_tag(synced: str) -> str | None:
+    """WINESYNC's `Wine-10.0`, `wine-10.1-dev (..)`, `WineStaging-4.18` -> `wine-X.Y`."""
+    m = re.match(r"wine(?:staging)?-(\d+)\.(\d+)", synced, re.I)
+    return m and f"wine-{m.group(1)}.{m.group(2)}"
+
+
+def summarize(rows: list[dict], c_was: str | None, since: str) -> dict:
+    floor = c_was or since
+    out = {"files": len(rows), "changed": 0, "removed": 0, "to_check": 0, "older_than_c": []}
+    for r in rows:
+        if r["verdict"] == "INDISTINGUISHABLE":
+            out["to_check"] += len(late_changes(r, floor))
+        elif "changed_to_pin" in r:
+            out["changed"] += len(r["changed_to_pin"])
+            out["removed"] += len(r["removed_in_pin"])
+            if r.get("older_than_c"):
+                out["older_than_c"].append(r["file"].rsplit("/", 1)[-1])
+    return out
+
+
+def cmd_sweep(args) -> int:
+    """Every flipped Wine DLL not at the pin, measured from the tag its Rust follows."""
+    pin_tag = _pin_tag(args.pin)
+    tags = release_tags(args.since, pin_tag)
+    table = []
+    for module, synced, crate in flipped_modules():
+        rel = str(module.relative_to(REPO))
+        c_was = c_was_tag(synced)
+        if c_was == pin_tag:
+            continue
+        row: dict = {"module": rel, "synced": synced, "c_was": c_was}
+        if crate is None:
+            row["error"] = "no Rust crate found (cargo cell body or <name>-rust)"
+        else:
+            try:
+                rows = measure(module, crate, args.pin, tags, c_was, fetch_tag_file)
+                if rows:
+                    row.update(summarize(rows, c_was, args.since))
+                else:
+                    # twain_32 and usp10 are spec-only in Wine 11: a "0 files, 0 changed" row
+                    # would read as up to date when there is nothing upstream to follow.
+                    row["error"] = "no C file of ours is in the pin (spec-only upstream?)"
+            except (SystemExit, OSError) as e:
+                row["error"] = str(e)
+        table.append(row)
+        print(f"  measured {rel}", file=sys.stderr, flush=True)
+    if args.json:
+        print(json.dumps({"pin": pin_tag, "modules": table}, indent=1))
+        return 0
+    work = sorted(
+        (r for r in table if "error" not in r), key=lambda r: -(r["changed"] + r["to_check"])
+    )
+    print(f"{'module':40} {'synced':16} files changed removed to_check  older_than_c")
+    for r in work:
+        print(
+            f"{r['module']:40} {r['c_was'] or '?':16} {r['files']:5} {r['changed']:7} "
+            f"{r['removed']:7} {r['to_check']:8}  {' '.join(r['older_than_c'])}"
+        )
+    for r in table:
+        if "error" in r:
+            print(f"{r['module']:40} ERROR: {r['error']}")
     return 0
 
 
@@ -516,8 +625,13 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("-v", "--verbose", action="store_true", help="list the changed functions")
     p.set_defaults(fn=cmd_baseline)
+    p = sub.add_parser("sweep", help="baseline every flipped Wine DLL not at the pin")
+    p.add_argument("--pin", type=Path, default=Path.home() / "src/wine", help="the Wine checkout")
+    p.add_argument("--since", default="wine-9.0", help="oldest tag to consider")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_sweep, module=None)
     args = ap.parse_args(argv)
-    if not args.module.is_dir():
+    if args.module is not None and not args.module.is_dir():
         raise SystemExit(f"wine_pin: {args.module} is not a directory")
     return args.fn(args)
 

@@ -48,7 +48,15 @@ is a lead.
   - The bought oleaut32 bodies stay in `~/vibeos-rust-staging/oleaut32-tier5/` as references.
 - **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165.
 - **Next:**
-  1. The rest of Tier 5 at wine-11.19 via `wine_pin baseline`, then d3dx9_36.
+  1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Run 2026-12-08:
+     - Real ports: crypt32 69 changed + 19 to check, propsys 46, comdlg32 31 + 17, dmusic 24, ddraw 23, sxs 20, rpcrt4 15, wmic 9, pdh 8, msi 7 + 60, xcopy 5.
+     - **OLDER_THAN_C (REAL):** comdlg32 `itemdlg.c` and rpcrt4 `cstub.c`. Same shape as stg_prop: the Rust lacks fixes our C had.
+     - **msxml3: 1186 changed, 223 removed.** Wine replaced its XML stack, so this is a re-intake decision, not a drift port. Ask before spending on it.
+     - Check-lists only (names can't place them): wordpad 47, dinput 24, wbemprox 22, shlwapi 19, activeds 10, riched20 7, plus a handful of 1-4.
+     - 19 DLLs are already current.
+     - No upstream C (spec-only in Wine 11): twain_32, usp10.
+     - inetcpl and winmine are not Wine modules here. wined3d has no crate.
+     Then d3dx9_36.
   2. Then bump the Wine pin to the latest tag (wine-11.23 as of 2026-12-08) as ONE step, and let `wine_pin baseline` count the delta. control-plane asked for this; don't move the pin mid-Tier-5.
   3. ReactOS upstream 9425bc51790 `[SNDVOL32]` horizontal scrollbar in low-res (#9313, 481+/22-). sndvol32 is Rust-flipped (sndvol32-rust), so this is a drift port, not a plain merge. Take it in the next ReactOS sync.
 - **Owed:**
