@@ -146,6 +146,47 @@ Two constraints set the order:
    `c_oracle._FLIPPED`. Acceptance: fixture trees for cases 1-4 and the re-port-under-another-crate
    case, each giving the enum value in the table, plus the current tree's `cohab-registry.json`
    agreeing with it on every entry.
+   - `hybrid_closure.is_live_in_cmake` is MIGRATED (a leaf: no commit to it in three days):
+     it asks `module-facts --tu <file> --live`. The nearest CMakeLists naming the file decides,
+     with literal `include(x.cmake)` spliced in, `${VAR}` lists resolved recursively, and an
+     unconditional `list(REMOVE_ITEM VAR …)` subtracted. Measured on 2026-12-06 over the 2909
+     source files under the 340 port dirs, against the union of the amd64, i386 and arm64
+     compile dbs: the old basename reader disagreed on 639 (456 one-line `add_library` sources
+     read as flipped, 132 crt sources in included .cmake, and 53 crt files a REMOVE_ITEM
+     flipped read as live); the native answer disagrees on 7, none of them errors of the
+     module's own list:
+     - 4 are compiled by a target in ANOTHER directory (`kmtest_printf` builds crt's
+       `strnlen.c`/`wcsnlen.c`/`streamout.c`, `vcstartup` builds `startup/gccmain.c`,
+       `xinput1_4_shims` builds `../xinput1_3/main.c`). `--live` answers for the owning
+       module; "does anything compile it" is a separate fact, not yet asked for.
+     - `dbghelp/compat.c` is in the `if(NOT CMAKE_CROSSCOMPILING)` host build, which no
+       target db contains: live is right.
+     - `crt/except/amd64/ehandler.c` read live but is dead: appended under
+       `elseif(ARCH STREQUAL "amd64")`, spliced into `LIBCNTPR_SOURCE`, removed under
+       `if(ARCH STREQUAL "amd64")`. FIXED: each list part carries its branch conditions down
+       the `${...}` chain, and a gated removal drops an item whose conditions include all of
+       the removal's (conditions compare by normalized text; an else() is its own atom).
+       Appends still count on every branch, so "live" stays "live on some configuration",
+       and the rule can err only toward live.
+     Widened on 2026-12-06 to all 10932 tracked C/C++ files, against shipping (non-oracle)
+     compiles in the three dbs, two more findings, all fixed but one:
+     - FIXED: 29 compiled files read dead because tokens were compared literally.
+       `d3dx9.cmake` lists `${CMAKE_CURRENT_SOURCE_DIR}/../d3dx9_36/animation.c` (20 files,
+       plus d3dcompiler_43/d3dx11_43's). Tokens now resolve against the directory with
+       `.`/`..` collapsed lexically (`names_tu`, shared by `--live` and the flip facts).
+     - OWED: the 10 `d3dx10_<v>/d3dx10_<v>_main.c` read dead. `d3dx10_forwarders.cmake`
+       names them as `${REACTOS_SOURCE_DIR}/dll/directx/wine/${_target}/${_target}_main.c`,
+       with `_target` set from the function's `VERSION` parameter, so resolving them means
+       instantiating a function body per call site (`add_d3dx10_forwarder(33)`). This is
+       the dangerous direction (dead but compiled), but the forwarders are one-file shims
+       with nothing to translate.
+     - Compiled by another directory's target, as above: also `advapi32/reg/reg.c`
+       (`advapi32_vista_shims`), `sdk/lib/mbedtls_reactos/*.c` (`vendor/mbedtls`),
+       `cnt-rust/src/cabi/scanf_trampoline.c` (`libcntpr`), and the vendored trees
+       (`vendor/glu`, `vendor/acpica`, `vendor/dosfstools`).
+     Recompiling regexes per `args()` call in `cells/graph.rs` made one crt lookup take 18 s
+     in the debug build `tools/codegen` runs; `re()` now caches (0.34 s), and the 2917-file
+     replay runs in 8 s.
 3. **Per-TU flags (e) and unicode.** `macro_authority.compile_argv` becomes a thin query. The
    fallback chain is one chain (own, then includer, then sibling, then kernel, then cargo-user),
    and the stale-configure refusal applies everywhere. NTDDI is taken from the real compile
@@ -302,5 +343,15 @@ answer the re-deriver gave everywhere they agreed, and a named, correct answer w
 
 - Type and constant ownership (12 commits) and body authority (10). These are the next two
   owners, in that order.
+  Two invariants it must keep, from conformance's bb9357d5b2b (2026-12-06); a port of
+  `prelude_resolve` or `port._clang_check_copied` that drops either reopens a shipped bug:
+  - **Donors come only from committed text.** `git grep` reads the working tree, so a crate
+    mid-port donated unreviewed edits (winhttp received jscript's in-flux `VT_UI1: i32`).
+    `prelude_resolve.workspace_items` skips files that differ from HEAD.
+  - **clang outranks consensus for a constant's value.** Each consensus-copied constant is
+    re-resolved against the module's own TUs and dropped when the value disagrees (mod 2^64),
+    or when the C names a type and the copy is a bare primitive of another width; enumerators
+    keep the neighbour's spelling. First hit: uxtheme had comctl32's `TMT_LASTSTRING = 1404`
+    (vssym32.h), but uxtheme compiles tmschema.h, where it is 1402.
 - Liveness of `#if` arms (10 commits). That needs a preprocessor-backed evaluator, a separate
   design.

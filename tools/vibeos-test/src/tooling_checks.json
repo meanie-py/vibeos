@@ -557,6 +557,11 @@
       ".",
       ".",
       "tools/test_migrate_debug_assert.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/pytest_plugins/test_host_budget.py"
     ]
   ]
 }
