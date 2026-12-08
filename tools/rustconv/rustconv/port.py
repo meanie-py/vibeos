@@ -3266,6 +3266,110 @@ def _refuse_while_this_tree_builds(stage: str) -> None:
         )
 
 
+_PRIM_BITS = {
+    "u8": 8, "i8": 8, "u16": 16, "i16": 16, "u32": 32, "i32": 32, "u64": 64, "i64": 64,
+    "c_uchar": 8, "c_char": 8, "c_schar": 8, "c_ushort": 16, "c_short": 16,
+    "c_uint": 32, "c_int": 32, "c_ulong": 32, "c_long": 32, "c_ulonglong": 64, "c_longlong": 64,
+}  # fmt: skip
+_C_BITS = {
+    "unsigned char": 8, "signed char": 8, "char": 8, "unsigned short": 16, "short": 16,
+    "unsigned int": 32, "int": 32, "unsigned long": 32, "long": 32,
+    "unsigned long long": 64, "long long": 64,
+}  # fmt: skip
+_COPIED_CONST = re.compile(r"\bconst\s+\w+\s*:\s*([\w:]+)\s*=\s*(.+?);", re.S)
+
+
+def _copied_value(expr: str) -> int | None:
+    e = re.sub(r"\s+as\s+[\w:]+", "", expr).replace("_", "").replace("(", "").replace(")", "")
+    e = re.sub(r"(u8|u16|u32|u64|i8|i16|i32|i64|usize|isize)$", "", e.strip())
+    neg = e.startswith("-")
+    try:
+        v = int(e.lstrip("-").strip(), 0)
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def _clang_check_copied(state: dict, copied: dict) -> dict[str, str]:
+    """{name: why} for consensus-copied constants clang contradicts in this module's own TUs.
+
+    Values compare modulo 64 bits. The type is judged only where the C NAMES one (a cast or a
+    typedef: `BYTE|unsigned char`) and the copy is a bare primitive of another width; an
+    enumerator's C type is plain `int`, and there the copy's spelling (VARTYPE for VT_UI1,
+    which a u16 field needs in Rust) is the better one, so it is left alone.
+    """
+    from . import sdk_facts
+    from .macro_authority import MacroAuthorityError
+
+    want: dict[str, tuple[str, int]] = {}
+    for name, item in copied.items():
+        if item.kind != "const" or item.path == "island enum":
+            continue
+        m = _COPIED_CONST.search(item.text)
+        if m and (v := _copied_value(m.group(2))) is not None:
+            want[name] = (m.group(1).rsplit("::", 1)[-1], v)
+    if not want:
+        return {}
+    bad: dict[str, str] = {}
+    pending = sorted(want)
+    for tu in state.get("tus", [])[:3]:
+        if not pending:
+            break
+        try:
+            r = sdk_facts.resolve(REPO, REPO / tu, pending)
+        except MacroAuthorityError:
+            continue
+        for f in r.facts:
+            if f.literal is not None:
+                continue
+            ty, v = want[f.name]
+            if (v - f.value) % (1 << 64):
+                bad[f.name] = f"{v} vs {f.value} ({Path(tu).name})"
+                continue
+            named, _, canon = (f.c_type or "").partition("|")
+            cbits = _C_BITS.get((canon or named).removeprefix("const ").strip())
+            if canon and ty in _PRIM_BITS and cbits and cbits != _PRIM_BITS[ty]:
+                bad[f.name] = f"{ty} vs C's {named} ({canon})"
+        pending = [n for n in pending if n not in {f.name for f in r.facts}]
+    return bad
+
+
+def _com_vtbl_system_abi(name: str, text: str) -> str:
+    """A COM vtable c2rust emitted, its slots lowered to `extern "system"`.
+
+    c2rust drops `__stdcall` (it reads the TU for a 64-bit host, where the attribute is a
+    no-op), so urlmon's uri.c-local IMarshalVtbl came back with nine `extern "C"` slots.
+    Every slot of a COM `...Vtbl` is STDMETHODCALLTYPE: on i386 a "C" slot filled with a "C"
+    method compiles and then leaves the callee's arguments on the stack.
+    """
+    if not name.endswith("Vtbl") or not re.search(rf"\bpub struct {re.escape(name)}\b", text):
+        return text
+    return re.sub(r'\bextern\s+"C"(\s+fn\b)', r'extern "system"\1', text)
+
+
+def _require_macros(stem: str, allow: bool, stage: str, *, after: bool = False) -> None:
+    """Refuse a later stage of a crate whose `port macros` never ran.
+
+    A skipped macros stage is silent everywhere downstream: resolve hands cast-topped SDK
+    macros (S_OK is `_HRESULT_TYPEDEF_(0)`) and the module's own function-like macros to it
+    and drops them, so jscript and wininet sat at 729 E0425 on S_OK through hours of resolve
+    passes, and a warning in a long log was skipped too. `fix` (paid) and `flip` refuse up
+    front. resolve and integrate legitimately run BEFORE the first macros pass (macros reads
+    the resolved crate; replay does resolve -> macros -> integrate), so as CLI commands they
+    finish their work and THEN fail, naming the command. The stage records itself even when
+    there is nothing to port, so "never ran" is exact.
+    """
+    if allow or any(s.get("stage") == "macros" for s in load_state(stem).get("stages", [])):
+        return
+    done = f"{stage} finished, but " if after else ""
+    raise PortError(
+        f"{done}`port macros {stem}` has never run for this crate: S_OK-style SDK macros and "
+        f"the module's own macros stay unresolved until it does.\n"
+        f"fix: rustconv port macros {stem} -m haiku --cost-cap 1  (then integrate + resolve), "
+        f"or pass --allow-no-macros if the crate genuinely has none"
+    )
+
+
 def stage_flip(stem: str) -> None:
     _refuse_while_this_tree_builds("flip")
     started = time.time()
@@ -4001,6 +4105,13 @@ _C_INT_TYPE = re.compile(
     r"(?:(?<=:\s)|(?<=\*const )|(?<=\*mut )|(?<=as )|(?<=-> )|(?<=<))int\b(?!\s*[(!:])"
 )
 _CHAR_PTR = re.compile(r"\*(const|mut) char\b")
+# A DEFINITION spelled `extern "stdcall"`: on every Windows target `"system"` IS stdcall
+# (i386) or the platform C ABI (64-bit), and the island types every callback/vtbl slot
+# `"system"`. rustc keeps the two spellings distinct types on i386, so jscript's ten COM
+# methods (STDMETHODCALLTYPE) failed to fill IClassFactoryVtbl / IServiceProviderVtbl there.
+_STDCALL_DEF = re.compile(
+    r'(?m)^(\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?extern\s+)"stdcall"(\s+fn\b)'
+)
 
 
 def _never_rust_types(state: dict) -> int:
@@ -4013,16 +4124,18 @@ def _never_rust_types(state: dict) -> int:
       Rust's names are `f32` / `f64`."""
     n = 0
     # ...and the prelude: the macros stage writes the module's own inline helpers there.
-    prelude = _crate_dir(state) / "src" / "prelude.rs"
-    for path in sorted({*_stem_sources(state), *([prelude] if prelude.is_file() else [])}):
+    prelude = _crate_dir(state) / "src" / "prelude.rs" if state.get("crate") else None
+    extra = [prelude] if prelude is not None and prelude.is_file() else []
+    for path in sorted({*_stem_sources(state), *extra}):
         text = path.read_text()
         new, a = _AS_CORE.subn("as _", text)
         new, b = _C_FLOAT_TYPE.subn(lambda m: "f32" if m.group(1) == "float" else "f64", new)
         new, c = _C_INT_TYPE.subn("::core::ffi::c_int", new)
         new, d = _CHAR_PTR.subn(r"*\1 ::core::ffi::c_char", new)
-        if a or b or c or d:
+        new, e = _STDCALL_DEF.subn(r'\1"system"\2', new)
+        if a or b or c or d or e:
             path.write_text(new)
-            n += a + b + c + d
+            n += a + b + c + d + e
     return n
 
 
@@ -7145,6 +7258,13 @@ def _stage_resolve_once(stem: str, max_passes: int = 4, extra: set[str] | None =
         path = modules_dir / f"{mod}.rs"
         if path.is_file():
             prelude_resolve.promote_pub(path, name)
+    # A consensus copy of a CONSTANT is a neighbour's transcription; clang reads this
+    # module's own headers. A value that disagrees, or a narrower/wider primitive where the C
+    # names its type (`((BYTE)0x00)`), is dropped here and evaluated by the facts pass below.
+    for name, why in _clang_check_copied(state, copied).items():
+        copied.pop(name)
+        res.undefined.append(name)
+        print(f"resolve: consensus copy of {name} dropped, clang disagrees: {why}")
     # Unconditionally: a pass that finds nothing new still has to drop the stale copies
     # filtered above, and the shared-macro list is judged against the cleaned prelude.
     prelude_resolve.write_block(prelude, prelude_resolve.render(copied))
@@ -7983,6 +8103,7 @@ def _resolve_local_types(state: dict, prelude: Path, names: set[str]) -> set[str
                 print(f"resolve: local type {name} differs across arches in {tu}; hand-port it")
             else:
                 items.setdefault(name, (gated, Path(tu).name))
+    items = {n: (_com_vtbl_system_abi(n, t), tu) for n, (t, tu) in items.items()}
     prelude_resolve.write_local_types(prelude, items)
     # The island's OTHER structs still name the stub (usetup's search struct has
     # `File: PCFFILE` -> the island's `_CFFILE`), so the stub itself must go: it is replaced
@@ -10272,6 +10393,7 @@ def _main(args) -> int:
                 args.stem, fix_cap=args.fix_cap, fix_rounds=args.fix_rounds, model=args.model
             )
         elif args.port_stage == "fix":
+            _require_macros(args.stem, args.allow_no_macros, "fix")
             stage_fix(
                 args.stem,
                 model=args.model,
@@ -10291,11 +10413,14 @@ def _main(args) -> int:
                 stage_hand(args.stem, args.functions, drop=args.drop)
         elif args.port_stage == "integrate":
             stage_integrate(args.stem)
+            _require_macros(args.stem, args.allow_no_macros, "integrate", after=True)
         elif args.port_stage == "resolve":
             stage_resolve(args.stem)
+            _require_macros(args.stem, args.allow_no_macros, "resolve", after=True)
         elif args.port_stage == "check":
             stage_check(args.stem, rendered=args.rendered)
         elif args.port_stage == "flip":
+            _require_macros(args.stem, args.allow_no_macros, "flip")
             stage_flip(args.stem)
         elif args.port_stage == "data":
             stage_data(args.stem, args.tu, per_arch=args.per_arch)
@@ -10363,7 +10488,14 @@ def add_parser(sub) -> None:
         "it replaces paid output); refused unless the module's CMakeLists names the crate",
     )
     for name in ("island", "integrate", "resolve", "status", "flip"):
-        stages.add_parser(name).add_argument("stem")
+        q = stages.add_parser(name)
+        q.add_argument("stem")
+        if name != "island" and name != "status":
+            q.add_argument(
+                "--allow-no-macros",
+                action="store_true",
+                help="the crate genuinely has no macros to port (`port macros` never ran)",
+            )
     q = stages.add_parser("check")
     q.add_argument("stem")
     q.add_argument(
@@ -10442,6 +10574,11 @@ def add_parser(sub) -> None:
         "fix", help="send each function rustc still rejects back to the model, errors attached"
     )
     q.add_argument("stem")
+    q.add_argument(
+        "--allow-no-macros",
+        action="store_true",
+        help="the crate genuinely has no macros to port (`port macros` never ran)",
+    )
     q.add_argument("-m", "--model", default="haiku")
     q.add_argument("--cost-cap", type=float, required=True)
     q.add_argument("--rounds", type=int, default=3)

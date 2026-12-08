@@ -589,7 +589,6 @@ pub const TMT_INT: PropValues = PropValues_TMT_INT; // island enum // gen:119ba7
 pub const TMT_INTEGRALSIZING: PropValues = PropValues_TMT_INTEGRALSIZING; // island enum // gen:0d253a03303e
 pub const TMT_INTLIST: PropValues = PropValues_TMT_INTLIST; // island enum // gen:aa99c1551782
 pub const TMT_LASTINT: u32 = 1301; // comctl32-rust/src/types_amd64.rs // gen:5259da53855a
-pub const TMT_LASTSTRING: u32 = 1404; // comctl32-rust/src/types_amd64.rs // gen:41e3f84bc5dd
 pub const TMT_LIGHT3D: PropValues = PropValues_TMT_LIGHT3D; // island enum // gen:329500ed5d0a
 pub const TMT_MARGINS: PropValues = PropValues_TMT_MARGINS; // island enum // gen:2f41dad18d1f
 pub const TMT_MENU: PropValues = PropValues_TMT_MENU; // island enum // gen:9d5b26702f73
@@ -830,8 +829,6 @@ pub const _MAX_DRIVE: u32 = 3; // msvcrt-sys/src/bindgen_amd64.rs // gen:5d59762
 pub const _MAX_EXT: u32 = 256; // msvcrt-sys/src/bindgen_amd64.rs // gen:b8c3dc018d1b
 pub const _MAX_FNAME: u32 = 256; // msvcrt-sys/src/bindgen_amd64.rs // gen:eb6a01638417
 pub const _MAX_PATH: u32 = 260; // comp-rust/src/prelude.rs // gen:6a7f5af9007f
-pub const __WINE_DBCL_FIXME: __wine_debug_class = 0; // comctl32-rust/src/prelude.rs // gen:2780c6213b17
-pub const __WINE_DBCL_TRACE: __wine_debug_class = 3; // activeds-rust/src/prelude.rs // gen:845fcd2ce5ae
 pub const uahLoadInit: _UAPIHK = _UAPIHK_uahLoadInit; // island enum // gen:05f50a34ca91
 extern "C" {
     pub fn _wsplitpath(path: *const u16, drive: *mut u16, dir: *mut u16, fname: *mut u16, ext: *mut u16) -> (); // cnt-rust/src/cabi/generated.rs // gen:1d4f4fc0dd2e
@@ -1059,6 +1056,7 @@ pub use strsafe_rust::ntstrsafe::{RtlStringCatNWorkerW, RtlStringCatWorkerW, Rtl
 pub use conutils_h::{AnsiText, Binary, CON_STREAM, CON_STREAM_MODE, CON_WRITE_FUNC, ConInitStdStreams, ConInitStdStreamsAndMode, ConMsgPrintf, ConMsgPuts, ConPrintf, ConPrintfV, ConPuts, ConResMsgPrintf, ConResMsgPrintfEx, ConResPrintf, ConResPrintfEx, ConResPrintfV, ConResPuts, ConResPutsEx, ConSetThreadUILanguage, ConStdStreamsSetCacheCodePage, ConStreamGetOSHandle, ConStreamInit, ConStreamInitEx, ConStreamSetCacheCodePage, ConStreamSetMode, ConStreamSetOSHandle, ConStreamWrite, ConWrite, INVALID_CP, K32LoadStringW, PCON_STREAM, StdErr, StdIn, StdOut, UTF16Text, UTF8Text, WideText, csStdErr, csStdIn, csStdOut};
 
 // ==== port facts: constants evaluated by clang from the C headers (generated -- `rustconv port resolve`) ====
+pub const TMT_LASTSTRING: i32 = 0x57A; // clang, metric.c
 // ==== end port facts ====
 
 // ==== port local types: types the module's .c files define, laid out by c2rust (generated -- `rustconv port resolve`) ====
@@ -1169,7 +1167,6 @@ pub use win32macros_rust::WINE_WARN as WARN; // sdk alias
 // ==== end port externs ====
 
 // ==== port resolve: wine debug channels (generated) ====
-pub type __wine_debug_class = ::core::ffi::c_int; // enum, wine/debug.h
 pub static mut __wine_dbch_uxtheme: __wine_debug_channel = __wine_debug_channel {
     flags: !0u8, // (unsigned char)~0
     name: unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"\x75\x78\x74\x68\x65\x6d\x65\x00\x00\x00\x00\x00\x00\x00\x00") },

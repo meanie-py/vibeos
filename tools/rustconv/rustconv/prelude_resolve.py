@@ -338,6 +338,17 @@ def crate_mode(crate_dir: Path) -> str | None:
 _PSEH_NAME = re.compile(r"_?_SEH2_")
 
 
+def _uncommitted(workspace: Path) -> frozenset[str]:
+    """Paths under `workspace` (relative to it) whose working text differs from HEAD."""
+    proc = subprocess.run(
+        ["git", "diff", "--name-only", "--relative", "HEAD", "--", "."],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+    )
+    return frozenset(proc.stdout.split())
+
+
 def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str, list[Item]]:
     """Every tracked definition of each name: consts, type aliases, extern fn decls.
 
@@ -366,9 +377,15 @@ def workspace_items(names: set[str], workspace: Path, exclude: Path) -> dict[str
     found: dict[str, list[Item]] = {n: [] for n in names}
     aliases: dict[Path, dict[str, str]] = {}
     exes: dict[str, bool] = {}
+    dirty = _uncommitted(workspace)
     for rel in proc.stdout.split():
         path = workspace / rel
         if exclude in path.parents or "/target/" in rel:
+            continue
+        # Only COMMITTED text donates. `git grep` lists tracked files but reads the working
+        # tree, so a crate mid-port in this worktree voted with its unreviewed edits: winhttp's
+        # resolve took jscript-rust's in-flux `VT_UI1: i32 = 0x11` over VARTYPE's 17.
+        if rel in dirty:
             continue
         # Test harnesses are not the tree's declarations: diskpart got `_wfopen` and `fgetws`
         # from msvcrt-difftest/tests/file.rs, typed with that file's private `FILEP`.

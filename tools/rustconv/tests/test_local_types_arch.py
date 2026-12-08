@@ -219,3 +219,78 @@ def test_c_int_and_char_pointers_become_ffi_types():
         "fn f(a: ::core::ffi::c_int, b: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char "
         "{ let int_v = y as ::core::ffi::c_int; }"
     )
+
+
+def test_a_crate_whose_macros_stage_never_ran_is_refused(monkeypatch):
+    """jscript/wininet sat at 729 E0425 on S_OK because `port macros` was skipped."""
+    import pytest
+
+    from rustconv import port
+
+    stages = {"stages": [{"stage": "integrate"}]}
+    monkeypatch.setattr(port, "load_state", lambda stem: stages)
+    with pytest.raises(port.PortError, match="port macros js"):
+        port._require_macros("js", False, "fix")
+    with pytest.raises(port.PortError, match="resolve finished, but"):
+        port._require_macros("js", False, "resolve", after=True)
+    port._require_macros("js", True, "fix")  # the escape hatch
+    stages["stages"].append({"stage": "macros", "ported": 0})
+    port._require_macros("js", False, "fix")
+
+
+def test_a_macro_body_uses_bindgens_keyword_field_name():
+    """wininet's req_file_addref wrote `(*req_file).r#ref`; the island field is `ref_`."""
+    from rustconv.local_macros import bindgen_field_names
+
+    assert bindgen_field_names("f(&mut (*p).r#ref); (*p).r#foo") == "f(&mut (*p).ref_); (*p).r#foo"
+
+
+def test_consensus_const_copies_are_checked_against_clang(monkeypatch):
+    """A neighbour's transcription is checked against this module's own compile."""
+    from types import SimpleNamespace
+
+    from rustconv import port, sdk_facts
+    from rustconv.prelude_resolve import Item
+
+    def fact(name, value, c_type):
+        return SimpleNamespace(name=name, value=value, c_type=c_type, literal=None)
+
+    facts = [
+        fact("WRONG", 5, "int"),
+        fact("MEVT_TEMPO", 1, "BYTE|unsigned char"),
+        fact("VT_UI1", 17, "int"),
+        fact("S_OK", 0, "HRESULT|long"),
+    ]
+    monkeypatch.setattr(
+        sdk_facts, "resolve", lambda repo, tu, names: SimpleNamespace(facts=facts, unresolved={})
+    )
+    copied = {
+        "WRONG": Item("const", "pub const WRONG: u32 = 4;", None, "a-rust/src/prelude.rs"),
+        "MEVT_TEMPO": Item("const", "pub const MEVT_TEMPO: u32 = 1;", None, "b"),
+        "VT_UI1": Item("const", "pub const VT_UI1: VARTYPE = 17;", None, "c"),
+        "S_OK": Item("const", "pub const S_OK: HRESULT = ((0) as HRESULT);", None, "d"),
+    }
+    bad = port._clang_check_copied({"tus": ["x.c"]}, copied)
+    assert sorted(bad) == ["MEVT_TEMPO", "WRONG"]
+
+
+def test_a_macro_wide_literal_becomes_utf16le_bytes():
+    """jscript's JS_ReportErrorNumber (L"") came back `wide_bytes!("")`, a &str."""
+    from rustconv.local_macros import bindgen_field_names
+
+    assert bindgen_field_names('f(wide_bytes!(""))') == 'f(wide_bytes!(b"\\0\\0"))'
+    assert bindgen_field_names('wide_bytes!("ab")') == 'wide_bytes!(b"a\\0b\\0\\0\\0")'
+    assert bindgen_field_names('wide_bytes!("\\n")') == 'wide_bytes!("\\n")'
+
+
+def test_a_c2rust_com_vtbl_gets_system_slots():
+    """c2rust drops __stdcall; urlmon's IMarshalVtbl came back with `extern "C"` slots."""
+    from rustconv.port import _com_vtbl_system_abi
+
+    vt = (
+        "pub struct IMarshalVtbl {\n"
+        '    pub AddRef: Option<unsafe extern "C" fn(*mut IMarshal) -> ULONG>,\n}\n'
+    )
+    assert 'extern "system" fn' in _com_vtbl_system_abi("IMarshalVtbl", vt)
+    other = 'pub struct cmp_t {\n    pub f: Option<unsafe extern "C" fn(i32) -> i32>,\n}\n'
+    assert _com_vtbl_system_abi("cmp_t", other) == other
