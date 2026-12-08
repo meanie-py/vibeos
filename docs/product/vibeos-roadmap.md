@@ -789,10 +789,17 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   process is Chrome's FIRST CRASHPAD HANDLER, and the killer is the `--monitor-self` handler
   watching it. The payload's dumpinfo of the YTspjV run-S dump reads `ptype = crashpad-handler`,
   `exception code=0x80000003 addr=chrome_elf.dll+0x11d0c1` (an official-build CHECK is an
-  int3), stack through ntdll+0x5d665 and chrome_elf+0x17a322/0x17a192. No log line names the
-  CHECK. Owed: symbolize chrome_elf+0x11d0c1 against Chrome for Testing 157.0.8103.38's
-  symbols, which should name the crashpad call that fails here (likely the same class as the
-  NtClose stall above). A kill on a PLAIN boot would be new: nothing runs crashpad there.
+  int3), stack through ntdll+0x5d665 and chrome_elf+0x17a322/0x17a192. This is the CHECK the
+  graviton-spike plan disassembled on 2026-12-05: PartitionAlloc's free path refusing a
+  pointer that is in no pool (masks with `~0x7_FFFF_FFFF` against the regular pool base
+  0x8_0000_0000), reached from a thread-exit TLS callback. The freed pointer is most likely
+  rbx: 0x10_0000_4c00 here and 0x10_0000_5000 on 12-05, both just past the end of a 32 GiB
+  pool (0x10_0000_0000); rdi (0x1_4031_af40) is in chrome.exe's .rdata, so it is not.
+  Hypothesis: a block from an OS heap placed in the first free VA after Chrome's pool
+  reservation is handed to Chrome's shimmed free. Owed: what allocates at 0x10_0000_xxxx
+  (which heap or region sits there). Public symbols do not help: the Chromium symbol server
+  has no PDB for this Chrome for Testing chrome_elf.dll (404). A kill on a PLAIN boot would
+  be new: nothing runs crashpad there.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
