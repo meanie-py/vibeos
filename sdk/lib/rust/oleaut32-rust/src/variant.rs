@@ -254,8 +254,9 @@ unsafe fn VARIANT_Coerce(
             VT_I4 => return VarUI2FromI4(*V_I4_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
             VT_UI1 => return VarUI2FromUI1(*V_UI1_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
             VT_UI4 => return VarUI2FromUI4(*V_UI4_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
-            VT_I8 => return VarUI4FromI8(*V_I8_ref(ps) , core::ptr::addr_of_mut!((*V_UI4_ref(pd)))),
-            VT_UI8 => return VarUI4FromUI8(*V_UI8_ref(ps) , core::ptr::addr_of_mut!((*V_UI4_ref(pd)))),
+            // wine-11.19: these wrote a 4-byte UI4 into a UI2 destination.
+            VT_I8 => return VarUI2FromI8(*V_I8_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
+            VT_UI8 => return VarUI2FromUI8(*V_UI8_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
             VT_R4 => return VarUI2FromR4(*V_R4_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
             VT_R8 => return VarUI2FromR8(*V_R8_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
             VT_DATE => return VarUI2FromDate(*V_DATE_ref(ps) , core::ptr::addr_of_mut!((*V_UI2_ref(pd)))),
@@ -647,6 +648,7 @@ pub unsafe extern "C" fn VARIANT_ClearInd(pVarg: *mut VARIANTARG) -> HRESULT {
             if !(*pBr).pRecInfo.is_null() {
                 IRecordInfo_RecordClear((*pBr).pRecInfo, (*pBr).pvRecord);
                 IRecordInfo_Release((*pBr).pRecInfo);
+                CoTaskMemFree((*pBr).pvRecord); // wine-11.19: the record buffer leaked
             }
         }
         _ => {
@@ -1364,7 +1366,15 @@ pub unsafe extern "system" fn VarUdateFromDate(
     timePart -= (*lpUdate).st.wSecond as f64;
     (*lpUdate).st.wMilliseconds = 0;
     
-    if timePart > 0.5 {
+    // wine-11.19: never round up past 23:59:59 on DATE_MAX (9999-12-31), the last day
+    // a DATE can name.
+    const DATE_MAX: f64 = 2958465.0; // variant.h
+    if (dateIn < DATE_MAX
+        || (*lpUdate).st.wHour != 23
+        || (*lpUdate).st.wMinute != 59
+        || (*lpUdate).st.wSecond != 59)
+        && timePart > 0.5
+    {
         if (*lpUdate).st.wSecond < 59 {
             (*lpUdate).st.wSecond += 1;
         } else {
@@ -3783,7 +3793,7 @@ pub unsafe extern "system" fn VarSub(mut left: LPVARIANT, mut right: LPVARIANT, 
                 (*V_I2_ref(result)) = (*V_I2_ref(&mut lv)) - (*V_I2_ref(&mut rv));
             }
             VT_UI1 => {
-                (*V_UI1_ref(result)) = ((*V_UI2_ref(&mut lv)) as i32 - (*V_UI1_ref(&mut rv)) as i32) as u8;
+                (*V_UI1_ref(result)) = ((*V_UI1_ref(&mut lv)) as i32 - (*V_UI1_ref(&mut rv)) as i32) as u8; // wine-11.19: was V_UI2(&lv)
             }
             VT_R8 => {
                 (*V_R8_ref(result)) = (*V_R8_ref(&mut lv)) - (*V_R8_ref(&mut rv));
@@ -5837,7 +5847,9 @@ pub unsafe extern "system" fn VarImp(left: LPVARIANT, right: LPVARIANT, result: 
             VT_BOOL => { if (*V_BOOL_ref(left_ptr)) == VARIANT_TRUE as i16 { resvt = VT_NULL; } }
             VT_R4 => { if (*V_R4_ref(left_ptr)) == -1.0 { resvt = VT_NULL; } }
             VT_R8 => { if (*V_R8_ref(left_ptr)) == -1.0 { resvt = VT_NULL; } }
-            VT_CY => { if (*V_CY_ref(left_ptr)).int64 == -1 { resvt = VT_NULL; } }
+            VT_DATE => { if (*V_DATE_ref(left_ptr)) == -1.0 { resvt = VT_NULL; } }
+            // wine-11.19: a CY is scaled by 10000, so -1 is -10000 in .int64.
+            VT_CY => { if (*V_CY_ref(left_ptr)).int64 == -10000 { resvt = VT_NULL; } }
             VT_DECIMAL => {
                 if (*DEC_HI32_ref(V_DECIMAL_ref(left_ptr))) == 0xffffffff {
                     resvt = VT_NULL;
