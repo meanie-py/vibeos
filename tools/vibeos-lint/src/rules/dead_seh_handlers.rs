@@ -5,7 +5,8 @@
 //! drops the handler, and nothing fails until the exception actually arrives. In the
 //! kernel that is a bugcheck (a bad user buffer, or a raise-by-design callee such as
 //! `MmProbeAndLockPages` with nobody to catch it); in user mode the process dies. The tree
-//! has real catches now: `ntkrnl_sys::seh` and `ntdll_sys::seh` (`try_except`, `rpc_try`),
+//! has real catches now: `ntkrnl_sys::seh` and `ntdll_sys::seh` (`try_except`, `rpc_try`,
+//! `page_fault_try` for Wine's `__EXCEPT_PAGE_FAULT`),
 //! fastfat's `fat_try_except`, `MmTryProbeAndLockPages`, and validate-first probes
 //! (`ntkrnl_sys::probe`) for the user-pointer class. A function using none of them, whose
 //! twin has an `__except`, is listed.
@@ -138,7 +139,7 @@ static C_TRY: LazyLock<Regex> =
 /// Every way the Rust tree catches, or makes the catch unnecessary.
 static CATCH: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(concat!(
-        r"\bprobe::|\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
+        r"\bprobe::|\b(?:try_except(?:_all)?|fat_try_except|page_fault_try|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
         r"probe_[a-z_]+|Probe[A-Za-z]*Safe|safe_copy_[a-z_]+|copy_(?:from|to)_user|",
         r"capture_(?:from_)?user[a-z_]*|KmProtectedCopyMemory|write_user(?:_nofail)?|",
         r"read_user[a-z_]*|catch_unwind)\b",
@@ -148,7 +149,7 @@ static CATCH: LazyLock<Regex> = LazyLock::new(|| {
 /// A real catch: the only answer to a raise-by-design callee.
 static STRONG: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(concat!(
-        r"\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
+        r"\b(?:try_except(?:_all)?|fat_try_except|page_fault_try|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
         r"catch_unwind)\b",
     ))
     .unwrap()
@@ -481,6 +482,20 @@ mod tests {
         // An exported shim with no C twin is still a helper (cdrom's __SEH2_ProbeAndLockPages).
         let shim = rs.replace("fn IoMetric(", "fn __shim_probe(").replace("IoMetric(1)", "__shim_probe(1)");
         assert!(run(c, &shim).is_empty(), "{:?}", run(c, &shim));
+    }
+
+    #[test]
+    fn a_page_fault_try_is_a_real_catch() {
+        // Wine's `__TRY { .. } __EXCEPT_PAGE_FAULT { .. }` -> ntdll_sys::seh::page_fault_try
+        // (dbghelp's pe_load_debug_directory, winmm's MMDRV_Get, wininet's
+        // convert_accept_types): flagged as dead before the helper was in CATCH.
+        let c = "BOOL pe_load(const BYTE* m)\n{\n    BOOL ret;\n    __TRY { ret = f(m); }\n    \
+            __EXCEPT_PAGE_FAULT { ret = FALSE; }\n    __ENDTRY\n    return ret;\n}\n";
+        let rs = "pub unsafe extern \"C\" fn pe_load(m: *const BYTE) -> BOOL {\n    \
+            ntdll_sys::seh::page_fault_try(|| f(m)).unwrap_or(FALSE)\n}\n";
+        assert!(run(c, rs).is_empty(), "{:?}", run(c, rs));
+        let dead = "pub unsafe extern \"C\" fn pe_load(m: *const BYTE) -> BOOL {\n    f(m)\n}\n";
+        assert_eq!(run(c, dead).len(), 1, "an unguarded port is still dead");
     }
 
     #[test]
