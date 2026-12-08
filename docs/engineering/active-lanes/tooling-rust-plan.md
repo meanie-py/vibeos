@@ -266,9 +266,9 @@ prove live transport behavior.
 Done so far: the merge train is retired (item 2 note above; about 3,000 lines of Python
 and ~90 tests gone). Next: decide which commands go native whole (`build`, `smoke` and
 `check` first), then a native front door for parse, the maintenance activity lock, disk
-admission and the exit line. Retention's fleet check greps a lane's `__main__.py` for
-`with maintenance.activity(REPO):`, so a native front door must declare its interlock
-another way before retention is enabled anywhere.
+admission and the exit line. The native door declares its interlock with
+`ACTIVITY_INTERLOCK` in `cli_front.rs`, which retention's fleet check reads alongside
+`__main__.py` (`retention::doors_take_lock`, below).
 
 Survey (2026-11-08). The big commands are already native-sequenced: `build` runs
 `cli_build_entry_*` in vibeos-build and calls back into Python for 33 named callbacks
@@ -678,7 +678,9 @@ reserved `vibeos-cli: exit=N` last line.
     `qemu/ps`, which the listing actually used, never did.
   - `VIBEOS_QEMU_LOCK_DIR` is honoured, as killvm already did; `qemu/ps` hardcoded the dir.
   `qemu/ps` itself stays for direct callers.
-- Still on Python: the retention interlock noted above.
+- The retention interlock is native on both sides: retention's fleet check
+  (`retention::doors_take_lock`) and the native door's lock. Only the Python door's own
+  `maintenance.activity` remains, and it goes when that door is retired.
 - The Python `hostlock.cmd_status` stays for now, because `python -m tests.qemu.cli`
   still parses to it (likewise `diskspace.command`, `land.cmd_land_status`, `__main__._ps`, `killvm.cmd_kill`, `health.health`, `conformance.conformance`, `tooling.check_tooling` and `flakes.flake_report`). Delete them when that path is retired.
 
