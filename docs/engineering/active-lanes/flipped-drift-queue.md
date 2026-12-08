@@ -206,39 +206,39 @@ Upstream merge-base: `539b424a612`. 464 files, 47724 changed lines.
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
-| `drivers/network/ndis/ndis/config.c` | `ndis-rust/src/ndis/config.rs` | 554648714e7 191241d0e18 36e3b7e8c35 42e069d3fde d11b701a759 +1 | 568 | rust |  |  |
-| `drivers/input/mouclass/mouclass.c` | `mouclass-rust/src/mouclass.rs` | 7ede3531eee bf4dcaf623b 4592e3c65d7 40ae94de6a4 582b56ef1dd +3 | 244 | rust |  |  |
-| `drivers/storage/port/storport/storport.c` | `storport-rust/src/storport/storport.rs` | 0375a3de742 | 181 | rust |  |  |
-| `drivers/bus/acpi/osl.c` | `acpi-rust/src/osl.rs` | 63deca5a962 | 162 | rust |  |  |
-| `drivers/hid/kbdhid/kbdhid.c` | ? | 8e9cbbc2a0e edf1e836da3 b5d8686797c | 129 | cmake |  |  |
-| `drivers/base/kdcom/kdcom.c` | `kdcom-serial-rust/src/kdcom.rs` | 6c532e771e8 956d9f7973f c4d60756dd4 b1a31610ac2 3012af5e303 | 114 | rust |  |  |
-| `drivers/hid/hidusb/hidusb.c` | `hidusb-rust/src/hidusb.rs` | a04e0b22fb7 60d40933098 | 82 | rust |  |  |
-| `drivers/filesystems/npfs/fsctrl.c` | `npfs-rust/src/fsctrl.rs` | aa9e876b724 | 59 | rust |  |  |
-| `drivers/storage/port/storport/srb.c` | `storport-rust/src/storport/srb.rs` | 0375a3de742 | 46 | rust |  |  |
-| `drivers/storage/port/storport/pdo.c` | `storport-rust/src/storport/pdo.rs` | 0375a3de742 | 34 | rust |  |  |
-| `drivers/network/ndis/ndis/main.c` | `ndis-rust/src/ndis/main.rs` | 554648714e7 | 27 | rust |  |  |
-| `drivers/bus/acpi/buspdo.c` | `acpi-rust/src/buspdo.rs` | 1cf31524d50 | 26 | rust |  |  |
-| `drivers/hid/hidclass/fdo.c` | `hidclass-rust/src/fdo.rs` | ad51604cb49 aab77ebc158 | 20 | rust |  |  |
-| `drivers/storage/ide/pciidex/acpi.c` | `pciidex-rust/src/pciidex/acpi.rs` | f71c372d6da | 20 | rust |  |  |
-| `drivers/storage/ide/pciidex/chipset/pata_generic.c` | ? | f71c372d6da 7ca81431042 | 20 | cmake |  |  |
-| `drivers/bus/acpi/pnp.c` | `acpi-rust/src/pnp.rs` | 63deca5a962 | 16 | rust |  |  |
-| `drivers/base/bootvid/framebuf/bootvid.c` | ? | e2aa54321af | 14 | cmake |  |  |
-| `drivers/base/kdgdb/i386_sup.c` | `kdgdb-rust/src/i386_sup.rs` | 9669b3124f8 d012a8c4a31 | 14 | rust |  |  |
-| `drivers/bus/acpi/main.c` | ? | 1cf31524d50 | 14 | cmake |  |  |
-| `drivers/base/kdvm/kdvm.c` | `kdvm-rust/src/kdvm.rs` | 6e51f4abb09 956d9f7973f | 13 | rust |  |  |
-| `drivers/base/kdgdb/gdb_input.c` | `kdgdb-rust/src/gdb_input.rs` | 9669b3124f8 d012a8c4a31 | 12 | rust |  |  |
-| `drivers/storage/partmgr/partition.c` | `partmgr-rust/src/partition.rs` | 1cf31524d50 | 10 | rust |  |  |
-| `drivers/usb/usbd/usbd.c` | `usbd-rust/src/usbd.rs` | 065abb35f5e | 10 | rust |  |  |
-| `drivers/bus/pcix/debug.c` | `pcix-rust/src/debug.rs` | 443d9c1de54 4dabb9e5825 | 9 | rust |  |  |
-| `drivers/network/dd/e1000/info.c` | `e1000-rust/src/e1000/info.rs` | b85ad83c115 | 8 | rust |  |  |
-| `drivers/network/dd/rtl8139/info.c` | `rtl8139-rust/src/rtl8139/info.rs` | b85ad83c115 | 8 | rust |  |  |
-| `drivers/storage/ide/pciidex/chipset/pata_io.c` | ? | 7ca81431042 | 7 | cmake |  |  |
-| `drivers/storage/ide/pciidex/fdo.c` | `pciidex-rust/src/pciidex/fdo.rs` | f71c372d6da | 7 | rust |  |  |
-| `drivers/storage/ide/pciidex/pciidex.c` | `pciidex-rust/src/pciidex/pciidex.rs` | 7ca81431042 | 7 | rust |  |  |
-| `drivers/storage/port/scsiport/scsiport.c` | `scsiport-rust/src/scsiport.rs` | 1cf31524d50 | 6 | rust |  |  |
-| `drivers/bus/acpi/acpienum.c` | `acpi-rust/src/acpienum.rs` | 1cf31524d50 | 4 | rust |  |  |
-| `drivers/storage/port/storahci/storahci.c` | `storahci-rust/src/storahci.rs` | 0375a3de742 | 2 | rust |  |  |
-| `drivers/storage/port/storport/ioctl.c` | `storport-rust/src/storport/ioctl.rs` | 0375a3de742 | 2 | rust |  |  |
+| `drivers/network/ndis/ndis/config.c` | `ndis-rust/src/ndis/config.rs` | 554648714e7 191241d0e18 36e3b7e8c35 42e069d3fde d11b701a759 +1 | 568 | rust | mirrored (8b9bffa174b) | rpi-bringup |
+| `drivers/input/mouclass/mouclass.c` | `mouclass-rust/src/mouclass.rs` | 7ede3531eee bf4dcaf623b 4592e3c65d7 40ae94de6a4 582b56ef1dd +3 | 244 | rust | REAL, ported (READ_DATA) | rpi-bringup |
+| `drivers/storage/port/storport/storport.c` | `storport-rust/src/storport/storport.rs` | 0375a3de742 | 181 | rust | mirrored | rpi-bringup |
+| `drivers/bus/acpi/osl.c` | `acpi-rust/src/osl.rs` | 63deca5a962 | 162 | rust | REAL, ported (63deca5a962 RSDT root) | rpi-bringup |
+| `drivers/hid/kbdhid/kbdhid.c` | ? | 8e9cbbc2a0e edf1e836da3 b5d8686797c | 129 | cmake | mirrored (ba678be3865) | rpi-bringup |
+| `drivers/base/kdcom/kdcom.c` | `kdcom-serial-rust/src/kdcom.rs` | 6c532e771e8 956d9f7973f c4d60756dd4 b1a31610ac2 3012af5e303 | 114 | rust | mirrored | rpi-bringup |
+| `drivers/hid/hidusb/hidusb.c` | `hidusb-rust/src/hidusb.rs` | a04e0b22fb7 60d40933098 | 82 | rust | REAL, ported (60d40933098 USBD_STATUS_CANCELED); a04e0b22fb7 mirrored | rpi-bringup |
+| `drivers/filesystems/npfs/fsctrl.c` | `npfs-rust/src/fsctrl.rs` | aa9e876b724 | 59 | rust | mirrored | rpi-bringup |
+| `drivers/storage/port/storport/srb.c` | `storport-rust/src/storport/srb.rs` | 0375a3de742 | 46 | rust | mirrored | rpi-bringup |
+| `drivers/storage/port/storport/pdo.c` | `storport-rust/src/storport/pdo.rs` | 0375a3de742 | 34 | rust | mirrored | rpi-bringup |
+| `drivers/network/ndis/ndis/main.c` | `ndis-rust/src/ndis/main.rs` | 554648714e7 | 27 | rust | mirrored (8b9bffa174b) | rpi-bringup |
+| `drivers/bus/acpi/buspdo.c` | `acpi-rust/src/buspdo.rs` | 1cf31524d50 | 26 | rust | cosmetic | rpi-bringup |
+| `drivers/hid/hidclass/fdo.c` | `hidclass-rust/src/fdo.rs` | ad51604cb49 aab77ebc158 | 20 | rust | mirrored (046d9967678) | rpi-bringup |
+| `drivers/storage/ide/pciidex/acpi.c` | `pciidex-rust/src/pciidex/acpi.rs` | f71c372d6da | 20 | rust | REAL, ported (f71c372d6da) | rpi-bringup |
+| `drivers/storage/ide/pciidex/chipset/pata_generic.c` | ? | f71c372d6da 7ca81431042 | 20 | cmake | mirrored | rpi-bringup |
+| `drivers/bus/acpi/pnp.c` | `acpi-rust/src/pnp.rs` | 63deca5a962 | 16 | rust | cosmetic | rpi-bringup |
+| `drivers/base/bootvid/framebuf/bootvid.c` | ? | e2aa54321af | 14 | cmake | cosmetic | rpi-bringup |
+| `drivers/base/kdgdb/i386_sup.c` | `kdgdb-rust/src/i386_sup.rs` | 9669b3124f8 d012a8c4a31 | 14 | rust | cosmetic | rpi-bringup |
+| `drivers/bus/acpi/main.c` | ? | 1cf31524d50 | 14 | cmake | cosmetic | rpi-bringup |
+| `drivers/base/kdvm/kdvm.c` | `kdvm-rust/src/kdvm.rs` | 6e51f4abb09 956d9f7973f | 13 | rust | mirrored | rpi-bringup |
+| `drivers/base/kdgdb/gdb_input.c` | `kdgdb-rust/src/gdb_input.rs` | 9669b3124f8 d012a8c4a31 | 12 | rust | cosmetic | rpi-bringup |
+| `drivers/storage/partmgr/partition.c` | `partmgr-rust/src/partition.rs` | 1cf31524d50 | 10 | rust | cosmetic | rpi-bringup |
+| `drivers/usb/usbd/usbd.c` | `usbd-rust/src/usbd.rs` | 065abb35f5e | 10 | rust | mirrored | rpi-bringup |
+| `drivers/bus/pcix/debug.c` | `pcix-rust/src/debug.rs` | 443d9c1de54 4dabb9e5825 | 9 | rust | cosmetic | rpi-bringup |
+| `drivers/network/dd/e1000/info.c` | `e1000-rust/src/e1000/info.rs` | b85ad83c115 | 8 | rust | mirrored (1d6743ccd19) | rpi-bringup |
+| `drivers/network/dd/rtl8139/info.c` | `rtl8139-rust/src/rtl8139/info.rs` | b85ad83c115 | 8 | rust | mirrored (1d6743ccd19) | rpi-bringup |
+| `drivers/storage/ide/pciidex/chipset/pata_io.c` | ? | 7ca81431042 | 7 | cmake | mirrored | rpi-bringup |
+| `drivers/storage/ide/pciidex/fdo.c` | `pciidex-rust/src/pciidex/fdo.rs` | f71c372d6da | 7 | rust | REAL, ported (f71c372d6da) | rpi-bringup |
+| `drivers/storage/ide/pciidex/pciidex.c` | `pciidex-rust/src/pciidex/pciidex.rs` | 7ca81431042 | 7 | rust | mirrored | rpi-bringup |
+| `drivers/storage/port/scsiport/scsiport.c` | `scsiport-rust/src/scsiport.rs` | 1cf31524d50 | 6 | rust | cosmetic | rpi-bringup |
+| `drivers/bus/acpi/acpienum.c` | `acpi-rust/src/acpienum.rs` | 1cf31524d50 | 4 | rust | cosmetic | rpi-bringup |
+| `drivers/storage/port/storahci/storahci.c` | `storahci-rust/src/storahci.rs` | 0375a3de742 | 2 | rust | REAL, ported (NTAPI callbacks) | rpi-bringup |
+| `drivers/storage/port/storport/ioctl.c` | `storport-rust/src/storport/ioctl.rs` | 0375a3de742 | 2 | rust | mirrored | rpi-bringup |
 
 ## Tier 3: Kernel and core runtime (166 files, 8725 lines)
 
