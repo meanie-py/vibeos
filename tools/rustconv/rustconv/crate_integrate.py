@@ -537,6 +537,11 @@ def prelude_macros(crate: Path) -> set[str]:
         for m in re.finditer(r"pub use (\w+)(?:::\w+)*::\{([^}]*)\}", text):
             listed = {n.strip() for n in m.group(2).split(",") if n.strip()}
             names |= listed & _shared_crate_macros(crate.parent, m.group(1))
+        # A glob re-export (`pub use kmdf_sys::*;`) brings every `#[macro_export]` macro of
+        # that crate: ucx01000 called WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(..) as a fn.
+        for m in re.finditer(r"(?m)^pub use (\w+)::\*;", text):
+            if m.group(1) not in ("crate", "self", "super"):
+                names |= _shared_crate_macros(crate.parent, m.group(1))
         found = frozenset(names)
     _MACRO_CACHE[crate] = found
     return set(found)
@@ -602,6 +607,70 @@ def lower_c_enums(src: str) -> tuple[str, list[str]]:
                 aliases.add(m.group(1))
         src = re.sub(rf"\b(?:{'|'.join(map(re.escape, sorted(aliases)))})::(\w+)\b", r"\1", src)
     return src, lowered
+
+
+_CONST_OF_TYPE = re.compile(r"^pub const (\w+): (\w+) = ", re.M)
+
+
+def crate_enum_consts(crate: Path) -> dict[tuple[str, str], str]:
+    """`(E, X)` -> the name the crate defines for C++'s `E::X`: a bare `X` cppapp renders for
+    a module enum (`pub const NotSupported: UcxUrbHandler = 0;`), or bindgen's `E_X` for an
+    island one (`pub const CrEvent_ControllerLost: CrEvent = 0;`). From cpp_classes.rs and
+    the islands -- the two places a scoped enum's constants come from."""
+    out: dict[tuple[str, str], str] = {}
+    src = Path(crate) / "src"
+    files = [*src.glob("types_*.rs"), *src.rglob("cpp_classes.rs")]
+    for f in sorted(files):
+        for m in _CONST_OF_TYPE.finditer(f.read_text(errors="replace")):
+            name, ty = m.groups()
+            if name.startswith(ty + "_") and len(name) > len(ty) + 1:
+                out.setdefault((ty, name[len(ty) + 1 :]), name)
+            else:
+                out[(ty, name)] = name  # the bare spelling wins over E_X when both exist
+    return out
+
+
+def resolve_enum_paths(src: str, consts: dict[tuple[str, str], str]) -> tuple[str, list[str]]:
+    """C++'s scoped `E::X` (`UcxUrbHandler::GetSetDescriptor`) is not Rust: E is a type alias
+    of an integer and has no associated items (E0599). Rewritten to the constant the crate
+    really defines for it; a path no such constant backs is left alone, to fail by name."""
+    if not consts:
+        return src, []
+    enums = {e for e, _ in consts}
+    done: list[str] = []
+
+    def repl(m: re.Match[str]) -> str:
+        name = consts.get((m.group(1), m.group(2)))
+        if name is None:
+            return m.group(0)
+        done.append(f"{m.group(1)}::{m.group(2)}")
+        return name
+
+    pat = re.compile(rf"(?<![\w:])({'|'.join(map(re.escape, sorted(enums)))})::(\w+)\b")
+    return pat.sub(repl, src), sorted(set(done))
+
+
+_NOOP_FN = re.compile(
+    r"(?m)^(?:pub(?:\(crate\))? )?(?:unsafe )?fn (?P<name>[A-Za-z_]\w*)(?:<[^>{}]*>)?"
+    r"\([^(){}]*\)\s*\{\s*\}[ \t]*\n?"
+)
+
+
+def drop_noop_macro_fns(src: str, macros: set[str]) -> tuple[str, list[str]]:
+    """A top-level EMPTY fn named like a prelude macro goes: the model's out-of-line no-op for
+    a C debug macro (`pub unsafe fn UNREFERENCED_PARAMETER<T>(_p: T) {}`) -- emitted once per
+    function that used it, so ucx01000's exports unit had it twice (E0428), and an out-of-line
+    no-op is the optimization barrier that uncloaks ABI mismatches. The calls then become the
+    prelude macro's. A fn with a body is real code and stays."""
+    dropped: list[str] = []
+
+    def repl(m: re.Match[str]) -> str:
+        if m.group("name") not in macros:
+            return m.group(0)
+        dropped.append(m.group("name"))
+        return ""
+
+    return _NOOP_FN.sub(repl, src), sorted(set(dropped))
 
 
 def drop_self_imports(src: str, module: str) -> tuple[str, list[str]]:
@@ -707,6 +776,8 @@ class Report:
     dropped_provided: list[str] = field(default_factory=list)  # prelude already has it
     dropped_self: list[str] = field(default_factory=list)  # this file defines it
     enums_lowered: list[str] = field(default_factory=list)  # C enum -> c_uint + consts
+    enum_paths: list[str] = field(default_factory=list)  # `E::X` -> the crate's const for it
+    noop_macro_fns: list[str] = field(default_factory=list)  # `fn MACRO(..) {}` shadow
     kept_unprovided: list[str] = field(default_factory=list)  # REPORT: verify each
     kept_statics: list[str] = field(default_factory=list)  # e.g. IID_* link symbols
     promoted_pub: list[str] = field(default_factory=list)
@@ -1190,6 +1261,7 @@ def integrate(
     src, report.dropped_bad_imports = drop_unknown_substrate_imports(src, crate.parent)
     src, report.indexed_offsets = route_indexed_offset_of(src)
     src, report.enums_lowered = lower_c_enums(src)
+    src, report.enum_paths = resolve_enum_paths(src, crate_enum_consts(crate))
     src, _self_imports = drop_self_imports(src, module)
     src, report.dropped_shadowing_imports = drop_shadowing_crate_imports(
         src, provided | island_substrate_names(crate)
@@ -1220,6 +1292,8 @@ def integrate(
     # A prelude macro is spelled as a plain call in the C, so it comes back as a plain call.
     # Which names are macros is a fact about the PRELUDE, not about the C — see prelude_macros.
     macros = prelude_macros(crate)
+    src, report.noop_macro_fns = drop_noop_macro_fns(src, macros)
+    defined -= set(report.noop_macro_fns)
     src, report.macro_calls_fixed = fix_macro_calls(src, macros, defined)
     # ...and the other way: a name the prelude defines as a FUNCTION and not as a macro is a
     # plain call. dxdiag's `IDirectSound8_Release!(p)` was right while the SDK macro was

@@ -34,59 +34,70 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (fleet park, 2026-11-29)
+## RESUME HERE (fleet park, 2026-12-06)
 
-Parked clean after batches 207-242 (2026-11-28/29). **Master is `edaf6eb1256`**. Its last full gate
-was green on every stage of all 3 arches: `/tmp/vibeos-cli/20261129-203144-LKSi8X-gate-i386+amd64+arm64`.
-That was batch 242, research's HANDLE_LIST + PARENT_PROCESS change, gated after the park on
-control-plane's word because the host was idle.
-/tmp does not survive a reboot, so re-gate master if you need a fresh artifact. The park batch, 239,
-was conformance's store-published diagnostics plus the `rust_ub_deny` ratchet, seeded empty. It
-changes the artifact executor, so every lane's first build next weekend misses the store once; that
-is expected. The queue was empty. Every lane's RESUME HERE is on master, and shell32-com and
-warnings-burndown are RETIRED, with their plans in `archive/`.
+Parked on control-plane's word, relaying the user: weekly plan usage hit 94% (resets 2026-12-07 02:00),
+and the fleet pauses until the user resumes it. Batches 276b–283 landed this weekend, all through
+`land --direct` from the integration tree. **Master is `553bfc49fc6`.**
 
-**What the gate runs now (new this weekend):**
-- `ladder:arm64-fex` runs on every full 3-arch gate at `--smp 2` and never skips.
-  - It masters the gate's own `build-arm64` into `qemu/fex/` (`mkramdisk.sh --fex-out-dir`, strict,
-    guests only, no payloads) and boots `smoke --arch arm64 --ladder` with
-    `VIBEOS_ARM64_MEDIA_DIR=qemu/fex`.
-  - The media step (`gate_child.rs` fex_media) counts as a build, so the deferred source lint waits
-    for it. It provisions `build-fex-arm64` and the x86-64 CPU layer when absent.
-  - A partial gate shows it as skip and never stamps.
-  - Bringing it up turned up three arm64 bugs, all fixed by fex before it first went green in
-    batch 212. Two came from fex's own --smp 2 and appstorm runs of its configuration: user APCs
-    delivered only on the SVC exit (rung 14), and FEX dead-load elimination making `___chkstk_ms`
-    a no-op. The third, a TerminateThread landing inside FEX's JIT (apc32 rung 7), came from the
-    stage's own gate run in batch 211. fex's runs of the same configuration plus kmtest also found
-    the 0x0A that smp-bringup fixed in batch 221.
-- The conformance lanes boot `--smp 2` on all three arches (`CONFORMANCE_SMP`, gate_child.rs) and
-  ratchet against `kmtest-smp2.txt`, re-seeded in batch 223.
-- A smoke with no summary is checked before it can be retried. A bugcheck or panic in its serial is
-  BUGCHECK / RUST_PANIC, not retryable. A VM lifetime stop with a clean serial is
-  LIFETIME_EXCEEDED, retryable. The ladder drain stops on a fatal stop, and it samples vCPU state
-  60 s before the lifetime cap into `boot<N>/hang-cpustate.txt`. Batch 214 is why: a real arm64
-  0x19 landed as "recovered-after-flake".
-- `trim` never deletes a cargo-target path that a linked output's depfile still names. The batch
-  207 park STALE_MEDIA came from trim deleting exactly such paths.
+**284 is RED, parked unlanded. Don't debug it from this note; re-check it first.**
+- Gate: `/tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64` (/tmp may not survive).
+- Builds ×3 and every smoke (i386/amd64/arm64/amd64-bios WARN, net OK) and check-tooling passed.
+  The only red stage was `difftest` (`difftest/20261206-114459-3D37IF-difftest-host`).
+- `msvcrt-difftest` fails to COMPILE (exit 101, E0308 mismatched types ×6+).
+- `msvcrt-seh-difftest` fails to COMPILE: const size asserts on `ntdll-sys` types
+  (`MOVE_FILE_DATA`, `_BASE_API_MESSAGE`, …) evaluate false on the host target.
+- Classification: COMPILE_FAIL in the host msvcrt harnesses.
+- Suspect, INFERRED and not verified: CRT's `e45b787b39c`/`68c691a9d48`. crt-shared gained
+  `ntdll_sys::seh::page_fault_try` behind its `cpp` feature, and its commit says host harnesses
+  don't see that feature. The ntdll-sys layout asserts in the seh harness say one does. CRT
+  should run `./vibeos-cli difftest` on their tip; `check` and `check-tooling` don't cover it.
+- The assembled 284 tree is saved as branch `park-284-red` (`ecad0c3cb79`), with its three
+  resolutions (rerere also has them). Re-assemble 284 = `206c0ed2b2e 2f8742fddfa 101ef6397ca`
+  + CRT's fixed tip. The three lint-rs tips can land without CRT if CRT's fix lags.
 
-**Open, not mine (all in the roadmap registry):**
-- arm64 0x19 under the kmtest sweep: owner fex, seen once, 0/5 since.
-- fault64 rung3b AV-storm hang at `--smp 2`, LIFETIME_EXCEEDED: fex. The next hit will leave a
-  hang-cpustate.txt.
-- Release-only stack overflow in a vibeos-test publication test: unowned.
+Since 281, every gate door and `land --direct` run NATIVE (`VIBEOS_LAND_DOOR=python` /
+`VIBEOS_BUILD_DOOR=python` are the fallbacks). Soak count toward retiring them
+(tooling-rust-plan.md's criterion, 5 batches): 280 python, then 281, 282, 283 (284 red on difftest; not a door failure: it refused to push, correctly) native.
 
-**Watch next weekend:** the first gate after a lane turns on a cfg can surface `rust_ub_deny` hits in
-newly compiled code. That is how batch 239 first went red: the `CSR_DBG` NameTable reads in winsrv
-(fixed in `ce4dfdaa327`). Treat a hit as real; the seed is empty on purpose.
+**Queue, in order (each was pre-checked clean against master and every tip ahead of it):**
 
-**Disk:** `/data` fell to 49G free during the day (batch 209 DISK_ADMISSION_FAIL). The cause was the
-unbounded lint fact cache, now bounded by conformance and covered by `prune --trim`. `prune` now
-holds per-worktree locks and honours `--only`. Check `vibeos-cli disk-status` before a batch: a cold
-3-arch gate wants about 40G above the 20G floor.
+| Slot | Request | Note |
+|---|---|---|
+| 284 | lint-rs `codegen-exec-copy @ 206c0ed2b2e`, `facts-gated-remove @ 2f8742fddfa`, `lint-registry-one-file @ 101ef6397ca`; CRT `msvcrt-homebrew @ e45b787b39c` | RED, see above; re-gate after CRT's difftest fix. |
+| 285 | lint-rs `host-jobs-weighted @ 79c563eba78` | SOLO: weighted CPU leases change broker admission for every lane. Watch check-tooling wall time (511–653 s band) and `lint cpus=8` rows in host-status. |
+| 286 | upstream-sync `upstream-sync-2 @ b30c8a220db` | wine-11.19 amstream/devenum/qcap; amstream/qedit crates built, NOT flipped; `wine/debug.h` (rebuilds every wine TU); `tools/flipped_upstream_drift.py` + `flipped-drift-queue.md`. The drift script is accepted as a REPORTING tool; if it ever gates, it moves to vibeos-lint. |
+| 287 | smp-bringup `dx-translate @ d6b11367420` | SOLO: d3d10 + d3d11 flipped on all three arches + rustconv pipeline (c_pod.py, port flip). Re-tipped onto 553bfc49fc6, so no re-tip is pending. Two scan_place_over_nullable lines are justified in its merge commit (COM receivers). |
 
-**My side worktree** `/home/curi/Projects/os-playground/vibeos-arm64fex` holds only landed or scratch
-branches. It has no build dirs, so it's safe to remove.
+**Branch tips that exist but whose merge request never reached me** (named by control-plane; shas
+read from the refs at park time, none landed). Ask the owner for the `merge` line before slotting:
+- `tooling-batch-a @ 96fa6187ee5`: 13 commits ahead of master, worktree vibeos-timing (lint-rs).
+- `freeldr-drift @ e116c9ea658`: 2 commits ahead.
+- `graviton-version @ b1354ad11b1`: 1 commit ahead, kernel32 file version = reported Windows version.
+
+Not owed separately: msvcrt-homebrew (e45b787b39c, it IS the suspect in red 284), research fsaudit-2
+(fb22e16b7cf, in 282), upstream-sync-2's drift queue (it IS slot 286).
+
+**Fixes I made as integrator this weekend:**
+- `b91e66438e1`: registered scan_unlocked_list_pop. lint-rs's lint-registry-one-file (284, unlanded)
+  makes that automatic: `check` now fails a rule with no scanner-control entry.
+- 284's resolutions (saved in `park-284-red`):
+  - tooling-rust-plan.md: lint-rs's NATIVE/soak text + master's 16-scenario parity evidence.
+  - rustlints.PORTED: deleted, per lint-rs.
+  - scan_dead_seh_handlers baseline: rpcrt4's 119 minus CRT's 14 retired entries = 105.
+
+**Open, not mine:**
+- smp-bringup holds the usbport MapTransferList unlocked-pop fix (9bcec2014d8) until its A/B farm
+  proves it. Its landing drops that scan_unlocked_list_pop baseline line.
+- The codegen ENOENT race: the fix is in red 284 (codegen-exec-copy), argued from the mechanism, never reproduced. Watch
+  check-tooling for "could not execute process … vibeos-codegen".
+- Gate 282's builds took 4056–4335 s against 1485–1693 s in 281, same cold mode. I attributed it to
+  host load (9 build dirs active at 07:29), but that was not measured.
+- control-plane asked for a lease-free "landing: <stage>" host-status entry (lint-rs); not built yet.
+  Until then a running integrator chain is invisible for its first ~25 min.
+
+**My side worktree** `/home/curi/Projects/os-playground/vibeos-arm64fex` is used only for
+build-free pre-checks (`git merge-tree`). It has no build dirs.
 
 ## A merge request
 
@@ -100,6 +111,8 @@ Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--sup
 <old>]`: the object exists, a claimed supersede really descends, the stat, the content
 check (`vibeos-lint --diff-check`: nightly gates, RUSTC_BOOTSTRAP in CMake or a cargo
 config, conflict markers, hand-written mem* bodies, deleted `.rs`, stale vendor patches,
+oversized blobs anywhere in the range's history (the pre-commit hook's limits, re-applied
+because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
 

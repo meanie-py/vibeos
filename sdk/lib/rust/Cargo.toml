@@ -917,6 +917,17 @@ members = [
     "processr-rust",
     "csq-rust",
     "guids-rust",
+    "uuid-rust",
+    "dxguid-rust",
+    "strmiids-rust",
+    "mfuuid-rust",
+    "dmoguids-rust",
+    "dx10guid-rust",
+    "wdmguid-rust",
+    "ioevent-rust",
+    "wuguid-rust",
+    "adsiid-rust",
+    "mmc_uuids-rust",
     "setjmp-rust",
     "setjmp-rt",
     "pseh-rust",
@@ -1426,6 +1437,13 @@ members = [
     "msxml3-rust",
     "shlwapi_autocomp-rust",
     "shlwapi_shims-rust",
+    "quartz-rust",
+    "usp10-rust",
+    "comdlg32-rust",
+    "riched20-rust",
+    "msi-rust",
+    "rpcrt4-rust",
+    "wbemprox-rust",
     "devmgr-rust",
     "hdaudbus-rust",
     "winhttp-rust",
@@ -1433,6 +1451,19 @@ members = [
     "winmm-rust",
     "wininet-rust",
     "urlmon-rust",
+    "dmusic-rust",
+    "strmbase-rust",
+    "dplayx-rust",
+    "d3drm-rust",
+    "cryptext-rust",
+    "printui-rust",
+    "ntprint-rust",
+    "fdebug-rust",
+    "wine2ros-rust",
+    "tftpd-rust",
+    "getopt-rust",
+    "ucx01000-rust",
+    "installfreeldr-rust",
 ]
 resolver = "2"
 
@@ -1527,6 +1558,41 @@ debug = 1
 # completes the migration. Note ntkrnl-sys's KD_DEFAULT_LOG_BUFFER_SIZE follows
 # debug_assertions (the C's DBG value, 0x8000). overflow-checks defaults to FOLLOWING
 # debug-assertions and must stay off: the C has no overflow traps.
+# GUID data libraries: one codegen unit (so one archive member) per GUID, as the C archives
+# have, so a reference pulls in one GUID and not the library (guidlib::Layout::PerObject).
+[profile.release.package.uuid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.dxguid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.strmiids-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.mfuuid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.dmoguids-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.dx10guid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.wdmguid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.ioevent-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.wuguid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.adsiid-rust]
+codegen-units = 4096
+debug = 0
+[profile.release.package.mmc_uuids-rust]
+codegen-units = 4096
+debug = 0
 [profile.release.package.cmboot-rust]
 debug-assertions = true
 overflow-checks = false

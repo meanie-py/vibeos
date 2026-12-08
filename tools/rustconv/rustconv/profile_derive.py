@@ -546,6 +546,35 @@ def _guid_declarations(text: str) -> set[str]:
     return {m.group(1) for m in _GUID_DECL_RE.finditer(_COMMENT_RE.sub(" ", text))}
 
 
+_ENUM_BODY_RE = re.compile(
+    r"\benum\b(?:\s+(?:class\s+)?\w+)?(?:\s*:\s*\w+(?:\s+\w+)*)?\s*\{([^{}]*)\}", re.S
+)
+_ENUMERATOR_RE = re.compile(r"(?:^|,)\s*([A-Za-z_]\w*)\s*(?==|,|$)")
+
+
+_PROTOTYPE_RE = re.compile(
+    r"(?m)^[ \t]*(?:NTAPI|WINAPI|NTSYSAPI|NTKERNELAPI|FASTCALL|__stdcall|__cdecl)[ \t]*\n"
+    r"[ \t]*([A-Za-z_]\w*)\s*\([^;{]*\)\s*;"
+)
+
+
+def _prototype_declarations(text: str) -> set[str]:
+    """The functions a header DECLARES (not defines), in the house style that puts the
+    convention on its own line: wdfldr.h's `NTSTATUS\nNTAPI\nWdfRegisterClassLibrary(..);`,
+    which ucx01000 calls and which reached the island only as its argument TYPE."""
+    return set(_PROTOTYPE_RE.findall(_COMMENT_RE.sub(" ", text)))
+
+
+def _enumerator_declarations(text: str) -> set[str]:
+    """The enumerators a header declares: `typedef enum _UCXFUNCENUM { UcxIoDeviceControlTableIndex
+    = 0, .. }`. Preprocessor lines inside the body are dropped first."""
+    out: set[str] = set()
+    for m in _ENUM_BODY_RE.finditer(_COMMENT_RE.sub(" ", text)):
+        body = re.sub(r"(?m)^[ \t]*#.*$", "", m.group(1))
+        out |= set(_ENUMERATOR_RE.findall(body.strip()))
+    return out
+
+
 def _module_identifiers(files: list[Path]) -> set[str]:
     out: set[str] = set()
     for f in files:
@@ -874,9 +903,16 @@ def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
 
-def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
-    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal."""
-    for _ in range(8):
+def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
+    """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
+
+    The cap is carried through the list recursion too: msi's
+    ``set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_)`` makes a list containing its own
+    reference, which recursed until RecursionError while the cap only counted the
+    single-value substitutions.
+    """
+    while budget > 0:
+        budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
             return [value.strip('"')] if value.strip('"') else []
@@ -888,7 +924,7 @@ def _expand(value: str, vars_: dict[str, list[str]]) -> list[str]:
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
-        return [x for r in repl for x in _expand(head + r + tail, vars_)]
+        return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
     return [value.strip('"')]
 
 
@@ -1263,8 +1299,14 @@ def parse_cmakelists(
         seen: set[str] = set()
         for a in targets[name][1]:
             m = re.fullmatch(r"\$\{(\w+)\}", a)
+            # A literal entry still carries variables: the DirectMusic DLLs compile dmusic's
+            # shared TUs as `${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/dmobject.c`, and
+            # classified unexpanded that became a path under the module dir that does not
+            # exist, so every one of them crashed reading it.
             expanded_entries = (
-                entries_by_var.get(m.group(1), []) if m else [_classify_entry(a, module_dir, None)]
+                entries_by_var.get(m.group(1), [])
+                if m
+                else [_classify_entry(v, module_dir, None) for v in _expand(a, vars_)]
             )
             if m and m.group(1) not in entries_by_var and m.group(1) in vars_:
                 expanded_entries = [_classify_entry(v, module_dir, None) for v in vars_[m.group(1)]]
@@ -1925,6 +1967,66 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+_BARE_DEFINE_RE = re.compile(r"^#\s*define\s+((?!NONAMELESS)[A-Za-z_]\w*)\s*$")
+_STRUCT_OPEN_RE = re.compile(r"\b(?:struct|union)\b[^;{()]*\{")
+
+
+def _tested_inside_a_struct(text: str, name: str) -> bool:
+    """`#ifdef name` / `#ifndef name` / `#if [!]defined(name)` on a line inside a
+    struct/union body: the macro changes that record's LAYOUT."""
+    text = _COMMENT_RE.sub(" ", text)
+    test = re.compile(
+        rf"^\s*#\s*(?:ifn?def\s+{name}\b|(?:el)?if\b.*\bdefined\s*\(?\s*{name}\b)", re.M
+    )
+    for m in test.finditer(text):
+        before = text[: m.start()]
+        opener = None
+        for o in _STRUCT_OPEN_RE.finditer(before):
+            opener = o
+        if opener is None:
+            continue
+        body = before[opener.end() :]
+        if body.count("{") - body.count("}") >= 0:
+            return True
+    return False
+
+
+def partial_layout_defines(prologues: list[list[str]], headers: list[Path]) -> set[str]:
+    """Value-less macros some TUs define in their prologue, and a closure header tests
+    INSIDE a struct body: a per-TU layout switch.
+
+    rpcrt4: only ndr_typelib.c defines USE_STUBLESS_PROXY, which gives rpcproxy.h's
+    CInterfaceProxyHeader a leading pStublessProxyInfo. The merged island took it for all 22
+    TUs, so cpsf/cproxy/cstub -- which advance past that word BY HAND when TableVersion > 1 --
+    skipped it twice, and every stubless proxy vtable was filled one slot late. Unlike an
+    exclusion define, no union is right: the island keeps the layout the OTHER TUs compile,
+    and the defining TU's port declares its variant locally."""
+    per_tu = [
+        {m.group(1) for ln in lines if (m := _BARE_DEFINE_RE.match(ln))} for lines in prologues
+    ]
+    if not per_tu:
+        return set()
+    partial = set().union(*per_tu) - set.intersection(*per_tu)
+    texts: list[str] = []
+    for h in headers:
+        try:
+            texts.append(_read(h))
+        except OSError:
+            continue
+    return {n for n in partial if any(n in t and _tested_inside_a_struct(t, n) for t in texts)}
+
+
+def ansi_c_quoted_lines(lines: list[str]) -> str:
+    """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
+
+    A prologue line is C, and C comments carry apostrophes: wbemprox's builtin.c has
+    ``#include "devpkey.h" /* Wine's setupapi.h pulls it in */``, which ended the
+    WRAPPER_INC string early and ran ``setupapi.h`` as a shell command. Backslashes first,
+    then quotes.
+    """
+    return "\\n".join(ln.replace("\\", "\\\\").replace("'", "\\'") for ln in lines)
+
+
 def merge_prologue(merged: list[str], lines: list[str]) -> None:
     """Fold one TU's prologue into the module wrapper, keeping THAT TU's order.
 
@@ -1941,6 +2043,13 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
     line and inserted at the top, ahead of the define. The island's CRYPT_OID_INFO then had no
     CNG fields, which cost 18 errors. For the same reason a new ``#define``/``#undef`` lands
     before every line that follows it in its own TU and is already merged: it configures them.
+
+    And it lands as LATE as that allows, just before the first of those lines, rather than
+    right after its own predecessor: a define configures every line after it, other TUs'
+    included. rpcrt4's unix_func.c opens ``#define WIN32_NO_STATUS`` / ``#define
+    _INC_WINDOWS`` / ``<windef.h>``; anchored after the merged WIN32_NO_STATUS, the fake
+    windows.h guard landed ahead of rpc_transport.c's ``"ws2tcpip.h"``, so winsock2.h skipped
+    windows.h and the island failed on undeclared ULONG/DWORD.
     """
     anchor = -1
     for i, line in enumerate(lines):
@@ -1952,13 +2061,77 @@ def merge_prologue(merged: list[str], lines: list[str]) -> None:
         if _CONFIG_DIRECTIVE_RE.match(line):
             later = [keys.index(k) for ln in lines[i + 1 :] if (k := _include_key(ln)) in keys]
             if later:
-                at = min(at, min(later))
+                at = min(later)
         merged.insert(at, line)
         anchor += 1  # the previous anchor line shifted by one, or this line sits right after it
 
 
 _CONFIG_DIRECTIVE_RE = re.compile(r"^\s*#\s*(define|undef)\b")
 _INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
+
+
+_PRAGMA_ONCE_RE = re.compile(r"^\s*#\s*pragma\s+once\b", re.M)
+_QUOTED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+
+
+def _is_include_guarded(text: str) -> bool:
+    """`#pragma once`, or a file whose first two directives are `#ifndef X` / `#define X`."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    if _PRAGMA_ONCE_RE.search(code):
+        return True
+    directives = re.findall(r"^[ \t]*#[ \t]*(\w+)[ \t]*(\w*)", code, re.M)
+    return (
+        len(directives) >= 2
+        and directives[0][0] == "ifndef"
+        and directives[1] == ("define", directives[0][1])
+    )
+
+
+def drop_unguarded_reincludes(wrapper: list[str], dirs: list[Path]) -> list[str]:
+    """Remove each direct include of an UNGUARDED module-local header that another wrapper
+    header already includes, and return the headers removed.
+
+    The wrapper is the union of every TU's prologue, and a union can include a header twice
+    where no single TU does. dmusic's dmobject.c includes "dmobject.h" directly, the other
+    TUs reach it through "dmusic_private.h", and dmobject.h has no guard, so bindgen saw every
+    struct in it defined twice and the island could not be generated. Only quoted includes
+    that resolve under `dirs` are considered: a system header is not ours to second-guess.
+    """
+
+    def resolve(name: str) -> Path | None:
+        for d in dirs:
+            if (d / name).is_file():
+                return (d / name).resolve()
+        return None
+
+    def reaches(start: Path, target: Path, seen: set[Path]) -> bool:
+        if start in seen:
+            return False
+        seen.add(start)
+        for inc in _QUOTED_INCLUDE_RE.findall(_read(start)):
+            local = start.parent / inc
+            sub = local.resolve() if local.is_file() else resolve(inc)
+            if sub is None:
+                continue
+            if sub == target or reaches(sub, target, seen):
+                return True
+        return False
+
+    direct = []
+    for i, line in enumerate(wrapper):
+        m = re.match(r'^\s*#\s*include\s*"([^"]+)"', line)
+        if m and (path := resolve(m.group(1))) is not None:
+            direct.append((i, path))
+    dropped: list[str] = []
+    drop_at: set[int] = set()
+    for i, path in direct:
+        if _is_include_guarded(_read(path)):
+            continue
+        if any(j != i and j not in drop_at and reaches(other, path, set()) for j, other in direct):
+            drop_at.add(i)
+            dropped.append(path.name)
+    wrapper[:] = [ln for k, ln in enumerate(wrapper) if k not in drop_at]
+    return dropped
 
 
 def _include_key(line: str) -> str:
@@ -3090,7 +3263,9 @@ def header_prototypes(path: Path, wanted: frozenset[str]) -> set[str]:
     return found
 
 
-def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
+def resolve_sys_crate(
+    repo_root: Path, module_name: str, usermode: bool, crate_stem: str | None = None
+) -> str:
     """The -sys crate the TRANSLATED CODE will actually glob-import.
 
     `ntdll-sys`/`ntkrnl-sys` is only the default. A module with its own bindgen island —
@@ -3112,6 +3287,34 @@ def resolve_sys_crate(repo_root: Path, module_name: str, usermode: bool) -> str:
     constants already present in `msvcrt-sys` and correct. A partial fix here reads exactly
     like no fix at all, because the symptom is identical.
     """
+    # FIRST the output crate's own Cargo.toml, when that crate exists: it is what the
+    # translation imports (`translate --target` proves the substrate the same way). A crate
+    # merely NAMED like the module is not evidence: hid-sys is the HID parser's DDK island
+    # while hid-rust imports ntdll-sys, and the kernel's dbgprint-rust (ntkrnl-sys) shares a
+    # stem with the user-mode dbgprint.exe, whose crate is dbgprint_app-rust (ntdll-sys).
+    # Both disagreed silently with what their translation imported (module-facts replay,
+    # 2026-12-05). The guesses below remain only for a crate that does not exist yet.
+    if crate_stem:
+        toml = repo_root / "sdk/lib/rust" / f"{crate_stem}-rust" / "Cargo.toml"
+        if toml.is_file():
+            deps = sorted(set(re.findall(r"^([A-Za-z0-9_-]+-sys)\s*=", _read(toml), re.M)))
+            deps = [d for d in deps if (repo_root / "sdk/lib/rust" / d / "src").is_dir()]
+            if len(deps) == 1:
+                return deps[0]
+            # A secondary island beside the mode's substrate (ndis-rust: ntkrnl-sys plus
+            # ndis6-sys) leaves the mode's crate as the one the translation imports, which is
+            # also what a kernel TARGETS entry names.
+            primary = "ntdll-sys" if usermode else "ntkrnl-sys"
+            if primary in deps:
+                return primary
+            if len(deps) > 1:
+                raise ProfileDeriveError(
+                    f"{toml.relative_to(repo_root)} declares several -sys crates "
+                    f"({', '.join(deps)}); refusing to guess which one the translation "
+                    "imports. Pass --sys-crate."
+                )
+            # None declared: translate refuses this crate too; fall through to the guesses
+            # rather than fail a derive that a re-port (`--replace-crate`) is about to fix.
     stem = Path(module_name).name
     stems = [stem]
     while "_" in stems[-1]:
@@ -3195,6 +3398,13 @@ def sys_crate_consts(
         for name in bare & enum_prefixes.keys():
             del enum_prefixes[name]
     return out
+
+
+def _own_island_aliases(prelude: Path) -> set[str]:
+    """Prelude consts resolve generated from the crate's OWN island (`// island enum`)."""
+    if not prelude.is_file():
+        return set()
+    return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
 
 
 def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
@@ -3578,6 +3788,32 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     return defs
 
 
+@functools.lru_cache(maxsize=4)
+def _ninja_targets(repo_root: Path, arch: str) -> frozenset[str]:
+    """Every phony target name in `build-<arch>/build.ninja` (empty when unconfigured)."""
+    ninja = repo_root / f"build-{arch}" / "build.ninja"
+    if not ninja.is_file():
+        return frozenset()
+    return frozenset(
+        re.findall(r"^build ([\w.+-]+): phony ", ninja.read_text(errors="replace"), re.M)
+    )
+
+
+def configured_targets(repo_root: Path, arch: str, directory: Path) -> set[str]:
+    """The targets of the nearest CMakeLists at or above *directory* that `build-<arch>`
+    actually configured. A module its parent adds only on some arches (installfreeldr:
+    i386/amd64) still PARSES on the others, and deriving it there fails on generated headers
+    that arch never makes. A leftover binary dir proves nothing (build-arm64 kept one for
+    installfreeldr from before its parent gated it); the generated graph does."""
+    for d in (directory, *directory.parents):
+        cmake = d / "CMakeLists.txt"
+        if cmake.is_file():
+            return _target_names(cmake) & _ninja_targets(repo_root, arch)
+        if d == repo_root:
+            break
+    return set()
+
+
 def derive_source(
     source: Path,
     repo_root: Path,
@@ -3627,6 +3863,12 @@ def derive_source(
         preferred = [item for item in owners if item[0] == preferred_target]
         if preferred:
             owners = preferred
+        # A body-less cargo cell is credited with its `<cell>_shims` OBJECT library's TUs (see
+        # parse_cmakelists), so the two are ONE owner, not rivals: the cell carries the module
+        # type and the shims library is only the compile its link replays. Without this every
+        # unprefered caller (macro_authority) refused installfreeldr's install.c as ambiguous.
+        names = {name for name, _ in owners}
+        owners = [o for o in owners if not (o[0].endswith("_shims") and o[0][:-6] in names)]
         if len(owners) > 1:
             raise ProfileDeriveError(f"{source}: ambiguous CMake owners: {owners}")
         if owners:
@@ -3835,7 +4077,7 @@ def derive(
         tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
-        repo_root, module.name, module.is_usermode
+        repo_root, module.name, module.is_usermode, module.crate_stem
     )
     sys_enum_prefixes: dict[str, str] = {}
     sys_consts = sys_crate_consts(repo_root, module.is_usermode, arch, sys_crate, sys_enum_prefixes)
@@ -3912,12 +4154,30 @@ def derive(
         [*tus, *(p for p, r in closure.headers.items() if r.kind == "module")]
     )
     module_idents -= sys_crate_items(repo_root, module.is_usermode, arch, sys_crate)
-    module_idents -= set(sys_consts)
+    # ...but not a name the prelude provides only by aliasing THIS crate's own island
+    # (resolve's `pub const X = _ENUM_X; // island enum`): the island is what this derive
+    # decides, so counting it made every re-derive drop the header that put X there
+    # (ucx01000's ucxfuncenum.h went in, then out again, after one island regen).
+    own_island = _own_island_aliases(
+        repo_root / "sdk/lib/rust" / f"{module.crate_stem}-rust" / "src" / "prelude.rs"
+    )
+    module_idents -= {
+        n for n, src in sys_consts.items() if not (src == "prelude" and n in own_island)
+    }
     declared_by: dict[str, list[Path]] = {}
     for path, ref in closure.headers.items():
         if ref.kind in ("crt", "toolchain", "module"):
             continue
-        for name in _guid_declarations(_read(path)) & module_idents:
+        text = _read(path)
+        # ...and an ENUMERATOR: ucx01000's exports.cpp indexes its class function table by
+        # ucxfuncenum.h's `UcxControllerCreateTableIndex`, reached only through ucxclass.h,
+        # so the island lacked all of them (E0425 at every table slot).
+        declared = (
+            _guid_declarations(text)
+            | _enumerator_declarations(text)
+            | _prototype_declarations(text)
+        )
+        for name in declared & module_idents:
             declared_by.setdefault(name, []).append(path)
     for name, paths in sorted(declared_by.items()):
         refs = [closure.headers[p] for p in paths]
@@ -4186,6 +4446,19 @@ def derive(
     flipped = charset_instantiations(prologues, module.unicode)
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
+    layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    if layout_defs:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE",
+                f"{', '.join(sorted(layout_defs))}: defined by only some TUs' prologues and "
+                "tested inside a struct body in the closure; left out of the island (it would "
+                "re-lay that struct for EVERY TU). The defining TU's port must declare its "
+                "variant of the record locally",
+            )
+        )
+        exclusion_defs = exclusion_defs | layout_defs
     if exclusion_defs:
         findings.append(
             Finding(
@@ -4211,7 +4484,10 @@ def derive(
             lines = [
                 ln
                 for ln in lines
-                if not ((m := _EXCLUSION_DEFINE_RE.match(ln)) and m.group(1) in exclusion_defs)
+                if not (
+                    (m := _EXCLUSION_DEFINE_RE.match(ln) or _BARE_DEFINE_RE.match(ln))
+                    and m.group(1) in exclusion_defs
+                )
             ]
         if i in flipped:
             findings.append(
@@ -4239,6 +4515,16 @@ def derive(
             )
             continue
         merge_prologue(wrapper, lines)
+    local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    for name in drop_unguarded_reincludes(wrapper, local_dirs):
+        findings.append(
+            Finding(
+                "info",
+                "UNGUARDED_REINCLUDE_DROPPED",
+                f"{name} has no include guard and another wrapper header already includes it; "
+                "its direct line is left out so the island does not define it twice",
+            )
+        )
     flipped_tus = {tus[i] for i in flipped}
     if module.pch_header is not None and any(t not in module.pch_skip for t in tus):
         pch_line = f'#include "{module.pch_header.name}"'
@@ -4563,7 +4849,7 @@ def emit_profile(dp: DerivedProfile) -> str:
     m = dp.module
     rel = m.module_dir.relative_to(dp.env.repo_root)
     multi = len(dp.islands) > 1
-    wrapper = "\\n".join(dp.wrapper_inc)
+    wrapper = ansi_c_quoted_lines(dp.wrapper_inc)
     out: list[str] = []
     # Multi-island profiles use the netapi32 shape: ONE case arm matching every island label,
     # branching WRAPPER_INC/ALLOW_FILES on $DRIVER, with OUT_CRATE_DIR pinned so all islands
@@ -4591,6 +4877,12 @@ def emit_profile(dp: DerivedProfile) -> str:
         # Kernel only, and only because no derived kernel arm predates it: flipping it for a
         # usermode arm someone already compiles against would rewrite that crate's island.
         out.append("    REAL_UNIONS=1")
+    if is_kmdf(m):
+        # A KMDF client: every Wdf* call is a FORCEINLINE dispatch through WdfFunctions[],
+        # which kmdf-sys ports once (dispatch.rs). Its WDF types must be the SAME types the
+        # island's structs hold (a WDFREQUEST field, a WDF_OBJECT_ATTRIBUTES argument), so
+        # they are blocklisted here and re-exported from kmdf-sys -- cdrom's arrangement.
+        out.append('    SYS_CRATES=( "kmdf-sys:kmdf-sys/src:types" )')
     if m.is_usermode:
         # Emitted as 1 always, and the measurement goes NEXT TO IT rather than into it. A
         # count that nearly separates twelve samples is a count that will pick wrong on the
@@ -4643,7 +4935,7 @@ def emit_profile(dp: DerivedProfile) -> str:
                 line += f" {leaf}"
             out.append(line)
             out.append(f"      {isl.label})")
-            out.append("        WRAPPER_INC=$'" + "\\n".join(isl.wrapper_inc) + "'")
+            out.append("        WRAPPER_INC=$'" + ansi_c_quoted_lines(isl.wrapper_inc) + "'")
             out.extend("    " + line for line in _allow_files_lines(isl.allow_files, com_bases))
             out.append("        ;;")
         out.append("    esac")
@@ -5153,6 +5445,17 @@ pub fn max<T: PartialOrd>(a: T, b: T) -> T {
 """
 
 
+def is_kmdf(m) -> bool:
+    """A KMDF client driver (`set_module_type(.. kmdfdriver)` or cargo `KIND kmdfdriver`)."""
+    return getattr(m, "module_type", None) == "kmdfdriver"
+
+
+def kernel_prelude_macros() -> frozenset[str]:
+    """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
+    of them from win32macros as well."""
+    return frozenset(re.findall(r"macro_rules!\s+(\w+)", KERNEL_PRELUDE_EXTRAS))
+
+
 def _kernel_panic(m: CMakeModule) -> str:
     """panic-common's flavour for a kernel module: "kernel" reports through DbgPrint and halts
     with KeBugCheckEx, both ntoskrnl imports. A GDI font/display driver imports win32k ONLY
@@ -5274,6 +5577,8 @@ def scaffold_crate(
         # Kernel crates too: DPRINT1 is win32macros' (DbgPrint is cdecl in ntoskrnl exactly
         # as in ntdll), and the rest are header macros kernel C uses as much as user C.
     ) + 'win32macros-rust = { path = "../win32macros-rust" }\n'
+    if is_kmdf(m):
+        deps += 'kmdf-sys = { path = "../kmdf-sys" }\n'
     is_cpp = any(str(tu).lower().endswith(CPP_SUFFIXES) for tu in m.compiled_tus)
     atl_block = ""
     if is_cpp:
@@ -5369,6 +5674,10 @@ def scaffold_crate(
     names = exported_macro_names(
         dp.env.repo_root / "sdk" / "lib" / "rust" / "win32macros-rust" / "src"
     )
+    if not m.is_usermode:
+        # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
+        # gained) imported a second time is E0252 in every new kernel crate.
+        names = [n for n in names if n not in kernel_prelude_macros()]
     if names:
         win32_reexport = (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
@@ -5448,6 +5757,12 @@ pub extern "C" fn rust_eh_personality() {{}}
         else "// A kernel island's `use ntkrnl_sys::ddk::*;` is private: glob it here.\n"
         "pub use ntkrnl_sys::ddk::*;"
     )
+    if is_kmdf(m):
+        kernel_glob += (
+            "\n// KMDF: the Wdf* calls (FORCEINLINE dispatch through WdfFunctions[]) and the WDF"
+            "\n// types the island re-exports from kmdf-sys rather than defining a second copy."
+            "\npub use kmdf_sys::*;"
+        )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
     reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py

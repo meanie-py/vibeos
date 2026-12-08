@@ -1785,7 +1785,7 @@ pub unsafe extern "system" fn GetFileVersionInfoExA(
     let retval: BOOL;
 
     TRACE!(
-        "(0x%x,%s,%d,size=%d,data=%p)\n".as_ptr() as *const i8,
+        "(0x%x,%s,%d,size=%d,data=%p)\n\0".as_ptr() as *const i8,
         flags,
         debugstr_a(filename),
         handle,

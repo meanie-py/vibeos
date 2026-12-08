@@ -23,17 +23,17 @@ unsafe extern "C" fn msvcrt_fttofd(fd: *const WIN32_FIND_DATAA, ft: *mut _findda
         core::ptr::addr_of!((*fd).ftCreationTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_create = (dw) as i32;
+    (*ft).time_create = dw as _;
     RtlTimeToSecondsSince1970(
         core::ptr::addr_of!((*fd).ftLastAccessTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_access = (dw) as i32;
+    (*ft).time_access = dw as _;
     RtlTimeToSecondsSince1970(
         core::ptr::addr_of!((*fd).ftLastWriteTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_write = (dw) as i32;
+    (*ft).time_write = dw as _;
     (*ft).size = (*fd).nFileSizeLow;
     strcpy(
         core::ptr::addr_of_mut!((*ft).name) as *mut _,
@@ -53,17 +53,17 @@ unsafe extern "C" fn msvcrt_wfttofd(fd: *const WIN32_FIND_DATAW, ft: *mut _wfind
         core::ptr::addr_of!((*fd).ftCreationTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_create = (dw) as i32;
+    (*ft).time_create = dw as _;
     RtlTimeToSecondsSince1970(
         core::ptr::addr_of!((*fd).ftLastAccessTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_access = (dw) as i32;
+    (*ft).time_access = dw as _;
     RtlTimeToSecondsSince1970(
         core::ptr::addr_of!((*fd).ftLastWriteTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_write = (dw) as i32;
+    (*ft).time_write = dw as _;
     (*ft).size = (*fd).nFileSizeLow;
     wcscpy((*ft).name.as_mut_ptr(), (*fd).cFileName.as_ptr());
 }
@@ -167,17 +167,17 @@ unsafe extern "C" fn msvcrt_wfttofdi64(fd: *const WIN32_FIND_DATAW, ft: *mut _wf
         core::ptr::addr_of!((*fd).ftCreationTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_create = (dw) as i32;
+    (*ft).time_create = dw as _;
     RtlTimeToSecondsSince1970(
         core::ptr::addr_of!((*fd).ftLastAccessTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_access = (dw) as i32;
+    (*ft).time_access = dw as _;
     RtlTimeToSecondsSince1970(
         core::ptr::addr_of!((*fd).ftLastWriteTime) as *const LARGE_INTEGER,
         &mut dw,
     );
-    (*ft).time_write = (dw) as i32;
+    (*ft).time_write = dw as _;
     (*ft).size = (((*fd).nFileSizeHigh as __int64) << 32)
         | (*fd).nFileSizeLow as __int64;
     wcscpy(

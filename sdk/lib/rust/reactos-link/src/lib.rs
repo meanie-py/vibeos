@@ -2161,8 +2161,20 @@ impl Linker {
         rustflags: Option<&str>,
         staticlib: bool,
     ) -> PathBuf {
-        let lib_file = format!("lib{}.a", crate_name.replace('-', "_"));
         let workspace = self.repo_root.join("sdk/lib/rust");
+        // The artifact is what the crate's manifest declares: a crate that is ONLY an rlib (the
+        // GUID data libraries: data with no code, so no panic handler, no core, nothing but
+        // its own objects in the archive) is linked as that rlib's bytes, an ordinary ar
+        // archive. A staticlib would carry a panic handler that wins some other module's
+        // `rust_begin_unwind` (it did: rshell.dll's became an infinite loop).
+        let rlib_only = !staticlib
+            && std::fs::read_to_string(workspace.join(crate_name).join("Cargo.toml"))
+                .is_ok_and(|m| m.lines().any(|l| l.trim() == r#"crate-type = ["rlib"]"#));
+        let lib_file = format!(
+            "lib{}.{}",
+            crate_name.replace('-', "_"),
+            if rlib_only { "rlib" } else { "a" }
+        );
         // Track the crate's own sources so an edit re-runs THIS build.rs, which
         // re-invokes the inner `cargo build -p <crate>` below. Without it cargo
         // may skip build.rs after a body-crate edit and relink a STALE .a (the
@@ -2521,6 +2533,17 @@ impl Linker {
         }
         // Read the matching depfile while the shard remains locked too.
         cargo_deps::watch(&a.with_extension("d"), &a, &workspace);
+        // An rlib-only crate links under an `.a` name: link_guard's shell-less filter drops
+        // every `*.rlib` argument as rustc's own input, so a GUID rlib passed as itself vanished
+        // from rshell.dll's link (every IID undefined). Same bytes: an rlib is an ar archive.
+        let a = if rlib_only {
+            let copy = a.with_extension("a");
+            std::fs::copy(&a, &copy)
+                .unwrap_or_else(|e| panic!("{} -> {}: {e}", a.display(), copy.display()));
+            copy
+        } else {
+            a
+        };
         match shared {
             Some(storage) => {
                 let request = format!("{crate_name}|{features:?}|{default_features}|{kernel}|{staticlib}|{configuration}");
@@ -2712,16 +2735,23 @@ impl Linker {
     /// - `chkstk`: the stack probe, sdk/lib/crt's `chkstk` target (one `.s` per arch).
     /// - `pseh`: sdk/lib/pseh's `pseh` target: `dummy.c` (the two `_SEH2_Volatile*`
     ///   globals `pseh2.h` reads), plus the i386 SEH runtime asm.
-    /// - `wine`, `conutils`, `uuid`: those cmake targets' C (`replay_target`). They
-    ///   read headers cmake generates (psdk/xdk), and uuid's `*_i.c` are widl output,
-    ///   so the cell's CMakeLists orders it after those targets (`uuid_sources`).
+    /// - `wine`, `conutils`: those cmake targets' C (`replay_target`). They read headers
+    ///   cmake generates (psdk/xdk).
+    /// - `uuid`, `dxguid`, `wdmguid`, ...: the GUID data libraries, Rust crates generated from
+    ///   the C by `tools/codegen guid-lib` (one archive member per GUID, as the C archives had).
     /// - `c:<target>`: any other cmake C target, the same way.
     /// - `conutils_rust`, `delayimp_rust`, ...: the crate cmake's custom command built
     ///   into that archive, built as a sibling (`rust_lib`) with the same flags.
     fn engine_lib(&self, name: &str, clang: &Path, ar: &Path) -> PathBuf {
         let i386 = self.arch.name == "i386";
         match name {
-            "wine" | "conutils" | "uuid" => self.replay_target(name, ar),
+            "wine" | "conutils" => self.replay_target(name, ar),
+            // The GUID data libraries: each is the crate `<name>-rust` (sdk/cmake's
+            // guid_data_library; vibeos_codegen::guidlib::CRATES generates them).
+            "uuid" | "dxguid" | "dx10guid" | "strmiids" | "mfuuid" | "dmoguids" | "wdmguid"
+            | "ioevent" | "wuguid" | "adsiid" | "mmc_uuids" => {
+                self.engine_crate(&format!("{name}-rust"), &[], true)
+            }
             // The `rust_staticlib_variant` crates (and the hand-rolled custom commands
             // that do the same): `cargo build -p <crate>` with these features and the
             // user-mode flags, which on i386 are the `-sse,-sse2` .cargo/config.toml

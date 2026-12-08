@@ -2613,17 +2613,14 @@ mod tests {
                     .spawn()
                     .unwrap(),
             );
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(10));
             let descendant = loop {
                 if let Ok(bytes) = fs::read_to_string(temp.path().join("descendant.pid")) {
                     if let Ok(pid) = bytes.trim().parse::<i32>() {
                         break pid;
                     }
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "signal control worker never started"
-                );
+                started.check(|| "signal control worker never started".into());
                 assert!(
                     runner.0.try_wait().unwrap().is_none(),
                     "signal control runner exited before worker startup"
@@ -2636,15 +2633,12 @@ mod tests {
                 .parse()
                 .unwrap();
             assert_eq!(unsafe { libc::kill(runner.0.id() as i32, signal) }, 0);
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(10));
             let status = loop {
                 if let Some(status) = runner.0.try_wait().unwrap() {
                     break status;
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "signal control runner failed to stop"
-                );
+                started.check(|| "signal control runner failed to stop".into());
                 std::thread::sleep(Duration::from_millis(20));
             };
             assert_eq!(status.code(), Some(2));
@@ -2770,6 +2764,102 @@ mod tests {
         }
         found.into_iter().collect()
     }
+    /// Who still holds `path` open, for a lease-leak failure message. The descendant list
+    /// cannot answer this: it follows live parent links, so a process reparented out of the
+    /// subtree (an orphan, a double fork) or forked after the snapshot is not in it, yet still
+    /// holds the inherited fd. `/proc/locks` cannot either: for an flock its pid is the
+    /// process that TOOK the lock, which in the inherited-lease case may have exited while a
+    /// child keeps the open file description. So scan every process's fds for the file's
+    /// (dev, inode), skipping this test's own handle.
+    fn lease_holders(path: &Path) -> String {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = fs::metadata(path) else {
+            return format!("{} is gone", path.display());
+        };
+        let me = std::process::id();
+        let mut holders = Vec::new();
+        for proc_entry in fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(pid) = proc_entry
+                .file_name()
+                .to_str()
+                .and_then(|n| n.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            if pid == me {
+                continue;
+            }
+            let holds = fs::read_dir(proc_entry.path().join("fd"))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|fd| {
+                    fs::metadata(fd.path())
+                        .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
+                });
+            if holds {
+                let stat = fs::read_to_string(proc_entry.path().join("stat")).unwrap_or_default();
+                let ppid = stat
+                    .rsplit_once(") ")
+                    .and_then(|(_, tail)| tail.split_whitespace().nth(1))
+                    .unwrap_or("?")
+                    .to_owned();
+                let cmdline = fs::read(proc_entry.path().join("cmdline"))
+                    .map(|b| {
+                        String::from_utf8_lossy(&b)
+                            .replace('\0', " ")
+                            .trim()
+                            .to_owned()
+                    })
+                    .unwrap_or_default();
+                holders.push(format!("pid {pid} (ppid {ppid}): {cmdline}"));
+            }
+        }
+        let locker = fs::read_to_string("/proc/locks")
+            .unwrap_or_default()
+            .lines()
+            .find(|l| l.contains(&format!(":{} ", meta.ino())))
+            .map(|l| format!("; /proc/locks (pid = the original locker, may be gone): {l}"))
+            .unwrap_or_default();
+        if holders.is_empty() {
+            format!("no process holds it open (holder exiting?){locker}")
+        } else {
+            format!("held open by: {}{locker}", holders.join("; "))
+        }
+    }
+    #[test]
+    fn a_lease_leak_names_the_process_holding_it_not_the_departed_locker() {
+        let temp = tempfile::tempdir().unwrap();
+        let lease = temp.path().join("lease.lock");
+        // flock(1) takes the lock and exits; the shell forks a sleeper that inherits the
+        // open file description and exits too. /proc/locks keeps flock(1)'s pid.
+        let status = Command::new("sh")
+            .arg("-c")
+            .arg("exec 9>>\"$1\"; flock -x 9; sleep 30 9>&9 & echo $! > \"$1.pid\"")
+            .arg("sh")
+            .arg(&lease)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let holder: u32 = fs::read_to_string(temp.path().join("lease.lock.pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // An orphan, not our child: kill it by pid however the assertion goes.
+        struct Kill(u32);
+        impl Drop for Kill {
+            fn drop(&mut self) {
+                unsafe { libc::kill(self.0 as i32, libc::SIGKILL) };
+            }
+        }
+        let _kill = Kill(holder);
+        let report = lease_holders(&lease);
+        assert!(
+            report.contains(&format!("pid {holder} ")) && report.contains("sleep 30"),
+            "{report}"
+        );
+    }
     fn terminated(pid: u32) -> bool {
         match fs::read_to_string(format!("/proc/{pid}/stat")) {
             Ok(stat) => stat
@@ -2800,7 +2890,7 @@ mod tests {
                 command.env("VIBEOS_EXECUTOR_NAMESPACE_FIXTURE", "1");
             }
             let mut runner = TestChild(command.spawn().unwrap());
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(15));
             loop {
                 let ready = if supervisor {
                     temp.path().join("descendant.pid").exists()
@@ -2810,10 +2900,9 @@ mod tests {
                 if ready {
                     break;
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(15),
-                    "owner-death worker failed to start (supervisor={supervisor})"
-                );
+                started.check(|| {
+                    format!("owner-death worker failed to start (supervisor={supervisor})")
+                });
                 if runner.0.try_wait().unwrap().is_some() {
                     let mut message = String::new();
                     runner
@@ -2848,26 +2937,31 @@ mod tests {
             );
             let status = runner.0.wait().unwrap();
             assert_eq!(status.signal(), Some(libc::SIGKILL));
-            let started = Instant::now();
+            let mut started = test_budget::fixed(Duration::from_secs(10));
             loop {
                 if descendants.iter().all(|pid| terminated(*pid)) {
                     break;
                 }
-                assert!(
-                    started.elapsed() < Duration::from_secs(10),
-                    "owner death left live descendants: {:?}",
-                    descendants
-                        .iter()
-                        .filter(|pid| !terminated(**pid))
-                        .collect::<Vec<_>>()
-                );
+                started.check(|| {
+                    format!(
+                        "owner death left live descendants: {:?}",
+                        descendants
+                            .iter()
+                            .filter(|pid| !terminated(**pid))
+                            .collect::<Vec<_>>()
+                    )
+                });
                 std::thread::sleep(Duration::from_millis(20));
             }
-            assert_eq!(
-                unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-                0,
-                "inherited lease survived subtree termination"
-            );
+            // Poll to the same deadline rather than try once: under host load (batch 276b's
+            // gate, load average ~40) the lock was still held for a moment after the last
+            // listed descendant reaped, and the one-shot flock read that as a leak. A lease that
+            // really survives the subtree never frees, so it still fails here.
+            while unsafe { libc::flock(lease.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                started.check(|| format!("inherited lease survived subtree termination (supervisor={supervisor}); {}",
+                    lease_holders(&temp.path().join("lease.lock"))));
+                std::thread::sleep(Duration::from_millis(20));
+            }
             let report = read_json(&temp.path().join("report.json")).unwrap();
             if supervisor {
                 assert_eq!(report["compile_status"], "interrupted");

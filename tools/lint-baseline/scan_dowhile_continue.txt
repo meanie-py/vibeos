@@ -20,6 +20,9 @@ sdk/lib/rust/kernel32-rust/src/file/filename.rs: fn GetTempFileNameW: loop ends 
 sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_case_weights: `continue` skips the while loop's trailing `len2` update
 sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_diacritic_weights: `continue` skips the while loop's trailing `len2` update
 sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_unicode_weights: `continue` skips the while loop's trailing `len2` update
+sdk/lib/rust/msi-rust/src/msi/dialog.rs: fn dialog_vcl_add_drives: `continue` skips the while loop's trailing `i` update
+sdk/lib/rust/msi-rust/src/msi/streams.rs: fn load_streams: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/msi-rust/src/msi/string.rs: fn msi_load_string_table: `continue` skips the while loop's trailing `offset` update
 sdk/lib/rust/msxml3-rust/src/msxml3/element.rs: fn variant_from_dt: `continue` skips the while loop's trailing `len_0` update
 sdk/lib/rust/netcfgx-rust/src/netcfgx/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/ntdll-rust/src/ldr/ldrinit.rs: fn LdrpInitializeTls: `continue` skips the while loop's trailing `LdrpNumberOfTlsEntries` update
@@ -35,6 +38,7 @@ sdk/lib/rust/pci-rust/src/pdo.rs: fn PdoQueryResources: `continue` skips the whi
 sdk/lib/rust/pnpmgr-rust/src/devaction.rs: fn PiDevNodeStateMachine: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/pnpmgr-rust/src/pnpmgr.rs: fn IopCreateDeviceKeyPath: `continue` skips the while loop's trailing `KeyName.Buffer` update
 sdk/lib/rust/po-rust/src/povolume.rs: fn PopFlushVolumes: `continue` skips the while loop's trailing `volume_count` update
+sdk/lib/rust/quartz-rust/src/quartz/dsoundrender.rs: fn send_sample_data: `continue` skips the while loop's trailing `size` update
 sdk/lib/rust/rtl-except/src/amd64/unwind.rs: fn RtlpUnwindInternal: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/rtl-except/src/i386/except.rs: fn RtlDispatchException: `continue` skips the while loop's trailing `RegistrationFrame` update
 sdk/lib/rust/rtl-threadpool/src/threadpool.rs: fn timerqueue_thread_proc: loop ends in a do-while condition that `continue` skips

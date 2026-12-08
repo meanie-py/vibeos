@@ -2227,6 +2227,26 @@ def test_an_exclusion_only_some_tus_define_stays_out_of_the_island():
     assert partial_exclusions([both, both]) == set()
 
 
+def test_a_layout_define_only_some_tus_set_stays_out_of_the_island(tmp_path):
+    """rpcrt4: ndr_typelib.c's USE_STUBLESS_PROXY gave CInterfaceProxyHeader a leading
+    pStublessProxyInfo for all 22 TUs, and every stubless proxy vtable filled one slot late."""
+    from rustconv.profile_derive import partial_layout_defines
+
+    hdr = tmp_path / "rpcproxy.h"
+    hdr.write_text(
+        "typedef struct tagCInterfaceProxyHeader {\n#ifdef USE_STUBLESS_PROXY\n"
+        "  const void *pStublessProxyInfo;\n#endif\n  const IID *piid;\n} CInterfaceProxyHeader;\n"
+        "#ifdef COBJMACROS\n#define IFoo_Bar(p) (p)->lpVtbl->Bar(p)\n#endif\n"
+    )
+    typelib = ["#define COBJMACROS", "#define USE_STUBLESS_PROXY", '#include "rpcproxy.h"']
+    cpsf = ['#include "rpcproxy.h"']
+    assert partial_layout_defines([typelib, cpsf], [hdr]) == {"USE_STUBLESS_PROXY"}
+    # Every TU agreeing is not a per-TU switch, and a define tested outside any struct body
+    # (COBJMACROS) changes no layout.
+    assert partial_layout_defines([typelib, typelib], [hdr]) == set()
+    assert partial_layout_defines([["#define COBJMACROS"], cpsf], [hdr]) == set()
+
+
 def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     # shlwapi_autocomp: target_compile_definitions(... $<TARGET_PROPERTY:shlwapi_shims,
     # COMPILE_DEFINITIONS>) reached gen_driver_types.sh literally and broke the script.
@@ -2245,6 +2265,53 @@ def test_a_target_property_genex_in_compile_definitions_is_expanded(tmp_path):
     m = parse_cmakelists(mod / "CMakeLists.txt", tmp_path, arch="amd64", target="m_a")
     assert "-DUNICODE" in m.definitions and "-D_UNICODE" in m.definitions
     assert not any("TARGET_PROPERTY" in d for d in m.definitions)
+
+
+# ---------------------------------------------------------------------------
+# DirectMusic shapes (2026-12-05)
+# ---------------------------------------------------------------------------
+
+
+def test_literal_source_entry_expands_variables(tmp_path):
+    """dmime compiles dmusic's shared TUs as `${REACTOS_SOURCE_DIR}/.../dmobject.c` straight
+    from its add_library list. Classified unexpanded, that was a path under the module dir
+    that does not exist, and derive crashed reading it."""
+    root = tmp_path
+    (root / "dll/a").mkdir(parents=True)
+    (root / "dll/b").mkdir(parents=True)
+    (root / "dll/a/own.c").write_text("int own(void) { return 0; }\n")
+    (root / "dll/b/shared.c").write_text("int shared(void) { return 1; }\n")
+    (root / "dll/a/CMakeLists.txt").write_text(
+        "add_library(a_shims OBJECT own.c ${REACTOS_SOURCE_DIR}/dll/b/shared.c)\n"
+        "set_module_type(a_shims win32dll)\n"
+    )
+    m = parse_cmakelists(root / "dll/a/CMakeLists.txt", root, target="a_shims")
+    assert sorted(p.relative_to(root).as_posix() for p in m.compiled_tus) == [
+        "dll/a/own.c",
+        "dll/b/shared.c",
+    ]
+
+
+def test_unguarded_header_reached_through_another_is_included_once(tmp_path):
+    """The wrapper is a union of TU prologues: dmobject.c includes "dmobject.h" directly,
+    the other TUs reach it through "dmusic_private.h", and dmobject.h has no guard."""
+    from rustconv.profile_derive import _is_include_guarded, drop_unguarded_reincludes
+
+    (tmp_path / "dmobject.h").write_text("struct chunk_entry { int x; };\n")
+    (tmp_path / "dmusic_private.h").write_text(
+        '#ifndef DMP\n#define DMP\n#include "dmobject.h"\n#endif\n'
+    )
+    (tmp_path / "guarded.h").write_text("/* c */\n#pragma once\nstruct g { int y; };\n")
+    assert not _is_include_guarded((tmp_path / "dmobject.h").read_text())
+    assert _is_include_guarded((tmp_path / "dmusic_private.h").read_text())
+    assert _is_include_guarded((tmp_path / "guarded.h").read_text())
+    wrapper = ['#include "dmobject.h"', "#include <windows.h>", '#include "dmusic_private.h"']
+    assert drop_unguarded_reincludes(wrapper, [tmp_path]) == ["dmobject.h"]
+    assert wrapper == ["#include <windows.h>", '#include "dmusic_private.h"']
+    # Alone, or reached by nothing else, it stays.
+    alone = ['#include "dmobject.h"', "#include <windows.h>"]
+    assert drop_unguarded_reincludes(alone, [tmp_path]) == []
+    assert len(alone) == 2
 
 
 def test_token_pasted_xmacro_enumerators_are_owned():
@@ -2279,6 +2346,42 @@ def test_sys_crate_comes_from_the_output_crates_declared_dependency(tmp_path):
     assert resolve_sys_crate(tmp_path, "nosuch", True) == "ntdll-sys"
 
 
+def test_the_output_crates_cargo_toml_outranks_a_crate_merely_named_like_the_module(tmp_path):
+    """hid-sys (the HID parser island) exists, but hid-rust imports ntdll-sys; the kernel's
+    dbgprint-rust (ntkrnl-sys) shares a stem with the user-mode dbgprint_app-rust. Both
+    resolved to the wrong substrate before the output crate was asked first."""
+    import pytest
+
+    from rustconv.profile_derive import ProfileDeriveError, resolve_sys_crate
+
+    rust = tmp_path / "sdk/lib/rust"
+    for d in ("hid-sys/src", "ntdll-sys/src", "ntkrnl-sys/src", "a-sys/src", "b-sys/src"):
+        (rust / d).mkdir(parents=True)
+    for crate, deps in (
+        ("hid-rust", "ntdll-sys"),
+        ("dbgprint-rust", "ntkrnl-sys"),
+        ("dbgprint_app-rust", "ntdll-sys"),
+        ("two-rust", "a-sys\nb-sys"),
+        ("ndis-rust", "ntkrnl-sys\na-sys"),
+    ):
+        (rust / crate).mkdir()
+        body = "".join(f'{d} = {{ path = "../{d}" }}\n' for d in deps.split("\n"))
+        (rust / crate / "Cargo.toml").write_text("[dependencies]\n" + body)
+    assert resolve_sys_crate(tmp_path, "hid", True, "hid") == "ntdll-sys"
+    assert resolve_sys_crate(tmp_path, "dbgprint", True, "dbgprint_app") == "ntdll-sys"
+    # Without the crate (a module not scaffolded yet) the old guesses still answer.
+    assert resolve_sys_crate(tmp_path, "hid", True) == "hid-sys"
+    # A secondary island beside the mode's substrate: the substrate is the answer.
+    assert resolve_sys_crate(tmp_path, "ndis", False, "ndis") == "ntkrnl-sys"
+    with pytest.raises(ProfileDeriveError, match="several"):
+        resolve_sys_crate(tmp_path, "two", True, "two")
+
+
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[3] / "build-i386/dll/win32/jscript/jsdisp.h").is_file(),
+    reason="jscript's TUs include its MIDL-generated jsdisp.h/jscript_classes.h, which only a "
+    "full configure+build makes (`build --headers` does not): ./vibeos-cli build --arch i386",
+)
 def test_translate_sys_crate_outranks_the_on_disk_guess(monkeypatch):
     """`translate --sys-crate X` must audit against X. It used to fall back to
     resolve_sys_crate's guess, so mshtml (no crate yet) was audited against ntdll-sys while
@@ -2331,3 +2434,55 @@ def test_autoconf_have_macro_config_h_never_mentions_is_off(tmp_path):
     out = _foreign_build_flags([tu], tmp_path, set())
     assert "HAVE_FROB_H" in out
     assert "KEEP_ME" not in out
+
+
+def test_a_self_referencing_list_variable_expands_without_recursing_forever():
+    # msi: set(IDL_FLAGS ${IDL_FLAGS} --prefix-server=s_) stores its own reference in a list.
+    from rustconv.profile_derive import _expand
+
+    out = _expand("${IDL_FLAGS}", {"IDL_FLAGS": ["${IDL_FLAGS}", "--prefix-server=s_"]})
+    assert "--prefix-server=s_" in out
+
+
+def test_a_merged_define_lands_just_before_what_it_configures_not_ahead_of_other_tus():
+    # rpcrt4: rpc_transport.c then unix_func.c. _INC_WINDOWS (a faked windows.h guard) must
+    # not precede ws2tcpip.h, whose winsock2.h then skips windows.h.
+    from rustconv.profile_derive import merge_prologue
+
+    merged: list[str] = []
+    merge_prologue(
+        merged,
+        [
+            '#include "ntstatus.h"',
+            "#define WIN32_NO_STATUS",
+            '#include "ws2tcpip.h"',
+            '#include "windef.h"',
+        ],
+    )
+    merge_prologue(
+        merged,
+        [
+            "#define WIN32_NO_STATUS",
+            "#define _INC_WINDOWS",
+            "#include <windef.h>",
+            "#include <winsock2.h>",
+        ],
+    )
+    assert merged.index("#define _INC_WINDOWS") > merged.index('#include "ws2tcpip.h"')
+    assert merged.index("#define _INC_WINDOWS") < merged.index('#include "windef.h"')
+
+
+def test_wrapper_lines_survive_bash_ansi_c_quoting():
+    # wbemprox's builtin.c: an apostrophe in a comment ended WRAPPER_INC=$'...' early.
+    import subprocess
+
+    from rustconv.profile_derive import ansi_c_quoted_lines
+
+    lines = ['#include "devpkey.h" /* Wine\'s setupapi.h pulls it in */', "#define X a\\b"]
+    out = subprocess.run(
+        ["bash", "-c", f"W=$'{ansi_c_quoted_lines(lines)}'; printf '%s' \"$W\""],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out.split("\n") == lines

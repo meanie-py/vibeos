@@ -258,6 +258,9 @@ fn head(lines: Vec<&str>, n: usize) -> Vec<String> {
 /// a scanner exiting without findings), while new_fail governs NEW findings.
 /// `by_exit_code` judges by the tool's own exit status, for ARCH-SPECIFIC binary lints
 /// that no single arch-agnostic baseline file can describe.
+/// The phrase a rule puts in a finding that refuses to grade a build from another tree.
+pub const UNJUDGED_MARK: &str = ": cannot judge: ";
+
 pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     let strict = item["strict"].as_bool().unwrap_or(false);
     let fail_new = item["new_fail"].as_bool().unwrap_or(strict);
@@ -339,6 +342,26 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     let new = new_findings(&cur, &base);
     // NEW vs baseline is the gate, not the exit code: most scanners exit nonzero
     // whenever any (possibly baselined) finding exists.
+    // A rule that only says it CANNOT JUDGE (the build it reads was not made from this
+    // tree) is a verdict about build state, not about the source. A standalone `check`
+    // (`unjudged_ok`) runs before any build of the tree, so there it is a named warning;
+    // the gate re-runs these rules after its own builds, where it stays fatal (a stage the
+    // fresh build lacks IS the regression), and so does every other caller.
+    let unjudged = UNJUDGED_MARK;
+    if !new.is_empty()
+        && item["unjudged_ok"].as_bool().unwrap_or(false)
+        && new.iter().all(|l| l.contains(unjudged))
+    {
+        return Ok(stage(
+            "warn",
+            Some(rc),
+            &format!(
+                "{} cannot judge: the build it reads is not this tree's; the gate judges it after its builds",
+                new.len()
+            ),
+            new.into_iter().take(3).collect(),
+        ));
+    }
     if !new.is_empty() {
         return Ok(stage(
             if fail_new { "fail" } else { "warn" },
@@ -586,6 +609,28 @@ mod tests {
         let mut absolute = json!({"name":"t","returncode":1,"stdout":format!("{}/a.rs:4: bug\n", repo.display()),"stderr":""});
         absolute["strict"] = json!(true);
         assert_eq!(classify(repo, &absolute).unwrap()["detail"], "baselined");
+    }
+    #[test]
+    fn a_standalone_check_warns_on_cannot_judge_and_every_other_caller_fails() {
+        let dir = tempdir();
+        let repo = dir.as_path();
+        let run = |out: &str, ok: Option<bool>| {
+            let mut i = json!({"name":"u","returncode":1,"stdout":out,"stderr":"","strict":true});
+            if let Some(ok) = ok {
+                i["unjudged_ok"] = json!(ok);
+            }
+            classify(repo, &i).unwrap()
+        };
+        let unjudged = "build-arm64: cannot judge: libcrt_shared_cargo.a was built elsewhere\n";
+        let w = run(unjudged, Some(true));
+        assert_eq!(w["status"], "warn");
+        assert!(w["detail"].as_str().unwrap().contains("1 cannot judge"));
+        // The gate's post-build pass, and every caller that does not opt in: still fatal.
+        assert_eq!(run(unjudged, None)["status"], "fail");
+        assert_eq!(run(unjudged, Some(false))["status"], "fail");
+        // One real finding beside it fails the stage, opt-in or not.
+        let mixed = format!("{unjudged}build-arm64: takeover scalbf missing\n");
+        assert_eq!(run(&mixed, Some(true))["status"], "fail");
     }
     #[test]
     fn capture_refuses_everything_when_one_scan_crashed() {

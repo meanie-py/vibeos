@@ -170,6 +170,10 @@ class ClassModel:
     # The compiler-generated copy constructor is USED (`new CRootNode(*This->m_RootNode)`):
     # cpp_lower spells the call `X__new_copy`, cpp_app renders it.
     implicit_copy: bool = False
+    # Class-scope typedefs, name -> the type as clang spells it in this class
+    # (smengine.h's `typedef SmState<Machine, Event> State;` inside SmMachine). Resolved
+    # through the base chain into every signature and field (resolve_member_typedefs).
+    typedefs: dict[str, str] = field(default_factory=dict)
 
     def method(self, name: str) -> list[Method]:
         return [m for m in self.methods if m.name == name]
@@ -744,6 +748,53 @@ def _const_value(node: dict) -> int | None:
     return None
 
 
+#: Rust keywords no `r#` can escape (`r#Self` is an error, not an identifier). C++ has none
+#: of them, so in a module's C++ each is an ordinary name: ucx01000's `UcxPipe* Self;` and
+#: smengine.h's `Machine* Self()`.
+RUST_UNRAWABLE = ("Self", "self", "super", "crate")
+
+
+def rename_rust_reserved(model: ModuleModel) -> list[str]:
+    """Every member, parameter and use named by RUST_UNRAWABLE gets a trailing `_`, in the
+    model and in every lowered body, so the struct, the signatures and the text a worker
+    translates agree. Lowering emits no Rust of its own (`this_->Self()`), so `Self`/`super`/
+    `crate` are renamed as whole words; `self`, which a body may plausibly mention in a
+    comment, only as a member access or call. Returns what it renamed, for the log."""
+    done: list[str] = []
+    whole = re.compile(r"(?<![\w$])(Self|super|crate)(?![\w$])")
+    member = re.compile(r"((?:->|\.|::)\s*)self(?![\w$])|(?<![\w$])self(?=\s*\()")
+
+    def text(t: str | None) -> str | None:
+        if not t:
+            return t
+        t = whole.sub(lambda m: m.group(1) + "_", t)
+        return member.sub(lambda m: (m.group(1) or "") + "self_", t)
+
+    def name(n: str, where: str) -> str:
+        if n in RUST_UNRAWABLE:
+            done.append(f"{where}{n}")
+            return n + "_"
+        return n
+
+    for cls in model.classes.values():
+        for f in cls.fields:
+            f.name = name(f.name, f"{cls.qualified}::")
+            f.default_init = text(f.default_init)
+        for m in cls.methods:
+            m.name = name(m.name, f"{cls.qualified}::")
+            if m.rust_name in RUST_UNRAWABLE:
+                m.rust_name += "_"
+            for prm in m.params:
+                prm.name = name(prm.name, f"{cls.qualified}::{m.name}(") if prm.name else prm.name
+            m.lowered = text(m.lowered)
+            m.lowered_inits = [(text(a) or a, text(b) or b) for a, b in m.lowered_inits]
+    for fn in model.functions:
+        fn.lowered = text(fn.lowered) or fn.lowered
+    for g in model.globals:
+        g.init = text(g.init)
+    return done
+
+
 def _assign_names(cls: ClassModel) -> None:
     """Rust has no overloading: the Nth overload of a name is `name__N` (declaration order),
     constructors are `__ctor_N`, the destructor `__dtor`. Unique names stay as written."""
@@ -860,6 +911,7 @@ class _Extractor:
         self.method_by_id: dict[str, Method] = {}
         # Every file-scope typedef seen (`WCHAR` -> `wchar_t`): instance keys (canon_key).
         self.typedef_map: dict[str, str] = {}
+        self.typedef_nodes: dict[str, dict] = {}
         # (function template, instantiation type) -> its free function's name.
         self._fn_instances: dict[tuple[str, str], str] = {}
         # (Method | FreeFunc, CompoundStmt node, this class) to lower once the TU is walked:
@@ -925,6 +977,7 @@ class _Extractor:
             kind = n.get("kind")
             if kind == "TypedefDecl" and record is None and n.get("name"):
                 self.typedef_map.setdefault(n["name"], n.get("type", {}).get("qualType", ""))
+                self.typedef_nodes[n.get("id", "")] = n
             if kind == "TypedefDecl" and record is None and self.mine(_file_of(n)):
                 self.win_traits_typedef(n)
             if kind in ("NamespaceDecl", "LinkageSpecDecl"):
@@ -993,6 +1046,11 @@ class _Extractor:
                 )
                 if field is not None and n.get("init") and n.get("inner"):
                     field.default_init = self.src.node_text(n["inner"][0])
+                # `static const SM_EVENT_INFO EventInfo[];` is declared without a bound; the
+                # definition's type has it (`const SM_EVENT_INFO[8]`), and a Rust array needs it.
+                done = " ".join(n.get("type", {}).get("qualType", "").split())
+                if field is not None and field.c_type.endswith("[]") and done.endswith("]"):
+                    field.c_type = done
             elif kind == "VarDecl" and record is None and self.mine(_file_of(n)):
                 self.global_var(n)
 
@@ -1116,10 +1174,51 @@ class _Extractor:
             args = re.sub(r"\b[A-Za-z_]\w*\b", resolve, args)
         return instance_key(f"{head}<{args}")
 
+    def resolve_member_typedefs(self) -> None:
+        """A class-scope typedef, spelled bare in its class or any class deriving from it, is
+        replaced by what it names: ucx01000's `static const State RootHubOn;` (State inherited
+        from SmMachine<ControllerResetMachine, CrEvent>) became a static of an unknown type.
+        Types and signatures everywhere; in a lowered body only in a pointer/reference
+        declarator (`const State* current`), where the name cannot be a value."""
+        by_name: dict[str, ClassModel] = {}
+        for c in self.model.classes.values():
+            by_name.setdefault(c.name, c)
+            by_name.setdefault(c.qualified, c)
+
+        def chain(c: ClassModel, seen: frozenset[str] = frozenset()) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for b in c.bases:
+                key = self.rewrite(b.name) if self.model.instances else b.name
+                base = by_name.get(key) or by_name.get(key.split("::")[-1])
+                if base is not None and base.qualified not in seen:
+                    out.update(chain(base, seen | {c.qualified}))
+            out.update(c.typedefs)
+            return out
+
+        for cls in self.model.classes.values():
+            names = chain(cls)
+            if not names:
+                continue
+            word = re.compile(rf"(?<![\w:.])({'|'.join(map(re.escape, names))})(?![\w])")
+            decl = re.compile(rf"(?<![\w:.>])({'|'.join(map(re.escape, names))})(?=\s*[*&])")
+
+            def ty(t: str, names: dict[str, str] = names, word: re.Pattern = word) -> str:
+                return word.sub(lambda x, names=names: names[x.group(1)], t) if t else t
+
+            for f in cls.fields:
+                f.c_type = ty(f.c_type)
+            for m in cls.methods:
+                m.return_type = ty(m.return_type)
+                for p in m.params:
+                    p.c_type = ty(p.c_type)
+                if m.lowered:
+                    m.lowered = decl.sub(lambda x, names=names: names[x.group(1)], m.lowered)
+
     def apply_instances(self) -> None:
         """Every spelled instantiation in the model -> its concrete class name. Run before a
         TU's bodies are lowered (base paths are found by class name) and after (the lowered
         text still spells `CUiWindow<CTreeView> *`)."""
+        self.resolve_member_typedefs()
         if not self.model.instances:
             return
         rw = self.rewrite
@@ -1235,6 +1334,8 @@ class _Extractor:
                 if c.get("hasInClassInitializer") and c.get("inner"):
                     init = self.src.node_text(c["inner"][-1])
                 cls.fields.append(Field(c["name"], c["type"]["qualType"], access, False, init))
+            elif k in ("TypedefDecl", "TypeAliasDecl") and c.get("name"):
+                cls.typedefs[c["name"]] = " ".join(c["type"]["qualType"].split())
             elif k == "EnumDecl" and not c.get("name"):
                 for e in c.get("inner", []):
                     v = _const_value(e) if e.get("kind") == "EnumConstantDecl" else None
@@ -1522,7 +1623,8 @@ class _Extractor:
             abi=self._abi(c, qt),
         )
 
-    _STDCALL_WORDS = re.compile(r"\b(?:CALLBACK|WINAPI|APIENTRY|__stdcall|PASCAL|NTAPI)\b")
+    # STDCALL: KMDF's own spelling (`VOID STDCALL EVT_WDF_OBJECT_CONTEXT_DESTROY(..)`).
+    _STDCALL_WORDS = re.compile(r"\b(?:CALLBACK|WINAPI|APIENTRY|__stdcall|PASCAL|NTAPI|STDCALL)\b")
 
     def _abi(self, c: dict, qt: str) -> str:
         """`system` when the member is stdcall: clang spells it in the type on i386, and on
@@ -1532,7 +1634,19 @@ class _Extractor:
             return "system"
         text = self.src.node_text(c) or ""
         head = text.split(c.get("name", "\0"), 1)[0]
-        return "system" if self._STDCALL_WORDS.search(head) else ""
+        if self._STDCALL_WORDS.search(head):
+            return "system"
+        # `static EVT_WDF_OBJECT_CONTEXT_DESTROY EvtDestroy;`: the convention is in the
+        # function TYPEDEF (`typedef VOID NTAPI EVT_..(..)`), which a 64-bit AST drops from
+        # the type and the member's own text never spells. ucx01000's six WDF/KSTART
+        # callbacks came out Rust-ABI and could not be stored in their callback slots.
+        alias = self.typedef_nodes.get(c.get("type", {}).get("typeAliasDeclId", ""))
+        if alias is not None:
+            if "stdcall" in alias.get("type", {}).get("qualType", ""):
+                return "system"
+            if self._STDCALL_WORDS.search(self.src.node_text(alias) or ""):
+                return "system"
+        return ""
 
     def out_of_line(self, n: dict) -> None:
         """`void CCanvasWindow::OnPaint(...) { ... }` in a .cpp: attach the body."""
@@ -1873,6 +1987,7 @@ def extract(
         ex.lower_pending()
         ex.apply_instances()
         del ast
+    rename_rust_reserved(ex.model)
     if cache_dir is not None:
         cache_dir.mkdir(parents=True, exist_ok=True)
         (cache_dir / "cpp_model.json").write_text(ex.model.to_json())

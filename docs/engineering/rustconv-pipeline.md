@@ -825,6 +825,17 @@ decides a byte from clang run with the TU's own compile command -- which declara
 - `port data` writes `src/<stem>/<tu>/` (one file per header), wires lib.rs and comments the
   TU out of the CMakeLists. The TU stays on disk as the generator's INPUT; flipped, it
   borrows a sibling's compile command.
+- **A CODE TU's tables (`c_data_port --only NAME`, repeatable).** usp10.c is code with two
+  tables c2rust could not lay out: `scriptInformation` packs `SCRIPT_ANALYSIS`/`SCRIPT_STATE`
+  bit-fields, which c2rust names as one combined field (`eScript_fRTL_..`) the island does
+  not have (986 E0560s), and `script_props` holds `&scriptInformation[i].props`.
+  `python -m rustconv.c_data_port usp10.c --crate usp10-rust --out DIR --only scriptInformation
+  --only script_props` ports just those, the rest staying translated; a name the TU does not
+  initialize fails. Bit-field structs are found through their typedef (`SCRIPT_STATE` ->
+  bindgen's `tag_SCRIPT_STATE`, `_bindgen_align` included), and `&table[i].member` becomes a
+  byte offset from the table (`size_of::<elem>() * i + offset_of!(elem, member)`), so the
+  initializer never indexes a `static mut`. Splice the two items over c2rust's and add the
+  output's `mod data_port` helpers to the same file.
 
 usetup's `mui_tables.c`: 959 tables from 30 lang headers (~70K lines of C, five encodings)
 became 31 files and 14.7K lines, 0 errors on the first `cargo check` on every arch, with no
@@ -1432,19 +1443,13 @@ Union field access (`__bindgen_anon_N`) is NOT done by the post-processor — it
 context-dependent and handled by the system prompt teaching the LLM to generate
 correct accessors directly.
 
-## Probe Migration Stage (`probe-migrate`)
+## Probe Migration Stage
 
-Second pipeline stage that migrates bare `ProbeForRead`/`ProbeForWrite` calls in
-already-translated Rust code to use the Rust-native probe API
-(`ntkrnl-sys/src/probe.rs`). Operates file-by-file with
-preprocess→LLM→postprocess pattern.
-
-```bash
-python -m rustconv probe-migrate se/sqos.rs           # Single file
-python -m rustconv probe-migrate se/ -m haiku          # Batch subsystem
-python -m rustconv probe-migrate se/sqos.rs --scan-only  # Show probe sites
-python -m rustconv probe-migrate se/sqos.rs --dry-run    # Preview without writing
-```
+Second pipeline stage that migrated bare `ProbeForRead`/`ProbeForWrite` calls in
+already-translated Rust code to the Rust-native probe API
+(`ntkrnl-sys/src/probe.rs`), file-by-file with a preprocess→LLM→postprocess
+pattern. Its `probe-migrate` CLI entry was removed on 2026-12-05 (never run); the
+library remains.
 
 Key files:
 - `rustconv/probe_migrate.py` — scanner, preprocessor, postprocessor, runner
@@ -1469,8 +1474,8 @@ arches build + smoke tests pass. Other subsystems still use bare
 The translation pipeline has multiple stages, each refining the previous output:
 
 ```
-Stage 1: C → Rust        (rustconv submit/batch)   — bulk transliteration
-Stage 2: Probe migration (rustconv probe-migrate)  — ProbeForRead/Write → Result<T>
+Stage 1: C → Rust        (rustconv submit/translate) — bulk transliteration
+Stage 2: Probe migration (probe_migrate library)    — ProbeForRead/Write → Result<T>
 Stage 3: Result+Drop-RAII idiomation (planned)     — de-transliterate to idiomatic Rust
 ```
 
@@ -1643,9 +1648,6 @@ python -m rustconv substrate-plan .responses/candidate-oracles/<run>/report.json
 # Manifest candidate entry: {"name":"pilot", "candidate":"pilot.rs",
 #   "source":"path/to/Class.cpp", "full_module":true}
 python -m rustconv candidate-check module-candidates.json
-
-# Compare ordered cross-language branch/loop/return shape (veto, not acceptance).
-python -m rustconv skeleton-check candidates.json
 
 # Read-only opportunity census; alpha matches are never reused automatically.
 python -m rustconv dup-census dll/win32/shell32 --top 20

@@ -1345,6 +1345,31 @@ float math inside a body (x87), float pointers, float struct fields. Two fixes:
   real.
 
 ### Cohab link plumbing
+- **A flipped body linked AFTER an import library loses its own exports to it.** dmusic's
+  `DllGetClassObject` export was `jmp [__imp_DllGetClassObject]` into ole32 and
+  CoCreateInstance failed CLASS_E_CLASSNOTAVAILABLE: the Rust body is an archive, resolved
+  lazily, and its cell's link order ended `..., "import:ole32", ..., "body"]`, so ole32's
+  import library supplied the name first. The C body had been objects, which always link.
+  It LINKED cleanly (lld's `was replaced` only fires on some collisions), so a cell "that
+  links" is no evidence either way. The cell generator owns the order (cells/graph.rs
+  `body_before_imports`: body ahead of the first `import:`) and `port flip` applies the same
+  rule; `scan_export_thunks` names an IAT slot from the import table, which is what catches
+  it on a stripped image.
+- **A Rust staticlib on a link line supplies ANY symbol the link still needs, not just
+  the ones you meant it for.** Symptom: an unrelated module fails to link (cmipci.sys:
+  `NtTerminateProcess` undefined, from panic-common) or links with someone else's panic handler
+  (`scan_self_recursive`: rshell.dll's `rust_begin_unwind` an infinite self-jump). Cause: the
+  GUID data crates were staticlibs, so their archives also defined `rust_eh_personality`, a
+  `#[panic_handler]` and core; the first such archive on the line resolved those for whatever
+  module still lacked them. Fix: a crate that provides only data is `crate-type = ["rlib"]`
+  (no panic handler or core needed, only its own objects), linked as the .rlib itself
+  (reactos-link reads the manifest; guid_data_library copies it to lib<name>.a). Pass it under
+  an `.a` name, never as `*.rlib`: link_guard's shell-less filter drops every `*.rlib` argument
+  as rustc's own input, and the archive silently vanished from rshell.dll's link (every IID
+  undefined; a bare clang+lld repro links fine, because it never goes through the guard). The other
+  half of the shape: rustc puts every static in ONE object unless each sits in its own module
+  and `codegen-units` exceeds their count, and a one-object archive drags the whole table in
+  on any reference (vibeos_codegen::guidlib::Layout::PerObject).
 - **A kernel DLL that imports only win32k cannot link `panic-common`'s `kernel` flavour.**
   GDI font and display drivers (bmfd, ftfd: `add_importlibs(ftfd win32k)`) have no ntoskrnl
   import library, so the panic path's `DbgPrint`, `KeBugCheckEx` and `RtlWalkFrameChain` are
@@ -1676,6 +1701,23 @@ leaving the switch. `scan_match_arm_break` gates it; its baseline is the 19 site
 triaged as deliberate (the C had a `goto` to the function's exit, or the Rust is
 hand-written).
 
+### A counted `for` lowered to a `while` that lost its step
+**Symptom.** A hang with the PC in the allocator or a callee, under a loop that should run
+`count` times. strmbase's enum_media_types_Next re-filled `mts[0]` forever whenever the pin
+had media types to give, which hung quartz's avidec and filesource winetest suites (2026-12-05).
+
+**Cause.** `for (i = 0; i < count; ++i)` became `i = 0; while i < count { .. }` with no
+`i += 1`. A `break` inside (for `hr != S_OK`) does not save it. The same shape exists in C, as
+in ntobjshex's `Skip(celt)`, which never decrements `celt`, so it skipped to the end.
+
+**Fix.** Put the step back at the end of the body, and check any `continue` in it too: a
+`continue` must step as well. `scan_loop_invariant_cond` flags a `while` comparison over locals
+the body never assigns, borrows mutably or names in a macro. A `break` or `return` in the body
+does NOT excuse it (the strmbase loop had both); two narrower shapes do: a body that leaves on
+every path (it runs once), and a C `for (..; flag; ..)` flag loop (`x != 0`) left by a `break`.
+Its baseline is ramdisk's RamdiskRemoveBusDevice, a C defect over a stub delete (roadmap bug
+registry).
+
 ### A list walk that starts at the head it stops at
 
 **Symptom:** a lookup in a wine/list.h list never finds anything, or a count is always 0.
@@ -1718,6 +1760,24 @@ head (`while !IsListEmpty { RemoveHeadList }`). To triage, look in each loop for
 `X = (*X).Flink` preceded by a free or completion of the containing record, with no `break` or
 `return` in between. The 2026-10-08 scan of `sdk/lib/rust` found 3 real hits in 13
 candidates. The rest freed a different object, or stepped to `Blink` before the free.
+
+### A datagram socket bound on a thread that then exits never receives again (AFD)
+- **Symptom:** a UDP server that binds in a worker thread which ends (tftpd's init thread) is
+  deaf: `select` never fires, `recv` times out. The same socket bound by a thread that is still
+  alive works. Inherited, not translated: upstream ReactOS's afd/read.c and tdihelpers/tdi.c
+  carry it byte for byte.
+- **Cause:** tdihelpers built every asynchronous TDI IRP with TdiBuildInternalDeviceControlIrp,
+  i.e. IoBuildDeviceIoControlRequest, which queues the IRP on the CALLING thread
+  (IoQueueThreadIrp). Thread exit runs IoCancelThreadIo; netstack completes the pended receive
+  STATUS_CANCELLED; AFD's PacketSocketRecvComplete re-posts only on success. The same applies to
+  a pended listen, connect or connection receive.
+- **Fix:** tdihelpers-rust's async builders (connect, listen, accept, send, receive, datagram
+  send/receive) allocate with IoAllocateIrp (no owning thread) and complete through
+  TdiAsyncComplete, which runs the caller's routine, then unlocks and frees the MDL chain and the
+  IRP and returns MORE_PROCESSING_REQUIRED. It must: IofCompleteRequest queues its final APC to
+  Tail.Overlay.Thread unchecked, so an unowned IRP cannot go back to the I/O manager, and its
+  early error paths free with IoFreeIrp, never IoCompleteRequest. Probe: modrun's tftpd suite
+  prints "loopback udp, socket from an exited thread ok".
 
 ### Bookkeeping keyed by an IRP's address outlives the IRP, and the next IRP inherits it
 
@@ -3136,6 +3196,26 @@ baseline empty) refuses the cast; `--fix` rewrites it.
   the failure mode to fear, because the real two are in there and nobody digs to them. Match
   instead on "bracketed list of integer-ish elements, NUL-terminated, otherwise text": one
   rule, all five spellings, and ordinary numeric tables stay out.
+- **The opposite direction: a UTF-16 array handed to an ANSI API, cast to `*const i8`.**
+  Symptom: tftpd exited at every start with "CreateEvent opened an existing Event / Server May
+  already be Running", with no other server running (modrun's tftpd suite). Cause: tftpd is ANSI,
+  so `TEXT("AchalTFTServerLogEvent")` is the narrow string and `CreateEvent` is `CreateEventA`;
+  the model spelled the name `TEXT!(['A' as u16, 'c' as u16, .., 0].as_ptr()) as *const i8`,
+  which compiles on every target. CreateEventA reads `"A\0c\0.."` as `"A"`, so all four named
+  events got ONE name and the second CreateEvent opened the first. rustconv's own TEXT handling
+  was right (it proves TEXT's width with the preprocessor and left it narrow); the widening was
+  the model's. Fix: `b"..\0"` for the `*A` API, or keep the array and call the `*W` one. Gate:
+  `scan_wide_to_narrow_cast` (vibeos-lint) flags any UTF-16 array pointer cast to a narrow
+  char pointer; baseline empty.
+- **A Rust string literal with no NUL handed to C as `char *`.** Symptom: printf output runs on
+  into unrelated text (rustc packs literals end to end), or nothing visible at all when the
+  next bytes happen to be 0. Cause: `"%s"` and `b"%s"` carry no terminator; only `c"%s"` does.
+  It arrives through an identity `_T!` in an ANSI module (arp: `_tprintf(_T!("  %-22s")
+  .as_ptr() ..)`, `_putts(_T!("").as_ptr() ..)`) and through hand-written `ERR!`/`DbgPrint`
+  formats; 28 sites in 15 crates. Fix: `b"..\0"` or `c".."`. Gate: `scan_unterminated_c_literal`
+  (vibeos-lint); baseline empty. A model that leaves tchar's `_T("..")` as a CALL in an ANSI
+  module (installfreeldr, 26 sites) is the same job undone: lower it to `b"..\0".as_ptr() as
+  *const TCHAR`, never to an identity macro.
 
 ### Bitfields and unions
 - **A C `:31` bitfield read as a full DWORD** lets the high flag bit corrupt the value into a
@@ -6528,6 +6608,17 @@ already been met the note is describing a bug, not a plan.
   `HardwareProfileProperties`, truncated — which is exactly why it was `--skip-fn`'d and owes a
   hand-write). Every other `.partial` in the bank belongs to a call that was retried
   successfully, which is the case that makes the rule look unnecessary right up until it isn't.
+
+### C's `!strcmp(..)` came back as `strcmp(..) != 0` — the string test is inverted
+- **Symptom:** tftpd's octet (binary) reads stopped at the first 0x1A byte and rewrote CRLF;
+  sysdm never took the model name from SMBIOS SYS_VERSION. Both compile and read plausibly.
+- **Cause:** a string compare's polarity flipped in translation. tftpd's
+  `!strcasecmp(mode, "netascii") || !strcasecmp(mode, "ascii")` became `!= 0 || != 0` (true for
+  every mode, so every file opened "rt"); sysdm's truthy `strcmp(tmpstr, " ") && strcmp(tmpstr,
+  "LENOVO") && .. strncmp(tmpstr, "   ", 3)` became `== 0` on all three (never true together).
+- **Fix:** match the C: `!f(..)` is `== 0`, a bare truthy `f(..)` is `!= 0`. Gate:
+  `scan_strcmp_polarity_vs_c` (vibeos-lint) compares, per C twin and per string literal, how
+  often each side tests equal vs not-equal; baseline empty. Found by the modrun tftpd suite.
 
 ### A `!` widened over a trailing `&&` operand — wined3d's CS thread slept with the doorbell off
 **Symptom:** `IDirect3D9::CreateDevice` (GL) hung forever on amd64 and arm64. The main thread was
@@ -10465,6 +10556,21 @@ other. AMD's SSE2 `sin` computes `(-0.0 * 0.0) * S1` and answers `+0.0` for `sin
 the FMA3 path in the *same file* returns `x` below 2^-27 and answers `-0.0`. Neither is a
 transcription error, and only measurement finds it.
 
+**A second shape: the C's MACROS, not its logic.** quartz's Rust passed two winetests its C
+failed (filtermapper.c:424/446, `Got hr 0x2`), with identical bodies. ReactOS's `winerror.h`
+defines `HRESULT_FROM_WIN32(x)` under `__REACTOS__` as a MACRO that evaluates `x` up to three
+times (Wine's is an inline function), so `HRESULT_FROM_WIN32(RegDeleteKeyW(..))` deletes the
+key, then calls again for the `: (HRESULT)(x)` arm and returns the raw `2`. Our Rust macro binds
+`x` once. **Before calling an unexplained "Rust better than the C" a fix, grep the C for a
+side-effecting argument to a function-like macro on that path** -- an improvement you cannot
+name is as likely a divergence. Fixed at the root on 2026-12-05: winerror.h's
+`HRESULT_FROM_WIN32` evaluates once under `__REACTOS__` too (the constant-context
+`__HRESULT_FROM_WIN32` macro stays for case labels and the error `#define`s), and
+`scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C, and a Rust
+`macro_rules! HRESULT_FROM_WIN32` lowering that repeats its argument (fltmc and w32time each
+had one). Other function-like SDK macros still multi-evaluate the way C does; the general
+check is still to grep the C path for a side-effecting argument before crediting the Rust.
+
 **Second instance, worse: the C said `FIXME` and the port kept it as the contract.** Upstream's
 portable `math/arm64/{log10,pow}.c` are placeholders — `log10` divides by ten in a loop and adds
 `(t - 1) / 9`, `pow`'s general case is `return 0.0; // FIXME` — and cnt-rust ported both
@@ -13193,6 +13299,23 @@ and the module's `#define COLUMN_TYPE 1` lives in a .cpp the island never sees.
 **Fix:** automatic: a name the module's own sources `#define` is never copied from another
 crate; clang evaluates it from the module's TUs.
 
+### `time()` copied from another crate as `i64` reads garbage on i386
+**Symptom:** i386-only: a time, seed or install date with a garbage high half; on a fresh
+port, E0308 `expected i32, found i64` around `time(NULL) + x` on i386 alone. Or, on
+amd64/arm64 only, `_findfirst` returning garbage names and sizes.
+**Cause:** `_USE_32BIT_TIME_T` is defined on i386 ONLY (top-level CMakeLists.txt), and
+msvcrt.spec maps 13 names per arch (`-arch=win32 time(ptr) _time32`, `-arch=win64 .. _time64`:
+time, localtime, mktime, ctime, difftime, gmtime, _utime, ..). They are `__CRT_INLINE`s, so
+no island declares them; `port resolve` copied finger's `fn time(*mut i64) -> i64` into
+syssetup, winmine and tftpd, and services hand-wrote the same. The mirror image:
+crt-shared-rust aliased `_finddata_t` to `_finddata32_t` on every arch, read off dir.c's
+i386 compile line, so msvcrt's `_findfirst` wrote `name` at offset 20 where 64-bit callers
+read 36. Everything compiles on all three targets.
+**Fix:** automatic: `vibeos-cli check`'s `scan_crt_time_width` flags a fixed-width
+declaration of any spec-remapped name, and a `time_t`/`_finddata_t` alias picked for one
+arch without a `cfg(target_arch)`; `port resolve` refuses to copy one. Declare over the
+island's `time_t` (`fn time(t: *mut time_t) -> time_t`).
+
 ### C++'s implicit `this` → interface conversion came back as the object pointer
 **Symptom:** a COM consumer calls slot N of the wrong vtable: netshell's folder view called
 `IShellFolder::EnumObjects` and landed in `IPersistFolder2::Initialize`; or E0308 `expected
@@ -14082,6 +14205,12 @@ identical code.
 transfers, so the abort holds a guard reference on `PendingTds` and never completes. The general
 check: when a caller does X to an object right after a callback, read the callback for any path
 that does X itself, or moves the object somewhere X does not expect.
+**Correction (2026-12-05): the hang above was NOT this.** The amd64-bios machine has only an
+xHCI controller; UHCI loads as a boot driver but never attaches. The UHCI fix is still a real
+upstream contract fix, but the hang stayed open (roadmap, "usbport `Endpoint->TransferList`
+corrupted on the xHCI path"). Before reading a miniport for a crash, name the controller that
+is actually attached: `[DA] AddDevice PCI\VEN_...` in the serial log, not the `[FLDR] load`
+list, which loads every miniport.
 
 ### A busy check that drops the request instead of handing it to the CPU that is busy
 **Symptom:** amd64 `-smp 2`, ~7% of gate boots and ~0% solo: the boot goes silent at a
@@ -15149,6 +15278,21 @@ cannot stand in for the layout: they omit fields (`DRIVER_INFO_x.cVersion`), and
 before `dwlDriverVersion` where amd64 does not. The twins are const-asserted against the real
 structure on the 64-bit builds. Any other interface that ships a struct as opaque bytes has
 the same exposure.
+
+### A name inside an RPC-returned struct arrives as its first character
+**Symptom.** An RPC call succeeds and its strings are one character long: dnsapi's CNAME
+records arrived as `www.github.com>g`. The record's own `pName` was whole, and every
+fixed-size field was correct.
+**Cause.** In the IDL view of the struct the pointer is a bare `LPWSTR` with no `[string]`,
+so NDR marshals a pointer to ONE wchar. Here that was windns.h's `DNS_DATAW` union under
+`__WIDL__`, behind dnsrslvr's `R_ResolverQuery`. Nothing fails at compile time or on the
+wire. The bug stays latent until something reads the name on the far side: dnsapi had only
+ever returned A records, which carry no name.
+**Fix.** Put `[string]` on every character pointer in the IDL view (windns.h does it with a
+MIDL-only `DNS_RPC_STRING` macro). Then check the generated `_s.c`/`_c.c` really changed.
+Until 2026-12-05 an RPC stub did not depend on the headers its IDL includes, so a warm build
+kept the old marshalling. widl `--depfile` fixes that for the RPC rules; the header and
+typelib rules are still owed.
 
 ### An OUT-cell for a pointer-sized value overruns the 32-bit caller's variable
 **Symptom.** A 32-bit guest corrupts a local, or the field next to a handle, with no failing

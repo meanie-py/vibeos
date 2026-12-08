@@ -238,6 +238,96 @@ def test_unions_bitfields_wide_and_designators_compile_and_hold_the_c_values(tmp
     assert ran.stdout.strip() == "values ok", ran.stderr[-2000:]
 
 
+@pytest.mark.skipif(
+    _clang() is None or _tool("bindgen") is None or _tool("rustc") is None,
+    reason="needs clang, bindgen and rustc",
+)
+def test_only_ports_named_tables_tagged_bitfields_and_member_addresses(tmp_path):
+    """usp10's scriptInformation/script_props, from a CODE TU: `--only` picks the two tables;
+    the bit-field struct is reached by its typedef while bindgen names it by its tag (with a
+    struct-level `_bindgen_align`); `&table[i].member` becomes a byte offset from the table."""
+    import subprocess
+
+    repo = tmp_path
+    mod = repo / "base" / "m"
+    mod.mkdir(parents=True)
+    header = mod / "m.h"
+    header.write_text(
+        "typedef unsigned short WORD;\n"
+        "typedef struct tag_ST { WORD lvl : 5; WORD rtl : 1; WORD rest : 10; } ST;\n"
+        "typedef struct { int x; ST s; int props; } D;\n"
+        "extern D tab[3]; extern const int *pp[2];\n"
+    )
+    tu = mod / "code.c"
+    tu.write_text(
+        '#include "m.h"\n'
+        "D tab[3] = { { 1, { 3, 1, 0 }, 10 }, { 2, { 31, 0, 1023 }, 20 }, { 3, { 0 }, 30 } };\n"
+        "const int *pp[2] = { &tab[0].props, &tab[2].props };\n"
+        "int other = 7;\n"
+        "int f(void) { return other; }\n"
+    )
+    clang = _clang()
+    (repo / "build-amd64").mkdir()
+    (repo / "build-amd64" / "compile_commands.json").write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(repo),
+                    "file": str(tu),
+                    "command": f"{clang} --target=x86_64-w64-mingw32 -I{mod} -c {tu} -o t.o",
+                }
+            ]
+        )
+    )
+    crate = repo / "crate" / "src"
+    crate.mkdir(parents=True)
+    island = subprocess.run(
+        [str(_tool("bindgen")), str(header), "--use-core", "--no-layout-tests", "--",
+         "--target=x86_64-w64-mingw32"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "pub struct tag_ST" in island and "pub type ST = tag_ST;" in island
+    (crate / "types_amd64.rs").write_text(island)
+    files = cdp.port(repo, tu, crate, ("amd64",), only=("tab", "pp"))
+    mod_rs = files["mod.rs"]
+    assert "static mut tab" in mod_rs and "static mut pp" in mod_rs
+    assert "other" not in mod_rs
+    with pytest.raises(cdp.DataPortError, match="no initialized static"):
+        cdp.port(repo, tu, crate, ("amd64",), only=("tab", "nosuch"))
+    tables = crate / "tables"
+    tables.mkdir()
+    for name, text in files.items():
+        (tables / name).write_text(text)
+    (crate / "main.rs").write_text(
+        "#![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code, "
+        "static_mut_refs, unused_unsafe)]\n"
+        '#[path = "types_amd64.rs"] mod types;\n'
+        "mod prelude { pub use super::types::*; }\n"
+        "mod tables;\n"
+        "use tables::*;\n"
+        "fn main() { unsafe {\n"
+        "    assert_eq!((tab[0].s.lvl(), tab[0].s.rtl(), tab[0].s.rest()), (3, 1, 0));\n"
+        "    assert_eq!((tab[1].s.lvl(), tab[1].s.rtl(), tab[1].s.rest()), (31, 0, 1023));\n"
+        "    assert_eq!((tab[2].x, tab[2].props), (3, 30));\n"
+        "    assert_eq!(pp[0], &raw const tab[0].props);\n"
+        "    assert_eq!(pp[1], &raw const tab[2].props);\n"
+        "    assert_eq!(*pp[1], 30);\n"
+        '    println!("values ok");\n'
+        "} }\n"
+    )
+    exe = tmp_path / "check"
+    built = subprocess.run(
+        ["rustc", "--edition", "2021", "-o", str(exe), str(crate / "main.rs")],
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr[-3000:]
+    ran = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert ran.stdout.strip() == "values ok", ran.stderr[-2000:]
+
+
 # --------------------------------------------------------------------------------------
 # keyboard-layout shapes: flexible array tails, sizeof, wrapping casts, pointer casts
 # --------------------------------------------------------------------------------------

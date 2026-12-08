@@ -210,7 +210,7 @@ KeReleaseSpinLock(&mut lock, old_irql);
 Sacred IRQL primitives (`irql_raise`/`irql_lower`/`irql_current`) in `ntkrnl-sys/src/guards.rs` with asm barriers. Guard types: `IrqlGuard`, `SpinLockGuard`, `SpinLockAtDpcGuard`, `PfnLockGuard`. Verified on all 3 architectures with smoke tests.
 
 ### Phase 2: Automated Migration of Simple Patterns — DONE (~148 sites)
-Tools: `migrate_guards.py` (regex scanner), `migrate_guards_ts.py` (tree-sitter transform). Subagent-driven parallel migration for remaining simple patterns. Handles single, early_return, sequential, and loop-reacquire patterns.
+Tools: `migrate_guards.py` (regex scanner) and `migrate_guards_ts.py` (tree-sitter transform), both deleted 2026-12-05 once the migration was done. Subagent-driven parallel migration for remaining simple patterns. Handles single, early_return, sequential, and loop-reacquire patterns.
 
 **Pattern examples migrated:**
 ```rust

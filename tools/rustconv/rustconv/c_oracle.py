@@ -285,6 +285,18 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         if v in every and v not in lists
     }
     lists = {**lists, **{v: every[v] for v in used}}
+    # ... and, transitively, a list one of THOSE names: rpcrt4's PCH_SKIP_SOURCE holds
+    # ${RPCRT4_SEH_SOURCE}, which the flip emptied, so the oracle lost cstub.c, ndr_stubless.c
+    # and rpc_server.c while still configuring and linking (the C was simply absent).
+    grew = True
+    while grew:
+        grew = False
+        for entries in list(lists.values()):
+            for e in entries:
+                for v in re.findall(r"\$\{(\w+)\}", e):
+                    if v in every and v not in lists:
+                        lists[v] = every[v]
+                        grew = True
 
     defined = _defined_targets(cml)
 
@@ -310,6 +322,15 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
                 body.append(f"list(APPEND {var}_C_ORACLE {' '.join(entries)})")
             continue
         target = _target_of(cmd)
+        if cmd.name == "set_source_files_properties" and any(
+            f"${{{v}}}" in cmd.args for v in lists
+        ):
+            # Per-SOURCE configuration of a copied list names no target, so the target filter
+            # below dropped it: rpcrt4's oracle compiled its RPC-contract TUs without
+            # _USE_NATIVE_SEH, i.e. with every __EXCEPT dead -- not the C that shipped.
+            words = [r for w in _words(cmd.args) if (r := rewrite(w)) is not None]
+            body.append(f"{cmd.name}({' '.join(words)})")
+            continue
         if cmd.name in _SKIP or cmd.name.startswith("rust_") or target not in oracle:
             continue
         raw = _words(cmd.args)
@@ -363,9 +384,26 @@ def generate(cml: str, current: str | None = None, foreign: frozenset[str] = fro
         "# the runtime oracle the Rust is diffed against (tools/payloads/modrun). Built only",
         "# on request (`ninja <target>_c`), never shipped.",
     ]
-    for v, entries in sorted(lists.items()):
+    # Dependency order, then by name: CMake expands ${X} when set() runs, so a list naming
+    # another must come after it (PCH_SKIP_SOURCE after RPCRT4_SEH_SOURCE, not before).
+    order: list[str] = []
+
+    def visit(v: str) -> None:
+        if v in order:
+            return
+        order.append("")  # placeholder against a cycle
+        for e in lists[v]:
+            for w in re.findall(r"\$\{(\w+)\}", e):
+                if w in lists and w != v:
+                    visit(w)
+        order.remove("")
+        order.append(v)
+
+    for v in sorted(lists):
+        visit(v)
+    for v, entries in ((v, lists[v]) for v in order):
         head.append(f"set({v}_C_ORACLE")
-        head += [f"    {e}" for e in entries]
+        head += [f"    {rewrite(e) or e}" for e in entries]
         head.append(")")
     return "\n".join(head + body) + "\n"
 
@@ -424,13 +462,37 @@ def pre_cargo(cml_path: Path) -> str:
         raise OracleError(f"{cml_path}: born in cargo form, no C build to oracle") from None
 
 
-def reflip(old: str, cml: str) -> str:
+_ONE_LINE_TARGET = re.compile(r"^(\s*)(add_executable|add_library)\(([^()#]*)\)\s*$")
+
+
+def reflip(old: str, cml: str, *, split_one_line: bool = False) -> str:
     """`old` with the TUs `cml` marks flipped commented out the same way. A module flipped and
     moved to cargo in ONE commit (cscript) has no flipped line before that commit: its text is
     the plain C build, and this is the flip the cargo commit made."""
     flipped = {f.group(1) for line in cml.splitlines() if (f := _FLIPPED.match(line))}
+    live = _defined_targets(cml)  # still built from its own sources: not the cargo flip's
     out = []
     for line in old.splitlines():
+        one = _ONE_LINE_TARGET.match(line)
+        if (
+            split_one_line
+            and one
+            and flipped & set(one.group(3).split()[1:])
+            and one.group(3).split()[0] not in live
+        ):
+            # `add_executable(tftpd tftpd.cpp)`: a pre-cargo text with the whole source list on
+            # the command's own line, which the per-line pass below cannot mark. Split it one
+            # entry per line. Only for the cargo path, and only for a target the cargo flip
+            # REMOVED: dinput's live `add_library(dinput_data_formats data_formats.c)` is
+            # still built from its own source, and all_flipped's pre-flip text keeps
+            # one-line targets unmarked, as the flip itself leaves them.
+            indent, cmd, args = one.group(1), one.group(2), one.group(3).split()
+            out.append(f"{indent}{cmd}({args[0]}")
+            for word in args[1:]:
+                mark = f"# {word}  # replaced by Rust" if word in flipped else word
+                out.append(f"{indent}    {mark}")
+            out.append(f"{indent})")
+            continue
         entry = line.strip().rstrip(")").strip()
         if entry in flipped and not line.lstrip().startswith("#"):
             indent = line[: len(line) - len(line.lstrip())]
@@ -504,7 +566,9 @@ def write(module_dir: Path, *, check: bool = False, pre_flip: bool = False) -> b
     stays meaningful through the window between wiring the oracle and buying the Rust."""
     cml_path = module_dir / "CMakeLists.txt"
     cml = cml_path.read_text()
-    text = reflip(pre_cargo(cml_path), cml) if "add_cargo_module(" in cml else cml
+    text = (
+        reflip(pre_cargo(cml_path), cml, split_one_line=True) if "add_cargo_module(" in cml else cml
+    )
     unflipped = not source_lists(text) and not inline_sources(text)
     if unflipped and (pre_flip or f"include({ORACLE_FILE})" in cml):
         text = all_flipped(text)
