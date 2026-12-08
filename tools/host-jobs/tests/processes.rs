@@ -702,6 +702,118 @@ fn memory_waiters_leave_cpu_for_small_jobs_and_survive_owner_death() {
 }
 
 #[test]
+fn an_oversize_head_drains_the_queue_runs_alone_then_backfill_resumes() {
+    // 100 MiB free, budget 1024: 200 fits the budget but no idle host here.
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "100")
+            .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
+            .args([
+                "--kind",
+                "compile",
+                "--",
+                "sh",
+                "-c",
+                &format!(
+                    "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                    f.0.join(name).display(),
+                    f.0.join(format!("release-{name}")).display()
+                ),
+            ])
+            .spawn()
+            .unwrap()
+    };
+    let mut running = spawn("running", "64");
+    f.wait("running");
+    let mut oversize = spawn("oversize", "200");
+    thread::sleep(Duration::from_millis(150));
+    // Queued behind the oversize head; it would fit beside `running`, but must not start.
+    let mut small = spawn("small", "16");
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !f.0.join("oversize").exists(),
+        "oversize waits for the running job"
+    );
+    assert!(
+        !f.0.join("small").exists(),
+        "nothing backfills past a draining head"
+    );
+    f.release("running", &mut running);
+    f.wait("oversize");
+    thread::sleep(Duration::from_millis(300));
+    assert!(!f.0.join("small").exists(), "the oversize job runs alone");
+    f.release("oversize", &mut oversize);
+    f.wait("small");
+    f.release("small", &mut small);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let flagged: Vec<_> = log
+        .lines()
+        .filter(|l| l.contains("\"oversize\":true"))
+        .collect();
+    assert_eq!(
+        flagged.len(),
+        1,
+        "only the oversize grant is flagged: {log}"
+    );
+    assert!(flagged[0].contains("\"oversize_ceiling_kib\":102400"));
+}
+
+#[test]
+fn a_nested_ticket_runs_inside_its_parents_grant_and_never_waits_behind_the_head() {
+    // The 2026-12-08 02:00 stall: a granted parent (a pytest) launches its own brokered
+    // child and waits for it; an aged or oversize head that does not fit stops backfill;
+    // the child queued FIFO behind that head, which waited on memory the parent held.
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let spawn = |mib: &str, script: String| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "100")
+            .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
+            .env("VIBEOS_JOB_CLASS", "integration")
+            .args(["--kind", "lint", "--", "sh", "-c", &script])
+            .spawn()
+            .unwrap()
+    };
+    let p = |n: &str| f.0.join(n).display().to_string();
+    // The parent strips VIBEOS_HOST_JOB_HELD, as test_artifact_dlltool does, so its child
+    // takes a ticket of its own rather than the HELD pass-through.
+    let mut parent = spawn(
+        "64",
+        format!(
+            "touch '{}'; while test ! -f '{}'; do sleep .02; done; \
+             env -u VIBEOS_HOST_JOB_HELD -u VIBEOS_JOB_CLASS {broker} --kind compile -- touch '{}'",
+            p("parent"),
+            p("go"),
+            p("child")
+        ),
+    );
+    f.wait("parent");
+    let mut head = spawn("200", format!("touch '{}'", p("head")));
+    thread::sleep(Duration::from_millis(200));
+    fs::write(f.0.join("go"), "").unwrap();
+    f.wait("child"); // before the fix: never, the child sat behind the draining head
+    assert!(parent.wait().unwrap().success());
+    f.wait("head");
+    assert!(head.wait().unwrap().success());
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let child: Vec<_> = log
+        .lines()
+        .filter(|l| l.contains("\"nested_in\":"))
+        .collect();
+    assert_eq!(child.len(), 1, "{log}");
+    // Nothing charged twice, and the child inherits the parent's (landing) class.
+    assert!(child[0].contains("\"memory_kib\":0,"), "{}", child[0]);
+    assert!(
+        child[0].contains("\"job_class\":\"integration\""),
+        "{}",
+        child[0]
+    );
+}
+
+#[test]
 fn impossible_reservation_fails_before_command_and_metrics_preserve_exit() {
     let f = Fixture::new();
     let result = f
