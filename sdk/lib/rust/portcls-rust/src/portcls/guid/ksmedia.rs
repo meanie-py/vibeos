@@ -9,6 +9,21 @@ use crate::prelude::*;
 pub static mut __uuid__KSCATEGORY_AUDIO: GUID = GUID { Data1: 1771351300 as u32, Data2: 37871 as u16, Data3: 4560 as u16, Data4: [163 as u8, 204 as u8, 0 as u8, 160 as u8, 201 as u8, 34 as u8, 49 as u8, 150 as u8] };
 
 #[no_mangle]
+pub static mut KSPROPSETID_Audio: GUID = GUID { Data1: 1174383264 as u32, Data2: 28187 as u16, Data3: 4560 as u16, Data4: [188 as u8, 242 as u8, 68 as u8, 69 as u8, 83 as u8, 84 as u8, 0 as u8, 0 as u8] };
+
+#[no_mangle]
+pub static mut KSEVENTSETID_LoopedStreaming: GUID = GUID { Data1: 1182972224 as u32, Data2: 50927 as u16, Data3: 4560 as u16, Data4: [150 as u8, 216 as u8, 0 as u8, 170 as u8, 0 as u8, 81 as u8, 229 as u8, 29 as u8] };
+
+#[no_mangle]
+pub static mut KSEVENTSETID_Connection: GUID = GUID { Data1: 2135673824 as u32, Data2: 40613 as u16, Data3: 4559 as u16, Data4: [165 as u8, 214 as u8, 40 as u8, 219 as u8, 4 as u8, 193 as u8, 0 as u8, 0 as u8] };
+
+#[no_mangle]
+pub static mut KSPROPSETID_DrmAudioStream: GUID = GUID { Data1: 791449053 as u32, Data2: 16792 as u16, Data3: 20396 as u16, Data4: [186 as u8, 41 as u8, 97 as u8, 187 as u8, 5 as u8, 183 as u8, 222 as u8, 6 as u8] };
+
+#[no_mangle]
+pub static mut KSMUSIC_TECHNOLOGY_PORT: GUID = GUID { Data1: 2261331552 as u32, Data2: 25320 as u16, Data3: 4559 as u16, Data4: [165 as u8, 214 as u8, 40 as u8, 219 as u8, 4 as u8, 193 as u8, 0 as u8, 0 as u8] };
+
+#[no_mangle]
 pub static mut __uuid__KSAUDFNAME_MIDI: GUID = GUID { Data1: 408940024 as u32, Data2: 39173 as u16, Data3: 4561 as u16, Data4: [149 as u8, 169 as u8, 0 as u8, 192 as u8, 79 as u8, 185 as u8, 37 as u8, 211 as u8] };
 
 #[no_mangle]

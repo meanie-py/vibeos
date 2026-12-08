@@ -1397,6 +1397,16 @@ def _crate_references(crate_src: Path) -> set[str]:
         ):
             continue
         names |= set(re.findall(r"\b[A-Za-z_]\w*\b", f.read_text(errors="replace")))
+    # The prelude's sdk aliases (`pub use crate::types::__uuid__X as X;`): a use of `X` links
+    # against `__uuid__X`, not `X`, so storage must carry the aliased name.
+    prelude = crate_src / "prelude.rs"
+    if prelude.is_file():
+        for src, alias in re.findall(
+            r"(?m)^pub use crate::\w+::(\w+) as (\w+);", prelude.read_text(errors="replace")
+        ):
+            if alias in names:
+                names.discard(alias)
+                names.add(src)
     return names
 
 
@@ -1457,7 +1467,17 @@ def tables(
         # A header DEFINE_GUID that `#include <initguid.h>` turns into a definition in THIS
         # TU: ndis's guid.c is nothing else, and without it GUID_BUS_INTERFACE_STANDARD was an
         # unresolved import. Only the ones the crate uses -- wdmguid.h alone instantiates dozens.
-        guid = d["type"].get("qualType") in _GUID_TYPES and d["name"] in referenced
+        is_guid = d["type"].get("qualType") in _GUID_TYPES
+        # ks.h's C++ DEFINE_GUIDSTRUCT is a selectany `__uuid__X` in EVERY C++ TU, so no TU
+        # ever defined plain `X`; the crate's bindgen island reads the header as C, where it
+        # is `extern GUID X`. Ported, the C++ TUs' COMDAT copies are gone: emit storage under
+        # whichever spelling the crate names (portcls: KSPROPSETID_Pin and 10 more undefined).
+        names = (
+            [n for n in (d["name"], d["name"][len("__uuid__") :]) if n in referenced]
+            if is_guid and d["name"].startswith("__uuid__")
+            else [d["name"]]
+        )
+        guid = is_guid and any(n in referenced for n in names)
         if (
             not in_header
             and not guid
@@ -1481,9 +1501,9 @@ def tables(
         for twin in ctx.flex:  # a flexible-array struct's object is its twin, not the island type
             if init.startswith(f"{twin} {{"):
                 rust_ty = twin
-        out.append(
+        out.extend(
             Table(
-                d["name"],
+                name,
                 f,
                 "static" if d.get("storageClass") == "static" else "extern",
                 rust_ty,
@@ -1493,6 +1513,7 @@ def tables(
                 set(ctx.helpers),
                 [t for n, t in ctx.flex.items() if n not in known or n == rust_ty],
             )
+            for name in names
         )
     lengths = _island_lengths(crate_src, arch)
     for t in out:

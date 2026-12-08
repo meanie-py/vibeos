@@ -25,3 +25,15 @@ pub static mut __uuid__KSAUDFNAME_DMUSIC_MPU_OUT: GUID = GUID { Data1: 276608171
 
 #[no_mangle]
 pub static mut __uuid__KSAUDFNAME_DMUSIC_MPU_IN: GUID = GUID { Data1: 3001813629 as u32, Data2: 47817 as u16, Data3: 4562 as u16, Data4: [183 as u8, 168 as u8, 0 as u8, 96 as u8, 8 as u8, 51 as u8, 22 as u8, 193 as u8] };
+
+#[no_mangle]
+pub static mut __uuid__IID_IMXF: GUID = GUID { Data1: 3231113118 as u32 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */, Data2: 64265 as u16 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */, Data3: 4561 as u16 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */, Data4: [
+        129 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        176 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        0 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        96 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        8 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        51 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        22 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+        193 as u8 /* DEFINE_GUIDSTRUCT("c096df9e-fb09-11d1-81b0-0060083316c1", IID_IMXF) */,
+    ] };

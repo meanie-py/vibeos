@@ -4,13 +4,17 @@
 
 mod interfaces;
 mod dmusicks;
+mod dmusprop;
 mod portcls;
 mod punknown;
+mod ks;
 mod ksmedia;
 
 #[allow(unused_imports)]
 pub(super) use interfaces::*;
 pub(super) use dmusicks::*;
+pub(super) use dmusprop::*;
 pub(super) use portcls::*;
 pub(super) use punknown::*;
+pub(super) use ks::*;
 pub(super) use ksmedia::*;
