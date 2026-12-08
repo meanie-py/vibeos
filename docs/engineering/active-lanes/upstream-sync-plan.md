@@ -39,17 +39,17 @@ is a lead.
 ## RESUME HERE (2026-12-08; branch `upstream-sync-2`)
 
 - **Landing:**
-  - Batch 286's tip is `upstream-sync-2 @ f9ab9b35d43` (crypt32 at wine-11.19 on top of everything before it). The integrator gates it SOLO at the tail. Check it with `./vibeos-cli land-status --tip f9ab9b35d43`; a vibeos-cli older than master 14235887d44 wrongly prints NOT LANDED for an accepted tip.
+  - Batch 286's tip is `upstream-sync-2 @ b4c6fbbbb75` (crypt32 and propsys at wine-11.19, plus a master merge, on top of everything before it). The integrator gates it SOLO at the tail. Check it with `./vibeos-cli land-status --tip f9ab9b35d43`; a vibeos-cli older than master 14235887d44 wrongly prints NOT LANDED for an accepted tip.
   - **Owed before it lands:** merge master once cpp-cluster `b387992cfca` lands (a semantic conflict in `tools/rustconv/rustconv/port.py`; run `test_port.py` afterwards) and once conformance `7d027dcd762` lands (`tests/test_c_oracle.py`). Neither had landed at 16:30.
 - **Grading in flight:** `/tmp/claude-1000/s/609209636234/grade-dq.sh` (logs `dq-*.log`) runs Wine's devenum, amstream and qedit suites on the Rust (amd64, `--payload dshowwinetest`). Read the smoke `summary.json`. If devenum fails tests, rerun the same payload on the pre-flip C (`git stash` the flip, or check out `4399152efb2`'s CMake in a scratch worktree) and diff the `[APITEST:...]` lines.
 - **Tier 5 method:** measure each Rust DLL from the Wine tag its RUST follows with `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>`, not old-C -> pin (the method is in `wine-upstream-intake-plan.md`, Phase 3). Record the verdict in `flipped-drift-queue.md`'s status column.
-  - Done: ole32, oleaut32, mlang (hand ports beat buying for all three); devenum and qcap (fresh buys at 11.19, now flipped); crypt32 (Haiku drafts as references, hand-ported; three upstream msg.c bugs fixed rather than copied).
+  - Done: ole32, oleaut32, mlang (hand ports beat buying for all three); devenum and qcap (fresh buys at 11.19, now flipped); crypt32 (Haiku drafts as references, hand-ported; three upstream msg.c bugs fixed rather than copied); propsys (hand port, $0; Wine's full propkey.h adopted, PKEYs the Rust needs defined locally since our generated libuuid holds 16-byte GUIDs only).
   - Review every bought body against the C. Haiku's crypt32 `get_cng_sign_alg` came back with every strcmp inverted.
   - The bought oleaut32 bodies stay in `~/vibeos-rust-staging/oleaut32-tier5/` as references.
-- **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325.
+- **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0, qcap $0.2892, devenum $0.1165, crypt32 $0.1325, propsys $0.
 - **Next:**
   1. The rest of Tier 5 at wine-11.19. `python3 tools/wine_pin.py sweep` prints the worklist: every flipped Wine DLL not at the pin, measured from its Rust. Rerun 2026-12-08 16:30, after the baseline-floor fix (the earlier run undercounted):
-     - Real ports, in order: propsys 46, comdlg32 31 + 17, msi 33 + 60, dmusic 27, ddraw 27, sxs 20, rpcrt4 16, wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
+     - Real ports, in order: comdlg32 31 + 17 (itemdlg.c OLDER_THAN_C: port forward first), msi 33 + 60, dmusic 27, ddraw 27, sxs 20, rpcrt4 16, wmic 9, shlwapi 9 + 19, pdh 8, xcopy 5, ntdsapi 3, riched20 3 + 7.
      - **OLDER_THAN_C (REAL):** comdlg32 `itemdlg.c` and rpcrt4 `cstub.c`. Same shape as stg_prop: the Rust lacks fixes our C had.
      - **d3d11: 347 changed + 51, real.** Its C (and the Rust translated from it in b619f803169) is the wine-10.0 directx reimport `4513c2d95a3`. The drift follows wined3d's API, and wined3d is untranslated C, also at 10.0. So it needs a wined3d/dxgi/d3d* reimport together, which is control-plane's call. It is not in this queue.
      - **msxml3: 1233 changed, 223 removed.** Wine replaced its XML stack, so this is a re-intake decision, not a drift port. Ask before spending on it.
