@@ -1,5 +1,3 @@
-sdk/lib/rust/comctl32-rust/src/comctl32/imagelist.rs: is_valid [user other] C dll/win32/comctl32/imagelist.c has 1 handler(s)
-sdk/lib/rust/comctl32-rust/src/comctl32/imagelist.rs: is_valid2 [user other] C dll/win32/comctl32/imagelist.c has 1 handler(s)
 sdk/lib/rust/comctl32-rust/src/comctl32/listbox.rs: LISTBOX_GetText [user other] C dll/win32/comctl32/listbox.c has 1 handler(s)
 sdk/lib/rust/comctl32-rust/src/comctl32/treeview.rs: TREEVIEW_GetItemT [user other] C dll/win32/comctl32/treeview.c has 1 handler(s)
 sdk/lib/rust/crt-shared-rust/src/cpp.rs: __RTCastToVoid [user other] C sdk/lib/crt/wine/cpp.c has 1 handler(s)

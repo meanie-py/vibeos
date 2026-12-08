@@ -1,6 +1,17 @@
 use crate::prelude::*;
 use core::ffi::c_void;
 
+/// The `__EXCEPT_PAGE_FAULT` arm every `__TRY` in asn.c shares. C then returns `ret` as the
+/// body last left it; this returns FALSE. A body faulting after setting `ret = TRUE` would
+/// report success on output it never finished writing, and the handler's own
+/// SetLastError says the call failed.
+fn asn_page_fault(r: Option<BOOL>) -> BOOL {
+    r.unwrap_or_else(|| {
+        unsafe { SetLastError(STATUS_ACCESS_VIOLATION as DWORD) };
+        FALSE as BOOL
+    })
+}
+
 // ---- file-scope preamble (translated) ----
 pub type BYTE = u8;
 pub type DWORD = u32;
@@ -160,8 +171,21 @@ unsafe extern "system" fn CRYPT_AsnEncodeOctets(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcLinkEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcLinkEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const ::core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcLinkEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1SpcLinkEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const ::core::ffi::c_void,
@@ -433,7 +457,20 @@ unsafe extern "C" fn CRYPT_AsnEncodeSequence(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `CRYPT_AsnEncodeBits_body`, caught here (see `asn_page_fault`).
 unsafe extern "system" fn CRYPT_AsnEncodeBits(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const ::core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| CRYPT_AsnEncodeBits_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn CRYPT_AsnEncodeBits_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const ::core::ffi::c_void,
@@ -587,8 +624,21 @@ unsafe extern "system" fn CRYPT_AsnEncodeConstructed(
     ret
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcPeImageDataEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcPeImageDataEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcPeImageDataEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1SpcPeImageDataEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const core::ffi::c_void,
@@ -935,8 +985,21 @@ unsafe extern "system" fn CRYPT_AsnEncodeSPCDigest(
     );
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcIndirectDataContentEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcIndirectDataContentEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcIndirectDataContentEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1SpcIndirectDataContentEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const core::ffi::c_void,
@@ -1078,8 +1141,21 @@ unsafe extern "system" fn CRYPT_AsnEncodeSwapTag(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcSpOpusInfoEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcSpOpusInfoEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcSpOpusInfoEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1SpcSpOpusInfoEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const core::ffi::c_void,
@@ -1199,7 +1275,20 @@ pub unsafe extern "system" fn WVTAsn1SpcSpOpusInfoEncode(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `CRYPT_AsnEncodeInteger_body`, caught here (see `asn_page_fault`).
 unsafe extern "C" fn CRYPT_AsnEncodeInteger(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| CRYPT_AsnEncodeInteger_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn CRYPT_AsnEncodeInteger_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const core::ffi::c_void,
@@ -1342,8 +1431,21 @@ unsafe extern "system" fn CRYPT_AsnEncodeInt(dwCertEncodingType: DWORD, lpszStru
     return CRYPT_AsnEncodeInteger(dwCertEncodingType, X509_MULTI_BYTE_INTEGER, core::ptr::addr_of_mut!(blob) as *const core::ffi::c_void, pbEncoded, pcbEncoded);
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1CatMemberInfoEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1CatMemberInfoEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const ::core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1CatMemberInfoEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1CatMemberInfoEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const ::core::ffi::c_void,
@@ -1392,8 +1494,21 @@ pub unsafe extern "system" fn WVTAsn1CatMemberInfoEncode(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1CatNameValueEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1CatNameValueEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const ::core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1CatNameValueEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1CatNameValueEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const ::core::ffi::c_void,
@@ -1479,8 +1594,21 @@ unsafe extern "system" fn CRYPT_AsnEncodeBool(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcFinancialCriteriaInfoEncode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcFinancialCriteriaInfoEncode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pvStructInfo: *const core::ffi::c_void,
+    pbEncoded: *mut BYTE,
+    pcbEncoded: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcFinancialCriteriaInfoEncode_body(dwCertEncodingType, lpszStructType, pvStructInfo, pbEncoded, pcbEncoded)))
+}
+
+unsafe fn WVTAsn1SpcFinancialCriteriaInfoEncode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pvStructInfo: *const core::ffi::c_void,
@@ -1624,9 +1752,8 @@ unsafe extern "system" fn CRYPT_AsnDecodeOctets(
                 blob = pvStructInfo as *mut CRYPT_DATA_BLOB;
                 (*blob).cbData = dataLen;
                 if (dwFlags & (CRYPT_DECODE_NOCOPY_FLAG as DWORD)) != 0 {
-                    (*blob).pbData = (pbEncoded as *mut BYTE)
-                        .offset(1 as isize)
-                        .offset(lenBytes as isize);
+                    (*blob).pbData =
+                        pbEncoded.offset(1 + lenBytes as isize) as *mut BYTE;
                 } else {
                     assert!(!(*blob).pbData.is_null());
                     if (*blob).cbData != 0 {
@@ -1887,8 +2014,23 @@ unsafe extern "C" fn CRYPT_AsnDecodeSPCLinkInternal(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcLinkDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcLinkDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcLinkDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1SpcLinkDecode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pbEncoded: *const BYTE,
@@ -2367,8 +2509,23 @@ unsafe extern "system" fn CRYPT_AsnDecodeSPCLinkPointer(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcPeImageDataDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcPeImageDataDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcPeImageDataDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1SpcPeImageDataDecode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pbEncoded: *const BYTE,
@@ -2812,8 +2969,23 @@ unsafe extern "system" fn CRYPT_AsnDecodeSPCDigest(
     );
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcIndirectDataContentDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcIndirectDataContentDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut ::core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcIndirectDataContentDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1SpcIndirectDataContentDecode_body(
     mut dwCertEncodingType: DWORD,
     mut lpszStructType: LPCSTR,
     mut pbEncoded: *const BYTE,
@@ -2957,8 +3129,23 @@ unsafe extern "system" fn CRYPT_AsnDecodeProgramName(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcSpOpusInfoDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcSpOpusInfoDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcSpOpusInfoDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1SpcSpOpusInfoDecode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pbEncoded: *const BYTE,
@@ -3065,8 +3252,23 @@ unsafe extern "system" fn CRYPT_AsnDecodeInt(dwCertEncodingType: DWORD, lpszStru
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1CatMemberInfoDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1CatMemberInfoDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1CatMemberInfoDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1CatMemberInfoDecode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pbEncoded: *const BYTE,
@@ -3125,8 +3327,23 @@ pub unsafe extern "system" fn WVTAsn1CatMemberInfoDecode(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1CatNameValueDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1CatNameValueDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1CatNameValueDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1CatNameValueDecode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pbEncoded: *const BYTE,
@@ -3230,8 +3447,23 @@ unsafe extern "system" fn CRYPT_AsnDecodeBool(
     return ret;
 }
 
+/// C's body sits in `__TRY { .. } __EXCEPT_PAGE_FAULT { SetLastError(STATUS_ACCESS_VIOLATION); }`,
+/// so a bad caller pointer fails the call instead of killing the process: the body is
+/// `WVTAsn1SpcFinancialCriteriaInfoDecode_body`, caught here (see `asn_page_fault`).
 #[no_mangle]
 pub unsafe extern "system" fn WVTAsn1SpcFinancialCriteriaInfoDecode(
+    dwCertEncodingType: DWORD,
+    lpszStructType: LPCSTR,
+    pbEncoded: *const BYTE,
+    cbEncoded: DWORD,
+    dwFlags: DWORD,
+    pvStructInfo: *mut core::ffi::c_void,
+    pcbStructInfo: *mut DWORD,
+) -> BOOL {
+    asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcFinancialCriteriaInfoDecode_body(dwCertEncodingType, lpszStructType, pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo)))
+}
+
+unsafe fn WVTAsn1SpcFinancialCriteriaInfoDecode_body(
     dwCertEncodingType: DWORD,
     lpszStructType: LPCSTR,
     pbEncoded: *const BYTE,

@@ -139,7 +139,9 @@ static C_TRY: LazyLock<Regex> =
 static CATCH: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(concat!(
         r"\bprobe::|\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
-        r"probe_[a-z_]+|Probe[A-Za-z]*Safe|safe_copy_[a-z_]+|copy_(?:from|to)_user|",
+        // `ntdll_sys::seh::page_fault_try`: Wine's `__EXCEPT_PAGE_FAULT`, a try_except whose
+        // filter takes access violations only. Not STRONG: it lets a raise keep searching.
+        r"page_fault_try|probe_[a-z_]+|Probe[A-Za-z]*Safe|safe_copy_[a-z_]+|copy_(?:from|to)_user|",
         r"capture_(?:from_)?user[a-z_]*|KmProtectedCopyMemory|write_user(?:_nofail)?|",
         r"read_user[a-z_]*|catch_unwind)\b",
     ))
@@ -429,6 +431,15 @@ mod tests {
         let probe_only = "pub unsafe extern \"system\" fn IoLockIt(Mdl: PMDL) -> NTSTATUS {\n    \
             probe_user_buffer_write(Mdl, 4, 4, 1).ok();\n    MmProbeAndLockPages(Mdl, 1, 0);\n    0\n}\n";
         assert_eq!(run(C, probe_only).len(), 1, "a probe does not catch a raise");
+    }
+
+    #[test]
+    fn page_fault_try_is_a_catch() {
+        // comctl32's is_valid and wintrust's asn.c entry points: Wine's __EXCEPT_PAGE_FAULT.
+        let rust = "pub unsafe extern \"system\" fn WVTAsn1SpcLinkDecode(p: *const u8) -> i32 {\n    \
+            asn_page_fault(ntdll_sys::seh::page_fault_try(|| WVTAsn1SpcLinkDecode_body(p)))\n}\n";
+        assert!(CATCH.is_match(rust));
+        assert!(!STRONG.is_match(rust));
     }
 
     #[test]
