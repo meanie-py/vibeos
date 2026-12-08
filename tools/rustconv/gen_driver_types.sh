@@ -11735,7 +11735,7 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x502 -DNTDDI_VERSION=0x05020400 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D__ROS_LONG64__ -DCOM_NO_WINDOWS_H -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   dmime)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from dll/directx/wine/dmime/CMakeLists.txt
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-07 from dll/directx/wine/dmime/CMakeLists.txt
     # (16 compiled TU(s), 172 headers in the include closure, 50 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
@@ -11756,15 +11756,20 @@ case "$DRIVER" in
                   --allowlist-file '.*[/\\]dmusics\.h'
                   --allowlist-file '.*[/\\]dsound\.h'
                   --allowlist-file '.*[/\\]initguid\.h'
-                  --allowlist-file '.*[/\\]mmsystem\.h'
                   --allowlist-file '.*[/\\]objbase\.h'
                   --allowlist-file '.*[/\\]objidl\.h'
+                  --allowlist-file '.*[/\\]processthreadsapi\.h'
                   --allowlist-file '.*[/\\]rpcproxy\.h'
+                  --allowlist-file '.*[/\\]synchapi\.h'
                   --allowlist-file '.*[/\\]unknwn\.h'
                   --allowlist-file '.*[/\\]wingdi\.h'
                   --allowlist-file '.*[/\\]winreg\.h'
                   --allowlist-file '.*[/\\]winternl\.h'
-                  --allowlist-file '.*dmime[/\\].*\.h' )
+                  --allowlist-file '.*dmime[/\\].*\.h'
+                  --allowlist-file '.*[/\\]dmusbuff\.h'
+                  # wine/rbtree.h's rb_entry/rb_tree: performance.c keeps its channel blocks
+                  # in one; the inline functions are winerbtree-rust's, expanded in the prelude.
+                  --allowlist-file '.*[/\\]rbtree\.h' )
     # OPAQUE in the -sys crate but defined by an allowlisted header and named by
     # this module's C, so the island emits the real layout (fields reachable).
     UNBLOCK="IStream PIStream IStreamVtbl"

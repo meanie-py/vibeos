@@ -4001,6 +4001,43 @@ def test_a_c_switch_break_closing_a_match_arm_is_dropped():
     )
 
 
+def _unit_value(src: bytes, value: bytes) -> dict:
+    at = src.index(value)
+    return _diag(
+        "mismatched types",
+        spans=[_span("src/s.rs", at, at + len(value), is_primary=True,
+                     label="expected `()`, found integer")],
+    )
+
+
+def test_a_c_assignment_compared_reads_the_assigned_value_back():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # dmime audiopath.c: `if (FAILED(hr = parse(..)))` -> `(hr = parse(x)) < 0`.
+    src = b"fn f() { if (hr = parse(x)) < 0 { return; } }\n"
+    plan = propose_edits(
+        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        rules=[RULE_OBJECT_DEREF],
+    )
+    assert len(plan.edits) == 1
+    e = plan.edits[0]
+    assert src[: e.byte_start] + e.replacement.encode() + src[e.byte_end :] == (
+        b"fn f() { if { hr = parse(x); hr } < 0 { return; } }\n"
+    )
+
+
+def test_an_assignment_to_a_place_with_a_call_stays_red():
+    from rustconv.crate_repair import RULE_OBJECT_DEREF
+
+    # `(*get()).x = v` would evaluate get() twice if read back.
+    src = b"fn f() { if ((*get()).x = v) == 0 {} }\n"
+    plan = propose_edits(
+        [_unit_value(src, b"0")], _reader({"src/s.rs": src}), target="amd64",
+        rules=[RULE_OBJECT_DEREF],
+    )
+    assert not plan.edits
+
+
 def test_a_break_deeper_in_the_arm_stays_red():
     from rustconv.crate_repair import RULE_OBJECT_DEREF
 

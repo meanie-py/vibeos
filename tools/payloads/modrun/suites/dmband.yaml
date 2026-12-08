@@ -1,0 +1,35 @@
+# dmband (dll/directx/wine/dmband -> dmband-rust). Grades the class factories and the band
+# track: QueryInterface, IsParamSupported over the whole parameter table, Get/SetParam and the
+# time-ordered band list they share, the stubs, a band track loaded from an in-memory RIFF
+# (BANDITEM and BANDITEM2 items, instruments, an unknown chunk, a wrong form, a truncated
+# stream), and InitPlay/Play/EndPlay against a fake performance that prints each patch
+# message Play sends -- which is what grades Play's time window, offset and DMUS_TRACKF_START.
+# The band objects are dmusic's band.c, which dmband keeps C (`port derive --keep-c`), so they
+# are the same code in both variants.
+# One probe (probes/dmband.c), staged twice: as dmband_c.exe it loads the pre-flip C
+# (dmband_c.dll, from c_oracle.cmake) beside it, under any other name the system dmband.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dmband
+variants:
+  c: '%SystemRoot%\bin\modrun\dmband_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dmband_probe.exe'
+ninja: [dmband_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dmband-{arch}.exe', dest: bin/modrun/dmband_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dmband-{arch}.exe', dest: bin/modrun/dmband_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dmband/dmband_c.dll', dest: bin/modrun/dmband_c.dll}
+cases:
+  - id: logic
+    expect: ['dmband create hr=00000000', 'probe done']
+    timeout: 180
+  # Plus the calls the C cannot survive: a NULL out-pointer to the factory's CreateInstance
+  # and to QueryInterface, GetParam with a NULL DMUS_BAND_PARAM, SetParam
+  # (DownloadToAudioPath) with a NULL object, and a band item with no band form, which the C
+  # adds with an uninitialized band. The Rust returns E_POINTER / DMUS_E_INVALID_BAND. It also
+  # inserts a band earlier than the first one at the head, where the C put it second, out of
+  # the time order GetParam walks.
+  - id: invalid
+    args: invalid
+    expect: ['dmband create hr=00000000', 'probe done']
+    timeout: 180
+    xfail: "the C oracle dereferences NULL out-pointers and params (CreateInstance, QueryInterface, GetParam, SetParam DownloadToAudioPath) and an uninitialized band (a band item with no band form)"
