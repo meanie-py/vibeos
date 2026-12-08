@@ -206,3 +206,15 @@ def test_merge3_keeps_both_sides_and_counts_conflicts():
     assert n == 0 and "__REACTOS__" in text and text.endswith("E\n")
     text, n = wine_pin.merge3("a\nB1\nc\nd\ne\n", base, "a\nB2\nc\nd\ne\n")
     assert n == 1 and "<<<<<<< ours" in text and ">>>>>>> wine" in text
+
+
+def test_winesync_line_covers_a_numbered_family_and_names_the_snapshot():
+    text = (
+        "dll/directx/wine/d3dx9_24 => 43 # Synced to wine-10.1-dev (b00c7619f1b)\n"
+        "dll/win32/comdlg32            # Synced to Wine-10.0\n"
+    )
+    m = wine_pin._winesync_line("dll/directx/wine/d3dx9_36", text)
+    assert m and m.group("path") == "dll/directx/wine/d3dx9_24"
+    assert wine_pin._SNAPSHOT.search(m.group("ver")).group(1) == "b00c7619f1b"
+    assert wine_pin._winesync_line("dll/directx/wine/d3dx9_44", text) is None
+    assert wine_pin._winesync_line("dll/win32/comdlg32", text).group("ver") == "Wine-10.0"

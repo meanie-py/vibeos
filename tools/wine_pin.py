@@ -325,13 +325,43 @@ def merge3(ours: str, base: str, theirs: str) -> tuple[str, int]:
     return r.stdout, r.returncode
 
 
-def synced_tag(module: Path) -> str | None:
-    """The Wine tag WINESYNC says the module's C was synced to."""
-    rel = module.resolve().relative_to(REPO).as_posix()
-    for path, ver in _SYNCED.findall(WINESYNC.read_text()):
-        if path.rstrip("/") == rel:
-            return c_was_tag(ver)
+# `dll/directx/wine/d3dx9_24 => 43 # Synced to wine-10.1-dev (b00c7619f1b)`: one line for a
+# numbered family (d3dx9_24 .. d3dx9_43 build one source), and a version that may be a dev
+# snapshot named by its commit.
+_WINESYNC_LINE = re.compile(
+    r"^(?P<path>\S+?)/?(?:\s*=>\s*(?P<hi>\d+))?\s+#\s*Synced to\s+(?P<ver>.+?)\s*$", re.M
+)
+_SNAPSHOT = re.compile(r"\(([0-9a-f]{7,40})\)")
+
+
+def _winesync_line(rel: str, text: str) -> re.Match | None:
+    """The WINESYNC line covering module `rel`, its own or its family's `X_lo => hi` line."""
+    for m in _WINESYNC_LINE.finditer(text):
+        path, hi = m.group("path"), m.group("hi")
+        if path == rel:
+            return m
+        fam = re.fullmatch(r"(.*_)(\d+)", path)
+        mine = re.fullmatch(r"(.*_)(\d+)", rel)
+        if (
+            hi
+            and fam
+            and mine
+            and fam.group(1) == mine.group(1)
+            and int(fam.group(2)) <= int(mine.group(2)) <= int(hi)
+        ):
+            return m
     return None
+
+
+def synced_tag(module: Path) -> str | None:
+    """The Wine ref WINESYNC says the module's C was synced to: the snapshot commit of a
+    `wine-X.Y-dev (sha)` line (exact, where the next tag would not be), else the tag."""
+    rel = module.resolve().relative_to(REPO).as_posix()
+    m = _winesync_line(rel, WINESYNC.read_text())
+    if m is None:
+        return None
+    snap = _SNAPSHOT.search(m.group("ver"))
+    return snap.group(1) if snap else c_was_tag(m.group("ver"))
 
 
 def _merge_refused(args, upstream: Path, names: list[str]) -> tuple[list[str], list[str]]:
@@ -373,11 +403,11 @@ def _record(module: Path, version: str) -> None:
         print(f"  WINESYNC.txt: {rel} rides its module's line (sync the module too)")
         return
     text = WINESYNC.read_text()
-    pat = re.compile(rf"^({re.escape(rel)}\s+# Synced to )\S.*$", re.M)
-    if not pat.search(text):
+    m = _winesync_line(rel, text)
+    if m is None:
         raise SystemExit(f"wine_pin: {rel} has no line in {WINESYNC.relative_to(REPO)}")
-    WINESYNC.write_text(pat.sub(lambda m: m.group(1) + version, text, count=1))
-    print(f"  WINESYNC.txt: {rel} -> {version}")
+    WINESYNC.write_text(text[: m.start("ver")] + version + text[m.end("ver") :])
+    print(f"  WINESYNC.txt: {m.group('path')} (covers {rel}) -> {version}")
 
 
 # ---- baseline: which Wine tag a module's RUST follows -------------------------------------
