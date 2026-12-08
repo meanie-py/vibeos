@@ -7,6 +7,7 @@ mod memory;
 mod profiles;
 mod telemetry;
 use std::{
+    collections::HashMap,
     env,
     fs::{self, File, OpenOptions},
     io::{self, Write},
@@ -314,12 +315,25 @@ impl Broker {
     }
     fn ticket(&self, kind: &str, args: &[std::ffi::OsString], cpus: usize) -> io::Result<Ticket> {
         let key = profiles::identity(kind, args);
-        let estimate = admission::estimate(kind, args, &self.root, &key)?;
+        // Nested under a running job (a pytest that launches its own brokered compiles):
+        // the parent's reservation, and the peak it learns, already cover this process
+        // tree, and the parent cannot finish until this does. Charging it again, or
+        // queueing it FIFO behind strangers, closes a cycle: parents hold memory, an aged
+        // head that does not fit stops backfill, and the parents' children wait behind it
+        // (the fleet stall of 2026-12-08 02:00).
+        let nested = ancestor_grant(&self.root.join("jobs"));
+        let estimate = match nested {
+            Some(_) => 0,
+            None => admission::estimate(kind, args, &self.root, &key)?,
+        };
         if estimate > self.memory.budget {
             return Err(io::Error::other(format!("job requests {} MiB but memory budget is {} MiB; adjust VIBEOS_HOST_JOB_MEMORY_MIB or VIBEOS_HOST_MEMORY_MIB", estimate / 1024, self.memory.budget / 1024)));
         }
         let _guard = self.mutex()?;
-        let class = env::var("VIBEOS_JOB_CLASS").unwrap_or_else(|_| "interactive".into());
+        let class = env::var("VIBEOS_JOB_CLASS")
+            .ok()
+            .or_else(|| nested.as_ref().map(|(_, class)| class.clone()))
+            .unwrap_or_else(|| "interactive".into());
         let rank = rank_of(&class).ok_or_else(|| {
             io::Error::other("VIBEOS_JOB_CLASS must be interactive, integration, or background")
         })?;
@@ -344,6 +358,10 @@ impl Broker {
             format!("{meta},\"cpu_weight\":{cpus}")
         } else {
             meta
+        };
+        let meta = match &nested {
+            Some((parent, _)) => format!("{meta},\"nested_in\":{parent}"),
+            None => meta,
         };
         write!(file, "{{{meta},\"state\":\"waiting\"}}")?;
         self.wakeup.request();
@@ -545,7 +563,15 @@ impl Broker {
             .map(|r| weight(&r.4))
             .sum();
         let reserve = non_negative("VIBEOS_HOST_JOB_LAND_RESERVE", self.slots / 2)?;
-        rows.sort_by_key(|r| (effective_rank(r.2, r.1, now()), r.1, r.0.clone()));
+        // Nested tickets first: their parents already hold grants and wait on them.
+        rows.sort_by_key(|r| {
+            (
+                !is_nested(&r.4),
+                effective_rank(r.2, r.1, now()),
+                r.1,
+                r.0.clone(),
+            )
+        });
         for (path, born, _, kind, body) in rows {
             if !body.contains("\"state\":\"waiting\"") {
                 continue;
@@ -568,7 +594,7 @@ impl Broker {
             {
                 // A weighted job that has waited 2 min stops smaller ones backfilling
                 // the slots it needs, as an aged large-memory job does below.
-                if w > 1 && now().saturating_sub(born) >= 120_000 {
+                if w > 1 && now().saturating_sub(born) >= 120_000 && !is_nested(&body) {
                     break;
                 }
                 continue;
@@ -587,7 +613,7 @@ impl Broker {
                 // An aged large job must eventually drain smaller backfill jobs. One too
                 // big for an idle host drains them at once: nothing starts behind it, and
                 // it runs alone when the last reservation is gone (`admits`).
-                if oversize || now().saturating_sub(born) >= 120_000 {
+                if (oversize || now().saturating_sub(born) >= 120_000) && !is_nested(&body) {
                     break;
                 }
                 continue;
@@ -773,6 +799,52 @@ fn numbers(body: &str, key: &str) -> Option<Vec<usize>> {
         .collect()
 }
 /// Every CPU slot index an occupied ticket holds: its `cpu_slots`, else its `cpu_slot`.
+fn is_nested(body: &str) -> bool {
+    body.contains("\"nested_in\":")
+}
+/// The nearest ancestor process that holds an active or granted ticket: (its pid, its
+/// job class). Read without the queue lock: a ticket that changes state underneath only
+/// makes a nested job queue normally, which is the old behaviour.
+fn ancestor_grant(jobs: &Path) -> Option<(u32, String)> {
+    let mut holders = HashMap::new();
+    for entry in fs::read_dir(jobs).ok()?.flatten() {
+        let Ok(body) = fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        if !(body.contains("\"state\":\"active\"") || body.contains("\"state\":\"granted\"")) {
+            continue;
+        }
+        if let Some(pid) = number(&body, "pid") {
+            let class = body
+                .split("\"job_class\":\"")
+                .nth(1)
+                .and_then(|t| t.split('"').next())
+                .unwrap_or("interactive");
+            holders.insert(pid as u32, class.to_string());
+        }
+    }
+    let mut pid = parent_pid(std::process::id())?;
+    for _ in 0..64 {
+        if pid <= 1 {
+            return None;
+        }
+        if let Some(class) = holders.get(&pid) {
+            return Some((pid, class.clone()));
+        }
+        pid = parent_pid(pid)?;
+    }
+    None
+}
+fn parent_pid(pid: u32) -> Option<u32> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // `pid (comm) state ppid ...`; comm may hold spaces and parentheses.
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()
+}
 fn held_slots(body: &str) -> Vec<usize> {
     numbers(body, "cpu_slots").unwrap_or_else(|| number(body, "cpu_slot").into_iter().collect())
 }
