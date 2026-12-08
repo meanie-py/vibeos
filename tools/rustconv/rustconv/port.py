@@ -34,7 +34,6 @@ import hashlib
 import itertools
 import json
 import os
-import posixpath
 import re
 import subprocess
 import sys
