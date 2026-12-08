@@ -2674,7 +2674,7 @@ pub unsafe extern "C" fn AVISaveA_v(
     lpOptions: LPAVICOMPRESSOPTIONS,
     ap_list: *mut ::core::ffi::c_void,
 ) -> HRESULT {
-    let mut vl: va_list = *(ap_list as *mut va_list);
+    let mut vl = varargs_rust::VaArgs::from_ptr(ap_list);
     let mut i: ::core::ffi::c_int;
     let mut ret: HRESULT;
     let mut streams: *mut PAVISTREAM;
@@ -2699,8 +2699,8 @@ pub unsafe extern "C" fn AVISaveA_v(
 
         i = 1;
         while i < nStreams {
-            *streams.offset(i as isize) = va_arg(vl, core::mem::size_of::<PAVISTREAM>());
-            *options.offset(i as isize) = va_arg(vl, core::mem::size_of::<PAVICOMPRESSOPTIONS>());
+            *streams.offset(i as isize) = vl.arg::<PAVISTREAM>();
+            *options.offset(i as isize) = vl.arg::<PAVICOMPRESSOPTIONS>();
             i += 1;
         }
 
@@ -2736,7 +2736,7 @@ pub unsafe extern "C" fn AVISaveW_v(
     lpOptions: LPAVICOMPRESSOPTIONS,
     ap_list: *mut ::core::ffi::c_void,
 ) -> HRESULT {
-    let mut vl: va_list = *(ap_list as *mut va_list);
+    let mut vl = varargs_rust::VaArgs::from_ptr(ap_list);
     let mut i: core::ffi::c_int;
     let mut ret: HRESULT = 0;
     let mut streams: *mut PAVISTREAM;
@@ -2761,8 +2761,8 @@ pub unsafe extern "C" fn AVISaveW_v(
 
         i = 1;
         while i < nStreams {
-            *streams.offset(i as isize) = va_arg(vl, core::mem::size_of::<PAVISTREAM>());
-            *options.offset(i as isize) = va_arg(vl, core::mem::size_of::<PAVICOMPRESSOPTIONS>());
+            *streams.offset(i as isize) = vl.arg::<PAVISTREAM>();
+            *options.offset(i as isize) = vl.arg::<PAVICOMPRESSOPTIONS>();
             i += 1;
         }
 
