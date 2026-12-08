@@ -579,26 +579,31 @@ impl Broker {
             let cpu_limit =
                 number(&body, "cpu_limit").unwrap_or(self.slots) * (leases - held) / leases;
             let link_limit = number(&body, "link_limit").unwrap_or(self.links);
-            let w = weight(&body);
+            let requested_w = weight(&body);
             let landing = is_landing(&body);
-            let usable: Vec<usize> = cpus
+            let mut usable: Vec<usize> = cpus
                 .iter()
                 .copied()
                 .filter(|i| *i < cpu_limit)
-                .take(w)
+                .take(requested_w)
                 .collect();
-            if active_cpu + w > cpu_limit
-                || (kind == "link" && active_links >= link_limit)
-                || !may_start(active_lanes, w, cpu_limit, reserve, landing, land_present)
-                || usable.len() < w
-            {
-                // A weighted job that has waited 2 min stops smaller ones backfilling
-                // the slots it needs, as an aged large-memory job does below.
-                if w > 1 && now().saturating_sub(born) >= 120_000 && !is_nested(&body) {
-                    break;
-                }
+            if kind == "link" && active_links >= link_limit {
                 continue;
             }
+            let room = cpu_room(
+                active_cpu,
+                active_lanes,
+                cpu_limit,
+                reserve,
+                landing,
+                land_present,
+            )
+            .min(usable.len());
+            let aged = now().saturating_sub(born) >= 120_000 && !is_nested(&body);
+            let Some(w) = granted_width(requested_w, room, aged) else {
+                continue;
+            };
+            usable.truncate(w);
             let link_pos = if kind == "link" {
                 match links.iter().position(|i| *i < link_limit) {
                     Some(p) => Some(p),
@@ -624,6 +629,15 @@ impl Broker {
             let mut grant = body.replace("\"state\":\"waiting\"", "\"state\":\"granted\"");
             if grant.pop() != Some('}') {
                 return Err(io::Error::other("invalid ticket JSON"));
+            }
+            if w != requested_w {
+                // Narrowed (granted_width): the job is told this width, and every count of
+                // held slots reads it. The request stays on record beside it.
+                grant = grant.replacen(
+                    &format!("\"cpu_weight\":{requested_w}"),
+                    &format!("\"cpu_weight\":{w},\"cpu_weight_requested\":{requested_w}"),
+                    1,
+                );
             }
             grant.push_str(&format!(",\"cpu_slot\":{}", usable[0]));
             if oversize {
@@ -851,21 +865,43 @@ fn held_slots(body: &str) -> Vec<usize> {
 fn is_landing(body: &str) -> bool {
     body.contains("\"job_class\":\"integration\"")
 }
-/// May a job start now? A landing job always may (the slot count is checked by the
-/// caller). While a landing job is present, non-landing jobs share at most
-/// `cpu_limit - reserve` slots; lanes already over that simply finish. The reserve
-/// never takes a lane's last slot, as the boot pool's land_boot_reserve does, so a
-/// gate delays a lane without ever stopping it.
-fn may_start(
+/// CPU slots a waiting ticket could take now: free under its `cpu_limit`, and for a lane
+/// job while a landing job is present, free in the lane share: non-landing jobs share at
+/// most `cpu_limit - reserve` slots, and lanes already over that simply finish. A landing
+/// job is held only by the slot count. The reserve never takes a lane's last slot, as the
+/// boot pool's land_boot_reserve does, so a gate delays a lane without ever stopping it.
+fn cpu_room(
+    active_cpu: usize,
     active_lanes: usize,
-    weight: usize,
     cpu_limit: usize,
     reserve: usize,
     landing: bool,
     land_present: bool,
-) -> bool {
-    let reserve = reserve.min(cpu_limit.saturating_sub(1));
-    landing || !land_present || active_lanes + weight <= cpu_limit - reserve
+) -> usize {
+    let free = cpu_limit.saturating_sub(active_cpu);
+    if landing || !land_present {
+        return free;
+    }
+    let lanes = cpu_limit - reserve.min(cpu_limit.saturating_sub(1));
+    free.min(lanes.saturating_sub(active_lanes))
+}
+/// The width to grant a ticket wanting `want` slots when `room` are free: all of them when
+/// they fit; after it has waited 2 min, whatever is free (at least one), narrowed rather than
+/// blocking. `None`: it waits, and the tickets behind it are dispatched as usual.
+///
+/// This replaced an aged weighted head that `break`-ed the dispatch loop: one `cargo test
+/// --jobs 8` that could not fit stopped EVERY ticket behind it, the landing gate's included
+/// (2026-12-08 05:23: 1 of 18 slots running, 144 waiting, the 287 gate's four weight-1
+/// tickets among them, though they draw on their own reserve). Narrowing cannot starve the
+/// head either: it sorts first, so the next slot freed is its.
+fn granted_width(want: usize, room: usize, aged: bool) -> Option<usize> {
+    if room >= want {
+        Some(want)
+    } else if aged && room >= 1 {
+        Some(room)
+    } else {
+        None
+    }
 }
 fn effective_rank(rank: u8, born: u64, current: u64) -> u8 {
     if current.saturating_sub(born) >= 120_000 {
@@ -946,13 +982,21 @@ fn run() -> io::Result<i32> {
     }
     let b = Broker::new()?;
     let cpus = b.clamp_weight(cpus)?;
-    let args = width(args, cpus);
-    let mut cmd = Command::new(&args[0]);
-    cmd.args(&args[1..])
-        .env("VIBEOS_HOST_JOB_CPUS", cpus.to_string());
+    // The identity and the ticket see the command as written: a grant can narrow the width
+    // (`granted_width`), so `@HOST_JOB_CPUS@` is filled in only once the grant names it.
     let key = profiles::identity(&kind, &args);
     let mut ticket = b.ticket(&kind, &args, cpus)?;
     let locks = b.admit(&mut ticket)?;
+    // After admit, `meta` is the active ticket: its `cpu_weight` is what was granted.
+    let granted = if cpus > 1 {
+        number(&ticket.meta, "cpu_weight").unwrap_or(cpus).max(1)
+    } else {
+        1
+    };
+    let args = width(args, granted);
+    let mut cmd = Command::new(&args[0]);
+    cmd.args(&args[1..])
+        .env("VIBEOS_HOST_JOB_CPUS", granted.to_string());
     cmd.env("VIBEOS_HOST_JOB_HELD", "1");
     if cached {
         // Cache daemons retain inherited descriptors. A separate guardian keeps
@@ -1067,6 +1111,31 @@ mod tests {
         assert_eq!(rank_of("interactive"), Some(1));
         assert_eq!(rank_of("background"), Some(2));
         assert_eq!(rank_of("urgent"), None);
+    }
+    /// The lane-share rule as these tests state it: may a `weight`-wide job start.
+    fn may_start(
+        active_lanes: usize,
+        weight: usize,
+        cpu_limit: usize,
+        reserve: usize,
+        landing: bool,
+        land_present: bool,
+    ) -> bool {
+        weight <= cpu_room(0, active_lanes, cpu_limit, reserve, landing, land_present)
+    }
+    #[test]
+    fn an_aged_weighted_job_narrows_rather_than_blocking_the_queue() {
+        assert_eq!(granted_width(8, 8, false), Some(8));
+        assert_eq!(granted_width(8, 12, false), Some(8));
+        // Fresh: waits for its full width, and the queue behind it moves on.
+        assert_eq!(granted_width(8, 1, false), None);
+        // Aged: takes what is free instead of stopping every ticket behind it.
+        assert_eq!(granted_width(8, 1, true), Some(1));
+        assert_eq!(granted_width(8, 0, true), None);
+        // The 05:23 stall: 18 slots, a gate present (reserve 9), one 8-wide lane job active.
+        // The lane head has 1 slot of room; the gate's own tickets have the whole reserve.
+        assert_eq!(cpu_room(8, 8, 18, 9, false, true), 1);
+        assert_eq!(cpu_room(8, 8, 18, 9, true, true), 10);
     }
     #[test]
     fn lanes_share_a_count_of_slots_while_a_gate_is_present() {

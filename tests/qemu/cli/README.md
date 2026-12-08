@@ -494,7 +494,10 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOST_JOB_MEMORY_MIB` overrides the current command's estimate.
   The strictest queued policy applies. A request larger than its own budget
   fails before execution. After 120 seconds a memory-blocked job stops smaller
-  jobs backfilling behind it, allowing active reservations to drain.
+  jobs backfilling behind it, allowing active reservations to drain. CPU width is
+  different: a `--cpus N` ticket waits 120 seconds for all N slots, then takes what is
+  free (at least one) rather than blocking the queue. The command sees the granted
+  width through `@HOST_JOB_CPUS@` and `VIBEOS_HOST_JOB_CPUS`.
   Older brokers cannot enforce this policy for their own commands; new brokers
   conservatively account for old tickets and recheck grants before execution.
 - **Memory observations live beside the shared job queue.** `host-status` shows
