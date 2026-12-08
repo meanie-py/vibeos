@@ -25,6 +25,23 @@ Owed:
 - urlmon and jscript, Rust and C, on all 3 arches.
 - wininet C on i386 and amd64.
 
+## i386: the URL cache fails in the C as well (C-shared)
+
+On i386, `wininet_winetest urlcache` fails `CommitUrlCacheEntry` with error 5 (urlcache.c:419)
+and reaches NO-END. It does so under the Rust wininet (`20261208-151801-BK7tKk-smoke-i386`) and
+under the genuine C oracle (`20261208-131843-s9egCl-smoke-i386`). Every later check reads a buffer
+the failed calls never filled, so the values printed differ from run to run. On arm64 the Rust
+passes 389/0/0. This is registered in vibeos-roadmap.md under "Known bugs & flakes".
+
+**The urlmon `url` residue on i386 follows from it.** The Rust run
+`20261208-141350-CQym83-smoke-i386` reached the network. It then logged "Could not get cache file"
+(protocol.rs:89, the C's protocol.c:93 FIXME), and `ProtocolStream_Seek` returned E_FAIL
+(url.c:1937/1938/1943) on the stream that has no cache file. protocol.rs, wininet's
+`create_cache_entry` and the `INTERNET_OPTION_DATAFILE_NAME` handler all match the C. The C urlmon
+run on i386 (`20261208-142844-txmJhN-smoke-i386`) never reached the network, so it never reached
+this path. The remaining `url` differences come from whether each run's DNS query was answered:
+800c0008 download failures on one side and a completed download on the other.
+
 ## wininet
 
 ### arm64
