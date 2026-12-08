@@ -49,6 +49,13 @@ class SealedCalls:
     macros: tuple[str, ...] = ()
 
 
+# What follows `NAME (` when NAME is the return type of a function-pointer declarator or
+# cast: an optional calling convention, one or more `*`, an optional declarator name (and
+# array suffix), `)`, then the parameter list's `(`. A real call cannot have this shape:
+# `f(*p)(x)` would call through f's result, which no C body here does.
+_FN_POINTER_DECLARATOR_RE = re.compile(
+    r"\s*(?:[A-Za-z_]\w*\s+)?\*+\s*(?:[A-Za-z_]\w*)?\s*(?:\[[^\]]*\]\s*)?\)\s*\("
+)
 _PLACEHOLDER_RE = re.compile(r"\b__RUSTCONV_CALL_[0-9]{4}__\b")
 # Superseded by `macro_authority.function_like_macros`, which derives this set from
 # the real preprocessor instead of remembering it. Kept as a floor for the two cases
@@ -263,6 +270,13 @@ def seal_calls(
         if re.fullmatch(r"extern\s+[^;{}=()]+", prefix):
             continue
         if re.fullmatch(r"[A-Z_]\w*(?:\s*<[^;{}()]+>)?\s+\**\s*", prefix):
+            continue
+        # A function-POINTER declarator or cast names its return TYPE before a `(`:
+        # `HRESULT (WINAPI *pRegInstall)(HMODULE, ...)`, `(BOOL (*)(void))p`. That `(` opens
+        # a declarator, not an argument list, so the name is a type. mshtml's register_server
+        # had `HRESULT` sealed as a call; the model rightly wrote the token in both type
+        # positions, and the exactly-once audit rejected a correct body.
+        if _FN_POINTER_DECLARATOR_RE.match(masked, match.end()):
             continue
         spans.append((match.start(1), match.end(1), name))
 

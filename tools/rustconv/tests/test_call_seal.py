@@ -359,3 +359,20 @@ def test_a_function_pointer_local_may_be_spelled_twice():
     tok = call.placeholder
     out = unseal_calls(f"if let Some({tok}) = r#fn {{ hr = {tok}(a); }}", sealed)
     assert out == "if let Some(r#fn) = r#fn { hr = r#fn(a); }"
+
+
+def test_a_function_pointer_return_type_is_not_a_call():
+    # mshtml register_server: `HRESULT (WINAPI *pRegInstall)(...)` sealed HRESULT as a
+    # call, and the model's correct use of the token in both type positions was rejected.
+    source = (
+        "HRESULT f(void)\n{\n    HRESULT (WINAPI *pRegInstall)(HMODULE, LPCSTR);\n"
+        "    BOOL (*cb)(void) = (BOOL (*)(void))Get(1);\n"
+        "    int (*tab[2])(int);\n"
+        "    return pRegInstall(Load(0), 0) + Free(*cb);\n}\n"
+    )
+    sealed = seal_calls(source, {"HRESULT", "BOOL", "Get", "Load", "Free"})
+    assert [c.original for c in sealed.calls] == ["Get", "Load", "Free"]
+    assert "HRESULT (WINAPI *pRegInstall)" in sealed.text
+    assert "(BOOL (*)(void))" in sealed.text
+    # `Free(*cb)` is a call whose argument starts with `*`: still sealed.
+    assert "Free(" not in sealed.text

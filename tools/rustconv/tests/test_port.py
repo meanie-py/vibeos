@@ -3111,3 +3111,36 @@ def test_a_per_module_hand_file_targets_only_its_module(tmp_path):
     (crate / "hand" / "c" / "impl_from_X.rs").write_text("fn impl_from_X() {}\n")
     with pytest.raises(port.PortError, match="has no module `c`"):
         port.apply_hand_bodies(crate, "m")
+
+
+def test_a_skipped_hand_body_is_added_where_it_is_called(tmp_path):
+    # `translate --skip-fn comp_value` leaves no item for hand/comp_value.rs to replace
+    # (mshtml G1 and G2 both ended on that error). It belongs to the one module calling it.
+    crate = tmp_path / "x-rust"
+    src = crate / "src" / "x"
+    src.mkdir(parents=True)
+    (src / "body.rs").write_text("unsafe fn get() -> i32 {\n    comp_value(1)\n}\n")
+    (src / "other.rs").write_text("fn other() {}\n")
+    (crate / "hand").mkdir()
+    (crate / "hand" / "comp_value.rs").write_text("fn comp_value(v: i32) -> i32 {\n    v\n}\n")
+    assert port.apply_hand_bodies(crate, "x") == ["comp_value (added to body)"]
+    assert "fn comp_value(v: i32)" in (src / "body.rs").read_text()
+    assert "comp_value" not in (src / "other.rs").read_text()
+
+    # A name nothing calls is a typo, not a skip.
+    (crate / "hand" / "comp_value.rs").rename(crate / "hand" / "comp_valeu.rs")
+    with pytest.raises(port.PortError, match="none calls it"):
+        port.apply_hand_bodies(crate, "x")
+    (crate / "hand" / "comp_valeu.rs").unlink()
+
+    # Two callers: the per-module form must say which one owns it.
+    (src / "other.rs").write_text("fn other() -> i32 {\n    helper(2)\n}\n")
+    (src / "body.rs").write_text("fn get() -> i32 {\n    helper(1)\n}\n")
+    (crate / "hand" / "helper.rs").write_text("fn helper(v: i32) -> i32 {\n    v\n}\n")
+    with pytest.raises(port.PortError, match="2 call it"):
+        port.apply_hand_bodies(crate, "x")
+    (crate / "hand" / "helper.rs").unlink()
+    (crate / "hand" / "body").mkdir()
+    (crate / "hand" / "body" / "helper.rs").write_text("fn helper(v: i32) -> i32 {\n    v\n}\n")
+    assert port.apply_hand_bodies(crate, "x") == ["body::helper (added)"]
+    assert "fn helper" not in (src / "other.rs").read_text()

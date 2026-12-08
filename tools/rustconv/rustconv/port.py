@@ -2951,22 +2951,50 @@ def apply_hand_bodies(crate: Path, stem: str) -> list[str]:
             mod.write_text(new)
         return True
 
+    def calls(mod: Path, name: str) -> bool:
+        return re.search(rf"\b{re.escape(name)}\s*\(", mod.read_text()) is not None
+
+    def append(mod: Path, body: str) -> None:
+        text = mod.read_text().rstrip("\n")
+        mod.write_text(text + "\n\n" + body)
+
     for override in sorted(hand.glob("*.rs")):
         name = override.stem
         body = override.read_text().strip("\n") + "\n"
-        if not any(overlay(mod, name, body) for mod in modules):
-            raise PortError(f"hand/{override.name}: no module of {stem} defines `fn {name}`")
-        applied.append(name)
+        if any(overlay(mod, name, body) for mod in modules):
+            applied.append(name)
+            continue
+        # No module defines it: `translate --skip-fn` left it out for a hand port. It goes
+        # where it is CALLED, provided that is one module -- a name called nowhere is a typo,
+        # and two callers need `hand/<module>/` to say which one owns the static.
+        callers = [mod for mod in modules if calls(mod, name)]
+        if len(callers) != 1:
+            raise PortError(
+                f"hand/{override.name}: no module of {stem} defines `fn {name}`, and "
+                + (
+                    "none calls it"
+                    if not callers
+                    else f"{len(callers)} call it ({', '.join(m.stem for m in callers)}); "
+                    f"put it in hand/<module>/{override.name}"
+                )
+            )
+        append(callers[0], body)
+        applied.append(f"{name} (added to {callers[0].stem})")
     for override in sorted(hand.glob("*/*.rs")):
         module, name = override.parent.name, override.stem
         mod = src / f"{module}.rs"
         if not mod.is_file():
             raise PortError(f"hand/{module}/{override.name}: {stem} has no module `{module}`")
-        if not overlay(mod, name, override.read_text().strip("\n") + "\n"):
+        body = override.read_text().strip("\n") + "\n"
+        if overlay(mod, name, body):
+            applied.append(f"{module}::{name}")
+        elif calls(mod, name):
+            append(mod, body)  # a --skip-fn body: the module calls it and defines nothing
+            applied.append(f"{module}::{name} (added)")
+        else:
             raise PortError(
-                f"hand/{module}/{override.name}: {module}.rs does not define `fn {name}`"
+                f"hand/{module}/{override.name}: {module}.rs neither defines nor calls `fn {name}`"
             )
-        applied.append(f"{module}::{name}")
     return applied
 
 
