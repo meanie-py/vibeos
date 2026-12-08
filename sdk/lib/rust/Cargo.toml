@@ -1459,6 +1459,8 @@ members = [
     "qedit-rust",
     "ucx01000-rust",
     "installfreeldr-rust",
+    "qcap-rust",
+    "devenum-rust",
 ]
 resolver = "2"
 

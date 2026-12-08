@@ -1844,11 +1844,16 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
         for lib in m.group(1).split():
             if not re.fullmatch(r"[\w-]+", lib):
                 continue
-            hits = sorted((repo / f"build-{arch}" / "sdk" / "lib").glob(f"**/lib{lib}.a"))
+            libdir = repo / f"build-{arch}" / "sdk" / "lib"
+            hits = sorted(libdir.glob(f"**/lib{lib}.a"))
             if not hits:
                 continue
+            # ...and a cohab-flipped library's Rust half, which the C archive links through
+            # (`target_link_libraries(strmbase ${strmbase_rust_LIB})`). strmbase.a itself is
+            # only the stub, so qcap's strmbase_filter_init & co. read as "a header inline".
+            archives = [hits[0], *(p for p in hits[0].parent.glob(f"lib{lib}_rust.a"))]
             res = subprocess.run(
-                [str(nm), "--defined-only", "--extern-only", str(hits[0])],
+                [str(nm), "--defined-only", "--extern-only", *map(str, archives)],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -1857,8 +1862,11 @@ def _static_lib_symbols(cmake_text: str, repo: Path, arch: str) -> set[str]:
                 parts = line.split()
                 if len(parts) == 3:
                     sym = parts[2]
-                    # i386 decorates C symbols with one leading underscore.
-                    out.add(sym[1:] if arch == "i386" and sym.startswith("_") else sym)
+                    # i386 decorates C symbols with one leading underscore, and stdcall ones
+                    # with `@<argbytes>` too (`_CopyMediaType@8`); fastcall is `@Name@N`.
+                    if arch == "i386":
+                        sym = re.sub(r"^[_@]|@\d+$", "", sym)
+                    out.add(sym)
     return out
 
 

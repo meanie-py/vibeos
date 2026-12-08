@@ -825,3 +825,25 @@ def test_a_kernel_driver_without_a_spec_exports_nothing(tmp_path):
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     assert crate_exports_nothing(rust / "drv-rust") is True
     assert crate_exports_nothing(rust / "lib-rust") is False
+
+
+def test_static_lib_symbols_read_the_cohab_rust_half_and_undecorate_i386(tmp_path):
+    # qcap links strmbase, which is cohab-flipped: libstrmbase.a is only the stub, and the
+    # API lives in libstrmbase_rust.a beside it. On i386 a stdcall export is `_Name@N`.
+    nm = tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "llvm-nm"
+    nm.parent.mkdir(parents=True)
+    nm.write_text(
+        "#!/bin/sh\n"
+        'for a in "$@"; do case "$a" in\n'
+        '  *libstrmbase.a) echo "00000000 T _rust_cohab_stub" ;;\n'
+        '  *libstrmbase_rust.a) echo "00000000 T _CopyMediaType@8"; '
+        'echo "00000000 T _strmbase_filter_init"; echo "00000000 T @FastOne@4" ;;\n'
+        "esac; done\n"
+    )
+    nm.chmod(0o755)
+    lib = tmp_path / "build-i386" / "sdk" / "lib" / "strmbase"
+    lib.mkdir(parents=True)
+    (lib / "libstrmbase.a").write_bytes(b"")
+    (lib / "libstrmbase_rust.a").write_bytes(b"")
+    got = pr._static_lib_symbols("target_link_libraries(x PRIVATE strmbase)", tmp_path, "i386")
+    assert {"CopyMediaType", "strmbase_filter_init", "FastOne", "rust_cohab_stub"} <= got
