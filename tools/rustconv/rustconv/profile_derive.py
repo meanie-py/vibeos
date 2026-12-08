@@ -62,6 +62,7 @@ import argparse
 import functools
 import json
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -903,6 +904,15 @@ def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
 
+def _unquote(value: str) -> str:
+    """CMake's quoting: an argument that is WHOLLY `"..."` is one string. Only that wrapper
+    comes off. `str.strip('"')` also ate the closing quote of `-DSONAME_LIBFREETYPE="libfreetype"`
+    (dwrite), leaving `"libfreetype` to break the emitted bash array."""
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        return value[1:-1]
+    return value
+
+
 def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[str]:
     """Expand ``${VAR}`` (list-valued) with a depth cap; unknown vars stay literal.
 
@@ -915,17 +925,17 @@ def _expand(value: str, vars_: dict[str, list[str]], budget: int = 8) -> list[st
         budget -= 1
         m = re.search(r"\$\{(\w+)\}", value)
         if m is None:
-            return [value.strip('"')] if value.strip('"') else []
+            return [_unquote(value)] if _unquote(value) else []
         var = m.group(1)
         if var not in vars_:
-            return [value.strip('"')] if value.strip('"') else []
+            return [_unquote(value)] if _unquote(value) else []
         repl = vars_[var]
         head, tail = value[: m.start()], value[m.end() :]
         if len(repl) == 1:
             value = head + repl[0] + tail
             continue
         return [x for r in repl for x in _expand(head + r + tail, vars_, budget)]
-    return [value.strip('"')]
+    return [_unquote(value)]
 
 
 def _classify_entry(raw: str, module_dir: Path, cond: str | None) -> SourceEntry:
@@ -1182,7 +1192,16 @@ def parse_cmakelists(
             )
         elif name in ("add_library", "add_executable") and args_raw:
             tgt = args[0]
-            srcs = [a for a in args_raw[1:] if a not in ("MODULE", "SHARED", "STATIC", "WIN32")]
+            # A bare `${SOURCE}` stays raw: it names a list resolved later through
+            # entries_by_var. A PATH that merely starts with a variable is expanded here:
+            # d3d10 lists `${REACTOS_SOURCE_DIR}/dll/directx/wine/d3dcompiler_43/blob.c`
+            # inline, and kept raw it became a module-relative path that does not exist.
+            srcs = [
+                y
+                for a in args_raw[1:]
+                if a not in ("MODULE", "SHARED", "STATIC", "WIN32")
+                for y in ([a] if re.fullmatch(r"\$\{\w+\}", a) else _expand(a, vars_))
+            ]
             targets[tgt] = ("library" if name == "add_library" else "executable", srcs)
         elif name == "add_cargo_module" and len(args_raw) >= 3 and "kernelexe" in args_raw:
             # ntoskrnl.exe graduated to a cargo-driven link: `add_cargo_module(ntoskrnl ...
@@ -3765,7 +3784,12 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
                 if val:
                     ver[name] = val
                     set_by_module.add(name)
-            elif d not in extra:
+            else:
+                # compile_commands.json spells a quoted value shell-escaped (`=\"x\"`), the
+                # CMakeLists bare (`="x"`): the same define twice, and the escaped one is not
+                # what the compiler saw. One entry per macro name; the db, read last, wins.
+                d = d.replace('\\"', '"')
+                extra = [e for e in extra if e[2:].partition("=")[0] != name]
                 extra.append(d)
     if "_WIN32_WINNT" in set_by_module and "WINVER" not in set_by_module:
         ver["WINVER"] = ver["_WIN32_WINNT"]  # WINVER tracks _WIN32_WINNT unless set apart
@@ -4991,7 +5015,7 @@ def emit_profile(dp: DerivedProfile) -> str:
             "    # after them, and hoisting one ahead swaps which header an include resolves to."
         )
         out.append("    LATE_INC=( " + " ".join(dp.late_inc) + " )")
-    out.append("    VER_DEFS=( " + " ".join(dp.ver_defs) + " )")
+    out.append("    VER_DEFS=( " + " ".join(shlex.quote(d) for d in dp.ver_defs) + " )")
     if multi:
         out.append(
             f'    OUT_CRATE_DIR="${{OUT_CRATE_DIR:-${{SRC}}/sdk/lib/rust/{dp.crate_name}/src}}"'
@@ -6009,10 +6033,6 @@ def main(argv: list[str] | None = None) -> int:
     return 1 if dp.errors else 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 def exported_macro_names(macro_src: Path) -> list[str]:
     """The `#[macro_export]` macros of a crate's source: what `pub use krate::{..}` can name.
     A helper `macro_rules!` local to a function body (win32macros' `at!` inside
@@ -6027,3 +6047,7 @@ def exported_macro_names(macro_src: Path) -> list[str]:
             )
         }
     )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -85,7 +85,12 @@ def estimate_cost(
 
 
 def _submit_claude(
-    prompt: str, model: str, system_prompt: str = "", file_context: str = "", sink=None
+    prompt: str,
+    model: str,
+    system_prompt: str = "",
+    file_context: str = "",
+    sink=None,
+    thinking_off: bool = False,
 ) -> TranslationResult:
     """Submit via Anthropic Python SDK.
 
@@ -115,8 +120,9 @@ def _submit_claude(
         # the sink: tftpd's processRequest billed 64,000 output tokens for 26 KB of Rust and was
         # refused as truncated. `port translate --thinking off` sets this; Haiku 5.5 accepts
         # `disabled` at its default effort. Unset: the model's own default, as before.
+        # `thinking_off` (the one retry after a thinking-only reply, below) overrides it.
         claude_thinking = os.environ.get("RUSTCONV_CLAUDE_THINKING", "")
-        if claude_thinking == "disabled":
+        if thinking_off or claude_thinking == "disabled":
             kwargs["thinking"] = {"type": "disabled"}
         elif claude_thinking and claude_thinking != "adaptive":
             raise ValueError(f"RUSTCONV_CLAUDE_THINKING={claude_thinking!r}: adaptive|disabled")
@@ -157,12 +163,16 @@ def _submit_claude(
         # Set once the stream reports usage. Never set before, so every Claude attempt's
         # result.json said `cost_usd: null` and the ledgers summed nothing for Haiku runs.
         usage_known = False
+        # Every delta type the stream carried: only text is kept, so output tokens billed
+        # in any other kind would otherwise vanish without a trace.
+        delta_kinds: set[str] = set()
 
         try:
             with client.messages.stream(**kwargs) as stream:
                 for event in stream:
                     if hasattr(event, "type"):
                         if event.type == "content_block_delta" and hasattr(event, "delta"):
+                            delta_kinds.add(str(getattr(event.delta, "type", "?")))
                             if hasattr(event.delta, "text"):
                                 # Only TextDelta carries .text; the hasattr guard above
                                 # excludes the other delta variants in the union.
@@ -201,6 +211,32 @@ def _submit_claude(
 
         rust_code = _extract_rust_code(response_text)
 
+        # Haiku 5.5 thinks by default, and can spend the whole turn thinking and end it
+        # with no text at all (d3d11's async.c preamble, three times identically). That is
+        # a decision, not a transient, so a plain retry repeats it; one retry with thinking
+        # OFF answers. Loud, both calls billed, and only on a thinking-only reply.
+        if (
+            not rust_code.strip()
+            and not thinking_off
+            and not response_text.strip()
+            and delta_kinds
+            and delta_kinds <= {"thinking_delta", "signature_delta"}
+        ):
+            print(
+                f"  [claude] thinking-only reply ({output_tokens} output tokens, no text);"
+                " retrying once with thinking disabled",
+                flush=True,
+            )
+            retry = _submit_claude(
+                prompt, model, system_prompt, file_context, sink=sink, thinking_off=True
+            )
+            retry.input_tokens += input_tokens
+            retry.output_tokens += output_tokens
+            retry.cache_read_tokens += cache_read_tokens
+            retry.cache_write_tokens += cache_write_tokens
+            retry.usage_known = retry.usage_known or usage_known
+            return retry
+
         # Empty/truncated output is a FAILURE, not a cacheable success — see the
         # detailed note in _submit_deepseek. Same hazard applies to any backend.
         if not rust_code.strip():
@@ -214,7 +250,14 @@ def _submit_claude(
                 cache_write_tokens=cache_write_tokens,
                 usage_known=usage_known,
                 success=False,
-                error=f"empty output (stop_reason={stop_reason}, {output_tokens} output tokens)",
+                # Keep what the model DID say: an answer with no code block (d3d11's async.c
+                # preamble, twice, identically) is a prompt/extractor question that only
+                # the text can settle, and the bill is already paid.
+                error=(
+                    f"empty output (stop_reason={stop_reason}, {output_tokens} output tokens,"
+                    f" delta kinds {sorted(delta_kinds)});"
+                    f" the response began: {response_text[:600]!r}"
+                ),
             )
         if stop_reason == "max_tokens":
             return TranslationResult(
