@@ -3162,6 +3162,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dxgi-rust"
+version = "0.1.0"
+dependencies = [
+ "conutils-h",
+ "ntdll-sys",
+ "panic-common",
+ "strsafe-rust",
+ "win32macros-rust",
+ "wined3d-h",
+ "winelist-rust",
+]
+
+[[package]]
 name = "dxgthk-cargo"
 version = "0.1.0"
 dependencies = [
