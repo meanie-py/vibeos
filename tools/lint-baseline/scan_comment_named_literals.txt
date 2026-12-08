@@ -1,0 +1,61 @@
+sdk/lib/rust/advapi32-rust/src/prelude.rs:396: comment-literal advapi32-rust 0x0039_0008 labelled METHOD_BUFFERED, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2309: comment-literal buslogic-rust 1 labelled ScsiQuerySupportedControlTypes, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2311: comment-literal buslogic-rust 1 labelled ScsiRestartAdapter, which the C makes 2 on amd64,arm64,i386
+sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2312: comment-literal buslogic-rust 0 labelled ScsiSetBootConfig, which the C makes 3 on amd64,arm64,i386
+sdk/lib/rust/buslogic-rust/src/BusLogic958.rs:2313: comment-literal buslogic-rust 0 labelled ScsiSetRunningConfig, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:1624: comment-literal cdrom-rust 0 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:1635: comment-literal cdrom-rust 0 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:1645: comment-literal cdrom-rust 0 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:1654: comment-literal cdrom-rust 0 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:1665: comment-literal cdrom-rust 0 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:2224: comment-literal cdrom-rust 0x2 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:2249: comment-literal cdrom-rust 0x2 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:2258: comment-literal cdrom-rust 0x2 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:2261: comment-literal cdrom-rust 0x2 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:2539: comment-literal cdrom-rust 1 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:2546: comment-literal cdrom-rust 1 labelled TRACE_FLAG_MCN, which the C makes 12 (0xC) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:834: comment-literal cdrom-rust 0 labelled SP_UNTAGGED, which the C makes 255 (0xFF) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:835: comment-literal cdrom-rust 0 labelled SRB_SIMPLE_TAG_REQUEST, which the C makes 32 (0x20) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:848: comment-literal cdrom-rust 10 labelled CDROM_TEST_UNIT_READY_TIMEOUT, which the C makes 20 (0x14) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:851: comment-literal cdrom-rust 0x02 labelled SRB_FLAGS_NO_DATA_TRANSFER, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/autorun.rs:864: comment-literal cdrom-rust 0x4D014 labelled IOCTL_SCSI_EXECUTE_IN, which the C makes 1769489 (0x1B0011) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:1449: comment-literal cdrom-rust 0x1 labelled TRACE_FLAG_INIT, which the C makes 8 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:1503: comment-literal cdrom-rust 0x1 labelled TRACE_FLAG_INIT, which the C makes 8 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3344: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3391: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3407: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3416: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3426: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3470: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/cdrom.rs:3481: comment-literal cdrom-rust 0 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/common.rs:1359: comment-literal cdrom-rust 0x20 labelled TRACE_FLAG_GENERAL, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/common.rs:2735: comment-literal cdrom-rust 0x74764553u32 labelled CDROM_TAG_SYNC_EVENT, which the C makes 1698915155 (0x65436353) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/init.rs:1521: comment-literal cdrom-rust 2u32 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/init.rs:1569: comment-literal cdrom-rust 2u32 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/init.rs:1619: comment-literal cdrom-rust 2u32 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/init.rs:1660: comment-literal cdrom-rust 2u32 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/init.rs:1696: comment-literal cdrom-rust 2u32 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:1562: comment-literal cdrom-rust 0x80 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:1571: comment-literal cdrom-rust 0x80 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:1580: comment-literal cdrom-rust 0x80 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2268: comment-literal cdrom-rust 0x20 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2279: comment-literal cdrom-rust 0x20 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2305: comment-literal cdrom-rust 0x20 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2322: comment-literal cdrom-rust 0x20 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2339: comment-literal cdrom-rust 0x20 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2890: comment-literal cdrom-rust 0 labelled PropertyExistsQuery, which the C makes 1 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:2893: comment-literal cdrom-rust 1 labelled PropertyStandardQuery, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5132: comment-literal cdrom-rust 0 labelled CdromPerformanceRequest, which the C makes 1 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5138: comment-literal cdrom-rust 0 labelled CdromNominalPerformance, which the C makes 1 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5142: comment-literal cdrom-rust 1 labelled CdromEntirePerformanceList, which the C makes 2 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5146: comment-literal cdrom-rust 2 labelled CdromPerformanceExceptionsOnly, which the C makes 3 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5154: comment-literal cdrom-rust 0 labelled CdromReadPerformance, which the C makes 1 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5155: comment-literal cdrom-rust 1 labelled CdromWritePerformance, which the C makes 2 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5163: comment-literal cdrom-rust 1 labelled CdromWriteSpeedRequest, which the C makes 2 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:5202: comment-literal cdrom-rust 10 labelled CDROM_GET_PERFORMANCE_TIMEOUT, which the C makes 20 (0x14) on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:624: comment-literal cdrom-rust 0x01 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/ioctl.rs:633: comment-literal cdrom-rust 0x01 labelled TRACE_FLAG_IOCTL, which the C makes 4 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/mmc.rs:808: comment-literal cdrom-rust 0x00000010 labelled TRACE_FLAG_GENERAL, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/cdrom-rust/src/mmc.rs:850: comment-literal cdrom-rust 0x40 labelled TRACE_FLAG_GENERAL, which the C makes 0 on amd64,arm64,i386
+sdk/lib/rust/cmlib-rust/src/hivecell.rs:586: comment-literal cmlib-rust 0 labelled TAG_CM, which the C makes 538987843 (0x20204D43) on amd64,arm64,i386
+sdk/lib/rust/win32k-rust/src/stockobj.rs:77: comment-literal win32k-rust 0x00D8E9EC labelled COLOR_MENUBAR, which the C makes 30 (0x1E) on amd64,arm64,i386

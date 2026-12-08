@@ -1172,7 +1172,7 @@ unsafe extern "C" fn move_file(
         return (FALSE) as BOOL;
     }
 
-    if options == 0 /* msidbMoveFileOptionsMove */ {
+    if options == 1 /* msidbMoveFileOptionsMove */ {
         ret = msi_move_file(package, source, dest, MOVEFILE_REPLACE_EXISTING);
         if ret == 0 {
             WARN!("msi_move_file failed: %lu\n", GetLastError());

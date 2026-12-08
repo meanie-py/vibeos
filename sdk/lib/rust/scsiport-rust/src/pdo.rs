@@ -232,7 +232,7 @@ unsafe fn PdoHandleQueryDeviceText(
             DeviceDescription.Buffer = ExAllocatePoolWithTag(
                 PagedPool,
                 DeviceDescription.MaximumLength as usize,
-                0x53435349u32, // TAG_SCSIPORT
+                crate::glue::TAG_SCSIPORT,
             ) as *mut u16;
             if DeviceDescription.Buffer.is_null() {
                 (*Irp).IoStatus.Information = 0;
@@ -265,7 +265,7 @@ unsafe fn PdoHandleQueryDeviceText(
             DeviceDescription.Buffer = ExAllocatePoolWithTag(
                 PagedPool,
                 DeviceDescription.MaximumLength as usize,
-                0x53435349u32, // TAG_SCSIPORT
+                crate::glue::TAG_SCSIPORT,
             ) as *mut u16;
             if DeviceDescription.Buffer.is_null() {
                 (*Irp).IoStatus.Information = 0;

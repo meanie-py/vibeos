@@ -4155,6 +4155,13 @@ UNCOVERED: dict[str, str] = {
         "exclusion, keyword-escape mapping, record detection, probe lines, rustc read-back and "
         "manifest mirroring are unit tests in tools/vibeos-lint/src/rules/struct_vs_clang.rs."
     ),
+    "scan_comment_named_literals": (
+        "it asks clang for each labelled name under the module's real compile command from "
+        "the configured build-<arch>/compile_commands.json, which a fixture directory does not "
+        "have. Its site grammar (trailing `// NAME` and inline `/* NAME */`, prose and "
+        "commented-out code excluded) and the modulo-width agreement are unit tests in "
+        "tools/vibeos-lint/src/rules/comment_named_literals.rs."
+    ),
     "scan_pack_drift": (
         "it maps every flipped module to its crate through the tree's own CMakeLists flip "
         "comments, so a fixture directory has no module to resolve. Driven directly in "

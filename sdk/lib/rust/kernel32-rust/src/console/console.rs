@@ -157,7 +157,7 @@ pub unsafe extern "system" fn ConsoleControlDispatcher(
         }
 
         4 => {
-            ExitProcess(0); // CONTROL_C_EXIT
+            ExitProcess(CONTROL_C_EXIT as UINT);
         }
 
         _ => {
