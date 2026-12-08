@@ -1,5 +1,6 @@
 mod binding_cli;
 mod build_cli;
+mod burndown_cli;
 mod cell_cli;
 mod compiler_cli;
 mod facts_cli;
@@ -42,6 +43,8 @@ Binding commands: com-macros, enum-consts, ioctl-consts, ks386-inc, ref-protos,
 Cargo cell command: cargo-cell TARGET... [--apply | --convert].
   --survey, --check DIR, --save-baseline DIR, --own-rc, --own-c, --remap,
   --rc-template, --c-template, --clib-recipes and --reshell DIR are supported.
+
+Report: ucrt-burndown [--arch A] [--top N] [--file SRC] (how much of ucrtbase is still Microsoft's).
 
 Module commands: cnt, cohab-registry, global-barrier.
   cnt writes three outputs; --output-dir redirects them.
@@ -402,11 +405,19 @@ fn command_name(args: &[String]) -> Option<&str> {
 
 fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.iter().any(|s| s == "--help" || s == "-h") {
+    // `-h`/`--list` are global flags, except after a command that owns its argparse: the
+    // native ports of Python tools (`win10-surface -h`, `msvcrt-export-coverage --list`)
+    // answer them themselves, as the Python did. Intercepting them anywhere in argv made
+    // `--list` print this binary's generator list and exit 0 instead of running.
+    let owned = command_name(&args)
+        .filter(|n| burndown_cli::NAMES.contains(n))
+        .and_then(|n| args.iter().position(|a| a == n));
+    let global = &args[..owned.unwrap_or(args.len())];
+    if global.iter().any(|s| s == "--help" || s == "-h") {
         print!("{HELP}");
         return 0.into();
     }
-    if args.iter().any(|s| s == "--list") {
+    if global.iter().any(|s| s == "--list") {
         for name in GENERATORS
             .iter()
             .chain(resources::NAMES)
@@ -423,6 +434,7 @@ fn main() -> std::process::ExitCode {
             .chain(guid_cli::NAMES)
             .chain(widl_cli::NAMES)
             .chain(layout_cli::NAMES)
+            .chain(burndown_cli::NAMES)
         {
             println!("{name}");
         }
@@ -433,6 +445,8 @@ fn main() -> std::process::ExitCode {
         layout_cli::run(args)
     } else if name.is_some_and(|n| widl_cli::NAMES.contains(&n)) {
         widl_cli::run(args)
+    } else if name.is_some_and(|n| burndown_cli::NAMES.contains(&n)) {
+        burndown_cli::run(args)
     } else if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
         guid_cli::run(args)
     } else if name.is_some_and(|n| nls_cli::NAMES.contains(&n)) {

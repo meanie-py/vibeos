@@ -379,7 +379,7 @@ impl Rule for DuplicateSymbols {
             .filter(|n| used.contains(*n))
             .collect::<Vec<_>>();
         if !hits.is_empty() {
-            return Err(hits.into_iter().map(|n| format!("error: cfg `{n}` is set by {}; add what it means to BUILD_CFGS in tools/rust_link_model.py", unknown[n])).collect::<Vec<_>>().join("\n"));
+            return Err(hits.into_iter().map(|n| format!("error: cfg `{n}` is set by {}; add what it means to build_cfgs in tools/vibeos-lint/src/link_model.rs", unknown[n])).collect::<Vec<_>>().join("\n"));
         }
         let rank = |a: &str| ARCHES.iter().position(|x| x == &a).unwrap_or(99);
         Ok(findings
