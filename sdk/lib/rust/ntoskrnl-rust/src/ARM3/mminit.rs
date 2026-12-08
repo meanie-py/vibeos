@@ -1492,12 +1492,14 @@ unsafe fn MiBuildPagedPool() {
 
     #[cfg(target_arch = "x86")]
     {
+        // Bounded by the nonpaged pool expansion VA: since upstream 4cba65d760a the system
+        // PTEs live BELOW paged pool, so MmNonPagedSystemStart - MmPagedPoolStart would wrap.
         MmSizeOfPagedPoolInBytes = 2 * MmMaximumNonPagedPoolInBytes;
         if MmSizeOfPagedPoolInBytes
-            > ((MmNonPagedSystemStart as ULONG_PTR) - (MmPagedPoolStart as ULONG_PTR))
+            > ((MmNonPagedPoolExpansionStart as ULONG_PTR) - (MmPagedPoolStart as ULONG_PTR))
         {
             MmSizeOfPagedPoolInBytes =
-                (MmNonPagedSystemStart as ULONG_PTR) - (MmPagedPoolStart as ULONG_PTR);
+                (MmNonPagedPoolExpansionStart as ULONG_PTR) - (MmPagedPoolStart as ULONG_PTR);
         }
     }
 
@@ -1509,11 +1511,25 @@ unsafe fn MiBuildPagedPool() {
 
     number_of_pdes = (number_of_pages + (PTE_PER_PAGE - 1)) / PTE_PER_PAGE;
 
+    // The MI_MIN_INIT_PAGED_POOLSIZE floor and the PDE round-up must not push paged pool
+    // into the expansion VA either.
+    #[cfg(target_arch = "x86")]
+    {
+        let max_number_of_pdes = ((MmNonPagedPoolExpansionStart as ULONG_PTR)
+            - (MmPagedPoolStart as ULONG_PTR))
+            / PDE_MAPPED_VA;
+        ntkrnl_sys::ASSERT!(max_number_of_pdes != 0);
+        number_of_pdes = core::cmp::min(number_of_pdes, max_number_of_pdes as _);
+    }
+
     MmSizeOfPagedPoolInBytes = number_of_pdes * PTE_PER_PAGE * PAGE_SIZE;
     MmSizeOfPagedPoolInPages = MmSizeOfPagedPoolInBytes >> PAGE_SHIFT;
 
     #[cfg(target_arch = "x86")]
-    {}
+    ntkrnl_sys::ASSERT!(
+        MmSizeOfPagedPoolInBytes + (MmPagedPoolStart as ULONG_PTR)
+            <= (MmNonPagedPoolExpansionStart as ULONG_PTR)
+    );
 
     MmPagedPoolEnd =
         ((MmPagedPoolStart as ULONG_PTR + MmSizeOfPagedPoolInBytes) - 1) as PVOID;

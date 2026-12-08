@@ -7,7 +7,7 @@
 //! difference between this crate and the accident `crt-shared-rust` guards
 //! against, and for why this crate must never depend on `msvcrt-crt-rust`.
 //!
-//! Progress: `python3 tools/ucrt_burndown.py --arch i386`.
+//! Progress: `tools/codegen ucrt-burndown --arch i386`.
 #![no_std]
 // LOAD-BEARING, as in msvcrt-crt-rust and crt-portable-rust: this crate now
 // defines strcmp, wcscpy, wcscat, _memccpy and friends -- the very symbols
