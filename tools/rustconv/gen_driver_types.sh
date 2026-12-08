@@ -88,7 +88,40 @@ BLOCKLIST_FUNCS=0
 EXTRA_RAW_LINES=()
 case "$DRIVER" in
   portcls)
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-05 from drivers/wdm/audio/backpln/portcls/CMakeLists.txt
+    # (40 compiled TU(s), 88 headers in the include closure, 45 switch constant(s)).
+    # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
+    # that exact sequence is bindgen-able). Review the WHY notes in the report.
+    USERMODE=0
+    REAL_UNIONS=1
     DRIVER_DIR="${SRC}/drivers/wdm/audio/backpln/portcls"
+    LANG_ARGS=( -x c++ -std=gnu++17 )
+    WRAPPER_INC=$'#include "private.hpp"\n#define NDEBUG\n#include <debug.h>'
+    ALLOW_FILES=( --allowlist-file '.*[/\\]dmusicks\.h' --allowlist-file '.*[/\\]dmusprop\.h'
+                  --allowlist-file '.*[/\\]drmk\.h'
+                  --allowlist-file '.*[/\\]initguid\.h'
+                  --allowlist-file '.*[/\\]kcom\.h'
+                  --allowlist-file '.*[/\\]ks\.h'
+                  --allowlist-file '.*[/\\]ksmedia\.h'
+                  --allowlist-file '.*[/\\]portcls\.h'
+                  --allowlist-file '.*[/\\]punknown\.h'
+                  --allowlist-file '.*portcls[/\\].*\.h'
+                  --allowlist-file '.*[/\\]interfaces\.hpp'
+                  --allowlist-file '.*[/\\]minwindef\.h'
+                  --allowlist-file '.*[/\\]private\.hpp'
+                  --allowlist-file '.*[/\\]wdm\.h' )
+    EXTRA_INC=( -I"${SRC}/drivers/wdm/audio/backpln/portcls" -I"${SRC}/build-i386/drivers/wdm/audio/backpln/portcls" )
+    # LOWER priority than the standard SDK dirs -- the real compile lists these
+    # after them, and hoisting one ahead swaps which header an include resolves to.
+    LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/i686-w64-mingw32/include/c++/v1" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
+    VER_DEFS=( -DWINVER=0x502 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_NO_POSIX_ERROR_CODES )
+    ;;
+  portcls_resource)
+    # The resource.cpp pilot's own narrow island (resource_rust_bridge.h), kept beside the
+    # port's full `portcls)` island in the same crate: src/resource_types_<arch>.rs.
+    DRIVER_DIR="${SRC}/drivers/wdm/audio/backpln/portcls"
+    OUT_CRATE_DIR="${OUT_CRATE_DIR:-${SRC}/sdk/lib/rust/portcls-rust/src}"
+    TYPES_STEM=resource_types
     PORTCLS_TAG=$(sed -n '/^#define TAG_PORTCLASS /p' "${DRIVER_DIR}/private.hpp")
     [[ $(printf '%s\n' "$PORTCLS_TAG" | wc -l) == 1 && -n "$PORTCLS_TAG" ]] || { echo 'ambiguous TAG_PORTCLASS' >&2; exit 1; }
     WRAPPER_INC=$'#include "resource_rust_bridge.h"\n'"${PORTCLS_TAG}"$'\nstatic const unsigned int RUSTOWNED_TAG_PORTCLASS = TAG_PORTCLASS;'
