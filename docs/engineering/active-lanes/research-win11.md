@@ -11,6 +11,25 @@ from live in the docs below; this file holds only the lane's state.
 - [../winref.md](../winref.md): the Windows 11 reference VM. Every contract on this lane is
   measured there first, and the probe and its Windows output are committed beside the code.
 
+## RESUME HERE (2026-12-08)
+
+**DirectX pile done on the porting axis.** Submitted `merge fsaudit-2 @ acd07341d6b`: the six
+DirectMusic siblings (dmband, dmcompos, dmime, dmloader, dmscript, dmstyle) flipped to Rust,
+each with a modrun suite green on all three arches (amd64 `20261208-060601-qSAMUO`, i386
+`20261208-072918-GTmlUr`, arm64 `20261208-081228-IkYNuT`). The branch also carries the
+dmusic MIDI-port grade (`041bbdd89ac`/`64460807dbd`, planned for integrator batch 288).
+Owed: confirm both land with `land-status`. Lane spend: about $2.62 on Haiku in total.
+- Left alone on purpose (the `logic` case sees them; a fix means changing the suite too):
+  dmime tempo SetParam's out-of-order insert, wave Load's `hr = f() != S_OK` parenthesis bug,
+  graph InsertTool's partial duplicate check, GetGlobalParam ignoring dwSize, and the seq
+  item/array leaks. dmusic `stream_read` treats a partial read as success (C, shared).
+- Owed tooling: `logical_not.py` rewrites only `!(E) != 0`; the dmime `!list_empty(..) != 0`
+  shape reached the tree and only `scan_bitwise_not_bool` (check) caught it. Also, a
+  resolve that finds a `#[no_mangle]` in a crate this DLL does not link should not emit an
+  extern (`RtlUshortByteSwap` from byteswap-rust, dmime). Hand-fixed for now.
+- Still owed, low priority: widl --depfile for add_idl_headers/add_typelib; Win8Surface
+  writable volume; three open GUI bugs; NxDomain-behind-alias.
+
 ## RESUME HERE (2026-12-06, parked for the weekly limit)
 
 **DirectX pile:** branch `fsaudit-2`. dmusic, dplayx and d3drm are Rust on master (276c,
