@@ -9,6 +9,8 @@
 
 use core::ffi::{c_int, c_uint};
 // The crate's own functions: the definition is the declaration.
+// reg.c's DllMain hooks, in the slice advapi32_vista shares (reg/reg_vista.rs).
+pub use crate::reg_vista::{RegCleanup, RegInitialize};
 pub use crate::reg_reg::RegCloseKey;
 pub use crate::reg_reg::RegCreateKeyExW;
 pub use crate::reg_reg::RegDeleteKeyW;
@@ -159,9 +161,6 @@ extern "C" {
     pub fn CRYPT_DESunhash(dst: *mut core::ffi::c_uchar, key: *const core::ffi::c_uchar, src: *const core::ffi::c_uchar) -> *mut core::ffi::c_uchar;
     // sec/misc.c (Wave 3)
     pub fn UnloadNtMarta();
-    // reg/reg.c (Wave 4)
-    pub fn RegInitialize() -> BOOL;
-    pub fn RegCleanup() -> BOOL;
     // misc/sysfunc.c (Wave 2)
     pub fn CloseKsecDdHandle();
 }

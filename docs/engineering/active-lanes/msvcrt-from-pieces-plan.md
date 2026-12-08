@@ -74,6 +74,8 @@ and one-caller helpers are expected entries. The Python prototype stays parked a
 | shellbars prep (derive/scaffold/island/cppapp/integrate/estimate) | $0.00 | translate: 132 fns, est. ~$0.15-0.40 Haiku; held for cpp-cluster's cpp_app to land first |
 | samsrv aliases, umpnpmgr LogConf grading, scan_lost_functions | $0.00 | hand-written |
 | i386 LSA 1783 (rpcrt4 FC_PP step), lsasrv suite, rpcrt4 NDR difftest pair | $0.00 | hand-written |
+| advapi32_vista flip (reg.c vista slice shared from advapi32-rust), advapi32_vista suite | $0.00 | reused bought twins; nothing translated |
+| **total** | **$0.00** | |
 
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 

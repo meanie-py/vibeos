@@ -1,0 +1,19 @@
+# advapi32_vista-rust — advapi32_vista.dll's body: reg.c's `_ADVAPI32_VISTA_` slice, which is
+# advapi32-rust's src/reg/reg_vista.rs compiled a second time (as the C compiles reg.c twice),
+# plus DllMain. No source of its own beyond the glue in src/lib.rs.
+[package]
+name = "advapi32_vista-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "advapi32_vista_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+winedebug-rust = { path = "../winedebug-rust" }
+panic-common = { path = "../panic-common", features = ["user"] }
+ntdll-sys = { path = "../ntdll-sys" }
+advapi32-sys = { path = "../advapi32-sys" }

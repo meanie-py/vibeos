@@ -216,6 +216,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "advapi32_vista-rust"
+version = "0.1.0"
+dependencies = [
+ "advapi32-sys",
+ "ntdll-sys",
+ "panic-common",
+ "winedebug-rust",
+]
+
+[[package]]
 name = "advpack-cargo"
 version = "0.1.0"
 dependencies = [
