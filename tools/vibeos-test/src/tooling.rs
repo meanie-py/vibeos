@@ -52,6 +52,9 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         }
     }
     checks.push(json!({"label":"generated:ddk_enum_constants","cmd":[python,"tools/rustconv/gen_enum_constants.py","--check"]}));
+    // The width a parallel check asks the broker for: check-tooling's job count, capped
+    // at 8 as the old fixed `-n` was. The broker clamps it to what a lane may hold.
+    let wide = a["jobs"].as_u64().unwrap_or(1).clamp(1, 8);
     if a["no_tests"] != true {
         for name in ["bench", "test", "build", "codegen", "lint"] {
             let dir = format!("tools/vibeos-{name}/Cargo.toml");
@@ -66,15 +69,26 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "--offline".into(),
                 "--locked".into(),
             ];
-            if matches!(name, "bench" | "test" | "build") {
+            // Every check holds as many broker slots as it runs workers (host-jobs
+            // --cpus), and learns the width it was granted through @HOST_JOB_CPUS@.
+            let cpus = if matches!(name, "bench" | "test" | "build") {
                 cmd.extend(["--jobs".into(), "1".into()]);
-            }
+                1
+            } else {
+                cmd.extend(["--jobs".into(), "@HOST_JOB_CPUS@".into()]);
+                wide
+            };
             cmd.extend(["--manifest-path".into(), dir, "--target-dir".into(), target]);
             if matches!(name, "bench" | "test" | "build") {
                 cmd.extend(["--".into(), "--test-threads=1".into()]);
             }
-            checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd}));
+            checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus}));
         }
+        // The wall-clock budget helper every waiting test goes through
+        // (`wall_clock_test_asserts`): its re-measure-once contract is tested here.
+        checks.push(json!({"label":"rust:test-budget","cmd":[
+            "cargo","test","--offline","--locked","--manifest-path","tools/test-budget/Cargo.toml",
+            "--target-dir",".cache/test-budget/target"]}));
         for suite in p["_PYTEST_SUITES"].as_array().unwrap() {
             let pkg = suite[0].as_str().unwrap();
             let pp = suite[1].as_str().unwrap();
@@ -84,25 +98,31 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             } else {
                 format!("{pkg}/{target}")
             };
-            let mut cmd = vec![
+            let mut cmd: Vec<String> = vec![
                 python.into(),
                 "-m".into(),
                 "pytest".into(),
                 target.into(),
                 "-q".into(),
             ];
-            if target == "tools/test_build_invalidation.py"
-                || (pkg == "tools/rustconv" && target == "tests")
+            let mut cpus = 1;
+            // The xdist suites. tests/qemu/cli and test_scanner_controls were measured
+            // 2026-12-06 at load 50-99, serial then -n 8 back to back: 860 s -> 103 s and
+            // 301 s -> 65 s, with the same pass/fail set both ways (no parallel-unsafe test).
+            if matches!(
+                target,
+                "tools/test_build_invalidation.py"
+                    | "tests/qemu/cli"
+                    | "tools/test_scanner_controls.py"
+            ) || (pkg == "tools/rustconv" && target == "tests")
             {
-                cmd.extend([
-                    "-n".into(),
-                    a["jobs"].as_u64().unwrap_or(1).min(8).to_string(),
-                ]);
+                cmd.extend(["-n".into(), "@HOST_JOB_CPUS@".into()]);
+                cpus = wide;
             }
             if target == "tests/qemu/cli" {
                 cmd.push("--ignore=tests/qemu/cli/test_portlease.py".into());
             }
-            checks.push(json!({"label":format!("pytest:{label}"),"cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp}));
+            checks.push(json!({"label":format!("pytest:{label}"),"cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus}));
         }
     }
     let mut skipped = vec![];
@@ -114,6 +134,26 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             }
             !skip
         });
+    }
+    // Through the broker, at each check's width: check-tooling's processes are real load
+    // (two full vibeos-lint runs at 400% and 255%, pyright, cargo test builds, xdist
+    // workers), and while they ran unbrokered the broker showed 3/18 slots busy at load
+    // 86 and held 46 builds back (control-plane, 2026-12-06). host-status lists them.
+    // Wrapped here, from the checkout doing the planning: `check` runs the argv it is
+    // given, against whatever repo (a test's scratch tree has no broker source).
+    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    for c in &mut checks {
+        let cpus = c["cpus"].as_u64().unwrap_or(1).max(1);
+        let mut wrapped = vec![
+            json!(broker),
+            json!("--kind"),
+            json!("lint"),
+            json!("--cpus"),
+            json!(cpus.to_string()),
+            json!("--"),
+        ];
+        wrapped.extend(c["cmd"].as_array().ok_or("invalid tooling argv")?.iter().cloned());
+        c["cmd"] = json!(wrapped);
     }
     Ok(json!({"checks":checks,"skipped":skipped}))
 }
