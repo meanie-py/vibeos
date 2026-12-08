@@ -72,8 +72,30 @@ against the Python on a real corpus before the Python was deleted.
   `module_specs`/`spec_rows` for stub_hits.py plus an exec facade. All 27 Python controls
   moved to Rust (the monkeypatched gap test became a real end-to-end fixture), plus 3 new
   ones: the lazy reader, rglob order, json.dumps; 4 facade tests stay in Python.
-- **(a) NEXT:** export_census.py (reuses win10_surface's PE and spec readers), then
-  rust_link_model.py. widl_to_rust.py is the widl-to-rust-native lane's.
+- **(a) done:** export-census and msvcrt-export-coverage (`tools/codegen export-census`,
+  `tools/codegen msvcrt-export-coverage`); both .py files are exec facades. Proven against
+  the last full Python on 16 worktrees' real builds (scratch roots that symlink a sibling's
+  builds with an empty `sdk/lib/rust`, so the freshness check passes; reads only), every
+  mode: 209 cases SAME, stdout, stderr and rc, including STALE refusals, UNRESOLVED,
+  argparse errors and -h. One deliberate divergence. When two spellings of a backing
+  symbol are both defined, the Python named the member from a hash-ordered set:
+  vibeos-batch's `asin` came out as cnt_rust (the `asin` the export binds) or as
+  `MSVCRT_asin`'s object, depending on PYTHONHASHSEED. The port names the spelling the spec
+  writes. A seed sweep (8 seeds x 16 trees x 6,969 rows) found 0 disagreements where the
+  Python is stable; the 17 seed-dependent rows only ever differ in the member, never the
+  label. Found while proving: tools/codegen intercepted `-h`/`--list` ANYWHERE in argv,
+  so `win10-surface -h` and `vendored -h` printed the generator help and
+  `msvcrt-export-coverage --list` printed the generator list and exited 0. These flags
+  are global now only before a burndown command word.
+- **(a) done:** rust_link_model.py retired (deleted). It was already ported as
+  vibeos-lint's `link_model.rs` with the duplicate_symbols scanner (3f09e0df54c), and had no
+  importer left. Its BUILD_CFGS table matched the Rust `build_cfgs` entry for entry, but the
+  Rust error for an unknown build cfg still told people to edit the dead .py, where a
+  change does nothing. It now names link_model.rs.
+- **(a) NEXT:** survey the next-largest Python tools that are not facades
+  (ucrt_tier2_refset.py, verify_offsets.py, rust_storage_report.py, scan_sibling_drift.py)
+  for callers and gate use, and pick by that. widl_to_rust.py is the widl-to-rust-native
+  lane's.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in

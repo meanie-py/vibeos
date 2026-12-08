@@ -90,12 +90,12 @@ fn re(cell: &'static OnceLock<Regex>, pat: &str) -> &'static Regex {
 // --- Python text semantics -------------------------------------------------------------------
 
 /// `str.isspace()`.
-fn py_space(c: char) -> bool {
+pub(crate) fn py_space(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }
 
 /// `str.split()`.
-fn py_split(s: &str) -> Vec<&str> {
+pub(crate) fn py_split(s: &str) -> Vec<&str> {
     s.split(py_space).filter(|t| !t.is_empty()).collect()
 }
 
@@ -115,7 +115,7 @@ fn is_line_break(c: char) -> bool {
 }
 
 /// `str.splitlines(keepends)`.
-fn splitlines(s: &str, keepends: bool) -> Vec<&str> {
+pub(crate) fn splitlines(s: &str, keepends: bool) -> Vec<&str> {
     let mut out = vec![];
     let mut start = 0;
     let mut it = s.char_indices().peekable();
@@ -167,7 +167,7 @@ fn py_hex(n: i64) -> String {
 }
 
 /// Sort key of a PosixPath: its string split on `/`.
-fn path_key(p: &Path) -> Vec<String> {
+pub(crate) fn path_key(p: &Path) -> Vec<String> {
     p.to_string_lossy().split('/').map(str::to_owned).collect()
 }
 
@@ -255,13 +255,18 @@ impl PyJson {
 
     /// `json.dumps(self, indent=1, sort_keys=sort)`.
     pub fn dumps(&self, sort: bool) -> String {
+        self.dumps_indent(1, sort)
+    }
+
+    /// `json.dumps(self, indent=indent, sort_keys=sort)`.
+    pub fn dumps_indent(&self, indent: usize, sort: bool) -> String {
         let mut out = String::new();
-        self.write(&mut out, 0, sort);
+        self.write(&mut out, 0, indent, sort);
         out
     }
 
-    fn write(&self, out: &mut String, depth: usize, sort: bool) {
-        let pad = |n: usize| format!("\n{}", " ".repeat(n));
+    fn write(&self, out: &mut String, depth: usize, indent: usize, sort: bool) {
+        let pad = |n: usize| format!("\n{}", " ".repeat(n * indent));
         match self {
             PyJson::Null => out.push_str("null"),
             PyJson::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -275,7 +280,7 @@ impl PyJson {
                         out.push(',');
                     }
                     out.push_str(&pad(depth + 1));
-                    x.write(out, depth + 1, sort);
+                    x.write(out, depth + 1, indent, sort);
                 }
                 out.push_str(&pad(depth));
                 out.push(']');
@@ -294,7 +299,7 @@ impl PyJson {
                     out.push_str(&pad(depth + 1));
                     out.push_str(&json_str(k));
                     out.push_str(": ");
-                    v.write(out, depth + 1, sort);
+                    v.write(out, depth + 1, indent, sort);
                 }
                 out.push_str(&pad(depth));
                 out.push('}');
@@ -773,6 +778,31 @@ pub fn ros_apiset_host(name: &str, ros: &BTreeMap<String, String>) -> Option<Str
 /// directory's subdirectories as `Path.walk()` (preorder, symlinked dirs not entered) visits
 /// their parents, each checked for a child called `name` by listing.
 pub fn rglob(root: &Path, name: &str) -> Vec<PathBuf> {
+    walk_dirs(root)
+        .into_iter()
+        .filter(|d| fs::read_dir(d).is_ok_and(|rd| rd.flatten().any(|e| e.file_name() == name)))
+        .map(|d| d.join(name))
+        .collect()
+}
+
+/// Python 3.12 `root.rglob(<wildcard>)`: the same directory order as [`rglob`], and within
+/// each directory every entry `matches` accepts, in listing order.
+pub fn rglob_match(root: &Path, matches: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for d in walk_dirs(root) {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            if matches(&e.file_name().to_string_lossy()) {
+                out.push(d.join(e.file_name()));
+            }
+        }
+    }
+    out
+}
+
+/// The directories 3.12's recursive selector visits: the root, then each directory's
+/// subdirectories as `Path.walk()` (preorder, symlinked dirs not entered) visits it.
+fn walk_dirs(root: &Path) -> Vec<PathBuf> {
     let mut dirs = vec![root.to_path_buf()];
     let mut stack = vec![root.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -785,10 +815,7 @@ pub fn rglob(root: &Path, name: &str) -> Vec<PathBuf> {
         dirs.extend(children.iter().cloned());
         stack.extend(children.into_iter().rev());
     }
-    dirs.into_iter()
-        .filter(|d| fs::read_dir(d).is_ok_and(|rd| rd.flatten().any(|e| e.file_name() == name)))
-        .map(|d| d.join(name))
-        .collect()
+    dirs
 }
 
 fn read_strict(p: &Path) -> Result<String, String> {

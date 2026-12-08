@@ -524,7 +524,7 @@ Each bug class it finds becomes a gated `check` scanner over every body. The fir
 
 `scan_duplicate_symbols` (also EMPTY-baselined) is the link-level one. Every PE links with
 `--allow-multiple-definition`, so two definitions of one symbol resolve by archive order and
-nothing warns. It models what each binary links (`tools/rust_link_model.py`: the crates a
+nothing warns. It models what each binary links (`tools/vibeos-lint/src/link_model.rs`: the crates a
 `*-cargo/build.rs` names, their path-dep closure, Cargo feature resolution, `if arch == …`
 blocks, every definition's full cfg, and `global_asm!` `.globl` labels) and reports a name
 defined twice on one arch. i386 decoration counts: cdecl `_X`, stdcall `_X@N` and fastcall
@@ -801,7 +801,7 @@ from the `Rust twin` column (the module has a crate in `sdk/lib/rust/`), never f
 "out of build", because out-of-build also holds upstream C this port never compiled.
 
 It is a LINE ledger, not a symbol one: for who backs a specific export ask
-`export_census.py`, and for whether a flip took at the symbol level ask
+`tools/codegen export-census`, and for whether a flip took at the symbol level ask
 `verify_cohab_coverage.py`, which reads object files. Output goes in
 `rust-port-status.md`; do not hand-edit those tables.
 

@@ -15,6 +15,7 @@ pub mod ctype;
 pub mod data;
 pub mod dead_assignments;
 pub mod delay;
+pub mod export_census;
 pub mod extern_to_use;
 pub mod global_barrier;
 pub mod guidlib;

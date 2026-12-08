@@ -1505,8 +1505,9 @@ list (`@ cdecl time(ptr) MSVCRT_time` — a first-word regex files 22 live Rust 
 unresolved); `-arch=` restricts a line to some builds (ignoring it charges i386's x87 and
 port-IO surface to amd64); `-arch=!i386` is a NEGATION, and reading it as positive inverts a
 whole family of C++ ABI thunks; and `@ cdecl _endthread ()` has a space before its parenthesis,
-which lets `()` fall into the trailing-symbol slot. `tools/test_export_census.py` pins all four
-plus the `extern` two-name case `_mbctype` shipped through.
+which lets `()` fall into the trailing-symbol slot. The census's Rust tests
+(`vibeos_codegen::export_census`, now `tools/codegen export-census`) pin all four plus the
+`extern` two-name case `_mbctype` shipped through.
 
 That `memmove` row is worth reading twice. It is not C and never was ours: it resolves through
 the ntdll IMPORT library, so msvcrt.dll's exported `memmove` is a six-byte

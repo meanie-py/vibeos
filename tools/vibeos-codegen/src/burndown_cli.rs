@@ -26,6 +26,8 @@ pub const NAMES: &[&str] = &[
     "extern-to-use",
     "apply-dead-assignments",
     "vendored",
+    "export-census",
+    "msvcrt-export-coverage",
     "win10-surface",
 ];
 
@@ -89,6 +91,28 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if args.iter().any(|a| a == "cohab-census") {
         return census(args);
+    }
+    type Cli = fn(&std::path::Path, &[String]) -> u8;
+    let rooted: [(&str, Cli); 2] = [
+        ("export-census", vibeos_codegen::export_census::census_cli),
+        (
+            "msvcrt-export-coverage",
+            vibeos_codegen::export_census::coverage_cli,
+        ),
+    ];
+    for (word, run) in rooted {
+        if let Some(at) = args.iter().position(|a| a == word) {
+            let mut rest = args[at + 1..].to_vec();
+            let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            if let Some(i) = rest.iter().position(|a| a == "--root") {
+                root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
+                rest.drain(i..i + 2);
+            }
+            let root = root
+                .canonicalize()
+                .map_err(|e| format!("{}: {e}", root.display()))?;
+            return Ok(run(&root, &rest));
+        }
     }
     // tools/codegen passes `--root <repo>` first; the command word follows it.
     if let Some(at) = args.iter().position(|a| a == "win10-surface") {
