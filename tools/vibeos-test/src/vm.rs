@@ -342,6 +342,9 @@ pub fn guardian_worker(descriptor: &Path) -> Result<u8> {
 fn default_boot_timeout() -> f64 {
     360.0
 }
+/// savevm/loadvm move the guest's whole RAM through QEMU; far past the interactive QMP deadline
+/// on a large guest under host load, so they get their own.
+pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
 fn default_qmp_timeout() -> f64 {
     10.0
 }
@@ -1571,7 +1574,7 @@ impl Vm {
         let result = (|| {
             let extra = self.drain_paused()?;
             self.boot_output.push_str(&extra);
-            self.qmp.hmp(&format!("savevm {name}"))
+            self.qmp.hmp_with_timeout(&format!("savevm {name}"), SNAPSHOT_TIMEOUT)
         })();
         let resumed = self.qmp.hmp("cont");
         let result = result?;
@@ -1586,7 +1589,7 @@ impl Vm {
         self.qmp.hmp("stop")?;
         let result = (|| {
             self.drain_paused()?;
-            self.qmp.hmp(&format!("loadvm {name}"))
+            self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)
         })();
         let resumed = self.qmp.hmp("cont");
         let result = result?;

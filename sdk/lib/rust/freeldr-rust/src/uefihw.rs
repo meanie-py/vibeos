@@ -85,6 +85,30 @@ pub unsafe extern "C" fn UefiSpcrConsolePort() -> ULONG {
         .map_or(0, |port| port as ULONG)
 }
 
+/// uefihw.c UefiFindAcpiTable: the ACPI table with `signature`, from the XSDT, then the
+/// RSDT (an XSDT that lacks it does not end the search, as in the C). Unlike the C, every
+/// table is length- and checksum-checked before it is trusted.
+pub unsafe fn UefiFindAcpiTable<'a>(signature: &[u8; 4]) -> Option<&'a [u8]> {
+    if GlobalSystemTable.is_null() {
+        return None;
+    }
+    let rsdp = FindAcpiBios();
+    if rsdp.is_null() {
+        return None;
+    }
+    let rsdp = core::ptr::read_unaligned(rsdp);
+    let listed = |root: u64| crate::arm64_serial_acpi::find_listed(root, signature);
+    if rsdp.revision > 0 && rsdp.xsdt_physical_address != 0 {
+        if let Some(t) = listed(rsdp.xsdt_physical_address as u64) {
+            return Some(t);
+        }
+    }
+    if rsdp.rsdt_physical_address != 0 {
+        return listed(rsdp.rsdt_physical_address as u64);
+    }
+    None
+}
+
 unsafe fn DetectAcpiBios(SystemKey: PCONFIGURATION_COMPONENT_DATA, BusNumber: *mut ULONG) {
     let mut BiosKey: PCONFIGURATION_COMPONENT_DATA = core::ptr::null_mut();
     let PartialResourceList: PCM_PARTIAL_RESOURCE_LIST;

@@ -10,7 +10,7 @@
                place. Built-in `merge=union` is not this: lanes also EDIT arms (storport's
                re-port rewrote its own), and union keeps both versions of an edited line.
     census     tools/cohab-census.txt: `file<TAB>count<TAB>line`, one row per (file, line),
-               sorted as tools/cohab_census.py writes it. Merged 3-way as that map;
+               sorted as `tools/codegen cohab-census` writes it. Merged 3-way as that map;
                a row both sides changed differently is a conflict.
     cargo-members  sdk/lib/rust/Cargo.toml: the workspace `members = [ ... ]` list, one
                quoted crate per line, which every lane adding a crate appends to. Merged
@@ -251,7 +251,7 @@ def main(argv: list[str]) -> int:
     Path(ours_p).write_text(result)
     if not clean and mode == "census":
         print(
-            "census: rows changed on both sides; run `python3 tools/cohab_census.py --write`",
+            "census: rows changed on both sides; run `tools/codegen cohab-census --write`",
             file=sys.stderr,
         )
     return 0 if clean else 1

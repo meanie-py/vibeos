@@ -31,6 +31,10 @@ pub const PRUNE_RELDIRS: [&str; 5] = [
     "ntoskrnl/rust-kernel-target",
 ];
 
+/// Walkers for the fleet survey: enough outstanding metadata reads to keep the disk's
+/// queue full; more only adds contention on the shared queue.
+const SURVEY_THREADS: usize = 16;
+
 /// Process names that mean "a build is in flight" — never prune their worktree.
 const BUILD_PROCS: [&str; 13] = [
     "ninja",
@@ -348,46 +352,165 @@ pub fn classify(worktree: &Path, g: &Gates, newest_mtime: Option<f64>) -> Option
 /// once (cargo hardlinks deps <-> final outputs), symlinks not followed, directories
 /// included. A file that vanishes mid-walk is skipped (a live build rewrites its tree); any
 /// other error is returned — a size that silently omits an unreadable subtree is wrong.
+///
+/// Serial on purpose: the build door calls this every minute DURING a build, where a wide
+/// walk would compete with the build for the disk. The prune survey uses [`survey`].
 pub fn disk_usage_bytes(path: &Path) -> io::Result<u64> {
-    let mut seen = HashSet::new();
-    let mut total = 0;
-    let mut stack = vec![path.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        match fs::symlink_metadata(&d) {
-            Ok(m) => total += m.blocks() * 512,
-            Err(e) if not_found(&e) => continue,
-            Err(e) => return Err(e),
-        }
-        let entries = match fs::read_dir(&d) {
-            Ok(it) => it,
-            Err(e) if not_found(&e) => continue,
-            Err(e) => return Err(e),
+    let mut out = survey(&[path.to_path_buf()], 1);
+    out.pop().expect("one root").map(|u| u.bytes)
+}
+
+/// What [`survey`] measures under one root.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Usage {
+    /// As [`disk_usage_bytes`].
+    pub bytes: u64,
+    /// Newest mtime of anything BELOW the root (lstat, so a symlink's own), None when empty.
+    pub newest_below: Option<f64>,
+}
+
+struct Queue {
+    /// (root index, directory, is the root itself).
+    items: Vec<(usize, PathBuf, bool)>,
+    in_flight: usize,
+}
+
+/// Measure several roots at once over `threads` walkers sharing one work queue.
+///
+/// The fleet survey is latency-bound, not CPU-bound: a cold cargo target is millions of
+/// inodes, and one walker spends nearly all its time in `xfs_buf_iowait` with one metadata
+/// read outstanding. A whole-fleet `prune` dry run took over 280 s that way, exactly when a
+/// disk emergency wants the answer. Walking every root at once keeps many reads in flight,
+/// and splitting at DIRECTORIES (not roots) means one huge target does not leave the other
+/// walkers idle. Results are per root, in order, and each root's hardlinks are counted once
+/// within that root, exactly as a separate `disk_usage_bytes` call would.
+pub fn survey(roots: &[PathBuf], threads: usize) -> Vec<io::Result<Usage>> {
+    use std::sync::{Condvar, Mutex};
+    let n = roots.len();
+    let queue = Mutex::new(Queue {
+        items: roots.iter().enumerate().rev().map(|(i, r)| (i, r.clone(), true)).collect(),
+        in_flight: 0,
+    });
+    let ready = Condvar::new();
+    let seen: Mutex<HashSet<(usize, u64, u64)>> = Mutex::new(HashSet::new());
+    let errors: Mutex<Vec<Option<io::Error>>> = Mutex::new((0..n).map(|_| None).collect());
+    let walker = || {
+        let mut bytes = vec![0u64; n];
+        let mut newest: Vec<Option<f64>> = vec![None; n];
+        let fail = |i: usize, e: io::Error| {
+            let mut errs = errors.lock().unwrap();
+            errs[i].get_or_insert(e);
         };
-        for e in entries {
-            let e = e?;
-            // d_type first: a directory is lstat'ed once, when it is popped.
-            let is_dir = match e.file_type() {
-                Ok(t) => t.is_dir(),
-                Err(err) if not_found(&err) => continue,
-                Err(err) => return Err(err),
+        loop {
+            let (i, dir, is_root) = {
+                let mut q = queue.lock().unwrap();
+                loop {
+                    if let Some(item) = q.items.pop() {
+                        q.in_flight += 1;
+                        break item;
+                    }
+                    if q.in_flight == 0 {
+                        ready.notify_all();
+                        return (bytes, newest);
+                    }
+                    q = ready.wait(q).unwrap();
+                }
             };
-            if is_dir {
-                stack.push(e.path());
-                continue;
+            let mut children = Vec::new();
+            match visit(&dir, is_root, &mut children, &seen, i) {
+                Ok((b, m)) => {
+                    bytes[i] += b;
+                    if let Some(m) = m {
+                        newest[i] = Some(newest[i].map_or(m, |x: f64| x.max(m)));
+                    }
+                }
+                Err(e) => fail(i, e),
             }
-            // DirEntry::metadata does not follow symlinks.
-            let m = match e.metadata() {
-                Ok(m) => m,
-                Err(err) if not_found(&err) => continue,
-                Err(err) => return Err(err),
-            };
-            if m.nlink() > 1 && !seen.insert((m.dev(), m.ino())) {
-                continue;
+            let mut q = queue.lock().unwrap();
+            q.in_flight -= 1;
+            let woke = !children.is_empty() || q.in_flight == 0;
+            q.items.extend(children.into_iter().map(|d| (i, d, false)));
+            drop(q);
+            if woke {
+                ready.notify_all();
             }
-            total += m.blocks() * 512;
         }
+    };
+    let parts: Vec<(Vec<u64>, Vec<Option<f64>>)> = if threads <= 1 {
+        vec![walker()]
+    } else {
+        std::thread::scope(|s| {
+            let hs: Vec<_> = (0..threads).map(|_| s.spawn(&walker)).collect();
+            hs.into_iter().map(|h| h.join().expect("survey walker panicked")).collect()
+        })
+    };
+    let mut errs = errors.into_inner().unwrap();
+    (0..n)
+        .map(|i| match errs[i].take() {
+            Some(e) => Err(e),
+            None => Ok(Usage {
+                bytes: parts.iter().map(|(b, _)| b[i]).sum(),
+                newest_below: parts.iter().filter_map(|(_, m)| m[i]).reduce(f64::max),
+            }),
+        })
+        .collect()
+}
+
+/// One directory of a [`survey`]: its own blocks, its files' blocks, its subdirectories
+/// pushed to `children`. Returns (bytes, newest mtime counted below the root).
+fn visit(
+    d: &Path,
+    is_root: bool,
+    children: &mut Vec<PathBuf>,
+    seen: &std::sync::Mutex<HashSet<(usize, u64, u64)>>,
+    root: usize,
+) -> io::Result<(u64, Option<f64>)> {
+    let mut total = 0;
+    let mut newest: Option<f64> = None;
+    let mut see = |m: &fs::Metadata| {
+        let t = mtime(m);
+        newest = Some(newest.map_or(t, |x| x.max(t)));
+    };
+    match fs::symlink_metadata(d) {
+        Ok(m) => {
+            total += m.blocks() * 512;
+            if !is_root {
+                see(&m);
+            }
+        }
+        Err(e) if not_found(&e) => return Ok((0, None)),
+        Err(e) => return Err(e),
     }
-    Ok(total)
+    let entries = match fs::read_dir(d) {
+        Ok(it) => it,
+        Err(e) if not_found(&e) => return Ok((total, newest)),
+        Err(e) => return Err(e),
+    };
+    for e in entries {
+        let e = e?;
+        // d_type first: a directory is lstat'ed once, when it is popped.
+        let is_dir = match e.file_type() {
+            Ok(t) => t.is_dir(),
+            Err(err) if not_found(&err) => continue,
+            Err(err) => return Err(err),
+        };
+        if is_dir {
+            children.push(e.path());
+            continue;
+        }
+        // DirEntry::metadata does not follow symlinks.
+        let m = match e.metadata() {
+            Ok(m) => m,
+            Err(err) if not_found(&err) => continue,
+            Err(err) => return Err(err),
+        };
+        see(&m);
+        if m.nlink() > 1 && !seen.lock().unwrap().insert((root, m.dev(), m.ino())) {
+            continue;
+        }
+        total += m.blocks() * 512;
+    }
+    Ok((total, newest))
 }
 
 fn mtime(m: &fs::Metadata) -> f64 {
@@ -517,25 +640,40 @@ pub fn plan(r: &PlanRequest) -> Result<Plan> {
         min_age_hours: min_age,
         now: r.now,
     };
+    // Every prunable dir of every worktree, measured in one parallel survey; that walk also
+    // yields the newest-descendant mtime the idle gate needs, so it is not walked twice.
+    let roots: Vec<PathBuf> = r
+        .worktrees
+        .iter()
+        .flat_map(|wt| PRUNE_RELDIRS.iter().map(move |rel| wt.join(rel)))
+        .filter(|d| d.exists())
+        .collect();
+    let mut usage: std::collections::HashMap<PathBuf, Usage> = std::collections::HashMap::new();
+    for (d, u) in roots.iter().zip(survey(&roots, SURVEY_THREADS)) {
+        let u = u.map_err(|e| refused(format!("cannot measure {}: {e}", d.display())))?;
+        usage.insert(d.clone(), u);
+    }
     let mut candidates = Vec::new();
     for wt in &r.worktrees {
         let mut dirs = Vec::new();
+        let mut newest: Option<f64> = None;
         for rel in PRUNE_RELDIRS {
             let d = wt.join(rel);
-            if d.exists() {
-                let size = disk_usage_bytes(&d)
-                    .map_err(|e| refused(format!("cannot measure {}: {e}", d.display())))?;
-                dirs.push((d, size));
+            if let Some(u) = usage.get(&d) {
+                dirs.push((d.clone(), u.bytes));
+                if min_age > 0.0 {
+                    // newest_mtime: the root's own mtime (followed) and everything below it.
+                    let mut b = mtime(&fs::metadata(&d)?);
+                    if let Some(m) = u.newest_below {
+                        b = b.max(m);
+                    }
+                    newest = Some(newest.map_or(b, |x| x.max(b)));
+                }
             }
         }
         if dirs.is_empty() {
             continue; // nothing to reclaim
         }
-        let newest = if min_age > 0.0 {
-            newest_mtime(wt)?
-        } else {
-            None
-        };
         let reason = classify(wt, &gates, newest);
         candidates.push(Candidate {
             worktree: wt.clone(),
@@ -884,6 +1022,46 @@ mod tests {
         fs::hard_link(&a, tmp.path().join("lib.rlib")).unwrap();
         assert_eq!(disk_usage_bytes(tmp.path()).unwrap(), one);
         assert_eq!(disk_usage_bytes(&tmp.path().join("gone")).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_parallel_survey_agrees_with_the_serial_measures() {
+        // Two worktrees with nested build trees, a hardlink within a root (counted once) and
+        // one ACROSS roots (counted in each, as separate du calls would).
+        let tmp = tempfile::tempdir().unwrap();
+        let mut roots = vec![];
+        for (w, files) in [("a", 40), ("b", 7)] {
+            for rel in ["build-i386", "sdk/lib/rust/target"] {
+                let root = tmp.path().join(w).join(rel);
+                for k in 0..files {
+                    let d = root.join(format!("d{}", k % 5)).join(format!("e{}", k % 3));
+                    fs::create_dir_all(&d).unwrap();
+                    fs::write(d.join(format!("f{k}")), vec![b'x'; 5000 + k * 300]).unwrap();
+                }
+                fs::hard_link(root.join("d0/e0/f0"), root.join("d1/twin")).unwrap();
+                roots.push(root);
+            }
+        }
+        fs::hard_link(roots[0].join("d0/e0/f0"), roots[2].join("cross")).unwrap();
+        std::os::unix::fs::symlink("/nonexistent", roots[1].join("dangling")).unwrap();
+        roots.push(tmp.path().join("missing"));
+        for threads in [1, 8] {
+            let got = survey(&roots, threads);
+            for (r, u) in roots.iter().zip(&got) {
+                let u = u.as_ref().unwrap();
+                assert_eq!(u.bytes, disk_usage_bytes(r).unwrap(), "{} x{threads}", r.display());
+            }
+        }
+        // The plan's idle gate: root mtime (followed) plus everything below == newest_mtime.
+        let wt = tmp.path().join("a");
+        let got = survey(&[wt.join("build-i386"), wt.join("sdk/lib/rust/target")], 8);
+        let want = newest_mtime(&wt).unwrap().unwrap();
+        let mut best = f64::MIN;
+        for (rel, u) in ["build-i386", "sdk/lib/rust/target"].iter().zip(got) {
+            best = best.max(mtime(&fs::metadata(wt.join(rel)).unwrap()));
+            best = best.max(u.unwrap().newest_below.unwrap());
+        }
+        assert_eq!(best, want);
     }
 
     fn proc_entry(root: &Path, pid: &str, comm: &str, cwd: &str) -> PathBuf {

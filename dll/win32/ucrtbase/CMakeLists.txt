@@ -20,7 +20,7 @@ add_compile_definitions(
 # Linking msvcrt's archive here would replace those 856 with bodies written and graded
 # against MSVCRT's C at _MSVCR_VER=0 — our malloc, our _errno, our mbcs tables, our printf
 # engine. It would build, boot, and behave subtly like msvcrt forever.
-# tools/verify_ucrtbase_cohab.py asserts the archive stays a subset of msvcrt_shared's own
+# The verify_ucrtbase_cohab lint asserts the archive stays a subset of msvcrt_shared's own
 # objects rather than trusting this comment.
 #
 # The `ucrtsupport` cargo feature is what makes this the UCRT build rather than a second
@@ -45,7 +45,7 @@ add_cargo_module(ucrtbase ucrtbase-cargo ucrtbase.dll
     KIND win32dll
     BODY_CRATE crt-shared-cargo
     DESTINATION reactos/system32)
-# Build-order only, nothing is linked: verify_ucrtbase_cohab and ucrt_burndown read these
+# Build-order only, nothing is linked: the verify_ucrtbase_cohab lint and `tools/codegen ucrt-burndown` read these
 # libraries' OBJECTS as the reference surface (OURS_REFERENCE), and a build only makes what
 # `livecd` depends on. Off the link line, nothing else would build them in a fresh tree --
 # exactly how msvcrt_static's absence turned master red (DIFFTEST_STALE_ORACLE, 2026-10-04).

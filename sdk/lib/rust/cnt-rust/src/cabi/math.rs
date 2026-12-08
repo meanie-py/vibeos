@@ -3960,7 +3960,7 @@ pub extern "C" fn logf(x: f32) -> f32 {
 // symbol is ours — ucrtbase exports the genuine Microsoft bodies and
 // nothing on our link line defines them. Defining them here anyway
 // SILENTLY replaces those bodies (`--allow-multiple-definition` raises
-// nothing), which is precisely what `tools/verify_ucrtbase_cohab.py`
+// nothing), which is precisely what the `verify_ucrtbase_cohab` lint
 // exists to catch — and did catch, on this change, at `__copysignf`
 // (i386 decorates cdecl exports with a leading underscore).
 #[cfg(all(not(target_arch = "x86"), not(cnt_libm)))]
