@@ -4397,6 +4397,13 @@ UNCOVERED: dict[str, str] = {
         "lock (positives) and a pop under the producers' lock, a commented-out acquire, and a "
         "list nobody inserts under a lock (negatives)."
     ),
+    "scan_nt_version_sync": (
+        "compares two fixed files (sdk/include/reactos/version.cmake against ex-rust's init.rs), "
+        "so a fixture dir would only restate its unit tests. "
+        "tools/vibeos-lint/src/rules/nt_version_sync.rs drives compare with version.cmake bumped "
+        "to 26100 against init.rs at 22631 and an NtBuildLab at 19045 (positives), the agreeing "
+        "pair (negative), and an unparseable side on either end (must error, not pass)."
+    ),
     "scan_unterminated_c_literal": (
         "a line-local regex over Rust literals, so a fixture dir would only restate its unit "
         "tests. tools/vibeos-lint/src/rules/unterminated_c_literal.rs drives scan with arp's "
