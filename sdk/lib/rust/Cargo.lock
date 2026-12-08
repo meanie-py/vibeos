@@ -10775,7 +10775,7 @@ dependencies = [
 name = "urlmon-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 
@@ -11797,7 +11797,7 @@ dependencies = [
 name = "wininet-cargo"
 version = "0.1.0"
 dependencies = [
- "panic-lean",
+ "panic-common",
  "reactos-link",
 ]
 

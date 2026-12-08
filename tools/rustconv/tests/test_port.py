@@ -2249,6 +2249,28 @@ def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, mon
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_cell_gaining_a_body_reports_panics_through_panic_common():
+    # wininet-cargo kept panic-lean after its flip, so the body's first panic printed no
+    # message and no location.
+    toml = (
+        '[[bin]]\nname = "w"\n\n[dependencies]\npanic-lean = { path = "../panic-lean" }\n'
+        '[build-dependencies]\nreactos-link = { path = "../reactos-link" }\n'
+    )
+    main = (
+        "#[panic_handler]\nfn panic(info: &core::panic::PanicInfo) -> ! {\n"
+        '    panic_lean::panic_lean(b"w-cargo\\0", info)\n}\n'
+    )
+    t, m = port._flip_cell_panic_handler(toml, main, usermode=True)
+    assert 'panic-common = { path = "../panic-common", features = ["user"] }' in t
+    assert "panic-lean" not in t
+    assert "reactos-link" in t
+    assert 'panic_common::panic_common(env!("CARGO_PKG_NAME"), info)' in m
+    assert "panic_lean" not in m
+    assert port._flip_cell_panic_handler(t, m, usermode=True) == (t, m)
+    kt, _ = port._flip_cell_panic_handler(toml, main, usermode=False)
+    assert 'features = ["kernel"]' in kt
+
+
 def test_a_tu_listed_twice_leaves_every_list(tmp_path, monkeypatch):
     # rpcrt4 names cstub.c in a SEH-flags set() AND in its shims list. Commenting only the
     # first mention left the C live in the shims list beside its Rust: a duplicate link.

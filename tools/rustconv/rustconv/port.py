@@ -3237,6 +3237,31 @@ _SSE_BODY_HEAD = (
 )
 
 
+_PANIC_COMMON_CALL = "    panic_common::panic_common(env!(\"CARGO_PKG_NAME\"), info)\n"
+
+
+def _flip_cell_panic_handler(cargo_toml: str, main_rs: str, usermode: bool) -> tuple[str, str]:
+    """A body-less cell was generated with panic-lean, whose handler drops the message and
+    the location: right for a cell that cannot panic, wrong once the flip links a Rust body.
+    wininet's first winetest panic said only "RUST PANIC in wininet-cargo (panic-lean ...)",
+    and the site had to be dug out of the DLL's `Location` table. A bodied cell takes
+    panic_common, as the cell generator gives one whose cmake link carried the handler
+    (vibeos-codegen cells/render.rs `panic_deps` / `main_rs`). Idempotent."""
+    if "panic-lean" not in cargo_toml and "panic_lean" not in main_rs:
+        return cargo_toml, main_rs
+    feature = "user" if usermode else "kernel"
+    common = f'panic-common = {{ path = "../panic-common", features = ["{feature}"] }}\n'
+    deps = re.compile(r"\[dependencies\]\n.*?(?=\[build-dependencies\])", re.S)
+    if not deps.search(cargo_toml):
+        raise PortError("flip: the cell's Cargo.toml has no [dependencies] before [build-dependencies]")
+    cargo_toml = deps.sub(lambda m: "[dependencies]\n" + common, cargo_toml, count=1)
+    handler = re.compile(r"(fn panic\(info: &core::panic::PanicInfo\) -> ! \{\n).*?\n\}\n", re.S)
+    if not handler.search(main_rs):
+        raise PortError("flip: the cell's main.rs has no `fn panic(info: &core::panic::PanicInfo)`")
+    main_rs = handler.sub(lambda m: m.group(1) + _PANIC_COMMON_CALL + "}\n", main_rs, count=1)
+    return cargo_toml, main_rs
+
+
 def _flip_cell_build_rs(build_rs: str, state: dict, cml: str) -> str:
     """The body-less flip, cell half: link the Rust archive, compile only what the shims list
     still holds, and give a float-passing user crate SSE on i386 (calc-cargo's
@@ -3627,6 +3652,15 @@ def stage_flip(stem: str) -> None:
         if flipped != text:
             build_rs.write_text(flipped)
             print(f"flip: {build_rs.relative_to(REPO)} now links {state['crate']}")
+        cargo_toml, main_rs = build_rs.parent / "Cargo.toml", build_rs.parent / "src" / "main.rs"
+        if cargo_toml.is_file() and main_rs.is_file():
+            toml_new, main_new = _flip_cell_panic_handler(
+                cargo_toml.read_text(), main_rs.read_text(), state.get("usermode", True) is not False
+            )
+            if (toml_new, main_new) != (cargo_toml.read_text(), main_rs.read_text()):
+                cargo_toml.write_text(toml_new)
+                main_rs.write_text(main_new)
+                print(f"flip: {own_cell} now reports panics through panic_common")
         # The cell's `<target>_shims` recipes still list the C the flip commented out; they
         # derive from build-<arch>'s compile database, so only a reconfigured tree can
         # re-derive them (clib_recipes_fresh fails until then).
