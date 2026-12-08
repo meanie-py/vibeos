@@ -61,6 +61,7 @@ from .call_seal import (
     unseal_calls,
 )
 from .callgraph import extract_call_graph, topological_sort
+from .cast_precedence import parenthesize_cast_targets
 from .catalog import build_catalog, print_catalog_stats
 from .checker import check_all_targets, print_check_report
 from .config import (
@@ -166,7 +167,6 @@ from .prompt_builder import (
     estimate_tokens,
     load_system_prompt,
 )
-from .cast_precedence import parenthesize_cast_targets
 from .reserved_idents import raw_reserved_keywords
 from .resolver import print_resolve_result, resolve
 from .resolver import resolve as file_resolve
