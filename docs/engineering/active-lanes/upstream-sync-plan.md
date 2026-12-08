@@ -56,7 +56,9 @@ is a lead.
      - 19 DLLs are already current.
      - No upstream C (spec-only in Wine 11): twain_32, usp10.
      - inetcpl and winmine are not Wine modules here. wined3d has no crate.
-     Then d3dx9_36.
+     Then d3dx9_36 (ownership confirmed by control-plane 2026-12-08). Before translating it:
+     - Merge dx-d2d1 @ d5eb89aed09, or wait for d2d1 to land. It carries three rustconv fixes a d3dx crate needs: widl struct-return wrappers, widl overload slots, and crate-repair `.as_ref()` inside `offset_of!`.
+     - On i386, LLVM folds `(float)sqrt(x)` into `_sqrtf`, which our ucrtbase does not export, and d3dx9 math will hit it. Ask smp-bringup how d2d1 handled it.
   2. Then bump the Wine pin to the latest tag (wine-11.23 as of 2026-12-08) as ONE step, and let `wine_pin baseline` count the delta. control-plane asked for this; don't move the pin mid-Tier-5.
   3. ReactOS upstream 9425bc51790 `[SNDVOL32]` horizontal scrollbar in low-res (#9313, 481+/22-). sndvol32 is Rust-flipped (sndvol32-rust), so this is a drift port, not a plain merge. Take it in the next ReactOS sync.
 - **Owed:**
