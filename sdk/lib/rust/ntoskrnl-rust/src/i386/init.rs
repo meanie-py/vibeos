@@ -32,6 +32,7 @@ use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 use crate::ARM3::helpers::*;
 use crate::ARM3::mminit::{
     MiNumberOfFreePages,
+    MmBootImageSize,
     MiSessionImagePteEnd,
     MiSessionImagePteStart,
     MiSessionPoolEnd,
@@ -330,30 +331,30 @@ pub unsafe extern "system" fn MiInitMachineDependent(
     MmNonPagedPoolStart = PAGE_ALIGN(MmNonPagedPoolStart as ULONG_PTR) as PVOID;
     let non_paged_pool_expansion_va = MmNonPagedPoolStart;
 
-    let non_paged_system_size = (MmNumberOfSystemPtes as SIZE_T + 1) * PAGE_SIZE;
-    MmNonPagedSystemStart =
-        ((MmNonPagedPoolStart as ULONG_PTR) - non_paged_system_size) as PVOID;
-    MmNonPagedSystemStart =
-        ((MmNonPagedSystemStart as ULONG_PTR) & !(PDE_MAPPED_VA - 1)) as PVOID;
-
-    if (MmNonPagedSystemStart as ULONG_PTR) < 0xEB000000 {
-        MmNonPagedSystemStart = 0xEB000000 as PVOID;
-
-        MmNumberOfSystemPtes = (((MmNonPagedPoolStart as ULONG_PTR)
-            - (MmNonPagedSystemStart as ULONG_PTR))
-            >> PAGE_SHIFT) as ULONG;
-        MmNumberOfSystemPtes -= 1;
-        ntkrnl_sys::ASSERT!(MmNumberOfSystemPtes > 1000);
-    }
-
+    // The system PTEs no longer sit just below nonpaged pool expansion, squeezed down to
+    // the 0xEB000000 floor (upstream 4cba65d760a): the floor capped them at ~19K PTEs no
+    // matter how much RAM there was. Paged pool now runs up to the expansion VA itself.
     if MmSizeOfPagedPoolInBytes
-        > ((MmNonPagedSystemStart as ULONG_PTR) - (MmPagedPoolStart as ULONG_PTR))
+        > ((non_paged_pool_expansion_va as ULONG_PTR) - (MmPagedPoolStart as ULONG_PTR))
     {
-        // Paged pool is too big!
+        // Paged pool is too big! (MiBuildPagedPool clamps it.)
     }
 
     MmPfnDatabase = 0xB0000000 as PMMPFN;
     ntkrnl_sys::ASSERT!(((MmPfnDatabase as ULONG_PTR) & (PDE_MAPPED_VA - 1)) == 0);
+
+    // ...they go in the gap between the loader's mappings and the PFN database instead:
+    // from KSEG0 + MmBootImageSize (LoaderPagesSpanned, PDE-aligned by MmArmInitSystem) up
+    // to 0xB0000000. MmNonPagedSystemStart names that region, as upstream keeps it for the
+    // debugger, so MiInitSystemMemoryAreas' static area and KdDebuggerData follow it.
+    let system_pte_space_start = (KSEG0_BASE as ULONG_PTR + MmBootImageSize) as PVOID;
+    ntkrnl_sys::ASSERT!(((system_pte_space_start as ULONG_PTR) & (PDE_MAPPED_VA - 1)) == 0);
+    ntkrnl_sys::ASSERT!((system_pte_space_start as ULONG_PTR) < (MmPfnDatabase as ULONG_PTR));
+    let max_system_pte_pages =
+        ((MmPfnDatabase as ULONG_PTR) - (system_pte_space_start as ULONG_PTR)) >> PAGE_SHIFT;
+    ntkrnl_sys::ASSERT!(max_system_pte_pages > 1000);
+    MmNumberOfSystemPtes = (max_system_pte_pages - 1) as ULONG;
+    MmNonPagedSystemStart = system_pte_space_start;
 
     MmNonPagedPoolStart =
         ((MmPfnDatabase as ULONG_PTR) + (MxPfnAllocation << PAGE_SHIFT)) as PVOID;
@@ -367,7 +368,26 @@ pub unsafe extern "system" fn MiInitMachineDependent(
 
     // Trace 'A' = about to enter first PDE loop (NonPagedSystem)
 
+    // Page tables for the system PTE region (below the PFN database)...
     start_pde = MiAddressToPde(MmNonPagedSystemStart);
+    end_pde = MiAddressToPde(
+        ((MmNonPagedSystemStart as ULONG_PTR)
+            + (MmNumberOfSystemPtes as ULONG_PTR + 1) * PAGE_SIZE
+            - 1) as PVOID,
+    );
+    while start_pde <= end_pde {
+        temp_pde.Long = ValidKernelPde.Long;
+        temp_pde.set_page_frame_number(MxGetNextPage(1));
+        MI_WRITE_VALID_PTE(start_pde, temp_pde);
+
+        pointer_pte = MiPteToAddress(start_pde) as PMMPTE;
+        RtlZeroMemory(pointer_pte as PVOID, PAGE_SIZE);
+
+        start_pde = (start_pde as usize + core::mem::size_of::<MMPTE>()) as PMMPTE;
+    }
+
+    // ...and for the nonpaged pool expansion VA at the top of kernel space, as before.
+    start_pde = MiAddressToPde(non_paged_pool_expansion_va);
     end_pde = MiAddressToPde(((MmNonPagedPoolEnd as ULONG_PTR) - 1) as PVOID);
 
     // Dump start_pde, end_pde
@@ -434,7 +454,11 @@ pub unsafe extern "system" fn MiInitMachineDependent(
         pointer_pte = (pointer_pte as usize + core::mem::size_of::<MMPTE>()) as PMMPTE;
     }
 
-    ntkrnl_sys::ASSERT!(MiAddressToPte(MmNonPagedSystemStart) < MiAddressToPte(MmNonPagedPoolExpansionStart));
+    ntkrnl_sys::ASSERT!(
+        (MmNonPagedSystemStart as ULONG_PTR)
+            + (MmNumberOfSystemPtes as ULONG_PTR + 1) * PAGE_SIZE
+            <= (MmPfnDatabase as ULONG_PTR)
+    );
 
     // Trace 'D' = PTE mapping done
     MiInitializeNonPagedPool();
@@ -451,11 +475,8 @@ pub unsafe extern "system" fn MiInitMachineDependent(
 
     InitializePool(NonPagedPool, 0);
 
+    // The count was fixed above, from the gap; nothing to re-derive here.
     pointer_pte = MiAddressToPte(MmNonPagedSystemStart);
-    MmNumberOfSystemPtes = (((MiAddressToPte(MmNonPagedPoolExpansionStart) as usize)
-        - (pointer_pte as usize))
-        / core::mem::size_of::<MMPTE>()) as ULONG;
-    MmNumberOfSystemPtes -= 1;
 
     MiInitializeSystemPtes(pointer_pte, MmNumberOfSystemPtes, SystemPteSpace);
 

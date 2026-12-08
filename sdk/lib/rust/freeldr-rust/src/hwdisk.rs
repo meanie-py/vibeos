@@ -82,7 +82,7 @@ extern "C" {
     fn DiskDetectPartitionType(DriveNumber: u8);
     fn sprintf(buf: *mut i8, fmt: *const i8, ...) -> i32;
     fn DiskReportError(Enable: u8);
-    fn DiskGetPartitionEntry(DriveNumber: u8, PartitionNumber: u32, Entry: *mut PARTITION_TABLE_ENTRY) -> u8;
+    fn DiskGetPartitionEntry(DriveNumber: u8, SectorSize: u32, PartitionNumber: u32, Entry: *mut PARTITION_TABLE_ENTRY) -> u8;
     fn DiskGetBootPartitionEntry( drive: ULONG, entry: *mut PARTITION_TABLE_ENTRY, partition: *mut ULONG, ) -> BOOLEAN;
     fn memset(s: *mut core::ffi::c_void, c: i32, n: usize) -> *mut core::ffi::c_void;
     fn DiskGetConfigType(drive: UCHAR) -> CONFIGURATION_TYPE;
@@ -152,7 +152,7 @@ unsafe extern "C" fn DiskOpen(Path: PCHAR, _OpenMode: OPENMODE, FileId: *mut ULO
     }
 
     if DrivePartition != 0xff && DrivePartition != 0 {
-        if DiskGetPartitionEntry(DriveNumber, DrivePartition, &mut PartitionTableEntry) == 0 {
+        if DiskGetPartitionEntry(DriveNumber, SectorSize, DrivePartition, &mut PartitionTableEntry) == 0 {
             return EINVAL;
         }
 
@@ -318,7 +318,7 @@ unsafe fn GetHarddiskInformation(DriveNumber: u8) {
 
     i = FIRST_PARTITION;
     DiskReportError(0);
-    while DiskGetPartitionEntry(DriveNumber, i, core::ptr::addr_of_mut!(PartitionTableEntry)) != 0 {
+    while DiskGetPartitionEntry(DriveNumber, 0, i, core::ptr::addr_of_mut!(PartitionTableEntry)) != 0 {
         if PartitionTableEntry.SystemIndicator != PARTITION_ENTRY_UNUSED {
             sprintf(ArcName.as_mut_ptr(), b"multi(0)disk(0)rdisk(%u)partition(%lu)\0".as_ptr() as *const i8, (DriveNumber - FIRST_BIOS_DISK) as u32, i);
             FsRegisterDevice(ArcName.as_ptr(), (core::ptr::addr_of!(DiskVtbl) as *const core::ffi::c_void).cast());
