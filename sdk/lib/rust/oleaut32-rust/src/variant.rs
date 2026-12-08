@@ -2770,50 +2770,71 @@ pub unsafe extern "system" fn VarAnd(left: LPVARIANT, right: LPVARIANT, result: 
     }
 
     if leftvt == VT_NULL || rightvt == VT_NULL {
-        if leftvt == VT_NULL {
-            let mut b: VARIANT_BOOL = 0;
-            match rightvt {
-                VT_I1 => { if (*V_I1_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_UI1 => { if (*V_UI1_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_I2 => { if (*V_I2_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_UI2 => { if (*V_UI2_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_I4 => { if (*V_I4_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_UI4 => { if (*V_UI4_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_I8 => { if (*V_I8_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_UI8 => { if (*V_UI8_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_INT => { if (*V_INT_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_UINT => { if (*V_UINT_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_BOOL => { if (*V_BOOL_ref(right_ptr)) != 0 { resvt = VT_NULL; } }
-                VT_R4 => { if (*V_R4_ref(right_ptr)) != 0.0 { resvt = VT_NULL; } }
-                VT_R8 => { if (*V_R8_ref(right_ptr)) != 0.0 { resvt = VT_NULL; } }
-                VT_CY => {
-                    if (*V_CY_ref(right_ptr)).int64 != 0 {
-                        resvt = VT_NULL;
-                    }
+        // wine-11.19: three-valued logic for `And` with Null --
+        //   zero And Null = zero (typed by the resvt computed above),
+        //   nonzero And Null = Null, Null And Null = Null --
+        // the same for both orderings. Before, only a Null on the LEFT inspected the other
+        // operand, and the zero result left its value field unset.
+        let other = if leftvt == VT_NULL { right_ptr } else { left_ptr };
+        match *V_VT_ref(other) {
+            VT_EMPTY => {}
+            VT_I1 => { if (*V_I1_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_UI1 => { if (*V_UI1_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_I2 => { if (*V_I2_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_UI2 => { if (*V_UI2_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_I4 => { if (*V_I4_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_UI4 => { if (*V_UI4_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_I8 => { if (*V_I8_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_UI8 => { if (*V_UI8_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_INT => { if (*V_INT_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_UINT => { if (*V_UINT_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_BOOL => { if (*V_BOOL_ref(other)) != 0 { resvt = VT_NULL; } }
+            VT_R4 => { if (*V_R4_ref(other)) != 0.0 { resvt = VT_NULL; } }
+            VT_R8 => { if (*V_R8_ref(other)) != 0.0 { resvt = VT_NULL; } }
+            VT_DATE => { if (*V_DATE_ref(other)) != 0.0 { resvt = VT_NULL; } }
+            VT_CY => { if (*V_CY_ref(other)).int64 != 0 { resvt = VT_NULL; } }
+            VT_DECIMAL => {
+                if (*DEC_HI32_ref(V_DECIMAL_ref(other))) != 0 ||
+                    (*DEC_LO64_ref(V_DECIMAL_ref(other))) != 0 {
+                    resvt = VT_NULL;
                 }
-                VT_DECIMAL => {
-                    if (*DEC_HI32_ref(V_DECIMAL_ref(right_ptr))) != 0 ||
-                        (*DEC_LO64_ref(V_DECIMAL_ref(right_ptr))) != 0 {
-                        resvt = VT_NULL;
-                    }
-                }
-                VT_BSTR => {
-                    hres = VarBoolFromStr(*V_BSTR_ref(right_ptr),
-                        LOCALE_USER_DEFAULT, VAR_LOCALBOOL, &mut b);
-                    if FAILED(hres) {
-                        return hres;
-                    } else if b != 0 {
-                        (*V_VT_ref(result)) = VT_NULL;
-                    } else {
-                        (*V_VT_ref(result)) = VT_BOOL;
-                        (*V_BOOL_ref(result)) = b;
-                    }
+            }
+            VT_BSTR => {
+                let mut b: VARIANT_BOOL = 0;
+                hres = VarBoolFromStr(*V_BSTR_ref(other),
+                    LOCALE_USER_DEFAULT, VAR_LOCALBOOL, &mut b);
+                if FAILED(hres) {
                     break 'VarAnd_Exit;
                 }
-                _ => {}
+                if b != 0 {
+                    (*V_VT_ref(result)) = VT_NULL;
+                } else {
+                    (*V_VT_ref(result)) = VT_BOOL;
+                    (*V_BOOL_ref(result)) = VARIANT_FALSE;
+                }
+                break 'VarAnd_Exit;
+            }
+            _ => {
+                (*V_VT_ref(result)) = VT_NULL;
+                break 'VarAnd_Exit;
             }
         }
+
         (*V_VT_ref(result)) = resvt;
+        match resvt {
+            VT_BOOL => { (*V_BOOL_ref(result)) = VARIANT_FALSE; }
+            VT_I1 => { (*V_I1_ref(result)) = 0; }
+            VT_UI1 => { (*V_UI1_ref(result)) = 0; }
+            VT_I2 => { (*V_I2_ref(result)) = 0; }
+            VT_UI2 => { (*V_UI2_ref(result)) = 0; }
+            VT_I4 => { (*V_I4_ref(result)) = 0; }
+            VT_UI4 => { (*V_UI4_ref(result)) = 0; }
+            VT_I8 => { (*V_I8_ref(result)) = 0; }
+            VT_UI8 => { (*V_UI8_ref(result)) = 0; }
+            VT_INT => { (*V_INT_ref(result)) = 0; }
+            VT_UINT => { (*V_UINT_ref(result)) = 0; }
+            _ => {}
+        }
         break 'VarAnd_Exit;
     }
 
