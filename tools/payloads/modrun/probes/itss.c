@@ -215,9 +215,17 @@ static void storage(void)
         hr = IStorage_OpenStream(stg, L"no-such-stream", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0,
                                  &s);
         printf("open missing stream %08lx\n", hr);
-        hr = IStorage_OpenStorage(stg, L"no-such-dir", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE,
-                                  NULL, 0, NULL);
-        printf("open missing dir %08lx\n", hr);
+        {
+            /* A real out-pointer: itss writes *ppstg unconditionally, as Windows does (a NULL
+             * here crashed the C and the Rust alike). */
+            IStorage *sub = (IStorage *)0xdead;
+            hr = IStorage_OpenStorage(stg, L"no-such-dir", NULL,
+                                      STGM_READ | STGM_SHARE_EXCLUSIVE, NULL, 0, &sub);
+            printf("open missing dir %08lx out %s\n", hr,
+                   !sub ? "null" : sub == (IStorage *)0xdead ? "untouched" : "set");
+            if (SUCCEEDED(hr) && sub)
+                IStorage_Release(sub);
+        }
         IStorage_Release(stg);
     }
     its->lpVtbl->Release(its);
