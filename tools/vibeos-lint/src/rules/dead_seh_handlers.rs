@@ -138,8 +138,8 @@ static C_TRY: LazyLock<Regex> =
 /// Every way the Rust tree catches, or makes the catch unnecessary.
 static CATCH: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(concat!(
-        r"\bprobe::|\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
-        r"probe_[a-z_]+|Probe[A-Za-z]*Safe|safe_copy_[a-z_]+|copy_(?:from|to)_user|",
+        r"\bprobe::|\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|page_fault_(?:try|catch)|",
+        r"MmTryProbeAndLockPages|probe_[a-z_]+|Probe[A-Za-z]*Safe|safe_copy_[a-z_]+|copy_(?:from|to)_user|",
         r"capture_(?:from_)?user[a-z_]*|KmProtectedCopyMemory|write_user(?:_nofail)?|",
         r"read_user[a-z_]*|catch_unwind)\b",
     ))
@@ -148,8 +148,8 @@ static CATCH: LazyLock<Regex> = LazyLock::new(|| {
 /// A real catch: the only answer to a raise-by-design callee.
 static STRONG: LazyLock<Regex> = LazyLock::new(|| {
     crate::regexes::cached(concat!(
-        r"\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|MmTryProbeAndLockPages|",
-        r"catch_unwind)\b",
+        r"\b(?:try_except(?:_all)?|fat_try_except|rpc_try[a-z_]*|page_fault_(?:try|catch)|",
+        r"MmTryProbeAndLockPages|catch_unwind)\b",
     ))
     .unwrap()
 });
