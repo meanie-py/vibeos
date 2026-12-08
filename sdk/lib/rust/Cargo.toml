@@ -1433,6 +1433,7 @@ members = [
     "winmm-rust",
     "wininet-rust",
     "urlmon-rust",
+    "avifil32-rust",
 ]
 resolver = "2"
 
