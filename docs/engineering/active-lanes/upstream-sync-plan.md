@@ -36,7 +36,23 @@ is a lead.
 
 ---
 
-## RESUME HERE (2026-12-06, parked for the weekly usage limit; branch `upstream-sync-2`)
+## RESUME HERE (2026-12-07 night; branch `upstream-sync-2`)
+
+- **Landing:** `upstream-sync-2 @ ac35fbdce79` replaced 8b5b16f0781 in integrator batch 286, which the integrator is gating SOLO. It is the amstream/qedit flip plus the ole32/oleaut32 Tier-5 integration. Later commits have NOT been sent yet: 8ec855f25ad (wine_pin baseline), 2398d48780a (mlang C sync), bf459ae60d2 (mlang port + scan_guid_values zero/IDL GUIDs + usbaudio/cdrom GUID fixes). Check `./vibeos-cli land-status --tip ac35fbdce79`.
+- **Tier 5 method (changed tonight):** measure each Rust DLL from the Wine tag its RUST follows with `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>`, not old-C -> pin (the method is in `wine-upstream-intake-plan.md`, Phase 3). Record the verdict in `flipped-drift-queue.md`'s status column.
+  - Done: ole32, oleaut32 and mlang.
+  - Hand-porting beat buying for all three. The bought oleaut32 bodies are written against accessors the crates don't use; they stay in `~/vibeos-rust-staging/oleaut32-tier5/` as references.
+- **Tier 5 spend:** ole32 $0.0743, oleaut32 $0.0558, mlang $0 (hand port), qcap $0.2886, devenum $0.1165.
+- **Next:**
+  1. qcap/devenum: their bodies are bought and their crates are untracked WIP in this tree. Fix the 6 `verify_match_consts` DEVICE_* catch-alls and the qcap avimux `.expect()`s, then integrate, flip, gate and send.
+  2. The rest of Tier 5 via `wine_pin baseline`, then d3dx9_36.
+- **Owed:**
+  - A VarDecDiv/VarAnd `difftest-contract`.
+  - ole32 ring stg_prop still uses enumx enumerators.
+  - The com-sys PROPVARIANT bindgen is stale (no `cac`).
+  - The usbdex rework, NTUSER keyboard, ARM64 headers and NT5 `*_ALL_ACCESS` (table below).
+
+## Earlier RESUME HERE (2026-12-06, parked for the weekly usage limit; superseded)
 
 - **Landing:** `upstream-sync-2 @ b30c8a220db` is in the integrator's batch 286: the wine-11.19 syncs of amstream, devenum and qcap; the amstream-rust and qedit-rust crates (built, NOT flipped); the `wine/debug.h` debugstr_fourcc guard; and `tools/flipped_upstream_drift.py` with `flipped-drift-queue.md`, which control-plane is fanning out to lanes. Check `./vibeos-cli land-status --tip b30c8a220db`.
 - **In flight at park:** `/tmp/claude-1000/s/609209636234/grade-ds3.sh`, logs `ds3-*.log` beside it. It builds amd64 with rostests, runs the amstream and qedit winetests on the C (`--payload dshowwinetest`), applies the flip stash, runs them again on the Rust, then sets rostests OFF, builds all 3 arches and smokes all 3.
