@@ -8,24 +8,33 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (parked 2026-12-06, weekly-usage pause)
+## RESUME HERE (2026-12-08, overnight 4a run)
 
-Nothing is sent to the integrator yet; everything is committed (no wip).
-- **tooling-batch-a @ 96fa6187ee5**: fresh-worktree build/check/check-tooling provision the
-  llvm-mingw link; a blocked WoW64 stage is a HARD fail (opt-out `--no-wow64-stage`);
-  interlock declared natively (cli_front.rs) so maintenance.py can retire; cargo-postbuild-copies
-  + build_event_on_custom_target lint. `check` OK at 9ede6c6c2de. NEXT: one check-tooling in a
-  BUILT worktree (an unbuilt one fails the header probes by design), then send the merge line.
-- **noop-check @ 5afd3266e26**: verification builds were stopped mid-i386; redo them, then send.
-- **freeldr-archal @ e2eac7aa52e** (vibeos-fatal; contains freeldr-drift e116c9ea658):
-  Tier-4 drift ports + ArcHalDeviceName + GPT disk-sector units. The first gate died on
-  CARGO_CHECK_FAIL (a misplaced `#[no_mangle]`, fixed in e116c9ea658); its regate was stopped.
-  NEXT: gate it, then apply ~/vibeos-rust-staging/freeldr-drift/missing-ini.py (staged,
-  uncompiled), gate again.
-- Tier-4 triage tables: ~/vibeos-rust-staging/freeldr-drift/*.md. Fold the verdicts into
-  flipped-drift-queue.md once b30c8a220db lands. Record the MCFG-scan skip reason in its row:
-  it would report 0 buses on q35.
-- Owed after that, in control-plane's order: GPT header detection + BIOS-GPT, then menus, BGRT and Apple GIP.
+Quest order (user, via control-plane): **4a** = finish the homegrown Python (tests/qemu/cli +
+tools/*.py, not rustconv; pi4/pi5 deferred). Then **4b** = sdk/tools one at a time, each
+proven byte-identical against the C tool. Every port below was proven byte-identical
+against the Python on a real corpus before the Python was deleted.
+
+- **host-jobs-alone @ 87c53014f04** (vibeos-hjnest): a nested ticket runs inside its
+  parent's grant and never waits behind the head (the 02:00 fleet stall). Goes in SOLO, and
+  lint-binary-lease @ 31a25959bdc is released after it.
+- **widl-to-rust-native @ 2f1496e8548** (vibeos-widlfix): widl-to-rust, layout-checks
+  (verify_sizes.py + verify_offsets.py retired), fix-lld-forwarding native (1652 i386 PEs,
+  0 diffs; touches gcc.cmake, so it means a FULL rebuild), and the widl-replay-depfile merge.
+- **ucrt-cohab-native** (vibeos-ucrtcohab): ucrt-burndown + verify_ucrtbase_cohab
+  (9f03375a380); strip-msvc-cmake (2ebfc4cbeae); cohab-census (9860864c544,
+  cohab_census.py kept as a FACADE because upstream_triage/flipped_upstream_drift import its
+  walker); (c) retirement of fix_type_mismatches + migrate_dbgprint (78514d4d9d7).
+- **(c) is DONE.** A strict `git grep -w` census found only 2 truly unreferenced one-shots
+  (approved and retired). Every other one-shot-looking file has a live reference, so it
+  belongs to (a) or (b). `apply_rustc_suggestions.py` is re-filed as (a): a live warnings
+  sweep, owed a native port.
+- **(a) NEXT:** verify_offsets_win32k.py (1166 lines, only referenced by AGENTS.md rule 8),
+  port_audit.py, apply_rustc_suggestions.py, the vendored.py writers, win10_surface.py.
+- **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
+  is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
+  @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
+  flipped-drift-queue.md.
 
 ## Earlier RESUME (parked 2026-11-08, fleet wind-down)
 
