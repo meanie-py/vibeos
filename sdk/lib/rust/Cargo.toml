@@ -1469,6 +1469,7 @@ members = [
     "ucx01000-rust",
     "installfreeldr-rust",
     "dxgi-rust",
+    "dpnet-rust",
 ]
 resolver = "2"
 
