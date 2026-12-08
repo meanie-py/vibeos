@@ -2138,6 +2138,20 @@ found kdgdb defining its own `KdComPortInUse`, a HAL *data* export, so the HAL n
 the debug port was taken, and four drivers whose empty `RtlAssert` hid every failed ASSERT.
 A data export must be imported through `#[link(kind = "raw-dylib")]`, never defined.
 
+### `(float)sqrt(x)` written in Rust links as `_sqrtf`, which ucrtbase lacks on i386
+**Symptom:** a user-mode cell links on amd64/arm64 but i386 fails on `undefined symbol: _sqrtf`
+(or `_ceilf`, `_floorf`, ...), though no Rust source names the float form.
+**Cause:** ucrtbase and msvcrt export no float `<math.h>` on i386 (`-arch=!i386` in their
+specs). The i386 headers make `sqrtf(x)` a static inline `(float)sqrt(x)`, and the C keeps it
+that way with `-fno-builtin-sqrtf` in its CMakeLists. A Rust wrapper `sqrt(x as f64) as f32`
+has no such flag, and LLVM's libcall simplifier shrinks the widen-call-narrow back into
+`sqrtf` -- the import-side twin of the memcpy fold above. d2d1, 2026-12-08.
+**Fix:** per target, as the C compiles. On i386, widen through `core::hint::black_box(x as f64)`,
+which hides the fpext the simplifier matches (Rust's `-fno-builtin`). On amd64/arm64, import the
+real float functions, which the C calls there. `d2d1-rust/src/prelude.rs` has the pattern.
+msvcrt-family cells on i386 get `ceilf`/`floorf` from `msvcrtex_crt()`'s asm instead; a ucrtbase
+cell (`engine:c:vcstartup`) has no provider at all.
+
 ### captures(none)-class hardening that is still worth doing
 - **Stale/hoisted load through a `static mut` table across a foreign call** — a by-handle
   lookup wrongly rejects an object; a `DbgPrint` between the reads "fixes" it. `read_volatile`
