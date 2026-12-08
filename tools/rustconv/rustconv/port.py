@@ -246,6 +246,24 @@ def recorded_mode(module_dir: Path, target: str | None) -> bool | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _layout_keep(module_dir: Path, target: str | None, stem: str | None) -> frozenset[str]:
+    """The `port derive --layout-define` set remembered for this module.
+
+    Looked up by the state's module_dir (and target), not by a stem: an un-renamed module's
+    stem is only known after the derive this set has to configure."""
+    if stem is not None:
+        return frozenset(load_state(stem).get("layout_keep", []))
+    rel = str(module_dir.resolve().relative_to(REPO))
+    for p in sorted(STATE_ROOT.glob("*/state.json")):
+        try:
+            st = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if st.get("module_dir") == rel and (target is None or st.get("target") == target):
+            return frozenset(st.get("layout_keep", []))
+    return frozenset()
+
+
 def _renamed_stem(module_dir: Path, target: str | None) -> str | None:
     """The `derive --stem` a module was given, found by its module_dir and target.
 
@@ -300,6 +318,7 @@ def derive(
         usermode = recorded_mode(module_dir, target)
     if stem is None:
         stem = _renamed_stem(module_dir, target)
+    keep = _layout_keep(module_dir, target, stem)
     # A module whose CMakeLists carries the flip's own `# x.c  # replaced by Rust` lines is
     # flipped even when real C still compiles beside the stub: mstsc keeps its 18 vendored
     # rdesktop TUs, so the "already flipped" refusal never fired and a re-derive recorded
@@ -314,6 +333,7 @@ def derive(
             usermode=usermode,
             flipped_sources=True,
             stem=stem,
+            layout_keep=keep,
         )
         _gate_derive_errors(dp)
         return dp
@@ -335,6 +355,7 @@ def derive(
             flipped_sources=bool(restored),
             stem=stem,
             sources=sources,
+            layout_keep=keep,
         )
     except pd.ProfileDeriveError as e:
         # After the cohab flip the module compiles only its rust_*.c scaffolding; the C the
@@ -350,6 +371,7 @@ def derive(
             usermode=usermode,
             flipped_sources=True,
             stem=stem,
+            layout_keep=keep,
         )
     _gate_derive_errors(dp)
     return dp
@@ -613,8 +635,17 @@ def stage_derive(
     stem: str | None = None,
     replace_crate: bool = False,
     keep_c: list[str] | None = None,
+    layout_define: list[str] | None = None,
 ) -> pd.DerivedProfile:
     started = time.time()
+    if layout_define:
+        # Remembered BEFORE the derive below, which reads it back through `_layout_keep`.
+        st0 = load_state(stem or _renamed_stem(module_dir, target) or (target or module_dir.name))
+        st0.setdefault("module_dir", str(module_dir.resolve().relative_to(REPO)))
+        if target is not None:
+            st0.setdefault("target", target)
+        st0["layout_keep"] = sorted(set(st0.get("layout_keep", [])) | set(layout_define))
+        _save_state(st0)
     if stem is None and target is not None:
         stem = _cargo_body_stem(module_dir, target)
     dp = derive(module_dir, target, usermode=usermode, stem=stem)
@@ -761,6 +792,7 @@ def stage_derive(
         **({"functions": prior["functions"]} if "functions" in prior else {}),
         **({"island_block": prior["island_block"]} if "island_block" in prior else {}),
         **({"keep_c": prior["keep_c"]} if "keep_c" in prior else {}),
+        **({"layout_keep": prior["layout_keep"]} if "layout_keep" in prior else {}),
         **({"renamed": True} if renamed else {}),
         # Never bought: translate skips them and `port data` lowers what they compile to.
         dead_tus=sorted(
@@ -10556,6 +10588,7 @@ def _main(args) -> int:
                 args.stem,
                 args.replace_crate,
                 args.keep_c,
+                args.layout_define,
             )
         elif args.port_stage == "island":
             stage_island(args.stem)
@@ -10715,6 +10748,15 @@ def add_parser(sub) -> None:
         metavar="TU",
         help="compiled TUs this port leaves C (stay in the CMake list, never bought), by file "
         "name or repo path; remembered",
+    )
+    stages.choices["derive"].add_argument(
+        "--layout-define",
+        action="extend",
+        nargs="*",
+        default=[],
+        metavar="MACRO",
+        help="a PARTIAL_LAYOUT_DEFINE the island keeps for every TU (crypt32's "
+        "CERT_CHAIN_PARA_HAS_EXTRA_FIELDS: only chain.c touches the record); remembered",
     )
     stages.choices["derive"].add_argument(
         "--replace-crate",

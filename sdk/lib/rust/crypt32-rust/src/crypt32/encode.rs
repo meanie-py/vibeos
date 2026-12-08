@@ -106,6 +106,9 @@ pub static szOID_CRL_DIST_POINTS: [::core::ffi::c_char; 10] =
 pub static szOID_CERT_POLICIES: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"2.5.29.32\0") };
 
+pub static szOID_APPLICATION_CERT_POLICIES: [::core::ffi::c_char; 22] =
+    unsafe { ::core::mem::transmute::<[u8; 22], [::core::ffi::c_char; 22]>(*b"1.3.6.1.4.1.311.21.10\0") };
+
 pub static szOID_POLICY_MAPPINGS: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"2.5.29.33\0") };
 
@@ -7522,6 +7525,8 @@ unsafe extern "C" fn CRYPT_GetBuiltinEncoder(
         encodeFunc = Some(CRYPT_AsnEncodeCRLDistPoints);
     } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_CERT_POLICIES.as_ptr()) == 0 {
         encodeFunc = Some(CRYPT_AsnEncodeCertPolicies);
+    } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_APPLICATION_CERT_POLICIES.as_ptr()) == 0 {
+        FIXME!("szOID_APPLICATION_CERT_POLICIES\n");
     } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_POLICY_MAPPINGS.as_ptr()) == 0 {
         encodeFunc = Some(CRYPT_AsnEncodeCertPolicyMappings);
     } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_POLICY_CONSTRAINTS.as_ptr()) == 0 {

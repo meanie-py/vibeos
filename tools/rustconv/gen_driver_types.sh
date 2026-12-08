@@ -11005,21 +11005,24 @@ case "$DRIVER" in
     VER_DEFS=( -DWINVER=0x0600 -D_WIN32_WINNT=0x0600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D__WINESRC__ -D_USE_MATH_DEFINES -D__ROS_LONG64__ -DWINE_NO_NAMELESS_EXTENSION -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   crypt32)
-    # AUTO-DERIVED by rustconv.profile_derive on 2026-11-21 from dll/win32/crypt32/CMakeLists.txt
-    # (27 compiled TU(s), 159 headers in the include closure, 268 switch constant(s)).
+    # AUTO-DERIVED by rustconv.profile_derive on 2026-12-08 from dll/win32/crypt32/CMakeLists.txt
+    # (27 compiled TU(s), 162 headers in the include closure, 274 switch constant(s)).
     # WRAPPER_INC mirrors the TUs' real include prologues verbatim (§9.108: if the .c compiles,
     # that exact sequence is bindgen-able). Review the WHY notes in the report.
     USERMODE=1
     REAL_UNIONS=1
-    # BLOCKLIST_FUNCS, MEASURED: 119 external prototype(s) declared by the include closure, 55 called but declared nowhere in it.
+    # BLOCKLIST_FUNCS, MEASURED: 126 external prototype(s) declared by the include closure, 53 called but declared nowhere in it.
     # The count does NOT settle the flag — island it both ways and run one cargo check each. See the report.
     BLOCKLIST_FUNCS=1
     DRIVER_DIR="${SRC}/dll/win32/crypt32"
-    WRAPPER_INC=$'#include <assert.h>\n#include <stdarg.h>\n#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n#include <wchar.h>\n#include "ntstatus.h"\n#define WIN32_NO_STATUS\n#include "windef.h"\n#include "winbase.h"\n#include "winternl.h"\n#define CRYPT_OID_INFO_HAS_EXTRA_FIELDS\n#include "winerror.h"\n#define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS\n#define CERT_REVOCATION_PARA_HAS_EXTRA_FIELDS\n#include "wincrypt.h"\n#include "mssip.h"\n#include "winreg.h"\n#include "winuser.h"\n#include "wintrust.h"\n#include "i_cryptasn1tls.h"\n#include "snmp.h"\n#include "bcrypt.h"\n#include "winnls.h"\n#include "wininet.h"\n#include "rpc.h"\n#include "wine/debug.h"\n#include "wine/list.h"\n#include "wine/exception.h"\n#include "crypt32_private.h"\n#include "cryptres.h"'
+    WRAPPER_INC=$'#include <assert.h>\n#include <stdarg.h>\n#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n#include <wchar.h>\n#include "ntstatus.h"\n#include "windef.h"\n#include "winbase.h"\n#include "winternl.h"\n#include "winerror.h"\n#define CRYPT_OID_INFO_HAS_EXTRA_FIELDS\n#define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS\n#define CERT_REVOCATION_PARA_HAS_EXTRA_FIELDS\n#include "wincrypt.h"\n#include "mssip.h"\n#include "winreg.h"\n#include "winuser.h"\n#include "wintrust.h"\n#include "i_cryptasn1tls.h"\n#include <ncrypt.h> /* NCRYPT_KEY_HANDLE: our wincrypt.h does not include it */\n#include "snmp.h"\n#include "bcrypt.h"\n#include "winnls.h"\n#include "wininet.h"\n#include "rpc.h"\n#include "wine/debug.h"\n#include "wine/list.h"\n#include "wine/exception.h"\n#include "crypt32_private.h"\n#include "cryptres.h"'
     ALLOW_FILES=( --allowlist-file '.*[/\\]bcrypt\.h' --allowlist-file '.*[/\\]i_cryptasn1tls\.h'
                   --allowlist-file '.*[/\\]mssip\.h'
+                  --allowlist-file '.*[/\\]ncrypt\.h'
                   --allowlist-file '.*[/\\]rpc\.h'
                   --allowlist-file '.*[/\\]snmp\.h'
+                  --allowlist-file '.*[/\\]synchapi\.h'
+                  --allowlist-file '.*[/\\]timezoneapi\.h'
                   --allowlist-file '.*[/\\]wincrypt\.h'
                   --allowlist-file '.*[/\\]winerror\.h'
                   --allowlist-file '.*[/\\]wininet\.h'
@@ -11036,7 +11039,7 @@ case "$DRIVER" in
     # LOWER priority than the standard SDK dirs -- the real compile lists these
     # after them, and hoisting one ahead swaps which header an include resolves to.
     LATE_INC=( -I"${SRC}/sdk/include/winrt" -I"${SRC}/vendor/opengl-headers/include" -I"${SRC}/vendor/libdxg/include" -I"${SRC}/.build-tools/llvm-mingw/lib/clang/19/include" )
-    VER_DEFS=( -DWINVER=0x600 -D_WIN32_WINNT=0x600 -DNTDDI_VERSION=0x06000000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_WINE -D_CRYPT32_ -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_DLL -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
+    VER_DEFS=( -DWINVER=0x602 -D_WIN32_WINNT=0x602 -DNTDDI_VERSION=0x06020000 -D_WIN32_WINDOWS=0x502 -D_WIN32_IE=0x603 -DD3D_UMD_INTERFACE_VERSION=0x000C -DDXGKDDI_INTERFACE_VERSION=0x1052 -D_CRT_DECLARE_NONSTDC_NAMES=1 -D_CRT_NONSTDC_NO_DEPRECATE -D_CRYPT32_ -D_DLL -D_WINE -D__USE_CRTIMP -D__WINESRC__ -D_CRT_NO_POSIX_ERROR_CODES )
     ;;
   msxml3)
     # AUTO-DERIVED by rustconv.profile_derive on 2026-11-22 from dll/win32/msxml3/CMakeLists.txt

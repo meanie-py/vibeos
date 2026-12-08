@@ -79,6 +79,9 @@ pub static szOID_CRL_DIST_POINTS: [::core::ffi::c_char; 10] =
 pub static szOID_CERT_POLICIES: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"2.5.29.32\0") };
 
+pub static szOID_APPLICATION_CERT_POLICIES: [::core::ffi::c_char; 22] =
+    unsafe { ::core::mem::transmute::<[u8; 22], [::core::ffi::c_char; 22]>(*b"1.3.6.1.4.1.311.21.10\0") };
+
 pub static szOID_POLICY_MAPPINGS: [::core::ffi::c_char; 10] =
     unsafe { ::core::mem::transmute::<[u8; 10], [::core::ffi::c_char; 10]>(*b"2.5.29.33\0") };
 
@@ -11062,7 +11065,7 @@ unsafe extern "C" fn CRYPT_AsnDecodeOCSPBasicResponseEntry(pbEncoded: *const BYT
             size: 0,
         },
         AsnDecodeSequenceItem {
-            tag: (ASN_CONTEXT | ASN_CONSTRUCTOR) as BYTE, /* FIXME */
+            tag: (ASN_CONTEXT | ASN_CONSTRUCTOR | 1) as BYTE, /* FIXME */ // wine-11.x: [1] singleExtensions
             offset: core::mem::offset_of!(OCSP_BASIC_RESPONSE_ENTRY, cExtension) as DWORD,
             decodeFunc: Some(CRYPT_AsnDecodeCertExtensions),
             minSize: FINALMEMBERSIZE!(OCSP_BASIC_RESPONSE_ENTRY, cExtension) as DWORD,
@@ -11359,7 +11362,7 @@ unsafe extern "system" fn CRYPT_AsnDecodeOCSPBasicResponse(dwCertEncodingType: D
             size: 0,
         },
         AsnDecodeSequenceItem {
-            tag: (ASN_CONTEXT | ASN_CONSTRUCTOR) as BYTE,
+            tag: (ASN_CONTEXT | ASN_CONSTRUCTOR | 1) as BYTE, // wine-11.x: [1] responseExtensions
             offset: core::mem::offset_of!(OCSP_BASIC_RESPONSE_INFO, cExtension) as DWORD,
             decodeFunc: Some(CRYPT_AsnDecodeCertExtensions),
             minSize: FINALMEMBERSIZE!(OCSP_BASIC_RESPONSE_INFO, cExtension) as DWORD,
@@ -11491,6 +11494,8 @@ unsafe extern "C" fn CRYPT_GetBuiltinDecoder(dwCertEncodingType: DWORD, lpszStru
         decodeFunc = Some(CRYPT_AsnDecodeCRLDistPoints);
     } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_CERT_POLICIES.as_ptr()) == 0 {
         decodeFunc = Some(CRYPT_AsnDecodeCertPolicies);
+    } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_APPLICATION_CERT_POLICIES.as_ptr()) == 0 {
+        FIXME!("szOID_APPLICATION_CERT_POLICIES\n");
     } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_POLICY_MAPPINGS.as_ptr()) == 0 {
         decodeFunc = Some(CRYPT_AsnDecodeCertPolicyMappings);
     } else if strcmp(lpszStructType as *const ::core::ffi::c_char, szOID_POLICY_CONSTRAINTS.as_ptr()) == 0 {

@@ -610,7 +610,7 @@ unsafe extern "C" fn CertContext_CopyParam(mut pvData: *mut core::ffi::c_void, m
 #[no_mangle]
 pub unsafe extern "C" fn CRYPT_ConvertKeyContext(src: *const store_CERT_KEY_CONTEXT, dst: *mut CERT_KEY_CONTEXT) {
     (*dst).cbSize = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
-    (*dst).hCryptProv = (*src).hCryptProv as HCRYPTPROV;
+    (*dst).__bindgen_anon_1.hCryptProv = (*src).hCryptProv as HCRYPTPROV;
     (*dst).dwKeySpec = (*src).dwKeySpec;
 }
 
@@ -742,7 +742,7 @@ unsafe extern "C" fn CertContext_GetProperty(
     if ret != 0 {
         let mut ctx: CERT_KEY_CONTEXT = _CERT_KEY_CONTEXT {
             cbSize: 0,
-            hCryptProv: 0,
+            __bindgen_anon_1: _CERT_KEY_CONTEXT__bindgen_ty_1 { hCryptProv: 0 },
             dwKeySpec: 0,
         };
         if dwPropId == CERT_KEY_CONTEXT_PROP_ID {
@@ -913,7 +913,7 @@ pub unsafe extern "system" fn CertGetCertificateContextProperty(
         CERT_KEY_PROV_HANDLE_PROP_ID => {
             let mut keyContext: CERT_KEY_CONTEXT = _CERT_KEY_CONTEXT {
                 cbSize: 0,
-                hCryptProv: 0,
+                __bindgen_anon_1: _CERT_KEY_CONTEXT__bindgen_ty_1 { hCryptProv: 0 },
                 dwKeySpec: 0,
             };
             let mut size: DWORD = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
@@ -927,7 +927,7 @@ pub unsafe extern "system" fn CertGetCertificateContextProperty(
                 ret = CertContext_CopyParam(
                     pvData,
                     pcbData,
-                    &raw mut keyContext.hCryptProv as *const core::ffi::c_void,
+                    &raw mut keyContext.__bindgen_anon_1.hCryptProv as *const core::ffi::c_void,
                     core::mem::size_of::<HCRYPTPROV>() as DWORD,
                 );
             }
@@ -1006,7 +1006,7 @@ unsafe extern "C" fn CertContext_SetKeyContextProperty(
         dwKeySpec: 0,
     };
     ctx.cbSize = ::core::mem::size_of::<store_CERT_KEY_CONTEXT>() as DWORD;
-    ctx.hCryptProv = (*keyContext).hCryptProv as DWORD64;
+    ctx.hCryptProv = (*keyContext).__bindgen_anon_1.hCryptProv as DWORD64;
     ctx.dwKeySpec = (*keyContext).dwKeySpec;
     return ContextPropertyList_SetProperty(
         properties,
@@ -1123,14 +1123,14 @@ unsafe extern "C" fn CertContext_SetProperty(
                 );
                 if ret != 0 {
                     if (dwFlags & CERT_STORE_NO_CRYPT_RELEASE_FLAG as DWORD) == 0 {
-                        CryptReleaseContext(keyContext.hCryptProv, 0 as DWORD);
+                        CryptReleaseContext(keyContext.__bindgen_anon_1.hCryptProv, 0 as DWORD);
                     }
                 }
                 keyContext.cbSize = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
                 if !pvData.is_null() {
-                    keyContext.hCryptProv = *(pvData as *const HCRYPTPROV);
+                    keyContext.__bindgen_anon_1.hCryptProv = *(pvData as *const HCRYPTPROV);
                 } else {
-                    keyContext.hCryptProv = 0;
+                    keyContext.__bindgen_anon_1.hCryptProv = 0;
                     keyContext.dwKeySpec = AT_SIGNATURE as DWORD;
                 }
                 ret = CertContext_SetProperty(
@@ -1341,7 +1341,7 @@ pub unsafe extern "system" fn CryptAcquireCertificatePrivateKey(
             core::ptr::addr_of_mut!(size),
         );
         if ret != 0 {
-            *phCryptProv = keyContext.hCryptProv as HCRYPTPROV_OR_NCRYPT_KEY_HANDLE;
+            *phCryptProv = keyContext.__bindgen_anon_1.hCryptProv as HCRYPTPROV_OR_NCRYPT_KEY_HANDLE;
             if !pdwKeySpec.is_null() {
                 *pdwKeySpec = keyContext.dwKeySpec;
             }
@@ -1355,11 +1355,11 @@ pub unsafe extern "system" fn CryptAcquireCertificatePrivateKey(
             pCert,
             dwFlags,
             info,
-            core::ptr::addr_of_mut!(keyContext.hCryptProv),
+            core::ptr::addr_of_mut!(keyContext.__bindgen_anon_1.hCryptProv),
             core::ptr::addr_of_mut!(keyContext.dwKeySpec),
         );
         if ret != 0 {
-            *phCryptProv = keyContext.hCryptProv as HCRYPTPROV_OR_NCRYPT_KEY_HANDLE;
+            *phCryptProv = keyContext.__bindgen_anon_1.hCryptProv as HCRYPTPROV_OR_NCRYPT_KEY_HANDLE;
             if !pdwKeySpec.is_null() {
                 *pdwKeySpec = keyContext.dwKeySpec;
             }

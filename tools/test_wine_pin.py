@@ -82,13 +82,31 @@ def test_baseline_picks_the_tags_whose_names_match_the_rust():
     )
     assert r["verdict"] == "MATCH"
     assert r["tags"] == ["wine-1.1", "wine-1.2"]
-    assert r["changed_to_pin"] == []
+    # `b` changed at 1.2 without a name moving: the names cannot say the Rust has it, so
+    # it is owed (measured from the OLDEST placed tag, never the newest)
+    assert r["base"] == "wine-1.1"
+    assert r["changed_to_pin"] == ["b"]
     # a Rust that lacks `b` is placed before it existed, and owes it
     r = wine_pin.file_baseline(
         "dlls/x/x.c", tags, {"a"}, _fetch({"wine-1.0": _V1, "wine-1.1": _V2, "wine-1.2": _V3}), _V3
     )
     assert r["tags"] == ["wine-1.0", "wine-1.0"]
     assert r["changed_to_pin"] == ["b"]
+
+
+def test_baseline_measures_from_the_c_was_floor_inside_the_placed_range():
+    """crypt32's cert.rs placed at wine-9.0..11.12 with our C at 10.0: measuring from 11.12
+    dropped four functions changed in 10.13..11.10 from the worklist."""
+    tags = ["wine-1.0", "wine-1.1", "wine-1.2", "wine-1.3"]
+    v3 = _V3.replace("return 1;", "return 11;")  # `a` changes at 1.3, no name moves
+    table = {"wine-1.0": _V1, "wine-1.1": _V2, "wine-1.2": _V3, "wine-1.3": v3}
+    r = wine_pin.file_baseline("dlls/x/x.c", tags, {"a", "b"}, _fetch(table), v3, "wine-1.2")
+    assert r["tags"] == ["wine-1.1", "wine-1.3"]
+    assert r["base"] == "wine-1.2"
+    assert r["changed_to_pin"] == ["a"]
+    # a floor past the placed range: the newest placed tag (and measure() flags OLDER_THAN_C)
+    r = wine_pin.file_baseline("dlls/x/x.c", tags, {"a"}, _fetch(table), v3, "wine-1.2")
+    assert r["base"] == "wine-1.0"
 
 
 def test_baseline_orders_tags_by_release_not_by_string():

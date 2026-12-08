@@ -90,11 +90,11 @@ unsafe extern "C" fn import_key(mut data: cert_store_data_t, mut flags: DWORD) -
 unsafe extern "C" fn set_key_context(ctx: *const core::ffi::c_void, prov: HCRYPTPROV) -> BOOL {
     let mut key_ctx: CERT_KEY_CONTEXT = CERT_KEY_CONTEXT {
         cbSize: 0,
-        hCryptProv: 0,
+        __bindgen_anon_1: _CERT_KEY_CONTEXT__bindgen_ty_1 { hCryptProv: 0 },
         dwKeySpec: 0,
     };
     key_ctx.cbSize = core::mem::size_of::<CERT_KEY_CONTEXT>() as DWORD;
-    key_ctx.hCryptProv = prov;
+    key_ctx.__bindgen_anon_1.hCryptProv = prov;
     key_ctx.dwKeySpec = AT_KEYEXCHANGE as DWORD;
     return CertSetCertificateContextProperty(
         ctx as PCCERT_CONTEXT,
@@ -240,10 +240,12 @@ pub unsafe extern "system" fn PFXImportCertStore(
     let mut store: HCERTSTORE = core::ptr::null_mut();
     let mut prov: HCRYPTPROV = 0;
     let mut data: cert_store_data_t = 0;
+    let mut key_count: ::core::ffi::c_uint = 0;
     let mut open_params: open_cert_store_params = open_cert_store_params {
         pfx: pfx,
         password: password,
         data_ret: core::ptr::addr_of_mut!(data),
+        key_count_ret: core::ptr::addr_of_mut!(key_count),
     };
     let mut close_params: close_cert_store_params = core::mem::zeroed();
 
@@ -251,18 +253,30 @@ pub unsafe extern "system" fn PFXImportCertStore(
         SetLastError(ERROR_INVALID_PARAMETER);
         return core::ptr::null_mut();
     }
-    if (flags & !(CRYPT_EXPORTABLE | CRYPT_USER_KEYSET | CRYPT_MACHINE_KEYSET | PKCS12_NO_PERSIST_KEY)) != 0
+    if (flags
+        & !(CRYPT_EXPORTABLE
+            | CRYPT_USER_KEYSET
+            | CRYPT_MACHINE_KEYSET
+            | PKCS12_NO_PERSIST_KEY
+            | PKCS12_ALWAYS_CNG_KSP))
+        != 0
     {
         return core::ptr::null_mut();
+    }
+    if (flags & PKCS12_ALWAYS_CNG_KSP) != 0 {
+        FIXME!("flag PKCS12_ALWAYS_CNG_KSP ignored\n");
     }
     if __reactos_call_unix_open_cert_store(core::ptr::addr_of_mut!(open_params) as *mut core::ffi::c_void) != 0 {
         return core::ptr::null_mut();
     }
 
     'error: {
-        prov = import_key(data, flags);
-        if prov == 0 {
-            break 'error;
+        // wine-11.x: a PFX that carries only certificates imports without a key
+        if key_count != 0 {
+            prov = import_key(data, flags);
+            if prov == 0 {
+                break 'error;
+            }
         }
 
         store = CertOpenStore(
@@ -313,16 +327,18 @@ pub unsafe extern "system" fn PFXImportCertStore(
                 WARN!("CertCreateContext failed %08lx\n", GetLastError());
                 break 'error;
             }
-            if (flags & PKCS12_NO_PERSIST_KEY) != 0 {
-                if set_key_context(ctx, prov) == 0 {
-                    WARN!("failed to set context property %08lx\n", GetLastError());
+            if prov != 0 {
+                if (flags & PKCS12_NO_PERSIST_KEY) != 0 {
+                    if set_key_context(ctx, prov) == 0 {
+                        WARN!("failed to set context property %08lx\n", GetLastError());
+                        CertFreeCertificateContext(ctx as PCCERT_CONTEXT);
+                        break 'error;
+                    }
+                } else if set_key_prov_info(ctx, prov) == 0 {
+                    WARN!("failed to set provider info property %08lx\n", GetLastError());
                     CertFreeCertificateContext(ctx as PCCERT_CONTEXT);
                     break 'error;
                 }
-            } else if set_key_prov_info(ctx, prov) == 0 {
-                WARN!("failed to set provider info property %08lx\n", GetLastError());
-                CertFreeCertificateContext(ctx as PCCERT_CONTEXT);
-                break 'error;
             }
             if CertAddCertificateContextToStore(
                 store,
@@ -347,7 +363,9 @@ pub unsafe extern "system" fn PFXImportCertStore(
     }
 
     // error:
-    CryptReleaseContext(prov, 0);
+    if prov != 0 {
+        CryptReleaseContext(prov, 0);
+    }
     CertCloseStore(store, 0);
     close_params.data = data;
     __reactos_call_unix_close_cert_store(

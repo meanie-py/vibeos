@@ -365,8 +365,21 @@ def rust_fn_names(rust_dir: Path) -> set[str]:
     return names
 
 
-def file_baseline(path: str, tags: list[str], rust: set[str], fetch: Fetch, pin_text: str) -> dict:
-    """Score every tag's version of one C file against the Rust's fn names."""
+def file_baseline(
+    path: str,
+    tags: list[str],
+    rust: set[str],
+    fetch: Fetch,
+    pin_text: str,
+    floor: str | None = None,
+) -> dict:
+    """Score every tag's version of one C file against the Rust's fn names.
+
+    The names place the Rust in a RANGE of tags; a body that changed inside that range
+    without adding or dropping a name is invisible to them. So the worklist (`changed_to_pin`)
+    is measured from the OLDEST tag in the range at or after *floor* (the tag our C was synced
+    from), never from the newest: crypt32's cert.rs placed at wine-9.0..11.12, and measuring
+    from 11.12 silently dropped four functions changed in 10.13-11.10 from the work."""
     per_tag: dict[str, dict[str, str]] = {}
     for tag in tags:
         text = fetch(tag, path)
@@ -397,8 +410,10 @@ def file_baseline(path: str, tags: list[str], rust: set[str], fetch: Fetch, pin_
     best = min(score.values())
     best_tags = [t for t in present if score[t] == best]
     newest = best_tags[-1]
+    at_or_after = [t for t in best_tags if floor is None or _tag_key(t) >= _tag_key(floor)]
+    base = at_or_after[0] if at_or_after else newest
     pin_fns = functions(pin_text)
-    base_fns = per_tag[newest]
+    base_fns = per_tag[base]
     changed = sorted(
         n for n in pin_fns if n not in base_fns or _semantic(base_fns[n]) != _semantic(pin_fns[n])
     )
@@ -407,10 +422,11 @@ def file_baseline(path: str, tags: list[str], rust: set[str], fetch: Fetch, pin_
         "verdict": "MATCH" if best == 0 else "BEST_FIT",
         "mismatches": best,
         "tags": [best_tags[0], newest],
+        "base": base,
         # the names that decide it: present in the Rust and in the baseline, or in neither
-        "evidence_has": sorted(n for n in informative if n in rust and n in sets[newest]),
-        "evidence_lacks": sorted(n for n in informative if n not in rust and n not in sets[newest]),
-        "disagree": sorted(n for n in informative if (n in sets[newest]) != (n in rust)),
+        "evidence_has": sorted(n for n in informative if n in rust and n in sets[base]),
+        "evidence_lacks": sorted(n for n in informative if n not in rust and n not in sets[base]),
+        "disagree": sorted(n for n in informative if (n in sets[base]) != (n in rust)),
         "changed_to_pin": changed,
         # dropped upstream after the baseline: the Rust still carries it
         "removed_in_pin": sorted(base_fns.keys() - pin_fns.keys()),
@@ -418,7 +434,14 @@ def file_baseline(path: str, tags: list[str], rust: set[str], fetch: Fetch, pin_
     }
 
 
-def baseline(module: Path, pin: Path, rust_dir: Path, tags: list[str], fetch: Fetch) -> list[dict]:
+def baseline(
+    module: Path,
+    pin: Path,
+    rust_dir: Path,
+    tags: list[str],
+    fetch: Fetch,
+    floor: str | None = None,
+) -> list[dict]:
     upstream = pin_dir(module, pin)
     rel = upstream.relative_to(pin)
     rust = rust_fn_names(rust_dir)
@@ -427,7 +450,9 @@ def baseline(module: Path, pin: Path, rust_dir: Path, tags: list[str], fetch: Fe
         if not (module / c.name).is_file():
             continue
         out.append(
-            file_baseline(f"{rel}/{c.name}", tags, rust, fetch, c.read_text(errors="replace"))
+            file_baseline(
+                f"{rel}/{c.name}", tags, rust, fetch, c.read_text(errors="replace"), floor
+            )
         )
     return out
 
@@ -443,7 +468,7 @@ def measure(
     module: Path, rust: Path, pin: Path, tags: list[str], c_was: str | None, fetch: Fetch
 ) -> list[dict]:
     """baseline(), plus each placed file's `older_than_c` against the tag our C was at."""
-    rows = baseline(module, pin, rust, tags, fetch)
+    rows = baseline(module, pin, rust, tags, fetch, c_was)
     floor = _tag_key(c_was) if c_was else None
     for r in rows:
         if floor and "tags" in r and r["verdict"] in ("MATCH", "BEST_FIT"):

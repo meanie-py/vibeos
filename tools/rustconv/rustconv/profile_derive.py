@@ -3971,8 +3971,13 @@ def derive(
     stem: str | None = None,
     focus: Path | None = None,
     sys_crate: str | None = None,
+    layout_keep: frozenset[str] = frozenset(),
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
+
+    *layout_keep* names PARTIAL_LAYOUT_DEFINEs the island takes anyway (``port derive
+    --layout-define``): the owner's assertion that no TU lacking the define lays the record
+    out itself.
 
     *focus* is the one TU a caller is about to translate: an unconditional unresolved include
     then hard-fails only when THAT TU's closure reaches it. One reached only through a sibling
@@ -4520,6 +4525,19 @@ def derive(
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
     layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    kept_layout = layout_defs & layout_keep
+    if kept_layout:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE_KEPT",
+                f"{', '.join(sorted(kept_layout))}: defined by only some TUs' prologues and "
+                "tested inside a struct body, but KEPT in the island for every TU (port "
+                "derive --layout-define): the non-defining TUs must never size or walk that "
+                "record themselves",
+            )
+        )
+        layout_defs = layout_defs - kept_layout
     if layout_defs:
         findings.append(
             Finding(

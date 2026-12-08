@@ -2635,7 +2635,8 @@ unsafe extern "C" fn get_chain_engine(mut handle: HCERTCHAINENGINE, mut allow_de
         MaximumCachedCertificates: 0,
         CycleDetectionModulus: 0,
         hExclusiveRoot: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        hExclusiveRootTrustedPeople: ::core::ptr::null_mut::<::core::ffi::c_void>(),
+        hExclusiveTrustedPeople: ::core::ptr::null_mut::<::core::ffi::c_void>(),
+        dwExclusiveFlags: 0,
     };
     if handle == HCCE_CURRENT_USER {
         if allow_default == 0 {

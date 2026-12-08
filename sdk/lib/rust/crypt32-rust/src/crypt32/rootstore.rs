@@ -6790,7 +6790,8 @@ unsafe extern "C" fn check_and_store_certs(
         MaximumCachedCertificates: 0,
         CycleDetectionModulus: 0,
         hExclusiveRoot: ::core::ptr::null_mut::<::core::ffi::c_void>(),
-        hExclusiveRootTrustedPeople: ::core::ptr::null_mut::<::core::ffi::c_void>(),
+        hExclusiveTrustedPeople: ::core::ptr::null_mut::<::core::ffi::c_void>(),
+        dwExclusiveFlags: 0,
     };
     let mut engine: HCERTCHAINENGINE = ::core::ptr::null_mut::<::core::ffi::c_void>();
 
