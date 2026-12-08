@@ -706,6 +706,31 @@ have an explicit external-API reason.
   falling back to name-only only for a name the crate does not define. Findings: 9 before,
   9 after.
 
+### 4a. Finish the homegrown Python (next after item 4; the user's order, 2026-12-08)
+
+Tonight's broker, disk and freeldr fixes come first. Then, before anything in `sdk/tools`:
+
+- `tests/qemu/cli` (~14.4K non-test lines) and `tools/*.py` outside rustconv (~30.5K
+  non-test lines, measured 2026-12-08) go native.
+- `pi4`/`pi5` wait for a daytime bench slot with the user (item 4's note).
+- rustconv (~130K) is OUT: the user holds its redesign while translation lanes are active,
+  so it does not block "homegrown done". Item 5 stays where it is.
+
+### 4b. The ReactOS-inherited host tools in `sdk/tools` (after 4a)
+
+0 `.rs` there today. One tool at a time: spec2def (2.0K), mkhive (2.9K), kbdtool (3.1K),
+rsym (3.0K), log2lines (2.7K), cabman (0.8K), isohybrid (1.4K), hhpcomp (0.6K, its
+`chmc`/`lzx_compress` are vendored), wpp (0.9K), then the small ones (asmpp, obj2bin,
+geninc, gendib, txt2nls, create_nls, mkshelllink, xml2sdb, rgenstat, utf16le, ...).
+
+- Exclude what `vendor.yaml` lists. Today that is `vendor/chmc`, `vendor/lzx_compress` and
+  `vendor/schilytools` (mkisofs); `sdk/tools` itself has no entry. widl (22K, Wine-synced)
+  and unicode (123K, mostly generated codepage tables) are NOT listed: decide each (vendor
+  it, or count it) before it enters a total.
+- Each tool is a BUILD INPUT, so a port is proven by BYTE-IDENTICAL output against the C
+  tool over the whole tree (every `.spec`, every hive, every `.iso` layout), not by a green
+  smoke.
+
 ### 5. Translation tooling, last
 
 `tools/rustconv/` remains a separate final migration program, following the user’s

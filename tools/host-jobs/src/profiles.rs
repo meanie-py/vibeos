@@ -20,20 +20,54 @@ const FNV_PRIME: u64 = 0x100000001b3;
 /// compiler inputs and outputs remain part of the identity. Repository roots
 /// and the canonical `/tmp/vibeos` root are normalized to a common token so
 /// equivalent invocations can share history across worktrees.
+///
+/// The repository is `VIBEOS_JOB_REPO`, else the worktree holding the cwd: lint tickets
+/// (check, check-tooling) never set the variable, so every worktree learned its own copy of
+/// each command. And a per-run temporary is not part of what a command IS: pytest's
+/// `--basetemp /tmp/pytest-tooling-<random>/run` made every check-tooling ticket a key never
+/// seen before, so no pytest profile ever matched (2026-12-08: 225,107 profiles on disk, and
+/// 51 of 53 queued lint tickets reserving exactly the 6 GiB default).
 pub fn identity(kind: &str, args: &[std::ffi::OsString]) -> String {
-    let repo = env::var_os("VIBEOS_JOB_REPO").map(PathBuf::from);
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let repo = env::var_os("VIBEOS_JOB_REPO")
+        .filter(|r| !r.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| worktree_of(&cwd));
     let normalized_cwd = normalize_path(&cwd.to_string_lossy(), repo.as_deref());
 
     let mut a = FNV_OFFSET_A;
     let mut b = FNV_OFFSET_B;
     feed(&mut a, &mut b, kind.as_bytes());
     feed(&mut a, &mut b, normalized_cwd.as_bytes());
+    let mut temp_value = false;
     for arg in args {
-        let normalized = normalize_path(&arg.to_string_lossy(), repo.as_deref());
+        let arg = arg.to_string_lossy();
+        let normalized = if std::mem::take(&mut temp_value) {
+            "$TMP".to_owned()
+        } else if let Some(flag) = PER_RUN_TEMP.iter().find(|f| arg.as_ref() == **f) {
+            temp_value = true;
+            (*flag).to_owned()
+        } else if let Some(flag) = PER_RUN_TEMP
+            .iter()
+            .find(|f| arg.strip_prefix(**f).is_some_and(|v| v.starts_with('=')))
+        {
+            format!("{flag}=$TMP")
+        } else {
+            normalize_path(&arg, repo.as_deref())
+        };
         feed(&mut a, &mut b, normalized.as_bytes());
     }
     format!("{a:016x}{b:016x}")
+}
+
+/// Flags whose value is a fresh temporary each run, so never part of a command's identity.
+const PER_RUN_TEMP: &[&str] = &["--basetemp"];
+
+/// The nearest ancestor of `dir` holding `.git` (a directory, or a worktree's file).
+fn worktree_of(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .find(|d| d.join(".git").exists())
+        .map(Path::to_path_buf)
 }
 
 fn feed(a: &mut u64, b: &mut u64, bytes: &[u8]) {
@@ -222,6 +256,58 @@ pub fn record_peak(
     Ok(())
 }
 
+/// A profile untouched this long is gone: its command changed or stopped running. The
+/// history file is rewritten on every recorded run, so its mtime is the key's last use.
+pub const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// Delete every profile (with its history and lock) last used before `max_age` ago; returns
+/// how many. Each key is re-checked under its own lock, so a run recording it meanwhile wins.
+pub fn prune(root: &Path, max_age: std::time::Duration) -> io::Result<usize> {
+    let stale = |key: &str| -> bool {
+        let used = fs::metadata(history_path(root, key))
+            .or_else(|_| fs::metadata(root.join(key)))
+            .and_then(|m| m.modified());
+        used.is_ok_and(|t| t.elapsed().is_ok_and(|age| age > max_age))
+    };
+    let mut removed = 0;
+    let entries = match fs::read_dir(root) {
+        Ok(e) => e,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let name = entry?.file_name();
+        let Some(key) = name.to_str() else { continue };
+        if validate_key(key).is_err() || !stale(key) {
+            continue;
+        }
+        let _lock = lock_for(root, key)?;
+        if !stale(key) {
+            continue;
+        }
+        for path in [
+            root.join(key),
+            history_path(root, key),
+            root.join(".locks").join(key),
+        ] {
+            match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        removed += 1;
+    }
+    Ok(removed)
+}
+
+/// Run `prune` on about one recorded run in 256 (the keys are uniform hashes), so the scan
+/// costs nothing per job and the directory cannot grow without bound again.
+pub fn maybe_prune(root: &Path, key: &str) {
+    if key.starts_with("00") {
+        let _ = prune(root, MAX_AGE);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,5 +449,105 @@ mod tests {
             normalize_path("/worktree/agent-170/sdk/lib.rs", Some(repo)),
             "/worktree/agent-170/sdk/lib.rs"
         );
+    }
+
+    #[test]
+    fn a_per_run_temporary_is_not_part_of_the_identity() {
+        let id = |v: &[&str]| {
+            identity(
+                "lint",
+                &v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>(),
+            )
+        };
+        let a = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp",
+            "/tmp/pytest-tooling-CHsiV5/run",
+        ]);
+        let b = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp",
+            "/tmp/pytest-tooling-Q2x9Zk/run",
+        ]);
+        assert_eq!(a, b);
+        let c = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp=/tmp/pytest-tooling-CHsiV5/run",
+        ]);
+        let d = id(&[
+            "python",
+            "-m",
+            "pytest",
+            "tools/test_a.py",
+            "--basetemp=/tmp/x/run",
+        ]);
+        assert_eq!(c, d);
+        // What the command runs still distinguishes it.
+        assert_ne!(
+            a,
+            id(&[
+                "python",
+                "-m",
+                "pytest",
+                "tools/test_b.py",
+                "--basetemp",
+                "/tmp/y/run"
+            ])
+        );
+        // A value is only skipped right after the flag.
+        assert_ne!(id(&["x", "--basetemp"]), id(&["x", "--basetemp", "y"]));
+    }
+
+    #[test]
+    fn the_worktree_is_found_from_any_directory_inside_it() {
+        let fixture = Fixture::new();
+        let top = fixture.0.join("wt");
+        fs::create_dir_all(top.join("tools/sub")).unwrap();
+        assert_eq!(
+            worktree_of(&top.join("tools/sub")).filter(|p| p.starts_with(&fixture.0)),
+            None
+        );
+        fs::write(top.join(".git"), "gitdir: elsewhere\n").unwrap(); // a worktree's .git file
+        assert_eq!(worktree_of(&top.join("tools/sub")), Some(top.clone()));
+        assert_eq!(
+            normalize_path(&top.join("tools/x.py").to_string_lossy(), Some(&top)),
+            "$REPO/tools/x.py"
+        );
+    }
+
+    #[test]
+    fn stale_profiles_are_pruned_and_recent_ones_kept() {
+        let fixture = Fixture::new();
+        let (old, new) = (
+            "00112233445566778899aabbccddee00",
+            "00112233445566778899aabbccddee01",
+        );
+        record_peak(&fixture.0, old, 100, 0).unwrap();
+        record_peak(&fixture.0, new, 100, 0).unwrap();
+        let ago = std::time::SystemTime::now() - MAX_AGE - std::time::Duration::from_secs(60);
+        for p in [fixture.0.join(old), history_path(&fixture.0, old)] {
+            File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(ago)
+                .unwrap();
+        }
+        assert_eq!(prune(&fixture.0, MAX_AGE).unwrap(), 1);
+        assert!(!fixture.0.join(".locks").join(old).exists()); // before load_peak re-locks it
+        assert!(!history_path(&fixture.0, old).exists());
+        assert_eq!(load_peak(&fixture.0, old).unwrap(), None);
+        assert_eq!(load_peak(&fixture.0, new).unwrap(), Some(100));
+        // Non-key files in the directory are never touched.
+        assert!(fixture.0.join(".history").is_dir());
     }
 }

@@ -52,16 +52,29 @@ pub fn estimate(kind: &str, args: &[OsString], root: &Path, key: &str) -> io::Re
         .checked_mul(MIB)
         .ok_or_else(|| io::Error::other("memory estimate overflow"))?;
     // An explicit estimate is useful for known workloads and process fixtures.
-    // Automatically learned peaks can only raise the conservative floor.
     if explicit {
         return Ok(floor);
     }
-    Ok(
-        profiles::load_peak(&root.join("memory-profiles"), key)?.map_or(floor, |peak| {
-            floor.max(peak.saturating_add(peak / 4).saturating_add(64 * MIB))
-        }),
-    )
+    let learned = profiles::load_peak(&root.join("memory-profiles"), key)?
+        .map(|peak| peak.saturating_add(peak / 4).saturating_add(64 * MIB));
+    // A matched profile is this command's own measured peak over its last runs, so it
+    // replaces the kind's guess: the 6 GiB lint floor held tonight's queue to four
+    // concurrent pytest/ruff jobs whose real RSS was a few MiB (2026-12-08). Except cargo and
+    // rustc: their compiler can run in an sccache server outside the sampled process tree,
+    // so a measured peak may miss it and the floor stays a minimum. Live MemAvailable is
+    // still checked at admission (`fits`), which catches a profile that undershoots.
+    let cargo = args
+        .first()
+        .is_some_and(|a| Path::new(a).file_stem().is_some_and(|s| s == "cargo"));
+    Ok(match learned {
+        Some(l) if !(rust || cargo) => l.max(MIN_PROFILED),
+        Some(l) => floor.max(l),
+        None => floor,
+    })
 }
+
+/// The least a profiled command reserves: a peak of a few MiB still gets room to vary.
+const MIN_PROFILED: usize = 256 * MIB;
 pub fn requested(body: &str) -> usize {
     number(body, "memory_kib").unwrap_or(4 * GIB) // conservative old-broker ticket
 }
@@ -151,5 +164,32 @@ mod tests {
         assert!(!fits(31, 70, 20, p, 100));
         assert!(!fits(30, 70, 21, p, 60));
         assert!(!fits(1, 0, 0, p, 9));
+    }
+    #[test]
+    fn a_matched_profile_replaces_the_floor_except_for_cargo_and_rustc() {
+        let root = std::env::temp_dir().join(format!("admission-estimate-{}", std::process::id()));
+        let profiles_dir = root.join("memory-profiles");
+        let args = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
+        let pytest = args(&["python", "-m", "pytest", "tools/test_x.py"]);
+        let cargo = args(&["/usr/bin/cargo", "build"]);
+        let (kp, kc) = (
+            profiles::identity("lint", &pytest),
+            profiles::identity("lint", &cargo),
+        );
+        // Unprofiled: the kind's conservative floor.
+        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), 6 * GIB);
+        profiles::record_peak(&profiles_dir, &kp, 8 * MIB, 0).unwrap();
+        profiles::record_peak(&profiles_dir, &kc, 8 * MIB, 0).unwrap();
+        // A few MiB measured: the minimum, not 6 GiB.
+        assert_eq!(estimate("lint", &pytest, &root, &kp).unwrap(), MIN_PROFILED);
+        // cargo's compiler may run outside the sampled tree: the floor stays.
+        assert_eq!(estimate("lint", &cargo, &root, &kc).unwrap(), 6 * GIB);
+        // A large measured peak still raises it, for both.
+        profiles::record_peak(&profiles_dir, &kp, 10 * GIB, 0).unwrap();
+        assert_eq!(
+            estimate("lint", &pytest, &root, &kp).unwrap(),
+            10 * GIB + 10 * GIB / 4 + 64 * MIB
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }

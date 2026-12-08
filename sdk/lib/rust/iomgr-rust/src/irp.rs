@@ -1978,11 +1978,45 @@ pub unsafe extern "system" fn IoSetTopLevelIrp(Irp: PIRP) {
     (*(PsGetCurrentThread() as *mut _ETHREAD)).TopLevelIrp = Irp as usize as ntkrnl_sys::ddk::ULONG_PTR;
 }
 
+/// Upstream 6567d67b815: whether the IRP's originator (the current thread when `Irp` is
+/// NULL) belongs to a WoW64 process. Drivers (cdrom's ioctl.rs) ask this to decide whether to
+/// thunk a 32-bit IOCTL structure layout; the stub's constant FALSE made every WoW64 caller
+/// look native. A kernel-mode IRP, or one whose UserIosb is a kernel address, cannot have
+/// come from a WoW64 guest.
+///
+/// Divergence: upstream also answers FALSE while `Wow64Process == 1`, a FIXME placeholder
+/// it parks during process init. Our ps never writes that sentinel (NtSetInformationProcess
+/// allocates the real WOW64_PROCESS), so the check guards nothing here and is left out.
+///
+/// The IOSB half of that upstream change (IopWriteAsyncUserIosb, behind a
+/// BUILD_WOW64_ENABLED we never define) is already covered on our side by wow64-plan M15b:
+/// the guest's IO_STATUS_BLOCK32 is captured at the syscall (iofunc.rs
+/// IopCaptureWow64Iosb32) and completion writes 32-bit fields (IRP_WOW64_IOSB32, above).
 #[cfg(target_pointer_width = "64")]
 #[no_mangle]
-pub unsafe extern "system" fn IoIs32bitProcess(_Irp: PIRP) -> BOOLEAN {
-    let _Irp = opaque_ptr(_Irp);
-    0u8
+pub unsafe extern "system" fn IoIs32bitProcess(Irp: PIRP) -> BOOLEAN {
+    let Irp = opaque_ptr(Irp);
+    let Thread: PETHREAD = if Irp.is_null() {
+        PsGetCurrentThread()
+    } else {
+        if (*Irp).RequestorMode == KernelMode as i8
+            || ((*Irp).UserIosb as usize) > (MmHighestUserAddress as usize)
+        {
+            return 0;
+        }
+        (*Irp).Tail.Overlay.Thread
+    };
+    if Thread.is_null() {
+        return 0;
+    }
+    // CONTAINING_RECORD(Thread->Tcb.Process, EPROCESS, Pcb).
+    let Pcb = (*(Thread as *mut _ETHREAD)).Tcb.Process as *mut u8;
+    if Pcb.is_null() {
+        return 0;
+    }
+    let Process = Pcb.sub(core::mem::offset_of!(ntkrnl_sys::ddk::_EPROCESS, Pcb))
+        as *mut ntkrnl_sys::ddk::_EPROCESS;
+    (!(*Process).Wow64Process.is_null()) as BOOLEAN
 }
 
 

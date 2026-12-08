@@ -33,3 +33,24 @@ def test_a_hang_still_fails_after_the_one_extension(pytester, method):
     )
     result.stdout.fnmatch_lines(["*extending 1s once*"])
     assert result.ret != 0
+
+
+def test_a_narrowed_grant_scales_the_timeout(monkeypatch):
+    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS_REQUESTED", "8")
+    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS", "2")
+    assert host_budget.narrowing() == 4.0
+    # Granted what it asked for, or no broker at all: unscaled.
+    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS", "8")
+    assert host_budget.narrowing() == 1.0
+    monkeypatch.delenv("VIBEOS_HOST_JOB_CPUS_REQUESTED")
+    assert host_budget.narrowing() == 1.0
+
+
+def test_a_narrowed_run_waits_longer_before_failing(pytester, monkeypatch):
+    # 1 s configured, granted 1 of 3 slots: a 2 s test passes, where unscaled it would fail.
+    pytester.makepyfile("import time\ndef test_slow():\n    time.sleep(2)\n")
+    pytester.makeconftest("import host_budget\nhost_budget.oversubscription = lambda: 1.0\n")
+    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS_REQUESTED", "3")
+    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS", "1")
+    result = pytester.runpytest_subprocess("-p", "host_budget", "--timeout", "1")
+    assert result.ret == 0, result.stdout.str()

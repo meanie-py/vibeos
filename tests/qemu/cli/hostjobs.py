@@ -61,8 +61,10 @@ def render_status(state: dict) -> str:
 
     held = sum(width(r) for r in rows if r.get("state") in ("active", "granted"))
     lines = [
+        # Slots are WEIGHTED (a `--cpus 8` job holds 8), jobs are tickets: the old
+        # "4/18 (4 running)" form read a full host as mostly idle (2026-12-08).
         f"host jobs: {held}/{state['cpu_slots']} CPU slots "
-        f"({active} running, {granted} granted), "
+        f"held by {active} running + {granted} granted jobs, "
         f"{len(rows) - active - granted} waiting; link cap {state['link_slots']}; "
         "landing (integration) priority, half the slots reserved while a gate is present, "
         "every class ages in after 120s"

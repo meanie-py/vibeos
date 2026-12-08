@@ -1769,6 +1769,26 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
 
 
+def test_a_guid_library_ported_to_rust_is_still_a_guid_library(tmp_path, monkeypatch):
+    # dx10guid exists only as sdk/lib/rust/dx10guid-rust: without this, d3d11's INITGUID block
+    # defined 72 GUIDs dx10guid also exports and link-guard refused d3d11.dll (2026-12-06).
+    crate = tmp_path / "sdk" / "lib" / "rust" / "dx10guid-rust" / "src"
+    crate.mkdir(parents=True)
+    (crate / "defs.rs").write_text(
+        "    #[no_mangle]\n    pub static IID_IDXGIDevice: crate::Guid = crate::Guid { data1: 1 };\n"
+        "    pub static NOT_EXPORTED: u32 = 0;\n"
+    )
+    (tmp_path / ".build-tools" / "llvm-mingw" / "bin").mkdir(parents=True)
+    (tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "x86_64-w64-mingw32-nm").touch()
+    (tmp_path / "build-amd64").mkdir()
+    cm = tmp_path / "CMakeLists.txt"
+    cm.write_text("target_link_libraries(d3d11_shims PRIVATE wine dx10guid)\n")
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    libs = port.guid_libraries(cm)
+    assert libs == ["dx10guid"]
+    assert port.guid_library_symbols(libs) == {"IID_IDXGIDevice"}
+
+
 def test_drop_guid_library_copies_cuts_only_what_a_linked_library_defines(tmp_path):
     guid = (
         "#[no_mangle]\npub static mut {n}: GUID = _GUID {{\n    Data1: 1,\n    Data2: 2,\n"
@@ -2212,6 +2232,26 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
     assert '&["engine:uuid", "body", "import:ntdll", "engine:oldnames"]' in out
     assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
+    # d3d10 keeps d3dcompiler_43's blob.c etc. as C, spelled ${REACTOS_SOURCE_DIR}/dll/...:
+    # the flip refused "lists no live source" and left the CMakeLists half-flipped.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    state = {"stem": "ds", "crate": "ds-rust", "target": "ds", "module_dir": "dll/ds"}
+    state |= {"tus": ["dll/ds/a.c"], "usermode": True}
+    new = (
+        "add_library(ds_shims OBJECT\n    # a.c  # replaced by Rust (r/a.rs)\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/other/blob.c)\n"
+    )
+    build_rs = (
+        '        "x86" => &["engine:uuid", "body"],\n'
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("ds_shims", &["dll/ds/a.c", "dll/other/blob.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '.c_from_compile_db("ds_shims", &["dll/other/blob.c"])' in out
 
 
 def test_a_tu_listed_twice_leaves_every_list(tmp_path, monkeypatch):

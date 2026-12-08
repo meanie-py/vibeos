@@ -278,41 +278,42 @@ impl Door<'_> {
         self.policy_lock = None;
     }
 
-    /// Re-measure the build dir's growth and record it on the lease, at most once a minute
-    /// (a du of a 100 GiB tree is seconds, and runs outside the admission lock). Called after
-    /// every command, so configure and each ninja step land a fresh number; stale between
-    /// commands, which over-reserves — the safe direction. A failed measurement keeps the
-    /// last number for the same reason.
+    /// `refresh` on the held lease, after a command and between the watcher's samples.
     fn refresh_growth(&mut self) {
         let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
             return;
         };
-        if g.last.elapsed() < Duration::from_secs(60) {
-            return;
+        if let Some(detail) = refresh(lease, g, &self.build_dir, MEASURE_EVERY) {
+            self.overrun(detail);
         }
-        g.last = Instant::now();
-        let Ok(now) = vibeos_build::prune::disk_usage_bytes(&self.build_dir) else {
-            return;
+    }
+
+    fn overrun(&mut self, detail: String) {
+        if let Ok(run) = self.bindings.run() {
+            run.add(crate::cli_run::Stage::new("disk-overrun", "warn", detail));
+        }
+    }
+
+    /// Run one door `command` (configure, a whole ninja step) while a thread re-measures the
+    /// build dir every minute. Measuring only BETWEEN commands left the growth unrecorded
+    /// for a build's whole ninja step, its entire life: on 2026-12-08, 11 of 12 live build
+    /// leases (36 min to 2 h old) had no `consumed` at all, so each was charged its full
+    /// 12 GiB and a gate's builds were refused admission with 172 GiB free.
+    fn command_measured(&mut self, op: &str, a: Value) -> Result<Value> {
+        let (Some(lease), Some(g)) = (self.reservation.take(), self.growth.take()) else {
+            return self.bindings.call(op, a);
         };
-        if lease.record_consumed(&g.root, &g.device, now.saturating_sub(g.baseline)).is_err() {
-            return;
+        let dir = self.build_dir.clone();
+        let bindings = &mut self.bindings;
+        let (result, lease, g, warnings) =
+            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a));
+        self.reservation = Some(lease);
+        self.growth = Some(g);
+        for w in warnings {
+            self.overrun(w);
         }
-        if g.warned {
-            return;
-        }
-        if let Some((device, used, budget)) = vibeos_build::diskspace::overruns(&lease.meta).pop() {
-            g.warned = true;
-            let gib = |n: u64| n as f64 / vibeos_build::diskspace::GIB;
-            let detail = format!(
-                "this build has written {:.1} GiB to device {device}, past its {:.1} GiB \
-                 reservation: the build budget in diskspace::REQUESTS is too small",
-                gib(used),
-                gib(budget)
-            );
-            if let Ok(run) = self.bindings.run() {
-                run.add(crate::cli_run::Stage::new("disk-overrun", "warn", detail));
-            }
-        }
+        self.refresh_growth();
+        result
     }
 
     /// `diskspace.reserve(repo, "build")`, held until `build_reservation_close`.
@@ -648,14 +649,69 @@ impl Host for Door<'_> {
                 }
                 self.bindings.call(op, a)
             }
-            "command" => {
-                let result = self.bindings.call(op, a);
-                self.refresh_growth();
-                result
-            }
+            "command" => self.command_measured(op, a),
             _ => self.bindings.call(op, a),
         }
     }
+}
+
+const MEASURE_EVERY: Duration = Duration::from_secs(60);
+
+/// Re-measure the build dir's growth and record it on the lease, at most once per `every`
+/// (MEASURE_EVERY in a build: a du of a 100 GiB tree is seconds, and runs outside the admission lock).
+/// Stale between measurements, which over-reserves: the safe direction. A failed
+/// measurement keeps the last number for the same reason. Returns the overrun warning, once.
+fn refresh(
+    lease: &mut vibeos_build::diskspace::Lease,
+    g: &mut Growth,
+    build_dir: &Path,
+    every: Duration,
+) -> Option<String> {
+    if g.last.elapsed() < every {
+        return None;
+    }
+    g.last = Instant::now();
+    let now = vibeos_build::prune::disk_usage_bytes(build_dir).ok()?;
+    lease
+        .record_consumed(&g.root, &g.device, now.saturating_sub(g.baseline))
+        .ok()?;
+    if g.warned {
+        return None;
+    }
+    let (device, used, budget) = vibeos_build::diskspace::overruns(&lease.meta).pop()?;
+    g.warned = true;
+    let gib = |n: u64| n as f64 / vibeos_build::diskspace::GIB;
+    Some(format!(
+        "this build has written {:.1} GiB to device {device}, past its {:.1} GiB \
+         reservation: the build budget in diskspace::REQUESTS is too small",
+        gib(used),
+        gib(budget)
+    ))
+}
+
+/// Run `f` while a thread `refresh`es the lease every `every`; hands both back with any
+/// overrun warnings once `f` returns.
+fn measured<T>(
+    mut lease: vibeos_build::diskspace::Lease,
+    mut g: Growth,
+    dir: &Path,
+    every: Duration,
+    f: impl FnOnce() -> T,
+) -> (T, vibeos_build::diskspace::Lease, Growth, Vec<String>) {
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        let watcher = s.spawn(move || {
+            let mut warnings = vec![];
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(every) {
+                warnings.extend(refresh(&mut lease, &mut g, dir, every));
+            }
+            (lease, g, warnings)
+        });
+        let result = f();
+        let _ = done.send(());
+        let (lease, g, warnings) = watcher.join().expect("disk growth watcher panicked");
+        (result, lease, g, warnings)
+    })
 }
 
 /// The build dir's growth since its disk reservation: `device` is the lease key it is
@@ -666,4 +722,40 @@ struct Growth {
     baseline: u64,
     last: Instant,
     warned: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn growth_is_recorded_while_a_long_command_runs_not_only_after_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let build = tmp.path().join("build");
+        fs::create_dir_all(&build).unwrap();
+        let volumes = vec![json!({"device": "1", "path": "/fixture", "free_bytes": 100u64 << 30})];
+        let lease = vibeos_build::diskspace::claim_lease(&root, "build", &volumes, tmp.path()).unwrap();
+        let g = Growth {
+            root: root.clone(),
+            device: "1".into(),
+            baseline: 0,
+            last: Instant::now() - Duration::from_secs(1),
+            warned: false,
+        };
+        let seen = |p: &Path| -> u64 {
+            let leases = vibeos_build::diskspace::live(p, false).unwrap();
+            leases[0]["consumed"]["1"].as_u64().unwrap_or(0)
+        };
+        // A "ninja step": writes 4 MiB, then keeps running. The lease must show the bytes
+        // DURING the step, which is what a concurrent admission reads.
+        let (during, lease, _g, warnings) = measured(lease, g, &build, Duration::from_millis(20), || {
+            fs::write(build.join("obj.o"), vec![1u8; 4 << 20]).unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            seen(&root)
+        });
+        assert!(during >= 4 << 20, "consumed during the command: {during}");
+        assert!(warnings.is_empty());
+        assert!(lease.meta["consumed"]["1"].as_u64().unwrap() >= 4 << 20);
+    }
 }

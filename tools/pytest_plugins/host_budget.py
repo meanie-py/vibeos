@@ -8,6 +8,11 @@ load average once, and if the host is oversubscribed (load per CPU above 1) it e
 deadline ONCE by that factor. A real hang never finishes, so it still fails, just later; a
 slow host passes; the failure message names the load it measured.
 
+It also scales the timeout by how much the broker NARROWED this run: an aged `--cpus N`
+ticket takes the slots that are free rather than block the queue (host-jobs
+`granted_width`), and a nested job inherits the parent's width, so a compile-heavy test in
+an 8-wide suite granted 1 slot runs its builds at 1/8 the width the 300 s was set for.
+
 Mirrors tools/test-budget (the Rust tests' budget). Loaded by `vibeos-cli check-tooling`
 with `-p host_budget`.
 """
@@ -32,6 +37,16 @@ def oversubscription() -> float:
     return load / max(1, os.cpu_count() or 1)
 
 
+def narrowing() -> float:
+    """Requested / granted broker width (host-jobs exports both), 1.0 when not narrowed."""
+    try:
+        want = int(os.environ.get("VIBEOS_HOST_JOB_CPUS_REQUESTED", "0"))
+        got = int(os.environ.get("VIBEOS_HOST_JOB_CPUS", "0"))
+    except ValueError:
+        return 1.0
+    return want / got if want > got > 0 else 1.0
+
+
 def extension(timeout: float, factor: float) -> float:
     """Extra seconds to grant a test whose `timeout` expired at `factor` oversubscription."""
     return timeout * (min(factor, MAX_FACTOR) - 1.0) if factor > 1.0 else 0.0
@@ -43,6 +58,7 @@ def pytest_timeout_set_timer(item, settings):
 
     if settings.timeout <= 0:
         return None
+    timeout = settings.timeout * narrowing()
     method = settings.method
     if method == "signal" and threading.current_thread() is not threading.main_thread():
         method = "thread"
@@ -54,10 +70,10 @@ def pytest_timeout_set_timer(item, settings):
             return 0.0
         state["extended"] = True
         factor = oversubscription()
-        more = extension(settings.timeout, factor)
+        more = extension(timeout, factor)
         if more:
             item.config.get_terminal_writer().line(
-                f"[host_budget] {item.nodeid}: {settings.timeout:.0f}s expired at "
+                f"[host_budget] {item.nodeid}: {timeout:.0f}s expired at "
                 f"{factor:.2f} load/CPU; re-measured, extending {more:.0f}s once"
             )
         return more
@@ -77,7 +93,7 @@ def pytest_timeout_set_timer(item, settings):
             signal.signal(signal.SIGALRM, signal.SIG_DFL)
 
         signal.signal(signal.SIGALRM, handler)
-        signal.setitimer(signal.ITIMER_REAL, settings.timeout)
+        signal.setitimer(signal.ITIMER_REAL, timeout)
     else:
         timers: list[threading.Timer] = []
 
@@ -99,6 +115,6 @@ def pytest_timeout_set_timer(item, settings):
             for t in list(timers):
                 t.cancel()
 
-        arm(settings.timeout)
+        arm(timeout)
     item.cancel_timeout = cancel
     return True
