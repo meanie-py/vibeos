@@ -981,16 +981,16 @@ unsafe extern "C" fn parse_effect_get_property_index(
     props: *mut d2d_effect_properties,
     name: *const WCHAR,
 ) -> UINT32 {
-    if !wcscmp(name, RUSTCONV_WSTR_B242AF06724D.as_ptr()) == 0 {
+    if wcscmp(name, RUSTCONV_WSTR_B242AF06724D.as_ptr()) == 0 { // C: !wcscmp(...)
         return D2D1_PROPERTY_DISPLAYNAME;
     }
-    if !wcscmp(name, RUSTCONV_WSTR_2BA9CED99457.as_ptr()) == 0 {
+    if wcscmp(name, RUSTCONV_WSTR_2BA9CED99457.as_ptr()) == 0 { // C: !wcscmp(...)
         return D2D1_PROPERTY_AUTHOR;
     }
-    if !wcscmp(name, RUSTCONV_WSTR_F7F7FC361077.as_ptr()) == 0 {
+    if wcscmp(name, RUSTCONV_WSTR_F7F7FC361077.as_ptr()) == 0 { // C: !wcscmp(...)
         return D2D1_PROPERTY_CATEGORY;
     }
-    if !wcscmp(name, RUSTCONV_WSTR_6AC123285056.as_ptr()) == 0 {
+    if wcscmp(name, RUSTCONV_WSTR_6AC123285056.as_ptr()) == 0 { // C: !wcscmp(...)
         return D2D1_PROPERTY_DESCRIPTION;
     }
     return (*props).custom_count as UINT32;

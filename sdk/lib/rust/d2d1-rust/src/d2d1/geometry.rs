@@ -1878,7 +1878,7 @@ unsafe extern "C" fn d2d_cdt_connect(cdt: *mut d2d_cdt, e: *mut d2d_cdt_edge_ref
         r: D2D_EDGE_NEXT_ORIGIN,
     };
 
-    if !d2d_cdt_create_edge(cdt, e) != 0 {
+    if d2d_cdt_create_edge(cdt, e) == 0 { // C: !d2d_cdt_create_edge(...)
         return (FALSE) as BOOL;
     }
     d2d_cdt_edge_set_origin(cdt, e, d2d_cdt_edge_destination(cdt, a));
