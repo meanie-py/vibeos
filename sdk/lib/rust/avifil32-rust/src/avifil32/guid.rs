@@ -21,6 +21,10 @@ pub static mut IID_IEditStreamInternal: GUID = _GUID {
     ],
 };
 
+// FLIP TODO: not #[no_mangle] on purpose. The bindgen island imports CLSID_ACMStream/ICMStream/AVIFile/WAVFile
+// as extern statics, so exporting the same symbol from here is "symbol already defined" (cargo check misses it,
+// cargo build --release does not). Until dll/win32/avifil32/guid.c leaves the CMake list the imports resolve
+// to guid.c. When it does: restore #[no_mangle] on this definition and drop the island import.
 pub static mut CLSID_ICMStream: GUID = _GUID {
     Data1: 0x20001 as ::core::ffi::c_int as ::core::ffi::c_uint,
     Data2: 0 as ::core::ffi::c_ushort,
@@ -37,6 +41,10 @@ pub static mut CLSID_ICMStream: GUID = _GUID {
     ],
 };
 
+// FLIP TODO: not #[no_mangle] on purpose. The bindgen island imports CLSID_ACMStream/ICMStream/AVIFile/WAVFile
+// as extern statics, so exporting the same symbol from here is "symbol already defined" (cargo check misses it,
+// cargo build --release does not). Until dll/win32/avifil32/guid.c leaves the CMake list the imports resolve
+// to guid.c. When it does: restore #[no_mangle] on this definition and drop the island import.
 pub static mut CLSID_WAVFile: GUID = _GUID {
     Data1: 0x20003 as ::core::ffi::c_int as ::core::ffi::c_uint,
     Data2: 0 as ::core::ffi::c_ushort,
@@ -53,6 +61,10 @@ pub static mut CLSID_WAVFile: GUID = _GUID {
     ],
 };
 
+// FLIP TODO: not #[no_mangle] on purpose. The bindgen island imports CLSID_ACMStream/ICMStream/AVIFile/WAVFile
+// as extern statics, so exporting the same symbol from here is "symbol already defined" (cargo check misses it,
+// cargo build --release does not). Until dll/win32/avifil32/guid.c leaves the CMake list the imports resolve
+// to guid.c. When it does: restore #[no_mangle] on this definition and drop the island import.
 pub static mut CLSID_ACMStream: GUID = _GUID {
     Data1: 0x2000f as ::core::ffi::c_int as ::core::ffi::c_uint,
     Data2: 0 as ::core::ffi::c_ushort,
