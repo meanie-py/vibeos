@@ -3703,15 +3703,13 @@ fn rewrite_widl_outputs(cmd: &str, name: &str, gen_c: &str, gen_h: &str) -> Stri
     let dot_c = format!("/{name}.c");
     let dot_h = format!("/{name}.h");
     let gen_d = format!("{gen_c}.d");
-    // Keep `cd <dir> && <widl ...>` and nothing after it.
-    let mut steps = Vec::new();
-    for step in cmd.split(" && ") {
-        steps.push(step);
-        if step.split_whitespace().next().is_some_and(|w| w.ends_with("/widl") || w == "widl") {
-            break;
-        }
-    }
-    let cmd = steps.join(" && ");
+    // Keep `cd <dir> && widl -s ... && widl -h ...` — every step through the LAST widl
+    // invocation (cmake emits one per output: `-s` writes the .c, `-h` the .h) — and drop
+    // what follows: `cmake_transform_depfile`, which rewrites ninja's own depfile.
+    let steps: Vec<&str> = cmd.split(" && ").collect();
+    let is_widl = |s: &&str| s.split_whitespace().next().is_some_and(|w| w.ends_with("/widl") || w == "widl");
+    let last = steps.iter().rposition(is_widl).unwrap_or(steps.len() - 1);
+    let cmd = steps[..=last].join(" && ");
     let parts: Vec<&str> = cmd.split_whitespace().collect();
     let mut out: Vec<String> = Vec::with_capacity(parts.len());
     let mut i = 0;
@@ -3843,6 +3841,9 @@ mod widl_replay_tests {
             --depfile /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c.d \
             -o /tmp/vibeos/build-amd64/base/system/services/svcctl_s.c -H svcctl_s.h \
             /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl \
+            && /tmp/vibeos/build-amd64/host-tools/bin/widl -I/tmp/vibeos/sdk/include -m64 \
+            --win64 -h -o /tmp/vibeos/build-amd64/base/system/services/svcctl_s.h \
+            /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl \
             && /usr/bin/cmake -E cmake_transform_depfile Ninja gccdepfile /tmp/vibeos \
             /tmp/vibeos/base/system/services /tmp/vibeos/build-amd64 \
             /tmp/vibeos/build-amd64/base/system/services \
@@ -3854,6 +3855,9 @@ mod widl_replay_tests {
         assert!(!out.contains("CMakeFiles/d"), "{out}");
         assert!(out.starts_with("cd /tmp/vibeos/base/system/services && "), "{out}");
         assert!(out.contains("--depfile /o/svcctl_s.c.d -o /o/svcctl_s.c -H svcctl_s.h"), "{out}");
+        // BOTH widl steps survive: the second writes the header the .c includes.
+        assert!(out.contains("-h -o /o/svcctl_s.h /tmp/vibeos/sdk/include/reactos/idl/svcctl.idl"), "{out}");
+        assert_eq!(out.matches("host-tools/bin/widl").count(), 2, "{out}");
         // widl's own path is a READ, not an output: it stays.
         assert!(out.contains("/tmp/vibeos/build-amd64/host-tools/bin/widl"), "{out}");
     }
