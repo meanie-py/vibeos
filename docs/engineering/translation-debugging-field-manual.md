@@ -13156,7 +13156,7 @@ handed raw to an in/out callee (samsrv `&raw mut Length`) compiles and reads gar
 because the borrow is now the read rustc counts. Never delete a dead store when a pointer
 to the variable can exist at it, i.e. one taken earlier in the fn or anywhere in a loop
 around it. Never trust definite-init for a variable raw-borrowed anywhere in its fn.
-`tools/apply_dead_assignments.py` encodes both rules and prints such sites as SKIP.
+`tools/codegen apply-dead-assignments` encodes both rules and prints such sites as SKIP.
 
 ### Lints as permanent gates
 `tools/` carries the deterministic detectors; all are wired into `vibeos-cli check` at **0 NEW

@@ -39,15 +39,20 @@ against the Python on a real corpus before the Python was deleted.
 - **(a) done:** rank-unused-assignments (tree-sitter C/C++/Rust + the structural C
   liveness; grammar crates pinned to the Python wheels' versions). Byte-identical in snippet
   and receipt mode on 87 real sites; the Python's exact-mode crash on an absolute-path
-  warning is fixed. rank_unused_assignments.py keeps `parser`/`text` for
-  apply_dead_assignments.py; rust_warning_census.py is a pure exec facade.
+  warning is fixed. rank_unused_assignments.py and rust_warning_census.py are pure exec
+  facades.
 - **(a) done:** extern-to-use (own definitions, `--to`, `--canonical`, `--census`,
   `--bridges`). Byte-identical on stdout, stderr, exit code and every rewritten file over
   all 595 crates under sdk/lib/rust in every mode (1,557 files rewritten). extern_to_use.py
   keeps `module_files`/`module_path`/`GENERATED` for rustconv's struct_to_island and
   drop_crate_globals.
-- **(a) NEXT:** apply_dead_assignments.py (deletes rank_unused_assignments.py's remnant),
-  then the vendored.py writers and win10_surface.py.
+- **(a) done:** apply-dead-assignments (DEAD_INIT / DEAD_STORE / LOST_CALL with the raw-borrow
+  guards; macro token trees reparsed). No live sites remain to prove it on, so the corpus was
+  every `let` initializer and assignment statement in 1,622 real sdk/lib/rust files as 27,212
+  rows over all verdicts and shapes: byte-identical on stdout, stderr, exit code and the
+  rewritten tree (13,931 edits, 10,300 SKIPs), plus `--skip`, OVERLAP and argument errors. Its
+  15 Python tests are ported (+2). apply_dead_assignments.py is a pure exec facade.
+- **(a) NEXT:** the vendored.py writers, then win10_surface.py.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in

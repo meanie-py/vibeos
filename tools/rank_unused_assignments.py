@@ -10,9 +10,7 @@ absolute, such as a generated `/tmp/vibeos/.../out/*.rs`.
 
     tools/codegen rank-unused-assignments <full.log x3> [--verdict V] [--crate C] [--json]
 
-This module is a COMPATIBILITY FACADE: running it execs that command with the same
-arguments, and `parser` / `text` stay importable because apply_dead_assignments.py
-re-parses the Rust with them. Delete this file when that tool is ported.
+This file is a COMPATIBILITY FACADE: running it execs that command with the same arguments.
 """
 
 from __future__ import annotations
@@ -20,29 +18,9 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import NoReturn
 
 REPO = Path(__file__).resolve().parent.parent
-
-_PARSERS: dict[str, Any] = {}
-
-
-def parser(lang: str) -> Any:
-    if lang not in _PARSERS:
-        from tree_sitter import Language, Parser
-
-        if lang == "rust":
-            import tree_sitter_rust as m
-        elif lang == "c":
-            import tree_sitter_c as m
-        else:
-            import tree_sitter_cpp as m
-        _PARSERS[lang] = Parser(Language(m.language()))
-    return _PARSERS[lang]
-
-
-def text(n: Any) -> str:
-    return n.text.decode("utf8", "replace")
 
 
 def main() -> NoReturn:

@@ -24,6 +24,7 @@ pub const NAMES: &[&str] = &[
     "warning-census",
     "rank-unused-assignments",
     "extern-to-use",
+    "apply-dead-assignments",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -41,6 +42,18 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             .canonicalize()
             .map_err(|e| format!("{}: {e}", root.display()))?;
         return vibeos_codegen::rank_unused::cli(&root, &rest);
+    }
+    if let Some(at) = args.iter().position(|a| a == "apply-dead-assignments") {
+        let mut rest = args[at + 1..].to_vec();
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if let Some(i) = rest.iter().position(|a| a == "--root") {
+            root = rest.get(i + 1).ok_or("--root requires a directory")?.into();
+            rest.drain(i..i + 2);
+        }
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return vibeos_codegen::dead_assignments::cli(&root, &rest);
     }
     if let Some(at) = args.iter().position(|a| a == "extern-to-use") {
         return vibeos_codegen::extern_to_use::cli(&args[at + 1..]);

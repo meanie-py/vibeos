@@ -13,6 +13,7 @@ pub mod constants;
 pub mod crt_probes;
 pub mod ctype;
 pub mod data;
+pub mod dead_assignments;
 pub mod delay;
 pub mod extern_to_use;
 pub mod global_barrier;
