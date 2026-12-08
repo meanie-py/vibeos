@@ -143,6 +143,32 @@ class Control:
 # request returned 0 (1544 editor failures vs the C's 83); cryptnet's revocation check had
 # the same collapse. GOOD: distinct operands, a mixed chain, a repeated side-effecting call
 # (cmd's strtoclr.c), and string literals that differ only in content.
+# scan_com_vtbl_c_abi. Seeded from urlmon 2026-12-06: c2rust drops __stdcall, so uri.c's
+# IMarshalVtbl came back with `extern "C"` slots -- harmless on 64-bit, a stack imbalance on
+# i386 at every call through the table. GOOD: the `"system"` form, a module-private table with
+# no `*mut <Iface>` slot (cdecl in its C), and a waived cdecl table.
+_COM_VTBL_BAD = """\
+pub struct IMarshalVtbl {
+    pub QueryInterface: Option<
+        unsafe extern "C" fn(*mut IMarshal, *const IID, *mut *mut c_void) -> HRESULT,
+    >,
+    pub AddRef: Option<unsafe extern "C" fn(*mut IMarshal) -> ULONG>,
+}
+"""
+_COM_VTBL_GOOD = """\
+pub struct IMarshalVtbl {
+    pub QueryInterface: Option<
+        unsafe extern "system" fn(*mut IMarshal, *const IID, *mut *mut c_void) -> HRESULT,
+    >,
+    pub AddRef: Option<unsafe extern "system" fn(*mut IMarshal) -> ULONG>,
+}
+pub struct stgmed_objVtbl {
+    pub release: unsafe extern "C" fn(*mut stgmed_obj_t),
+}
+pub struct IBarVtbl { // nolint: com-vtbl-c-abi (bar.h declares the slots __cdecl)
+    pub f: Option<unsafe extern "C" fn(*mut IBar)>,
+}
+"""
 _DUPCOND_BAD = """
 fn f(dst: *mut X) -> i32 {
     if (*dst).cbSize as usize != core::mem::size_of::<CHARFORMAT2W>()
@@ -3752,6 +3778,12 @@ CONTROLS: list[Control] = [
             "sdk/lib/rust/x-rust/build.rs": _UNDECLARED_CFG_BUILD_RS,
             "sdk/lib/rust/x-rust/src/lib.rs": _UNDECLARED_CFG_GOOD,
         },
+    ),
+    Control(
+        name="scan_com_vtbl_c_abi",
+        script="tools/vibeos-lint/src/rules/com_vtbl_c_abi.rs",
+        bad={"sdk/lib/rust/x-rust/src/uri.rs": _COM_VTBL_BAD},
+        good={"sdk/lib/rust/x-rust/src/uri.rs": _COM_VTBL_GOOD},
     ),
     Control(
         name="scan_duplicate_conditions",
