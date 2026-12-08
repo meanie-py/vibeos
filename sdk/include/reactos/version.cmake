@@ -13,7 +13,7 @@ set(COPYRIGHT_YEAR "2026")
 
 # The Windows version the OS reports (NT 10.0 build 22631, Windows 11 23H2). It must equal
 # ex-rust/src/init.rs NtMajorVersion/NtMinorVersion/VIBEOS_BUILD_NUMBER; the vibeos-lint rule
-# nt_version_sync (`vibeos-cli check`) fails when they disagree. kernel32.dll carries it
+# scan_nt_version_sync (`vibeos-cli check`) fails when they disagree. kernel32.dll carries it
 # as its file version: programs (Chrome's OSInfo::Kernel32BaseVersion, Python's
 # platform.win32_ver) read the OS version from there, and the ReactOS DLL version 42.x made
 # Chrome request a crash dump on every start ("Unsupported version: 42.4.17").

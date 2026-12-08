@@ -84,7 +84,7 @@ fn compare(cmake: &str, init: &str) -> Result<Vec<String>, String> {
 
 impl Rule for NtVersionSync {
     fn name(&self) -> &'static str {
-        "nt_version_sync"
+        "scan_nt_version_sync"
     }
     fn extra_files(&self) -> &'static [&'static str] {
         &[CMAKE]
