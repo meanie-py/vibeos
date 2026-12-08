@@ -1967,6 +1967,55 @@ def partial_exclusions(prologues: list[list[str]]) -> set[str]:
     return set().union(*per_tu) - every if per_tu else set()
 
 
+_BARE_DEFINE_RE = re.compile(r"^#\s*define\s+((?!NONAMELESS)[A-Za-z_]\w*)\s*$")
+_STRUCT_OPEN_RE = re.compile(r"\b(?:struct|union)\b[^;{()]*\{")
+
+
+def _tested_inside_a_struct(text: str, name: str) -> bool:
+    """`#ifdef name` / `#ifndef name` / `#if [!]defined(name)` on a line inside a
+    struct/union body: the macro changes that record's LAYOUT."""
+    text = _COMMENT_RE.sub(" ", text)
+    test = re.compile(
+        rf"^\s*#\s*(?:ifn?def\s+{name}\b|(?:el)?if\b.*\bdefined\s*\(?\s*{name}\b)", re.M
+    )
+    for m in test.finditer(text):
+        before = text[: m.start()]
+        opener = None
+        for o in _STRUCT_OPEN_RE.finditer(before):
+            opener = o
+        if opener is None:
+            continue
+        body = before[opener.end() :]
+        if body.count("{") - body.count("}") >= 0:
+            return True
+    return False
+
+
+def partial_layout_defines(prologues: list[list[str]], headers: list[Path]) -> set[str]:
+    """Value-less macros some TUs define in their prologue, and a closure header tests
+    INSIDE a struct body: a per-TU layout switch.
+
+    rpcrt4: only ndr_typelib.c defines USE_STUBLESS_PROXY, which gives rpcproxy.h's
+    CInterfaceProxyHeader a leading pStublessProxyInfo. The merged island took it for all 22
+    TUs, so cpsf/cproxy/cstub -- which advance past that word BY HAND when TableVersion > 1 --
+    skipped it twice, and every stubless proxy vtable was filled one slot late. Unlike an
+    exclusion define, no union is right: the island keeps the layout the OTHER TUs compile,
+    and the defining TU's port declares its variant locally."""
+    per_tu = [
+        {m.group(1) for ln in lines if (m := _BARE_DEFINE_RE.match(ln))} for lines in prologues
+    ]
+    if not per_tu:
+        return set()
+    partial = set().union(*per_tu) - set.intersection(*per_tu)
+    texts: list[str] = []
+    for h in headers:
+        try:
+            texts.append(_read(h))
+        except OSError:
+            continue
+    return {n for n in partial if any(n in t and _tested_inside_a_struct(t, n) for t in texts)}
+
+
 def ansi_c_quoted_lines(lines: list[str]) -> str:
     """Prologue lines as the BODY of a bash ``$'...'`` string, joined by ``\\n``.
 
@@ -4397,6 +4446,19 @@ def derive(
     flipped = charset_instantiations(prologues, module.unicode)
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
+    layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    if layout_defs:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE",
+                f"{', '.join(sorted(layout_defs))}: defined by only some TUs' prologues and "
+                "tested inside a struct body in the closure; left out of the island (it would "
+                "re-lay that struct for EVERY TU). The defining TU's port must declare its "
+                "variant of the record locally",
+            )
+        )
+        exclusion_defs = exclusion_defs | layout_defs
     if exclusion_defs:
         findings.append(
             Finding(
@@ -4422,7 +4484,10 @@ def derive(
             lines = [
                 ln
                 for ln in lines
-                if not ((m := _EXCLUSION_DEFINE_RE.match(ln)) and m.group(1) in exclusion_defs)
+                if not (
+                    (m := _EXCLUSION_DEFINE_RE.match(ln) or _BARE_DEFINE_RE.match(ln))
+                    and m.group(1) in exclusion_defs
+                )
             ]
         if i in flipped:
             findings.append(

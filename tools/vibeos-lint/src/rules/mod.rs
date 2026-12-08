@@ -55,6 +55,8 @@ pub mod dangling_transmute;
 pub mod fourcc_literals;
 pub mod gmem_flags;
 pub mod match_arm_break;
+pub mod containing_record_value;
+pub mod list_walk_offset;
 pub mod narrow_vs_wide_literal;
 pub mod noop_goto;
 pub mod opaque_ptr_arith;
@@ -107,6 +109,7 @@ pub mod dropped_probes;
 pub mod dropped_seh_pairs;
 pub mod extern_static_width;
 pub mod crt_time_width;
+pub mod nt_version_sync;
 pub mod wide_to_narrow_cast;
 pub mod unterminated_c_literal;
 pub mod strcmp_polarity_vs_c;
@@ -114,6 +117,7 @@ pub mod import_cc;
 pub mod inline_flag_literals;
 pub mod macro_fn_shadow;
 pub mod nightly_surface;
+pub mod build_event_on_custom_target;
 pub mod rawdylib_linkname;
 pub mod res_named_types;
 pub mod type_alias_contradictions;
@@ -176,6 +180,7 @@ pub mod generated_manifests_fresh;
 pub mod guid_libs_fresh;
 pub mod cmake_linked_modules;
 pub mod external_tools;
+pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
 pub mod list_walk_cursor_after_loop;
@@ -183,8 +188,10 @@ pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
 pub mod vendor_patch_fresh;
 pub mod interlocked_plain_store;
+pub mod unlocked_list_pop;
 pub mod vendored_registry;
 pub mod verify_match_consts;
+pub mod lint_rules_accounted;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
@@ -209,6 +216,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tooling_checks.json); ruff is in the venv beside this interpreter. Baseline EMPTY
         // = strict: check-tooling keeps master clean.
         Box::new(external_tools::Ruff),
+        // Wall-clock UPPER bounds in our Rust tests must go through tools/test-budget, which
+        // re-measures the host before failing: two fixed-deadline tests failed under load
+        // in one night (2026-12-05) on batches that never touched them. Baseline EMPTY.
+        Box::new(wall_clock_test_asserts::WallClockTestAsserts),
         // verify_ffi is a strict SUPERSET of verify_abi: its ABI-mismatch check
         // (extern "C" vs "system" on i386) is byte-for-byte the same, plus it adds
         // param-count, macro-as-extern, and flex-array-UB checks (verified 2026-07-05:
@@ -235,6 +246,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Baseline is EMPTY, so any finding is NEW and fails. Exists because the lane
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),
+        Box::new(build_event_on_custom_target::BuildEventOnCustomTarget),
         // Cargo-drive ratchet: a fully-Rust module is linked by a cargo cell, not by cmake
         // around a placeholder stub. A newly flipped module, or a refused one the generator has
         // learned to handle, is a NEW finding until `cargo_cell_gen.py --convert` moves it.
@@ -313,6 +325,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // Rust rule, tools/vibeos-lint/src/rules/interlocked_plain_store.rs): iomgr's
         // IoSetCancelRoutine, afd's double completion, BUGCHECK 0x44 under cancelstorm.
         Box::new(interlocked_plain_store::InterlockedPlainStore),
+        // A LIST_ENTRY inserted under a spin lock and popped without it (native Rust rule,
+        // tools/vibeos-lint/src/rules/unlocked_list_pop.rs): usbport's FlushMapTransfers
+        // popped MapTransferList under only a DISPATCH raise, a -smp 2 double map and UAF.
+        Box::new(unlocked_list_pop::UnlockedListPop),
         // msvcrt's two 257-entry ctype tables are GENERATED from dll/win32/msvcrt/ctype.c, not
         // copied — 514 numbers with no compiler check is the one shape where a single wrong
         // entry misclassifies exactly one character and nothing anywhere says so. This is the
@@ -1039,6 +1055,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // reference per SetTopology, welcome's TranslateEscapes stopped at the first `\x`.
         // The baseline is 19 triaged deliberate exits (goto-to-exit in the C, hand-written Rust).
         Box::new(match_arm_break::MatchArmBreak),
+        Box::new(containing_record_value::ContainingRecordValue),
+        Box::new(list_walk_offset::ListWalkOffset),
         // `calloc(n, size_of::<OLECHAR>()) as *mut BSTR` for the C's `calloc(n, sizeof(*strs))`:
         // the element's element. wscript's Host_Echo overran its array on every multi-argument
         // Echo, dropped the second argument and crashed the host (modrun's cscript suite).
@@ -1114,6 +1132,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // finger/syssetup/winmine/services read EDX garbage from `time() -> i64` on i386, and
         // msvcrt's own `_findfirst` wrote 32-bit-time find data on amd64/arm64. Baseline EMPTY.
         Box::new(crt_time_width::CrtTimeWidth),
+        // The reported Windows version in its two unlinked homes: the kernel's (ex-rust init.rs,
+        // GetVersionEx) and version.cmake's (kernel32.dll's FILEVERSION, which Chrome reads). At
+        // 42.x vs 10.0.22631 Chrome judged the OS unsupported and hung in crashpad. Baseline EMPTY.
+        Box::new(nt_version_sync::NtVersionSync),
         Box::new(wide_to_narrow_cast::WideToNarrowCast),
         Box::new(unterminated_c_literal::UnterminatedCLiteral),
         Box::new(strcmp_polarity_vs_c::StrcmpPolarityVsC),
@@ -1190,6 +1212,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // which on arm64 turns a no-access protection mask into Valid=1 on a
         // descriptor the MMU rejects (task #39).
         Box::new(dropped_asserts::DroppedAsserts),
+        // Every rule above (and this one) needs a scanner control or an UNCOVERED reason in
+        // tools/test_scanner_controls.py; check says so before the gate does.
+        Box::new(lint_rules_accounted::LintRulesAccounted),
         // NOTE: scan_bind_all_matches (bind-all match-arm detector) is intentionally
         // NOT wired here yet. It runs `cargo check` in a SEPARATE cold target dir
         // (to avoid force-warn polluting the shared cache), which cold-triggers
