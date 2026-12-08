@@ -1,11 +1,18 @@
-//! `tools/codegen ucrt-burndown [--arch A] [--top N] [--file SRC]`: how much of
-//! ucrtbase.dll is still Microsoft's (vibeos_codegen::ucrt_burndown). A report: never writes.
+//! Two tree-maintenance commands:
+//! - `tools/codegen ucrt-burndown [--arch A] [--top N] [--file SRC]`: how much of
+//!   ucrtbase.dll is still Microsoft's (vibeos_codegen::ucrt_burndown). A report: never
+//!   writes.
+//! - `tools/codegen strip-msvc-cmake --write [PATH...]`: resolve CMake's MSVC-only
+//!   branches in place (vibeos_codegen::cmake_msvc), after an upstream merge.
 use std::path::PathBuf;
 use vibeos_codegen::ucrt_burndown::{classify, report, SPEC};
 
-pub const NAMES: &[&str] = &["ucrt-burndown"];
+pub const NAMES: &[&str] = &["ucrt-burndown", "strip-msvc-cmake"];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
+    if args.iter().any(|a| a == "strip-msvc-cmake") {
+        return strip(args);
+    }
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (mut arch, mut top, mut file) = ("i386".to_string(), 20usize, None);
     let mut it = args.into_iter();
@@ -28,4 +35,29 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     let b = classify(&root, &arch, &spec)?;
     print!("{}", report(&b, &arch, top, file.as_deref()));
     Ok(0)
+}
+
+fn strip(args: Vec<String>) -> Result<u8, String> {
+    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (mut write, mut paths) = (false, vec![]);
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "strip-msvc-cmake" => {}
+            "--write" => write = true,
+            "--root" => root = it.next().ok_or("--root requires a directory")?.into(),
+            _ if a.starts_with('-') => {
+                return Err(format!("unexpected strip-msvc-cmake argument: {a}"))
+            }
+            _ => paths.push(a),
+        }
+    }
+    if !write {
+        // As the Python: --write is required; the read-only report is the lint rule.
+        return Err(
+            "strip-msvc-cmake requires --write (`./vibeos-cli check` reports what is left)".into(),
+        );
+    }
+    let root = std::fs::canonicalize(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    vibeos_codegen::cmake_msvc::write_cli(&root, &paths)
 }

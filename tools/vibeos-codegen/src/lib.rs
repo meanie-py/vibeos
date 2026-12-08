@@ -3,6 +3,7 @@ pub mod asm;
 pub mod baseaddress;
 pub mod cells;
 pub mod cflags;
+pub mod cmake_msvc;
 pub mod cnt;
 pub mod cohab_registry;
 pub mod com;

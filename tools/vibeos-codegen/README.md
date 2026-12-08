@@ -119,6 +119,7 @@ Seven more commands replace the corresponding Python implementations:
 | `ref-protos` | `file.c` and its local amd64 object | CRT reference prototypes and rename exclusions |
 | `rpc-guards` | `--header FILE [--prelude HEADER] --out-c FILE --out-h FILE` | SEH wrappers for WIDL stubs |
 | `delaylib` | `--def FILE --arch ARCH --out FILE [--clang TOOL] [--ar TOOL]` | compiled delay-import archive |
+| `strip-msvc-cmake` | `--write [PATH...]` | resolve CMake's MSVC-only `if()` branches in place after an upstream merge; the `strip_msvc_cmake` lint (same engine) reports what is left |
 | `ucrt-burndown` | `[--arch A] [--top N] [--file SRC]` | report: each ucrtbase export as MICROSOFT / OURS / UNBACKED, read from this tree's objects (the model the `verify_ucrtbase_cohab` lint ratchets on) |
 
 These commands require explicit selection; `--all` still covers only the twelve text

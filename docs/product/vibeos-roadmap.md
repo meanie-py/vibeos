@@ -464,12 +464,12 @@ it" on 2026-10-03.
 
 **Done 2026-10-03:**
 
-- **`tools/strip_msvc_cmake.py`** partially evaluates every CMake `if`/`elseif` with the
+- **`tools/codegen strip-msvc-cmake`** (was `tools/strip_msvc_cmake.py`) partially evaluates every CMake `if`/`elseif` with the
   MSVC facts fixed (`MSVC`/`MSVC_IDE` false, compiler id never "MSVC") and resolves what
   that decides: dead arms deleted with their attached comments, surviving arms dedented,
   compound conditions rewritten (`MSVC OR X` -> `X`). Its first run resolved 203
   conditions in 144 files. `vibeos-cli check` runs it as `strip_msvc_cmake` with an EMPTY
-  baseline, so **after an upstream merge, run `python3 tools/strip_msvc_cmake.py --write`**
+  baseline, so **after an upstream merge, run `tools/codegen strip-msvc-cmake --write`**
   when the check names new sites. Vendored trees are skipped (their CMake is the tree's).
 - Deleted: `vendor/stlport` (116K lines; registry entry, patch and notices with it),
   `sdk/cmake/msvc.cmake`, `sdk/cmake/baseaddress_msvc.cmake`, `toolchain-msvc.cmake`,
