@@ -781,8 +781,12 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   master first-parent merge #9 f7d90dbd1f0 (`20261206-110144-MC36ZY`). BAD: merge #18
   4f71450160d (`20261206-110809-CnT9oo`, 16 exits), 81c0eca2526, 72fad6aba27
   (`20261206-085500-NuBcws`), 914b9ffe434 (`20261206-094516-NdcZX3`). So it landed in master merges
-  #10-#18 (first-parent, counted from 972c03e8de3); round 2 probes #12 ea43eec0a96, #14 bdc8c683163,
-  #16 b97d15cf823.
+  #10-#18 (first-parent, counted from 972c03e8de3). Round 2: #12 ea43eec0a96 GOOD
+  (`20261207-224538-O3c5fj`, 0 exits), #14 bdc8c683163 BAD (`20261207-225309-GJfU2u`, 24),
+  #16 b97d15cf823 BAD (`20261207-224848-Rqipos`, 8). So merge #13 (hive_inf/dnsapi) or #14
+  (0cf7675ff68, ksecdd's ChaCha20 DRBG behind RtlGenRandom). #14 is the suspect: advapi32 now
+  caches a \Device\KsecDD handle, which Chrome's sandbox closes in its renderers, so the next
+  RtlGenRandom uses a stale handle under strict handle checks. Fix under test: rtlgenrandom-inproc.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
