@@ -47,6 +47,19 @@ def test_a_declared_array_restores_inline_with_its_own_length():
     assert restored == ("static CLS: [u16; 5] = [0x0045u16, 0x0064, 0x0069, 0x0074, 0x0000];")
 
 
+def test_a_token_written_as_the_declared_type_restores_as_that_type():
+    """mshtml navigate.c: `static content_typeW: TOKEN = TOKEN;`. The value in type position
+    did not parse, which hid a paid body from the stitch; the contract gave the type."""
+    sealed = seal_wide_literals(
+        "static const WCHAR content_typeW[] = {'c','t',0};\nstrcmpiW(h, content_typeW);"
+    )
+    assert sealed.wides[0].rust_type == "[u16; 3]"
+    restored = unseal_wide_literals(
+        "static content_typeW: __RUSTCONV_WIDE_0000__ = __RUSTCONV_WIDE_0000__;", sealed
+    )
+    assert restored == "static content_typeW: [u16; 3] = [0x0063u16, 0x0074, 0x0000];"
+
+
 def test_sizeof_wants_the_array_not_the_pointer():
     """60 sites. `.as_ptr()` under a `sizeof` measures a pointer and is silently wrong."""
     sealed = seal_wide_literals('n = sizeof(L"ab");')
