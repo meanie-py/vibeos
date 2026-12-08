@@ -68,9 +68,18 @@ pub const UWOP_ALLOC_SMALL: i32 = 2;
 pub const UWOP_SET_FPREG: i32 = 3;
 pub const UWOP_SAVE_NONVOL: i32 = 4;
 pub const UWOP_SAVE_NONVOL_FAR: i32 = 5;
-pub const UWOP_SAVE_XMM128: i32 = 6;
-pub const UWOP_SAVE_XMM128_FAR: i32 = 7;
-pub const UWOP_PUSH_MACHFRAME: i32 = 8;
+// DIVERGES FROM THE C: cpu_x86_64.c:36-47 numbers these with an implicit enum, giving
+// SAVE_XMM128=6, _FAR=7, PUSH_MACHFRAME=8. Those are the pre-release slots (old
+// UWOP_SAVE_XMM/_FAR). The shipped x64 unwind format, as our own unwinder
+// (sdk/lib/rtl/amd64/unwind.c:26-34), the RtlVirtualUnwind apitest and Wine's ntdll
+// unwind test all spell it, is 6=EPILOG (version-2 info), 7=SPARE, 8=SAVE_XMM128,
+// 9=SAVE_XMM128_FAR, 10=PUSH_MACHFRAME. With the C's numbering, dbghelp read every real
+// xmm save as "unknown code 8/9" and a machine frame as nothing at all.
+pub const UWOP_EPILOG: i32 = 6;
+pub const UWOP_SPARE_CODE: i32 = 7;
+pub const UWOP_SAVE_XMM128: i32 = 8;
+pub const UWOP_SAVE_XMM128_FAR: i32 = 9;
+pub const UWOP_PUSH_MACHFRAME: i32 = 10;
 pub type UNWIND_CODE_OPS = i32;
 
 /// Wine debug channel descriptor (WINE_DEFAULT_DEBUG_CHANNEL(dbghelp)).
@@ -362,6 +371,11 @@ unsafe extern "C" fn dump_unwind_info(
                         (*codes.offset(i as isize)).u.OpInfo() as ::core::ffi::c_int
                     );
                 }
+                UWOP_EPILOG | UWOP_SPARE_CODE => {
+                    let op = (*codes.offset(i as isize)).u.UnwindOp() as ::core::ffi::c_int;
+                    TRACE!("%s\n", if op == UWOP_EPILOG { c"EPILOG".as_ptr() } else { c"SPARE".as_ptr() });
+                    i = i.wrapping_add((get_opcode_size(*codes.offset(i as isize)) - 1) as ::core::ffi::c_uint);
+                }
                 _ => {
                     FIXME!(
                         "unknown code %u\n",
@@ -448,6 +462,9 @@ unsafe extern "C" fn get_opcode_size(op: UNWIND_CODE) -> ::core::ffi::c_int {
         }
         UWOP_SAVE_NONVOL | UWOP_SAVE_XMM128 => return 2 as ::core::ffi::c_int,
         UWOP_SAVE_NONVOL_FAR | UWOP_SAVE_XMM128_FAR => return 3 as ::core::ffi::c_int,
+        // Slot counts as rtl's UnwindOpExtraSlotTable (+1 for the code itself).
+        UWOP_EPILOG => return 2 as ::core::ffi::c_int,
+        UWOP_SPARE_CODE => return 3 as ::core::ffi::c_int,
         _ => return 1 as ::core::ffi::c_int,
     }
 }
@@ -1065,6 +1082,9 @@ unsafe extern "C" fn interpret_function_table_entry(
                             (*codes.add(i as usize)).u.OpInfo() as ::core::ffi::c_int
                         );
                     }
+                    // Epilog descriptors say nothing about undoing the prolog; the
+                    // epilog itself is recognised by is_inside_epilog.
+                    UWOP_EPILOG | UWOP_SPARE_CODE => {}
                     _ => {
                         FIXME!(
                             "unknown code %u\n",
