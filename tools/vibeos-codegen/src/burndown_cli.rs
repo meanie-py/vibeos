@@ -26,6 +26,7 @@ pub const NAMES: &[&str] = &[
     "extern-to-use",
     "apply-dead-assignments",
     "vendored",
+    "win10-surface",
 ];
 
 pub fn run(args: Vec<String>) -> Result<u8, String> {
@@ -88,6 +89,14 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     }
     if args.iter().any(|a| a == "cohab-census") {
         return census(args);
+    }
+    // tools/codegen passes `--root <repo>` first; the command word follows it.
+    if let Some(at) = args.iter().position(|a| a == "win10-surface") {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        return Ok(vibeos_codegen::win10_surface::cli(&root, &args[at + 1..]));
     }
     // Last: a bare word, so no other command's argument may be routed here.
     if let Some(at) = args.iter().position(|a| a == "vendored") {

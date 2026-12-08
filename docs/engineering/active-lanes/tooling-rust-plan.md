@@ -61,7 +61,19 @@ against the Python on a real corpus before the Python was deleted.
   facade; test_vendored.py drives the native rule and CLI (61 tests; the 8 that tested
   helpers with no CLI moved to Rust). Codegen's dev profile now optimizes dependencies
   (`--notices` 35 s -> 9 s; a one-time dependency rebuild).
-- **(a) NEXT:** win10_surface.py.
+- **(a) done:** win10-surface (`tools/codegen win10-surface`: reference, stubs, forwards,
+  forwards --check, verify, gap, gated). Byte-identical against the last full
+  win10_surface.py on the real tree in every subcommand: both writers' `--apply` diffs (and
+  the hand-edit refusal kernel32.spec currently trips), gated and `--check` against complete
+  builds, the reference JSON regenerated from /mnt/c/Windows, and gap's JSON and report over
+  two program corpora. Python's `forwards --check` names a missing DLL from a hash-ordered
+  set, so which one it names varies by run; the port names the first in sorted order. PE
+  reading is lazy (64 KiB pages), as the Python mmap was. win10_surface.py keeps
+  `module_specs`/`spec_rows` for stub_hits.py plus an exec facade. All 27 Python controls
+  moved to Rust (the monkeypatched gap test became a real end-to-end fixture), plus 3 new
+  ones: the lazy reader, rglob order, json.dumps; 4 facade tests stay in Python.
+- **(a) NEXT:** export_census.py (reuses win10_surface's PE and spec readers), then
+  rust_link_model.py. widl_to_rust.py is the widl-to-rust-native lane's.
 - **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
   is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
