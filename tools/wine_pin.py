@@ -10,6 +10,8 @@ is paid for.
 
     python3 tools/wine_pin.py drift dll/directx/wine/quartz [--pin ~/src/wine]
     python3 tools/wine_pin.py sync  dll/directx/wine/quartz [--pin ~/src/wine] [--write]
+    python3 tools/wine_pin.py baseline dll/win32/oleaut32 --rust sdk/lib/rust/oleaut32-rust/src \
+        [--c-was wine-10.0]
 
 `drift` reports, per function: changed, new in the pin (new surface), and only in our copy
 (a ReactOS-ism, or something the pin dropped). `sync` copies the pin's files over ours, and
@@ -17,14 +19,30 @@ REFUSES a file that would lose something of ours (an `__REACTOS__` block, a func
 lacks, or for a file without functions any line the pin lacks) instead of resolving it
 silently: `--accept FILE` takes the pin's anyway, `--keep FILE` keeps ours, each after a read.
 Without --write it only says what it would do.
+
+`baseline` answers what `drift` cannot once a module is already Rust: WHICH Wine the Rust
+follows. Our Rust was not necessarily translated from the C we flipped away from -- each file
+was ported from its own Wine snapshot (oleaut32's typelib from ~wine-11.0 while our C said
+10.0; ole32's stg_prop from a snapshot OLDER than the C), so "old C -> pin" miscounts the
+work in both directions. For each C file it fetches the file at every tag up to the pin,
+takes the function names that some tags have and others lack, and scores each tag by how
+many of those disagree with the `fn` names in the Rust. The lowest-scoring tag range is the
+baseline; the changed-function count is measured from its newest tag to the pin, and a
+baseline older than `--c-was` is flagged OLDER_THAN_C (that Rust shipped missing fixes our
+C had). Names are evidence, not proof: the deciding names are printed so you can check.
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
+import json
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -95,6 +113,26 @@ def _norm(body: str) -> str:
     return "\n".join(ln.rstrip() for ln in body.splitlines() if ln.strip())
 
 
+# Wine's mechanical respellings, which change bytes and not meaning. Used only to COUNT
+# changed functions (what a re-buy would be paid for); `sync` still copies on any byte
+# difference. heap_alloc/heap_free -> malloc/free counted every allocator-touching function
+# in ole32 as changed; DOUBLE -> double (wine-10.12) counted 24 of vartype.c's.
+_COSMETIC = (
+    (re.compile(r"\bDOUBLE\b"), "double"),
+    (re.compile(r"\bheap_free\b"), "free"),
+    (re.compile(r"\bheap_alloc\b"), "malloc"),
+    (re.compile(r"\bheap_realloc\b"), "realloc"),
+    (re.compile(r"[ \t]+"), " "),
+)
+
+
+def _semantic(body: str) -> str:
+    out = _norm(body)
+    for pat, rep in _COSMETIC:
+        out = pat.sub(rep, out)
+    return "\n".join(ln.strip() for ln in out.splitlines())
+
+
 def _ours_lines(ours: str, pin: str) -> list[str]:
     theirs = {ln.strip() for ln in pin.splitlines()}
     return [ln.strip() for ln in ours.splitlines() if ln.strip() and ln.strip() not in theirs]
@@ -146,7 +184,9 @@ def drift(module: Path, upstream: Path) -> dict:
         report["files"][name] = {
             "identical": _norm(a) == _norm(b),
             "reactos_blocks": a.count("__REACTOS__"),
-            "changed": sorted(n for n in fa.keys() & fb.keys() if _norm(fa[n]) != _norm(fb[n])),
+            "changed": sorted(
+                n for n in fa.keys() & fb.keys() if _semantic(fa[n]) != _semantic(fb[n])
+            ),
             "pin_only": sorted(fb.keys() - fa.keys()),
             "ours_only": sorted(fa.keys() - fb.keys()),
             "functions": len(fb),
@@ -257,6 +297,185 @@ def _record(module: Path, version: str) -> None:
     print(f"  WINESYNC.txt: {rel} -> {version}")
 
 
+# ---- baseline: which Wine tag a module's RUST follows -------------------------------------
+
+WINE_REMOTE = "https://gitlab.winehq.org/wine/wine.git"
+WINE_RAW = "https://gitlab.winehq.org/wine/wine/-/raw/{tag}/{path}"
+TAG_CACHE = Path.home() / ".cache/vibeos/wine-tags"
+_TAG_RE = re.compile(r"refs/tags/(wine-(\d+)\.(\d+))$")
+_RUST_FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
+_RUST_LINE_COMMENT = re.compile(r"//[^\n]*")
+
+Fetch = Callable[[str, str], "str | None"]
+
+
+def _tag_key(tag: str) -> tuple[int, int]:
+    major, minor = tag.removeprefix("wine-").split(".")
+    return int(major), int(minor)
+
+
+def release_tags(since: str, until: str) -> list[str]:
+    """Wine's release tags in [since, until], oldest first (from the remote: the pin is a
+    shallow clone that holds only its own tag)."""
+    r = subprocess.run(
+        ["git", "ls-remote", "--tags", WINE_REMOTE], capture_output=True, text=True, timeout=120
+    )
+    if r.returncode != 0:
+        raise SystemExit(f"wine_pin: cannot list Wine's tags: {r.stderr.strip()}")
+    tags = {m.group(1) for ln in r.stdout.splitlines() if (m := _TAG_RE.search(ln))}
+    lo, hi = _tag_key(since), _tag_key(until)
+    return sorted((t for t in tags if lo <= _tag_key(t) <= hi), key=_tag_key)
+
+
+def fetch_tag_file(tag: str, path: str) -> str | None:
+    """`path` (relative to Wine's root) at `tag`, or None when the tag lacks it. Cached:
+    a tag's contents never change. A network failure is fatal, never a silent "absent"."""
+    cache = TAG_CACHE / tag / path
+    missing = cache.with_name(cache.name + ".absent")
+    if cache.is_file():
+        return cache.read_text(errors="replace")
+    if missing.is_file():
+        return None
+    try:
+        with urllib.request.urlopen(WINE_RAW.format(tag=tag, path=path), timeout=60) as resp:
+            data = resp.read()
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise SystemExit(f"wine_pin: fetching {path} at {tag}: HTTP {e.code}") from e
+        missing.parent.mkdir(parents=True, exist_ok=True)
+        missing.touch()
+        return None
+    except urllib.error.URLError as e:
+        raise SystemExit(f"wine_pin: fetching {path} at {tag}: {e.reason}") from e
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_bytes(data)
+    return data.decode(errors="replace")
+
+
+def rust_fn_names(rust_dir: Path) -> set[str]:
+    names: set[str] = set()
+    for rs in rust_dir.rglob("*.rs"):
+        if "target" in rs.parts:
+            continue
+        text = _RUST_LINE_COMMENT.sub("", rs.read_text(errors="replace"))
+        names.update(_RUST_FN.findall(text))
+    return names
+
+
+def file_baseline(path: str, tags: list[str], rust: set[str], fetch: Fetch, pin_text: str) -> dict:
+    """Score every tag's version of one C file against the Rust's fn names."""
+    per_tag: dict[str, dict[str, str]] = {}
+    for tag in tags:
+        text = fetch(tag, path)
+        if text is not None:
+            per_tag[tag] = functions(text)
+    if not per_tag:
+        return {"file": path, "verdict": "NOT_IN_TAGS"}
+    sets = {t: set(f) for t, f in per_tag.items()}
+    informative = set.union(*sets.values()) - set.intersection(*sets.values())
+    present = [t for t in tags if t in sets]  # `tags` is in release order
+    # When the body of a function last changed, over the tags that have the file: for a
+    # file whose names never move this is the whole answer -- the short list to check
+    # against the Rust by hand, instead of every function the old C differs in.
+    last_changed: dict[str, str] = {}
+    for prev, cur in itertools.pairwise(present):
+        for fn_name, body in per_tag[cur].items():
+            old = per_tag[prev].get(fn_name)
+            if old is None or _semantic(old) != _semantic(body):
+                last_changed[fn_name] = cur
+    if not informative:
+        return {
+            "file": path,
+            "verdict": "INDISTINGUISHABLE",
+            "tags": [present[0], present[-1]],
+            "last_changed": last_changed,
+        }
+    score = {t: sum((n in sets[t]) != (n in rust) for n in informative) for t in present}
+    best = min(score.values())
+    best_tags = [t for t in present if score[t] == best]
+    newest = best_tags[-1]
+    pin_fns = functions(pin_text)
+    base_fns = per_tag[newest]
+    changed = sorted(
+        n for n in pin_fns if n not in base_fns or _semantic(base_fns[n]) != _semantic(pin_fns[n])
+    )
+    return {
+        "file": path,
+        "verdict": "MATCH" if best == 0 else "BEST_FIT",
+        "mismatches": best,
+        "tags": [best_tags[0], newest],
+        # the names that decide it: present in the Rust and in the baseline, or in neither
+        "evidence_has": sorted(n for n in informative if n in rust and n in sets[newest]),
+        "evidence_lacks": sorted(n for n in informative if n not in rust and n not in sets[newest]),
+        "disagree": sorted(n for n in informative if (n in sets[newest]) != (n in rust)),
+        "changed_to_pin": changed,
+        # dropped upstream after the baseline: the Rust still carries it
+        "removed_in_pin": sorted(base_fns.keys() - pin_fns.keys()),
+        "last_changed": last_changed,
+    }
+
+
+def baseline(module: Path, pin: Path, rust_dir: Path, tags: list[str], fetch: Fetch) -> list[dict]:
+    upstream = pin_dir(module, pin)
+    rel = upstream.relative_to(pin)
+    rust = rust_fn_names(rust_dir)
+    out = []
+    for c in sorted(upstream.glob("*.c")):
+        if not (module / c.name).is_file():
+            continue
+        out.append(
+            file_baseline(f"{rel}/{c.name}", tags, rust, fetch, c.read_text(errors="replace"))
+        )
+    return out
+
+
+def cmd_baseline(args) -> int:
+    pin_tag = pin_version(args.pin)
+    if not _TAG_RE.search("refs/tags/" + pin_tag):
+        raise SystemExit(f"wine_pin: the pin is at {pin_tag}, not a release tag")
+    tags = release_tags(args.since, pin_tag)
+    rows = baseline(args.module, args.pin, args.rust, tags, fetch_tag_file)
+    c_was = _tag_key(args.c_was) if args.c_was else None
+    for r in rows:
+        if c_was and "tags" in r and r["verdict"] in ("MATCH", "BEST_FIT"):
+            r["older_than_c"] = _tag_key(r["tags"][1]) < c_was
+    if args.json:
+        print(json.dumps({"pin": pin_tag, "files": rows}, indent=1))
+        return 0
+    print(f"{args.module}: Rust {args.rust} vs Wine {args.since}..{pin_tag}")
+    for r in rows:
+        name = r["file"].rsplit("/", 1)[-1]
+        if r["verdict"] == "NOT_IN_TAGS":
+            print(f"  {name}: NOT_IN_TAGS")
+            continue
+        if r["verdict"] == "INDISTINGUISHABLE":
+            # names cannot place it: list what changed after the C we flipped from
+            floor = c_was or _tag_key(args.since)
+            late = sorted((t, f) for f, t in r["last_changed"].items() if _tag_key(t) > floor)
+            print(
+                f"  {name}: INDISTINGUISHABLE by names; {len(late)} changed after "
+                f"{args.c_was or args.since} (check each against the Rust)"
+            )
+            for t, f in late:
+                print(f"    {t}  {f}")
+            continue
+        lo, hi = r["tags"]
+        span = lo if lo == hi else f"{lo}..{hi}"
+        flag = "  OLDER_THAN_C" if r.get("older_than_c") else ""
+        print(
+            f"  {name}: {r['verdict']} {span} ({r['mismatches']} mismatch)"
+            f" -> {len(r['changed_to_pin'])} changed, {len(r['removed_in_pin'])} removed"
+            f" to {pin_tag}{flag}"
+        )
+        if r["removed_in_pin"]:
+            print(f"    removed: {' '.join(r['removed_in_pin'])}")
+        if r["disagree"]:
+            print(f"    disagree: {' '.join(r['disagree'][:12])}")
+        if args.verbose:
+            print(f"    changed: {' '.join(r['changed_to_pin'])}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -285,6 +504,15 @@ def main(argv=None) -> int:
                 "what matters (say why in the commit)",
             )
         p.set_defaults(fn=fn)
+    p = sub.add_parser("baseline", help="which Wine tag the module's Rust follows")
+    p.add_argument("module", type=Path, help="our module directory (its C)")
+    p.add_argument("--rust", type=Path, required=True, help="the Rust crate's src directory")
+    p.add_argument("--pin", type=Path, default=Path.home() / "src/wine", help="the Wine checkout")
+    p.add_argument("--since", default="wine-9.0", help="oldest tag to consider")
+    p.add_argument("--c-was", help="the tag our C was synced to when the Rust was flipped")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("-v", "--verbose", action="store_true", help="list the changed functions")
+    p.set_defaults(fn=cmd_baseline)
     args = ap.parse_args(argv)
     if not args.module.is_dir():
         raise SystemExit(f"wine_pin: {args.module} is not a directory")

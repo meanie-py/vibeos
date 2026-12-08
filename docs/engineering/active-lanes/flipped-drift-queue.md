@@ -456,52 +456,52 @@ Upstream merge-base: `539b424a612`. 464 files, 47724 changed lines.
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
-| `dll/win32/ole32/compobj.c` | `ole32-rust/src/compobj/compobj.rs` | 5f6b295cb90 | 3106 | rust |  |  |
-| `dll/win32/oleaut32/typelib.c` | `oleaut32-rust/src/typelib.rs` | e05d78ede06 | 2010 | rust |  |  |
-| `dll/win32/ole32/marshal.c` | `ole32-rust/src/marshal/marshal.rs` | 5f6b295cb90 | 1494 | rust |  |  |
-| `dll/win32/ole32/stg_prop.c` | `ole32-rust/src/ring/stg_prop.rs` | 5f6b295cb90 | 1385 | rust |  |  |
+| `dll/win32/ole32/compobj.c` | `ole32-rust/src/compobj/compobj.rs` | 5f6b295cb90 | 3106 | rust | cosmetic: 0 fns changed past Rust ~wine-10.16; CoIsOle1Class/CoTreatAsClass moved to combase upstream, stay ours | upstream-sync |
+| `dll/win32/oleaut32/typelib.c` | `oleaut32-rust/src/typelib.rs` | e05d78ede06 | 2010 | rust | REAL, ported ac35fbdce79 (Rust was ~wine-11.0; SLTG SAFEARRAY 64-bit fix) | upstream-sync |
+| `dll/win32/ole32/marshal.c` | `ole32-rust/src/marshal/marshal.rs` | 5f6b295cb90 | 1494 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/stg_prop.c` | `ole32-rust/src/ring/stg_prop.rs` | 5f6b295cb90 | 1385 | rust | REAL, ported 8cbd9a1a251; Rust was OLDER than our C (enumx enumerators still owed) | upstream-sync |
 | `dll/win32/mlang/mlang.c` | `mlang-rust/src/mlang/mlang.rs` | 15c9005acb6 | 791 | rust |  |  |
-| `dll/win32/ole32/ole2.c` | `ole32-rust/src/ring/ole2.rs` | 5f6b295cb90 | 764 | rust |  |  |
-| `dll/win32/ole32/usrmarshal.c` | `ole32-rust/src/ring/usrmarshal.rs` | 5f6b295cb90 | 721 | rust |  |  |
-| `dll/win32/ole32/pointermoniker.c` | `ole32-rust/src/ring/pointermoniker.rs` | 5f6b295cb90 | 602 | cmake |  |  |
-| `dll/win32/oleaut32/olepicture.c` | `oleaut32-rust/src/olepicture.rs` | e05d78ede06 | 493 | rust |  |  |
-| `dll/win32/ole32/storage32.c` | `ole32-rust/src/ring/storage32.rs` | 5f6b295cb90 | 480 | rust |  |  |
-| `dll/win32/oleaut32/vartype.c` | `oleaut32-rust/src/vartype.rs` | e05d78ede06 | 445 | rust |  |  |
-| `dll/win32/ole32/moniker.c` | `ole32-rust/src/ring/moniker.rs` | 5f6b295cb90 | 421 | rust |  |  |
-| `dll/win32/ole32/hglobalstream.c` | `ole32-rust/src/ring/hglobalstream.rs` | 5f6b295cb90 | 419 | rust |  |  |
-| `dll/win32/oleaut32/variant.c` | `oleaut32-rust/src/variant.rs` | e05d78ede06 | 388 | rust |  |  |
-| `dll/win32/ole32/ole2impl.c` | `ole32-rust/src/ring/ole2impl.rs` | 5f6b295cb90 | 360 | rust |  |  |
-| `dll/win32/ole32/filemoniker.c` | `ole32-rust/src/ring/filemoniker.rs` | 5f6b295cb90 | 347 | rust |  |  |
-| `dll/win32/ole32/errorinfo.c` | `ole32-rust/src/ring/errorinfo.rs` | 5f6b295cb90 | 323 | rust |  |  |
-| `dll/win32/ole32/ifs.c` | `ole32-rust/src/ring/ifs.rs` | 5f6b295cb90 | 306 | rust |  |  |
-| `dll/win32/oleaut32/usrmarshal.c` | `oleaut32-rust/src/usrmarshal.rs` | e05d78ede06 | 262 | rust |  |  |
-| `dll/win32/ole32/clipboard.c` | `ole32-rust/src/ring/clipboard.rs` | 5f6b295cb90 | 254 | rust |  |  |
-| `dll/win32/oleaut32/olefont.c` | `oleaut32-rust/src/olefont.rs` | e05d78ede06 | 238 | rust |  |  |
-| `dll/win32/oleaut32/oleaut.c` | `oleaut32-rust/src/oleaut.rs` | e05d78ede06 | 220 | rust |  |  |
-| `dll/win32/ole32/antimoniker.c` | `ole32-rust/src/ring/antimoniker.rs` | 5f6b295cb90 | 218 | rust |  |  |
-| `dll/win32/ole32/ftmarshal.c` | `ole32-rust/src/marshal/ftmarshal.rs` | 5f6b295cb90 | 214 | rust |  |  |
-| `dll/win32/oleaut32/varformat.c` | `oleaut32-rust/src/varformat.rs` | e05d78ede06 | 166 | rust |  |  |
-| `dll/win32/ole32/datacache.c` | `ole32-rust/src/ring/datacache.rs` | 5f6b295cb90 | 132 | rust |  |  |
-| `dll/win32/ole32/enumx.c` | `ole32-rust/src/ring/enumx.rs` | 5f6b295cb90 | 132 | rust |  |  |
+| `dll/win32/ole32/ole2.c` | `ole32-rust/src/ring/ole2.rs` | 5f6b295cb90 | 764 | rust | REAL, ported 491a2488ef4 | upstream-sync |
+| `dll/win32/ole32/usrmarshal.c` | `ole32-rust/src/ring/usrmarshal.rs` | 5f6b295cb90 | 721 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/pointermoniker.c` | `ole32-rust/src/ring/pointermoniker.rs` | 5f6b295cb90 | 602 | cmake | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/olepicture.c` | `oleaut32-rust/src/olepicture.rs` | e05d78ede06 | 493 | rust | REAL, ported ac35fbdce79 (Rust was a 10.x-dev snapshot) | upstream-sync |
+| `dll/win32/ole32/storage32.c` | `ole32-rust/src/ring/storage32.rs` | 5f6b295cb90 | 480 | rust | REAL, ported 491a2488ef4 + 8cbd9a1a251 (9.4/9.21 fixes already mirrored) | upstream-sync |
+| `dll/win32/oleaut32/vartype.c` | `oleaut32-rust/src/vartype.rs` | e05d78ede06 | 445 | rust | REAL, ported ac35fbdce79 (VarDecDiv); VarCyFromR8 skipped (approved); difftest owed | upstream-sync |
+| `dll/win32/ole32/moniker.c` | `ole32-rust/src/ring/moniker.rs` | 5f6b295cb90 | 421 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/hglobalstream.c` | `ole32-rust/src/ring/hglobalstream.rs` | 5f6b295cb90 | 419 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/variant.c` | `oleaut32-rust/src/variant.rs` | e05d78ede06 | 388 | rust | REAL, ported fd3d8574a45 + ac35fbdce79 (VarAnd) | upstream-sync |
+| `dll/win32/ole32/ole2impl.c` | `ole32-rust/src/ring/ole2impl.rs` | 5f6b295cb90 | 360 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/filemoniker.c` | `ole32-rust/src/ring/filemoniker.rs` | 5f6b295cb90 | 347 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/errorinfo.c` | `ole32-rust/src/ring/errorinfo.rs` | 5f6b295cb90 | 323 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/ifs.c` | `ole32-rust/src/ring/ifs.rs` | 5f6b295cb90 | 306 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/usrmarshal.c` | `oleaut32-rust/src/usrmarshal.rs` | e05d78ede06 | 262 | rust | cosmetic (a FIXME format string) | upstream-sync |
+| `dll/win32/ole32/clipboard.c` | `ole32-rust/src/ring/clipboard.rs` | 5f6b295cb90 | 254 | rust | mirrored (window already recreated) | upstream-sync |
+| `dll/win32/oleaut32/olefont.c` | `oleaut32-rust/src/olefont.rs` | e05d78ede06 | 238 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/oleaut.c` | `oleaut32-rust/src/oleaut.rs` | e05d78ede06 | 220 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/antimoniker.c` | `ole32-rust/src/ring/antimoniker.rs` | 5f6b295cb90 | 218 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/ftmarshal.c` | `ole32-rust/src/marshal/ftmarshal.rs` | 5f6b295cb90 | 214 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/varformat.c` | `oleaut32-rust/src/varformat.rs` | e05d78ede06 | 166 | rust | REAL, ported fd3d8574a45 | upstream-sync |
+| `dll/win32/ole32/datacache.c` | `ole32-rust/src/ring/datacache.rs` | 5f6b295cb90 | 132 | rust | REAL, ported 491a2488ef4 | upstream-sync |
+| `dll/win32/ole32/enumx.c` | `ole32-rust/src/ring/enumx.rs` | 5f6b295cb90 | 132 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/wevtapi/main.c` | `wevtapi-rust/src/wevtapi/main.rs` | f53b1d15601 | 125 | rust |  |  |
-| `dll/win32/ole32/bindctx.c` | `ole32-rust/src/ring/bindctx.rs` | 5f6b295cb90 | 94 | rust |  |  |
-| `dll/win32/ole32/git.c` | `ole32-rust/src/marshal/git.rs` | 5f6b295cb90 | 89 | rust |  |  |
-| `dll/win32/ole32/comcat.c` | `ole32-rust/src/ring/comcat.rs` | 5f6b295cb90 | 62 | rust |  |  |
+| `dll/win32/ole32/bindctx.c` | `ole32-rust/src/ring/bindctx.rs` | 5f6b295cb90 | 94 | rust | mirrored (HeapAlloc/HeapFree already paired) | upstream-sync |
+| `dll/win32/ole32/git.c` | `ole32-rust/src/marshal/git.rs` | 5f6b295cb90 | 89 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/comcat.c` | `ole32-rust/src/ring/comcat.rs` | 5f6b295cb90 | 62 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/rasapi32/rasapi.c` | `rasapi32-rust/src/rasapi32/rasapi.rs` | b232717e207 | 62 | rust |  |  |
 | `dll/win32/snmpapi/main.c` | `snmpapi-rust/src/snmpapi/main.rs` | 17f63e110ff | 56 | rust |  |  |
-| `dll/win32/oleaut32/connpt.c` | `oleaut32-rust/src/connpt.rs` | e05d78ede06 | 55 | rust |  |  |
-| `dll/win32/ole32/oleproxy.c` | `ole32-rust/src/ring/oleproxy.rs` | 5f6b295cb90 | 43 | rust |  |  |
+| `dll/win32/oleaut32/connpt.c` | `oleaut32-rust/src/connpt.rs` | e05d78ede06 | 55 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/oleproxy.c` | `ole32-rust/src/ring/oleproxy.rs` | 5f6b295cb90 | 43 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/mprapi/mprapi.c` | `mprapi-rust/src/mprapi/mprapi.rs` | 38538cdb108 62537b39b79 | 40 | rust |  |  |
-| `dll/win32/ole32/defaulthandler.c` | `ole32-rust/src/ring/defaulthandler.rs` | 5f6b295cb90 | 40 | rust |  |  |
-| `dll/win32/oleaut32/recinfo.c` | `oleaut32-rust/src/recinfo.rs` | e05d78ede06 | 39 | rust |  |  |
-| `dll/win32/ole32/stg_stream.c` | `ole32-rust/src/ring/stg_stream.rs` | 5f6b295cb90 | 35 | rust |  |  |
-| `dll/win32/ole32/oleobj.c` | `ole32-rust/src/ring/oleobj.rs` | 5f6b295cb90 | 33 | rust |  |  |
-| `dll/win32/oleaut32/hash.c` | `oleaut32-rust/src/hash.rs` | e05d78ede06 | 33 | rust |  |  |
-| `dll/win32/ole32/filelockbytes.c` | `ole32-rust/src/ring/filelockbytes.rs` | 5f6b295cb90 | 28 | rust |  |  |
-| `dll/win32/oleaut32/olepropframe.c` | `oleaut32-rust/src/olepropframe.rs` | e05d78ede06 | 26 | rust |  |  |
+| `dll/win32/ole32/defaulthandler.c` | `ole32-rust/src/ring/defaulthandler.rs` | 5f6b295cb90 | 40 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/recinfo.c` | `oleaut32-rust/src/recinfo.rs` | e05d78ede06 | 39 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/stg_stream.c` | `ole32-rust/src/ring/stg_stream.rs` | 5f6b295cb90 | 35 | rust | REAL, ported 491a2488ef4 | upstream-sync |
+| `dll/win32/ole32/oleobj.c` | `ole32-rust/src/ring/oleobj.rs` | 5f6b295cb90 | 33 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/hash.c` | `oleaut32-rust/src/hash.rs` | e05d78ede06 | 33 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/ole32/filelockbytes.c` | `ole32-rust/src/ring/filelockbytes.rs` | 5f6b295cb90 | 28 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/olepropframe.c` | `oleaut32-rust/src/olepropframe.rs` | e05d78ede06 | 26 | rust | REAL, ported fd3d8574a45 | upstream-sync |
 | `dll/win32/dcomp/device.c` | `dcomp-rust/src/dcomp/device.rs` | f53b1d15601 | 22 | rust |  |  |
-| `dll/win32/oleaut32/safearray.c` | `oleaut32-rust/src/safearray.rs` | e05d78ede06 | 22 | rust |  |  |
+| `dll/win32/oleaut32/safearray.c` | `oleaut32-rust/src/safearray.rs` | e05d78ede06 | 22 | rust | mirrored (SafeArrayGetElement already right) | upstream-sync |
 | `dll/win32/tbs/tbs.c` | `tbs-rust/src/tbs/tbs.rs` | f53b1d15601 | 19 | rust |  |  |
-| `dll/win32/ole32/ole32_main.c` | `ole32-rust/src/ring/ole32_main.rs` | 5f6b295cb90 | 13 | rust |  |  |
-| `dll/win32/oleaut32/dispatch.c` | `oleaut32-rust/src/dispatch.rs` | e05d78ede06 | 10 | rust |  |  |
-| `dll/win32/ole32/ole2stubs.c` | `ole32-rust/src/ring/ole2stubs.rs` | 5f6b295cb90 | 9 | rust |  |  |
+| `dll/win32/ole32/ole32_main.c` | `ole32-rust/src/ring/ole32_main.rs` | 5f6b295cb90 | 13 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
+| `dll/win32/oleaut32/dispatch.c` | `oleaut32-rust/src/dispatch.rs` | e05d78ede06 | 10 | rust | REAL, ported ac35fbdce79 (aggregation, 11.13+) | upstream-sync |
+| `dll/win32/ole32/ole2stubs.c` | `ole32-rust/src/ring/ole2stubs.rs` | 5f6b295cb90 | 9 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
