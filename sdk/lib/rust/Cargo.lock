@@ -6137,8 +6137,10 @@ dependencies = [
 name = "mshtml-rust"
 version = "0.1.0"
 dependencies = [
- "com-sys",
+ "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
+ "winelist-rust",
 ]
 
 [[package]]
