@@ -307,14 +307,9 @@ const TRACE_LEVEL_ERROR: u32 = 2; // storswtr.h:26-30
 const TRACE_FLAG_WMI: u32 = 6; // storswtr.h:80-98 (an ORDINAL enum, not a bitmask)
 const STATUS_IO_DEVICE_ERROR: i32 = 0xC0000185_u32 as i32;
 
-#[repr(C)]
-pub struct MODE_PARAMETER_HEADER {
-    pub ModeDataLength: u8,
-    pub MediumType: u8,
-    pub DeviceSpecificParameter: u8,
-    pub BlockDescriptorLength: u8,
-    pub Reserved: [u8; 4],
-}
+// MODE_PARAMETER_HEADER is the island's (scsi.h: four UCHARs, 4 bytes). The hand copy
+// that stood here invented a `Reserved: [u8; 4]`, making it 8 bytes, so every
+// `size_of::<MODE_PARAMETER_HEADER>()` check below refused a valid 4..7-byte mode page.
 
 const NonPagedPool: u32 = 0;
 const DISK_TAG_SMART: u32 = 0x61446353; // 'aDcS' (disk.h)
