@@ -785,9 +785,14 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   exits 0xc0000008. Rate, measured: master + the RtlGenRandom fix 3 of 4 boots
   (`20261208-080021-YTspjV`, in runs S, i1 and i2); with integrity-v2 3 of 4
   (`20261208-071658-mg2Jcv`, `20261208-064109-jPyQuI`); older master boots 2 of 5. So it
-  is pre-existing, not integrity's, and not sandbox-specific. Owed: which hang crashpad is
-  dumping (the target's last log lines before the burst). A kill on a PLAIN boot would be new:
-  nothing runs crashpad there.
+  is pre-existing, not integrity's, and not sandbox-specific. It is not a hang: the crashed
+  process is Chrome's FIRST CRASHPAD HANDLER, and the killer is the `--monitor-self` handler
+  watching it. The payload's dumpinfo of the YTspjV run-S dump reads `ptype = crashpad-handler`,
+  `exception code=0x80000003 addr=chrome_elf.dll+0x11d0c1` (an official-build CHECK is an
+  int3), stack through ntdll+0x5d665 and chrome_elf+0x17a322/0x17a192. No log line names the
+  CHECK. Owed: symbolize chrome_elf+0x11d0c1 against Chrome for Testing 157.0.8103.38's
+  symbols, which should name the crashpad call that fails here (likely the same class as the
+  NtClose stall above). A kill on a PLAIN boot would be new: nothing runs crashpad there.
 
 - **gdi32 winetest `font`, wine_vdmx: `tmHeight` 0 where 39 is expected (FIXED 2026-12-05, CRT
   lane, 6de03d4266a). It was never a height bug.** The test's own fonts were never REMOVED:
