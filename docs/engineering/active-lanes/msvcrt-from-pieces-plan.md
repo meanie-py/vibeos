@@ -40,7 +40,7 @@ Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
 | wkssvc/domain.c | 71ee75477e2 | NetGetJoinInformation: OOM -> error, outputs only on success | REAL, ported (locals, outputs on success only; copies Name.Length bytes + NUL where the C wcscpy()s a UNICODE_STRING; netapi32's half was already in) |
 | cmd/window.c | 4d1f0148bed | WINDOW/ACTIVATE `/close` posts WM_CLOSE | dead in both: WINDOW/ACTIVATE/MSGBOX are under `#ifdef NT4_INTERNAL_COMMANDS` (config.h), undefined, so window.rs/msgbox.rs being preamble-only is correct |
 | setup/lib/bootsup.c, filesup.c | f94c10416ee | FreeLoader files SYSTEM+HIDDEN+READONLY | REAL, ported (SetupSetFileAttributes in filesup.rs; a reinstall still overwrites: SetupCopyFile resets a read-only target and retries) |
-| setup/lib/fsutil.c, partlist.c | 33bda347aad | NTFS install support (needs ntfslib) | REAL, blocked: sdk/lib/fslib has no ntfslib (nor ext2lib/btrfslib) in this tree; the partlist.c NTFS line stays out with it, or setup would pick a system partition it cannot write |
+| setup/lib/fsutil.c, partlist.c | 33bda347aad | NTFS install support (needs ntfslib) | owed to the future Rust NTFS, not a drift port: 14a0563b291 (2026-06-09) removed ntfs/ext2/btrfs and their fslibs on purpose ("ntfs to be replaced by a Rust implementation later"); the partlist.c NTFS line comes back with it |
 | umpnpmgr/umpnpmgr.c | b1bd421163b | live-medium check reads the MiniNT key, not SystemStartOptions | cosmetic in effect (the kernel creates Control\MiniNT exactly when booted /MININT, which the Rust parses) |
 | umpnpmgr/event.c | 3cc9aa99292 | DevicePropertyChangeEvent case | cosmetic (DPRINT only) |
 | dhcpcsvc/* | ed367320c29 b3a0868a180 0bd6afd1a89 98b9b434c6b 1bc6f4492a4 10092f84660 5d6987462da afc59c18eb3 | option overflow, time_t, AddressType, alternate config | mirrored (ed367320c29 cited in dhclient.rs) |
@@ -53,6 +53,8 @@ Owner msvcrt-homebrew. Status: `mirrored` / `cosmetic` / `REAL (ported|owed)`.
 | (conformance) user32 misc/exticon.c, explorer syspager | — | scan_struct_vs_clang: icoICONDIR 24 vs 22 (pack(1) missed), NOTIFYICONDATAW 956 vs 952 (Vista hBalloonIcon) | REAL, fixed (+ const size asserts) |
 | shell32 iconcache.c | cb3fc7e5326 | IDI_SHELL_DOCUMENT -> IDI_SHELL_FILE | cosmetic (same id 1), followed so scan_res_id_vs_c stays exact |
 | tcpsvcs/{skelserver,tcpsvcs,echo,discard}.c, dnsrslvr/hostsfile.c, sysdm/{hardprof,startrec,userprofile}.c, syssetup/logfile.c | 1cf31524d50 | swprintf -> _swprintf (C spelling only) | cosmetic: each Rust declares the 2-arg `swprintf`, and msvcrt.spec maps `swprintf` to `_swprintf` ("Non-conforming swprintf"), the same export |
+
+Owed (control-plane, 2026-12-08): **lost-function census**. the Python prototype is parked at `refs/wip/lost-fn-census` (not on the branch: no new Python lint checkers) (a flipped TU's C function defs absent from its Rust). Its hits are #if-dead noise until it reads preprocessed C (compile_commands + `clang -E`); then port it to a vibeos-lint rule.
 
 ## RESUME HERE (parked 2026-12-06, weekly usage at 94%)
 
